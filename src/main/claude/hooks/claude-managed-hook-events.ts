@@ -136,9 +136,9 @@ export function getClaudeManagedHookPlan(
       ? {
           asyncByEvent: {
             UserPromptSubmit: runsAsync,
-            PostToolUse: runsAsync,
-            PostToolUseFailure: runsAsync,
-            PostToolBatch: runsAsync
+            ...(runsAsync
+              ? { PostToolUse: true, PostToolUseFailure: true, PostToolBatch: true }
+              : {})
           }
         }
       : {})
@@ -152,7 +152,8 @@ export const OPENCLAUDE_MANAGED_HOOK_PLAN: ClaudeManagedHookPlan = {
   statusLine: 'leave'
 }
 
-/** A plan-owned `async` replaces any earlier value, so a downgrade drops it; other events keep a user's choice. */
+/** A plan-owned `async` replaces any earlier value. Every other event keeps the installed one: it may be a user's choice,
+ *  so tool result hooks stay async after a downgrade. */
 export function withPlannedAsync(
   plan: ClaudeManagedHookPlan,
   eventName: string,

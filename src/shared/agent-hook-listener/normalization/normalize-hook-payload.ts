@@ -230,11 +230,9 @@ export function normalizeHookPayload(
   const dispatched = normalizeProviderEvent({
     state,
     source,
-    eventName: turnOrder.eventName,
-    opensTurn: turnOrder.opensTurn,
+    ...turnOrder,
     promptText: extractedPrompt.text,
     paneKey,
-    hookPayload: turnOrder.hookPayload,
     envelope: record,
     extractedPrompt,
     previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,

@@ -4,11 +4,18 @@ import type { AgentHookSource } from '../../../transport/agent-hook-relay'
 import { normalizeClaudePromptId } from '../../../listener-limits'
 import { readString } from '../../../tool-input-preview'
 import { readFirstString } from '../../../interactive-tool'
-import { withClaudeToolRequestId } from '../../../claude-tool-request-identity'
+import {
+  claudeResultTrailsNewerCall,
+  withClaudeToolRequestId
+} from '../../../claude-tool-request-identity'
 import { isTurnEndEvent } from '../../../provider-event-routing'
 import { isProcessExitSessionEnd } from '../../../hook-envelope'
 import { CLAUDE_NEW_SESSION_START_SOURCES } from './claude-session-start-sources'
-import { isClaudePluginToolCall, isClaudePostToolEvent } from './claude-tool-events'
+import {
+  isClaudePluginToolCall,
+  isClaudePostToolEvent,
+  isClaudeToolResult
+} from './claude-tool-events'
 
 /** A UserPromptSubmit whose turn already began: it landed late, or was typed into the running turn. */
 export const CLAUDE_LATE_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit:late'
@@ -233,7 +240,14 @@ function orderClaudeTurn(
   return { eventName, opensTurn: known !== undefined && !isReplay, turnKey: promptId }
 }
 
+/** Where an event falls among its pane's turns and tool calls. */
+export type ClaudeEventOrder = {
+  opensTurn?: boolean
+  resultTrailsNewerCall?: boolean
+}
+
 type ClaudeHookOrder = ClaudeTurnOrder & {
+  resultTrailsNewerCall?: boolean
   hookPayload: Record<string, unknown>
   hostTurnSignals: Pick<AgentHookEventPayload, 'nativeTurnKey' | 'opensTurn'>
 }
@@ -269,6 +283,10 @@ export function orderClaudeHook(
   return {
     ...order,
     hostTurnSignals,
+    // Read before the result closes its call.
+    resultTrailsNewerCall:
+      isClaudeToolResult(order.eventName) &&
+      claudeResultTrailsNewerCall(state, paneKey, hookPayload),
     hookPayload: withClaudeToolRequestId(
       state,
       paneKey,

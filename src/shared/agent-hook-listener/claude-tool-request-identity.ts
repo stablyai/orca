@@ -155,27 +155,44 @@ export function claudeHasOpenElicitation(state: HookListenerState, paneKey: stri
   )
 }
 
-/** The permission call a person's Yes settles: the lead waits on it and it is the only thing on screen
- *  waiting on the user. Null otherwise, since Claude queues dialogs and a Yes answers only the first. */
+/** A lead result that lands after a newer lead call began. One the user was asked about still names its request. */
+export function claudeResultTrailsNewerCall(
+  state: HookListenerState,
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): boolean {
+  const toolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
+  const open = state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []
+  const call = open.findIndex(
+    (entry) => isOwnedCall(entry, undefined) && entry.toolUseId === toolUseId
+  )
+  const ended = open[call]
+  return (
+    ended?.kind === 'tool' &&
+    !ended.awaitingUser &&
+    open.slice(call + 1).some((entry) => isOwnedCall(entry, undefined))
+  )
+}
+
+/** The permission call a person's Yes settles: the only thing on screen waiting on the user, which the lead waits on
+ *  or, for its own call, has worked beside since. Null otherwise: Claude queues dialogs and a Yes answers the first. */
 export function claudeSoleAwaitedPermissionCall(
   state: HookListenerState,
   paneKey: string
 ): ClaudeToolCall | null {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
-  if (lead?.state !== 'waiting' || lead.waitingToolUseId === undefined) {
-    return null
-  }
   const awaiting = (state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []).filter(
     (entry) => entry.kind !== 'tool' || entry.awaitingUser
   )
   const [call] = awaiting
-  return awaiting.length === 1 &&
-    call.kind === 'tool' &&
-    call.toolUseId === lead.waitingToolUseId &&
-    call.toolAgentId === lead.waitingAgentId &&
-    !isAskUserQuestionTool(call.toolName)
-    ? call
-    : null
+  if (awaiting.length !== 1 || call.kind !== 'tool') {
+    return null
+  }
+  const leadWaits =
+    lead?.state === 'waiting'
+      ? call.toolUseId === lead.waitingToolUseId && call.toolAgentId === lead.waitingAgentId
+      : lead?.state === 'working' && call.toolAgentId === undefined
+  return leadWaits && !isAskUserQuestionTool(call.toolName) ? call : null
 }
 
 // A repeated delivery of the same wait is one wait, which also bounds waits no ordinary result can retire.

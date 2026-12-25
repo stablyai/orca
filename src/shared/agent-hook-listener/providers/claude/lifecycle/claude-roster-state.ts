@@ -301,13 +301,10 @@ export function clearClaudeAnsweredQuestionWait(
   claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
 } {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
-  const stash =
-    lead?.state === 'waiting'
-      ? (lead.stateBeforeWait ?? {
-          state: 'working' as const,
-          ...(lead.taskWakeupTurn ? { taskWakeupTurn: true as const } : {})
-        })
-      : { state: 'working' as const }
+  const stash = (lead?.state === 'waiting' ? lead.stateBeforeWait : undefined) ?? {
+    state: 'working' as const,
+    ...(lead?.taskWakeupTurn ? { taskWakeupTurn: true as const } : {})
+  }
   const restored = setClaudeMainAgentTurnState(state, paneKey, { ...stash })
   const publishedMainAgent = claudeMainAgentStatusForPayload(restored)
   clearClaudeToolCard(state, paneKey)

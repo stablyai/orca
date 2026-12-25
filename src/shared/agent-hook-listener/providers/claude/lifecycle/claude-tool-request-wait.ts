@@ -89,7 +89,7 @@ export function isResultOfAnotherClaudeCall(
   )
 }
 
-/** Keeps the pane's wait when a lead result is for another call. */
+/** Keeps the pane's question or dialog when a lead result is for another call; receivers hold a permission row. */
 export function restateWaitOnAnotherClaudeCall(
   state: HookListenerState,
   eventName: unknown,
@@ -97,23 +97,15 @@ export function restateWaitOnAnotherClaudeCall(
   hookPayload: Record<string, unknown>
 ): { payload: ParsedAgentStatusPayload | null } | null {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  const waitsOnPermission =
+    lead?.waitingToolUseId !== undefined && !isLeadAwaitingQuestionAnswer(state, paneKey, lead)
   if (
     lead?.state !== 'waiting' ||
+    waitsOnPermission ||
     readString(hookPayload, 'agent_id') !== undefined ||
     !isResultOfAnotherClaudeCall(state, eventName, paneKey, hookPayload, lead)
   ) {
     return null
-  }
-  const waitsOnPermission =
-    lead.waitingToolUseId !== undefined && !isLeadAwaitingQuestionAnswer(state, paneKey, lead)
-  if (waitsOnPermission) {
-    // Receivers hold a permission row only against a working one.
-    return {
-      payload: buildClaudeStatusPayload(state, eventName, '', paneKey, hookPayload, {
-        ...resolveClaudePaneStatus(state, paneKey, { ...lead, state: 'working' }),
-        updateToolSnapshot: false
-      })
-    }
   }
   return { payload: buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload) }
 }

@@ -200,3 +200,80 @@ it('settles a Claude turn whose Bash call ran nested sessions, though its result
   await hook(SESSION_1, { hook_event_name: 'PostToolUse', prompt_id: PROMPT_1, ...bash })
   expect(row()).toMatchObject({ state: 'done', providerSession: { id: SESSION_1 } })
 })
+
+// PermissionRequest carries no tool_use_id, exactly as Claude sends it.
+const call = (id: string) => ({
+  tool_name: 'Bash',
+  tool_input: { command: id },
+  tool_use_id: id
+})
+const pre = (id: string, agent?: string) =>
+  hook(SESSION_1, { hook_event_name: 'PreToolUse', agent_id: agent, ...call(id) })
+const post = (id: string, agent?: string) =>
+  hook(SESSION_1, { hook_event_name: 'PostToolUse', agent_id: agent, ...call(id) })
+const ask = (id: string, agent?: string) =>
+  hook(SESSION_1, {
+    hook_event_name: 'PermissionRequest',
+    agent_id: agent,
+    tool_name: 'Bash',
+    tool_input: { command: id }
+  })
+const startChild = (agent: string) =>
+  hook(SESSION_1, { hook_event_name: 'SubagentStart', agent_id: agent, agent_type: 'worker' })
+
+it.each(['a child', 'the lead'])(
+  'keeps a permission dialog of %s waiting beside other agents until its own call ends',
+  async (owner) => {
+    const asker = owner === 'a child' ? ONE_SHOT : undefined
+    await hook(SESSION_1, { hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+    await pre('c1')
+    await startChild(ONE_SHOT)
+    await startChild('b0123456789abcdef')
+    await pre('x', asker)
+    await ask('x', asker)
+    await post('c1')
+    await pre('y', 'b0123456789abcdef')
+    await startChild('c0123456789abcdef')
+    await hook(SESSION_1, { hook_event_name: 'SubagentStop', agent_id: 'c0123456789abcdef' })
+    await pre('c3')
+    expect(row().state).toBe('waiting')
+    await post('x', asker)
+    await hook(SESSION_1, {
+      hook_event_name: 'PostToolBatch',
+      agent_id: asker,
+      tool_calls: [{ tool_use_id: 'x' }]
+    })
+    expect(row().state).toBe('working')
+  }
+)
+
+it("keeps the lead's permission dialog waiting after a subagent's own one is answered", async () => {
+  await hook(SESSION_1, { hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+  await pre('c0')
+  await pre('c1')
+  await ask('c1')
+  await startChild(ONE_SHOT)
+  await pre('x', ONE_SHOT)
+  await ask('x', ONE_SHOT)
+  await post('c0')
+  await post('x', ONE_SHOT)
+  await pre('z', ONE_SHOT)
+  expect(row().state).toBe('waiting')
+})
+
+it('names the running Claude call, not one whose result lands after it began', async () => {
+  await hook(SESSION_1, { hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+  await pre('first')
+  await pre('second')
+  await post('first')
+  expect(row()).toMatchObject({ state: 'working', toolInput: 'second' })
+  await post('second')
+
+  // An answered request still names itself, which is how a receiver releases its row.
+  await pre('asked')
+  await ask('asked')
+  await pre('beside')
+  expect(row().state).toBe('waiting')
+  await post('asked')
+  expect(row().state).toBe('working')
+})

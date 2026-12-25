@@ -40,7 +40,8 @@ import { settleLateClaudePromptSubmit } from './lifecycle/claude-late-prompt-sub
 import { settleLateClaudeToolResult } from './lifecycle/claude-late-tool-result'
 import {
   CLAUDE_LATE_PROMPT_SUBMIT_EVENT,
-  CLAUDE_LATE_TOOL_RESULT_EVENT
+  CLAUDE_LATE_TOOL_RESULT_EVENT,
+  type ClaudeEventOrder
 } from './lifecycle/claude-prompt-turn-order'
 import { claudeHeldTurnEnd } from './lifecycle/claude-held-turn-end'
 import { normalizeClaudeSessionStart } from './lifecycle/claude-session-start-event'
@@ -83,7 +84,7 @@ export function normalizeClaudeEvent(
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  opensTurn = false
+  { opensTurn = false, resultTrailsNewerCall = false }: ClaudeEventOrder = {}
 ): ParsedAgentStatusPayload | null {
   const eventAgentId = readString(hookPayload, 'agent_id')
   if (
@@ -293,7 +294,8 @@ export function normalizeClaudeEvent(
 
   return buildClaudeStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
     ...resolvedStatus,
-    updateToolSnapshot: true,
+    // The card names the newer call; a wait's card stays with its request, which this result cannot answer.
+    updateToolSnapshot: !resultTrailsNewerCall || previousLead?.state === 'waiting',
     opensTurn,
     // Compact is a session boundary, never work eligible for completion notifications/automation.
     sessionBoundary: isManualCompactCompletion ? true : undefined,
