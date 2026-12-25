@@ -1,0 +1,299 @@
+// Regression tests for mid-handoff turn capture scoping, retry retention, and Lark mirror refusal reporting.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { OrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import type { Bot } from '../../shared/bot-types'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { makeTestBot } from '../bots/bot.test-fixture'
+import { chatPaneKey } from '../external-conversations/external-conversation-chat'
+import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
+import { larkContinueInConnectorAdapter } from '../lark/lark-continue-in-connector'
+import { createLarkConversationMirror } from '../lark/lark-mirror'
+import { LarkApiError } from '../lark/lark-rest-client'
+import { LarkStateStore } from '../lark/lark-state-store'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  continueNativeChatInConnector,
+  registerContinueInConnectorAdapter
+} from './continue-in-connector'
+import { enqueueCapturedSessionTurnReply } from './continue-in-connector-capture'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: valid UUID v4 literal for test OrcaSessionId.
+const SESSION_ID = '66666666-6666-4666-8666-666666666666' as OrcaSessionId
+const FEISHU_APP_ID = 'cli_a1b2c3d4e5f60001'
+const OWNER_OPEN_ID = 'ou_owner_capture_01'
+
+function makeMemoryStore(folderId: string): ExternalConversationLinkStore {
+  const folder: {
+    id: string
+    name: string
+    path: string
+    externalConversations: ExternalConversationLink[]
+  } = { id: folderId, name: 'bot-home', path: '/tmp/bot-home', externalConversations: [] }
+  const store = {
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({}),
+    getWorktreeMeta: () => undefined,
+    getFolderWorkspace: (id: string) => (id === folder.id ? folder : undefined),
+    getFolderWorkspaces: () => [folder],
+    getWorktrees: () => [],
+    updateFolderWorkspace: (
+      _id: string,
+      patch: { externalConversations?: ExternalConversationLink[] }
+    ) => {
+      if (patch.externalConversations !== undefined) {
+        folder.externalConversations = [...patch.externalConversations]
+      }
+    },
+    updateWorktree: () => {},
+    setWorktreeMeta: () => {}
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal in-memory link store for capture retry test.
+  return store as unknown as ExternalConversationLinkStore
+}
+
+describe('continue-in-connector capture & Lark mirror edge invariants', () => {
+  let unregisterLark: (() => void) | undefined
+
+  beforeEach(() => {
+    unregisterLark = registerContinueInConnectorAdapter(larkContinueInConnectorAdapter)
+  })
+
+  afterEach(() => {
+    unregisterLark?.()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reset global host slot between tests.
+    setStructuredAgentSessionHost(null as never)
+  })
+
+  it('retains a failed mid-handoff capture in the retry queue and drains it on recovery', async () => {
+    const bot: Bot = makeTestBot({
+      id: 'bot_retry',
+      name: 'Atlas',
+      folderWorkspaceId: 'folder_retry',
+      larkApps: [{ appId: FEISHU_APP_ID, region: 'feishu', botName: 'Atlas' }]
+    })
+    const store = makeMemoryStore(bot.folderWorkspaceId)
+    const abort = new AbortController()
+    const seam = { signal: abort.signal, attachExistingLink: vi.fn() }
+    const events: string[] = []
+    let emitCompletion:
+      | ((c: { sessionId: string; turnId: string; completedAt: number }) => void)
+      | null = null
+    const fakeLarkHost = {
+      ownerPlace: async () => ({
+        externalId: `${FEISHU_APP_ID}:open_id:${OWNER_OPEN_ID}`,
+        lastUsedAt: 100
+      }),
+      getRestClient: () => ({
+        sendMessage: async () => ({ messageId: 'om_retry_1', chatId: 'oc_dm_1' }),
+        replyMessage: async () => {
+          emitCompletion?.({ sessionId: SESSION_ID, turnId: 'turn_retry_1', completedAt: 60_000 })
+          return { messageId: 'om_retry_open_1', threadId: 'omt_retry_1' }
+        },
+        deleteMessage: vi.fn(async () => {})
+      }),
+      wsManager: { getConnectionState: () => 'connected' as const },
+      stateStore: new LarkStateStore(':memory:'),
+      bridge: { startWatching: vi.fn() },
+      repliesFilled: vi.fn(() => {
+        events.push('repliesFilled')
+      })
+    }
+
+    let attempts = 0
+    const runtime = {
+      store,
+      getSeam: () => seam,
+      larkHost: fakeLarkHost,
+      watchTurnCompletion: (
+        _ids: readonly string[],
+        onCompleted: (c: { sessionId: string; turnId: string; completedAt: number }) => void
+      ) => {
+        emitCompletion = onCompleted
+        return () => {
+          emitCompletion = null
+        }
+      },
+      enqueueCapturedTurnReply: async () => {
+        attempts += 1
+        if (attempts === 1) {
+          throw new Error('sqlite_busy')
+        }
+        events.push('enqueued_on_retry')
+        return true
+      }
+    }
+
+    const first = await continueNativeChatInConnector(runtime, {
+      bot,
+      sessionId: SESSION_ID,
+      agent: 'claude',
+      channel: 'lark'
+    })
+    expect(first.status).toBe('continued')
+    expect(attempts).toBe(1)
+
+    const second = await continueNativeChatInConnector(runtime, {
+      bot,
+      sessionId: SESSION_ID,
+      agent: 'claude',
+      channel: 'lark'
+    })
+    expect(second.status).toBe('already_linked')
+    expect(attempts).toBe(2)
+    expect(events).toEqual(['repliesFilled', 'enqueued_on_retry', 'repliesFilled'])
+    abort.abort()
+  })
+
+  it('bounds captured turn extraction to the completed turn only', async () => {
+    const enqueuedRows: { prose: string; deliveryId: string }[] = []
+    let capturedAnchors: Record<string, unknown> | null = null
+    setStructuredAgentSessionHost(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake structured session host for turn-scoping test.
+      {
+        deps: {
+          store: {
+            connectorReplies: () => ({
+              enqueueFilled: async (entry: { prose: string; deliveryId: string }) => {
+                enqueuedRows.push(entry)
+                return true
+              }
+            })
+          }
+        },
+        journalReads: async () => ({
+          operationWindow: async (anchors: Record<string, unknown>) => {
+            capturedAnchors = anchors
+            return {
+              snapshot: {
+                cursor: { epoch: 1, sequence: 5 },
+                submissions: [],
+                items: [
+                  {
+                    itemId: 'turn-row:turn_A',
+                    sequence: 1,
+                    body: {
+                      kind: 'status',
+                      turnLifecycle: { turnId: 'turn_A', startedAt: 10_000, outcome: 'success' }
+                    }
+                  },
+                  {
+                    itemId: 'msg:turn_A',
+                    sequence: 2,
+                    turnScope: { kind: 'turn', turnItemId: 'turn-row:turn_A' },
+                    body: {
+                      kind: 'message',
+                      role: 'assistant',
+                      blocks: [{ type: 'text', text: 'Earlier turn A reply' }]
+                    }
+                  },
+                  {
+                    itemId: 'turn-row:turn_B',
+                    sequence: 3,
+                    body: {
+                      kind: 'status',
+                      turnLifecycle: { turnId: 'turn_B', startedAt: 20_000, outcome: 'success' }
+                    }
+                  },
+                  {
+                    itemId: 'msg:turn_B',
+                    sequence: 4,
+                    turnScope: { kind: 'turn', turnItemId: 'turn-row:turn_B' },
+                    body: {
+                      kind: 'message',
+                      role: 'assistant',
+                      blocks: [{ type: 'text', text: 'Only turn B reply' }]
+                    }
+                  },
+                  {
+                    itemId: 'msg:turn_C',
+                    sequence: 5,
+                    turnScope: { kind: 'turn', turnItemId: 'turn-row:turn_C' },
+                    body: {
+                      kind: 'message',
+                      role: 'assistant',
+                      blocks: [{ type: 'text', text: 'Later turn C reply' }]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        })
+      } as never
+    )
+
+    const link: ExternalConversationLink = {
+      source: 'lark',
+      externalId: `${FEISHU_APP_ID}:omt_bound_1`,
+      sessionId: SESSION_ID,
+      agent: 'claude',
+      paneKey: chatPaneKey(SESSION_ID),
+      bot: { kind: 'bot', botId: 'bot_bound' },
+      createdAt: 1000
+    }
+    const saved = await enqueueCapturedSessionTurnReply(link, {
+      sessionId: SESSION_ID,
+      turnId: 'turn_B',
+      completedAt: 25_000
+    })
+    expect(saved).toBe(true)
+    expect(capturedAnchors).toMatchObject({ turnIds: ['turn_B'], withoutTurnAhead: true })
+    expect(enqueuedRows).toHaveLength(1)
+    expect(enqueuedRows[0]!.prose).toBe('Only turn B reply')
+  })
+
+  it('reports Lark mirror content refusal notices as delivery failures instead of posted', async () => {
+    const stateStore = new LarkStateStore(':memory:')
+    stateStore.upsertThread({
+      appId: FEISHU_APP_ID,
+      threadId: 'omt_refuse_1',
+      rootMessageId: 'om_root_refuse_1',
+      chatId: 'oc_dm_1',
+      botId: 'bot_refuse',
+      direct: true
+    })
+    let replyCalls = 0
+    const mirror = createLarkConversationMirror({
+      stateStore,
+      wsManager: { getConnectionState: () => 'connected' },
+      bridge: { replyInThreadDisabled: new Set() },
+      getRestClient: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake LarkRestClient simulating content refusal then refusal notice.
+        ({
+          domain: 'https://open.feishu.cn',
+          replyMessage: async () => {
+            replyCalls += 1
+            if (replyCalls === 1) {
+              throw new LarkApiError({
+                httpStatus: 400,
+                code: 230028,
+                apiMessage: 'content refused',
+                path: '/open-apis/im/v1/messages/om_root_refuse_1/reply'
+              })
+            }
+            return { messageId: 'om_notice_1' }
+          }
+        }) as never
+    })
+    const mirrorLink: ExternalConversationLink = {
+      source: 'lark',
+      externalId: `${FEISHU_APP_ID}:omt_refuse_1`,
+      sessionId: SESSION_ID,
+      agent: 'claude',
+      paneKey: chatPaneKey(SESSION_ID),
+      bot: { kind: 'bot', botId: 'bot_refuse' },
+      createdAt: 1000
+    }
+    const outcome = await mirror.post(
+      mirrorLink,
+      'cm_refuse_1',
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Sensitive content' }]
+      },
+      new AbortController().signal
+    )
+    expect(outcome).toEqual({ ok: false, error: 'content_refused' })
+  })
+})

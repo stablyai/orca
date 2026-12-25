@@ -11,6 +11,7 @@ import {
 } from '../../../local-connectors/continue-in-connector'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { needsOrchestrationCallerResolution } from '../orchestration/callers/orchestration-session-caller'
 import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import type { RpcContext } from '../core'
 import { BOT_CHATS_CONTINUE_METHOD } from './bots-chats-continue'
@@ -196,6 +197,18 @@ describe('bots.chats.continueInConnector RPC security boundaries', () => {
     expect(BotChatContinueInConnector.safeParse({ appId: 'cli_0123456789abcdef' }).success).toBe(
       true
     )
+    // RPC dispatch must resolve the verified session caller for in-chat CLI invocations.
+    expect(
+      needsOrchestrationCallerResolution(
+        {
+          id: 'req-continue-cli',
+          authToken: 'test-token',
+          method: 'bots.chats.continueInConnector',
+          orchestrationCompatibilityEvidence: { agentSessionId: BOT_A_SESSION }
+        },
+        undefined
+      )
+    ).toBe(true)
 
     const result = await BOT_CHATS_CONTINUE_METHOD.handler(
       { callerSessionId: BOT_A_SESSION, appId: 'cli_0123456789abcdef' },

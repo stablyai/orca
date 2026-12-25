@@ -73,13 +73,20 @@ export function createLarkConversationMirror(host: LarkMirrorHost): Conversation
         .update(`lark-mirror:${resolved.appId}:${link.externalId}:${clientMessageId}`)
         .digest('hex')
         .slice(0, 40)
+      let refused = false
       await deliverLarkAnswer(
         resolved.client,
         resolved.target,
         { markdown: text, message: text, plain: text, file: text },
-        { replyInThreadDisabled: host.bridge.replyInThreadDisabled, uuid }
+        {
+          replyInThreadDisabled: host.bridge.replyInThreadDisabled,
+          uuid,
+          onRefused: () => {
+            refused = true
+          }
+        }
       )
-      return { ok: true }
+      return refused ? { ok: false, error: 'content_refused' } : { ok: true }
     }
   }
 }
