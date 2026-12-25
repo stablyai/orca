@@ -1,89 +1,82 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as glabExecution from '../git/command-runner/hosted-cli/glab-exec-file'
+import { buildPullRequestFieldsPrompt } from '../../shared/source-control/ai/generation/pull-request-generation'
 import { loadPullRequestLinkedIssue } from './pull-request-linked-issue'
 
-const mocks = vi.hoisted(() => ({
-  getGitHubIssue: vi.fn(),
-  getGitLabIssue: vi.fn()
-}))
+let checkout: string
 
-vi.mock('../github/issues', () => ({ getIssue: mocks.getGitHubIssue }))
-vi.mock('../gitlab/issues', () => ({ getIssue: mocks.getGitLabIssue }))
+beforeEach(() => {
+  checkout = mkdtempSync(join(tmpdir(), 'orca-mr-linked-issue-'))
+  const git = (...args: string[]) => execFileSync('git', ['-C', checkout, ...args])
+  git('init', '-q')
+  git('remote', 'add', 'origin', 'git@gitlab.com:me/old-fork.git')
+  git('remote', 'add', 'upstream', 'git@gitlab.com:group/sub/app.git')
+})
 
-describe('loadPullRequestLinkedIssue', () => {
-  beforeEach(() => {
-    mocks.getGitHubIssue.mockReset()
-    mocks.getGitLabIssue.mockReset()
+afterEach(() => {
+  vi.restoreAllMocks()
+  rmSync(checkout, { recursive: true, force: true })
+})
+
+it('names the linked GitLab issue so that a merge request cannot close another one', async () => {
+  vi.spyOn(glabExecution, 'glabExecFileAsync').mockImplementation(async (args) => {
+    const [, path, number] = /^projects\/(.+)\/issues\/(\d+)$/.exec(args.at(-1) ?? '') ?? []
+    if (!path) {
+      return { stdout: 'gitlab.com\n  ✓ Logged in to gitlab.com as example', stderr: '' }
+    }
+    // GitLab answers for a renamed project with its current name.
+    const project = decodeURIComponent(path).replace('old-fork', 'fork')
+    const issue = {
+      iid: Number(number),
+      title: `Title of ${project}`,
+      description: `Body of ${project}`,
+      state: 'opened',
+      web_url: `https://gitlab.com/${project}/-/work_items/${number}`
+    }
+    return { stdout: JSON.stringify(issue), stderr: '' }
   })
-
-  it('loads a GitHub issue title and description', async () => {
-    mocks.getGitHubIssue.mockResolvedValue({
-      number: 12,
-      title: 'Stop phantom polling',
-      description: 'Do not stat Linux-only paths on macOS.'
+  const mention = async (url?: string) => {
+    const linkedIssueDetails = await loadPullRequestLinkedIssue({
+      meta: {
+        linkedGitLabIssue: 12,
+        linkedItems: [{ provider: 'gitlab', type: 'issue', number: 12, url }]
+      },
+      provider: 'gitlab',
+      repoPath: checkout
     })
-
-    await expect(
-      loadPullRequestLinkedIssue({
-        meta: { linkedIssue: 12 },
-        provider: 'github',
-        repoPath: '/repo'
-      })
-    ).resolves.toEqual({
-      provider: 'github',
-      number: 12,
-      title: 'Stop phantom polling',
-      description: 'Do not stat Linux-only paths on macOS.'
-    })
-  })
-
-  it('loads GitLab details without falling back to the GitHub issue', async () => {
-    mocks.getGitLabIssue.mockResolvedValue({
-      number: 34,
-      title: 'Fix runner polling',
-      description: 'The runner checks paths that cannot exist.'
-    })
-
-    await expect(
-      loadPullRequestLinkedIssue({
-        meta: { linkedIssue: 12, linkedGitLabIssue: 34 },
+    const prompt = buildPullRequestFieldsPrompt(
+      {
+        branch: 'topic',
+        base: 'main',
+        branchChangedByPreparation: false,
+        currentTitle: '',
+        currentBody: '',
+        currentDraft: false,
+        commitSummary: '',
+        changeSummary: '',
+        patch: '',
         provider: 'gitlab',
-        repoPath: '/repo',
-        connectionId: 'ssh-1'
-      })
-    ).resolves.toMatchObject({ provider: 'gitlab', number: 34, title: 'Fix runner polling' })
-    expect(mocks.getGitHubIssue).not.toHaveBeenCalled()
-  })
+        linkedIssueDetails
+      },
+      ''
+    )
+    return [linkedIssueDetails?.description, /`(Closes .+?)`/.exec(prompt)?.[1]]
+  }
 
-  it('uses persisted work-item title when the provider lookup fails', async () => {
-    mocks.getGitHubIssue.mockResolvedValue(null)
-
-    await expect(
-      loadPullRequestLinkedIssue({
-        meta: {
-          linkedIssue: 12,
-          linkedWorkItem: {
-            provider: 'github',
-            type: 'issue',
-            number: 12,
-            title: 'Cached title',
-            url: 'https://github.com/acme/repo/issues/12'
-          }
-        },
-        provider: 'github',
-        repoPath: '/repo'
-      })
-    ).resolves.toMatchObject({ title: 'Cached title', description: '' })
-  })
-
-  it('does not attach another provider issue to a Bitbucket PR', async () => {
-    await expect(
-      loadPullRequestLinkedIssue({
-        meta: { linkedIssue: 12, linkedGitLabIssue: 34 },
-        provider: 'bitbucket',
-        repoPath: '/repo'
-      })
-    ).resolves.toBeNull()
-    expect(mocks.getGitHubIssue).not.toHaveBeenCalled()
-    expect(mocks.getGitLabIssue).not.toHaveBeenCalled()
-  })
+  // Orca opens the merge request in origin's project, so only its own issue is a bare `#12`.
+  expect(await mention('https://gitlab.com/me/fork/-/issues/12')).toEqual([
+    'Body of me/fork',
+    'Closes #12'
+  ])
+  const upstreamIssue = ['Body of group/sub/app', 'Closes group/sub/app#12']
+  expect(await mention('https://gitlab.com/group/sub/app/-/work_items/12')).toEqual(upstreamIssue)
+  expect(await mention()).toEqual(upstreamIssue)
+  expect(await mention('https://gitlab.com/group/planning/-/issues/12')).toEqual([
+    undefined,
+    undefined
+  ])
 })

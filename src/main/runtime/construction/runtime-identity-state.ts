@@ -1,397 +1,295 @@
+import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
+import type { MainSessionTabRows } from '../session-tabs/layout/main-session-tab-rows'
+import type * as SessionState from './runtime-session-state-types'
 import { randomUUID } from 'node:crypto'
-import { preserveTerminalRetirementProofs } from '../mobile-session-terminal-retirement-proof'
-import type { TuiAgent } from '../../../shared/tui-agent'
-import { isTuiAgent } from '../../../shared/tui-agent-config'
-import type { RuntimeStore } from '../runtime-store-contract'
-import type { RuntimeClientSettingsController } from '../runtime-client-settings'
-import type { RuntimeAutomationController } from '../runtime-automation-controller'
-import { RuntimeArtifactController } from '../runtime-artifact-controller'
-import type { OrchestrationEnvironmentTransport } from '../orchestration/environment-transport'
-import type { RuntimeOrchestrationFederation } from '../runtime-orchestration-federation'
+import { mainBindsUnendedTerminal } from '../terminal/surface/main-pane-verdict'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
+import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import type { RuntimeStore } from './runtime-store-contract'
+import type { RuntimeClientSettingsController } from '../client/settings/runtime-client-settings'
+import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
+import { RuntimeArtifactController } from '../artifacts/runtime-artifact-controller'
+import { TerminalListHostScope } from '../terminal/query/terminal-list-host-scope'
+import type { OrchestrationEnvironmentTransport } from '../orchestration/federation/environment-transport'
+import type { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
 import type {
   RuntimeGraphStatus,
-  RuntimeMobileSessionCreateTerminalResult,
-  RuntimeMobileSessionTabsResult,
-  RuntimeMobileSessionTabsSnapshot,
-  RuntimeSyncedTab,
-  RuntimeTerminalFocus,
-  RuntimeTerminalResolvePane,
-  RuntimeWorktreeTerminalSleepResult
-} from '../../../shared/runtime-types'
-import {
-  RUNTIME_GRAPH_RELOAD_TIMEOUT_MS,
-  RuntimeGraphReloadLifecycle
-} from '../runtime-graph-reload-lifecycle'
-import { ClientHostedPageReconciliationWindow } from '../client-hosted-page-reconciliation-window'
-import { ClientSessionTabSelectionStore } from '../client-session-tab-selection'
-import { WorktreeTerminalMutationLock } from '../worktree-terminal-mutation-lock'
-import { RemoteRuntimeTerminalCreateIdempotency } from '../remote-runtime-terminal-create-idempotency'
-import type { PtyIncarnationId } from '../../../shared/pty-incarnation'
-import type { MobileSessionTabsNotifyCoalescer } from '../mobile-session-tabs-notify-coalescer'
-import { createMobileSessionTabsNotifyCoalescer } from '../mobile-session-tabs-notify-coalescer'
-import type { MobileSessionTabsAgentStatusHeartbeat } from '../mobile-session-tabs-agent-status-heartbeat'
-import { createMobileSessionTabsAgentStatusHeartbeat } from '../mobile-session-tabs-agent-status-heartbeat'
-import { TerminalFocusNavigationCoalescer } from '../terminal-focus-navigation-coalescer'
-import type {
-  PtyControllerInventory,
-  RuntimePtyController
-} from '../runtime-pty-controller-contract'
-import type { RuntimeLeafRecord } from '../runtime-terminal-state-records'
-import type { TerminalHandleRecord } from '../runtime-terminal-contracts'
-import type { PtyIncarnationHandleRecord } from '../orca-runtime-core'
-import { MailPointerRepointScheduler } from '../orchestration/mail-pointer-repoint-scheduler'
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { ClientHostedPageReconciliationWindow } from '../browser/client-pages/client-hosted-page-reconciliation-window'
+import { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
+import { WorktreeCreateIdempotencyLedger } from '../workspaces/creation/worktree-create-idempotency'
+import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
+import { createMobileSessionTabsAgentStatusHeartbeat } from '../session-lifecycle/publication/mobile-session-tabs-agent-status-heartbeat'
+import type { RuntimePtyController } from '../terminal/lifecycle/runtime-pty-controller-contract'
+import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
+import { MailPointerRepointScheduler } from '../orchestration/mailbox/notifications/mail-pointer-repoint-scheduler'
 import { RuntimeTerminalWaiterRegistry } from '../terminal/wait/terminal-waiter-registry'
-import { RuntimeTerminalWriter } from '../runtime-terminal-writer'
-import { writeRefused } from '../../../shared/pty-write-settlement'
-import { RuntimeTerminalIdlePolls } from '../terminal/wait/terminal-idle-polls'
-import { TerminalIntentionalStops } from '../terminal-intentional-stops'
-import { TerminalRunFactsRegister, type TerminalSpawnCommit } from '../terminal-run-facts'
-import type { TuiIdleEvidenceSource } from '../tui-idle-evidence-source'
-import { hasTerminalCommandPainted } from '../terminal-command-paint'
+import { writeRefused } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { TerminalIntentionalStops } from '../terminal/stop/terminal-intentional-stops'
+import { WorktreeTerminalLeases } from '../terminal/stop/worktree-terminal-leases'
+import { TerminalRunFactsRegister } from '../terminal/lifecycle/terminal-run-facts'
+import type { TerminalSpawnCommit } from '../terminal/lifecycle/terminal-run-facts'
+import type { TuiIdleEvidenceSource } from '../terminal/wait/tui-idle-evidence-source'
 import {
-  TUI_IDLE_DEFAULT_TIMEOUT_MS,
+  awaitsTerminalLaunchPaint,
+  hasTerminalCommandPainted
+} from '../terminal/input/terminal-command-paint-record'
+import {
   TUI_IDLE_POLL_INTERVAL_MS,
   TUI_IDLE_QUIESCENCE_MS
-} from '../orca-runtime-postlude'
-import { RuntimeTerminalWait as RuntimeTerminalWaitController } from '../terminal/wait/terminal-wait'
-import type { PtyLivenessVerdict } from '../../../shared/pty-liveness-verdict'
+} from '../terminal/wait/terminal-idle-policy'
+import { LazyRuntimeTerminalWait, LazyRuntimeTerminalWriter } from './lazy-runtime-terminal-io'
+import type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
+import { RuntimeBotConstructionHooks } from './runtime-bot-construction-hooks'
+import type { TerminalCursorContext } from '../../../shared/terminal/input/terminal-composer-draft'
+import { WindowGraphAuthority } from '../session-graph/window-graph-authority'
+import type { PtyLiveness } from '../terminal/lifecycle/pty-liveness'
 
-import { RuntimeConstructionServices } from './runtime-construction-services'
+export type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 
-export abstract class OrcaRuntimeWithRuntimeId extends RuntimeConstructionServices {
+export type ClientHostedPageObservation = MobileSessionTabSubscription | symbol
+
+export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHooks {
+  protected getLeafKey(tabId: string, leafId: string): string {
+    return `${tabId}::${leafId}`
+  }
+  protected abstract claimIdleShellPromptForPty(ptyId: string): Promise<boolean>
+  protected abstract readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null
   protected readonly runtimeId = randomUUID()
 
   protected readonly startedAt = Date.now()
 
   protected readonly store!: RuntimeStore | null
 
-  protected readonly clientSettings!: RuntimeClientSettingsController
+  readonly clientSettings!: RuntimeClientSettingsController
 
   protected readonly automation!: RuntimeAutomationController
 
-  protected readonly artifacts = new RuntimeArtifactController()
+  readonly artifacts = new RuntimeArtifactController(() => this.store?.getSettings?.())
+
+  protected readonly terminalHostScope = new TerminalListHostScope({
+    getStore: () => this.store,
+    tryGetExecutionHostIdForWorktree: (id) => this.tryGetExecutionHostIdForWorktree(id)
+  })
 
   protected readonly orchestrationEnvironmentTransport!: OrchestrationEnvironmentTransport | null
 
-  protected readonly orchestrationFederation!: RuntimeOrchestrationFederation
+  protected readonly orchestrationFederation!: LazyRuntimeOrchestrationFederation
 
-  protected rendererGraphEpoch = 0
+  protected abstract readonly terminalIdentity: TerminalIdentitySource
+  protected abstract readonly rendererGraphEpoch: number
 
-  protected graphStatus: RuntimeGraphStatus = 'unavailable'
-
-  protected authoritativeWindowId: number | null = null
-
-  protected headlessGraphFallbackAvailable = false
-
-  /** Unlike the fallback flag, promotion never clears this: a serve host owns its graph for life. */
-  protected servesHeadlessGraph = false
-
-  protected pendingHeadlessPromotionWindowId: number | null = null
-
-  protected rendererGeneration: string | null = null
-
-  protected readonly graphReloadLifecycle = new RuntimeGraphReloadLifecycle({
-    timeoutMs: RUNTIME_GRAPH_RELOAD_TIMEOUT_MS,
-    onSettled: ({ revision, windowId, outcome, durationMs }) => {
-      console.info(
-        `[runtime-graph] reload revision=${revision} window=${windowId} outcome=${outcome} durationMs=${durationMs}`
-      )
-    },
-    onTimeout: (_revision, windowId) => this.handleGraphReloadTimeout(windowId)
+  readonly graphAuthority = new WindowGraphAuthority({
+    getRendererEpoch: () => this.rendererGraphEpoch,
+    isFrozenForQuit: () => this.isFrozenForQuit()
   })
 
-  protected tabs = new Map<string, RuntimeSyncedTab>()
-
-  mobileSessionTabsByWorktree = new Map<string, RuntimeMobileSessionTabsSnapshot>()
-
-  /** Single host writer for mobile session snapshots; versions are total-order stamps. */
-  storeMobileSessionSnapshot(
-    worktreeId: string,
-    snapshot: RuntimeMobileSessionTabsSnapshot
-  ): RuntimeMobileSessionTabsSnapshot {
-    const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
-    snapshot = preserveTerminalRetirementProofs(snapshot, existing)
-    const snapshotVersion = existing
-      ? Math.max(snapshot.snapshotVersion, existing.snapshotVersion + 1)
-      : snapshot.snapshotVersion
-    const stamped =
-      snapshotVersion === snapshot.snapshotVersion ? snapshot : { ...snapshot, snapshotVersion }
-    this.mobileSessionTabsByWorktree.set(worktreeId, stamped)
-    return stamped
+  protected get graphStatus(): RuntimeGraphStatus {
+    return this.graphAuthority.status
   }
 
-  protected structuredAgentSessionTabRestorePromise: Promise<void> | null = null
+  protected get authoritativeWindowId(): number | null {
+    return this.graphAuthority.windowId
+  }
 
-  // Whether the last tab restore ran with chats on disk but no host to list them.
-  protected structuredAgentSessionInventoryUnverifiable = false
+  protected hasAuthoritativeWindow(): boolean {
+    return this.graphAuthority.liveWindowId() !== null
+  }
 
-  protected structuredAgentSessionStartupRestorePromise: Promise<void> | null = null
+  protected abstract readonly tabs: TerminalIdentitySource['tabs']
 
-  protected mobileSessionTabsChangeSequence = 0
+  protected legacyStructuredSessionTabIds: readonly string[] = []
 
-  protected sessionTabsInventoryPublicationEpoch: number | null = null
+  readonly mobileSessionTabsByWorktree = new MobileSessionSnapshotsByWorktree()
 
-  protected sessionTabsInventoryWaiters = new Set<() => void>()
+  /** Active scoped title authority during an in-flight graph install, so row writes record prior authority. */
+  protected activeScopedTitleAuthority: SessionState.ScopedTitleAuthorityObserver | null = null
 
-  // Worktrees answered with the unpublished placeholder, owed their real answer once the graph publishes.
-  protected worktreesAwaitingSessionTabsPublication = new Set<string>()
+  abstract storeMobileSessionSnapshot(
+    worktreeId: string,
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    projectedOrder?: MainSessionTabRows
+  ): RuntimeMobileSessionTabsSnapshot
+
+  /** Version-only bump for an already-stored snapshot without re-projecting main order or retirement proofs. */
+  protected bumpMobileSessionSnapshotVersion(
+    worktreeId: string,
+    stored: RuntimeMobileSessionTabsSnapshot
+  ): RuntimeMobileSessionTabsSnapshot {
+    const bumped = { ...stored, snapshotVersion: stored.snapshotVersion + 1 }
+    this.mobileSessionTabsByWorktree.set(worktreeId, bumped)
+    return bumped
+  }
 
   protected readonly clientHostedPageReconciliation = new ClientHostedPageReconciliationWindow(
     Date.now()
   )
 
-  // Main-local touches advance stored versions; reject unchanged renderer resends using
-  // the renderer's last accepted epoch/version instead.
-  protected acceptedRendererMobileSnapshotByWorktree = new Map<
+  // Main touches advance stored versions; compare renderer resends against the last accepted renderer stamp.
+  // Its occupant and inventory let a later frame name that inventory instead of resending every row.
+  protected readonly acceptedRendererMobileSnapshotByWorktree = new Map<
     string,
-    {
-      publicationEpoch: string
-      rendererVersion: number
-      rendererTabCount: number
-      rendererTabIdentityKeys: ReadonlySet<string>
-    }
+    SessionState.AcceptedRendererMobileSnapshot
   >()
 
-  // Why: worktree ids are path-derived and get recreated, so a renderer frame
-  // that raced the delete must be rejected by the removed occupant's identity.
-  // Entries are cleared once a snapshot carrying the successor's instanceId
-  // is accepted; identity-less frames are fenced by renderer generation.
+  // Recreated path ids need occupant fences against pre-delete renderer frames.
+  // Clear on successor instance acceptance; identity-less frames remain renderer-generation-fenced.
   protected readonly removedMobileSessionWorktreeIds = new Map<
     string,
-    {
-      removedPublicationEpoch?: string
-      // Why: a rejected frame is still "published" on the renderer side, so a
-      // later unchanged-list mention must not spiral into resync requests.
-      rejectedPublication?: boolean
-    }
+    SessionState.RemovedMobileSessionWorktree
   >()
 
   protected clientSessionTabSelections = new ClientSessionTabSelectionStore()
 
-  // Why: idempotency map for mobile terminal creation — a retried create with the
-  // same clientMutationId returns the in-flight operation instead of duplicating.
-  protected mobileTerminalCreateByMutationId = new Map<
+  protected readonly terminalLeases = new WorktreeTerminalLeases((event) =>
+    this.emitClientEvent(event)
+  )
+
+  // Mobile connection migration and CLI timeout retries reuse the same mutation's worktree create.
+  protected readonly worktreeCreateIdempotency = new WorktreeCreateIdempotencyLedger()
+
+  // #7587: hidden renderer graph-sync can time out after a live PTY spawns.
+  // In-flight mobile creates let the spawn publish main-side; ordinary renderer spawns must not.
+  protected readonly pendingMobileTerminalCreatesByKey = new Map<
     string,
-    Promise<RuntimeMobileSessionCreateTerminalResult>
+    SessionState.PendingMobileTerminalCreate
   >()
 
-  protected readonly terminalCreateIdempotency = new RemoteRuntimeTerminalCreateIdempotency()
-
-  // Why: concurrent clients sleeping one host workspace must share one physical teardown.
-  protected terminalSleepByWorktreeId = new Map<
-    string,
-    Promise<RuntimeWorktreeTerminalSleepResult>
-  >()
-
-  protected readonly terminalMutationLock = new WorktreeTerminalMutationLock()
-
-  protected terminalSleepStateByWorktreeId = new Map<
-    string,
-    {
-      worktreeId: string
-      generation: number
-      phase: 'stopping' | 'partial' | 'sleeping'
-      ptyIds: string[]
-      terminalHandles: string[]
-      terminalHandlesByPtyId: Record<string, string[]>
-    }
-  >()
-
-  protected terminalSleepGeneration = 0
-
-  protected terminalPaneRecoveryByIdentity = new Map<string, Promise<RuntimeTerminalResolvePane>>()
-
-  // Why: idempotency map for worktree.create — a create interrupted by a mobile
-  // connection migration is retried with the same clientMutationId and returns
-  // the in-flight (or just-finished) operation instead of a duplicate worktree.
-  protected worktreeCreateByMutationId = new Map<string, Promise<unknown>>()
-
-  // Why: a mobile create waits for the renderer to publish the new tab's surface
-  // via graph-sync, but a throttled/hidden renderer can park that past the surface
-  // timeout and the create would then destroy the live PTY (#7587). This lets the
-  // renderer's own PTY spawn publish the surface main-side, scoped to in-flight
-  // creates so ordinary renderer spawns never publish here.
-  protected pendingMobileTerminalCreatesByKey = new Map<
-    string,
-    {
-      activate: boolean
-      paired: boolean
-      selectIfNoActiveTab: boolean
-      viewMode?: 'terminal' | 'chat'
-      /** Resolved agent launch command, kept so a settle over a bare renderer
-       *  PTY can still deliver the launch instead of succeeding silently (STA-3214). */
-      startupCommand?: string
-    }
-  >()
-
-  protected mobileSessionTabListeners = new Set<{
-    listener: (snapshot: RuntimeMobileSessionTabsResult, changeSequence: number) => void
-    clientNavigationId?: string
-  }>()
-
-  protected pendingMobileSessionTabsChangeSequenceByWorktree = new Map<string, number>()
-
-  // Why: one watermark per repo replaces per-closed-pane fences while preserving stale-write safety.
+  // Per-repo watermarks replace closed-pane fences while retaining stale-write protection.
   protected terminalTopologyRevisionByRepoId = new Map<string, number>()
 
-  // Why: provider exit can beat surface registration; that exact dead incarnation must never publish.
-  protected earlyExitedPtyIncarnations = new Map<string, PtyIncarnationId | null>()
-
-  protected pendingPtyRegistrationIncarnations = new Map<string, PtyIncarnationId | null>()
-
-  // Why public: the PTY IPC layer's stop paths write it and its exit delivery reads it.
-  readonly intentionalPtyStops = new TerminalIntentionalStops()
+  readonly intentionalPtyStops = new TerminalIntentionalStops((...s) => this.onPtyStopSettled(...s))
 
   readonly terminalRunFacts = new TerminalRunFactsRegister()
 
-  /** Both spawn-commit funnels report each committed process here, once. */
   noteTerminalSpawnCommit(commit: TerminalSpawnCommit, expectedSourceBinding?: unknown): void {
     this.terminalRunFacts.recordSpawnCommit(commit, expectedSourceBinding)
     this.intentionalPtyStops.noteSpawnCommit(commit.id)
   }
 
-  // Coalesce title/status notifications and emit the latest session snapshot.
-  protected readonly mobileSessionTabsNotifyCoalescer: MobileSessionTabsNotifyCoalescer =
-    createMobileSessionTabsNotifyCoalescer((worktreeId) =>
-      this.flushScheduledMobileSessionTabsChanged(worktreeId)
-    )
-
-  protected readonly mobileSessionTabsAgentStatusHeartbeat: MobileSessionTabsAgentStatusHeartbeat =
+  protected readonly mobileSessionTabsAgentStatusHeartbeat =
     createMobileSessionTabsAgentStatusHeartbeat(
-      (ptyId) => this.getMobileSessionWorktreeIdsForPty(ptyId),
-      (worktreeId) => this.touchMobileSessionTabsForWorktree(worktreeId)
+      (ptyId) => this.mobileSessionTabsByWorktree.worktreeIdsForPty(ptyId),
+      // Agent status is shown in the host's list alone (`scheduleSessionTabListAgentStatusHeartbeat`).
+      (worktreeId) => this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
     )
 
-  // Concurrent focus requests share one host reveal; the latest pane wins.
-  protected readonly terminalFocusNavigationCoalescer =
-    new TerminalFocusNavigationCoalescer<RuntimeTerminalFocus>()
+  /** Rank launch authority first, then foreground evidence for agents Orca did not launch. */
+  getPaneTerminalAgent(ptyId: string | null | undefined): TerminalAgent | null {
+    const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+    return pty?.launchAgent ?? pty?.foregroundAgent ?? pty?.launchCommandAgent ?? null
+  }
 
-  protected pendingMobileSessionPtyAggregateInventoryRefresh: Promise<PtyControllerInventory | null> | null =
-    null
-
-  /** The agent Orca believes owns this pane, for tui-idle evidence ranking. Launch
-   *  authority first; the live foreground agent covers panes Orca did not launch. */
   protected getPaneAgentForTuiIdle(ptyId: string | null | undefined): TuiAgent | null {
-    if (!ptyId) {
-      return null
-    }
-    const pty = this.ptysById.get(ptyId)
-    const agent = pty?.launchAgent ?? pty?.foregroundAgent ?? null
+    const agent = this.getPaneTerminalAgent(ptyId)
     return isTuiAgent(agent) ? agent : null
   }
 
-  /** One-shot delivery retries, keyed by leaf. See checkDeliverySettledAndArmRecheck. */
-  protected deliveryRecheckTimersByLeafKey = new Map<string, ReturnType<typeof setTimeout>>()
+  protected abstract hasUnexpectedLaunchComposerText(
+    ptyId: string,
+    readScreen?: () => readonly string[] | null
+  ): boolean
 
-  // Why: counts authoritative graph statements so a PTY's recorded surface can be told apart
-  // from one the graph has simply not published yet (pty-recorded-surface-topology.ts).
-  protected graphSequence = 0
+  // Sequence authoritative graph statements to distinguish absent surfaces from unpublished ones.
+  protected abstract readonly graphSequence: number
 
-  protected leaves = new Map<string, RuntimeLeafRecord>()
+  protected abstract readonly leaves: TerminalIdentitySource['leaves']
 
-  // Why: PTY output is a per-keystroke hot path. Looking up affected leaves by
-  // ptyId keeps active TUI redraws independent of the total open terminal count.
-  protected leavesByPtyId = new Map<string, RuntimeLeafRecord[]>()
+  // Index per-keystroke output by PTY so redraw cost does not scale with all open terminals.
+  protected leavesByPtyId = new Map<string, readonly RuntimeLeafRecord[]>()
 
-  handles = new Map<string, TerminalHandleRecord>()
+  abstract readonly handles: TerminalIdentitySource['handles']
 
-  protected handleByLeafKey = new Map<string, string>()
+  protected abstract readonly handleByLeafKey: TerminalIdentitySource['leafHandles']
 
-  protected handleByPtyId = new Map<string, string>()
+  protected abstract readonly handleByPtyId: TerminalIdentitySource['reverse']
 
-  protected handleByPtyIncarnation = new Map<string, PtyIncarnationHandleRecord>()
+  protected abstract readonly handleByPtyIncarnation: TerminalIdentitySource['incarnations']
 
-  // A provider announces a replacement before the spawn commit can bind its
-  // pane. Keep the predecessor aliases fenced during that hand-off window.
-  protected pendingPtyHandleReplacementFences = new Map<
-    string,
-    {
-      incarnationId: PtyIncarnationId
-      staleHandles: Set<string>
-      pendingRegistration: boolean
-    }
-  >()
-
-  // Why: pointer state is process-local; one harmless replay after restart avoids a wire or schema change.
-  protected readonly lastPointedMessageSequenceByHandle = new Map<string, number>()
-
-  // Why: a waiter can reserve an older row while a newer row advances the sequence watermark.
-  protected readonly pointedMessageIdsByHandle = new Map<string, Set<string>>()
-
-  protected readonly mailPointerRepointScheduler = new MailPointerRepointScheduler((handle) =>
-    this.repointPendingMessagesForHandle(handle)
+  protected readonly mailPointerRepointScheduler = new MailPointerRepointScheduler(
+    (handle) => this.repointPendingMessagesForHandle(handle),
+    (handle) => this.repointRestoredMessagesForHandle(handle)
   )
-
-  protected syntheticTerminalHandles = new Set<string>()
 
   protected detachedPreAllocatedLeaves = new Map<string, RuntimeLeafRecord>()
 
-  protected graphSyncCallbacks: (() => void)[] = []
+  protected readonly graphSyncCallbacks: (() => void)[] = []
 
   protected readonly terminalWaiters = new RuntimeTerminalWaiterRegistry()
 
-  protected readonly terminalWriter = new RuntimeTerminalWriter(
+  protected readonly terminalWriter = new LazyRuntimeTerminalWriter([
     (ptyId, data, inputKind) => this.ptyController?.write(ptyId, data, inputKind) ?? false,
     (ptyId) => this.getPtyWriteHostPlatform(ptyId),
     (ptyId) => this.getPtyAgent(ptyId),
     (ptyId, data, inputKind) =>
       this.ptyController?.writeWithSettlement?.(ptyId, data, inputKind) ??
-      writeRefused('provider_cannot_settle')
-  )
+      writeRefused('provider_cannot_settle'),
+    (ptyId) => this.claimIdleShellPromptForPty(ptyId)
+  ])
 
-  // Why one source: every tui-idle site must read the same evidence, or they rank one pane differently.
+  // Every tui-idle site must rank the same pane evidence identically.
   protected readonly tuiIdleEvidenceSource: TuiIdleEvidenceSource = {
     quiescenceMs: TUI_IDLE_QUIESCENCE_MS,
-    getTabTitle: (tabId) => this.tabs.get(tabId)?.title ?? null,
     getAdoptedPtyIdleStatus: (pty) => this.getAdoptedPtyExplicitIdleStatus(pty),
     getPaneAgent: (ptyId) => this.getPaneAgentForTuiIdle(ptyId),
     getFirstPartyAgentStatus: (ptyId) =>
       (ptyId ? this.ptysById.get(ptyId)?.lastExplicitAgentStatus : null) ?? null,
-    getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
-    readScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
-    readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
-    getTitleObservedAtEpochMs: (ptyId) =>
-      (ptyId ? this.ptysById.get(ptyId)?.lastOscTitleEpochMs : null) ?? null
+    getHookTurn: (ptyId, agent) => this.tuiIdleHookTurns.read(ptyId, agent),
+    readScreenLines: (ptyId) => this.terminalScreens.readLines(ptyId),
+    readRuledScreen: (ptyId) => this.terminalScreens.readRuled(ptyId),
+    readCaughtUpRuledScreen: (ptyId) => this.terminalScreens.readCaughtUpRuled(ptyId),
+    getOutputClockAt: (ptyId) => this.reattachedAgentStatus.readOutputClockAt(ptyId),
+    // Why the pane's own agent: a wait's caller types at once, without mail's probe of a hook-named one.
+    isSettledForDelivery: (ptyId) =>
+      this.getPaneTerminalAgent(ptyId) !== null && this.isAgentSettledForDelivery(ptyId),
+    hasEmptyInputComposer: (ptyId) =>
+      this.readCaughtUpComposerTypedText(ptyId) === '' &&
+      !this.terminalInputHolds.isAwaitingUserInput(ptyId),
+    readCursorLineContext: (ptyId, rows) => this.readCaughtUpCursor(ptyId, rows),
+    hasUnexpectedLaunchComposerText: (ptyId, readScreen) =>
+      this.hasUnexpectedLaunchComposerText(ptyId, readScreen),
+    readScreenClearingBlockedTail: (id, tail) => this.readScreenClearingBlockedTailForPty(id, tail)
   }
 
-  protected readonly terminalIdlePolls = new RuntimeTerminalIdlePolls({
-    ...this.tuiIdleEvidenceSource,
-    intervalMs: TUI_IDLE_POLL_INTERVAL_MS,
-    getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
-    hasCommandPainted: (ptyId) => {
-      const pty = this.ptysById.get(ptyId)
-      return pty === undefined || hasTerminalCommandPainted(pty)
-    },
-    // Why the runtime's own emulator: a provider snapshot would be a host round trip per tick.
-    readVisibleScreen: (ptyId) =>
-      this.headlessTerminals.has(ptyId)
-        ? this.readHeadlessVisibleTerminalState(ptyId).then(
-            (screen) => screen?.lines.join('\n') ?? null
-          )
-        : null,
-    getLiveLeaf: (leaf) => this.leaves.get(this.getLeafKey(leaf.tabId, leaf.leafId)) ?? leaf,
-    resolve: (waiter, result) => this.terminalWaiters.resolve(waiter, result)
-  })
-
-  protected readonly terminalWait = new RuntimeTerminalWaitController(
+  protected readonly terminalWait = new LazyRuntimeTerminalWait(
     {
       ...this.tuiIdleEvidenceSource,
-      defaultTimeoutMs: TUI_IDLE_DEFAULT_TIMEOUT_MS,
-      getLivePty: (handle) => this.getLivePtyForHandle(handle),
-      getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle),
+      getTerminalPty: (handle, condition) =>
+        condition === 'exit'
+          ? this.getExitWaitPtyForHandle(handle)
+          : this.getTerminalPtyForHandle(handle),
+      exitUnsettled: (pty) =>
+        pty.lastExitCode === null &&
+        mainBindsUnendedTerminal(this, pty.ptyId, this.ptyLiveness.tracked(pty.ptyId)),
       startVisibleReadProbe: (waiter, waiterTimeoutMs, agent) =>
         this.startTuiIdleVisibleReadProbe(waiter, waiterTimeoutMs, agent)
     },
     this.terminalWaiters,
-    this.terminalIdlePolls
+    {
+      ...this.tuiIdleEvidenceSource,
+      intervalMs: TUI_IDLE_POLL_INTERVAL_MS,
+      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
+      getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
+      hasCommandPainted: (ptyId) => hasTerminalCommandPainted(this.ptysById.get(ptyId) ?? {}),
+      awaitsLaunchPaint: (ptyId) => awaitsTerminalLaunchPaint(this.ptysById.get(ptyId) ?? {}),
+      // Runtime emulator reads avoid a provider round trip on every poll.
+      readVisibleScreen: (ptyId) =>
+        this.headlessTerminals.has(ptyId)
+          ? this.terminalScreens
+              .readModelVisible(ptyId)
+              .then((screen) => screen?.lines.join('\n') ?? null)
+          : null,
+      resolve: (waiter, result) => this.terminalWaiters.resolve(waiter, result),
+      requestReattachedRepaint: (ptyId) => this.reattachedAgentStatus.requestRepaint(ptyId),
+      confirmRestTitle: (ptyId, agent) =>
+        this.launchedAgentForegrounds.confirmRestTitle(ptyId, agent)
+    }
   )
 
+  protected abstract readonly ptyLiveness: PtyLiveness
+
+  protected ptyControllerGeneration = 0
   protected ptyController: RuntimePtyController | null = null
-
-  protected readonly ptyLivenessVerdictByPtyId = new Map<
-    string,
-    { verdict: PtyLivenessVerdict; observedAt: number }
-  >()
-
-  protected ptyLivenessObservationSequence = 0
 }

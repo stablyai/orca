@@ -1,18 +1,29 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
-import { gitFastForward, gitPull, gitPullRebaseFromBase, gitPush } from '../../../git/remote'
-import { validateGitPushTarget } from '../../../git/push-target-validation'
-import { resolveRegisteredWorktreePath } from '../../registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../local-worktree-runtime-options'
-import { materializeWorktreePushTargetRemote } from '../../worktree-remote'
+import { gitFastForward, gitPull, gitPush } from '../../../git/remotes/remote'
+import { gitPullRebaseFromBase } from '../../../git/remotes/remote-rebase'
+import type {
+  GitPullResult,
+  RebaseFromBaseResult
+} from '../../../../shared/git/status/git-status-types'
+import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
+import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import {
+  ipcGitWorktreeTarget,
+  materializeWorktreePushTargetRemote
+} from '../../worktrees/worktree-remote'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host'
+import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
-export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandlerContext): void {
+export function registerGitRemoteBranchMutationHandlers(
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar
+): void {
   const { store } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'git:push',
     async (
       _event,
@@ -25,7 +36,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
         pushTarget?: GitPushTarget
       }
     ): Promise<void> => {
-      // Why: coerce to strict boolean so a malformed payload (e.g. string 'false') can't enable --set-upstream; mirror in src/relay/git-handler.ts.
+      // Require literal true so malformed values such as string false cannot enable --set-upstream.
       const publish = args.publish === true
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
@@ -41,7 +52,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
             store,
             undefined,
             gitOptions,
-            args.worktreeId
+            ipcGitWorktreeTarget(args)
           )
         : undefined
       if (materializedPushTarget) {
@@ -58,7 +69,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:pull',
     async (
       _event,
@@ -67,8 +78,9 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
         worktreeId?: string
         connectionId?: string
         pushTarget?: GitPushTarget
+        afterFetch?: boolean
       }
-    ): Promise<void> => {
+    ): Promise<GitPullResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -83,7 +95,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
             store,
             undefined,
             gitOptions,
-            args.worktreeId
+            ipcGitWorktreeTarget(args)
           )
         : undefined
       if (materializedPushTarget) {
@@ -92,14 +104,19 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
           admissionTier: 'interactive'
         })
       }
-      await gitPull(worktreePath, materializedPushTarget, {
-        ...gitOptions,
-        admissionTier: 'interactive'
-      })
+      return gitPull(
+        worktreePath,
+        materializedPushTarget,
+        {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        },
+        args.afterFetch
+      )
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:fastForward',
     async (
       _event,
@@ -109,7 +126,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
         connectionId?: string
         pushTarget?: GitPushTarget
       }
-    ): Promise<void> => {
+    ): Promise<GitPullResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -124,7 +141,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
             store,
             undefined,
             gitOptions,
-            args.worktreeId
+            ipcGitWorktreeTarget(args)
           )
         : undefined
       if (materializedPushTarget) {
@@ -133,19 +150,19 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
           admissionTier: 'interactive'
         })
       }
-      await gitFastForward(worktreePath, materializedPushTarget, {
+      return gitFastForward(worktreePath, materializedPushTarget, {
         ...gitOptions,
         admissionTier: 'interactive'
       })
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:rebaseFromBase',
     async (
       _event,
       args: { worktreePath: string; baseRef: string; connectionId?: string }
-    ): Promise<void> => {
+    ): Promise<RebaseFromBaseResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -153,7 +170,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
         args.worktreePath,
         worktreePath
       )
-      await gitPullRebaseFromBase(worktreePath, args.baseRef, {
+      return gitPullRebaseFromBase(worktreePath, args.baseRef, {
         ...gitOptions,
         admissionTier: 'interactive'
       })

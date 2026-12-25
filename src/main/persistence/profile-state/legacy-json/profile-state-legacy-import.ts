@@ -1,17 +1,18 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { Store } from '../../loading-store/store'
-import type { ProfileStateStartupPaneAlias } from '../../loading-store/profile-state-authority'
-import { ProfileStateAuthorityBootstrapError } from '../profile-state-recovery-required'
+import type { ProfileStateStartupPaneAlias } from '../../loading-store/profile-writing/profile-state-authority'
+import { ProfileStateAuthorityBootstrapError } from '../recovery/profile-state-recovery-required'
 import {
   PROFILE_STATE_LEGACY_BACKUP_COUNT,
   profileStateLegacyBackupPath
 } from './profile-state-legacy-backup-path'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function prepareLegacyProfileState(dataFile: string, rawJson: string) {
   try {
     return prepareLegacySnapshot(dataFile, rawJson)
   } catch (error) {
-    // Import the first usable legacy backup without overwriting the damaged source.
+    // Preserve the damaged source while trying the backup ring.
     for (let index = 0; index < PROFILE_STATE_LEGACY_BACKUP_COUNT; index += 1) {
       const path = profileStateLegacyBackupPath(dataFile, index)
       if (!existsSync(path)) {
@@ -22,11 +23,11 @@ export function prepareLegacyProfileState(dataFile: string, rawJson: string) {
         console.warn(`[profile-state] Recovered legacy state from ${path}`)
         return prepared
       } catch {
-        // A corrupt backup must not prevent trying the remaining legacy ring.
+        // Keep trying later backups after corruption.
       }
     }
     throw new ProfileStateAuthorityBootstrapError(
-      `Failed to load imported profile state or its legacy backups: ${dataFile}. ${error instanceof Error ? error.message : String(error)}`
+      `Failed to load imported profile state or its legacy backups: ${dataFile}. ${errorMessage(error)}`
     )
   }
 }
@@ -38,5 +39,5 @@ function prepareLegacySnapshot(dataFile: string, serializedState: string) {
     serializedState,
     collectUnboundPaneAlias: (entry) => unboundPaneAliases.push(entry)
   })
-  return { prepared: store.prepareProfileStateExport(), unboundPaneAliases }
+  return { prepared: store.parts.storage.prepareExport(), unboundPaneAliases }
 }

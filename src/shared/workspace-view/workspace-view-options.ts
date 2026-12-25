@@ -1,13 +1,11 @@
-import type { PersistedUIState } from '../persisted-ui-state-types'
+import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import type {
   AgentActivityDisplayMode,
   ProjectOrderBy,
   WorktreeCardProperty
-} from '../ui-chrome-types'
+} from '../ui-chrome/ui-chrome-types'
 
-// The desktop sidebar's "Workspace options", as data. Each surface renders this list through a
-// table keyed on WorkspaceViewOptionKey, so an option added here fails to compile until it renders.
-// The labels are the English copy; the desktop localizes its own, checked equal by a test.
+// Every surface renders an exhaustive option-key table. Desktop localizes these English labels; tests check parity.
 
 export type WorkspaceGroupBy = PersistedUIState['groupBy']
 export type WorkspaceSortBy = PersistedUIState['sortBy']
@@ -75,6 +73,7 @@ export const WORKSPACE_CARD_DISPLAY_CHOICES = [
   { id: 'issue', label: 'GitHub issues' },
   { id: 'linear-issue', label: 'Linear issues' },
   { id: 'jira-issue', label: 'Jira issues' },
+  { id: 'pr', label: 'PR/MR link' },
   { id: 'comment', label: 'Notes' },
   { id: 'automation', label: 'Automation' },
   { id: 'cli', label: 'Orca CLI' },
@@ -84,10 +83,7 @@ export const WORKSPACE_CARD_DISPLAY_CHOICES = [
   { id: 'branch', label: 'Branch name' }
 ] as const satisfies readonly WorkspaceViewChoice<WorktreeCardProperty>[]
 
-/**
- * The Show properties row's value: "hover" under the compact layout (properties show on hover),
- * otherwise how many properties show; null when none do.
- */
+/** Return "hover" for compact properties, otherwise the shown count or null for none. */
 export function getWorkspaceCardPropertiesValue(
   shownProperties: readonly string[],
   compactWorktreeCards: boolean
@@ -101,24 +97,9 @@ export function getWorkspaceCardPropertiesValue(
   return count > 0 ? count : null
 }
 
-/** Project groups can hold folder workspaces, whose identity is a path, not a branch. */
-export function getWorkspaceCardDisplayChoiceLabel(
-  choice: (typeof WORKSPACE_CARD_DISPLAY_CHOICES)[number],
-  hasProjectGroups: boolean
-): string {
-  return choice.id === 'branch' && hasProjectGroups ? 'Branch / folder path' : choice.label
-}
-
 export type WorkspaceViewSection = 'show' | 'group' | 'arrange' | 'filters'
 
-export const WORKSPACE_VIEW_SECTION_LABELS: Record<WorkspaceViewSection, string | null> = {
-  show: 'Show',
-  group: 'Group by',
-  arrange: null,
-  filters: 'Filters'
-}
-
-export const WORKSPACE_VIEW_OPTIONS = [
+const WORKSPACE_VIEW_OPTIONS = [
   { key: 'hosts', section: 'show', label: 'Hosts' },
   { key: 'projects', section: 'show', label: 'Projects' },
   { key: 'groupBy', section: 'group', label: 'Group by' },
@@ -149,11 +130,10 @@ export const WORKSPACE_VIEW_OPTIONS = [
   { key: 'hideDetachedHeadWorkspaces', section: 'filters', label: 'Hide detached HEAD' }
 ] as const satisfies readonly { key: string; section: WorkspaceViewSection; label: string }[]
 
-export type WorkspaceViewOption = (typeof WORKSPACE_VIEW_OPTIONS)[number]
+type WorkspaceViewOption = (typeof WORKSPACE_VIEW_OPTIONS)[number]
 export type WorkspaceViewOptionKey = WorkspaceViewOption['key']
 
-/** What decides which options a surface shows right now. */
-export type WorkspaceViewOptionContext = {
+type WorkspaceViewOptionContext = {
   groupBy: PersistedUIState['groupBy']
   hideSleepingWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
@@ -163,6 +143,8 @@ export type WorkspaceViewOptionContext = {
   projectCount: number
   /** Paired servers exist, or might: other-client workspaces only come from shared servers. */
   mayHaveServerHosts: boolean
+  /** False on surfaces whose ordinary rows use a fixed layout (e.g. phone Simple rows). */
+  supportsCardDisplayOptions?: boolean
 }
 
 const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext) => boolean> = {
@@ -171,9 +153,10 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   groupBy: () => true,
   sortBy: () => true,
   projectOrderBy: (context) => context.groupBy === 'repo',
-  cardLayout: (context) => !context.newCardStyle,
-  cardProperties: (context) => !context.newCardStyle,
-  cardDisplay: (context) => context.newCardStyle,
+  cardLayout: (context) => context.supportsCardDisplayOptions !== false && !context.newCardStyle,
+  cardProperties: (context) =>
+    context.supportsCardDisplayOptions !== false && !context.newCardStyle,
+  cardDisplay: (context) => context.supportsCardDisplayOptions !== false && context.newCardStyle,
   hideSleepingWorkspaces: () => true,
   // Why: the exemption only bites while sleeping workspaces are being swept.
   alwaysShowDefaultBranchWorkspace: (context) => context.hideSleepingWorkspaces,

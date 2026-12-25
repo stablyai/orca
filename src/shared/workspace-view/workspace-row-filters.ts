@@ -1,12 +1,13 @@
-import type { ExecutionHostId } from '../execution-host'
-import type { PersistedUIState } from '../persisted-ui-state-types'
+import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import {
-  isHiddenByKindSwitch,
+  WORKSPACE_KINDS,
+  WORKSPACE_KIND_SWITCH,
   type WorkspaceKind,
   type WorkspaceKindSwitches
-} from '../worktree/workspace-kinds'
+} from '../worktree/visibility/workspace-kinds'
 
-/** The Workspace options filters, under their persisted names. One value, shared by every surface. */
+/** Persisted Workspace options filters shared across surfaces. */
 export type WorkspaceRowFilters = WorkspaceKindSwitches & {
   hideSleepingWorkspaces: boolean
   /** Keeps each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
@@ -17,7 +18,7 @@ export type WorkspaceRowFilters = WorkspaceKindSwitches & {
   visibleHostIds: readonly ExecutionHostId[] | null
 }
 
-/** Each filter's PersistedUIState field; a filter added to WorkspaceRowFilters fails to compile until listed. */
+/** Exhaustive mapping from each filter to its PersistedUIState field. */
 export const WORKSPACE_ROW_FILTER_UI_FIELDS = {
   hideSleepingWorkspaces: 'hideSleepingWorkspaces',
   alwaysShowDefaultBranchWorkspace: 'alwaysShowDefaultBranchWorkspace',
@@ -48,13 +49,13 @@ export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
   visibleHostIds: null
 }
 
-/**
- * How one surface reads the facts the filters decide on from its own rows. The desktop derives
- * them from its worktrees and tabs; the phone reads what the host stamped on the rows it served,
- * so a fact an older host never sent reads false and the row stays visible.
- */
+/** Desktop derives facts from worktrees/tabs; mobile reads host-stamped facts. Missing older-host facts read false to keep rows visible. */
 export type WorkspaceRowFactReader<Row> = {
   isArchived: (row: Row) => boolean
+  /** The row's own host copy of its project is hidden; not a filter, so Clear filters never lifts it. */
+  isInHiddenProject: (row: Row) => boolean
+  /** Every copy of the project is hidden; a filter naming it selects nothing visible, so it is ignored. */
+  isProjectHidden: (repoId: string) => boolean
   /** A folder workspace follows only the host and other-client filters (useSidebarHostVisibleScope). */
   isFolderWorkspace: (row: Row) => boolean
   repoId: (row: Row) => string
@@ -69,13 +70,7 @@ export type WorkspaceRowFactReader<Row> = {
   isSleeping: (row: Row) => boolean
 }
 
-/**
- * Whether "Hide sleeping" must keep this row (#8873).
- *
- * Why the main worktree and not the default-branch test: the project's primary checkout is its only
- * guaranteed entry point. Detached-HEAD and offline SSH mains fail the default-branch test yet often
- * have no sibling row, so sweeping them drops the whole project with no way back.
- */
+/** Exempt the main checkout from sleeping sweeps, including detached/offline mains that may be a project’s only entry point (#8873). */
 export function isSleepingSweepExempt(
   isMainWorktree: boolean,
   alwaysShowDefaultBranchWorkspace: boolean | undefined
@@ -83,8 +78,6 @@ export function isSleepingSweepExempt(
   return alwaysShowDefaultBranchWorkspace !== false && isMainWorktree
 }
 
-/** Whether a row survives the Workspace options filters; the sets are built once per call. */
-// How the evaluator asks each kind of a row; the switch for each kind comes from WORKSPACE_KIND_SWITCH.
 const KIND_READERS: Record<
   WorkspaceKind,
   <Row>(read: WorkspaceRowFactReader<Row>, row: Row) => boolean
@@ -95,14 +88,26 @@ const KIND_READERS: Record<
   detachedHead: (read, row) => read.isDetachedHead(row)
 }
 
+/** Build host/project sets once for the whole row filter pass. */
 function buildWorkspaceRowPredicate<Row>(
   filters: WorkspaceRowFilters,
   read: WorkspaceRowFactReader<Row>
 ): (row: Row) => boolean {
-  const repoIds = filters.filterRepoIds.length > 0 ? new Set(filters.filterRepoIds) : null
+  const listedFilterIds =
+    filters.filterRepoIds.length > 0
+      ? filters.filterRepoIds.filter((id) => !read.isProjectHidden(id))
+      : filters.filterRepoIds
+  const repoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   const hostIds = filters.visibleHostIds ? new Set(filters.visibleHostIds) : null
+  let activeKindReaders: (<R>(reader: WorkspaceRowFactReader<R>, item: R) => boolean)[] | undefined
+  for (let i = 0; i < WORKSPACE_KINDS.length; i += 1) {
+    const kind = WORKSPACE_KINDS[i]
+    if (filters[WORKSPACE_KIND_SWITCH[kind]]) {
+      ;(activeKindReaders ??= []).push(KIND_READERS[kind])
+    }
+  }
   return (row) => {
-    if (read.isArchived(row)) {
+    if (read.isArchived(row) || read.isInHiddenProject(row)) {
       return false
     }
     if (filters.hideWorkspacesFromOtherDevices && read.isOtherClient(row)) {
@@ -117,13 +122,17 @@ function buildWorkspaceRowPredicate<Row>(
     if (read.isFolderWorkspace(row)) {
       return true
     }
-    if (isHiddenByKindSwitch(filters, (kind) => KIND_READERS[kind](read, row))) {
-      return false
+    if (activeKindReaders) {
+      for (let i = 0; i < activeKindReaders.length; i += 1) {
+        if (activeKindReaders[i](read, row)) {
+          return false
+        }
+      }
     }
     if (repoIds && !repoIds.has(read.repoId(row))) {
       return false
     }
-    // Why the explicit hide above still wins: the exemption only shields a row from the sweep.
+    // Explicit hides still win; the exemption covers only the sleeping sweep.
     return (
       !filters.hideSleepingWorkspaces ||
       isSleepingSweepExempt(read.isMainWorktree(row), filters.alwaysShowDefaultBranchWorkspace) ||
@@ -141,10 +150,6 @@ export function filterWorkspaceRows<Row>(
   return rows.filter(buildWorkspaceRowPredicate(filters, read))
 }
 
-/**
- * The options button's badge: one per narrowing filter, plus one per selected project.
- * Why only known repos: a stale id left behind by a removed repo must not read as a filter.
- */
 /** The filters `target` sets differently from `current`; the exemption's absence means on. */
 export function changedWorkspaceRowFilters(
   current: WorkspaceRowFilters,
@@ -178,32 +183,36 @@ function comparableFilterValue(
 export function activeWorkspaceRowFilterKeys(
   filters: WorkspaceRowFilters
 ): (keyof WorkspaceRowFilters)[] {
-  return WORKSPACE_ROW_FILTER_KEYS.filter(
-    (key) => key in changedWorkspaceRowFilters(filters, NO_WORKSPACE_ROW_FILTERS)
-  )
+  const changed = changedWorkspaceRowFilters(filters, NO_WORKSPACE_ROW_FILTERS)
+  return WORKSPACE_ROW_FILTER_KEYS.filter((key) => key in changed)
 }
 
-/** The badge count: each active filter once, projects one per selected known project. */
-/** Pluralized "N filter(s)" for an options trigger's tooltip and accessibility label. */
-export function formatActiveFilterLabel(count: number): string {
-  return `${count} ${count === 1 ? 'filter' : 'filters'}`
-}
-
-/** The active-filter count as an options trigger's corner badge shows it. */
-export function formatActiveFilterBadge(count: number): string {
-  return count > 9 ? '9+' : String(count)
-}
-
-export function countActiveWorkspaceFilters(
+/** An effective restriction without a listed project still needs a way to clear it. */
+export function summarizeActiveWorkspaceFilters(
   filters: WorkspaceRowFilters,
-  knownRepoIds: readonly string[]
-): number {
+  knownRepoIds: readonly string[],
+  isProjectHidden: (repoId: string) => boolean
+): {
+  activeFilterCount: number
+  projectFilterCount: number
+  selectedRepoCount: number
+  /** The project picker can't clear it: it lists one project or less, or none of the selected ones. */
+  showClearProjectFilter: boolean
+} {
   const counted = activeWorkspaceRowFilterKeys(filters).filter(
     (key) =>
       key !== 'filterRepoIds' &&
-      // Why: the exemption only narrows the list while sleeping workspaces are swept.
+      // Disabling the exemption narrows only an active sleeping sweep.
       (key !== 'alwaysShowDefaultBranchWorkspace' || filters.hideSleepingWorkspaces)
   )
   const selectedRepoCount = knownRepoIds.filter((id) => filters.filterRepoIds.includes(id)).length
-  return counted.length + selectedRepoCount
+  const projectFilterCount =
+    selectedRepoCount || Number(filters.filterRepoIds.some((id) => !isProjectHidden(id)))
+  return {
+    activeFilterCount: counted.length + projectFilterCount,
+    projectFilterCount,
+    selectedRepoCount,
+    showClearProjectFilter:
+      projectFilterCount > 0 && (knownRepoIds.length <= 1 || selectedRepoCount === 0)
+  }
 }

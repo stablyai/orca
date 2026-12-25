@@ -1,43 +1,95 @@
-import { OrcaRuntimeWithInvalidateAllHandlesForPty } from './pty-handle-invalidation'
-import type { PtyIncarnationId } from '../../../../shared/pty-incarnation'
-import type { TuiAgent } from '../../../../shared/tui-agent'
-import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/stable-pane-id'
-import { isTuiAgent } from '../../../../shared/tui-agent-config'
-import { spawnSurfaceClaimSequence } from '../../pty-recorded-surface-topology'
-import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
-import type { OrchestrationCompatibilityTerminalAuthority } from '../../runtime-terminal-contracts'
-import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/runtime-session-contracts'
+import type {
+  RuntimePtyWorktreeRecord,
+  PtyRegistrationClaim
+} from '../records/runtime-terminal-state-records'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import { SleptLeafHandles } from '../../session-graph/slept-leaf-handles'
+import type { SleptMailRecord } from '../../orchestration/mailbox/routing/mail-wake-obligation'
+import { RuntimeHeadlessTabProperties } from '../../session-tabs/layout/headless-tab-properties'
+import { DaemonLaunchNotes } from './daemon-launch-note'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { spawnSurfaceClaimSequence } from '../surface/pty-recorded-surface-topology'
+import { orchestrationHostScopeOf } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
+import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { mainTerminalRegistered } from '../surface/main-terminal-surfaces'
+import { assertPaneBoundAtRegistration, isRuntimeHostedWorkspace } from './bind-first-registration'
+import { bindAgyTerminalAuthority } from '../../../antigravity/credentials/agy-terminal-authority'
+import type { PtyRegistrationClaims } from './pty-registration-claims'
+import type { PtyRegistrationBinding } from './registered-launches'
+import { RegisteredLaunches } from './registered-launches'
+import { PtyExecutionContexts } from '../launch/pty-execution-contexts'
 
-export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithInvalidateAllHandlesForPty {
+/** Binds a spawned or reattached process to its pane, workspace, handles and launch. */
+export abstract class OrcaRuntimeWithRegisterPty extends RuntimeHeadlessTabProperties {
   protected abstract ensurePtyBackedMobileSurfaceForRendererTab(
     worktreeId: string,
     tabId: string
   ): RuntimeMobileSessionCreateTerminalResult | null
 
-  protected abstract getOrchestrationCompatibilityHostScope(
-    pty: RuntimePtyWorktreeRecord
-  ): OrchestrationCompatibilityTerminalAuthority['hostScope'] | null
+  protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
+  protected abstract sleepingMailRecord(paneKey: string): SleptMailRecord | null
+  protected abstract watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
+
+  abstract readLaunchedAgentForeground(
+    ptyId: string,
+    agent: TuiAgent
+  ): Promise<LaunchedAgentForeground>
+
+  protected readonly daemonLaunchNotes = new DaemonLaunchNotes({
+    getPtyController: () => this.ptyController,
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+    watchLaunchComposer: (ptyId, agent) => this.watchLaunchComposer(ptyId, agent),
+    readLaunchedAgentForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
+    retireLaunchlessAgent: (paneKey) =>
+      this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, { launchRetired: true })
+  })
+
+  private readonly registeredLaunches = new RegisteredLaunches(
+    this.terminalIdentity,
+    {
+      paneOf: (pty) => this.paneOfPty(pty),
+      watchLaunchComposer: (ptyId, agent) => this.watchLaunchComposer(ptyId, agent)
+    },
+    this.daemonLaunchNotes
+  )
+
+  private readonly ptyExecutionContexts = new PtyExecutionContexts(
+    this.terminalIdentity,
+    this.wslDistroByPtyId,
+    this.ptyRegistrationClaims,
+    this.terminalCwds,
+    {
+      hasScreen: (ptyId) => this.headlessTerminals.has(ptyId),
+      disposeScreen: (ptyId) => this.headlessRetention.dispose(ptyId),
+      rebuildScreen: (ptyId) => this.headlessReplacement.replace(ptyId)
+    }
+  )
+
+  protected readonly sleptLeafHandles = new SleptLeafHandles({
+    identity: this.terminalIdentity,
+    runtimeId: this.runtimeId,
+    statusRowsOf: (paneKey) => this.getAgentStatusSnapshotForPaneFn?.(paneKey) ?? [],
+    sleepRecordOf: (paneKey) => this.sleepingMailRecord(paneKey),
+    savedPaneOf: (paneKey) => this.sleptAgents.savedPaneOf(paneKey),
+    latestDispatchOf: (paneKey) =>
+      this._orchestrationDb?.dispatchLookup.getLatestDispatchForTerminal('', paneKey),
+    adoptFirstPty: (leafKey, ptyId, generation) =>
+      this.terminalHandles.adoptFirstPtyForLeaf(leafKey, ptyId, generation),
+    lineCursors: this.terminalLineCursors
+  })
 
   registerPty(
     ptyId: string,
     worktreeId: string,
     connectionId: string | null = null,
-    binding?: {
-      tabId: string
-      leafId: string
-      incarnationId?: PtyIncarnationId
-      /** Handle allocated for the replacement incarnation, when one is known. */
-      terminalHandle?: string
-      agentLaunchAuthority?: { launchToken: string; launchAgent: TuiAgent }
-      providerReattachLaunchIdentity?: {
-        incarnationId: PtyIncarnationId
-        launchAgent: TuiAgent
-      }
-    },
+    binding?: PtyRegistrationBinding,
     isWsl?: boolean
   ): void {
-    this.assertPtyDidNotExitBeforeRegistration(ptyId, binding?.incarnationId)
+    this.ptyRegistrationClaims.assertNotExited(ptyId, binding?.incarnationId)
     const existingPty = this.ptysById.get(ptyId)
     // Why: a relay reattach can finish registering after a stop recorded that incarnation's exit.
     if (
@@ -50,7 +102,7 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithInvalida
     }
     this.invalidatePtyControllerInventoryForLifecycle(ptyId, connectionId)
     const replacementHandle = binding?.terminalHandle?.trim()
-    const pendingReplacement = this.pendingPtyHandleReplacementFences.get(ptyId)
+    const pendingReplacement = this.providerTerminalHandles.replacementFence(ptyId)
     const pendingReplacementMatches =
       pendingReplacement !== undefined &&
       pendingReplacement.pendingRegistration &&
@@ -62,21 +114,19 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithInvalida
       existingPty.incarnationId !== null &&
       existingPty.incarnationId !== binding.incarnationId
     if (incarnationChanged || pendingReplacementMatches) {
-      // A reconnect can register a replacement before inventory reports its exported handle.
-      // Drop every alias for the predecessor; a newly preallocated handle is retained only when
-      // the caller can prove it is the replacement's handle.
+      // Replacement reconnects can precede handle inventory; drop predecessor aliases unless the caller proves a preallocated handle belongs to the replacement.
       const directHandle = this.handleByPtyId.get(ptyId)
       const canPreserveReplacementHandle =
         replacementHandle !== undefined &&
         replacementHandle.startsWith('term_') &&
         directHandle === replacementHandle &&
         !pendingReplacement?.staleHandles.has(replacementHandle)
-      const invalidated = this.invalidateAllHandlesForPty(
+      const invalidated = this.terminalHandleRetirement.retireAllOfPty(
         ptyId,
         canPreserveReplacementHandle ? replacementHandle : undefined
       )
       if (binding?.incarnationId) {
-        this.rememberPtyHandleReplacementFence(
+        this.providerTerminalHandles.fenceReplaced(
           ptyId,
           binding.incarnationId,
           invalidated,
@@ -84,10 +134,9 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithInvalida
         )
       }
     }
-    this.ptyLivenessVerdictByPtyId.delete(ptyId)
-    this.terminalViewSubscribers.markSpawnPublished(ptyId)
-    // Why: record the renderer pane identity at spawn time so a stalled graph
-    // sync can't hide that a live PTY already backs a pending mobile create.
+    this.ptyLiveness.forget(ptyId)
+    this.mainDaemonAttachments.markSpawnPublished(ptyId)
+    // Record spawn-time pane identity so stalled graph sync cannot hide the live PTY backing a pending mobile create.
     const paneKey =
       binding && isValidTerminalTabId(binding.tabId) && isTerminalLeafId(binding.leafId)
         ? makePaneKey(binding.tabId, binding.leafId)
@@ -108,144 +157,177 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithInvalida
         : {}),
       ...(binding?.incarnationId ? { incarnationId: binding.incarnationId } : {})
     })
-    const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+    if (paneKey) {
+      bindAgyTerminalAuthority(paneKey, ptyId)
+    }
+    // Bind-first applies to main-owned layouts; paired-server workspaces and storeless test runtimes have no local binding to assert.
+    if (
+      paneKey &&
+      this.store?.getWorkspaceSession &&
+      !isRuntimeHostedWorkspace(this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId))
+    ) {
+      assertPaneBoundAtRegistration(ptyId, paneKey, this.paneOfPty(pty).paneKey)
+    }
+    const hostScope = orchestrationHostScopeOf(pty)
     if (paneKey && binding?.incarnationId && hostScope) {
-      this._orchestrationDb?.retainReplacedWorkerTerminalResources({
+      this._orchestrationDb?.workerTerminals.retainReplacedWorkerTerminalResources({
         paneKey,
         worktreeId,
         hostScope: JSON.stringify(hostScope),
         processIncarnation: `${ptyId}:${binding.incarnationId}`
       })
     }
-    const agentLaunchAuthority = binding?.agentLaunchAuthority
-    if (
-      agentLaunchAuthority &&
-      paneKey &&
-      binding.incarnationId &&
-      pty.incarnationId === binding.incarnationId &&
-      pty.paneKey === paneKey &&
-      pty.launchToken === null &&
-      agentLaunchAuthority.launchToken.length > 0 &&
-      agentLaunchAuthority.launchToken.length <= 128 &&
-      isTuiAgent(agentLaunchAuthority.launchAgent)
-    ) {
-      pty.launchToken = agentLaunchAuthority.launchToken
-      pty.launchIncarnationId = binding.incarnationId
-      pty.launchAgent = agentLaunchAuthority.launchAgent
-    }
-    const providerReattachLaunchIdentity = binding?.providerReattachLaunchIdentity
-    if (
-      providerReattachLaunchIdentity &&
-      paneKey &&
-      binding.incarnationId === providerReattachLaunchIdentity.incarnationId &&
-      pty.incarnationId === providerReattachLaunchIdentity.incarnationId &&
-      pty.paneKey === paneKey &&
-      isTuiAgent(providerReattachLaunchIdentity.launchAgent)
-    ) {
-      // Why: daemon metadata owns the surviving process; its incarnation fence restores identity without minting renderer launch authority.
-      pty.launchAgent = providerReattachLaunchIdentity.launchAgent
-    }
-    const pendingIncarnation = this.pendingPtyRegistrationIncarnations.get(ptyId)
-    if (
-      pendingIncarnation === null ||
-      pendingIncarnation === undefined ||
-      binding?.incarnationId === undefined ||
-      pendingIncarnation === binding.incarnationId
-    ) {
-      this.pendingPtyRegistrationIncarnations.delete(ptyId)
-    }
+    this.registeredLaunches.record(pty, paneKey, binding)
+    this.ptyRegistrationClaims.settle(ptyId, binding?.incarnationId)
     if (pendingReplacement !== undefined) {
-      const currentFence = this.pendingPtyHandleReplacementFences.get(ptyId)
+      const currentFence = this.providerTerminalHandles.replacementFence(ptyId)
       if (currentFence && (pendingReplacementMatches || !binding?.incarnationId)) {
         currentFence.pendingRegistration = false
       }
     }
+    this.workspaceLayoutReads.invalidateRoutes?.([worktreeId])
+    mainTerminalRegistered(this, ptyId, worktreeId)
+
     // Why: a listed surface's pending-handle → ready flip must not wait on a later renderer graph change.
     this.touchMobileSessionSnapshotsForPty(ptyId)
-    // Why: the renderer's own PTY spawn is the reliable signal that the pending
-    // mobile create's tab is live; publish its surface main-side (#7587).
+    // Renderer spawn proves the pending mobile tab is live; publish without waiting for its graph (#7587).
     if (binding && paneKey) {
       if (
         replacementHandle?.startsWith('term_') &&
         this.handleByPtyId.get(ptyId) !== replacementHandle
       ) {
-        this.registerPreAllocatedHandleForPty(ptyId, replacementHandle)
+        this.providerTerminalHandles.register(ptyId, replacementHandle)
       }
       this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, binding.tabId)
+      // A restarted pane's new process: its resumed agent may have reported before it registered.
+      this.terminalWorkerRestartResume.recheckHeldPanes()
     }
   }
 
   assertPtyRegistrationAllowed(ptyId: string, incarnationId?: PtyIncarnationId): void {
     // Why: the controller must reject an early exit before persisting bindings or handles.
-    this.assertPtyDidNotExitBeforeRegistration(ptyId, incarnationId)
+    this.ptyRegistrationClaims.assertNotExited(ptyId, incarnationId)
   }
 
-  releaseRejectedPtyRegistrationFence(
+  beginPtyRegistration(ptyId: string, incarnationId?: PtyIncarnationId): PtyRegistrationClaim {
+    return this.ptyRegistrationClaims.begin(ptyId, incarnationId)
+  }
+
+  narrowPtyRegistration(...args: Parameters<PtyRegistrationClaims['narrow']>): boolean {
+    return this.ptyRegistrationClaims.narrow(...args)
+  }
+
+  cancelPendingPtyRegistration(...args: Parameters<PtyRegistrationClaims['cancel']>): void {
+    this.ptyRegistrationClaims.cancel(...args)
+  }
+
+  isPtyRegistrationPending(ptyId: string): boolean {
+    return this.ptyRegistrationClaims.isPending(ptyId)
+  }
+
+  onPtySpawned(
     ptyId: string,
-    candidateIncarnation?: PtyIncarnationId
+    incarnationId?: PtyIncarnationId,
+    options: { awaitsRegistration?: boolean } = {}
   ): void {
-    if (!this.earlyExitedPtyIncarnations.has(ptyId)) {
-      return
-    }
-    const exitedIncarnation = this.earlyExitedPtyIncarnations.get(ptyId) ?? null
+    this.invalidatePtyControllerInventoryForLifecycle(ptyId)
+    const existingPty = this.ptysById.get(ptyId)
     if (
-      exitedIncarnation === null ||
-      candidateIncarnation === undefined ||
-      exitedIncarnation === candidateIncarnation
+      existingPty &&
+      incarnationId !== undefined &&
+      existingPty.incarnationId !== null &&
+      existingPty.incarnationId !== incarnationId
     ) {
-      // Why: the rejected spawn call was the fence's sole late publisher; retaining it leaks fresh PTY ids.
-      this.earlyExitedPtyIncarnations.delete(ptyId)
-      this.pendingPtyRegistrationIncarnations.delete(ptyId)
-    }
-  }
-
-  beginPtyRegistration(ptyId: string, incarnationId?: PtyIncarnationId): void {
-    this.pendingPtyRegistrationIncarnations.set(ptyId, incarnationId ?? null)
-  }
-
-  acceptPtyIncarnationForExit(ptyId: string, incarnationId: PtyIncarnationId): void {
-    const pty = this.ptysById.get(ptyId)
-    if (pty) {
-      // Why: a reconnect attach reply can prove the exit generation after stale local proof was cleared.
-      pty.incarnationId = incarnationId
-    }
-  }
-
-  cancelPendingPtyRegistration(ptyId: string, incarnationId?: PtyIncarnationId): void {
-    const pending = this.pendingPtyRegistrationIncarnations.get(ptyId)
-    if (
-      !this.pendingPtyRegistrationIncarnations.has(ptyId) ||
-      (pending !== null && incarnationId !== undefined && pending !== incarnationId)
-    ) {
-      return
-    }
-    this.pendingPtyRegistrationIncarnations.delete(ptyId)
-    const exited = this.earlyExitedPtyIncarnations.get(ptyId)
-    if (
-      exited === null ||
-      exited === undefined ||
-      incarnationId === undefined ||
-      exited === incarnationId
-    ) {
-      this.earlyExitedPtyIncarnations.delete(ptyId)
-    }
-  }
-
-  protected assertPtyDidNotExitBeforeRegistration(
-    ptyId: string,
-    candidateIncarnation?: PtyIncarnationId
-  ): void {
-    if (this.earlyExitedPtyIncarnations.has(ptyId)) {
-      const exitedIncarnation = this.earlyExitedPtyIncarnations.get(ptyId) ?? null
-      const nextIncarnation = candidateIncarnation ?? null
-      if (
-        exitedIncarnation === null ||
-        nextIncarnation === null ||
-        exitedIncarnation === nextIncarnation
-      ) {
-        throw new Error('agent_session_exited_during_start')
+      // Fence predecessors when providers announce children, before pane binding commits, so reused ids cannot route through stale handles.
+      this.providerTerminalHandles.fenceReplaced(
+        ptyId,
+        incarnationId,
+        this.terminalHandleRetirement.retireAllOfPty(ptyId),
+        true
+      )
+      if (incarnationId) {
+        this.retirePredecessorPtyExitEvidence(existingPty)
       }
-      this.earlyExitedPtyIncarnations.delete(ptyId)
     }
+    this.ptyLiveness.forget(ptyId)
+    this.stopRequestedPtyIds.delete(ptyId)
+    if (options.awaitsRegistration !== false) {
+      this.ptyRegistrationClaims.noteSpawned(ptyId, incarnationId)
+    }
+    this.mainDaemonAttachments.markSpawnPublished(ptyId)
+    const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
+    if (pty) {
+      if (incarnationId) {
+        this.terminalIdentity.setPtyIncarnationId(pty, incarnationId)
+      }
+      this.terminalIdentity.setPtyConnected(pty, true)
+      pty.disconnectedAt = null
+    }
+    for (const leaf of this.getLeavesForPty(ptyId)) {
+      this.terminalIdentity.updateLeafConnected(leaf, true)
+      leaf.writable = this.graphStatus === 'ready'
+      this.terminalHandles.adoptPreAllocated(leaf)
+    }
+  }
+
+  protected retirePredecessorPtyExitEvidence(pty: RuntimePtyWorktreeRecord): void {
+    pty.lastExitCode = null
+    pty.lastExitCause = null
+    for (const leaf of this.getLeavesForPty(pty.ptyId)) {
+      leaf.lastExitCode = null
+      leaf.lastExitCause = null
+    }
+  }
+
+  protected invalidatePtyControllerInventoryForLifecycle(
+    ptyId: string,
+    connectionId = this.ptysById.get(ptyId)?.connectionId
+  ): void {
+    this.ptyControllerListings.invalidateForPty(ptyId, connectionId)
+  }
+
+  preparePtyExecutionContext(...args: Parameters<PtyExecutionContexts['prepare']>): boolean {
+    return this.ptyExecutionContexts.prepare(...args)
+  }
+
+  /** Arm Command Code from the spawn command; chunks arriving earlier fall back to banner detection. */
+  noteTerminalSpawnCommand(ptyId: string, command: string | null | undefined): void {
+    const trimmed = typeof command === 'string' ? command.trim() : ''
+    if (trimmed.length > 0) {
+      this.terminalSpawnCommandsByPtyId.set(ptyId, trimmed)
+    }
+  }
+
+  preAllocateHandleForPty(ptyId: string): string {
+    return this.terminalHandles.preAllocate(ptyId)
+  }
+
+  createPreAllocatedTerminalHandle(): string {
+    return this.terminalHandles.create()
+  }
+
+  registerPreAllocatedHandleForPty(ptyId: string, handle: string): void {
+    this.providerTerminalHandles.register(ptyId, handle)
+  }
+
+  continueSavedPaneLineCursors(ptyId: string, tabId: string, leafId: string): number {
+    return this.terminalLineCursors.continueSavedPane(ptyId, tabId, leafId)
+  }
+
+  protected getTerminalHandlesForPtyId(ptyId: string): string[] {
+    const handles = new Set(this.getExistingTerminalHandlesForPtyId(ptyId))
+    for (const handle of this.getLeavesForPty(ptyId)
+      .filter((candidate) => candidate.connected)
+      .map((leaf) => this.issueHandle(leaf))) {
+      handles.add(handle)
+    }
+    const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
+    if (!pty) {
+      throw Object.assign(new Error('terminal_worktree_sleep_handle_unavailable'), { ptyId })
+    }
+    if (handles.size === 0) {
+      handles.add(this.issuePtyHandle(pty))
+    }
+    return [...handles].sort()
   }
 }

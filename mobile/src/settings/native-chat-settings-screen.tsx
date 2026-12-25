@@ -1,126 +1,130 @@
-import { View, Text, StyleSheet, Pressable, ScrollView, Switch } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { ChevronLeft } from 'lucide-react-native'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
-import { useMobileDefaultSessionViewPreference } from '../session/use-mobile-default-session-view-preference'
+import { useState } from 'react'
+import { Platform } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { ListRow } from '../components/list/ListGroup'
+import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
+import type { Translate } from '../i18n/mobile-i18n'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import {
+  resetNativeChatTextSettings,
+  updateNativeChatTextSettings,
+  useNativeChatTextSettingsSnapshot,
+  type NativeChatFont
+} from '../session/native-chat/preferences/native-chat-text-settings'
+import {
+  nativeChatLineSpacingSegments,
+  NativeChatTextSizeSlider,
+  nativeChatTextSizeLabel,
+  StackedRow
+} from './native-chat-text-controls'
+import { SettingsScreen, SettingsSection, settingsScreenStylesSheet } from './settings-screen-frame'
+import { useThemedStyles } from '../theme/themed-styles'
 
-export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => void }) {
-  const router = useRouter()
-  const insets = useSafeAreaInsets()
+const IOS = Platform.OS === 'ios'
 
-  const { defaultView, setDefaultView } = useMobileDefaultSessionViewPreference()
-  const chatDefault = defaultView === 'chat'
-
-  return (
-    <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
-      <View style={styles.topRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.backButton}
-          onPress={onBack ?? (() => router.back())}
-        >
-          <ChevronLeft size={22} color={colors.textSecondary} />
-        </Pressable>
-        <Text style={styles.heading}>Chat UI</Text>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.groupHeading}>DEFAULT VIEW</Text>
-        <Text style={styles.groupDescription}>
-          Choose how supported agent sessions (Claude, Codex, and other chat-capable agents) open on
-          this device. Terminal shows the raw CLI; Chat UI shows a chat interface like the desktop
-          app. You can still switch any individual session from its long-press menu.
-        </Text>
-        <View style={[styles.section, styles.sectionTopGap]}>
-          <View style={styles.row}>
-            <View style={styles.rowContent}>
-              <Text style={styles.rowLabel}>Open sessions in Chat UI</Text>
-              <Text style={styles.rowSublabel}>{chatDefault ? 'On' : 'Off'}</Text>
-            </View>
-            <Switch
-              accessibilityLabel="Open sessions in Chat UI"
-              value={chatDefault}
-              onValueChange={(next) => setDefaultView(next ? 'chat' : 'terminal')}
-              trackColor={{ false: colors.bgRaised, true: colors.textSecondary }}
-              thumbColor={colors.textPrimary}
-            />
-          </View>
-        </View>
-      </ScrollView>
-    </View>
-  )
+function fontOptions(t: Translate): PickerOption<NativeChatFont>[] {
+  return [
+    {
+      value: 'system',
+      label: t('settings.nativeChatText.fontSystem', 'System'),
+      subtitle: IOS ? 'SF Pro' : 'Roboto'
+    },
+    {
+      value: 'serif',
+      label: t('settings.nativeChatText.fontSerif', 'Serif'),
+      subtitle: IOS ? 'New York' : 'Noto Serif'
+    },
+    {
+      value: 'mono',
+      label: t('settings.nativeChatText.fontMono', 'Monospace'),
+      subtitle: t('settings.nativeChatText.fontMonoSubtitle', 'Same as code')
+    }
+  ]
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bgBase,
-    paddingHorizontal: spacing.lg
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: spacing.sm,
-    marginBottom: spacing.lg
-  },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.sm
-  },
-  heading: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.textPrimary
-  },
-  groupHeading: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    letterSpacing: 0.5,
-    marginBottom: spacing.xs,
-    paddingHorizontal: spacing.xs
-  },
-  groupDescription: {
-    fontSize: typography.bodySize - 1,
-    color: colors.textSecondary,
-    lineHeight: 20,
-    paddingHorizontal: spacing.xs
-  },
-  section: {
-    backgroundColor: colors.bgPanel,
-    borderRadius: radii.card,
-    overflow: 'hidden'
-  },
-  sectionTopGap: {
-    marginTop: spacing.sm
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md + 2
-  },
-  rowContent: {
-    flex: 1
-  },
-  rowLabel: {
-    fontSize: typography.bodySize,
-    fontWeight: '500',
-    color: colors.textPrimary
-  },
-  rowSublabel: {
-    fontSize: typography.bodySize - 2,
-    color: colors.textSecondary,
-    marginTop: 2
-  }
-})
+export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => void }) {
+  const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
+  const t = useMobileTranslation()
+  const router = useRouter()
+  const { settings, stored } = useNativeChatTextSettingsSnapshot()
+  const [fontPickerOpen, setFontPickerOpen] = useState(false)
+  const [draggedSize, setDraggedSize] = useState<number | null>(null)
+  const size = draggedSize ?? settings.size
+  const fonts = fontOptions(t)
+
+  // The slider's gesture needs a root here, as Terminal settings has.
+  return (
+    <GestureHandlerRootView style={settingsScreenStyles.container}>
+      <SettingsScreen
+        title={t('settings.menuItems.chat', 'Chat')}
+        onBack={onBack ?? (() => router.back())}
+        overlays={
+          <PickerModal<NativeChatFont>
+            visible={fontPickerOpen}
+            title={t('settings.nativeChatText.fontPickerTitle', 'Chat font')}
+            options={fonts}
+            selected={settings.font}
+            onSelect={(font) => void updateNativeChatTextSettings({ font })}
+            onClose={() => setFontPickerOpen(false)}
+          />
+        }
+      >
+        <SettingsSection
+          first
+          title={t('settings.nativeChatText.heading', 'Text')}
+          footer={t('settings.nativeChatText.footer', 'Pinch to resize text in chat.')}
+        >
+          <StackedRow
+            key="size"
+            title={t('settings.nativeChatText.size', 'Text size')}
+            value={nativeChatTextSizeLabel(size, t)}
+          >
+            <NativeChatTextSizeSlider
+              size={size}
+              onValueChange={setDraggedSize}
+              onSlidingComplete={(next) => {
+                setDraggedSize(null)
+                if (next !== settings.size) {
+                  void updateNativeChatTextSettings({ size: next })
+                }
+              }}
+            />
+          </StackedRow>
+          <ListRow
+            key="font"
+            title={t('settings.nativeChatText.font', 'Font')}
+            value={fonts.find((option) => option.value === settings.font)?.label}
+            picker
+            onPress={() => setFontPickerOpen(true)}
+            testID="chat-text-font"
+          />
+          <StackedRow
+            key="spacing"
+            title={t('settings.nativeChatText.lineSpacing', 'Line spacing')}
+          >
+            <MobileSegmentedControl
+              segments={nativeChatLineSpacingSegments(t)}
+              selected={settings.lineSpacing}
+              onSelect={(lineSpacing) => void updateNativeChatTextSettings({ lineSpacing })}
+              fill
+              testIDPrefix="chat-text-spacing-"
+            />
+          </StackedRow>
+        </SettingsSection>
+
+        {stored ? (
+          <SettingsSection>
+            <ListRow
+              key="reset"
+              title={t('settings.nativeChatText.reset', 'Reset text settings')}
+              onPress={() => void resetNativeChatTextSettings()}
+              testID="chat-text-reset"
+            />
+          </SettingsSection>
+        ) : null}
+      </SettingsScreen>
+    </GestureHandlerRootView>
+  )
+}

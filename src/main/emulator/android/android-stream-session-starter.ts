@@ -1,5 +1,6 @@
 import type { EmulatorSessionInfo } from '../emulator-types'
 import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
+import { androidHostClipboard } from './android-host-clipboard'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ScrcpyStreamSession } from './scrcpy-stream-session'
@@ -24,9 +25,6 @@ function toArrayBuffer(buffer: Buffer): ArrayBuffer {
   return arrayBuffer
 }
 
-// Starts a scrcpy session for a booted device and pipes its meta + H.264 frames
-// into the video registry (which the renderer subscribes to via IPC). Returns
-// the session info (streamCodec h264) and a handle that tears everything down.
 export const startAndroidStreamSession: StartAndroidStream = async ({
   runner,
   sdk,
@@ -35,12 +33,19 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
   maxSize
 }) => {
   let session: ScrcpyStreamSession | null = null
-  // ScrcpyStreamSession.start waits for video meta, and that same startup path
-  // may emit config/keyframes. Register first so those events seed replay cache.
+  const hostClipboard = androidHostClipboard()
+  // Register before startup so early config/keyframes enter the replay cache.
   scrcpyVideoRegistry.register(serial, () => session?.close())
   try {
     session = await ScrcpyStreamSession.start(
-      { runner, sdk, serial, localJarPath: jarPath, maxSize },
+      {
+        runner,
+        sdk,
+        serial,
+        localJarPath: jarPath,
+        maxSize,
+        clipboardAutosync: hostClipboard?.enabled() === true
+      },
       {
         onMeta: (meta) => scrcpyVideoRegistry.pushMeta(serial, meta),
         onFrame: (frame) =>
@@ -51,13 +56,21 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
             bytes: toArrayBuffer(frame.data)
           }),
         onError: () => scrcpyVideoRegistry.stop(serial),
-        onClose: () => scrcpyVideoRegistry.stop(serial)
+        onClose: () => scrcpyVideoRegistry.stop(serial),
+        onClipboard: (text) => {
+          // An agent driving a device nobody has open must not replace the person's clipboard.
+          if (!hostClipboard?.enabled() || !scrcpyVideoRegistry.isWatched(serial)) {
+            return false
+          }
+          return hostClipboard.write(text)
+        }
       }
     )
   } catch (error) {
     scrcpyVideoRegistry.stop(serial)
     throw error
   }
+  scrcpyVideoRegistry.attachControl(serial, session)
 
   let closed = false
   return {

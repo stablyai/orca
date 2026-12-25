@@ -1,6 +1,7 @@
+import { agentRequiredValueOptions } from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { getClaudeProfileRouter } from '../claude-accounts/claude-profile-installed-router'
+import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import {
   directoryTranscriptImport,
@@ -8,17 +9,20 @@ import {
   type StructuredAgentResumeInvocation,
   type StructuredAgentCliConversations,
   type StructuredAgentSessionHistory
-} from '../native-chat/structured-agent-cli-conversations'
+} from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 const CLAUDE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
+  conversationStore: ({ accountHomePath }) => join(accountHomePath, 'projects'),
   accountHomeCandidates: ({ selectedAccountHomePath }) => [
     selectedAccountHomePath,
     join(homedir(), '.claude'),
     ...(getClaudeProfileRouter()?.accountHomes() ?? [])
   ],
-  findTranscript: ({ providerSessionId, accountHomePath }) =>
+  findTranscript: ({ providerSessionId, store, workspaceCwd, strictErrors }) =>
     resolveSessionFilePath('claude', providerSessionId, {
-      claudeProjectsDir: join(accountHomePath, 'projects')
+      claudeProjectsDir: store,
+      cwd: workspaceCwd,
+      strictErrors
     })
 })
 
@@ -33,25 +37,58 @@ export const CLAUDE_CLI_CONVERSATIONS: StructuredAgentCliConversations = {
   sessionHistory: CLAUDE_SESSION_HISTORY
 }
 
-function parseClaudeResumeArgs(args: readonly string[]): StructuredAgentResumeInvocation | null {
-  // Flags match in any case (`claude -C`); a lowered id still matches, as ids compare in any case.
-  const folded = args.map((token) => token.toLowerCase())
-  // `--continue`/`-c` never take an id, so a following token is a prompt, not a target.
-  return isClaudeForkInvocation(folded)
-    ? null
-    : resumeInvocationFromOptions(folded, {
-        targetless: ['--continue', '-c'],
-        markers: ['--resume', '-r']
-      })
+// Includes short clusters that hide -w or a resume value, but not a lone -r.
+const LEAVES_DIRECTORY_OPTION = /^(?:--(?:worktree|from-pr|teleport|tmux)(?:=|$)|-(?!-|r$).*[rw])/s
+
+// These name or continue a conversation; --bg copies one without showing the picker.
+const SKIPS_PICKER_OPTION = /^(?:--resume=|--(?:session-id|bg|background)(?:=|$)|-(?!-).*c)/s
+
+function opensClaudeResumePicker(options: readonly string[]): boolean {
+  return options.every((token, index) => {
+    if (token === '--resume' || token === '-r') {
+      return options[index + 1]?.startsWith('-') ?? true
+    }
+    return !LEAVES_DIRECTORY_OPTION.test(token) && !SKIPS_PICKER_OPTION.test(token)
+  })
 }
 
-/** A fork reads the conversation and writes a new one, so it is no second writer. Not when
- *  `--session-id` names the id it writes under, and nothing after `--` is an option. */
-function isClaudeForkInvocation(args: readonly string[]): boolean {
-  const terminatorIndex = args.indexOf('--')
-  const options = terminatorIndex === -1 ? args : args.slice(0, terminatorIndex)
-  return (
-    options.includes('--fork-session') &&
-    !options.some((token) => token === '--session-id' || token.startsWith('--session-id='))
-  )
+export function parseClaudeResumeArgs(
+  args: readonly string[]
+): StructuredAgentResumeInvocation | null {
+  // Flags and session IDs compare without case, including -C.
+  const required = agentRequiredValueOptions('claude')
+  const folded: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i]!
+    // A dash-leading operand is data, even when it spells --continue or --fork-session.
+    folded.push(token.toLowerCase())
+    if (token !== '--session-id' && required.includes(token)) {
+      i++
+    }
+  }
+  if (folded.includes('--fork-session')) {
+    // Forks avoid a second writer unless --session-id explicitly chooses the output conversation.
+    return resumeInvocationFromOptions(folded, {
+      targetless: [],
+      markers: ['--session-id']
+    })
+  }
+  const hasContinue = folded.includes('--continue') || folded.includes('-c')
+  const marker = resumeInvocationFromOptions(folded, {
+    targetless: [],
+    markers: ['--resume', '-r', '--session-id']
+  })
+  // Combining --continue with another resume flag or --worktree cannot stay provably scoped to cwd.
+  if (marker) {
+    if (hasContinue) {
+      return { target: null }
+    }
+    return opensClaudeResumePicker(folded) ? { target: null, opensPicker: true } : marker
+  }
+  if (hasContinue) {
+    return folded.some((token) => LEAVES_DIRECTORY_OPTION.test(token))
+      ? { target: null }
+      : { target: null, scope: 'cwd' }
+  }
+  return null
 }

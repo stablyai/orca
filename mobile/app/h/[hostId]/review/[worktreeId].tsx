@@ -4,30 +4,18 @@ import {
   workspaceRouteParams
 } from '../../../../src/navigation/workspace-execution-host'
 import { useLocalSearchParams } from 'expo-router'
-import { MobileDiffReviewRouteScreen } from '../../../../src/session/MobileDiffReviewRouteScreen'
-import { firstReviewParam } from '../../../../src/session/mobile-diff-review-screen-model'
+import { firstReviewParam } from '../../../../src/source-control/review/diff-state/mobile-diff-review-screen-model'
 import {
   shellScreenRoute,
   shellScreenRouteKey
-} from '../../../../src/mobile-web-shell/shell-screen-route'
+} from '../../../../src/mobile-web-shell/routing/shell-screen-route'
 import { MobileWebShellScreen } from '../../../../src/mobile-web-shell/MobileWebShellScreen'
-import { shellSwitchDecision } from '../../../../src/mobile-web-shell/shell-switch-decision'
+import { PageRouteUnavailableScreen } from '../../../../src/mobile-web-shell/presentation/PageRouteUnavailableScreen'
+import { useNativeOpenIntentForwarding } from '../../../../src/navigation/use-native-open-intent-forwarding'
 
-/**
- * Diff review, from the desktop's bundle or from this app.
- *
- * The files switch's shape. What is different here is that the native screen is a component rather
- * than the body of this file: `MobileDiffReviewRouteScreen` calls the review controller, and a
- * controller at this file's top level would subscribe behind the page as well as in front of it.
- * As an element it is built and not mounted, and only `fallback` ever mounts it.
- *
- * `matchesRoutePattern` is segment-count exact with literal equality on the static segments, so
- * these five segments collide with nothing: the explorer's five carry `files`.
- */
+// Review and explorer routes both have five segments; exact static-segment matching distinguishes review from files.
 export default withWorkspaceRoute(function MobileDiffReviewScreen() {
-  // Through `firstReviewParam`, which is this domain's spelling of the rule every switch follows:
-  // expo-router answers a repeated query key with an array, and a bare read would build a single
-  // segment out of `String(['a','b'])` that the bridge's segment rule accepts.
+  // Use firstReviewParam: encoding String(array) could turn repeated query keys into a valid but nonexistent workspace segment.
   const params = useLocalSearchParams<{
     hostId?: string | string[]
     worktreeId?: string | string[]
@@ -35,24 +23,24 @@ export default withWorkspaceRoute(function MobileDiffReviewScreen() {
     scope?: string | string[]
     file?: string | string[]
     area?: string | string[]
+    commit?: string | string[]
+    line?: string | string[]
   }>()
   const hostId = firstReviewParam(params.hostId)
   const worktreeId = firstReviewParam(params.worktreeId)
   const executionHost = useWorkspaceExecutionHost()
-  const native = <MobileDiffReviewRouteScreen />
+  const { openIntentParams, onRouteParamClear } = useNativeOpenIntentForwarding()
 
-  // The four query params are read by the screen itself, so they are carried across whole rather
-  // than re-derived here; each is omitted when empty, because the screen's own normalizers treat an
-  // absent scope, file or area differently from one named nothing.
+  // Carry screen query params unchanged, omitting empty values: screen normalizers distinguish absence from empty scope/file/area.
   const routeParams: Record<string, string> = {
     ...Object.fromEntries(
-      (['name', 'scope', 'file', 'area'] as const)
+      (['name', 'scope', 'file', 'area', 'commit', 'line'] as const)
         .map((key) => [key, firstReviewParam(params[key])] as const)
         .filter(([, value]) => value !== '')
     ),
     ...workspaceRouteParams(executionHost)
   }
-  const route =
+  const identity =
     hostId && worktreeId
       ? shellScreenRoute({
           pathname: `/h/${encodeURIComponent(hostId)}/review/${encodeURIComponent(worktreeId)}`,
@@ -60,20 +48,22 @@ export default withWorkspaceRoute(function MobileDiffReviewScreen() {
         })
       : null
 
-  const decision = shellSwitchDecision(route)
+  const route =
+    identity && Object.keys(openIntentParams).length > 0
+      ? { ...identity, params: { ...identity.params, ...openIntentParams } }
+      : identity
 
-  if (decision.kind === 'native') {
-    return native
+  if (route === null || identity === null) {
+    return <PageRouteUnavailableScreen hostId={hostId} />
   }
-  // Keyed on the route: a host captures the grants its session was opened with, so a screen reused
-  // across a route change would keep authorising frames under the grants of the route the page has
-  // left. A `file` change is the common case here and is a param change, not a path change.
+  // Key by full route including file params to dispose the old grant-bearing bridge on route changes.
+  // The tap's openIntent stays out of the key: the page clearing it must not remount the shell.
   return (
     <MobileWebShellScreen
-      key={shellScreenRouteKey(decision.route)}
+      key={shellScreenRouteKey(identity)}
       hostId={hostId}
-      route={decision.route}
-      fallback={native}
+      route={route}
+      onRouteParamClear={onRouteParamClear}
     />
   )
 })

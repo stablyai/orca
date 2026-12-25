@@ -1,47 +1,36 @@
-import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status-osc'
+import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
 import type {
   RuntimePtyWorktreeRecord,
   RuntimeLeafRecord,
   RuntimePtyTitleTrackerEntry
-} from '../../runtime-terminal-state-records'
-import type { RuntimeSyncedLeaf } from '../../../../shared/runtime-types'
-import { OrcaRuntimeWithPreparePtyExecutionContext } from '../launch/terminal-execution-context'
+} from '../records/runtime-terminal-state-records'
+import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { OrcaRuntimeWithRegisterPty } from '../lifecycle/pty-registration'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
-import { appendNormalizedToTailBuffer } from '../../terminal-tail-buffer'
-import { normalizeTerminalChunk } from '../../terminal-ansi-normalization'
-import { observeTerminalCommandPaint } from '../../terminal-command-paint'
+import { appendNormalizedToTailBuffer } from './tail/terminal-tail-buffer'
+import { normalizeTerminalChunk } from './terminal-ansi-normalization'
+import { observeTerminalCommandPaint } from '../input/terminal-command-paint-record'
 import {
   appendCompletedTerminalTranscript,
-  buildPreview,
-  tailStateMatches
-} from '../../terminal-tail-state'
+  detachSharedTailRings,
+  ensureOwnedTailRings,
+  prepareLeafTailMirrorMatches,
+  readTerminalTailPreview
+} from './tail/terminal-tail-state'
 import {
   computeTerminalTailWaitState,
   tailGainedNewerBlockedReason
-} from '../../terminal-wait-tail-state'
-import { extractOscTitleScanTail } from '../../../../shared/osc-title-scan-tail'
+} from '../wait/terminal-wait-tail-state'
+import { preScanPtyChunkOscTitles } from './pty-chunk-osc-title-prescan'
+import { recordPtyExplicitAgentStatus } from './pty-explicit-agent-status'
+import { WaitBlockedChecks } from '../wait/wait-blocked-checks'
+import { createTerminalAgentStatusProcessor } from '#shared/program-status/terminal-agent-status-processor'
 
-export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePtyExecutionContext {
-  protected abstract recordOsc7MetadataForPty(
-    ptyId: string,
-    data: string
-  ): { cwd: string | null; cwdChanged: boolean }
-  protected abstract processAgentStatusOscForPty(
-    ptyId: string,
-    data: string
-  ): ProcessedAgentStatusChunk
-  protected abstract recordRecentPtyOutputForPathProvenance(ptyId: string, data: string): void
+export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithRegisterPty {
   protected abstract shouldAnswerQueriesForLiveChunk(ptyId: string): boolean
   abstract maybeHydrateHeadlessFromRenderer(ptyId: string): Promise<boolean> | null
-  protected abstract trackHeadlessTerminalData(
-    ptyId: string,
-    data: string,
-    outputSequence: number,
-    forwardQueryReplies?: boolean
-  ): void
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
-  protected abstract scheduleWaitBlockedCheck(ptyId: string, appendedText: string, at: number): void
-  protected abstract getLeavesForPty(ptyId: string): RuntimeLeafRecord[]
+  protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   protected abstract recordPtyWorktree(
     ptyId: string,
     worktreeId: string,
@@ -50,7 +39,6 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         RuntimePtyWorktreeRecord,
         | 'connected'
         | 'lastOutputAt'
-        | 'preview'
         | 'tabId'
         | 'paneKey'
         | 'surfaceRecordedAtGraphSequence'
@@ -61,7 +49,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         | 'wslDistro'
         | 'incarnationId'
         | 'agentSessionOwners'
-      >
+      > & { preview: string }
     >
   ): RuntimePtyWorktreeRecord
   protected abstract makeRuntimePaneKey(
@@ -73,22 +61,27 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     chunk: Pick<ProcessedAgentStatusChunk, 'payloads'> & Partial<ProcessedAgentStatusChunk>,
     provenance?: { origin: 'process'; yieldsToHookSince: number }
   ): void
-  protected abstract restoreAgentPromptLifecycleByteOrder(
-    ptyId: string,
-    titleInput: string,
-    lastPayloadTitleOffset: number | null
-  ): void
-  protected abstract flushPendingTerminalSideEffectFacts(
-    ptyId: string,
-    entry: RuntimePtyTitleTrackerEntry
-  ): void
 
-  /** Arrival-order mode scan: the settled tracker plus any in-flight snapshot capture's. */
+  protected readonly waitBlockedChecks = new WaitBlockedChecks({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getLeaves: (ptyId) => this.getLeavesForPty(ptyId),
+    recordPermissionObservation: (ptyId) =>
+      this.agentPromptLifecycles.recordPermissionObservation(ptyId)
+  })
+
+  /** Scan on arrival for the settled tracker and the shared in-flight capture tracker. */
   protected scanProviderModeTrackers(ptyId: string, data: string): void {
     this.providerModeTrackersByPtyId.get(ptyId)?.scan(data)
-    for (const tracker of this.providerModeSnapshotScansByPtyId.get(ptyId) ?? []) {
-      tracker.scan(data)
+    this.providerBuffers.scanLiveModes(ptyId, data)
+  }
+
+  private processAgentStatusOscForPty(ptyId: string, data: string): ProcessedAgentStatusChunk {
+    let processor = this.agentStatusOscProcessorsByPtyId.get(ptyId)
+    if (!processor) {
+      processor = createTerminalAgentStatusProcessor()
+      this.agentStatusOscProcessorsByPtyId.set(ptyId, processor)
     }
+    return processor(data)
   }
 
   onPtyData(
@@ -98,73 +91,73 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     sequenceChars = data.length,
     transformed = false
   ): number {
-    const outputSequence = (this.ptyOutputSequenceById.get(ptyId) ?? 0) + sequenceChars
-    this.ptyOutputSequenceById.set(ptyId, outputSequence)
+    const outputSequence = this.outputSequences.advance(ptyId, sequenceChars)
     this.scanProviderModeTrackers(ptyId, data)
-    const osc7Metadata = this.recordOsc7MetadataForPty(ptyId, data)
+    const osc7Metadata = this.terminalCwds.recordOutput(ptyId, data)
     const cwd = osc7Metadata.cwd
     const cwdChanged = osc7Metadata.cwdChanged
     const agentStatusChunk = this.processAgentStatusOscForPty(ptyId, data)
-    this.recordRecentPtyOutputForPathProvenance(ptyId, data)
-    // Why: watch terminal output for advertised dev-server URLs (e.g. Vite's
-    // `Network: https://local.example.com:3001/`) so the workspace ports
-    // panel can surface them in place of the kernel bind address.
+    // Compute partial-escape tail and OSC titles once per chunk for headless emulation, Freebuff, title tracking, and renderer delivery.
+    const escapeTail = this.escapeTails.advance(ptyId, data)
+    const cleanData = agentStatusChunk.cleanData
+    const previousTitleScanTail = this.oscTitleScanTailByPtyId.get(ptyId)
+    const oscScan = preScanPtyChunkOscTitles(data, cleanData, previousTitleScanTail)
+    const { titleInput, titleEntries, cleanHasOscIntroducer } = oscScan
+    if (oscScan.nextTitleScanTail.length > 0) {
+      this.oscTitleScanTailByPtyId.set(ptyId, oscScan.nextTitleScanTail)
+    } else {
+      this.oscTitleScanTailByPtyId.delete(ptyId)
+    }
+
+    this.recentPtyOutputs.append(ptyId, data)
+    // Use advertised dev-server URLs for workspace ports instead of kernel bind addresses.
     advertisedUrlWatcher.ingest(ptyId, data, at)
-    // Why: reply ownership is captured per chunk, here at ingestion — the
-    // same module state and tick as the hidden-gate drop sites — and rides
-    // the writeChain link. A mark/setting/subscriber flip before the queued
-    // emulator write runs must not change who answers (terminal-query-
-    // authority.md invariant 1).
+    // Capture query ownership in the ingestion/drop tick; queued writes must not reinterpret later subscriber/settings changes.
     const forwardQueryReplies = this.shouldAnswerQueriesForLiveChunk(ptyId)
-    // Ordering invariant (DO NOT REORDER): maybeHydrateHeadlessFromRenderer
-    // MUST run before trackHeadlessTerminalData so the eager-state pattern
-    // (set headlessTerminals + writeChain head = seedPromise) is in place
-    // before the live byte's chain link is queued. Without this ordering,
-    // trackHeadlessTerminalData would lazy-create a fresh state at PTY dims
-    // that the later seed-resolve would overwrite, dropping the live byte.
-    // See docs/mobile-prefer-renderer-scrollback.md.
+    // Hydrate before tracking live data: publish the seeded state/chain first or a late seed could overwrite live bytes.
     this.maybeHydrateHeadlessFromRenderer(ptyId)
-    // Our structure wins: OSC title/agent-status extraction runs through the
-    // shared per-PTY title tracker below (getOrCreatePtyTitleTrackerEntry →
-    // applyTrackedPtyTitle) in byte order, superseding main's inline
-    // extractLastOscTitleForPty block (#7880/#7852 title/status semantics are
-    // preserved via the tracker + detectAgentStatusFromTitle path).
-    this.trackHeadlessTerminalData(ptyId, data, outputSequence, forwardQueryReplies)
+    // The shared tracker processes every title in byte order, preserving coalesced working-to-idle transitions (#1083).
+    this.headlessLiveOutput.track(ptyId, data, outputSequence, forwardQueryReplies, {
+      escapeTail,
+      ...(oscScan.headlessOscTitle ? { oscTitle: oscScan.headlessOscTitle } : {})
+    })
 
     const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
-    const ptyTailBefore = pty
-      ? {
-          lines: pty.tailBuffer,
-          transcriptLines: pty.tailTranscriptBuffer,
-          partialLine: pty.tailPartialLine,
-          pendingAnsi: pty.tailPendingAnsi,
-          redrawCursor: pty.tailRedrawCursor,
-          truncated: pty.tailTruncated,
-          linesTotal: pty.tailLinesTotal
-        }
-      : null
+    const leaves = this.getLeavesForPty(ptyId)
+    const ptyPendingAnsiBefore = pty?.tailPendingAnsi ?? null
+    const leafMatchesPty =
+      pty && leaves.length > 0 ? prepareLeafTailMirrorMatches(pty, leaves) : null
     let ptyTailAfter: ReturnType<typeof appendNormalizedToTailBuffer> | null = null
     let ptyNormalized: ReturnType<typeof normalizeTerminalChunk> | null = null
     if (pty) {
-      pty.connected = true
+      this.terminalIdentity.setPtyConnected(pty, true)
       pty.disconnectedAt = null
       pty.lastOutputAt = at
       const normalized = normalizeTerminalChunk(data, pty.tailPendingAnsi)
       ptyNormalized = normalized
+      if (normalized.text) {
+        pty.lastTextOutputAt = at
+      }
       pty.tailPendingAnsi = normalized.pendingAnsi
-      observeTerminalCommandPaint(pty, data, normalized.text)
+      this.shellCommandMarks.notePaintMarks(
+        ptyId,
+        observeTerminalCommandPaint(pty, data, normalized.text, at)
+      )
       const nextTail = appendNormalizedToTailBuffer(
         pty.tailBuffer,
         pty.tailPartialLine,
         normalized.text,
-        pty.tailRedrawCursor
+        pty.tailRedrawCursor,
+        normalized.hasVerticalControl,
+        pty
       )
       ptyTailAfter = nextTail
       const nextTranscript = appendCompletedTerminalTranscript(
         pty.tailTranscriptBuffer,
         pty.tailTranscriptChars,
         nextTail.newlyCompletedLines,
-        nextTail.newCompleteLines
+        nextTail.newCompleteLines,
+        pty
       )
       pty.tailBuffer = nextTail.lines
       pty.tailTranscriptBuffer = nextTranscript.lines
@@ -173,37 +166,24 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       pty.tailRedrawCursor = nextTail.redrawCursor
       pty.tailTruncated = pty.tailTruncated || nextTail.truncated || nextTranscript.truncated
       pty.tailLinesTotal += nextTail.newCompleteLines
-      pty.preview = buildPreview(pty.tailBuffer, pty.tailPartialLine)
-      this.scheduleWaitBlockedCheck(ptyId, normalized.text, at)
+      pty.tailPreview = null
+      this.waitBlockedChecks.schedule(ptyId, normalized.text, at)
     }
 
-    for (const leaf of this.getLeavesForPty(ptyId)) {
+    for (let leafIndex = 0; leafIndex < leaves.length; leafIndex += 1) {
+      const leaf = leaves[leafIndex]!
       this.recordPtyWorktree(ptyId, leaf.worktreeId, {
         connected: true,
         lastOutputAt: pty?.lastOutputAt ?? at,
-        preview: pty?.preview ?? leaf.preview,
+        ...(pty ? {} : { preview: readTerminalTailPreview(leaf) }),
         tabId: leaf.tabId,
         paneKey: this.makeRuntimePaneKey(leaf),
         surfaceRecordedAtGraphSequence: this.graphSequence
       })
-      leaf.connected = true
+      this.terminalIdentity.updateLeafConnected(leaf, true)
       leaf.writable = this.graphStatus === 'ready'
       leaf.lastOutputAt = at
-      if (
-        pty &&
-        ptyTailBefore &&
-        ptyTailAfter &&
-        tailStateMatches(
-          leaf.tailBuffer,
-          leaf.tailTranscriptBuffer,
-          leaf.tailPartialLine,
-          leaf.tailPendingAnsi,
-          leaf.tailRedrawCursor,
-          leaf.tailTruncated,
-          leaf.tailLinesTotal,
-          ptyTailBefore
-        )
-      ) {
+      if (pty && ptyTailAfter && leafMatchesPty?.[leafIndex]) {
         // Why: the leaf and PTY record usually mirror the same terminal. Reuse
         // the PTY tail update instead of splitting large output twice.
         leaf.tailBuffer = pty.tailBuffer
@@ -214,43 +194,56 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         leaf.tailRedrawCursor = pty.tailRedrawCursor
         leaf.tailTruncated = pty.tailTruncated
         leaf.tailLinesTotal = pty.tailLinesTotal
-        leaf.preview = pty.preview
+        leaf.tailPreview = pty.tailPreview
         leaf.waitBlockedAt = pty.waitBlockedAt
-        // Why undefined on this branch: the PTY record's wait scan is throttled
-        // (scheduleWaitBlockedCheck), so pty.tailWaitState is never populated;
-        // copying it here intentionally invalidates the leaf cache and the
-        // mismatch branch below recomputes an exact state on its next chunk.
+        // The PTY wait scan is throttled; copying undefined invalidates the leaf cache for exact recomputation next chunk.
+        if (!('tailWaitState' in leaf)) {
+          this.terminalIdentity.handleTouches.touchInstallPty(ptyId)
+        }
         leaf.tailWaitState = pty.tailWaitState
       } else {
+        for (let other = leafIndex + 1; other < leaves.length; other += 1) {
+          detachSharedTailRings(leaf, leaves[other]!)
+        }
+        ensureOwnedTailRings(leaf)
         // Why: the same carried escape prefix normalizes the same chunk identically.
         const normalized =
-          ptyNormalized && ptyTailBefore?.pendingAnsi === leaf.tailPendingAnsi
+          ptyNormalized && ptyPendingAnsiBefore === leaf.tailPendingAnsi
             ? ptyNormalized
             : normalizeTerminalChunk(data, leaf.tailPendingAnsi)
         leaf.tailPendingAnsi = normalized.pendingAnsi
+        // Materialize prior preview before mutating leaf's rings in place so an erase-to-blank chunk
+        // keeps base's exact wait-state fallback regardless of whether anyone read preview earlier.
+        const priorPreview = readTerminalTailPreview(leaf)
         const previousWaitState =
           leaf.tailWaitState?.fromTail === true
             ? leaf.tailWaitState
-            : computeTerminalTailWaitState(leaf.tailBuffer, leaf.tailPartialLine, leaf.preview)
+            : computeTerminalTailWaitState(leaf.tailBuffer, leaf.tailPartialLine, priorPreview)
         const nextTail = appendNormalizedToTailBuffer(
           leaf.tailBuffer,
           leaf.tailPartialLine,
           normalized.text,
-          leaf.tailRedrawCursor
+          leaf.tailRedrawCursor,
+          normalized.hasVerticalControl,
+          leaf
         )
         const nextTranscript = appendCompletedTerminalTranscript(
           leaf.tailTranscriptBuffer,
           leaf.tailTranscriptChars,
           nextTail.newlyCompletedLines,
-          nextTail.newCompleteLines
+          nextTail.newCompleteLines,
+          leaf
         )
         const nextWaitState = computeTerminalTailWaitState(
           nextTail.lines,
           nextTail.partialLine,
-          leaf.preview
+          priorPreview
         )
         if (tailGainedNewerBlockedReason(previousWaitState, nextWaitState, normalized.text)) {
           leaf.waitBlockedAt = at
+        }
+        if (!('tailWaitState' in leaf)) {
+          this.terminalIdentity.handleTouches.touchInstallPty(ptyId)
         }
         leaf.tailWaitState = nextWaitState
         leaf.tailBuffer = nextTail.lines
@@ -260,76 +253,47 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         leaf.tailRedrawCursor = nextTail.redrawCursor
         leaf.tailTruncated = leaf.tailTruncated || nextTail.truncated || nextTranscript.truncated
         leaf.tailLinesTotal += nextTail.newCompleteLines
-        leaf.preview = buildPreview(leaf.tailBuffer, leaf.tailPartialLine)
+        leaf.tailPreview = null
       }
     }
 
-    // Why: feed the chunk's OSC titles through the shared per-PTY tracker in
-    // byte order — the same ordering the renderer transport uses — so
-    // coalesced working→idle transitions reach tui-idle waiters and
-    // pending-message delivery instead of being masked by the chunk's last
-    // title (issue #1083). Uses the OSC 9999-stripped cleanData like the
-    // renderer, so pure status chunks don't perturb the stale-title probe.
+    // Feed cleanData titles in byte order so coalesced transitions reach waits/delivery; pure OSC 9999 status chunks must not disturb stale-title probes.
     const titleTrackerEntry = this.getOrCreatePtyTitleTrackerEntry(ptyId)
-    const previousTitleScanTail = this.oscTitleScanTailByPtyId.get(ptyId)
-    const titleInput = previousTitleScanTail
-      ? `${previousTitleScanTail}${agentStatusChunk.cleanData}`
-      : agentStatusChunk.cleanData
-    const nextTitleScanTail = extractOscTitleScanTail(titleInput)
-    if (nextTitleScanTail.length > 0) {
-      this.oscTitleScanTailByPtyId.set(ptyId, nextTitleScanTail)
-    } else {
-      this.oscTitleScanTailByPtyId.delete(ptyId)
-    }
     titleTrackerEntry.applyingChunk = true
     titleTrackerEntry.chunkTouchedSessionTabs = false
     try {
       for (const payload of agentStatusChunk.payloads) {
-        titleTrackerEntry.pendingFacts.push({ kind: 'agent-status', payload })
-      }
-      // Why on the PTY record: the retained status snapshots are keyed by paneKey, which a
-      // background CLI-created PTY may never have. `terminal wait --for tui-idle` still needs
-      // the agent's own account of itself, and ptyId is the only identity that path always holds.
-      const latestAgentStatus = agentStatusChunk.payloads.at(-1)
-      if (latestAgentStatus) {
-        const ptyRecord = this.ptysById.get(ptyId)
-        if (ptyRecord) {
-          ptyRecord.lastExplicitAgentStatus = {
-            state: latestAgentStatus.state,
-            updatedAt: Date.now(),
-            sessionBoundary: latestAgentStatus.sessionBoundary
-          }
+        // Execution hosts own OSC 7501 rows and their facet/hook precedence (matching byte-mode pty-output-processor).
+        if (!agentStatusChunk.programStatusPayloads?.has(payload)) {
+          titleTrackerEntry.pendingFacts.push({ kind: 'agent-status', payload })
         }
       }
-      titleTrackerEntry.tracker.handleChunk(agentStatusChunk.cleanData, {
-        titleScanData: titleInput
+      // Background CLI PTYs may lack pane keys; retain first-party status on the always-addressable PTY record.
+      recordPtyExplicitAgentStatus(this.ptysById.get(ptyId), agentStatusChunk)
+      titleTrackerEntry.tracker.handleChunk(cleanData, {
+        titleScanData: titleInput,
+        preScannedTitles: titleEntries,
+        containsOscIntroducer: cleanHasOscIntroducer,
+        programActivity: agentStatusChunk.programActivity
       })
-      // Why: the Command Code scrape rides the same per-chunk batch (its facts
-      // trail the tracker's). cleanData keeps OSC 9999 payloads out of the
-      // detector's bounded recent-text window; the detector strips remaining
-      // control sequences itself, exactly like the renderer byte path.
-      titleTrackerEntry.commandCodeDetector?.observe(agentStatusChunk.cleanData)
+      // Keep Command Code facts in this chunk's batch; exclude OSC 9999 payloads from its bounded text window.
+      titleTrackerEntry.commandCodeDetector?.observe(cleanData)
     } finally {
       titleTrackerEntry.applyingChunk = false
       try {
-        // Why: per-chunk cross-channel contract order is status → titles →
-        // bell — the chunk's agentStatus:set events must reach the renderer
-        // before its pty:sideEffect batch.
+        // Cross-channel order is status, titles, bell; publish agentStatus:set before pty:sideEffect.
         this.emitTerminalAgentStatusEvents(ptyId, agentStatusChunk)
         const lastPayloadTitleOffset =
           agentStatusChunk.lastPayloadCleanOffset === null
             ? null
             : (previousTitleScanTail?.length ?? 0) + agentStatusChunk.lastPayloadCleanOffset
-        this.restoreAgentPromptLifecycleByteOrder(ptyId, titleInput, lastPayloadTitleOffset)
+        this.agentPromptLifecycles.restoreByteOrder(ptyId, titleInput, lastPayloadTitleOffset)
       } finally {
-        // Why: flushed in the finally so a throwing tracker callback cannot
-        // strand this chunk's facts to be emitted under the next chunk's seq.
-        this.flushPendingTerminalSideEffectFacts(ptyId, titleTrackerEntry)
+        // Always flush, even after tracker exceptions, so facts cannot leak into the next chunk's seq.
+        this.terminalSideEffects.flushPending(ptyId, titleTrackerEntry)
       }
     }
-    // Why only the title arm here: an OSC 9999 transition republishes off the store's own
-    // change signal (installHookStatusSessionTabsRepublish), which sees hook and OSC rows
-    // alike — a second per-chunk republish would only re-emit the same snapshot version.
+    // OSC 9999 already republishes via store changes; only title changes need another session publish.
     if (titleTrackerEntry.chunkTouchedSessionTabs) {
       this.touchMobileSessionSnapshotsForPty(ptyId)
     }

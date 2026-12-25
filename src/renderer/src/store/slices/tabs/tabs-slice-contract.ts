@@ -1,13 +1,15 @@
-import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type {
   Tab,
   TabContentType,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../../../shared/tab-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session-state-types'
-import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace-session-hydration-keys'
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
+import type { TabLabelUpdate } from './tab-group-state'
+
+export type TabPinOptions = { recordInteraction?: boolean; layoutOwnerHandled?: boolean }
 
 export type TabSplitDirection = 'left' | 'right' | 'up' | 'down'
 
@@ -28,6 +30,8 @@ export type TabsSlice = {
   unifiedTabsByWorktree: Record<string, Tab[]>
   groupsByWorktree: Record<string, TabGroup[]>
   activeGroupIdByWorktree: Record<string, string>
+  /** Window-only: group id to worktree id for groups a chat split opened as a chooser. Never saved or sent. */
+  splitLandingGroupIds: Record<string, string>
   layoutByWorktree: Record<string, TabGroupLayoutNode>
   createUnifiedTab: (
     worktreeId: string,
@@ -47,6 +51,7 @@ export type TabsSlice = {
         | 'isPreview'
         | 'isPinned'
       > & {
+        validatePlacement: (state: AppState) => void
         targetGroupId: string
         /** Creates the tab in a new split group instead; wins over targetGroupId. */
         split: TabSplitTarget
@@ -56,6 +61,8 @@ export type TabsSlice = {
         /** false selects an activated tab without stamping its focus time (the group history still updates). */
         recordFocus: boolean
         recordInteraction: boolean
+        /** With activate false: still the tab its pane shows, without becoming the active pane. */
+        showInGroup: boolean
       }
     >
   ) => Tab
@@ -93,9 +100,10 @@ export type TabsSlice = {
   ) => Tab | null
   activateTab: (
     tabId: string,
-    /** recordFocus false skips the focus-time stamp (not a user visit); the group history still updates. */
+    /** Explicit true stamps a workspace visit, false updates selection only. Omit to deduplicate repeated tab focus. */
     opts?: { preservePreview?: boolean; worktreeId?: string; recordFocus?: boolean }
   ) => void
+  closeUnifiedTabs: (tabIds: readonly string[]) => void
   closeUnifiedTab: (
     tabId: string,
     opts?: {
@@ -103,15 +111,29 @@ export type TabsSlice = {
       preserveWorktreeSelection?: boolean
       recordInteraction?: boolean
       terminalRetirementHandled?: boolean
+      /** Remove a duplicate view while another tab on the same host retains the conversation. */
+      preserveAgentSession?: boolean
+      /** closeFile/close-all already own content cleanup and reopen capture. */
+      editorRetirementHandled?: boolean
+      /** Whether an editor tab (kept by main) or a chat (kept by this window) can be reopened.
+       *  Absent: an editor as the window's own list would, a chat never. */
+      recordClose?: 'user' | 'cleanup'
+      /** User confirmed Don't Save; force-retire any host-held unsaved draft for mirrored editor tabs. */
+      discardUnsavedDraft?: boolean
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (
     groupId: string,
     tabIds: string[],
-    opts?: { recordInteraction?: boolean }
+    /** `layoutOwnerHandled`: the caller already asked main for this order, or main cannot take it. */
+    opts?: {
+      recordInteraction?: boolean
+      projectedMoveTabId?: string
+      layoutOwnerHandled?: boolean
+    }
   ) => void
   setTabLabel: (tabId: string, label: string) => void
-  /** Set a tab's view mode (terminal vs native chat). Patches only that tab. */
+  setTabLabels: (updates: readonly TabLabelUpdate[]) => void
   setTabViewMode: (tabId: string, mode: 'terminal' | 'chat') => void
   /** Flip a tab between terminal and native-chat renderings; the live TerminalPane stays mounted. */
   toggleTabViewMode: (tabId: string) => void
@@ -120,20 +142,34 @@ export type TabsSlice = {
     label: string | null,
     opts?: { recordInteraction?: boolean }
   ) => void
-  setUnifiedTabColor: (tabId: string, color: string | null) => void
-  pinTab: (tabId: string) => void
-  unpinTab: (tabId: string) => void
+  setUnifiedTabColor: (
+    tabId: string,
+    color: string | null,
+    opts?: { recordInteraction?: boolean }
+  ) => void
+  /** `layoutOwnerHandled`: main already answered for this pin, or cannot take it; change this window only. */
+  pinTab: (tabId: string, opts?: TabPinOptions) => void
+  unpinTab: (tabId: string, opts?: TabPinOptions) => void
   closeOtherTabs: (tabId: string) => string[]
   closeTabsToRight: (tabId: string) => string[]
   closeTabsToLeft: (tabId: string) => string[]
-  ensureWorktreeRootGroup: (worktreeId: string) => string
+  ensureWorktreeRootGroup: (
+    worktreeId: string,
+    orderSlot?: {
+      tabId: string
+      targetGroupId?: string
+      precedingTabIds: readonly string[]
+    },
+    /** A fresh id instead of the root id, which a tab window may hold while this window has no group. */
+    options?: { freshId?: boolean }
+  ) => string
   focusGroup: (worktreeId: string, groupId: string) => void
   closeEmptyGroup: (worktreeId: string, groupId: string) => boolean
   createEmptySplitGroup: (
     worktreeId: string,
     sourceGroupId: string,
     direction: TabSplitDirection,
-    opts?: { activate?: boolean }
+    opts?: { activate?: boolean; landing?: boolean }
   ) => string | null
   moveUnifiedTabToGroup: (
     tabId: string,
@@ -143,11 +179,10 @@ export type TabsSlice = {
   dropUnifiedTab: (
     tabId: string,
     target: {
+      worktreeId?: string
       groupId: string
       index?: number
       splitDirection?: TabSplitDirection
-      /** The split's new group id, as main minted it; layout-owner builds only. */
-      newGroupId?: string
     }
   ) => boolean
   setTabGroupSplitRatio: (worktreeId: string, nodePath: string, ratio: number) => void
@@ -169,14 +204,8 @@ export type TabsSlice = {
     renderableTabCount: number
     activeRenderableTabId: string | null
   }
-  /** Reconciles many workspaces through one store write instead of one per workspace. */
-  reconcileWorktreeTabModels: (worktreeIds: readonly string[]) => void
   hydrateTabsSession: (
     session: WorkspaceSessionState,
     options?: WorkspaceSessionHydrationOptions
   ) => void
 }
-
-type TabsStateCreator = StateCreator<AppState, [], [], TabsSlice>
-export type TabsSliceSet = Parameters<TabsStateCreator>[0]
-export type TabsSliceGet = Parameters<TabsStateCreator>[1]

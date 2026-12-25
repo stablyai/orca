@@ -1,9 +1,12 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { SshRemotePtyLease } from '../../../shared/ssh-types'
-import { invalidateLocalWorktreeMetadataPruneInputs } from '../../local-worktree-metadata-prune-gate'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { SshPendingPtyKill } from '../../../shared/remote-runtime/ssh/ssh-pending-pty-kill'
+import type { SshRemotePtyLease } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PtyRetirementEvidence } from '../../pty/process-retirement/pty-exit-proof'
+import { sshRemotePtyLeaseAllowsReattach } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { pruneRetiredSshRemotePtyLeaseTombstones } from './ssh-pty-lease-tombstone-retention'
 
-// Leases come only from relay-era profiles; this build retires them and never writes new ones.
+// Only relay-era profiles contain leases; this build retires existing records without creating more.
 export type SshPtyLeaseOperations = {
   state: PersistedState
   toStoredPtyId: (targetId: string, ptyId: string) => string
@@ -21,14 +24,15 @@ export function getSshRemotePtyLeases(
   return leases.filter((lease) => targetId === undefined || lease.targetId === targetId)
 }
 
-/** `terminated` is the only state written now: an operator close or a proven exit, which unbinds
- *  the pane. `expired` would say the client lost its route and must keep the binding. */
+/** Terminated means explicit close or proven exit; route loss remains expired and preserves bindings. */
 export function markSshRemotePtyLease(
   operations: SshPtyLeaseOperations,
   targetId: string,
   ptyId: string,
-  state: 'terminated'
+  // Require typed retirement evidence even though this writer does not inspect it.
+  _evidence: PtyRetirementEvidence
 ): void {
+  const state = 'terminated'
   const relayPtyId = operations.toStoredPtyId(targetId, ptyId)
   const lease = operations.state.sshRemotePtyLeases?.find(
     (entry) => entry.targetId === targetId && entry.ptyId === relayPtyId
@@ -42,11 +46,33 @@ export function markSshRemotePtyLease(
     lease.updatedAt = Date.now()
   }
   const bindingsCleared = operations.clearBindingsForLeases(targetId, [lease])
-  // Why after the scrub: it is the scrub that makes the tombstones unreachable.
+  // Scrub bindings before removing newly unreachable tombstones.
   const tombstonesPruned = pruneRetiredSshRemotePtyLeaseTombstones(operations, targetId)
   if (stateChanged || bindingsCleared || tombstonesPruned) {
     operations.flush()
   }
+}
+
+export function setSshRemotePtyLeasePendingKill(
+  operations: SshPtyLeaseOperations,
+  targetId: string,
+  ptyId: string,
+  pendingKill: SshPendingPtyKill | null
+): void {
+  const relayPtyId = operations.toStoredPtyId(targetId, ptyId)
+  const lease = operations.state.sshRemotePtyLeases?.find(
+    (entry) => entry.targetId === targetId && entry.ptyId === relayPtyId
+  )
+  if (!lease || (!pendingKill && !lease.pendingKill)) {
+    return
+  }
+  if (pendingKill) {
+    lease.pendingKill = pendingKill
+  } else {
+    delete lease.pendingKill
+  }
+  lease.updatedAt = Date.now()
+  operations.flush()
 }
 
 export function removeSshRemotePtyLeases(
@@ -55,13 +81,17 @@ export function removeSshRemotePtyLeases(
 ): void {
   operations.state.sshRemotePtyLeases ??= []
   operations.clearBindingsForTarget(targetId)
-  const before = operations.state.sshRemotePtyLeases.length
+  const removed = operations.state.sshRemotePtyLeases.filter((lease) => lease.targetId === targetId)
+  if (removed.length === 0) {
+    return
+  }
   operations.state.sshRemotePtyLeases = operations.state.sshRemotePtyLeases.filter(
     (lease) => lease.targetId !== targetId
   )
-  if (operations.state.sshRemotePtyLeases.length !== before) {
-    // Why: the leases may have been the last claim on dangling metadata rows (#17775).
-    invalidateLocalWorktreeMetadataPruneInputs()
-    operations.flush()
-  }
+  // Only reattachable leases pin their workspace's metadata.
+  invalidateLocalWorktreeMetadataPruneInputsForOwners(
+    removed.filter(sshRemotePtyLeaseAllowsReattach).map((lease) => lease.worktreeId),
+    'ssh-pty-leases-removed'
+  )
+  operations.flush()
 }

@@ -12,9 +12,7 @@ import {
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import lockfile from 'proper-lockfile'
-
-// Source resolution bootstraps compilation without requiring an existing dist.
+import { lock } from '../../../shared/filesystem/file-lock.ts'
 
 const STAGING_PREFIX = '.dist-staging-'
 const LOCK_PATH = '.dist-build.lock'
@@ -99,7 +97,7 @@ async function syncCompiledOutput(stagingDir, distDir, assertLockHeld) {
     await renameReplacing(source, target, assertLockHeld)
     result.written += 1
   }
-  // Outputs of renamed or deleted sources would otherwise ship and stay importable.
+  // Remove obsolete outputs so renamed or deleted modules cannot remain importable.
   for (const file of existing) {
     if (!stagedSet.has(file)) {
       assertLockHeld()
@@ -143,7 +141,7 @@ export async function buildPackageDist(packageDir) {
   const lockfilePath = join(packageDir, LOCK_PATH)
   let compromised
   // Held across compile and sync so an older source snapshot cannot publish after a newer one.
-  const release = await lockfile.lock(packageDir, {
+  const release = await lock(packageDir, {
     lockfilePath,
     realpath: false,
     stale: LOCK_STALE_MS,
@@ -152,7 +150,6 @@ export async function buildPackageDist(packageDir) {
       compromised = error
     }
   })
-  // Reject before publishing after proper-lockfile observes a lost lock.
   const assertLockHeld = () => {
     if (compromised) {
       throw new Error(
@@ -165,7 +162,7 @@ export async function buildPackageDist(packageDir) {
     assertLockHeld()
     return result
   } finally {
-    // proper-lockfile already untracks compromised locks; releasing one could affect its new owner.
+    // Compromised locks are already untracked; releasing one could affect its new owner.
     if (!compromised) {
       await release()
     }

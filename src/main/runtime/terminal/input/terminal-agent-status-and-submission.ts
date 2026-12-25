@@ -1,46 +1,39 @@
-import { selectFreshExplicitAgentStatus } from '../../runtime-hook-agent-row-selection'
+import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithControllerKnowsPtyIsLive } from './terminal-input-dispatch'
-import type { RuntimeTerminalAgentStatus } from '../../../../shared/runtime-types'
-import type { RuntimeTerminalAgentStatusSnapshot } from '../../runtime-terminal-agent-status-query'
-import { getDisplayPromptLifecycle } from '../../runtime-worktree-status-projection'
-import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
-import { hasCompatibleAgentTitleIdentity } from '../../../../shared/agent-title-owner'
-import type { PtyForegroundProcessRead } from '../../runtime-terminal-contracts'
-import { recognizeAgentProcess } from '../../../../shared/agent-process-recognition'
+import type {
+  RuntimeTerminalAgentStatus,
+  RuntimeTerminalInteractiveWait
+} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalWaitPermissionInputs } from '../wait/interactive-wait-evidence'
+import type {
+  RuntimeTerminalAgentStatusOptions,
+  RuntimeTerminalAgentStatusSnapshot
+} from '../query/runtime-terminal-agent-status-query'
+import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { hasCompatibleAgentTitleIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
+import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
 import type {
   AgentPromptActivity,
   AgentPromptWaitTextCache
-} from '../../agent-prompt-submission-verification'
-import { readAgentPromptWaitText } from '../../agent-prompt-submission-verification'
-import type { AgentStatus } from '../../../../shared/agent-detection'
+} from './agent-prompt-submission-verification'
+import { AgentPromptActivities } from './agent-prompt-activities'
+import { InteractiveWaitEvidence } from '../wait/interactive-wait-evidence'
+import { TerminalInteractiveWaits } from '../wait/terminal-interactive-wait'
+import { resolvePtyWriteHostPlatform } from './pty-write-host-platform'
+import { isShellInFront } from './terminal-command-paint-record'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
-export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends OrcaRuntimeWithControllerKnowsPtyIsLive {
+export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWithControllerKnowsPtyIsLive {
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
 
-  protected async serializeAgentPromptSubmission<T>(
-    ptyId: string,
-    generation: number,
-    submit: () => Promise<T>
-  ): Promise<T> {
-    const queueKey = `${ptyId}\u0000${generation}`
-    const previous = this.agentPromptSubmissionTailByPtyId.get(queueKey) ?? Promise.resolve()
-    const submission = previous.catch(() => undefined).then(submit)
-    const tail = submission.then(
-      () => undefined,
-      () => undefined
-    )
-    this.agentPromptSubmissionTailByPtyId.set(queueKey, tail)
-    try {
-      return await submission
-    } finally {
-      if (this.agentPromptSubmissionTailByPtyId.get(queueKey) === tail) {
-        this.agentPromptSubmissionTailByPtyId.delete(queueKey)
-      }
-    }
-  }
-
-  getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
-    return this.terminalAgentStatus.getStatus(handle)
+  async getTerminalAgentStatus(
+    handle: string,
+    options?: RuntimeTerminalAgentStatusOptions
+  ): Promise<RuntimeTerminalAgentStatus> {
+    // A restored permission wait reads its screen first, so a dialog answered after the restart lifts it (#35962).
+    await this.restoredAgentDialogs.refreshWait(handle, this.getTerminalAgentStatusPtyId(handle))
+    return this.terminalAgentStatus.getStatus(handle, options)
   }
 
   protected getTerminalAgentStatusPtyId(handle: string): string {
@@ -65,22 +58,16 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
     )
   }
 
-  protected readPtyForegroundProcessFromController(
-    ptyId: string,
-    afterTitleObservation = 0
-  ): Promise<PtyForegroundProcessRead> | null {
-    return this.ptyForegroundAgent.read(ptyId, afterTitleObservation)
-  }
-
   protected async recheckHookAgentPresenceForPty(
     ptyId: string,
-    exitedSince?: number
+    exitedSince?: number,
+    paneKeys: Iterable<string> = this.collectAgentStatusPaneKeysForPty(ptyId)
   ): Promise<'live' | 'unverifiable' | 'exited' | null> {
     if (!this.checkHookAgentPresenceFn) {
       return null
     }
     const verdicts = await Promise.all(
-      Array.from(this.collectAgentStatusPaneKeysForPty(ptyId), (paneKey) =>
+      Array.from(paneKeys, (paneKey) =>
         // SAFETY: Keep the original TypeError if collecting pane keys invalidates this callback.
         exitedSince === undefined
           ? this.checkHookAgentPresenceFn!(paneKey)
@@ -99,16 +86,19 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
   protected confirmPtyAgentExit(ptyId: string, recoverCompletedHook = false): void {
     const current = this.ptysById.get(ptyId)
     const incarnation = current?.incarnationId
-    void this.recheckHookAgentPresenceForPty(ptyId).then((verdict) => {
+    const paneKeys = [...this.collectAgentStatusPaneKeysForPty(ptyId)]
+    void this.recheckHookAgentPresenceForPty(ptyId, undefined, paneKeys).then((verdict) => {
       if (this.ptysById.get(ptyId) !== current || current?.incarnationId !== incarnation) {
         return
       }
-      // Why: without an identified owner (null) the foreground read keeps today's rules; with one
-      // whose process cannot be checked right now, silence from that read is never an exit.
-      if (verdict === null || verdict === 'unverifiable') {
+      const suspended = () =>
+        paneKeys.some((paneKey) => this.readPaneAgentIdentity(paneKey)?.suspended === true)
+      if (verdict === 'unverifiable' && suspended()) {
+        this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.restoreLastAgentExit()
+      } else if (verdict === null || verdict === 'unverifiable') {
         this.confirmLegacyPtyAgentExit(ptyId, recoverCompletedHook, verdict === 'unverifiable')
       } else if (verdict === 'exited' && !recoverCompletedHook) {
-        this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-exited' })
+        this.terminalSideEffects.record(ptyId, { kind: 'agent-exited' })
       } else if (verdict === 'live') {
         this.restoreDisprovedAgentExit(ptyId)
       } else {
@@ -128,21 +118,13 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
     current.lastAgentStatus = restoredStatus
     if (restoredStatus === 'idle') {
       this.resolvePtyTuiIdleWaiters(current, ptyId)
+      // Restored idle from a name-only title still needs settlement evidence before delivery.
+      this.deliverPendingMessagesForPty(ptyId)
     }
     for (const leaf of this.getLeavesForPty(ptyId)) {
-      // Why the clear too: a stale-working clear leaves the native status, not the neutral one.
-      if (leaf.lastAgentStatus !== null && !current.titleDisplayClear) {
-        continue
-      }
-      // Why: the live agent disproved the neutral title's exit signal; keep runtime delivery state aligned with the restored tracker.
-      leaf.lastAgentStatus = restoredStatus
-      if (restoredStatus === 'idle') {
-        this.resolveTuiIdleWaiters(leaf)
-        // Why gated like every other delivery edge: a neutral-title restoration can
-        // reinstate `idle` from a name-only title, which is not evidence a turn ended.
-        if (this.checkDeliverySettledAndArmRecheck(leaf)) {
-          this.deliverPendingMessagesForLeaf(leaf)
-        }
+      // A stale-working clear retains native status rather than neutral status.
+      if (leaf.lastAgentStatus === null || current.titleDisplayClear) {
+        leaf.lastAgentStatus = restoredStatus
       }
     }
   }
@@ -161,14 +143,14 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
       return
     }
     const incarnationId = pty?.incarnationId
-    const generation = recoverCompletedHook ? this.getPtyLifecycleGeneration(ptyId) : null
+    const generation = recoverCompletedHook ? this.ptyGenerations.of(ptyId) : null
     const titleObservedAt = pty?.lastOscTitleAt ?? null
-    const foregroundRead = this.readPtyForegroundProcessFromController(ptyId, titleObservedAt ?? 0)
+    const foregroundRead = this.ptyForegroundAgent.read(ptyId, titleObservedAt ?? 0)
     if (!pty?.connected || !foregroundRead) {
       if (keepOnSilence) {
         this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.restoreLastAgentExit()
       } else if (!recoverCompletedHook) {
-        this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-exited' })
+        this.terminalSideEffects.record(ptyId, { kind: 'agent-exited' })
       }
       return
     }
@@ -178,7 +160,7 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
         current !== pty ||
         !current.connected ||
         current.incarnationId !== incarnationId ||
-        (recoverCompletedHook && this.getPtyLifecycleGeneration(ptyId) !== generation)
+        (recoverCompletedHook && this.ptyGenerations.of(ptyId) !== generation)
       ) {
         return
       }
@@ -216,7 +198,7 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
         typeof result.process === 'string'
       if (!keepOnSilence || answered) {
         if (!recoverCompletedHook) {
-          this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-exited' })
+          this.terminalSideEffects.record(ptyId, { kind: 'agent-exited' })
         }
       } else {
         this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.restoreLastAgentExit()
@@ -224,108 +206,122 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
     })
   }
 
-  /**
-   * Schedules an asynchronous query to check which agent process is currently
-   * running in the foreground of a PTY.
-   */
-  protected refreshPtyForegroundAgent(ptyId: string): void {
-    void this.ptyForegroundAgent.refresh(ptyId)
-  }
-
-  protected getPendingForegroundAgentRefreshForTitle(
-    ptyId: string,
-    titleObservedAt: number
-  ): Promise<boolean> | undefined {
-    return this.ptyForegroundAgent.getPending(ptyId, titleObservedAt)
-  }
-
-  protected delayPtyBackedMobileSnapshotForForegroundAgent(
-    ptyId: string,
-    titleObservedAt: number,
-    foregroundRefresh: Promise<boolean>
-  ): void {
-    this.ptyForegroundAgent.delaySnapshot(ptyId, titleObservedAt, foregroundRefresh)
-  }
-
   protected getFreshExplicitAgentStatusForHandle(
     handle: string,
-    paneKeyOverride?: string | null
-  ): {
-    status: NonNullable<RuntimeTerminalAgentStatus['status']>
-    updatedAt: number
-    stateStartedAt: number
-  } | null {
-    return selectFreshExplicitAgentStatus({
-      handle,
-      paneKey: paneKeyOverride ?? this.getPaneKeyForTerminalHandle(handle),
-      hookRows: this.getAgentStatusSnapshotFn?.() ?? []
-    })
+    ptyId: string
+  ): ReturnType<typeof selectFreshExplicitAgentStatus> {
+    const join = this.ptyHookRows.read(ptyId, handle)
+    return join
+      ? selectFreshExplicitAgentStatus({
+          ...join,
+          screenMayHoldDialog: () => this.restoredAgentDialogs.mayStand(ptyId)
+        })
+      : null
   }
+
+  private readonly agentPromptActivities = new AgentPromptActivities(
+    {
+      assertHandleTargetsPty: (handle, ptyId) =>
+        this.assertLiveTerminalHandleTargetsPty(handle, ptyId),
+      getPty: (ptyId) => this.ptysById.get(ptyId),
+      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
+      getFreshStatus: (handle, ptyId) => this.getFreshExplicitAgentStatusForPty(handle, ptyId),
+      getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId),
+      readInputs: (handle, ptyId, waitText) =>
+        this.getTerminalWaitPermissionInputs(handle, ptyId, waitText),
+      readWaitText: (handle, ptyId) => this.getTerminalAgentStatusSnapshot(handle, ptyId).waitText
+    },
+    this.agentPromptLifecycles
+  )
 
   protected getAgentPromptActivity(
     handle: string,
     ptyId: string,
     waitTextCache?: AgentPromptWaitTextCache
   ): AgentPromptActivity {
-    this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
-    const outputSequence = this.getPtyOutputSequence(ptyId)
-    const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
-    const explicitFloor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
-    const nativeLifecycle = this.agentPromptLifecycleByPtyId.get(ptyId)
-    // Why projected: verification compares against main's baseline, which held a stale-working clear.
-    const lifecycle = getDisplayPromptLifecycle(
-      nativeLifecycle,
-      this.getPtyTitleDisplayClear(ptyId)
-    )
-    const ptyStatus =
-      lifecycle || explicitFloor === undefined
-        ? (this.ptysById.get(ptyId)?.lastAgentStatus ?? null)
-        : null
-    const lifecycleIsNewer =
-      lifecycle &&
-      (!explicit ||
-        lifecycle.updatedAt > explicit.updatedAt ||
-        (lifecycle.updatedAt === explicit.updatedAt && lifecycle.status === 'permission'))
-    const waitText = waitTextCache
-      ? readAgentPromptWaitText(
-          waitTextCache,
-          outputSequence,
-          () => this.getTerminalAgentStatusSnapshot(handle, ptyId).waitText
-        )
-      : undefined
-    const waitInputs = this.getTerminalWaitPermissionInputs(handle, ptyId, waitText)
-    const status = this.hasAuthoritativeTerminalWaitPermission(
-      waitInputs.terminal,
-      explicit,
-      waitInputs.lifecycle
-    )
-      ? 'permission'
-      : lifecycleIsNewer
-        ? lifecycle.status
-        : (explicit?.status ?? ptyStatus ?? null)
-    return {
-      generation: this.getPtyLifecycleGeneration(ptyId),
-      permissionSequence: this.agentPromptPermissionSequenceByPtyId.get(ptyId) ?? 0,
-      workingSequence: nativeLifecycle?.workingSequence ?? 0,
-      explicitWorkingStartedAt: explicit?.status === 'working' ? explicit.stateStartedAt : null,
-      outputSequence,
-      status
-    }
-  }
-
-  protected hasAuthoritativeTerminalWaitPermission(
-    terminal: RuntimeTerminalAgentStatusSnapshot,
-    explicitStatus: { status: AgentStatus; updatedAt: number } | null,
-    lifecycle: { status: AgentStatus | null; updatedAt: number } | null | undefined
-  ): boolean {
-    return (
-      this.resolveAuthoritativeTerminalWaitPermission(terminal, explicitStatus, lifecycle) !== null
-    )
+    return this.agentPromptActivities.read(handle, ptyId, waitTextCache)
   }
 
   protected getFreshExplicitAgentStatusForPty(handle: string, ptyId: string) {
-    const explicit = this.getFreshExplicitAgentStatusForHandle(handle)
-    const floor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
+    const explicit = this.getFreshExplicitAgentStatusForHandle(handle, ptyId)
+    const floor = this.agentPromptLifecycles.explicitStatusFloor(ptyId)
     return explicit && (floor === undefined || explicit.updatedAt > floor) ? explicit : null
+  }
+
+  /** Compare display-projected title and lifecycle together; mixing an echoed stale-working clear with native lifecycle can hide a later dialog. */
+  protected getTerminalWaitPermissionInputs(
+    handle: string,
+    ptyId: string,
+    waitTextOverride?: string
+  ): TerminalWaitPermissionInputs {
+    const clear = this.terminalTitles.displayClear(ptyId)
+    const snapshot = this.terminalAgentStatus.getSnapshot(handle, ptyId, clear)
+    return {
+      terminal:
+        waitTextOverride === undefined ? snapshot : { ...snapshot, waitText: waitTextOverride },
+      lifecycle: getDisplayPromptLifecycle(this.agentPromptLifecycles.get(ptyId), clear)
+    }
+  }
+
+  private readonly interactiveWaitEvidence = new InteractiveWaitEvidence(
+    {
+      getPtyId: (handle) => this.getTerminalAgentStatusPtyId(handle),
+      getPaneAgent: (ptyId) => this.getPaneAgentForTuiIdle(ptyId),
+      getModel: (ptyId) => this.headlessTerminals.get(ptyId),
+      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
+      readWaitScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId),
+      readInputs: (handle, ptyId, waitText) =>
+        this.getTerminalWaitPermissionInputs(handle, ptyId, waitText),
+      getFreshStatus: (handle, ptyId) => this.getFreshExplicitAgentStatusForHandle(handle, ptyId),
+      identifyUnowned: (ptyId, needsIdentity) =>
+        this.ptyForegroundAgent.identifyUnowned(ptyId, needsIdentity)
+    },
+    this.terminalScreens
+  )
+
+  private readonly interactiveWaits = new TerminalInteractiveWaits({
+    getPtyId: (handle) => this.getTerminalAgentStatusPtyId(handle),
+    readEvidence: (handle, ptyId) => this.interactiveWaitEvidence.read(handle, ptyId),
+    getAgentStatus: (handle) => this.getTerminalAgentStatus(handle)
+  })
+
+  getTerminalInteractiveWait(
+    handle: string
+  ): Promise<RuntimeTerminalInteractiveWait | null | undefined> {
+    return this.interactiveWaits.read(handle)
+  }
+
+  readOpenCodeStartupPromptOwner(ptyId: string, incarnationId: string, launchToken: string) {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty || pty.incarnationId !== incarnationId) {
+      return null
+    }
+    // The runtime launch route admits identity immediately after low-level spawn returns.
+    if (pty.launchToken === null && pty.launchAgent === null && pty.launchIncarnationId === null) {
+      return 'pending' as const
+    }
+    if (
+      pty.launchIncarnationId !== incarnationId ||
+      pty.launchToken !== launchToken ||
+      (pty.launchAgent !== 'opencode' && pty.launchAgent !== 'opencode2')
+    ) {
+      return null
+    }
+    return this.terminalRunFacts.read(ptyId, incarnationId)
+  }
+
+  protected getPtyWriteHostPlatform(ptyId: string): NodeJS.Platform {
+    return resolvePtyWriteHostPlatform(this.ptysById.get(ptyId))
+  }
+
+  protected getPtyAgent(ptyId: string): TerminalAgent | null {
+    const pty = this.ptysById.get(ptyId)
+    return (
+      pty?.launchAgent ??
+      pty?.foregroundAgent ??
+      (pty && !isShellInFront(pty) ? pty.launchCommandAgent : null) ??
+      null
+    )
   }
 }

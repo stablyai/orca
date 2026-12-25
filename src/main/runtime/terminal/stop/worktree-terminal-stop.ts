@@ -1,62 +1,79 @@
-import { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/terminal-split-source-authority'
-import {
-  type ResolvedWorktree,
-  runtimeWorktreeIdentityKey,
-  runtimeWorktreeIdsEqual
-} from '../../runtime-worktree-path-identity'
-import { teardownRpcDeadline } from '../../worktree-teardown'
-import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '../../worktree-terminals-sleeping-error'
-import type {
-  RuntimeWorktreeTerminalCloseResult,
-  RuntimeWorktreeTerminalSleepResult
-} from '../../../../shared/runtime-types'
-import type { WorktreeTerminalStopOptions } from './worktree-terminal-stop-options'
-import type { WorktreeTerminalMutationKind } from '../../worktree-terminal-mutation-lock'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
-import { cloneWorkspaceSessionState } from '../../../persistence/restoring-sessions/session-owner-fields'
-import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { commitWorkspaceSessionEditOnStore } from './commit-workspace-session-edit'
 import {
   getWorktreeExecutionHostId,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host'
-import { worktreePtyBelongsToHost, type WorktreePtyHostFence } from '../../worktree-pty-host-fence'
-import { summarizeWorktreePtyStopVerdict } from '../../worktree-pty-stop-verdict'
-import { describeMobileSessionTabCloseRefusal } from '../../mobile-session-tab-close-refusal-message'
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
+import type { WorktreeTerminalStopOptions } from './worktree-terminal-stop-options'
+import { collectWorktreePtyIds } from './worktree-pty-collection'
+import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
 
-export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntimeWithResolveTerminalSplitSourceAuthority {
-  protected abstract sleepResolvedWorktreeTerminals(
-    worktree: ResolvedWorktree
-  ): Promise<RuntimeWorktreeTerminalSleepResult>
+/** Workspace lookups that must not outlive the window graph they started under. */
+export type ReadyGraphWorkspaces = {
+  /** Throws while the graph is loading. */
+  captureReadyGraphEpoch(): number
+  assertStableReadyGraph(expectedGraphEpoch: number): void
+  resolveWorkspaceSelector(selector: string): Promise<ResolvedWorktree>
+}
 
-  private collectWorktreePtyIds(
-    worktreeId: string,
-    hostFence: WorktreePtyHostFence,
-    includeDisconnected = false
-  ): Set<string> {
-    const ptyIds = new Set<string>()
-    for (const leaf of this.leaves.values()) {
-      if (
-        runtimeWorktreeIdsEqual(leaf.worktreeId, worktreeId) &&
-        leaf.ptyId &&
-        worktreePtyBelongsToHost(leaf.ptyId, this.ptysById.get(leaf.ptyId)?.connectionId, hostFence)
-      ) {
-        ptyIds.add(leaf.ptyId)
+export type WorktreeTerminalStopsHost = {
+  getStore(): RuntimeStore | null
+  getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
+  getPtyController(): RuntimePtyController | null
+  /** Main's bound terminals too, registered or not. */
+  boundLeaves(): Iterable<{ worktreeId: string; ptyId: string | null }>
+}
+
+/** Durably replaces a host partition's session with `edit`'s result: null skips, an Error refuses. */
+export async function commitRuntimeSessionEdit(
+  getStore: () => RuntimeStore | null,
+  hostId: WorkspaceSessionPartitionId,
+  edit: (session: WorkspaceSessionState) => WorkspaceSessionState | Error | null
+): Promise<void> {
+  await commitWorkspaceSessionEditOnStore(
+    () => {
+      const store = getStore()
+      const read = store?.getWorkspaceSession?.bind(store)
+      const snapshots = store?.parts?.sessionSnapshots
+      const writeFull = snapshots?.setWorkspaceSession?.bind(snapshots)
+      const runDurableMutation = store?.runDurableMutation?.bind(store)
+      if (!read || !writeFull || !runDurableMutation) {
+        return null
       }
-    }
-    for (const pty of this.ptysById.values()) {
-      if (
-        runtimeWorktreeIdsEqual(pty.worktreeId, worktreeId) &&
-        (includeDisconnected || pty.connected) &&
-        worktreePtyBelongsToHost(pty.ptyId, pty.connectionId, hostFence)
-      ) {
-        ptyIds.add(pty.ptyId)
+      const writePatch = snapshots?.patchWorkspaceSession?.bind(snapshots)
+      return {
+        read,
+        writeFull,
+        ...(writePatch ? { writePatch } : {}),
+        runDurableMutation
       }
-    }
-    return ptyIds
+    },
+    hostId,
+    edit
+  )
+}
+/** Stops the terminals a worktree has on one host, one list's or every list's. */
+export class WorktreeTerminalStops {
+  constructor(
+    private readonly host: WorktreeTerminalStopsHost,
+    private readonly workspaces: ReadyGraphWorkspaces
+  ) {}
+
+  private get store(): RuntimeStore | null {
+    return this.host.getStore()
   }
 
-  private getWorktreeHostFence(
+  private get ptyController(): RuntimePtyController | null {
+    return this.host.getPtyController()
+  }
+
+  hostFenceOf(
     worktree: { id: string; repoId?: string } & Parameters<typeof getWorktreeExecutionHostId>[0]
   ): WorktreePtyHostFence {
     const repo = worktree.repoId ? this.store?.getRepo?.(worktree.repoId) : undefined
@@ -66,136 +83,19 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       : { resolvedConnectionId: parsedHost?.kind === 'ssh' ? parsedHost.targetId : null }
   }
 
-  async closeTerminalsForWorktree(
-    worktreeSelector: string
-  ): Promise<RuntimeWorktreeTerminalCloseResult> {
-    const graphEpoch = this.captureReadyGraphEpoch()
-    const worktree = await this.resolveWorktreeSelector(worktreeSelector)
-    this.assertStableReadyGraph(graphEpoch)
-    const hostFence = this.getWorktreeHostFence(worktree)
-
-    return await this.runWorktreeTerminalMutation(worktree.id, async () => {
-      // Why: emptying a rotated runtime partition re-routes the session owner, so the
-      // records cleared below live in the partition that owned the tabs at the start.
-      const sessionHostId = this.getWorkspaceSessionHostIdForWorktree(worktree.id)
-      const snapshot = await this.listMobileSessionTabs(`id:${worktree.id}`)
-      const targetPtyIds = this.collectWorktreePtyIds(worktree.id, hostFence, true)
-      const parentTabIds = [
-        ...new Set(
-          snapshot.tabs.flatMap((tab) => (tab.type === 'terminal' ? [tab.parentTabId] : []))
-        )
-      ]
-      let closed = 0
-      for (const parentTabId of parentTabIds) {
-        const result = await this.closeMobileSessionTab(`id:${worktree.id}`, parentTabId, {
-          reason: 'user',
-          force: true,
-          localPtyTeardownOwnedExternally: true
-        })
-        if (result.refused) {
-          throw new Error(describeMobileSessionTabCloseRefusal(result.refusalReason))
-        }
-        closed += 1
-      }
-      await this.clearWorktreeTerminalResumeRecords(worktree.id, sessionHostId, parentTabIds)
-      const { stopped } = await this.stopTerminalsForWorktree(`id:${worktree.id}`, {
-        resolvedWorktreeId: worktree.id,
-        ...hostFence
-      })
-      const ptyStop = summarizeWorktreePtyStopVerdict(
-        targetPtyIds,
-        (ptyId) => this.getPtyLivenessVerdict(ptyId),
-        (ptyId) =>
-          this.ptysById.get(ptyId)?.connected === true ||
-          (this.isSshOwnedPtyId(ptyId) && this.ptysById.has(ptyId))
-      )
-      return {
-        closed,
-        stopped,
-        retiredSurfaces: true,
-        ...ptyStop
-      }
-    })
-  }
-
-  private async clearWorktreeTerminalResumeRecords(
-    worktreeId: string,
-    hostId: ExecutionHostId,
-    closedTabIds: readonly string[]
-  ): Promise<void> {
-    if (
-      !this.store?.getWorkspaceSession ||
-      !this.store.setWorkspaceSession ||
-      !this.store.runDurableMutation
-    ) {
-      throw new Error('workspace_session_unavailable')
-    }
-    const refusal = await this.store.runDurableMutation<Error | undefined>(() => {
-      // SAFETY: Keep the original late lookup and failure if this capability disappears.
-      const session = cloneWorkspaceSessionState(this.store!.getWorkspaceSession!(hostId))
-      const sleepingAgentSessionsByPaneKey = Object.fromEntries(
-        Object.entries(session.sleepingAgentSessionsByPaneKey ?? {}).filter(
-          ([, record]) => record.worktreeId !== worktreeId
-        )
-      )
-      const terminalPtyIncarnationsByPaneKey = Object.fromEntries(
-        Object.entries(session.terminalPtyIncarnationsByPaneKey ?? {}).filter(
-          ([paneKey]) => !closedTabIds.some((tabId) => paneKey.startsWith(`${tabId}:`))
-        )
-      )
-      const remainingTerminalRows = session.tabsByWorktree[worktreeId] ?? []
-      const remainingUnifiedTerminalTabs = (session.unifiedTabs?.[worktreeId] ?? []).filter(
-        (tab) => tab.contentType === 'terminal'
-      )
-      if (remainingTerminalRows.length > 0 || remainingUnifiedTerminalTabs.length > 0) {
-        return { value: new Error('terminal_close_incomplete'), persist: false }
-      }
-      const hasChanges =
-        Object.keys(sleepingAgentSessionsByPaneKey).length !==
-          Object.keys(session.sleepingAgentSessionsByPaneKey ?? {}).length ||
-        Object.keys(terminalPtyIncarnationsByPaneKey).length !==
-          Object.keys(session.terminalPtyIncarnationsByPaneKey ?? {}).length
-      if (!hasChanges) {
-        return { value: undefined, persist: false }
-      }
-      const next: WorkspaceSessionState = {
-        ...session,
-        sleepingAgentSessionsByPaneKey,
-        terminalPtyIncarnationsByPaneKey
-      }
-      // SAFETY: Keep the original late lookup and failure if this capability disappears.
-      this.store!.setWorkspaceSession!(next, hostId)
-      // SAFETY: Keep the original late lookup and failure if this capability disappears.
-      const staged = cloneWorkspaceSessionState(this.store!.getWorkspaceSession!(hostId))
-      return {
-        value: undefined,
-        rollback: () => {
-          // SAFETY: Keep the original late lookup and failure if this capability disappears.
-          const current = this.store!.getWorkspaceSession!(hostId)
-          const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
-          if (rolledBack !== current) {
-            // SAFETY: Keep the original late lookup and failure if this capability disappears.
-            this.store!.setWorkspaceSession!(rolledBack, hostId)
-          }
-        }
-      }
-    })
-    if (refusal) {
-      throw refusal
-    }
-  }
-
-  async stopTerminalsForWorktree(
+  async stop(
     worktreeSelector: string,
-    options: WorktreeTerminalStopOptions = {}
+    options: WorktreeTerminalStopOptions
   ): Promise<{ stopped: number }> {
     // Why: this mutates live PTYs, so reject while the graph is reloading rather than act on cached leaf ownership.
-    const graphEpoch = this.captureReadyGraphEpoch()
+    const graphEpoch = this.workspaces.captureReadyGraphEpoch()
     const worktree = options.resolvedWorktreeId
       ? { id: options.resolvedWorktreeId }
-      : await this.resolveWorktreeSelector(worktreeSelector)
-    this.assertStableReadyGraph(graphEpoch)
-    if (options.deadline !== undefined && Date.now() >= options.deadline) {
+      : await this.workspaces.resolveWorkspaceSelector(worktreeSelector)
+    this.workspaces.assertStableReadyGraph(graphEpoch)
+    const pastDeadline = (): boolean =>
+      options.deadline !== undefined && Date.now() >= options.deadline
+    if (pastDeadline() && !options.requestStopsPastDeadline) {
       return { stopped: 0 }
     }
     // Preserve folder-instance suffixes while normalizing cross-platform path spelling.
@@ -204,16 +104,27 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       options.resolvedConnectionId !== undefined ||
       options.resolvedRuntimeEnvironmentId !== undefined
         ? options
-        : this.getWorktreeHostFence(worktree)
-    const ptyIds = this.collectWorktreePtyIds(worktree.id, hostFence)
+        : this.hostFenceOf(worktree)
+    const ptyIds = collectWorktreePtyIds(
+      this.host.boundLeaves(),
+      this.host.getPtys(),
+      worktree.id,
+      hostFence,
+      options.list
+    )
 
     let stopped = 0
     for (const ptyId of ptyIds) {
-      if (options.deadline !== undefined && Date.now() >= options.deadline) {
-        break
+      if (pastDeadline()) {
+        if (!options.requestStopsPastDeadline) {
+          break
+        }
+        // Unverified, so never counted: the budget bounds the wait, not who is asked to stop.
+        this.requestPtyStopWithoutWaiting(ptyId)
+        continue
       }
       const stop = async (): Promise<boolean> => {
-        if (options.deadline !== undefined && Date.now() >= options.deadline) {
+        if (pastDeadline()) {
           return false
         }
         try {
@@ -245,83 +156,11 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     return { stopped }
   }
 
-  async sleepTerminalsForWorktree(
-    worktreeSelector: string
-  ): Promise<RuntimeWorktreeTerminalSleepResult> {
-    const worktree = await this.resolveWorktreeSelector(worktreeSelector)
-    const existing = this.terminalSleepByWorktreeId.get(worktree.id)
-    if (existing) {
-      return await existing
-    }
-
-    const sleeping = this.sleepResolvedWorktreeTerminals(worktree)
-    this.terminalSleepByWorktreeId.set(worktree.id, sleeping)
+  private requestPtyStopWithoutWaiting(ptyId: string): void {
     try {
-      return await sleeping
-    } finally {
-      if (this.terminalSleepByWorktreeId.get(worktree.id) === sleeping) {
-        this.terminalSleepByWorktreeId.delete(worktree.id)
-      }
+      this.ptyController?.kill(ptyId)
+    } catch (error) {
+      console.warn(`[runtime] failed to request a stop for terminal ${ptyId}`, error)
     }
-  }
-
-  async acquireWorktreeTerminalSpawn(
-    worktreeId?: string,
-    opts: { refuseSleptWorktree?: boolean } = {}
-  ): Promise<() => void> {
-    if (!worktreeId) {
-      return () => {}
-    }
-    const release = await this.acquireWorktreeTerminalMutation(worktreeId, 'shared')
-    const key = runtimeWorktreeIdentityKey(worktreeId)
-    const sleepState = this.terminalSleepStateByWorktreeId.get(key)
-    // Why: re-checked under the lock, since a sleep can commit while an automatic spawn waits for it.
-    if (sleepState && opts.refuseSleptWorktree) {
-      release()
-      throw new Error(WORKTREE_TERMINALS_SLEEPING_ERROR)
-    }
-    if (sleepState?.phase === 'sleeping' || sleepState?.phase === 'partial') {
-      this.terminalSleepStateByWorktreeId.delete(key)
-      this.emitClientEvent({
-        type: 'worktreeTerminalSleepState',
-        worktreeId: sleepState.worktreeId,
-        generation: sleepState.generation,
-        phase: 'woken',
-        ptyIds: sleepState.ptyIds,
-        terminalHandles: sleepState.terminalHandles
-      })
-    }
-    return release
-  }
-
-  /** Whether the host itself has put (or is putting) this worktree's terminals to sleep. */
-  protected isWorktreeTerminalSleepHeld(worktreeId: string): boolean {
-    return this.terminalSleepStateByWorktreeId.has(runtimeWorktreeIdentityKey(worktreeId))
-  }
-
-  protected async runWorktreeTerminalMutation<T>(
-    worktreeId: string,
-    operation: () => Promise<T>
-  ): Promise<T> {
-    // Why exclusive: adoption reconciles this worktree's terminal records, so
-    // it must not interleave with a spawn registering a pty or with a sleep.
-    const release = await this.acquireWorktreeTerminalMutation(worktreeId, 'exclusive')
-    try {
-      return await operation()
-    } finally {
-      release()
-    }
-  }
-
-  protected async acquireWorktreeTerminalMutation(
-    worktreeId: string,
-    kind: WorktreeTerminalMutationKind,
-    deadline?: number
-  ): Promise<() => void> {
-    return await this.terminalMutationLock.acquire(
-      runtimeWorktreeIdentityKey(worktreeId),
-      kind,
-      deadline
-    )
   }
 }

@@ -1,14 +1,16 @@
 import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync
-} from 'node:fs'
+  restoreAgentCliLocks,
+  clearPendingAgentCliLocks
+} from './cloud-auth/profile-agent-cli-lock'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
-import { bestEffortFsyncDirectorySync, fsyncFileSync } from '../../shared/secure-file'
+import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
+import {
+  bestEffortFsyncDirectorySync,
+  fsyncFileSync
+} from '../../shared/secure-storage/secure-file'
 import {
   createDefaultLocalOrcaProfile,
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
@@ -19,7 +21,7 @@ import {
   type OrcaProfileIndex,
   type OrcaProfileListState,
   type OrcaProfileSummary
-} from '../../shared/orca-profiles'
+} from '../../shared/orca-profiles/orca-profiles'
 import {
   getOrcaProfileDataFile,
   getOrcaProfileDirectory,
@@ -28,21 +30,13 @@ import {
   hasOrcaProfileStateDatabase,
   getProfileUserDataPath
 } from './profile-storage-paths'
-import { copyLegacyStateToProfile } from './profile-legacy-state-import'
+import { copyLegacyStateToProfile } from './storage/profile-legacy-state-import'
+import { supersedeCloudConnectAttempts } from './cloud-auth/profile-cloud-connect-attempts'
+import { observeActiveTeamProfile } from './cloud-auth/active-team-capabilities'
 import { profileStateJsonExportPaths } from '../persistence/profile-state/legacy-json/profile-state-export-path'
-import { hasProfileStateAuthorityMarker } from '../persistence/profile-state/profile-state-authority-marker'
-import { profileStateDatabaseBackups } from '../persistence/profile-state/profile-state-backup-path'
-
-export {
-  getOrcaProfileBrowserSessionMetaFile,
-  getOrcaProfileDataFile,
-  getOrcaProfileDirectory,
-  getOrcaProfileIndexPath,
-  getOrcaProfileStateDatabaseFile,
-  hasOrcaProfileStateDatabase,
-  getOrcaProfilesDirectory,
-  initOrcaProfilePaths
-} from './profile-storage-paths'
+import { hasProfileStateAuthorityMarker } from '../persistence/profile-state/database/profile-state-authority-marker'
+import { profileStateDatabaseBackups } from '../persistence/profile-state/backup/profile-state-backup-path'
+import { normalizeProfileIndex, sanitizeProfileName } from './profile-index-schema'
 
 export type ActiveOrcaProfileState = {
   index: OrcaProfileIndex
@@ -52,72 +46,66 @@ export type ActiveOrcaProfileState = {
   profileDirectory: string
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isProfileSummary(value: unknown): value is OrcaProfileSummary {
-  if (!isObject(value)) {
-    return false
-  }
-  const avatar = value.avatar
-  const cloud = value.cloud
-  return (
-    typeof value.id === 'string' &&
-    // Why: IDs from the on-disk index become filesystem path segments; a
-    // tampered index must not be able to escape the profiles directory.
-    /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value.id) &&
-    typeof value.name === 'string' &&
-    value.name.length > 0 &&
-    (value.kind === 'local' || value.kind === 'cloud-linked') &&
-    typeof value.createdAt === 'number' &&
-    typeof value.updatedAt === 'number' &&
-    typeof value.lastOpenedAt === 'number' &&
-    isObject(avatar) &&
-    avatar.kind === 'initials' &&
-    typeof avatar.initials === 'string' &&
-    avatar.color === 'neutral' &&
-    (cloud === undefined || isObject(cloud))
-  )
-}
-
-function normalizeProfileIndex(raw: unknown): OrcaProfileIndex | null {
-  if (!isObject(raw) || !Array.isArray(raw.profiles)) {
-    return null
-  }
-  const profiles = raw.profiles.filter(isProfileSummary)
-  const activeProfileId =
-    typeof raw.activeProfileId === 'string' &&
-    profiles.some((profile) => profile.id === raw.activeProfileId)
-      ? raw.activeProfileId
-      : profiles[0]?.id
-  if (!activeProfileId) {
-    return null
-  }
-  return {
-    schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
-    activeProfileId,
-    profiles
-  }
-}
-
-function sanitizeProfileName(value: unknown): string {
-  const trimmed = typeof value === 'string' ? value.trim() : ''
-  return trimmed.length > 0 ? trimmed.slice(0, 80) : 'New Profile'
-}
-
 function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
   try {
-    return normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
+    const index = normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
+    return index
   } catch {
     return null
   }
 }
 
+type OwnedProfileIndexState = {
+  indexPath: string
+  index: OrcaProfileIndex | null
+  ensuredProfileId: string | null
+}
+
+let owned: OwnedProfileIndexState | null = null
+
+export function ownProfileIndexInThisProcess(userDataPath: string): void {
+  owned = {
+    indexPath: getOrcaProfileIndexPath(userDataPath),
+    index: null,
+    ensuredProfileId: null
+  }
+}
+
+export function releaseProfileIndexInThisProcess(): void {
+  owned = null
+}
+
+function getOwnedState(indexPath: string): OwnedProfileIndexState | null {
+  return owned !== null && owned.indexPath === indexPath ? owned : null
+}
+
+/** Read-only connector previews must not initialize or repair a server profile. */
+export async function readActiveProfileCloud(userDataPath: string) {
+  const path = getOrcaProfileIndexPath(userDataPath)
+  const ownedIndex = getOwnedState(path)?.index
+  if (ownedIndex) {
+    return getActiveProfile(ownedIndex).cloud
+  }
+  const read = (file: string) =>
+    readFile(file, 'utf8')
+      .then((json) => normalizeProfileIndex(JSON.parse(json)))
+      .catch(() => null)
+  const index = (await read(path)) ?? (await read(`${path}.bak`))
+  return index ? getActiveProfile(index).cloud : undefined
+}
+
 export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
-  // Why: a torn/corrupt index must not silently reset the app to a single
-  // default profile — that would orphan every other profile's data directory.
-  return readProfileIndexFile(indexPath) ?? readProfileIndexFile(`${indexPath}.bak`)
+  const ownedState = getOwnedState(indexPath)
+  if (ownedState?.index) {
+    return ownedState.index
+  }
+  // Recover from backup rather than orphan other profiles by resetting a corrupt index.
+  const index = readProfileIndexFile(indexPath) ?? readProfileIndexFile(`${indexPath}.bak`)
+  restoreAgentCliLocks(indexPath, index)
+  if (ownedState && index) {
+    ownedState.index = index
+  }
+  return index
 }
 
 function readExistingProfileIndex(indexPath: string): OrcaProfileIndex | null {
@@ -129,24 +117,30 @@ function readExistingProfileIndex(indexPath: string): OrcaProfileIndex | null {
 }
 
 export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): void {
+  const ownedState = getOwnedState(indexPath)
   mkdirSync(dirname(indexPath), { recursive: true })
-  // Why: only a still-parseable current index may refresh the backup;
-  // copying a corrupt file over the backup would destroy the recovery copy.
+  // Never replace the recovery backup with a corrupt primary index.
   if (existsSync(indexPath) && readProfileIndexFile(indexPath)) {
     try {
-      copyFileSync(indexPath, `${indexPath}.bak`)
+      writeRollingFileBackup(indexPath, `${indexPath}.bak`)
     } catch {
-      // Best-effort backup; the primary write below still proceeds.
+      // Backup failure must not block the primary write.
     }
   }
   const tmpPath = `${indexPath}.tmp`
   writeFileSync(tmpPath, JSON.stringify(index, null, 2), 'utf-8')
   fsyncFileSync(tmpPath)
   renameSync(tmpPath, indexPath)
+  clearPendingAgentCliLocks(indexPath)
+  if (ownedState) {
+    ownedState.index = index
+  }
+  const active = index.profiles.find((profile) => profile.id === index.activeProfileId)
+  if (active) {
+    observeActiveTeamProfile(dirname(indexPath), active)
+  }
   bestEffortFsyncDirectorySync(dirname(indexPath))
 }
-
-export { seedNewOrcaProfileTelemetryConsent } from './profile-telemetry-consent-seed'
 
 function createInitialProfileIndex(now = Date.now()): OrcaProfileIndex {
   const profile = createDefaultLocalOrcaProfile(now)
@@ -176,10 +170,36 @@ function getActiveProfile(index: OrcaProfileIndex): OrcaProfileSummary {
   )
 }
 
+function buildActiveOrcaProfileState(
+  index: OrcaProfileIndex,
+  profile: OrcaProfileSummary,
+  userDataPath: string
+): ActiveOrcaProfileState {
+  return {
+    index,
+    profile,
+    dataFile: getOrcaProfileDataFile(profile.id, userDataPath),
+    stateDatabaseFile: getOrcaProfileStateDatabaseFile(profile.id, userDataPath),
+    profileDirectory: getOrcaProfileDirectory(profile.id, userDataPath)
+  }
+}
+
 export function ensureActiveOrcaProfile(
   userDataPath = getProfileUserDataPath()
 ): ActiveOrcaProfileState {
   const indexPath = getOrcaProfileIndexPath(userDataPath)
+  const ownedState = getOwnedState(indexPath)
+  if (
+    ownedState?.index &&
+    ownedState.ensuredProfileId !== null &&
+    ownedState.index.activeProfileId === ownedState.ensuredProfileId
+  ) {
+    const activeProfile = getActiveProfile(ownedState.index)
+    if (activeProfile.id === ownedState.ensuredProfileId) {
+      return buildActiveOrcaProfileState(ownedState.index, activeProfile, userDataPath)
+    }
+  }
+
   let index = readExistingProfileIndex(indexPath)
   let shouldWriteIndex = !existsSync(indexPath)
 
@@ -220,17 +240,11 @@ export function ensureActiveOrcaProfile(
     writeProfileIndex(indexPath, index)
   }
 
-  return {
-    index,
-    profile: activeProfile,
-    dataFile: profileDataFile,
-    stateDatabaseFile: profileDatabaseFile,
-    profileDirectory
+  if (ownedState) {
+    ownedState.ensuredProfileId = activeProfile.id
   }
-}
 
-export function isDefaultLocalOrcaProfileId(profileId: string): boolean {
-  return profileId === DEFAULT_LOCAL_ORCA_PROFILE_ID
+  return buildActiveOrcaProfileState(index, activeProfile, userDataPath)
 }
 
 export function getOrcaProfileListState(
@@ -243,15 +257,19 @@ export function getOrcaProfileListState(
   }
 }
 
-export function createLocalOrcaProfile(
+export async function createLocalOrcaProfile(
   args: CreateLocalOrcaProfileArgs = {},
-  userDataPath = getProfileUserDataPath()
-): CreateLocalOrcaProfileResult {
+  userDataPath = getProfileUserDataPath(),
+  initialize?: (profileId: string) => void | Promise<void>
+): Promise<CreateLocalOrcaProfileResult> {
+  const id = `local-${randomUUID()}`
+  // Publish only initialized profiles, and read the latest index after the await.
+  await initialize?.(id)
   const index = loadOrCreateProfileIndex(userDataPath)
   const now = Date.now()
   const name = sanitizeProfileName(args.name)
   const profile: OrcaProfileSummary = {
-    id: `local-${randomUUID()}`,
+    id,
     name,
     avatar: {
       kind: 'initials',
@@ -265,17 +283,10 @@ export function createLocalOrcaProfile(
     updatedAt: now,
     lastOpenedAt: now
   }
-  const nextIndex: OrcaProfileIndex = {
-    ...index,
-    profiles: [...index.profiles, profile]
-  }
-  mkdirSync(getOrcaProfileDirectory(profile.id, userDataPath), { recursive: true })
-  writeProfileIndex(getOrcaProfileIndexPath(userDataPath), nextIndex)
-  return {
-    activeProfileId: nextIndex.activeProfileId,
-    profiles: nextIndex.profiles,
-    profile
-  }
+  const profiles = [...index.profiles, profile]
+  mkdirSync(getOrcaProfileDirectory(id, userDataPath), { recursive: true })
+  writeProfileIndex(getOrcaProfileIndexPath(userDataPath), { ...index, profiles })
+  return { activeProfileId: index.activeProfileId, profiles, profile }
 }
 
 export function setActiveOrcaProfile(
@@ -305,6 +316,8 @@ export function setActiveOrcaProfile(
     profiles
   }
   mkdirSync(getOrcaProfileDirectory(profileId, userDataPath), { recursive: true })
+  // A sign-in still in flight belongs to the profile being left.
+  supersedeCloudConnectAttempts()
   writeProfileIndex(getOrcaProfileIndexPath(userDataPath), nextIndex)
   return {
     activeProfileId: nextIndex.activeProfileId,

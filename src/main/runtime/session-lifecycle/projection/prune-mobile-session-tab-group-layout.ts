@@ -1,35 +1,52 @@
-import { selectFreshAgentRowForMobileTab } from '../../runtime-hook-agent-row-selection'
-import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../../session-tabs/session-tabs-change-publication'
-import type { TabGroupLayoutNode } from '../../../../shared/tab-types'
+import { titledSessionTabs } from './titled-session-tabs'
+import { RuntimeSessionTabsPublication } from '../../session-tabs/publication/runtime-session-tabs-publication'
+import {
+  collectReturnedSessionTabIds,
+  sanitizeMobileSessionTabGroups
+} from '../../session-tabs/publication/returned-session-tab-groups'
+import { selectFreshAgentRowForMobileTab } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
-  RuntimeMobileSessionSnapshotTab,
-  RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsResult,
-  RuntimeMobileSessionTabsSnapshot,
-  RuntimeMobileSessionTerminalTab
-} from '../../../../shared/runtime-types'
-import { mergeMobileSessionTabGroups } from '../../mobile-session-tab-merge'
-import { buildHeadlessMobileSessionTabGroups } from '../../mobile-session-layout-projection'
-import { projectRuntimeMobileSessionTabs } from '../../runtime-mobile-session-projection'
-import type { RuntimeMobileSessionProjectionHost } from '../../runtime-mobile-session-projection-contract'
-import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
-import type { RuntimeAgentRowSnapshot } from '../../runtime-worktree-agent-rows'
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { inlineRuntimeBrowserTabFavicons } from './browser-tab-favicon-data-urls'
+import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type {
   AgentStatusEntry,
-  AgentStatusIpcPayload,
   AgentStatusOrchestrationContext
-} from '../../../../shared/agent-status-types'
-import { buildRuntimeMobileAgentStatus } from '../../runtime-mobile-agent-status-builder'
-import { FIRST_PANE_ID } from '../../../../shared/pane-key'
-import { isTerminalLeafId, makePaneKey, parsePaneKey } from '../../../../shared/stable-pane-id'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
-import { structuredWorkerHandleAgentStatus } from '../../orchestration/structured-worker-group-addressing'
+} from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
 import {
-  retitleStructuredConversationTab,
-  titleStructuredConversationTabs
-} from '../../structured-conversation-tab-title'
+  createMobileTerminalPtyLookup,
+  type MobileTerminalPtyLookup
+} from './mobile-terminal-pty-lookup'
+import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
+import { mobileTerminalTabPaneKey } from './mobile-terminal-tab-pane-key'
+import { structuredWorkerHandleAgentStatus } from '../../orchestration/addressing/groups/structured-worker-group-addressing'
+import { retitleConversationsAndForks } from '../../session-tabs/chat/structured-conversation-tab-title'
+import { structuredConversationTabNamer } from '../../session-tabs/chat/structured-conversation-tab-namer'
+import {
+  hostMobileTerminalTheme,
+  notifyHostMobileTerminalThemeSnapshots
+} from './host-mobile-terminal-theme'
+import { createLazyRuntimeBrowserEngineSessionTabsReader } from '../../browser/installation/runtime-browser-commands-factory'
 
-export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
+export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends RuntimeSessionTabsPublication {
+  private readonly hostMobileTerminalTheme = hostMobileTerminalTheme(this.store, () =>
+    notifyHostMobileTerminalThemeSnapshots(
+      this.mobileSessionTabListeners.size > 0,
+      this.mobileSessionTabsByWorktree.values(),
+      () => this.sessionTabsPublication.createDelivery(),
+      (s) => this.toMobileSessionTabsResult(s),
+      () => this.sessionTabsPublication.nextSequence()
+    )
+  )
+
   protected pruneMobileSessionTabGroupLayout(
     layout: TabGroupLayoutNode | null | undefined,
     validGroupIds: ReadonlySet<string>
@@ -48,82 +65,132 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     return first ?? second
   }
 
-  // Instance seams over the tab-group projections so callers (and tests) can
-  // reach them through the runtime the way the rest of this surface is reached.
-  protected mergeMobileSessionTabGroups(
-    worktreeId: string,
-    groups: readonly RuntimeMobileSessionTabGroup[],
-    terminalTabs: readonly RuntimeMobileSessionTerminalTab[],
-    activeTab: RuntimeMobileSessionTerminalTab | null
-  ): RuntimeMobileSessionTabGroup[] {
-    return mergeMobileSessionTabGroups(worktreeId, groups, terminalTabs, activeTab)
+  /** Transforms an internal mobile session tab snapshot into a sanitized client payload, resolving launch-agent ownership and normalizing titles. */
+  protected toMobileSessionTabsResult(
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    projectionHost?: RuntimeMobileSessionProjectionHost
+  ): RuntimeMobileSessionTabsResult {
+    return this.titledTabs(this.settleOwedMobileSessionSnapshotVersion(snapshot), projectionHost)
   }
 
-  protected buildHeadlessMobileSessionTabGroups(
-    worktreeId: string,
-    tabs: readonly RuntimeMobileSessionSnapshotTab[],
-    activeTab: RuntimeMobileSessionSnapshotTab | null,
-    existingGroups?: readonly RuntimeMobileSessionTabGroup[],
-    newTabAssignment?: { tabId: string; groupId: string }
-  ): RuntimeMobileSessionTabGroup[] {
-    return buildHeadlessMobileSessionTabGroups(
-      worktreeId,
-      tabs,
-      activeTab,
-      existingGroups,
-      newTabAssignment
+  private titledTabs(
+    rows: RuntimeMobileSessionTabsSnapshot,
+    projectionHost?: RuntimeMobileSessionProjectionHost
+  ): RuntimeMobileSessionTabsResult {
+    return titledSessionTabs(
+      this.store,
+      inlineRuntimeBrowserTabFavicons(this, rows),
+      this.savedWorkspaceTabs(rows.worktree),
+      () => projectionHost ?? this.getMobileSessionProjectionHost()
     )
   }
 
-  /** Transforms an internal mobile session tab snapshot into a sanitized client payload, resolving launch-agent ownership and normalizing titles. */
-  protected toMobileSessionTabsResult(
-    snapshot: RuntimeMobileSessionTabsSnapshot
-  ): RuntimeMobileSessionTabsResult {
-    const host = getStructuredAgentSessionHost()
-    snapshot = titleStructuredConversationTabs(snapshot, (sessionId) => {
-      const record = host?.deps?.store?.getRecord(sessionId)
-      return record?.location.workspaceId === snapshot.worktree ? record.conversationName : null
-    })
-    return projectRuntimeMobileSessionTabs(snapshot, this.getMobileSessionProjectionHost())
+  protected readSessionTabsFrameCacheInputs() {
+    return {
+      readHostMobileTerminalTheme: () => this.hostMobileTerminalTheme.read(),
+      readLivePtyWorktrees: () => this.createPtyLookup().liveWorktrees(),
+      savedWorkspaceTabsForWorktree: (w: string) =>
+        this.getWorkspaceSessionForWorktree(w)?.unifiedTabs?.[w],
+      projectFresh: this.titledTabs.bind(this),
+      canVerifyOracle:
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        this.toMobileSessionTabsResult ===
+          OrcaRuntimeWithPruneMobileSessionTabGroupLayout.prototype.toMobileSessionTabsResult
+    }
   }
 
-  refreshStructuredConversationTabTitle(workspaceId: string, sessionId: string): void {
-    const snapshot = this.mobileSessionTabsByWorktree.get(workspaceId)
+  refreshStructuredConversationTabTitle(
+    workspaceId: string,
+    sessions: string | ReadonlySet<string>
+  ): void {
+    const ids = typeof sessions === 'string' ? new Set([sessions]) : sessions
+    // Each teammate's own workspace in the Home retitles its rows as the Home does.
+    for (const list of [workspaceId, ...this.personChatTabs.listsOf(workspaceId)]) {
+      this.retitleStructuredConversationTabs(list, ids)
+    }
+  }
+
+  private retitleStructuredConversationTabs(workspaceId: string, ids: ReadonlySet<string>): void {
+    const snapshotWorktreeId = this.resolveLocalStructuredSessionSnapshotWorktreeId(workspaceId)
+    const snapshot = this.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
     if (!snapshot) {
       return
     }
-    const record = getStructuredAgentSessionHost()?.deps?.store?.getRecord(sessionId)
-    const name = record?.location.workspaceId === workspaceId ? record.conversationName : null
-    const next = retitleStructuredConversationTab(snapshot, sessionId, name)
+    const nameFor = structuredConversationTabNamer(
+      snapshotWorktreeId,
+      this.savedWorkspaceTabs(snapshotWorktreeId)
+    )
+    const next = retitleConversationsAndForks(snapshot, ids, nameFor)
     if (next) {
-      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(workspaceId, next))
+      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(snapshotWorktreeId, next))
     }
   }
 
-  protected getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost {
+  private savedWorkspaceTabs(workspaceId: string) {
+    return () => this.getWorkspaceSessionForWorktree(workspaceId)?.unifiedTabs?.[workspaceId]
+  }
+
+  /** Desktop main: rows main writes take the OS appearance for the `system` theme, as a window's did. */
+  followSystemAppearance(
+    prefersDark: () => boolean,
+    onUpdated: (changed: () => void) => void
+  ): void {
+    this.hostMobileTerminalTheme.followSystemAppearance(prefersDark, onUpdated)
+  }
+
+  private createPtyLookup(): MobileTerminalPtyLookup {
+    return createMobileTerminalPtyLookup(
+      {
+        getById: (ptyId) => this.ptysById.get(ptyId),
+        listAll: () => this.ptysById.values()
+      },
+      () => this.captureTerminalPaneReader(),
+      (tab) => this.getMobileTerminalPaneKey(tab)
+    )
+  }
+
+  protected getMobileSessionProjectionHost(
+    ptyLookup?: MobileTerminalPtyLookup
+  ): RuntimeMobileSessionProjectionHost {
+    const resolvedPtyLookup = ptyLookup ?? this.createPtyLookup()
+    const mainWrites = this.captureMainOwnership()
+    const engineTabs = createLazyRuntimeBrowserEngineSessionTabsReader()
     return {
+      getRendererStatus: (paneKey) => this.paneAgentStatuses.windowStatus(paneKey),
       tabs: this.tabs,
       leaves: this.leaves,
       ptysById: this.ptysById,
-      getLiveBrowserTabs: (worktreeId) => this.getListedBrowserTabsByPageId(worktreeId),
+      getPtyAvailability: (ptyId) => this.ptyController?.getPtyAvailability?.(ptyId) ?? null,
+      isSessionTitlePublisher: (worktreeId, surfaceId) =>
+        this.sessionTitles.resolvesTitleOf(worktreeId, surfaceId, mainWrites(worktreeId)),
+      getLiveBrowserTabs: (worktreeId) => this.getListedBrowserTabsByPageId(worktreeId, engineTabs),
+      isRendererOwnedMobileBrowserTab: (...args) => this.mobileBrowserTabs.isRendererOwned(...args),
       getProviderSessionRows: (paneKey) => this.getAgentProviderSessionRowsForPaneFn?.(paneKey),
       getProviderSessionSnapshot: () => this.getAgentProviderSessionSnapshotFn?.() ?? [],
-      getStatusSnapshot: () => this.getAgentStatusSnapshotFn?.() ?? [],
+      getStatusRows: (paneKey, terminalHandle) =>
+        this.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],
       getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
-      findPty: (worktreeId, tab, options) =>
-        this.findPtyForMobileTerminalTab(worktreeId, tab, options),
+      findPty: (worktreeId, tab, options) => resolvedPtyLookup.findPty(worktreeId, tab, options),
       getRetainedStatus: (paneKey, pty, tab, getRows) =>
         this.getFreshRetainedAgentStatusForMobileTab(paneKey, pty, tab, getRows),
-      getTrackedTitle: (ptyId) => this.getUnpersistedTrackedTitleForPty(ptyId),
-      getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
+      getTrackedTitle: (ptyId) => this.terminalTitles.unpersisted(ptyId),
+      getUntypedLaunchSessionOptions: (pty) =>
+        this.terminalRunFacts.readUntypedLaunchSessionOptions(pty.ptyId, pty.incarnationId),
+      getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId),
       issuePtyHandle: (pty) => this.issuePtyHandle(pty),
-      recordPty: (ptyId, worktreeId, state) => this.recordPtyWorktree(ptyId, worktreeId, state),
+      recordPty: (ptyId, worktreeId, state) => {
+        const recorded = this.recordPtyWorktree(ptyId, worktreeId, state)
+        resolvedPtyLookup.invalidate()
+        return recorded
+      },
       buildPtyStatus: (pty, tab, terminalHandle, retained, getRows) =>
         this.buildPtyMobileAgentStatus(pty, tab, terminalHandle, retained, getRows),
-      sanitizeGroups: (groups, tabs) => this.sanitizeMobileSessionTabGroups(groups, tabs),
+      paneResumeRetired: (paneKey) => endedByUser(this.readPaneAgentIdentity(paneKey)),
+      sanitizeGroups: sanitizeMobileSessionTabGroups,
       pruneGroupLayout: (layout, validGroupIds) =>
         this.pruneMobileSessionTabGroupLayout(layout, validGroupIds),
-      collectTabIds: (tabs) => this.collectReturnedSessionTabIds(tabs)
+      collectTabIds: collectReturnedSessionTabIds,
+      hostTerminalTheme: this.hostMobileTerminalTheme.read
     }
   }
 
@@ -134,8 +201,8 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     retained: RuntimeAgentRowSnapshot | null,
     getHookRowsForPane: (paneKey: string) => AgentStatusIpcPayload[]
   ): { agentStatus: AgentStatusEntry } | Record<string, never> {
-    // Why display records: a phone status is presentation, so it shows the stale-working clear.
-    const displayPty = pty ? this.getPtyDisplayRecord(pty) : null
+    // Phone status uses display records to include stale-working title clears.
+    const displayPty = pty ? this.terminalTitles.ptyDisplayRecord(pty) : null
     return buildRuntimeMobileAgentStatus(
       displayPty,
       tab,
@@ -146,11 +213,12 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
         getPaneKey: (candidate) => this.getMobileTerminalPaneKey(candidate),
         getLeaf: (candidate) => {
           const leaf = this.leaves.get(this.getLeafKey(candidate.parentTabId, candidate.leafId))
-          return leaf ? this.getLeafDisplayRecord(leaf) : null
+          return leaf ? this.terminalTitles.leafDisplayRecord(leaf) : null
         },
-        getTrackedTitle: (ptyId) => this.getUnpersistedTrackedTitleForPty(ptyId),
+        getTrackedTitle: (ptyId) => this.terminalTitles.unpersisted(ptyId),
         getPtyTitleObservedAtEpochMs: (ptyId) =>
-          ptyId ? (this.ptysById.get(ptyId)?.lastOscTitleEpochMs ?? null) : null
+          ptyId ? (this.ptysById.get(ptyId)?.lastOscTitleEpochMs ?? null) : null,
+        getPtyProcessStartedAtEpochMs: (ptyId) => this.terminalRunFacts.readProcessStartedAt(ptyId)
       }
     )
   }
@@ -169,8 +237,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     if (paneMatch || !pty) {
       return paneMatch
     }
-    // Why: the OSC producer can stamp a leaf or incarnation handle; use the same non-minting
-    // inventory as worktree.ps so a tab-id remint can rejoin the still-live central row.
+    // OSC may name a leaf or incarnation handle; reuse worktree.ps's non-minting inventory to rejoin central status after tab remints.
     for (const terminalHandle of this.getExistingTerminalHandlesForPtyId(pty.ptyId)) {
       const handleMatch = selectFreshAgentRowForMobileTab({
         paneKey,
@@ -189,67 +256,22 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     tab: RuntimeMobileSessionTerminalTab,
     options: { allowWorktreeOnlyMatch?: boolean } = {}
   ): RuntimePtyWorktreeRecord | null {
-    const snapshotPtyId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? null
-    const paneKey = this.getMobileTerminalPaneKey(tab)
-    if (snapshotPtyId) {
-      const pty = this.ptysById.get(snapshotPtyId)
-      if (!pty) {
-        return null
-      }
-      // Why: persisted PTY ids can collide with unrelated provider ids after restart; only a matching spawn-time pane identity is safe to expose.
-      if (this.mobileTerminalTabMatchesPty(worktreeId, tab, pty, paneKey)) {
-        return pty
-      }
-      if (
-        options.allowWorktreeOnlyMatch === true &&
-        pty.worktreeId === worktreeId &&
-        pty.tabId === null &&
-        pty.paneKey === null
-      ) {
-        return pty
-      }
-      return null
-    }
-    const paneKeys = new Set([`${tab.parentTabId}:${tab.leafId}`])
-    if (tab.leafId === `pane:${FIRST_PANE_ID}`) {
-      paneKeys.add(`${tab.parentTabId}:${FIRST_PANE_ID}`)
-    }
-    for (const pty of this.ptysById.values()) {
-      if (pty.tabId === tab.parentTabId && pty.paneKey && paneKeys.has(pty.paneKey)) {
-        return pty
-      }
-    }
-    return null
+    return this.createPtyLookup().findPty(worktreeId, tab, options)
   }
 
   protected getMobileTerminalLeafPtyIds(tab: RuntimeMobileSessionTerminalTab): string[] {
     return [tab.ptyId, tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]].filter(
-      (ptyId): ptyId is string => typeof ptyId === 'string' && ptyId.length > 0
+      (id): id is string => typeof id === 'string' && id.length > 0
     )
   }
 
   protected getMobileTerminalPaneKey(tab: RuntimeMobileSessionTerminalTab): string {
-    if (isTerminalLeafId(tab.leafId)) {
-      return makePaneKey(tab.parentTabId, tab.leafId)
-    }
-    const legacyPaneId = /^pane:(\d+)$/.exec(tab.leafId)?.[1] ?? null
-    return `${tab.parentTabId}:${legacyPaneId ?? tab.leafId}`
+    return mobileTerminalTabPaneKey(tab)
   }
 
-  protected mobileTerminalTabMatchesPty(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab,
-    pty: RuntimePtyWorktreeRecord,
-    paneKey = this.getMobileTerminalPaneKey(tab)
-  ): boolean {
-    return pty.worktreeId === worktreeId && pty.tabId === tab.parentTabId && pty.paneKey === paneKey
-  }
-
-  // Why: group address resolution (Section 4.5) queries per-handle status and must not throw on stale handles; return null on any error.
+  // Group resolution probes status; stale handles must return null instead of throwing.
   async getAgentStatusForHandle(handle: string): Promise<string | null> {
-    // A structured worker has no pane and no title, so every PTY probe below answers null and
-    // `@idle` would enumerate it and then silently drop it. Its status is the journal's, read
-    // through a conversation the idle sweep may have closed.
+    // Structured workers lack panes/titles; use their journal-backed status even after the idle sweep closed the conversation.
     const structured = await structuredWorkerHandleAgentStatus(handle, this._orchestrationDb)
     if (structured !== undefined) {
       return structured
@@ -266,29 +288,11 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     paneKey: string
   ): AgentStatusOrchestrationContext | undefined {
     const handle = this.getTerminalHandleForPaneKey(paneKey)
-    if (!handle) {
-      return undefined
-    }
-    return this.agentOrchestrationProjection.getForHandle(handle, undefined, { paneKey })
+    return handle
+      ? this.agentOrchestrationProjection.getForHandle(handle, undefined, { paneKey })
+      : undefined
   }
 
-  getAgentStatusTerminalHandleForPaneKey(paneKey: string): string | undefined {
-    return this.getTerminalHandleForPaneKey(paneKey) ?? undefined
-  }
-
-  getTerminalHandleForPaneKey(paneKey: string): string | null {
-    const parsed = parsePaneKey(paneKey)
-    const leaf = parsed ? this.leaves.get(this.getLeafKey(parsed.tabId, parsed.leafId)) : undefined
-    if (leaf?.ptyId && leaf.connected) {
-      return this.issueHandle(leaf)
-    }
-    const panePty = this.getPtyRecordForPaneKey(paneKey)
-    if (panePty?.connected) {
-      return this.issuePtyHandle(panePty)
-    }
-    if (leaf?.ptyId) {
-      return this.issueHandle(leaf)
-    }
-    return panePty ? this.issuePtyHandle(panePty) : null
-  }
+  getAgentStatusTerminalHandleForPaneKey = (paneKey: string): string | undefined =>
+    this.getTerminalHandleForPaneKey(paneKey) ?? undefined
 }
