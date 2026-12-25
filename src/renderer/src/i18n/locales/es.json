@@ -33104,7 +33104,8 @@
         "intercom": "Busca conversaciones, contactos y artículos",
         "discord": "Canales, hilos y mensajes directos",
         "telegram": "Grupos, temas y mensajes directos",
-        "lark": "Grupos, hilos y mensajes directos"
+        "lark": "Grupos, hilos y mensajes directos",
+        "opennoe": "Comparte la memoria de tus proyectos entre tus apps de IA"
       },
       "composioLine": {
         "outlook": "Correo, calendario y contactos",

@@ -9347,7 +9347,8 @@
         "todoist": "Añade, ordena y completa tareas",
         "zapier": "Ejecuta acciones en las apps que configuraste en Zapier",
         "granola": "Busca notas y transcripciones de reuniones",
-        "intercom": "Busca conversaciones, contactos y artículos"
+        "intercom": "Busca conversaciones, contactos y artículos",
+        "opennoe": "Comparte la memoria de tus proyectos entre tus apps de IA"
       },
       "composioLine": {
         "outlook": "Correo, calendario y contactos",
