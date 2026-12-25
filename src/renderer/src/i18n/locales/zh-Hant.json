@@ -5005,9 +5005,9 @@
         "unreadableSkillSource": "技能資料夾沒有回應，因此此狀態可能不完整。"
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS 剛剛顯示了檔案存取提示",
+        "fileAccessTitle": "macOS 要求存取檔案",
         "titleMany": "macOS 已顯示 {{count}} 個檔案存取提示",
-        "subtitle": "開啟「完全取用磁碟」後就不會再出現這些提示。",
+        "subtitle": "開啟「完全取用磁碟」可減少這些提示。",
         "enable": "開啟「完全取用磁碟」",
         "close": "關閉",
         "dismiss": "不再顯示"
@@ -23669,11 +23669,11 @@
           "ultracode": "Ultracode",
           "fast": "快速",
           "minimal": "最小",
-          "low": "低",
-          "medium": "中",
-          "high": "高",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
           "xhigh": "極高",
-          "max": "最大",
+          "max": "Max",
           "ultra": "極致",
           "persistent": "持續",
           "standard": "標準"
@@ -23711,7 +23711,7 @@
         "commandAttachmentsUnsupported": "使用聊天工作階段命令前，請先移除附件。",
         "optionValueShort": {
           "minimal": "最小",
-          "medium": "中",
+          "medium": "Med",
           "xhigh": "極高"
         },
         "imageUnavailable": "無法預覽",
@@ -24038,7 +24038,11 @@
         "attach": "附加檔案",
         "tooManyAttachments": "每個回答最多可附加 {{count}} 個檔案。",
         "noAttachments": "此問題僅接受選項回答，無法一併附加檔案。",
-        "attachFolded": "請先展開此問題，才能為其回答附加檔案。"
+        "attachFolded": "請先展開此問題，才能為其回答附加檔案。",
+        "backToDraft": "返回草稿",
+        "less": "收起",
+        "full": "全文",
+        "question": "問題"
       },
       "ask": {
         "awaiting": "等待使用者輸入：",
@@ -27661,10 +27665,10 @@
       "configDefault": "設定中的預設值"
     },
     "thinking": {
-      "high": "高",
-      "low": "低",
-      "max": "最大",
-      "medium": "中",
+      "high": "High",
+      "low": "Low",
+      "max": "Max",
+      "medium": "Medium",
       "minimal": "最小",
       "off": "關閉",
       "xhigh": "極高"
@@ -30463,11 +30467,13 @@
       "unknownTerminalService": "未移動任何內容，因為 Orca 無法判斷其終端機服務的另一個版本是否仍在執行。請於一分鐘後再試一次。如果持續發生，請重新啟動電腦。",
       "scopeChanged": "準備移動期間有專案發生變更，因此未移動任何內容。請檢查專案後再試一次。",
       "cancelled": "移動已取消。未移動任何內容。",
+      "cancelledAfterPause": "移動已取消。未移動任何內容。已暫停的終端機會在你開啟時重新啟動。",
       "finishedEarlierMove": "Orca 先完成了先前一次移至 {{distro}} 的操作。請重新載入視窗，然後重新開始此次移動。",
       "mappedDriveUnverifiable": "Orca 無法檢查部分專案所在的磁碟機代號。請確認該磁碟機已連線，然後再試一次。",
       "nothingMovable": "這些專案目前都還無法移至 {{distro}} 主機。每個專案都會說明原因。",
       "unsavedTextNotKept": "未移動任何內容，因為移動無法保留這些檔案中未儲存的變更。請儲存或關閉它們後再試一次：",
-      "windowNotSaved": "未移動任何內容，因為有 Orca 視窗未能及時儲存其未儲存的文字。請再試一次。"
+      "windowNotSaved": "未移動任何內容，因為有 Orca 視窗未能及時儲存其未儲存的文字。請再試一次。",
+      "windowNotPaused": "未移動任何內容，因為 Orca 無法暫停其視窗「{{window}}」。請再試一次。如果問題持續發生，請先關閉該視窗。"
     },
     "step": {
       "preparing": "準備中",
@@ -30578,7 +30584,8 @@
       "autoMovedNoticeSkipped_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
       "autoMovedNoticeSkippedNamed_one": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案：{{names}}。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
       "autoMovedNoticeSkippedNamed_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案：{{names}}。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 個"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 個",
+      "distroReplacedWindowNotSaved": "未移動任何內容。請檢查每個視窗中未儲存的變更，並在再次嘗試「移到主機」前保留每個版本的副本。"
     },
     "bridgePrompt": {
       "label": "將專案移至 {{distro}} 主機",
@@ -35395,7 +35402,8 @@
       "last": "此資料夾中的最後一個待決定項目",
       "unavailable": "目前沒有待決定的項目。",
       "activity": "檢視活動",
-      "loadFailed": "無法載入待決定的項目。"
+      "loadFailed": "無法載入待決定的項目。",
+      "hiddenByHost": "「主機」篩選條件會隱藏 {{name}}。"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
