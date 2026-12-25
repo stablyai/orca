@@ -68,7 +68,10 @@ export function settleStopAfterClose(
       processAction
     )
   }
-  const settled = db.settleWorkerStop(dispatchId, describeUnconfirmedAgentStop(closed.close))
+  const settled = db.settleWorkerStop(dispatchId, {
+    error: describeUnconfirmedAgentStop(closed.close),
+    processExited: true
+  })
   return settled.state === 'stopped'
     ? null
     : settledByExitReceipt(dispatchId, settled, processAction)

@@ -8,6 +8,7 @@ import {
 import { isEquivalentPaneKey } from '../pane-key-match'
 import { refuseStopWhileKeptOpen } from '../worker-terminal/worker-terminal-user-keep'
 import type { OrchestrationDb } from '../orchestration-db'
+import type { StoppedAgentEnd } from './worker-stop-turn-proof'
 import { TURN_UNPROVEN_STAGE, isFencedByStop, isStopTurnUnproven } from './worker-stop-turn-proof'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
@@ -121,8 +122,8 @@ export function beginWorkerStop(
   }
 }
 
-/** Settles a stop whose process is proven gone; one whose agent's turn may run on is abandoned, never stopped. */
-export function settleWorkerStop(this: OrchestrationDb, dispatchId: string, reason?: string) {
+/** Settles a stop whose agent is proven gone; one whose turn may run on is abandoned, never stopped. */
+export function settleWorkerStop(this: OrchestrationDb, dispatchId: string, end?: StoppedAgentEnd) {
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const worker = this.getWorkerDispatch(dispatchId)
@@ -137,7 +138,7 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string, reas
       from: worker.state,
       to: unproven ? 'abandoned' : 'stopped',
       projection: {
-        ...(unproven ? { last_error: reason ?? worker.last_error } : { stage: 'process_stopped' }),
+        ...(unproven ? { last_error: end?.error ?? null } : { stage: 'process_stopped' }),
         updated_at: new Date().toISOString()
       }
     })
@@ -155,8 +156,10 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string, reas
     this.closeQuestionsForDispatch(dispatchId)
     // Mail it never read stays for the next send, as a report would keep it.
     markUnreadFollowUpMail(this, dispatchId)
-    // Callers settle only after proving the process gone, so its terminal no longer pins the Run.
-    releaseExitedWorkerTerminalInTransaction(this, dispatchId)
+    // An exited process no longer pins the Run; an agent that quit left its pane open.
+    if (end?.processExited !== false) {
+      releaseExitedWorkerTerminalInTransaction(this, dispatchId)
+    }
     this.db.exec('COMMIT')
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
   } catch (error) {

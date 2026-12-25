@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { getFollowUpDispatch } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { bindWorkerTerminal } from '../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
 import { observeTerminalWorkerExit } from '../../../../../orchestration/workers/lifecycle/worker-exit-observation'
+import { continueAllUnreadWorkerMail } from '../../messaging/settled-worker-follow-through'
 import {
   coordinatorPaneKey,
   createWorkerReleaseFixture,
@@ -63,7 +65,7 @@ afterEach(() => {
 
 const stop = () => fixture.call('orchestration.workerStop', { dispatch: dispatchId })
 const workerState = () => fixture.db.getWorkerDispatch(dispatchId)?.state
-const paneExits = () =>
+const agentExits = (processExited: boolean) =>
   observeTerminalWorkerExit(
     fixture.db,
     fixture.runtime.getRuntimeId(),
@@ -73,11 +75,54 @@ const paneExits = () =>
       processIncarnation: workerIncarnation,
       error: 'exited',
       options: { workerProcessExited: true },
-      processExited: true,
+      processExited,
+      processDeathCertified: processExited,
       gone: { reason: 'exited', lastOutput: undefined }
     },
     { getDb: () => fixture.db, isWaitingForMail: () => false, notify: () => {} }
   )
+const paneExits = () => agentExits(true)
+const devPaneKey = 'tab_dev:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const bindDevTerminal = () => {
+  bindWorkerTerminal(fixture.db, {
+    dispatchId,
+    terminalHandle: 'term_dev',
+    paneKey: devPaneKey,
+    role: 'created'
+  })
+  vi.mocked(fixture.runtime.getTerminalPaneKey).mockImplementation(
+    (handle) =>
+      ({ term_coord: coordinatorPaneKey, term_worker: workerPaneKey, term_dev: devPaneKey })[
+        handle
+      ] ?? null
+  )
+}
+const leaveUnreadMail = () =>
+  fixture.db.insertMessage({
+    from: 'term_coord',
+    to: `dispatch:${dispatchId}`,
+    subject: 'never read',
+    type: 'status',
+    deliveryContract: 'current_delivery'
+  })
+const bouncedMail = () =>
+  fixture.db.db.prepare("SELECT 1 FROM messages WHERE id LIKE 'msg_undelivered_%'").all()
+const retry = () =>
+  fixture.call('orchestration.workerStart', {
+    task: taskId,
+    from: 'term_coord',
+    agent: 'codex',
+    retryOf: dispatchId
+  })
+const stopWithoutKillingPane = async () => {
+  report('waiting')
+  vi.mocked(fixture.runtime.closeTerminal).mockResolvedValueOnce({
+    handle: 'term_worker',
+    tabId: 'tab-worker',
+    ptyKilled: false
+  })
+  await expect(stop()).resolves.toMatchObject({ state: 'stop_unknown' })
+}
 
 it.each([{}, { interrupted: true }])(
   'closes the pane only after the interrupted turn is reported over (%o)',
@@ -146,6 +191,8 @@ it('leaves the pane alone when the user keeps it open during the interrupt', asy
   await vi.advanceTimersByTimeAsync(8_000)
 
   await expect(stopping).resolves.toMatchObject({ state: 'stop_unknown', processAction: 'none' })
+  agentExits(false)
+  expect(workerState()).toBe('abandoned')
   expect(fixture.runtime.closeTerminal).not.toHaveBeenCalled()
   expect(fixture.db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
     ownership_state: 'owned',
@@ -158,26 +205,8 @@ it.each(['during', 'after'])(
   'settles an unproven stop the same way when the pane exits %s the close',
   async (when) => {
     const { db, runtime } = fixture
-    db.insertMessage({
-      from: 'term_coord',
-      to: `dispatch:${dispatchId}`,
-      subject: 'never read',
-      type: 'status',
-      deliveryContract: 'current_delivery'
-    })
-    const devPaneKey = 'tab_dev:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
-    bindWorkerTerminal(db, {
-      dispatchId,
-      terminalHandle: 'term_dev',
-      paneKey: devPaneKey,
-      role: 'created'
-    })
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation(
-      (handle) =>
-        ({ term_coord: coordinatorPaneKey, term_worker: workerPaneKey, term_dev: devPaneKey })[
-          handle
-        ] ?? null
-    )
+    leaveUnreadMail()
+    bindDevTerminal()
     report('waiting')
     vi.mocked(runtime.closeTerminal).mockImplementation(async (handle) => {
       if (when === 'during' && handle === 'term_worker') {
@@ -201,19 +230,68 @@ it.each(['during', 'after'])(
       completed_at: expect.any(String)
     })
     expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
-    expect(
-      db.db.prepare("SELECT 1 FROM messages WHERE id LIKE 'msg_undelivered_%'").all()
-    ).toHaveLength(1)
+    expect(bouncedMail()).toHaveLength(1)
     expect(runtime.closeTerminal).toHaveBeenCalledWith('term_dev')
     // A helper this worker was still starting must stop with it.
     expect(db.isWorkerStopRequested(dispatchId)).toBe(true)
-    await expect(
-      fixture.call('orchestration.workerStart', {
-        task: taskId,
+    // A restart must not continue a worker the coordinator stopped.
+    continueAllUnreadWorkerMail(runtime, db)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(getFollowUpDispatch(db, dispatchId)).toBeUndefined()
+    expect(runtime.createTerminal).toHaveBeenCalledOnce()
+    await expect(retry()).resolves.toMatchObject({ state: 'ready' })
+  }
+)
+
+it('settles an unproven stop when the agent later quits in its open pane', async () => {
+  const { db } = fixture
+  leaveUnreadMail()
+  await stopWithoutKillingPane()
+  agentExits(false)
+
+  expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
+    state: 'abandoned',
+    stage: 'agent_turn_unproven'
+  })
+  expect(db.getDispatchContextById(dispatchId)).toMatchObject({
+    status: 'failed',
+    last_failure: 'stopped',
+    failure_count: 0
+  })
+  expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+    ownership_state: 'owned',
+    release_state: 'not_requested'
+  })
+  expect(bouncedMail()).toHaveLength(1)
+
+  paneExits()
+  expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
+  await expect(retry()).resolves.toMatchObject({ state: 'ready' })
+})
+
+it.each([true, false])(
+  'worker-release after an unproven stop closes bound terminals unless a follow-up runs (%s)',
+  async (followedUp) => {
+    const { db, runtime } = fixture
+    bindDevTerminal()
+    await stopWithoutKillingPane()
+    paneExits()
+    if (followedUp) {
+      await fixture.call('orchestration.send', {
+        to: `dispatch:${dispatchId}`,
         from: 'term_coord',
-        agent: 'codex',
-        retryOf: dispatchId
+        subject: 'go on',
+        body: 'Continue.'
       })
-    ).resolves.toMatchObject({ state: 'ready' })
+      const followUp = getFollowUpDispatch(db, dispatchId)
+      expect(followUp && db.getWorkerDispatch(followUp.id)?.state).toBe('ready')
+    }
+
+    await expect(
+      fixture.call('orchestration.workerRelease', { dispatch: dispatchId })
+    ).resolves.toMatchObject({ state: 'already_released' })
+    expect(vi.mocked(runtime.closeTerminal).mock.calls.map(([handle]) => handle)).toEqual(
+      followedUp ? ['term_worker'] : ['term_worker', 'term_dev']
+    )
   }
 )
