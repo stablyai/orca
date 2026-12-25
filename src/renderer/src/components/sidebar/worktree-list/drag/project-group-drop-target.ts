@@ -30,7 +30,7 @@ function getSidebarRowHit(
   return { index, top, height: rect.height, headerTop, headerBottom: headerTop + headerRect.height }
 }
 
-// Header edges keep the reorder slot beside a sibling group; the rest of its section means "into".
+// Header edges keep the top-level slot beside a sibling group; the rest of its section means "into".
 const REORDER_EDGE_PX = 6
 
 function getProjectGroupHeaderId(row: RenderRow | undefined): string | undefined {
@@ -122,35 +122,40 @@ export function resolveProjectGroupDrop(args: {
   /** Group the dragged item sits in now; null at the top level. */
   sourceGroupId: string | null
   sourceHostId: string | undefined
-  /** Groups listed beside the dragged item in its reorder list. */
+  /** Top-level groups in the dragged item's host section. */
   reorderSiblingGroupIds: ReadonlySet<string>
   canDropInto: (groupId: string) => boolean
 }): ProjectGroupDrop {
-  if (!args.hit) {
+  const { hit } = args
+  if (!hit) {
     return { kind: 'none' }
   }
-  const groupId = args.ancestorsByRowIndex[args.hit.index]?.at(-1)
-  if (!groupId) {
-    if (args.sourceGroupId === null) {
-      return { kind: 'reorder' }
+  // Why: the top level is where a root item reorders and where a grouped one is ungrouped to.
+  const rootDrop = (): ProjectGroupDrop =>
+    args.sourceGroupId === null
+      ? { kind: 'reorder' }
+      : // Ungrouping keeps the project in its own host section, so another section is no target.
+        args.hostIdByRowIndex[hit.index] === args.sourceHostId
+        ? { kind: 'to-root' }
+        : { kind: 'none' }
+  const groupId = args.ancestorsByRowIndex[hit.index]?.at(-1)
+  // Below the last row is the end of the top level, even when the list ends inside a group.
+  if (!groupId || (hit.index === args.rows.length - 1 && args.localY >= hit.top + hit.height)) {
+    return rootDrop()
+  }
+  const onHeader = getProjectGroupHeaderId(args.rows[hit.index]) === groupId
+  // A top-level group header's edges are the top-level slots beside that group.
+  if (onHeader && args.reorderSiblingGroupIds.has(groupId)) {
+    const isCollapsed = !args.ancestorsByRowIndex[hit.index + 1]?.includes(groupId)
+    if (
+      args.localY < hit.headerTop + REORDER_EDGE_PX ||
+      (isCollapsed && args.localY >= hit.headerBottom - REORDER_EDGE_PX)
+    ) {
+      return rootDrop()
     }
-    // Why: ungrouping keeps the project in its own host section, so another section is no target.
-    return args.hostIdByRowIndex[args.hit.index] === args.sourceHostId
-      ? { kind: 'to-root' }
-      : { kind: 'none' }
   }
   if (groupId === args.sourceGroupId) {
     return { kind: 'reorder' }
-  }
-  const onHeader = getProjectGroupHeaderId(args.rows[args.hit.index]) === groupId
-  if (onHeader && args.reorderSiblingGroupIds.has(groupId)) {
-    const isCollapsed = !args.ancestorsByRowIndex[args.hit.index + 1]?.includes(groupId)
-    if (
-      args.localY < args.hit.headerTop + REORDER_EDGE_PX ||
-      (isCollapsed && args.localY >= args.hit.headerBottom - REORDER_EDGE_PX)
-    ) {
-      return { kind: 'reorder' }
-    }
   }
   return args.canDropInto(groupId) ? { kind: 'into-group', groupId, onHeader } : { kind: 'none' }
 }

@@ -103,8 +103,12 @@ export function computeProjectHeaderDrop(args: {
   if (localY > container.scrollHeight) {
     return NO_PROJECT_HEADER_DROP
   }
+  const rootKeysForHost =
+    session.sourceGroupId === null
+      ? session.rootProjectHeaderKeys
+      : getRootProjectHeaderKeysForHost(args.rootProjectHeaderKeys, session.sourceHostId)
   const reorderSiblingGroupIds = new Set(
-    session.rootProjectHeaderKeys?.flatMap((key) =>
+    rootKeysForHost?.flatMap((key) =>
       key.startsWith('group:') ? [key.slice('group:'.length)] : []
     )
   )
