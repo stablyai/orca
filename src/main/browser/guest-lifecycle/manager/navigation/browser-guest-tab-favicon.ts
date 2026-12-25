@@ -1,4 +1,4 @@
-import { clientTabFavicon } from '../../../../../shared/browser/browser-favicon-url'
+import { clientTabFavicon } from '#shared/browser/browser-favicon-url'
 import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
 import { notifyBrowserGuestMetadataObservers } from '../../navigation/browser-guest-metadata'
 
@@ -27,9 +27,9 @@ export function setGuestFavicon(
   browserPageId: string | undefined,
   icon: string | null
 ): 'arrived' | 'cleared' | null {
-  const hadIcon = Boolean(iconByGuestId.get(guestId))
+  const before = iconByGuestId.get(guestId)
   iconByGuestId.set(guestId, icon)
-  if (Boolean(icon) === hadIcon) {
+  if (before !== undefined && Boolean(icon) === Boolean(before)) {
     return null
   }
   if (browserPageId) {

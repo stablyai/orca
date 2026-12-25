@@ -30,17 +30,20 @@ it('sends an unwatched page that keeps rewriting itself once every ten seconds',
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('gives each command on an unwatched page one prompt update, not a new burst', async () => {
+it.each([
+  [6, 17],
+  [60, 76]
+])('gives each of %i commands one prompt update, not a new burst', async (commands, sends) => {
   page.guestShows({ url: 'https://example.com/' })
   await vi.advanceTimersByTimeAsync(60_000)
   page.sent.length = 0
-  for (let second = 1; second <= 60; second += 1) {
+  for (let second = 1; second <= commands; second += 1) {
     page.executor.pageMetadata.commandSettled('page-a')
     for (let tick = 0; tick < 10; tick += 1) {
       page.guestShows({ title: `Tick ${second}.${tick}` })
       await vi.advanceTimersByTimeAsync(100)
     }
   }
-  // One a command, beside the unwatched burst of ten and its one every ten seconds.
-  expect(page.sent.length).toBeLessThanOrEqual(60 + 10 + 6)
+  // One a command, beside what is left of a burst of ten and its one every ten seconds.
+  expect(page.sent).toHaveLength(sends)
 })
