@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { RuntimeFileMutations } from '../../../../../../main/runtime/files/file-mutations'
+import { writeLocalTextFileWithDiskPrecondition } from '../../../../../../main/filesystem/local-file-io/local-disk-write-precondition'
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { FILE_WRITE_IF_UNCHANGED_METHOD } from '../../../../../../shared/file-write/file-write-disk-precondition'
@@ -21,9 +21,6 @@ const storeRef = vi.hoisted((): { current: ReturnType<typeof createEditorStore> 
   current: null
 }))
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeRef.current?.getState() } }))
-vi.mock('../../../../../../main/runtime/files/chat-scratch-file-root', () => ({
-  resolveRuntimeAuthorizedPath: async (path: string) => path
-}))
 
 const dir = mkdtempSync(join(tmpdir(), 'orca-moved-text-save-'))
 afterEach(() => {
@@ -35,12 +32,6 @@ it("refuses to save a moved text over the server's newer file", async () => {
   const path = join(dir, 'a.txt')
   const worktreeId = `repo::${dir}`
   writeFileSync(path, 'SERVER-TEXT')
-  const server = new RuntimeFileMutations({
-    requireStore: vi.fn(),
-    resolveRuntimeFileTarget: vi
-      .fn()
-      .mockResolvedValue({ worktree: { path: dir }, executionHostId: 'local' })
-  })
   stubEditorWindowWithDisk()
   const called: string[] = []
   const call = async (sent: { method: string; params: unknown }) => {
@@ -50,13 +41,9 @@ it("refuses to save a moved text over the server's newer file", async () => {
       return status
     }
     const write = FileWriteIfUnchanged.parse(sent.params)
-    const result = await server.writeFileExplorerFile(
-      write.worktree,
-      write.relativePath,
+    const result = await writeLocalTextFileWithDiskPrecondition(
+      join(dir, write.relativePath),
       write.content,
-      write.expectedSshConnectionGeneration,
-      write.expectedSshTargetId,
-      write.expectedExecutionHostId,
       write.diskPrecondition
     )
     return { ...status, result }
