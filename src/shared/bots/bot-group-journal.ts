@@ -5,15 +5,16 @@ import type {
 } from '../agent-session/journal/agent-session-journal-types'
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
 import {
-  carriedOnStretch,
+  botGroupSendOperation,
   indexTurnTakeovers,
+  joinContinuedTurns,
   takeoverStretch,
   type BotGroupTakesOver,
   type BotGroupTurnStretch,
   type GroupJournal
 } from './bot-group-turn-takeovers'
 
-import { botGroupAnsweredOperation, botGroupOrcaContinue } from './bot-group-turn-operations'
+import { botGroupOrcaContinue, indexAnsweredTurns } from './bot-group-turn-operations'
 
 export { botGroupSendOperation, type BotGroupTakesOver } from './bot-group-turn-takeovers'
 
@@ -53,9 +54,11 @@ function buildBotGroupJournalIndex(
     snapshot.submissions
   ),
   readSubmission = indexedSubmissionOf,
-  takesOver?: BotGroupTakesOver
+  takesOver?: BotGroupTakesOver,
+  visibleOperations?: ReadonlySet<string>
 ) {
-  const openedBy = new Map([...turnAnchors].map(([turn, anchor]) => [anchor, turn]))
+  const openedBy = new Map<string, string>()
+  turnAnchors.forEach((anchor, turn) => openedBy.set(anchor, turn))
   const items = new Map<string, AgentJournalRenderItem>()
   const byTurn = new Map<string, AgentJournalRenderItem[]>()
   const workers = new Map<string, AgentJournalRenderItem>()
@@ -76,9 +79,12 @@ function buildBotGroupJournalIndex(
     }
     const turnId = item.body.kind === 'turn' ? item.itemId : scope
     if (turnId) {
-      const rows = byTurn.get(turnId) ?? []
-      rows.push(item)
-      byTurn.set(turnId, rows)
+      const rows = byTurn.get(turnId)
+      if (rows) {
+        rows.push(item)
+      } else {
+        byTurn.set(turnId, [item])
+      }
     }
   }
   const readOperation = (operationId: string) => {
@@ -96,7 +102,59 @@ function buildBotGroupJournalIndex(
       submission?.answeredInTurn?.turnItemId
     return { submission, prompt, turnId }
   }
-  const takeoversOf = indexTurnTakeovers(snapshot, turnAnchors, takesOver)
+  const continues = snapshot.submissions.filter(botGroupOrcaContinue)
+  const { openers, steers, takeoversOf } = indexTurnTakeovers(
+    snapshot,
+    turnAnchors,
+    takesOver,
+    continues.length > 0
+  )
+  const carriedOn = new Map<string, AgentJournalRenderItem[][]>()
+  let turnPresence: Map<readonly AgentJournalRenderItem[], boolean> | undefined
+  function hasTurn(rows: readonly AgentJournalRenderItem[]): boolean {
+    turnPresence ??= new Map()
+    const known = turnPresence.get(rows)
+    if (known !== undefined) {
+      return known
+    }
+    const recorded = rows.some((row) => row.body.kind === 'turn')
+    turnPresence.set(rows, recorded)
+    return recorded
+  }
+  const continuationOwners = new Map<string, string>()
+  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
+  for (const send of continues) {
+    const { turnId } = readOperation(send.clientMessageId)
+    const answered = turnId && answeredTurns?.get(turnId)
+    const opener = answered && openers.get(answered)
+    if (opener) {
+      const takeover = takeoversOf(answered, byTurn.get(answered) ?? []).at(-1)
+      const operation = takeover?.operationId ?? botGroupSendOperation(opener)
+      const rows = byTurn.get(turnId)
+      if (rows) {
+        const turns = carriedOn.get(operation) ?? []
+        turns.push(rows)
+        carriedOn.set(operation, turns)
+      }
+      continuationOwners.set(turnId, operation)
+    }
+  }
+  const fallbackSteers = new Map<string, string>()
+  if (visibleOperations) {
+    for (const [id, sends] of steers) {
+      const turn = items.get(id)?.body
+      if (turn?.kind !== 'turn' || turn.state !== 'running') {
+        continue
+      }
+      const fallback = sends.findLast((send) => {
+        const operation = botGroupSendOperation(send)
+        return visibleOperations.has(operation) && readSubmission(snapshot, operation) === send
+      })
+      if (fallback) {
+        fallbackSteers.set(id, botGroupSendOperation(fallback))
+      }
+    }
+  }
   const readTurn = (
     operationId: string,
     workerDispatchIds: readonly string[] = []
@@ -121,7 +179,24 @@ function buildBotGroupJournalIndex(
       const turn = items.get(steered)
       // A person's post keeps its own end and reply even when its takeover rows aren't loaded.
       const openerKeepsTurn = takesOver?.(operationId, 'steer') !== true
-      return { items: turn ? [turn] : [], ...(openerKeepsTurn ? { openerKeepsTurn } : {}) }
+      const opener = openers.get(steered)
+      const owner =
+        continuationOwners.get(steered) ??
+        takeovers.at(-1)?.operationId ??
+        (opener && botGroupSendOperation(opener))
+      const visibleOwner =
+        owner !== undefined && visibleOperations?.has(owner) ? owner : fallbackSteers.get(steered)
+      const workingElsewhere =
+        openerKeepsTurn &&
+        visibleOwner !== undefined &&
+        visibleOwner !== operationId &&
+        turn?.body.kind === 'turn' &&
+        turn.body.state === 'running'
+      return {
+        items: turn ? [turn] : [],
+        ...(openerKeepsTurn ? { openerKeepsTurn } : {}),
+        ...(workingElsewhere ? { workingElsewhere } : {})
+      }
     }
     if (!turnId) {
       return { items: [] }
@@ -132,20 +207,15 @@ function buildBotGroupJournalIndex(
       takeovers.length ? takeoverStretch(rows, turnId, takeovers, null) : { items: rows }
     )
   }
-  const carriedOn = new Map<string, string[]>()
-  for (const send of snapshot.submissions.filter(botGroupOrcaContinue)) {
-    const { turnId } = readOperation(send.clientMessageId)
-    const operation = turnId && botGroupAnsweredOperation(snapshot, turnId, takesOver, turnAnchors)
-    if (operation) {
-      carriedOn.set(operation, [...(carriedOn.get(operation) ?? []), turnId])
-    }
-  }
   return {
-    readTurn: (operationId: string, workerDispatchIds?: readonly string[]) =>
-      (carriedOn.get(operationId) ?? []).reduce(
-        (cut, turnId) => carriedOnStretch(cut, byTurn.get(turnId) ?? []),
-        readTurn(operationId, workerDispatchIds)
-      ),
+    readTurn: (operationId: string, workerDispatchIds?: readonly string[]) => {
+      const cut = readTurn(operationId, workerDispatchIds)
+      const turns = carriedOn.get(operationId)
+      return turns ? joinContinuedTurns(cut, turns, hasTurn) : cut
+    },
+    // Paging only needs one row and must ignore workers retained by stretch.
+    hasTurnRows: (id: string) =>
+      readTurn(id).items.length > 0 || carriedOn.get(id)?.some(hasTurn) === true,
     readOperation,
     hasTurnRecord: (id: string) =>
       scopedTurnRecords?.has(id) === true || isTurnRecord(items.get(id)),
@@ -159,7 +229,10 @@ function isTurnRecord(item: AgentJournalRenderItem | undefined): boolean {
   )
 }
 
-export type BotGroupJournalLookup = Omit<ReturnType<typeof buildBotGroupJournalIndex>, 'readTurn'>
+export type BotGroupJournalLookup = Omit<
+  ReturnType<typeof buildBotGroupJournalIndex>,
+  'readTurn' | 'hasTurnRows'
+>
 
 /** Native chat's own turn attribution, read per group operation: the operation's turn rows plus
  *  the workers it started. */
@@ -206,9 +279,9 @@ export function createBotGroupJournalIndexer() {
       snapshot,
       turnAnchors,
       indexedSubmissionOf,
-      takesOver
-        ? (id, role) => (role === 'opener' && !allowed.has(id)) || takesOver(id, role)
-        : undefined
+      (id, role) =>
+        takesOver !== undefined && ((role === 'opener' && !allowed.has(id)) || takesOver(id, role)),
+      allowed
     )
     const stretch = (operationId: string, workers: readonly string[] = []) => {
       const next = readTurn(operationId, workers)
@@ -217,6 +290,7 @@ export function createBotGroupJournalIndexer() {
         previous?.items.length === next.items.length &&
         previous.continuedBy === next.continuedBy &&
         previous.openerKeepsTurn === next.openerKeepsTurn &&
+        previous.workingElsewhere === next.workingElsewhere &&
         previous.carryingOn === next.carryingOn &&
         next.items.every((item, index) => item === previous.items[index])
       ) {

@@ -54,6 +54,24 @@ function mapAnnotation(annotation: PRCheckAnnotation, t: Translate): CheckDetail
   }
 }
 
+const RUNNER_SUMMARY = /^(?:Process completed with exit code -?\d+|The operation was canceled)\.$/
+
+export function presentFailureAnnotation(
+  annotations: readonly PRCheckAnnotation[],
+  t: Translate
+): CheckDetailAnnotation | null {
+  for (const annotation of annotations) {
+    if (annotation.annotationLevel !== 'failure') {
+      continue
+    }
+    const message = annotation.message.trim() || annotation.title?.trim()
+    if (message && !RUNNER_SUMMARY.test(message)) {
+      return mapAnnotation(annotation, t)
+    }
+  }
+  return null
+}
+
 function mapJob(job: PRCheckJob, t: Translate): CheckDetailJob {
   const failedSteps = summarizeJobSteps(job).failed.map((step) => ({
     name: step.name,

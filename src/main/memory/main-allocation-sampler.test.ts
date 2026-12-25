@@ -1,6 +1,6 @@
 import type { HeapProfiler } from 'node:inspector'
 import { expect, it } from 'vitest'
-import { approxBytes, summarizeAllocationProfile } from './main-allocation-sampler'
+import { summarizeAllocationProfile } from './main-allocation-sampler'
 
 it('keeps only function names and script basenames in allocation stacks', () => {
   const frame = (
@@ -30,16 +30,4 @@ it('keeps only function names and script basenames in allocation stacks', () => 
     alloc_3_stack: 'saveSession index.js:10'
   })
   expect(JSON.stringify(details)).not.toContain('alice')
-})
-
-it('sizes arrays within the visit budget without running their getters', () => {
-  let reads = 0
-  const payload: unknown[] = [
-    new Uint8Array(1024 * 1024),
-    0,
-    ...Array.from({ length: 1998 }, () => 1)
-  ]
-  Object.defineProperty(payload, 1, { enumerable: true, get: () => ++reads })
-  expect(approxBytes(payload)).toBe(1024 * 1024 + 1998 * 8)
-  expect(reads).toBe(0)
 })

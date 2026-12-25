@@ -59,16 +59,37 @@ export function botGroupTurnOperation(
 export function botGroupAnsweredOperation(
   snapshot: GroupJournal,
   turnItemId: string,
-  takesOver?: BotGroupTakesOver,
-  anchors: ReadonlyMap<string, string> = structuredAgentTurnAnchors(
-    snapshot.items,
-    snapshot.submissions
-  )
+  takesOver?: BotGroupTakesOver
 ): string | null {
+  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
   const opener = turnSubmission(snapshot, turnItemId, anchors)
   return opener && botGroupOrcaContinue(opener) && !isCommandTurn(opener, turnItemId)
     ? botGroupLatestOperation(snapshot, turnItemId, takesOver, anchors)
     : botGroupTurnOperation(snapshot, turnItemId, anchors, takesOver)
+}
+
+/** The turn whose operation each turn answers, by `botGroupAnsweredOperation`'s rule, in one pass. */
+export function indexAnsweredTurns(
+  anchors: ReadonlyMap<string, string>,
+  openers: ReadonlyMap<string, AgentJournalSubmission>
+): ReadonlyMap<string, string> {
+  const answeredTurns = new Map<string, string>()
+  let answered: string | undefined
+  for (const turnId of anchors.keys()) {
+    const opener = openers.get(turnId)
+    if (!opener) {
+      continue
+    }
+    const command = isCommandTurn(opener, turnId)
+    if (!command && !botGroupOrcaContinue(opener)) {
+      answered = turnId
+    }
+    const turn = command ? turnId : answered
+    if (turn) {
+      answeredTurns.set(turnId, turn)
+    }
+  }
+  return answeredTurns
 }
 
 /** With `takesOver`: the posts this turn answered before its newest person post took it over. */

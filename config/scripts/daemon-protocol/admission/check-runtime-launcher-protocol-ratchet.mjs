@@ -1,4 +1,4 @@
-// R3/D7.1: never combine runtime-host swaps with daemon protocol bumps; together they strand live terminals on upgrade and rollback.
+// Never combine runtime-host swaps with daemon protocol bumps; together they strand live terminals on upgrade and rollback.
 // Usage: node check-runtime-launcher-protocol-ratchet.mjs --base <ref>
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'

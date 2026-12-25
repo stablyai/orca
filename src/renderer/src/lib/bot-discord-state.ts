@@ -12,7 +12,6 @@ import { botsExpect } from './bot-catalog-snapshot'
 import { botDiscordCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'
 import {
-  type AwaitConnectorOptions,
   type ConnectorAwait,
   type ConnectorWait,
   createConnectorHostState
@@ -28,8 +27,6 @@ export type BotDiscordView =
 
 export type DiscordAwait = ConnectorAwait
 export type DiscordWait = ConnectorWait
-export type AwaitDiscordOptions = AwaitConnectorOptions
-
 let lastCallbackOriginUrl: string | null = null
 
 /** Extracts the connector callback URL from a Discord authorize URL so browser returns refresh faster. */

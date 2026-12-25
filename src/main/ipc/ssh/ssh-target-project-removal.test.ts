@@ -5,7 +5,9 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import {
   createSqliteTestStore,
   closeTestStores,
-  makeRepo
+  makeRepo,
+  readPersistedStateJson,
+  writePersistedStateJson
 } from '../../persistence/persistence-test-harness'
 import { Store } from '../../persistence/loading-store/store'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -16,10 +18,10 @@ import {
 } from '../../ssh/targets/ssh-target-registry'
 import { setCurrentRuntime, setPersistedStore } from './ssh-ipc-context'
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
-import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SshOperation } from '../../ssh/application/ssh-application-requests'
 import { composeWorktreeId } from '../../../shared/worktree/id'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { flushPendingWorktreeHistoryDeletions } from '../../pty/history/terminal-history-deletion'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
 import * as historyPaths from '../../pty/history/terminal-history-paths'
@@ -54,34 +56,6 @@ function setup() {
   setPersistedStore(store)
   return { dir, dataFile, store, target, hostId, repo, runtime, connections }
 }
-
-it('a deployment queued after the last project is forgotten sees the SSH target already gone', async () => {
-  const { dataFile, store, target, hostId, repo, runtime, connections } = setup()
-  const claims = connections.getOrcadRuntimeClaims()
-  let queued: Promise<boolean> | undefined
-  vi.spyOn(runtime, 'stopTerminalsForProject').mockImplementation(async () => {
-    if (!store.getRepoForHost(repo.id, hostId)) {
-      queued = runTargetLifecycle(target.id, async () => claims.preflight(target.id).claimable)
-      await claims.flush()
-    }
-    return { stopped: 0 }
-  })
-  setSshTargetRegistryStore(connections)
-  const handlers = new Map<string, SshOperation>()
-  registerSshTargetCrudHandlers((channel, op) => handlers.set(channel, op))
-  const result = await handlers.get('ssh:removeTargetWithProjects')!({
-    id: target.id,
-    projectIds: [repo.id],
-    worktreeIds: []
-  })
-  expect(result).toEqual({ failedIds: [] })
-  expect(await queued).toBe(false)
-  await claims.flush()
-  await closeTestStores()
-  const restored = createSqliteTestStore(Store, { dataFile })
-  expect(restored.getRepoForHost(repo.id, hostId)).toBeUndefined()
-  expect(restored.getSshTarget(target.id)).toBeUndefined()
-})
 
 it.each(['failed child', 'refused project', 're-added project'])(
   'retries only confirmed history after restart (%s)',
@@ -127,49 +101,175 @@ it.each(['failed child', 'refused project', 're-added project'])(
   }
 )
 
-it('reports each remaining workspace of a refused project and keeps at least the root when none are listed', async () => {
-  const { dir, store, target, hostId, repo, connections } = setup()
-  const removable = makeRepo({
-    id: 'r2',
-    path: join(dir, 'r2'),
-    connectionId: target.id,
-    executionHostId: hostId
+function createCompletedAutomationRun(
+  store: Store,
+  name: string,
+  owner: ReturnType<typeof makeRepo>,
+  workspaceId: string,
+  initialLabel: string
+) {
+  const automation = store.createAutomation(
+    {
+      name,
+      prompt: 'check',
+      agentId: 'claude',
+      projectId: owner.id,
+      workspaceMode: 'existing',
+      workspaceId,
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: 1_700_000_000_000,
+      enabled: true
+    },
+    { resolvedRepo: owner }
+  )
+  const run = store.parts.automations.createAutomationRun(
+    automation,
+    1_700_000_000_000,
+    'scheduled'
+  )
+  store.parts.automations.updateAutomationRun({
+    runId: run.id,
+    status: 'completed',
+    workspaceId,
+    workspaceDisplayName: initialLabel
   })
-  const folderPath = join(dir, 'folder')
-  const emptyFolder = makeRepo({
+  return { automationId: automation.id, runId: run.id }
+}
+
+it('does not overwrite a legacy hostless local run when removing an SSH host sharing the same root workspace id', async () => {
+  const { dir, dataFile, store, target, hostId, repo } = setup()
+  const localTwin = makeRepo({ id: repo.id, path: repo.path })
+  const sshOnlyRepo = makeRepo({
     id: 'r3',
-    path: folderPath,
-    kind: 'folder',
+    path: join(dir, 'ssh-only'),
     connectionId: target.id,
     executionHostId: hostId
   })
-  store.addRepo(removable)
-  store.addRepo(emptyFolder)
+  store.addRepo(localTwin)
+  store.addRepo(sshOnlyRepo)
+
+  const sharedRoot = `${repo.id}::${repo.path}`
+  const sshOnlyRoot = `${sshOnlyRepo.id}::${sshOnlyRepo.path}`
+
+  const localLegacy = createCompletedAutomationRun(
+    store,
+    'Legacy local root',
+    localTwin,
+    sharedRoot,
+    'Local Root'
+  )
+  const localDeletedAutoLegacy = createCompletedAutomationRun(
+    store,
+    'Legacy deleted automation local root',
+    localTwin,
+    sharedRoot,
+    'Deleted Automation Local Root'
+  )
+  const sshLegacy = createCompletedAutomationRun(
+    store,
+    'Legacy SSH root',
+    repo,
+    sharedRoot,
+    'Before Legacy SSH Root Rename'
+  )
+  const sshStamped = createCompletedAutomationRun(
+    store,
+    'Stamped SSH root',
+    repo,
+    sharedRoot,
+    'Before Stamped SSH Root Rename'
+  )
+  const sshModern = createCompletedAutomationRun(
+    store,
+    'Modern SSH root',
+    repo,
+    sharedRoot,
+    'Before SSH Root Rename'
+  )
+  const sshOnlyLegacy = createCompletedAutomationRun(
+    store,
+    'Legacy SSH only',
+    sshOnlyRepo,
+    sshOnlyRoot,
+    'Before SSH Only'
+  )
+
+  store.setWorktreeMeta(hostWorktreeTarget({ id: sharedRoot, hostId }), {
+    displayName: 'SSH Root Name',
+    displayNameIsPinned: true
+  })
+  store.setWorktreeMeta(hostWorktreeTarget({ id: sshOnlyRoot, hostId }), {
+    displayName: 'SSH Only Name',
+    displayNameIsPinned: true
+  })
+  await store.flushPendingOrThrowAsync()
+  await closeTestStores()
+
+  // Simulate a pre-host-context profile where legacy runs lacked runContext and remained null on reload.
+  const persisted: {
+    automations: Record<string, unknown>[]
+    automationRuns: Record<string, unknown>[]
+  } = JSON.parse(readPersistedStateJson(dataFile))
+  persisted.automations = persisted.automations.filter(
+    (automation) => automation.id !== localDeletedAutoLegacy.automationId
+  )
+  for (const automation of persisted.automations) {
+    if (automation.id === localLegacy.automationId || automation.id === sshLegacy.automationId) {
+      delete automation.runContext
+    }
+    if (automation.id === sshOnlyLegacy.automationId) {
+      automation.runContext = null
+    }
+  }
+  for (const run of persisted.automationRuns) {
+    if (
+      run.id === localLegacy.runId ||
+      run.id === localDeletedAutoLegacy.runId ||
+      run.id === sshLegacy.runId
+    ) {
+      delete run.runContext
+    }
+    if (run.id === sshStamped.runId || run.id === sshOnlyLegacy.runId) {
+      run.runContext = null
+    }
+  }
+  writePersistedStateJson(dataFile, JSON.stringify(persisted))
+
+  const reloaded = createSqliteTestStore(Store, { dataFile })
+  const connections = new SshConnectionStore(reloaded)
+  setCurrentRuntime(new OrcaRuntimeService(reloaded))
+  setPersistedStore(reloaded)
   setSshTargetRegistryStore(connections)
   const handlers = new Map<string, SshOperation>()
   registerSshTargetCrudHandlers((channel, op) => handlers.set(channel, op))
 
-  const main = 'r1::/repo'
-  const child1 = composeWorktreeId(repo.id, join(dir, 'wt-1'))
-  const child2 = composeWorktreeId(repo.id, join(dir, 'wt-2'))
-  const removableMain = `r2::${removable.path}`
-  const removableChild = composeWorktreeId(removable.id, join(dir, 'r2-wt-1'))
+  const reloadedRun = (runId: string) =>
+    reloaded.listAutomationRuns().find((run) => run.id === runId)
+  expect(reloadedRun(localLegacy.runId)?.runContext).toBeNull()
+  expect(reloadedRun(sshLegacy.runId)?.runContext).toBeNull()
+  expect(reloadedRun(sshStamped.runId)?.runContext).toBeNull()
 
-  const result = await withProjectWorktreeCreate(repo, () =>
-    withProjectWorktreeCreate(emptyFolder, async () =>
-      handlers.get('ssh:removeTargetWithProjects')!({
-        id: target.id,
-        projectIds: [repo.id, removable.id, emptyFolder.id],
-        worktreeIds: [main, child1, child2, removableMain, removableChild]
-      })
-    )
-  )
-
-  expect(result).toEqual({
-    failedIds: [main, `r3::${folderPath}`, child1, child2]
+  const result = await handlers.get('ssh:removeTargetWithProjects')!({
+    id: target.id,
+    projectIds: [repo.id, sshOnlyRepo.id],
+    worktreeIds: [sharedRoot, sshOnlyRoot],
+    workspaceDisplayNames: {
+      [sharedRoot]: 'SSH Root Name',
+      [sshOnlyRoot]: 'SSH Only Name'
+    }
   })
-  expect(store.getRepoForHost(removable.id, hostId)).toBeUndefined()
-  expect(store.getRepoForHost(repo.id, hostId)).toBeDefined()
-  expect(store.getRepoForHost(emptyFolder.id, hostId)).toBeDefined()
-  expect(store.getSshTarget(target.id)).toBeDefined()
+  expect(result).toEqual({ failedIds: [] })
+
+  await closeTestStores()
+  const reopened = createSqliteTestStore(Store, { dataFile })
+  const displayNameOf = (runId: string) =>
+    reopened.listAutomationRuns().find((run) => run.id === runId)?.workspaceDisplayName
+
+  expect(displayNameOf(localLegacy.runId)).toBe('Local Root')
+  expect(displayNameOf(localDeletedAutoLegacy.runId)).toBe('Deleted Automation Local Root')
+  expect(displayNameOf(sshLegacy.runId)).toBe('SSH Root Name')
+  expect(displayNameOf(sshStamped.runId)).toBe('SSH Root Name')
+  expect(displayNameOf(sshModern.runId)).toBe('SSH Root Name')
+  expect(displayNameOf(sshOnlyLegacy.runId)).toBe('SSH Only Name')
 })

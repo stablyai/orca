@@ -46,6 +46,8 @@ export type BotGroupTurnStretch = {
   continuedBy?: string
   /** Steered into a turn its opener keeps: only that turn's row, for whether it still works. */
   openerKeepsTurn?: true
+  /** Another post on this page already shows the running turn. */
+  workingElsewhere?: true
   /** Orca is carrying on an answer that had ended, so its saved end no longer holds. */
   carryingOn?: true
 }
@@ -112,21 +114,45 @@ export function takeoverStretch(
   }
 }
 
-/** A cut answer carried on in Orca's own later turn: that turn's end, without the failure it got past. */
+function keepBeforeContinuation({ body }: AgentJournalRenderItem): boolean {
+  return body.kind !== 'turn' && !(body.kind === 'status' && body.failure)
+}
+
+/** A cut answer carried on in Orca's own later turn. Only the final turn keeps its end or failure. */
 export function carriedOnStretch(
   cut: BotGroupTurnStretch,
-  rows: readonly AgentJournalRenderItem[]
+  rows: readonly AgentJournalRenderItem[],
+  earlier: readonly (readonly AgentJournalRenderItem[])[] = []
 ): BotGroupTurnStretch {
   const turn = rows.find((item) => item.body.kind === 'turn')
-  const before = cut.items.filter(
-    ({ body }) => body.kind !== 'turn' && !(body.kind === 'status' && body.failure)
-  )
-  return turn?.body.kind === 'turn'
-    ? {
-        items: [...before, ...rows],
-        ...(turn.body.state === 'running' ? { carryingOn: true as const } : {})
+  if (turn?.body.kind !== 'turn') {
+    return cut
+  }
+  const items = cut.items.filter(keepBeforeContinuation)
+  for (const prior of earlier) {
+    for (const row of prior) {
+      if (keepBeforeContinuation(row)) {
+        items.push(row)
       }
-    : cut
+    }
+  }
+  for (const row of rows) {
+    items.push(row)
+  }
+  return { items, ...(turn.body.state === 'running' ? { carryingOn: true as const } : {}) }
+}
+
+export function joinContinuedTurns(
+  cut: BotGroupTurnStretch,
+  chunks: readonly (readonly AgentJournalRenderItem[])[],
+  hasTurn: (rows: readonly AgentJournalRenderItem[]) => boolean
+): BotGroupTurnStretch {
+  if (chunks.length === 1) {
+    return carriedOnStretch(cut, chunks[0])
+  }
+  const turns = chunks.filter(hasTurn)
+  const last = turns.pop()
+  return last ? carriedOnStretch(cut, last, turns) : cut
 }
 
 export function rowsOfTurn(snapshot: GroupJournal, turnItemId: string): AgentJournalRenderItem[] {
@@ -137,11 +163,12 @@ export function rowsOfTurn(snapshot: GroupJournal, turnItemId: string): AgentJou
   )
 }
 
-/** Index only turns that accepted steers. Match the first non-steer by turn or anchor in journal order. */
+/** Index only turns that accepted steers, or every turn. Match the first non-steer by turn or anchor in journal order. */
 export function indexTurnTakeovers(
   snapshot: GroupJournal,
   anchors: ReadonlyMap<string, string>,
-  takesOver?: BotGroupTakesOver
+  takesOver: BotGroupTakesOver | undefined,
+  everyTurn: boolean
 ) {
   const steers = new Map<string, AgentJournalSubmission[]>()
   if (takesOver) {
@@ -155,9 +182,9 @@ export function indexTurnTakeovers(
     }
   }
   const openers = new Map<string, AgentJournalSubmission>()
-  if (steers.size) {
+  if (steers.size || everyTurn) {
     const byAnchor = new Map<string, string[]>()
-    for (const id of steers.keys()) {
+    for (const id of (everyTurn ? anchors : steers).keys()) {
       const anchor = anchors.get(id)
       if (anchor) {
         const ids = byAnchor.get(anchor) ?? []
@@ -175,14 +202,14 @@ export function indexTurnTakeovers(
         ...(send.providerItemId ? (byAnchor.get(send.providerItemId) ?? []) : [])
       ]
       for (const id of ids) {
-        if (id && steers.has(id) && !openers.has(id)) {
+        if (id && (everyTurn || steers.has(id)) && !openers.has(id)) {
           openers.set(id, send)
         }
       }
     }
   }
   const partitions = new Map<string, TurnTakeover[]>()
-  return (turnId: string, rows: readonly AgentJournalRenderItem[]) => {
+  const takeoversOf = (turnId: string, rows: readonly AgentJournalRenderItem[]) => {
     const sends = steers.get(turnId)
     if (!sends) {
       return []
@@ -194,4 +221,5 @@ export function indexTurnTakeovers(
     }
     return result
   }
+  return { openers, steers, takeoversOf }
 }

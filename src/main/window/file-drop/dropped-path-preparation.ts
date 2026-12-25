@@ -1,5 +1,8 @@
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
 import { basename } from 'node:path'
+import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
+import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { readImageFileSignature } from '../../filesystem/local-file-io/local-regular-file-read'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import type { NativeFileDropCopyFailureReason } from '../../../shared/file-import/native-file-drop'
 import {
@@ -121,9 +124,17 @@ export async function prepareDroppedPaths(
   const commonReason = unprepared.every((item) => item.reason === unprepared[0]?.reason)
     ? unprepared[0]?.reason
     : undefined
+  const storedChatImagePaths = [
+    ...new Set(
+      prepared.flatMap((result) =>
+        result.status === 'imported' && result.storedChatImage ? [result.destPath] : []
+      )
+    )
+  ]
   return {
     paths,
-    failures: unprepared.length > 0 ? [copyFailure(unprepared.length, commonReason)] : []
+    failures: unprepared.length > 0 ? [copyFailure(unprepared.length, commonReason)] : [],
+    ...(storedChatImagePaths.length > 0 ? { storedChatImagePaths } : {})
   }
 }
 
@@ -162,13 +173,27 @@ async function storeCapturedSource(
 ): Promise<DragTempCopyItemResult> {
   if (store) {
     try {
-      const destPath =
-        result.status === 'buffered'
-          ? await store.storeFile(basename(result.sourcePath), result.bytes)
-          : await store.storeWith(result.source.name, (partPath) =>
-              writeCheckedDragTempSource(result.source, partPath, signal)
-            )
-      return { sourcePath: result.sourcePath, status: 'imported', destPath }
+      let validImageSignature = false
+      let destPath: string
+      if (result.status === 'buffered') {
+        validImageSignature = detectImageFileSignature(result.bytes) !== null
+        destPath = await store.storeFile(basename(result.sourcePath), result.bytes)
+      } else {
+        if (isAgentInlineImagePath(result.source.name)) {
+          validImageSignature = (await readImageFileSignature(result.source.handle)) !== null
+          signal?.throwIfAborted()
+        }
+        destPath = await store.storeWith(result.source.name, (partPath) =>
+          writeCheckedDragTempSource(result.source, partPath, signal)
+        )
+      }
+      const storedChatImage = validImageSignature && isAgentInlineImagePath(destPath)
+      return {
+        sourcePath: result.sourcePath,
+        status: 'imported',
+        destPath,
+        ...(storedChatImage ? { storedChatImage: true } : {})
+      }
     } catch (error) {
       signal?.throwIfAborted()
       if (isDragTempSourceChanged(error)) {

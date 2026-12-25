@@ -120,7 +120,7 @@ export class PRRefreshQueueDrainer {
         if (
           !(this.registrationCheck?.(next.candidate) ?? true) ||
           (next.reason === 'visible' && !this.visibility.has(next.key)) ||
-          // E9: gh/Git in a stopped distro's repo boots it; a queued refresh keeps the current status.
+          // Gh/Git in a stopped distro's repo boots it; a queued refresh keeps the current status.
           (isBackground(next.reason) &&
             wslDistroForPath(next.candidate.repoPath, next.candidate.localGitOptions?.wslDistro) &&
             (await blockedWslDistroForPath(
