@@ -4,6 +4,7 @@ import type { useAppStore } from '@/store'
 import type { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import type { ItsaplanIssue } from '../../../../../shared/itsaplan/itsaplan-types'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -37,6 +38,7 @@ export type SmartWorkspaceNameFieldProps = {
     sourceContext: TaskSourceContext,
     options?: JiraIssueSelectOptions
   ) => void
+  onItsaplanIssueSelect?: (issue: ItsaplanIssue, sourceContext: TaskSourceContext) => void
   onOpenJiraSettings?: () => void
   selectedSource: SmartWorkspaceNameSelection | null
   onClearSelectedSource: () => void
@@ -59,7 +61,15 @@ export type SmartWorkspaceNameFieldProps = {
 }
 
 export type SmartWorkspaceNameSelection = {
-  kind: 'github-pr' | 'github-issue' | 'gitlab-mr' | 'gitlab-issue' | 'branch' | 'linear' | 'jira'
+  kind:
+    | 'github-pr'
+    | 'github-issue'
+    | 'gitlab-mr'
+    | 'gitlab-issue'
+    | 'branch'
+    | 'linear'
+    | 'jira'
+    | 'itsaplan'
   label: string
   url?: string
 }
@@ -67,6 +77,17 @@ export type SmartWorkspaceNameSelection = {
 export type RowEntry =
   | SmartWorkspaceSourceRow
   | { kind: 'jira-account'; value: string; site: JiraSite }
+
+/** An explicit selectedRepo (even null) wins over the repo picked by id. */
+export function resolveSelectedRepoOption(props: {
+  selectedRepo?: RepoOption | null
+  repos: readonly RepoOption[]
+  repoId: string
+}): RepoOption | null {
+  return props.selectedRepo !== undefined
+    ? props.selectedRepo
+    : (props.repos.find((repo) => repo.id === props.repoId) ?? null)
+}
 
 export type RepoBackedSearchTarget = {
   repo: RepoOption

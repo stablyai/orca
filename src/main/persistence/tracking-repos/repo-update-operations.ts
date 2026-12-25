@@ -1,5 +1,5 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo, RepoTaskTrackerProjectKey } from '../../../shared/repository/repo-types'
 import {
   type ExecutionHostId,
   getRepoExecutionHostId
@@ -111,7 +111,7 @@ export class RepoUpdatePersistenceOperations {
         | 'symlinkPaths'
         | 'dictationTerms'
         | 'issueSourcePreference'
-        | 'defaultJiraProject'
+        | RepoTaskTrackerProjectKey
         | 'forkSyncMode'
         | 'agentWorkspaceTrust'
         | 'externalWorktreeVisibilityPromptDismissedAt'

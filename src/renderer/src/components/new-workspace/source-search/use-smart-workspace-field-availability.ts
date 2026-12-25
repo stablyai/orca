@@ -4,12 +4,14 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { getMrStateFilters, getSmartWorkspaceNameModes } from './smart-workspace-localized-options'
 import {
   SEARCH_DEBOUNCE_MS,
+  resolveSelectedRepoOption,
   type NormalizedWorkItemSourceSearchProps
 } from '../name-field/smart-workspace-name-field-model'
 import { canUseGitLabSmartSource } from './smart-workspace-provider-availability'
 import type { useJiraSourceConnection } from './use-jira-source-connection'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
 import { useTranslate } from '../../../i18n/use-translate'
+import { useItsaplanSourceConnection } from './use-itsaplan-source-connection'
 
 type FieldState = ReturnType<typeof useWorkItemSourceState>
 
@@ -88,13 +90,19 @@ export function useSmartWorkspaceFieldAvailability({
       sourceHostId: target.gitlabSourceContext?.hostId
     })
   )
+  const itsaplanConnection = useItsaplanSourceConnection({
+    selectedRepo: resolveSelectedRepoOption(props),
+    enabled: !disabled && !textOnly && !repoBackedSourcesDisabled
+  })
+  const itsaplanConnected = itsaplanConnection.status?.connected === true
   const availableTaskProviders = useMemo(
     () =>
       filterAvailableTaskProviders(['github', 'gitlab', 'linear'], {
         gitlabInstalled: gitlabSourceAvailable,
-        linearConnected: linearStatus.connected === true
+        linearConnected: linearStatus.connected === true,
+        itsaplanConnected
       }),
-    [gitlabSourceAvailable, linearStatus.connected]
+    [gitlabSourceAvailable, itsaplanConnected, linearStatus.connected]
   )
   const linearAvailable = availableTaskProviders.includes('linear')
   const availableModes = getSmartWorkspaceNameModes(t).filter((item) => {
@@ -117,15 +125,24 @@ export function useSmartWorkspaceFieldAvailability({
         (storedMode === 'jira' && !jiraConnection.loaded && props.jiraSourceContext !== null)
       )
     }
+    if (item.id === 'itsaplan') {
+      return itsaplanConnected && !repoBackedSourcesDisabled
+    }
     if (item.id === 'branches') {
       return branchesEnabled && !repoBackedSourcesDisabled
     }
     return item.id !== 'text' || props.typedTextEnabled === true
   })
-  // Why: an unknown status is not a disconnect; keep a chosen Linear tab until it settles.
+  // Why: an unknown status is not a disconnect; keep a chosen Linear or It's a Plan tab until it settles.
+  const itsaplanStatusPending =
+    itsaplanConnection.hostContext !== null && itsaplanConnection.status === null
   const mode =
     availableModes.some((item) => item.id === storedMode) ||
     (storedMode === 'linear' && linearStatusPending && !textOnly) ||
+    (storedMode === 'itsaplan' &&
+      itsaplanStatusPending &&
+      !textOnly &&
+      !repoBackedSourcesDisabled) ||
     (storedMode === 'gitlab' && !preflightStatusCurrent && !textOnly && !repoBackedSourcesDisabled)
       ? storedMode
       : (availableModes[0]?.id ?? 'text')
@@ -166,6 +183,7 @@ export function useSmartWorkspaceFieldAvailability({
     gitlabSourceAvailable,
     linearAvailable,
     availableModes,
-    mrStateFilters
+    mrStateFilters,
+    itsaplanConnection
   }
 }

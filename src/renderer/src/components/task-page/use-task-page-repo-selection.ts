@@ -27,6 +27,7 @@ import {
   getLinearDisplayProperties
 } from '@/components/task-page/task-page-localized-options'
 import { toast } from 'sonner'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
@@ -41,6 +42,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     preflightStatusCurrent,
     linearConnected
   } = model
+  const itsaplanConnected = useAppStoreKey('itsaplanStatus', (status) => status?.connected === true)
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
   const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
@@ -130,12 +132,14 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearConnected === true
+          linearConnected: linearConnected === true,
+          itsaplanConnected
         },
         defaultTaskSource
       ),
     [
       defaultTaskSource,
+      itsaplanConnected,
       linearConnected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,

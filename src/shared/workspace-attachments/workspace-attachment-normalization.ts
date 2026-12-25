@@ -27,6 +27,7 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
     provider !== 'gitlab' &&
     provider !== 'linear' &&
     provider !== 'jira' &&
+    provider !== 'itsaplan' &&
     provider !== 'bitbucket' &&
     provider !== 'azure-devops' &&
     provider !== 'gitea'
@@ -37,7 +38,10 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
   if (type !== 'issue' && type !== 'pr' && type !== 'mr') {
     return null
   }
-  if ((provider === 'linear' || provider === 'jira') && type !== 'issue') {
+  if (
+    (provider === 'linear' || provider === 'jira' || provider === 'itsaplan') &&
+    type !== 'issue'
+  ) {
     return null
   }
   if (type === 'mr' && provider !== 'gitlab') {
@@ -102,10 +106,18 @@ function attachmentIdentity(item: WorkspaceAttachment): string {
   return JSON.stringify([
     item.provider,
     item.type,
-    item.provider === 'linear' || item.provider === 'jira'
-      ? (item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? item.number)
-      : item.number
+    item.provider === 'itsaplan'
+      ? itsaplanIssueIdentity(item)
+      : item.provider === 'linear' || item.provider === 'jira'
+        ? (item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? item.number)
+        : item.number
   ])
+}
+
+// Why: It's a Plan numbers restart per project, so the instance-wide issue id in the URL is the identity.
+function itsaplanIssueIdentity(item: WorkspaceAttachment): string | number {
+  const issueId = item.url?.match(/\/issue\/(\d+)\/?(?:[?#].*)?$/)?.[1]
+  return issueId ? `id:${issueId}` : (item.identifier ?? item.number)
 }
 
 export function getWorkspaceAttachmentKey(item: WorkspaceAttachment): string {

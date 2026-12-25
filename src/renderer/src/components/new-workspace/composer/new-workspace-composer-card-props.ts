@@ -18,6 +18,7 @@ import type {
 } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import type { ItsaplanIssue } from '../../../../../shared/itsaplan/itsaplan-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { SetupAgentStartupPolicy } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { SparsePreset } from '../../../../../shared/worktree/create-types'
@@ -112,6 +113,7 @@ export type NewWorkspaceComposerCardProps = {
   smartNameMode?: SmartNameMode
   onSmartLinearIssueSelect: (issue: LinearIssue) => void
   onSmartJiraIssueSelect?: SmartWorkspaceNameFieldProps['onJiraIssueSelect']
+  onSmartItsaplanIssueSelect?: (issue: ItsaplanIssue, sourceContext: TaskSourceContext) => void
   onOpenJiraSettings?: () => void
   smartNameSelection: SmartWorkspaceNameSelection | null
   onClearSmartNameSelection: () => void

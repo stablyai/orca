@@ -18,7 +18,8 @@ const READ_INTEGRATION_WRITES: Record<
 > = {
   linear: (settings) => hostAcceptsIntegrationWrite(settings, 'linear'),
   jira: (settings) => hostAcceptsIntegrationWrite(settings, 'jira'),
-  bitbucket: (settings) => hostAcceptsIntegrationWrite(settings, 'bitbucket')
+  bitbucket: (settings) => hostAcceptsIntegrationWrite(settings, 'bitbucket'),
+  itsaplan: (settings) => hostAcceptsIntegrationWrite(settings, 'itsaplan')
 }
 const NO_WRITE_GATE = (): boolean => true
 

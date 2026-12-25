@@ -33,10 +33,8 @@ type IssueSourceActionsInput = Pick<
 
 import { useCallback, useMemo } from 'react'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import {
   buildLinearWorkspaceSource as toLinearLinkedWorkItem,
-  buildJiraWorkspaceSource,
   buildWorkspaceSourceSelection,
   shouldApplyWorkspaceSourceAutoName
 } from '../../../../../shared/new-workspace/workspace-source'
@@ -45,17 +43,11 @@ import {
   getSmartNameSelection as getFolderSmartNameSelection
 } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
-import {
-  getLinearIssueWorkspaceName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../../shared/workspace/naming/workspace-name'
-import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
-import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type {
-  JiraIssueSelectOptions,
-  SmartWorkspaceNameSelection
-} from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { getLinearIssueWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+import type { SmartWorkspaceNameSelection } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+import { useAccountBackedIssueSelect } from './account-backed-issue-select'
+
+export type { IssueSourceActionsInput }
 
 export function useIssueSourceActions(input: IssueSourceActionsInput) {
   const {
@@ -161,71 +153,8 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
     ]
   )
 
-  const handleSmartJiraIssueSelect = useCallback(
-    (
-      issue: JiraIssue,
-      sourceContext: TaskSourceContext,
-      options?: JiraIssueSelectOptions
-    ): void => {
-      smartSourceSelectionRef.current = null
-      const linkedItem: LinkedWorkItemSummary = buildJiraWorkspaceSource(issue)
-      setLinkedIssue('')
-      setLinkedPR(null)
-      setLinkedGitLabIssue(null)
-      setLinkedGitLabMR(null)
-      if (baseBranchNamesWorkspace) {
-        setBaseBranch(undefined)
-      }
-      setCompareBaseRef(undefined)
-      setPushTarget(undefined)
-      // Any override here was typed in Advanced: the URL field only shows while no source is linked.
-      if (!options?.automatic) {
-        setBranchNameOverride(undefined)
-        setBranchNameOverridePreservesNameEdits(false)
-        branchAutoNameRef.current = ''
-      }
-      setForkPushWarning(null)
-      setLinkedWorkItem(linkedItem)
-      setLinkedTaskSourceContext(sourceContext)
-      const suggestedName = getLinkedWorkItemWorkspaceName(
-        linkedItem,
-        getJiraIssueKeyCasingSeedOptions()
-      ).seedName
-      // Why: the Jira lookup is async, so a name the user typed while it resolved must survive.
-      if (
-        suggestedName &&
-        shouldApplyWorkspaceSourceAutoName({
-          currentName: name,
-          lastAutoName: lastAutoNameRef.current,
-          lookupTextIsQuery: !linkedWorkItem
-        })
-      ) {
-        setName(suggestedName)
-        lastAutoNameRef.current = suggestedName
-      }
-    },
-    [
-      name,
-      linkedWorkItem,
-      baseBranchNamesWorkspace,
-      branchAutoNameRef,
-      lastAutoNameRef,
-      setBaseBranch,
-      setBranchNameOverride,
-      setBranchNameOverridePreservesNameEdits,
-      setCompareBaseRef,
-      setForkPushWarning,
-      setLinkedGitLabIssue,
-      setLinkedGitLabMR,
-      setLinkedIssue,
-      setLinkedPR,
-      setLinkedTaskSourceContext,
-      setLinkedWorkItem,
-      setName,
-      setPushTarget,
-      smartSourceSelectionRef
-    ]
-  )
+  const { handleSmartJiraIssueSelect, handleSmartItsaplanIssueSelect } =
+    useAccountBackedIssueSelect(input)
 
   const handleClearSmartNameSelection = useCallback((): void => {
     smartSourceSelectionRef.current = null
@@ -297,6 +226,7 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
   return {
     handleSmartLinearIssueSelect,
     handleSmartJiraIssueSelect,
+    handleSmartItsaplanIssueSelect,
     handleClearSmartNameSelection,
     smartNameSelection
   }

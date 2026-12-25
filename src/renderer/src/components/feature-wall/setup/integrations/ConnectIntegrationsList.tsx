@@ -15,6 +15,7 @@ import {
   type PreflightCardStatuses
 } from '@/components/integrations/source-control/source-control-preflight-card-status'
 import { JiraIntegrationCard } from '@/components/integrations/task-trackers/jira-integration-card'
+import { ItsaplanIntegrationCard } from '@/components/integrations/task-trackers/itsaplan-integration-card'
 import { LinearIntegrationCard } from '@/components/integrations/task-trackers/linear-integration-card'
 import {
   isSameHost,
@@ -321,6 +322,7 @@ export function ConnectIntegrationsList({
               hostScope={cardHostScope}
               pickedConnection={pickedIsDefault ? undefined : pickedJira}
             />
+            <ItsaplanIntegrationCard hostScope={cardHostScope} />
           </IntegrationCardGroup>
           <p className="px-1 pt-0.5 text-[12px] leading-snug text-muted-foreground">
             {t(

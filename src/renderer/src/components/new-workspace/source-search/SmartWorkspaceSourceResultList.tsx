@@ -40,7 +40,7 @@ export function SmartWorkspaceSourceResultList({
     | 'reserveLinearLoadingResults'
     | 'showLinearUrlLoadingFeedback'
     | 'failedSources'
-  >
+  > & { itsaplanReadFailed?: boolean }
   listRef?: React.Ref<HTMLDivElement>
   onSelect: (row: RowEntry) => void
   isLinked?: (row: RowEntry) => boolean
@@ -225,7 +225,12 @@ export function SmartWorkspaceSourceResultList({
                     'auto.components.new.workspace.SmartWorkspaceNameField.3e8bb1176a',
                     'Connect Linear in Settings to search issues.'
                   )
-                : (emptyHint ?? translateSmartWorkspaceEmptyHint(mode))}
+                : mode === 'itsaplan' && model.itsaplanReadFailed
+                  ? t(
+                      'auto.components.new.workspace.SmartWorkspaceNameField.itsaplanReadFailed',
+                      "Couldn't load It's a Plan issues. Try again or check the connection in Settings."
+                    )
+                  : (emptyHint ?? translateSmartWorkspaceEmptyHint(mode))}
           </div>
         ) : searchResultRows.length > 0 ? (
           <CommandGroup>

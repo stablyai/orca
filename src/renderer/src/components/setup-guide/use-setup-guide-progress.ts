@@ -70,6 +70,8 @@ export function useSetupGuideProgress(
   const jiraStatus = useAppStoreKey('jiraStatus')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const itsaplanStatus = useAppStoreKey('itsaplanStatus')
+  const itsaplanStatusContextKey = useAppStoreKey('itsaplanStatusContextKey')
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const repos = useAppStoreKey('repos')
   const expectedPreflightContextKey = useAppStore((s) =>
@@ -181,6 +183,8 @@ export function useSetupGuideProgress(
     jiraStatus,
     jiraStatusChecked,
     jiraStatusContextKey,
+    itsaplanStatus,
+    itsaplanStatusContextKey,
     providerRuntimeContextKey
   })
   const hasConnectedTaskSource = taskSourceStatus.trackerConnected
