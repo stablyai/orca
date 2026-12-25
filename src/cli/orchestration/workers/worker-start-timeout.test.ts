@@ -8,7 +8,9 @@ import { expect, test, vi } from 'vitest'
 import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { getRuntimeMetadataPath } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { RuntimeClient } from '../../runtime/client'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import { ORCHESTRATION_WORKER_LAUNCH_HANDLER } from './worker-launch-handler'
+import { reconcileWorkerStartTimeout } from './worker-start-timeout'
 
 test('a lost worker-start reply returns the original receipt without another start', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-worker-'))
@@ -107,4 +109,27 @@ test('a lost worker-start reply returns the original receipt without another sta
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await rm(profile, { recursive: true })
   }
+})
+
+test('a paired server completed receipt is not returned as a local start', async () => {
+  const receipt = { dispatchId: 'dispatch:remote', taskId: 'task:remote', state: 'ready' }
+  const client = {
+    isRemote: false,
+    environmentSelector: undefined,
+    call: async () => ({
+      result: {
+        requestId: 'request-1',
+        method: 'orchestration.workerStart',
+        state: 'completed',
+        receipt
+      }
+    })
+  }
+  const error = new RuntimeClientError('runtime_timeout', 'timed out', {
+    orchestrationRequestId: 'request-1',
+    server: 'paired-server'
+  })
+  await expect(
+    reconcileWorkerStartTimeout(client as never, new Map([['on', 'paired-server']]), error)
+  ).resolves.toBeUndefined()
 })
