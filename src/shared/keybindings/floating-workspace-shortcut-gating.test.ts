@@ -101,6 +101,46 @@ describe('floating workspace shortcut gating', () => {
     expect(omitInactiveFloatingWorkspaceOverrides(withFloating, false)).toEqual(overrides)
   })
 
+  it('defaults digit jumps to tabs and yields the workspace chord to a saved tab override', () => {
+    const altTwo = { type: 'keyDown', key: '2', code: 'Digit2', alt: true }
+    // Windows/Linux workspace default is plain Alt+digit: Ctrl+Alt is AltGr, whose composed
+    // digits (e.g. '²') must keep typing text instead of becoming a chord.
+    expect(resolveWindowShortcutAction(altTwo, 'win32')).toEqual({
+      type: 'jumpToWorktreeIndex',
+      index: 1
+    })
+    expect(
+      resolveWindowShortcutAction(
+        { type: 'keyDown', key: '²', code: 'Digit2', control: true, alt: true },
+        'win32'
+      )
+    ).toBeNull()
+    expect(
+      resolveWindowShortcutAction(
+        { type: 'keyDown', key: '2', code: 'Digit2', meta: true, alt: true },
+        'darwin'
+      )
+    ).toEqual({ type: 'jumpToWorktreeIndex', index: 1 })
+    expect(
+      resolveWindowShortcutAction({ type: 'keyDown', key: '2', code: 'Digit2', meta: true }, 'darwin')
+    ).toEqual({ type: 'jumpToTabIndex', index: 1 })
+    expect(
+      resolveWindowShortcutAction(
+        { type: 'keyDown', key: '2', code: 'Digit2', control: true },
+        'win32'
+      )
+    ).toEqual({ type: 'jumpToTabIndex', index: 1 })
+    // A tab row saved on the old Alt+digit default keeps its chord; the workspace default yields.
+    const savedTab: KeybindingOverrides = { 'tab.selectByIndex': ['Alt+1'] }
+    expect(getEffectiveKeybindingsForAction('workspace.selectByIndex', 'win32', savedTab)).toEqual(
+      []
+    )
+    expect(resolveWindowShortcutAction(altTwo, 'win32', savedTab)).toEqual({
+      type: 'jumpToTabIndex',
+      index: 1
+    })
+  })
+
   it('rejects a snapshot older than the one already applied', () => {
     expect(isOlderKeybindingSnapshot({ generation: 3 }, { generation: 1 })).toBe(true)
     expect(isOlderKeybindingSnapshot({ generation: 3 }, { generation: 3 })).toBe(false)
