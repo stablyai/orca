@@ -19,6 +19,10 @@ vi.mock('@/store/index', async () => {
 vi.mock('./sleeping-agent-session-launch', () => ({ launchSleepingAgentSession }))
 
 import { useAppStore } from '@/store/index'
+import {
+  setWindowOwnershipSnapshot,
+  workspaceIdentityForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
 
 const WORKSPACE = 'folder:closed-tab-resume'
@@ -95,5 +99,23 @@ describe('resume sweep and a tab the user closed', () => {
 
     expect(resumeSleepingAgentSessionsForWorktree(WORKSPACE)).toBe(1)
     expect(launchedPaneKeys).toEqual([PANE_KEY])
+  })
+
+  it('leaves a slept agent to the tab window that shows its tab, and reopens it once none does', () => {
+    useAppStore.setState({
+      sleepingAgentSessionsByPaneKey: {
+        [PANE_KEY]: { ...workingRecord(NOW), origin: 'worktree-sleep' }
+      }
+    })
+    const splitByWorkspace = {
+      [workspaceIdentityForRenderer(WORKSPACE)]: [{ windowKey: 'win-tabs', tabIds: [TAB_ID] }]
+    }
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {}, splitByWorkspace })
+
+    expect(resumeSleepingAgentSessionsForWorktree(WORKSPACE)).toBe(0)
+    expect(useAppStore.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeDefined()
+
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+    expect(resumeSleepingAgentSessionsForWorktree(WORKSPACE)).toBe(1)
   })
 })

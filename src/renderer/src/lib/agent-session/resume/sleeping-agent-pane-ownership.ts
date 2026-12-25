@@ -18,6 +18,7 @@ import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
 } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import { splitWindowsElsewhere } from '@/lib/workspace/ownership/window-ownership-client'
 import { isPaneResumingInPlace, isPaneSpawnDeferred } from './pane-spawn-deferral-registry'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
@@ -144,7 +145,9 @@ export function isStrandedWorkspaceSleepRecord(
     isWorkspaceSleepRecord(record) &&
     tabId !== undefined &&
     !getWorktreeTabIds?.().has(tabId) &&
-    !findPreservedTabOwner(state, record.worktreeId, tabId)
+    !findPreservedTabOwner(state, record.worktreeId, tabId) &&
+    // A tab window still shows this tab, and resumes its agent there.
+    !splitWindowsElsewhere(record.worktreeId).some((split) => split.tabIds.includes(tabId))
   )
 }
 

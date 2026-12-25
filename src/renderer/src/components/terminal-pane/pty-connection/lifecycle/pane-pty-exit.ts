@@ -4,6 +4,8 @@ import {
 } from '../../provider-notices/terminal-notice-lifetime'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
   consumeCommittedPtyShutdownExit,
   deferPtyShutdownExit,
@@ -207,7 +209,9 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
         if (session.pendingHibernatedWakeTarget && !pendingWakeMatches) {
           session.pendingHibernatedWakeTarget = null
         }
-        if (session.deps.isVisibleRef.current || pendingWakeMatches) {
+        // A tab window keeps its slept panes in view, so being visible there is no reveal.
+        const sleepsInView = isTabWindow() && hasWorktreeSleepIntent(session.deps.worktreeId)
+        if ((session.deps.isVisibleRef.current && !sleepsInView) || pendingWakeMatches) {
           // Consume wake after exit if reveal/mobile activation already raced arming; a second user event must not be required.
           queueMicrotask(() => {
             session.consumeHibernatedAgentWake()
