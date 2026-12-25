@@ -24,7 +24,7 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
-import { injectTerminalProjectEnv } from './terminal-project-env'
+import { injectTerminalProjectEnv, resolveTerminalProjectEnv } from './terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
@@ -145,9 +145,16 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     launchAgent,
     shell
   )
+  const projectEnv = connectionId
+    ? {}
+    : await resolveTerminalProjectEnv(input.store, args.worktreeId)
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell),
+    command: await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell, {
+      ...process.env,
+      ...projectEnv,
+      ...env
+    }),
     env,
     shell,
     connectionId
@@ -239,13 +246,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
-    const projectEnv = await injectTerminalProjectEnv({
-      store: input.store,
-      worktreeId: args.worktreeId,
-      spawnOptions,
-      env
-    })
-    await keepClaudePluginUpdates(input, spawnOptions, projectEnv)
+    injectTerminalProjectEnv(projectEnv, spawnOptions, env)
+    await keepClaudePluginUpdates(input, spawnOptions, projectEnv, shell)
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride

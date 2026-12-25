@@ -28,7 +28,8 @@ afterEach(() => {
 const resume = (
   folder: string,
   command = "claude '--resume' 's1'",
-  args: { resumeOrigin?: 'saved'; connectionId?: string } = { resumeOrigin: 'saved' }
+  args: { resumeOrigin?: 'saved'; connectionId?: string } = { resumeOrigin: 'saved' },
+  paneEnv: NodeJS.ProcessEnv = {}
 ): Promise<string | undefined> =>
   withClaudeOwnFolderResume(
     {
@@ -44,7 +45,8 @@ const resume = (
     },
     command,
     'claude',
-    'posix'
+    'posix',
+    paneEnv
   )
 
 it.skipIf(process.platform === 'win32')(
@@ -77,5 +79,20 @@ it.skipIf(process.platform === 'win32')(
     ]) {
       expect(await resume('.claude-work', command)).toBe(command)
     }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps the spelling of a folder the pane already names, which the macOS login is stored under',
+  async () => {
+    const plain = "claude '--resume' 's1'"
+    const inPane = (configDir: string) =>
+      resume('.claude-work', plain, { resumeOrigin: 'saved' }, { CLAUDE_CONFIG_DIR: configDir })
+
+    expect(await inPane(`${home}/.claude-work/`)).toBe(plain)
+    expect(await inPane(`${home}//.claude/../.claude-work`)).toBe(plain)
+    expect(await inPane(`${home}/.claude`)).toBe(
+      `CLAUDE_CONFIG_DIR='${home}/.claude-work' ${plain}`
+    )
   }
 )

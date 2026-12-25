@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import {
   claudeConfigFolderKey,
   claudeTranscriptConfigDir,
@@ -13,6 +13,7 @@ import {
 } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import {
   readUserClaudeConfigDir,
   resolveClaudeDefaultHome
@@ -38,7 +39,8 @@ export async function withClaudeOwnFolderResume(
   input: OwnFolderResumeInput,
   command: string | undefined,
   agent: string | undefined,
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  paneEnv: NodeJS.ProcessEnv
 ): Promise<string | undefined> {
   const { connectionId, resumeOrigin, resumeProviderSession } = input.args
   if (
@@ -70,11 +72,17 @@ export async function withClaudeOwnFolderResume(
     !prefix ||
     !isAbsolute(configDir) ||
     !isClaudeLaunchWord(launchWord) ||
+    namesFolder(readEnvironmentVariable(paneEnv, 'CLAUDE_CONFIG_DIR'), configDir) ||
     !(await isUsersOwnFolder(configDir, transcriptPath, settings?.claudeManagedAccounts ?? []))
   ) {
     return command
   }
   return `${command.slice(0, start)}${prefix}${command.slice(start)}`
+}
+
+/** A pane that already names the folder keeps its spelling: Claude's macOS login is stored under it. */
+function namesFolder(named: string | undefined, folder: string): boolean {
+  return !!named && claudeConfigFolderKey(resolve(named)) === claudeConfigFolderKey(resolve(folder))
 }
 
 /** Neither the default folder, which signs in differently once named, nor one of Orca's accounts. */
