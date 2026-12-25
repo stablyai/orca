@@ -34,6 +34,16 @@ function patchedSubagents(
   }))
 }
 
+/** A host ends a wait by restating the row under its old receipt, so only a newer evidence clock shows it. */
+function endsCardWait(card: DashboardCard, event: AgentStatusIpcPayload): boolean {
+  return (
+    card.passiveWaitReason !== undefined &&
+    event.passiveWaitReason === undefined &&
+    event.receivedAt === card.statusUpdatedAt &&
+    (event.evidenceObservedAt ?? 0) > event.receivedAt
+  )
+}
+
 export function patchDashboardSnapshotFromAgentStatus(
   snapshot: DashboardSnapshot,
   event: AgentStatusIpcPayload
@@ -46,11 +56,18 @@ export function patchDashboardSnapshotFromAgentStatus(
     return { matched: false, snapshot }
   }
   const card = snapshot.cards[index]
-  if (
-    event.receivedAt <= (card.statusUpdatedAt ?? 0) ||
-    (event.worktreeId !== undefined && event.worktreeId !== card.worktreeId)
-  ) {
+  if (event.worktreeId !== undefined && event.worktreeId !== card.worktreeId) {
     return { matched: true, snapshot }
+  }
+  if (event.receivedAt <= (card.statusUpdatedAt ?? 0)) {
+    if (!endsCardWait(card, event)) {
+      return { matched: true, snapshot }
+    }
+    const cards = replaceDashboardCards(
+      snapshot.cards,
+      new Map([[index, { ...card, passiveWaitReason: undefined }]])
+    )
+    return { matched: true, snapshot: { ...snapshot, cards } }
   }
 
   const stateChanged = event.stateStartedAt > card.stateChangedAt
