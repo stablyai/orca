@@ -3,12 +3,12 @@ import type { SessionParseReadRequirement } from '../../ai-vault/parse-cache/ses
 import { resumableStateFactoryFor } from '../../ai-vault/parse-cache/session-resume-state-factories'
 import {
   requiresWholeRead,
+  heldOutAt,
   type SessionSearchIndexedFile
 } from '../storage/session-search-file-cursor'
 import type { SessionSearchFileRow } from '../storage/session-search-store-types'
 
-// Allow transient rewrite failures before holding out a file at an unchanged mtime.
-export const SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT = 3
+export { SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT } from '../storage/session-search-file-cursor'
 
 /** any forces a read; whole also discards the session-list resume point to recover missing spans. */
 export type SessionSearchReadDecision = 'skip' | SessionParseReadRequirement
@@ -35,7 +35,7 @@ export function sessionSearchReadDecision(
     // A parse resume point can outlive the search row, and the index declines an append it holds no cursor for.
     return resumableStateFactoryFor(candidate) ? 'whole' : 'any'
   }
-  if (heldOut(row, file.mtimeMs)) {
+  if (heldOutAt(row) === file.mtimeMs) {
     return 'skip'
   }
   if (row.state === 'due') {
@@ -63,15 +63,6 @@ export function isCurrentSessionSearchAlias(args: SessionSearchReadDecisionArgs)
     (cutoffMs === null || candidate.file.mtimeMs >= cutoffMs) &&
     row?.state === 'current' &&
     cursor !== null
-  )
-}
-
-/** A held-out file is retried only when its mtime changes. */
-function heldOut(row: SessionSearchFileRow, mtimeMs: number): boolean {
-  return (
-    row.state === 'failed' &&
-    row.failCount >= SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT &&
-    row.failedMtimeMs === mtimeMs
   )
 }
 

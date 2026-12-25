@@ -28,6 +28,8 @@ export type OrcaJournalCaptureResume = {
 
 export type OrcaJournalCaptureValue = {
   session: AiVaultSession | null
+  /** Only present when History includes a live tail deferred by search. */
+  historySession?: AiVaultSession
   messages: TranscriptMessage[]
   mode: 'append' | 'replace'
   committedSequence: number

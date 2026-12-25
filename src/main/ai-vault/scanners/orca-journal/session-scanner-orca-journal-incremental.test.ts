@@ -9,6 +9,8 @@ vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
     await importOriginal()
   )
 )
+import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-capture'
+import { parseOrcaJournalSessionViaWorker } from './session-scanner-orca-journal-worker'
 import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
 
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
@@ -22,7 +24,10 @@ import { runSessionSearchPass } from '../../../ai-vault-search/indexing/session-
 import { SessionSearchEngine } from '../../../ai-vault-search/query/session-search-engine'
 import { SessionSearchStore } from '../../../ai-vault-search/storage/session-search-store'
 import { SessionSearchWorkerStore } from '../../../ai-vault-search/worker/session-search-worker-store'
-import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-cache-store'
+import {
+  getSessionParseCacheEntry,
+  resetSessionParseCacheForTests
+} from '../../parse-cache/session-parse-cache-store'
 import { isolatedScanRoots } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { resetTranscriptConsumersForTests } from '../../transcripts/session-transcript-consumers'
 import { asRecord } from '../../parsing/session-record-fields'
@@ -79,6 +84,15 @@ function insertMessage(db: Database, sessionId: string, msg: MessageRowSpec): vo
        ) VALUES (?, ?, ?, ?, ?, 0, 0, '', '')`
     ).run(sessionId, epoch, msg.itemId, msg.tailSeq ?? revision + 1, msg.tailText)
   }
+}
+
+function insertRunningTurn(db: Database, sessionId: string, sequence: number): void {
+  db.prepare(
+    `INSERT INTO journal_items(
+       session_id, epoch, item_id, ordinal, revision, sequence, sequence_index,
+       owner_fence, hidden, root, turn_marker, kind, lifecycle_state, payload_json
+     ) VALUES (?, 'epoch-1', ?, ?, 1, ?, 0, 1, 0, 1, 1, 'turn', 'running', '{}')`
+  ).run(sessionId, `turn-${sequence}`, sequence, sequence)
 }
 
 function seedChat(args: {
@@ -203,6 +217,127 @@ describe('Orca journal incremental search indexing', () => {
   })
 
   afterAll(disposeRealOrcaJournalWorker)
+
+  it('indexes the first live turn immediately when there is no settled history', () => {
+    const dbPath = isolatedScanRoots(root).orcaJournalDbPath
+    const sessionId = 'first-live-turn'
+    seedChat({
+      dbPath,
+      sessionId,
+      workspacePath: join(root, 'ws-first'),
+      lastSequence: 3,
+      lastActivityAt: 1_775_000_110_000,
+      messages: [
+        { itemId: 'q', sequence: 2, role: 'user', text: 'firstprompt' },
+        { itemId: 'a', sequence: 3, role: 'assistant', text: 'firstanswer' }
+      ]
+    })
+    withDb(dbPath, (db) => insertRunningTurn(db, sessionId, 1))
+    const captured = captureOrcaJournalSqliteSession({
+      dbPath,
+      orcaSessionId: sessionId,
+      platform: process.platform
+    })
+    expect(captured.committedSequence).toBe(3)
+    expect(captured.messages.map((m) => m.text)).toEqual(['firstprompt', 'firstanswer'])
+  })
+
+  it('keeps settled history in place through revisions of the current streaming turn', async () => {
+    const roots = isolatedScanRoots(root)
+    const sessionId = 'growing-journal-tail'
+    const indexDbPath = join(root, 'growing-search.sqlite')
+    const journalPath = buildOrcaJournalSessionPath(roots.orcaJournalDbPath, sessionId)
+    seedChat({
+      dbPath: roots.orcaJournalDbPath,
+      sessionId,
+      workspacePath: join(root, 'ws-stream'),
+      lastSequence: 2,
+      lastActivityAt: 1_775_000_110_000,
+      messages: [
+        { itemId: 'past-q', sequence: 1, role: 'user', text: 'knownprefix' },
+        { itemId: 'past-a', sequence: 2, role: 'assistant', text: 'settledresponse' }
+      ]
+    })
+    const store = new SessionSearchStore(indexDbPath)
+    registerSessionSearchIndexConsumer(store)
+    try {
+      await runPass(store, roots, true)
+      const initial = indexMetrics(indexDbPath, journalPath)
+      withDb(roots.orcaJournalDbPath, (db) => {
+        insertRunningTurn(db, sessionId, 3) // A stale marker must not pin the next turn.
+        insertRunningTurn(db, sessionId, 4)
+        insertMessage(db, sessionId, {
+          itemId: 'live-q',
+          sequence: 5,
+          role: 'user',
+          text: 'newprompt'
+        })
+        insertMessage(db, sessionId, {
+          itemId: 'live-a',
+          sequence: 6,
+          role: 'assistant',
+          text: 'liveanswer',
+          tailText: ' stageone',
+          tailSeq: 6
+        })
+      })
+      const duringSnapshots = []
+      for (const [sequence, stage] of [
+        [7, ' stagetwo'],
+        [8, ' finalanswer']
+      ] as const) {
+        withDb(roots.orcaJournalDbPath, (db) => {
+          db.prepare(
+            "UPDATE journal_text_tail SET seq = ?, text = ? WHERE session_id = ? AND item_id = 'live-a'"
+          ).run(sequence, stage, sessionId)
+          db.prepare(
+            'UPDATE journal_chat_state SET last_sequence = ?, last_activity_at = ? WHERE session_id = ?'
+          ).run(sequence, 1_775_000_110_000 + sequence * 1000, sessionId)
+        })
+        await runPass(store, roots, false)
+        const during = indexMetrics(indexDbPath, journalPath)
+        duringSnapshots.push([during.sessionRowId, during.maxMessageId])
+        expect(searchQuery(indexDbPath, 'settledresponse')).toEqual([`native-${sessionId}`])
+      }
+      expect(duringSnapshots).toEqual([
+        [initial.sessionRowId, initial.maxMessageId],
+        [initial.sessionRowId, initial.maxMessageId]
+      ])
+      expect(indexMetrics(indexDbPath, journalPath)).toMatchObject({
+        byteOffset: 3,
+        sessionMessageCount: 2,
+        prefixHash: initial.prefixHash
+      })
+      expect(searchQuery(indexDbPath, 'finalanswer')).toEqual([])
+      const history = getSessionParseCacheEntry(journalPath)?.session
+      expect(history?.messageCount).toBe(4)
+      expect(history?.previewMessages.at(-1)?.text).toContain('finalanswer')
+      expect(history).toEqual(
+        await parseOrcaJournalSessionViaWorker({
+          dbPath: roots.orcaJournalDbPath,
+          orcaSessionId: sessionId,
+          platform: process.platform
+        })
+      )
+      withDb(roots.orcaJournalDbPath, (db) => {
+        db.prepare(
+          "UPDATE journal_items SET lifecycle_state = 'completed' WHERE session_id = ? AND item_id = 'turn-4'"
+        ).run(sessionId)
+        db.prepare(
+          'UPDATE journal_chat_state SET last_sequence = 9, last_activity_at = ? WHERE session_id = ?'
+        ).run(1_775_000_119_000, sessionId)
+      })
+      await runPass(store, roots, false)
+      expect(indexMetrics(indexDbPath, journalPath)).toMatchObject({
+        sessionRowId: initial.sessionRowId,
+        messageCount: 4,
+        byteOffset: 9
+      })
+      expect(searchQuery(indexDbPath, 'finalanswer')).toEqual([`native-${sessionId}`])
+    } finally {
+      store.close()
+    }
+  })
 
   it('appends new turns in place without replacing existing rows, including across parse-cache resets', async () => {
     const roots = isolatedScanRoots(root)

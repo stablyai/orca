@@ -54,6 +54,20 @@ export class TranscriptMessageChannel implements TranscriptMessageSink {
     }
   }
 
+  startSnapshot(messages: readonly TranscriptMessage[]): number {
+    // Other consumers still require every message.
+    if (this.readers.length !== 1 || this.emitted) {
+      return 0
+    }
+    try {
+      return this.readers[0]?.startSnapshot?.(messages) ?? 0
+    } catch {
+      // A consumer failure must not fail the session list or publish an unproven suffix.
+      this.markIncomplete()
+      return 0
+    }
+  }
+
   push(message: TranscriptMessage): void {
     if (this.muted || this.readers.length === 0) {
       return

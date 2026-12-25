@@ -18,6 +18,8 @@ export type TranscriptMessageSink = {
   /** False when nobody is listening: parsers skip the extraction entirely. */
   readonly active: boolean
   push(message: TranscriptMessage): void
+  /** An already decoded snapshot can omit a prefix its sole consumer proves it holds. */
+  startSnapshot?(messages: readonly TranscriptMessage[]): number
   /** A later duplicate JSON array replaces every message emitted from the earlier array. */
   drain?: () => Promise<void>
   reset?: () => void
@@ -64,9 +66,12 @@ export type TranscriptReadOutcome = {
   cancelled?: boolean
   /** SHA-256 of bytes [0, byteOffset); absent when the read could not hash its whole prefix. */
   prefixHash?: string
+  /** The persisted snapshot a read started from; its offset alone is not unique. */
+  previousPrefixHash?: string
 }
 
 export type TranscriptReadConsumer = {
+  startSnapshot?(messages: readonly TranscriptMessage[]): number
   message(message: TranscriptMessage): void
   drain?(): Promise<void>
   finish(outcome: TranscriptReadOutcome): void
