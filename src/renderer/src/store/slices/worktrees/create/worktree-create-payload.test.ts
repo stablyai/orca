@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { MAX_SHIPPED_HOOK_SCRIPT_LENGTH, pickClientHookSettings } from './client-hook-settings'
 import type { RepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { getIntlLocale } from '../../../../i18n/i18n'
+import { buildRuntimeWorktreeCreateParams } from './worktree-create-payload'
+import type { WorktreeCreateRequest } from './worktree-create-payload'
 
 function hookSettings(overrides: Partial<RepoHookSettings> = {}): RepoHookSettings {
   return {
@@ -48,5 +50,25 @@ describe('pickClientHookSettings', () => {
     )
     expect(picked.hookSettings).toBeUndefined()
     expect(picked.warnings).toHaveLength(2)
+  })
+})
+
+describe('buildRuntimeWorktreeCreateParams', () => {
+  it('uses the stable creation id as the runtime replay key', () => {
+    const request = {
+      repoId: 'repo-1',
+      name: 'feature-x',
+      creationId: 'create-1'
+    } satisfies WorktreeCreateRequest
+    const params = buildRuntimeWorktreeCreateParams(request, { name: 'feature-x' })
+
+    expect(params.clientMutationId).toBe('create-1')
+  })
+
+  it('keeps the replay key optional for legacy creates without a creation id', () => {
+    const request = { repoId: 'repo-1', name: 'feature-x' } satisfies WorktreeCreateRequest
+    const params = buildRuntimeWorktreeCreateParams(request, { name: 'feature-x' })
+
+    expect('clientMutationId' in params).toBe(false)
   })
 })
