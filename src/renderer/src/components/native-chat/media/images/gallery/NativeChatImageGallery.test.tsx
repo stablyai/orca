@@ -12,6 +12,7 @@ import {
   NativeChatGalleryMessageContext
 } from './native-chat-image-gallery-context'
 import { NativeChatImageGallery } from './NativeChatImageGallery'
+import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
 import { readLocalImagePreview } from '@/components/editor/document-images/local-image-src-reader'
 import { revokeAllPendingBlobUrls } from '@/components/editor/document-images/local-image-blob-revocation'
 import {
@@ -259,12 +260,12 @@ function expireOriginals(): void {
   })
 }
 
-function loadImage(image: HTMLImageElement): void {
+function loadImage(image: HTMLImageElement, width = 1, height = 1): void {
   Object.defineProperties(image, {
     complete: { value: true },
     currentSrc: { value: image.src },
-    naturalWidth: { value: 1 },
-    naturalHeight: { value: 1 }
+    naturalWidth: { value: width },
+    naturalHeight: { value: height }
   })
   fireEvent.load(image)
 }
@@ -553,4 +554,166 @@ it('leaves GitHub attachment images out of the image set', () => {
   // A lone image shows no arrows: the attachment is not a step away.
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Next image' })).toBeNull()
+})
+
+function follows(before: Element, after: Element): boolean {
+  return Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING)
+}
+
+it('places labeled primary Annotate [C] before Copy and Download in preview and hands off to Notes on click or C', async () => {
+  vi.mocked(readLocalImagePreview).mockResolvedValue(PNG)
+  const renderGallery = () =>
+    render(
+      <Chat
+        messages={[
+          { id: 'first', images: [{ type: 'image-ref', path: '/w/shot.png' }] },
+          { id: 'second', images: [image('other.png')] }
+        ]}
+      />
+    )
+
+  renderGallery()
+  await screen.findByRole('button', { name: 'View image: shot.png' })
+  open('shot.png')
+
+  // Loading state: Annotate is hidden and C does not hand off before the image decodes.
+  expect(screen.queryByRole('button', { name: 'Annotate' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Copy as PNG' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.keyDown(dialog(), { key: 'c' })
+  expect(dialog().hasAttribute('data-native-chat-image-gallery')).toBe(true)
+
+  loadImage(dialog().querySelector('img')!)
+
+  const annotate = screen.getByRole('button', { name: 'Annotate' })
+  const copy = screen.getByRole('button', { name: 'Copy as PNG' })
+  const download = screen.getByRole('link', { name: 'Download' })
+  expect(annotate.getAttribute('data-variant')).toBe('media-note')
+  expect(annotate.getAttribute('data-size')).toBe('sm-toolbar-responsive')
+  expect(annotate.getAttribute('aria-keyshortcuts')).toBe('C')
+  expect(annotate.textContent).toContain('Annotate')
+  expect(annotate.textContent).toContain('C')
+  expect(annotate.querySelectorAll('.max-\\[601px\\]\\:hidden')).toHaveLength(2)
+  expect(follows(annotate, copy)).toBe(true)
+  expect(follows(copy, download)).toBe(true)
+
+  // Clicking Annotate hands off from the gallery preview to the single media viewer in Notes mode.
+  fireEvent.click(annotate)
+  expect(dialog().hasAttribute('data-native-chat-image-gallery')).toBe(false)
+  loadImage(dialog().querySelector('img')!)
+  expect(screen.getByRole('button', { name: 'Done' }).getAttribute('aria-pressed')).toBe('true')
+
+  // Re-open gallery and verify the C shortcut also hands off to Notes mode.
+  cleanup()
+  renderGallery()
+  await screen.findByRole('button', { name: 'View image: shot.png' })
+  open('shot.png')
+  loadImage(dialog().querySelector('img')!)
+  fireEvent.keyDown(dialog(), { key: 'c' })
+  expect(dialog().hasAttribute('data-native-chat-image-gallery')).toBe(false)
+  loadImage(dialog().querySelector('img')!)
+  expect(screen.getByRole('button', { name: 'Done' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('keeps Copy-first without Annotate for external URLs, >33 MP local images, and coarse-pointer viewports', async () => {
+  vi.mocked(readLocalImagePreview).mockResolvedValue(PNG)
+
+  // 1. External web URL stays Copy-first with no Annotate button and ignores C.
+  render(
+    <Chat
+      messages={[
+        { id: 'first', images: [image('remote.png')] },
+        { id: 'second', images: [image('other.png')] }
+      ]}
+    />
+  )
+  open('remote.png')
+  loadImage(dialog().querySelector('img')!)
+  expect(screen.queryByRole('button', { name: 'Annotate' })).toBeNull()
+  expect(
+    follows(
+      screen.getByRole('button', { name: 'Copy as PNG' }),
+      screen.getByRole('link', { name: 'Download' })
+    )
+  ).toBe(true)
+  fireEvent.keyDown(dialog(), { key: 'c' })
+  expect(dialog().hasAttribute('data-native-chat-image-gallery')).toBe(true)
+
+  // 2. Oversized (>33 MP) local image stays Copy-first and ignores C.
+  cleanup()
+  render(
+    <Chat
+      messages={[
+        { id: 'first', images: [{ type: 'image-ref', path: '/w/huge.png' }] },
+        { id: 'second', images: [image('other.png')] }
+      ]}
+    />
+  )
+  await screen.findByRole('button', { name: 'View image: huge.png' })
+  open('huge.png')
+  loadImage(dialog().querySelector('img')!, 6000, 6000)
+  expect(screen.queryByRole('button', { name: 'Annotate' })).toBeNull()
+  expect(
+    follows(
+      screen.getByRole('button', { name: 'Copy as PNG' }),
+      screen.getByRole('link', { name: 'Download' })
+    )
+  ).toBe(true)
+  fireEvent.keyDown(dialog(), { key: 'c' })
+  expect(dialog().hasAttribute('data-native-chat-image-gallery')).toBe(true)
+
+  // 3. Coarse-pointer (phone/touch) viewport hides Annotate and stays Copy-first.
+  cleanup()
+  vi.spyOn(window, 'matchMedia').mockImplementation((query): MediaQueryList => {
+    const list: MediaQueryList = {
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false)
+    }
+    return list
+  })
+  render(
+    <Chat
+      messages={[
+        { id: 'first', images: [{ type: 'image-ref', path: '/w/touch.png' }] },
+        { id: 'second', images: [image('other.png')] }
+      ]}
+    />
+  )
+  await screen.findByRole('button', { name: 'View image: touch.png' })
+  open('touch.png')
+  loadImage(dialog().querySelector('img')!)
+  expect(screen.queryByRole('button', { name: 'Annotate' })).toBeNull()
+  expect(
+    follows(
+      screen.getByRole('button', { name: 'Copy as PNG' }),
+      screen.getByRole('link', { name: 'Download' })
+    )
+  ).toBe(true)
+  fireEvent.keyDown(dialog(), { key: 'c' })
+  expect(dialog().hasAttribute('data-native-chat-image-gallery')).toBe(true)
+})
+
+it('preserves Copy-first order for non-chat PanZoomImageDialog callers', () => {
+  render(
+    <PanZoomImageDialog
+      open
+      onOpenChange={() => {}}
+      src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+      size={{ width: 1, height: 1 }}
+      title="diagram.png"
+      toolbarActions={<button type="button">Export SVG</button>}
+    />
+  )
+  expect(screen.queryByRole('button', { name: 'Annotate' })).toBeNull()
+  expect(
+    follows(
+      screen.getByRole('button', { name: 'Copy as PNG' }),
+      screen.getByRole('button', { name: 'Export SVG' })
+    )
+  ).toBe(true)
 })

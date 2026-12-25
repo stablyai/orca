@@ -10644,7 +10644,7 @@
       "startedTitle": "刪除已開始，但發生問題",
       "startedMessage": "如需協助，請寄信至 help@stably.ai。",
       "unsureTitle": "無法確認是否已刪除",
-      "unsureMessage": "再試一次之前，請先寄信至 help@stably.ai。",
+      "unsureMessage": "請檢查網路連線後再試一次，或寄信至 help@stably.ai。",
       "failedTitle": "無法刪除你的帳戶",
       "failedMessage": "未進行任何變更。請再試一次，或寄信至 help@stably.ai。",
       "failed": "無法刪除你的帳戶。未進行任何變更。請再試一次，或寄信至 help@stably.ai。"
