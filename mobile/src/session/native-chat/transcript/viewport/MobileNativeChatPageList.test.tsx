@@ -372,7 +372,7 @@ it('enforces bidirectional windowing, deferred history fetch, trusted-height gat
   expect(trimmed.shouldFetchOlder).toBe(true)
   expect(sumBottomSpacerHeight(keys, rows, trimmed.nextLast, rowHeights)).toBeGreaterThan(5000)
 
-  // Mutated/unmeasured rows defer mid-scroll on WebKit (!canCorrectMidScroll), mount within 1 screen on Chromium, and land 700-row spacer jumps in one step.
+  // Mutated/unmeasured rows mount mid-scroll within 1 screen, before their spacer shows, and 700-row spacer jumps land in one step.
   const subHeights = createRowHeightsState(
     '',
     '',
@@ -385,15 +385,11 @@ it('enforces bidirectional windowing, deferred history fetch, trusted-height gat
   const nearSpacer = createFakeScroller(keys.slice(0, 24), Array(24).fill(100))
   nearSpacer.scrollTop = -(VIEW * 0.25)
   const subCur = { first: 0, last: 24, opening: 76, rows, keys, indexOf, rowHeights: subHeights }
-  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', false, false).nextLast).toBe(
-    24
-  )
-  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', false, true).nextLast).toBe(
-    36
-  )
-  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', true, false).nextLast).toBe(
-    36
-  )
+  const beforeSpacer = createFakeScroller(keys.slice(0, 24), Array(24).fill(100))
+  beforeSpacer.scrollTop = -(VIEW * 1.25)
+  expect(stepMobileNativeChatWindow(beforeSpacer, subCur, false, 'down', false).nextLast).toBe(24)
+  expect(stepMobileNativeChatWindow(nearSpacer, subCur, false, 'down', false).nextLast).toBe(36)
+  expect(stepMobileNativeChatWindow(beforeSpacer, subCur, false, 'down', true).nextLast).toBe(36)
 
   // Fold transitions in both directions invalidate cached heights for spacer calculation and mid-scroll trust.
   const foldHeights = createRowHeightsState(
@@ -419,22 +415,20 @@ it('enforces bidirectional windowing, deferred history fetch, trusted-height gat
   ).toBe(360)
   expect(
     stepMobileNativeChatWindow(
-      nearSpacer,
+      beforeSpacer,
       { ...subCur, rowHeights: foldHeights, resolveRow },
       false,
       'down',
-      false,
       false
     ).nextLast
   ).toBe(24)
   // Reverse: m25 collapsed right at `end` (measured expanded at 240px) is also untrusted mid-scroll.
   expect(
     stepMobileNativeChatWindow(
-      nearSpacer,
+      beforeSpacer,
       { ...subCur, last: 25, rowHeights: foldHeights, resolveRow },
       false,
       'down',
-      false,
       false
     ).nextLast
   ).toBe(25)

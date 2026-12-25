@@ -187,7 +187,6 @@ export function stepMobileNativeChatWindow(
   following: boolean,
   scrollDir: 'up' | 'down' | 'idle',
   resting: boolean,
-  canCorrectMidScroll = false,
   rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>
 ): { nextFirst: number; nextLast: number; shouldFetchOlder: boolean; canYield?: boolean } {
   const { first: at, last: end, opening, rows, keys, indexOf: rowAt, rowHeights, resolveRow } = cur
@@ -252,8 +251,8 @@ export function stepMobileNativeChatWindow(
         nextLast = Math.max(nextFirst + 1, cursor)
       }
     } else {
-      // On Chromium (scroll writes keep momentum) mount within 1 screen and anchor synchronously; on WebKit defer untrusted rows to rest.
-      const allowUntrusted = resting || (canCorrectMidScroll && belowScreens < 1)
+      // Mid-scroll, untrusted rows wait until 1 screen away: the list has to correct for their real height.
+      const allowUntrusted = resting || belowScreens < 1
       const isTrusted = (idx: number) =>
         isTrustedMeasuredRow(heights, keys[idx]!, idx, rows[idx], resolveRow, resolverId)
       const endTrusted = allowUntrusted ? undefined : isTrusted(end)
