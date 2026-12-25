@@ -88,6 +88,8 @@ export default function WslMoveKeptEdits(): React.JSX.Element | null {
     setOpening(true)
     void openKeptEdits(edits)
       .then((isOpen) => {
+        // Not when the answer wasn't saved: the notice has to stay for another try.
+        listAgain()
         if (!isOpen) {
           toast.error(
             t(
@@ -98,10 +100,7 @@ export default function WslMoveKeptEdits(): React.JSX.Element | null {
         }
       })
       .catch(onAnswerNotSaved)
-      .finally(() => {
-        setOpening(false)
-        listAgain()
-      })
+      .finally(() => setOpening(false))
   }
   return (
     <WslMoveKeptEditsCard
