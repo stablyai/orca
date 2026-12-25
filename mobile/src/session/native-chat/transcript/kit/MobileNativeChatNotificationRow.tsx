@@ -15,7 +15,7 @@ import {
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 
 /** Set by a sheet that lists rows: a row's detail goes under its title and this time at its end. Null in the chat.
- *  `failed`: the detail says what went wrong, so it wraps rather than cuts. */
+ *  `failed`: the detail says what went wrong, so it wraps, in the warning's colour. */
 export const MobileNativeChatListedTimeContext = createContext<{
   short: string
   full: string
@@ -67,8 +67,7 @@ export function MobileNativeChatNotificationRow({
   const t = useMobileTranslation()
   const listed = useContext(MobileNativeChatListedTimeContext)
   const rowType = chatRowType(fontScale)
-  // The time takes the row's end in a list, so a state there leads the detail, where it is never cut.
-  const detail = listed ? [trailing, preview].filter(Boolean).join(' · ') : ''
+  // The time takes the row's end in a list, so a state there gets its own line, where it is never cut.
   const end = listed ? listed.short : trailing
   const label =
     accessibilityLabel ??
@@ -104,31 +103,50 @@ export function MobileNativeChatNotificationRow({
           wraps && styles.wrapping,
           wraps && Boolean(action) && styles.rowWithAction,
           listed && styles.listed,
-          listed && !detail && !warning && styles.listedOneLine,
-          dimmed && styles.dimmed,
+          listed && !trailing && !preview && !warning && styles.listedOneLine,
+          dimmed && !listed && styles.dimmed,
           pressed && onPress && pressedStyle
         ]}
       >
-        <View style={[styles.glyph, (wraps || listed) && { height: rowType.lineHeight }]}>
+        <View
+          style={[
+            styles.glyph,
+            (wraps || listed) && { height: rowType.lineHeight },
+            dimmed && listed && styles.dimmed
+          ]}
+        >
           {leading}
           {count > 1 ? (
-            <View style={styles.badge}>
+            <View
+              style={[
+                styles.badge,
+                // On the mark, which is centred in a taller slot here, and clear of the title.
+                listed && { right: -5, bottom: (rowType.lineHeight - NOTIFICATION_MARK) / 2 - 3 }
+              ]}
+            >
               <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
             </View>
           ) : null}
         </View>
         {listed ? (
           <View style={styles.listedWords}>
-            <Text numberOfLines={2} style={[styles.title, rowType]}>
+            <Text numberOfLines={2} style={[styles.title, rowType, dimmed && styles.dimmed]}>
               {title}
             </Text>
-            {detail || warning ? (
+            {trailing ? (
+              <Text style={[styles.listedDetail, chatMetaType(fontScale)]}>{trailing}</Text>
+            ) : null}
+            {preview || warning ? (
               <Text
                 numberOfLines={listed.failed || warning ? undefined : 1}
-                style={[styles.listedDetail, chatMetaType(fontScale)]}
+                style={[
+                  styles.listedDetail,
+                  listed.failed && styles.warning,
+                  chatMetaType(fontScale)
+                ]}
               >
-                {detail}
-                {detail && warning ? ' · ' : null}
+                {preview}
+                {preview && warning ? ' · ' : null}
                 {warning ? <Text style={styles.warning}>{warning}</Text> : null}
               </Text>
             ) : null}
@@ -219,8 +237,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   listedOneLine: { paddingVertical: spacing.md },
   // Large text that would leave the words less than this puts the time under them.
-  listedWords: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0, gap: spacing.xxs },
-  listedTime: { marginStart: 'auto' },
+  listedWords: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, gap: spacing.xxs },
+  listedTime: { marginStart: 'auto', paddingStart: spacing.xs },
   listedDetail: { color: colors.textMuted },
   dimmed: { opacity: feedback.pressedOpacity },
   glyph: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center', justifyContent: 'center' },

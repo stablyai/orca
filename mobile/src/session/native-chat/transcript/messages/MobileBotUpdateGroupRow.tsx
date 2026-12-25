@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { useMemo, useState, type ReactNode } from 'react'
+import { ScrollView, Text, View } from 'react-native'
 import { Bot, Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
@@ -7,7 +7,8 @@ import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
 } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
-import { SectionHeader } from '../../../../components/list/ListGroup'
+import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
@@ -23,9 +24,10 @@ import {
   MobileNativeChatListedTimeContext,
   MobileNativeChatNotificationRow
 } from '../kit/MobileNativeChatNotificationRow'
-import { MobileNativeChatEventSheet } from './MobileNativeChatEventSheet'
+import { MobileNativeChatSheetLinks } from '../message-actions/MobileNativeChatSheetLinks'
 import { MobileBotRunsSheet } from './MobileBotRunsSheet'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
+import { chatMetaType } from './mobile-native-chat-message-styles'
 import { useMobileMessageTime, type MobileMessageTime } from './use-mobile-message-time'
 
 const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
@@ -133,8 +135,10 @@ export function MobileBotUpdateGroupRow({
         <MobileBotUpdateSheet
           updates={group.updates}
           title={line.title}
+          subtitle={line.preview}
           renderMember={renderMember}
           onClose={() => setOpen(false)}
+          fontScale={fontScale}
         />
       ) : null}
     </View>
@@ -145,41 +149,57 @@ export function MobileBotUpdateGroupRow({
 function MobileBotUpdateSheet({
   updates,
   title,
+  subtitle,
   renderMember,
-  onClose
+  onClose,
+  fontScale
 }: {
   updates: readonly NativeChatMessage[]
   title: string
+  subtitle?: string
   renderMember: (row: NativeChatMessage) => ReactNode
   onClose: () => void
+  fontScale: number
 }) {
   const styles = useThemedStyles(stylesSheet)
   const time = useMobileMessageTime()
   const [visible, setVisible] = useState(true)
+  const close = () => setVisible(false)
   const days = dayLabels(updates, time)
+  // One flat list: only the scroll view's own children can stick, and a null among them shifts the web's count.
+  const list: ReactNode[] = []
+  const dayIndices: number[] = []
+  for (const row of updates) {
+    const day = days.get(row.id)
+    if (day) {
+      dayIndices.push(list.length)
+      list.push(
+        <View key={`day-${row.id}`} style={[styles.day, list.length === 0 && styles.firstDay]}>
+          <Text accessibilityRole="header" style={[styles.dayLabel, chatMetaType(fontScale)]}>
+            {day}
+          </Text>
+        </View>
+      )
+    }
+    list.push(
+      <ListedUpdate key={row.id} at={row.timestamp} failed={isUnfinishedRun(row)} time={time}>
+        {renderMember(row)}
+      </ListedUpdate>
+    )
+  }
   return (
-    <MobileNativeChatEventSheet
-      visible={visible}
-      onClose={() => setVisible(false)}
-      onAfterClose={onClose}
-      title={title}
-    >
-      <View style={styles.list}>
-        {updates.map((row, index) => {
-          const day = days.get(row.id)
-          return (
-            <Fragment key={row.id}>
-              {day ? (
-                <SectionHeader title={day} accessibilityLabel={day} first={index === 0} />
-              ) : null}
-              <ListedUpdate at={row.timestamp} failed={isUnfinishedRun(row)} time={time}>
-                {renderMember(row)}
-              </ListedUpdate>
-            </Fragment>
-          )
-        })}
-      </View>
-    </MobileNativeChatEventSheet>
+    <MobileNativeChatSheetLinks onClose={close}>
+      <BottomDrawer visible={visible} onClose={close} onAfterClose={onClose}>
+        <SheetHeader title={title} subtitle={subtitle} onClose={close} />
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.list}
+          stickyHeaderIndices={dayIndices}
+        >
+          {list}
+        </ScrollView>
+      </BottomDrawer>
+    </MobileNativeChatSheetLinks>
   )
 }
 
@@ -191,10 +211,11 @@ function dayLabels(
   const labels = new Map<string, string>()
   let last = ''
   for (const { id, timestamp } of updates) {
-    if (timestamp === null) {
+    const date = new Date(timestamp ?? Number.NaN)
+    if (timestamp === null || Number.isNaN(date.getTime())) {
       continue
     }
-    const day = new Date(timestamp).toDateString()
+    const day = date.toDateString()
     if (day !== last) {
       labels.set(id, time.day(timestamp))
       last = day
@@ -214,22 +235,27 @@ function ListedUpdate({
   time: MobileMessageTime
   children: ReactNode
 }) {
-  // Kept, so a reply streaming behind the sheet redraws no row.
-  const listed = useMemo(
-    () => ({
-      short: at === null ? '' : time.clock(at),
-      full: at === null ? '' : time.full(at),
-      failed
-    }),
-    [at, failed, time]
-  )
+  const short = at === null ? '' : time.clock(at)
+  const full = at === null ? '' : time.full(at)
+  // Kept by its words, so a reply streaming behind the sheet redraws no row.
+  const listed = useMemo(() => ({ short, full, failed }), [short, full, failed])
   return (
     <MobileNativeChatListedTimeContext value={listed}>{children}</MobileNativeChatListedTimeContext>
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: { paddingHorizontal: spacing.lg },
-  // Drops the body's 16 pt edge, which rows bring too, and 4 more: marks and times then line up with the close glyph.
-  list: { marginHorizontal: -(spacing.lg + spacing.xs) }
+  // Rows bring 16 pt; 4 less at the sheet's edge lines marks and times up with the close glyph.
+  scroll: { maxHeight: 520, marginHorizontal: -spacing.xs },
+  list: { paddingBottom: spacing.xl },
+  // Opaque: rows pass under it while it sticks.
+  day: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xsm,
+    backgroundColor: colors.sheetSurface
+  },
+  firstDay: { paddingTop: spacing.xs },
+  dayLabel: { color: colors.textSecondary, fontWeight: '500' }
 }))
