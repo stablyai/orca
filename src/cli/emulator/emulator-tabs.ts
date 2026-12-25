@@ -76,8 +76,7 @@ export const EMULATOR_TAB_HANDLERS: Record<string, CommandHandler> = {
   },
   'emulator close-tab': async ({ flags, client, cwd, json }) => {
     const tab = getPresentStringFlag(flags, 'tab')
-    // A tab id names one tab anywhere; only an explicit --worktree narrows it, so an
-    // unscoped close never resolves (or fails on) the current folder's workspace.
+    // A tab id names one tab anywhere; only an explicit --worktree narrows it.
     const scoped = !tab || flags.has('worktree')
     const worktree = scoped ? await getEmulatorWorktreeSelector(flags, cwd, client) : undefined
     if (!tab && !worktree) {
