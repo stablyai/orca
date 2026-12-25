@@ -1,7 +1,7 @@
 import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
-import type { HostedRemote } from './hosted-remote-url'
+import { parseHostedRemote, type HostedRemote } from './hosted-remote-url'
 import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
-import { resolveHostedRemote } from './ssh-alias-remote'
+import { resolveSshAliasRemote } from './ssh-alias-remote'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { sourceRefsForTarget } from '../../../shared/git/branches/git-branch-cleanup-fetch'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -64,20 +64,34 @@ export async function getRemoteFileTarget(
     const urls = parseGitRemoteFetchUrls(await run(['remote', '-v']))
     const hostedRemotes = new Map<string, HostedRemote>()
     for (const [remote, url] of urls) {
-      checkpoint()
-      const hosted = await waitForPromiseWithSignal(
-        resolveHostedRemote(repoPath, url, options),
-        controller.signal
-      )
+      const hosted = parseHostedRemote(url)
       if (hosted) {
         hostedRemotes.set(remote, hosted)
       }
     }
-    // Public forges never pay for the gh sign-in probe.
-    if (hostedRemotes.size === 0) {
+    const namesPublicForge = hostedRemotes.size > 0
+    checkpoint()
+    await waitForPromiseWithSignal(
+      Promise.all(
+        [...urls].map(async ([remote, url]) => {
+          const hosted = hostedRemotes.has(remote)
+            ? null
+            : await resolveSshAliasRemote(repoPath, url, options)
+          if (hosted) {
+            hostedRemotes.set(remote, hosted)
+          }
+        })
+      ),
+      controller.signal
+    )
+    // Public forges never pay for the gh sign-in probe; an alias of one can sit beside an Enterprise remote.
+    if (!namesPublicForge) {
       const authBatch: GitHubHostAuthBatch = new Map()
       for (const [remote, url] of urls) {
         checkpoint()
+        if (hostedRemotes.has(remote)) {
+          continue
+        }
         const enterprise = await waitForPromiseWithSignal(
           resolveEnterpriseGitHubRemote(repoPath, url, options, authBatch),
           controller.signal

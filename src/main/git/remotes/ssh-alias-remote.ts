@@ -6,16 +6,15 @@ import { resolveSshConfigHostname } from '../../github/repositories/github-ssh-h
 import type { LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 import { parseHostedRemote, type HostedRemote } from './hosted-remote-url'
 
-/** Like `parseHostedRemote`, but also reads a host that `~/.ssh/config` names, as in `git@github-work:owner/repo`. */
-export async function resolveHostedRemote(
+/** The public forge repository behind a host that `~/.ssh/config` names, as in `git@github-work:owner/repo`. */
+export async function resolveSshAliasRemote(
   repoPath: string,
   remoteUrl: string,
   options: LocalGitExecOptions = {}
 ): Promise<HostedRemote | null> {
-  const direct = parseHostedRemote(remoteUrl)
-  const alias = direct ? null : (rawSshTransportHost(remoteUrl) ?? userlessScpHost(remoteUrl))
+  const alias = rawSshTransportHost(remoteUrl) ?? userlessScpHost(remoteUrl)
   if (!alias) {
-    return direct
+    return null
   }
   const { hostname } = await resolveSshConfigHostname(alias, {
     repoPath,

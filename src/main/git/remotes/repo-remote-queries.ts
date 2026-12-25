@@ -1,9 +1,12 @@
 import { snapshotRemoteNames } from '../refs/snapshot/branch-ref-snapshot'
 import { parseGitRevListAheadBehindCounts } from '../../../shared/git/refs/git-rev-list-output'
 import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
-import { buildHostedRemoteCommitUrl, buildHostedRemoteFileUrl } from './hosted-remote-url'
+import {
+  buildHostedRemoteCommitUrl,
+  buildHostedRemoteFileUrl,
+  parseHostedRemote
+} from './hosted-remote-url'
 import { getRemoteFileTarget } from './repo-remote-file-target'
-import { resolveHostedRemote } from './ssh-alias-remote'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
   getDefaultBaseRefAsync,
@@ -188,8 +191,7 @@ export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise
   const origin =
     originUrl === null
       ? null
-      : ((await resolveHostedRemote(repoPath, originUrl)) ??
-        (await resolveEnterpriseGitHubRemote(repoPath, originUrl)))
+      : (parseHostedRemote(originUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, originUrl)))
   // A repo can keep its web host under any other remote name.
   const remote = origin ?? (await getRemoteFileTarget(repoPath, {}, sha))?.remote ?? null
   return buildHostedRemoteCommitUrl(remote, sha)
