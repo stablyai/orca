@@ -3712,7 +3712,7 @@
         "folderWorkspaceCreateFailedMessage": "フォルダーワークスペースを作成できませんでした。上のエラー詳細を確認して、もう一度お試しください。",
         "setupAgentStartupPolicySaveFailed": "セットアップ時の起動設定を保存できませんでした。",
         "githubLinkUnresolvedForProject": "{{repository}}#{{number}} を読み込めませんでした。存在すること、アクセス権があること、選択したプロジェクトの origin または upstream リポジトリに属していることを確認してください。",
-        "githubItemUnresolved": "ワークスペースの作成前に GitHub アイテムを解決できませんでした。",
+        "githubItemUnresolved": "ワークスペースの作成前に GitHub アイテムを特定できませんでした。",
         "5f3d2c8a1b": "MR のベースブランチを特定できませんでした。",
         "dropPartiallyAttached_one": "{{count}} 個のアイテムのうち {{failureCount}} 個を添付できませんでした。",
         "dropPartiallyAttached_other": "{{count}} 個のアイテムのうち {{failureCount}} 個を添付できませんでした。",
@@ -4752,7 +4752,7 @@
         "585dba2989": "この Issue にリンクされたワークスペースを開けませんでした。",
         "534a9c6017": "この PR にリンクされたワークスペースを開けませんでした。",
         "fe380f306c": "デフォルトのタスクビューを保存できませんでした。",
-        "af2a8371de": "Jira Issue の種類をロードできませんでした。",
+        "af2a8371de": "Jira Issue の種類を読み込めませんでした。",
         "6775c05483": "Linear の状態を更新できません",
         "745ae567d4": "「{{value0}}」は {{value1}} では使用できません",
         "669e419d65": "Linear ビューにワークスペースコンテキストがありません。",
@@ -7660,7 +7660,8 @@
           "deleteFailed": "Orca はこれをクラウドから削除できませんでした。",
           "deleted": "クラウドから削除しました",
           "moreActions": "{{name}} のその他の操作",
-          "deletePackage": "クラウドから削除"
+          "deletePackage": "クラウドから削除",
+          "deleteWithLinks": "すべてのリンクごと削除"
         },
         "SkillSharedLinksView": {
           "loading": "共有リンクを読み込み中…",
@@ -14067,6 +14068,7 @@
           "gitRefInvalid": "# の後のバージョンは有効なタグ、ブランチ、またはコミット名ではありません。",
           "gitRefNotFound": "このリポジトリには {{value0}} という名前のタグまたはブランチがありません。",
           "gitUnreachable": "このリポジトリを読み取れませんでした。URL と、Git アカウントがアクセスできるかを確認してください。",
+          "gitConnectionFailed": "接続できませんでした。URL と接続を確認してください。",
           "resolvedLatestTag": "最新バージョンの {{value0}} (コミット {{value1}}) をインストールします。",
           "resolvedTag": "{{value0}} (コミット {{value1}}) をインストールします。",
           "resolvedBranch": "ブランチ {{value0}} の現在の状態 (コミット {{value1}}) をインストールします。",
@@ -16067,11 +16069,11 @@
             "a1f2c8d901": "表示"
           },
           "SourceControl": {
+            "1406954883": "すべてのメモをクリア…",
             "memberPushSkipped": "ローカルにコミットしました。別の操作が進行中です。完了してからプッシュしてください。",
             "memberReviewChanged": "リポジトリに変更がありました。表示を更新し、変更内容を確認してからもう一度お試しください。",
             "incompleteTaskIndex": "ソース管理ですべての変更を表示できません。変更を減らし、表示を更新してからコミットしてください。",
             "createPrIntentReviewStaged": "ステージ済みの変更を確認してから、「PR を作成」または「MR を作成」を再試行してください。",
-            "1406954883": "すべてのメモをクリア…",
             "conflictsSection": "競合",
             "cc05b2d088": "ファイルエクスプローラーで開く",
             "03194cfff4": "ここで開いた競合から派生したローカルセッション状態。",
@@ -20952,7 +20954,7 @@
                   "jira": {
                     "create": {
                       "dialog": {
-                        "jiraRequiredFieldsLoadFailed": "必要な Jira フィールドをロードできませんでした。"
+                        "jiraRequiredFieldsLoadFailed": "必要な Jira フィールドを読み込めませんでした。"
                       }
                     }
                   }
@@ -21034,7 +21036,7 @@
       "linear-issue-attribute-filter-dropdowns": {
         "removeFilter": "{{value0}} フィルターを解除",
         "teamRequired": "このワークスペースのステータス、担当者、ラベルを読み込むにはチームを選択してください。",
-        "allWorkspacesTitle": "ワークスペースを選択",
+        "allWorkspacesTitle": "ワークスペースを 1 つ選択",
         "allWorkspacesBody": "ステータス、担当者、ラベルのフィルターは単一の Linear ワークスペースの ID を使用します。これらの属性でフィルターするには、1 つのワークスペースを選択してください。",
         "clearAll": "すべてのフィルターをクリア",
         "partialCoverage": "部分的",
@@ -21114,13 +21116,13 @@
         }
       },
       "pr-check-counts": {
-        "passingChip": "{{value0}} 通過",
+        "passingChip": "{{value0}} 件成功",
         "failingChip": "{{value0}} 件失敗",
         "pendingChip": "{{value0}} 件保留中",
         "needsActionChip": "{{value0}} 件の対応が必要",
         "unresolvedChip": "{{value0}} 件未解決",
         "noChecks": "チェックが見つかりません",
-        "passingSummary": "{{value0}}/{{value1}} 件のチェックが通過"
+        "passingSummary": "{{value0}}/{{value1}} 件のチェックに成功"
       },
       "artifacts": {
         "ArtifactsPage": {
@@ -21392,8 +21394,8 @@
         }
       },
       "HostedReviewUnlinkMenuItem": {
-        "label": "{{value0}} をワークスペースからリンク解除します",
-        "description": "Orca は、このワークスペースの {{value0}} {{value1}} の詳細を非表示にします。 {{value0}} と {{value2}} のブランチは変更されません。"
+        "label": "ワークスペースから {{value0}} のリンクを解除",
+        "description": "Orca は、このワークスペースの {{value0}} {{value1}} の詳細を非表示にします。{{value2}} 上の {{value0}} とブランチは変更されません。"
       },
       "UnexpectedSignoutCard": {
         "9f2c1a4b7d": "サインアウトされました",
@@ -22667,9 +22669,6 @@
         "openTerminal": "ターミナルで回答する",
         "recommended": "おすすめ",
         "stepOf": "{{value0}} / {{value1}}",
-        "answered": "回答済み",
-        "previous": "前の質問",
-        "nextQuestion": "次の質問",
         "back": "戻る",
         "skipAndSubmit": "スキップして送信",
         "questionStepLabel": "{{value0}}、{{value1}} / {{value2}}",
@@ -28100,7 +28099,7 @@
       "chatBillingDetail": "従量課金",
       "chatBillingShort": "GCP",
       "loginNow": "現在の agy のログイン",
-      "signedInUnread": "agy はサインイン済みです",
+      "signedInUnread": "サインイン済み",
       "unreadDetail": "どのアカウントかを確認するにはアカウントを表示してください。macOS がキーチェーンへのアクセス許可を求めることがあります。",
       "showAccount": "アカウントを表示",
       "agyCli": "agy CLI",
@@ -29127,8 +29126,8 @@
       "retry": "再試行",
       "loading": "ステータス変更を読み込んでいます…",
       "completeInJira": "Jira で「{{name}}」を完了",
-      "unsupported": "Jira には、Orca がまだ取得できないフィールドが必要です: {{fields}}。",
-      "chooseResolution": "解決策を選択",
+      "unsupported": "Jira には、Orca ではまだ入力できないフィールドが必要です: {{fields}}。",
+      "chooseResolution": "解決状況を選択",
       "comment": "コメント",
       "back": "戻る",
       "apply": "ステータスを変更",
@@ -30406,6 +30405,9 @@
       "distroReplacedRegistryUnreadable": "Windows の WSL ディストリビューション一覧を読み取れなかったため、何も移動していません。もう一度「ホストへ移動」を選んでください。",
       "distroReplacedMoveRunning": "{{distro}} ホストへの移動がすでに実行中です。完了したら、もう一度「ホストへ移動」を選んでください。",
       "deferred": "{{distro}} ホストへの移動を完了しようとしています。一部のターミナルまたはチャットがまだ使用中です。",
+      "waitingConnectFailed": "Orca が接続できなかったため、{{distro}} ホストへの移動は待機中です。",
+      "waitingConnectOnLaunchOff": "「起動時に接続」がオフのため、{{distro}} ホストへの移動は待機中です。続行するには「再確認」を選択してください。",
+      "waitingTryFailed": "{{distro}} ホストへの前回の移動はうまくいきませんでした。もう一度試すには「再確認」を選択してください。",
       "stuck": "{{distro}} ホストへの以前の移動がまだ完了していません。",
       "declined": "これらのプロジェクトをこのコンピューターに戻したため、移動は一時停止しています。",
       "stateLost": "{{distro}} に対する以前の選択内容が失われたため、Orca がこれらのプロジェクトを自動的に移動することはありません。",

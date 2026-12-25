@@ -3,7 +3,7 @@ import { HeadlessTerminalRecovery } from './headless-terminal-recovery'
 import { isReadyMobileTerminalSurface } from './mobile-terminal-surface-readiness'
 import { RendererTerminalRescue } from '../../session-tabs/restoration/renderer-session-terminal-rescue'
 import { RendererTerminalSerializer } from './renderer-terminal-serializer'
-import type { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/terminal-split-source-authority'
+import { TerminalSplitSources } from '../launch/terminal-split-sources'
 import { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal } from '../launch/mobile-terminal-owned-create'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -17,13 +17,14 @@ import type {
 } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal {
-  protected abstract resolveTerminalSplitSourceAuthority(
-    ...args: Parameters<
-      OrcaRuntimeWithResolveTerminalSplitSourceAuthority['resolveTerminalSplitSourceAuthority']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithResolveTerminalSplitSourceAuthority['resolveTerminalSplitSourceAuthority']
-  >
+  /** Public for the pane adoption a window's attach runs. */
+  readonly terminalSplitSources = new TerminalSplitSources({
+    getTab: (tabId) => this.tabs.get(tabId),
+    getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    getMobileSnapshots: () => this.mobileSessionTabsByWorktree
+  })
 
   readonly rendererTerminalSerializer = new RendererTerminalSerializer({
     getHandleRecord: (handle) => this.handles.get(handle),
@@ -34,11 +35,11 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
 
   readonly headlessTerminalRecovery = new HeadlessTerminalRecovery({
     preferProviderSnapshot: (ptyId) => this.providerSnapshotPreferredPtys.add(ptyId),
-    dispose: (ptyId) => this.disposeHeadlessTerminal(ptyId),
+    dispose: (ptyId) => this.headlessRetention.dispose(ptyId),
     seed: (ptyId, data, size, metadata) => this.seedHeadlessTerminal(ptyId, data, size, metadata),
     getTerminalSize: (ptyId) => this.getTerminalSize(ptyId),
-    resize: (ptyId, cols, rows) => this.resizeHeadlessTerminal(ptyId, cols, rows),
-    track: (ptyId, data, seq) => this.trackHeadlessTerminalData(ptyId, data, seq),
+    resize: (ptyId, cols, rows) => this.headlessModels.resize(ptyId, cols, rows),
+    track: (ptyId, data, seq) => this.headlessLiveOutput.track(ptyId, data, seq),
     markHydrated: (ptyId) => this.headlessHydrationState.set(ptyId, 'done')
   })
 
@@ -203,7 +204,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       return null
     }
     if (
-      !this.resolveTerminalSplitSourceAuthority(
+      !this.terminalSplitSources.resolve(
         list,
         surface.tab.parentTabId,
         surface.tab.leafId,
