@@ -1085,7 +1085,8 @@
         "task": "Tarefa de",
         "update": "Atualização de",
         "message": "Mensagem de",
-        "notSentYet": "ainda não enviada"
+        "notSentYet": "ainda não enviada",
+        "workerWaiting": "Aguardando"
       },
       "kind": {
         "started": "Iniciado",
@@ -6352,10 +6353,10 @@
       "nothingForYou": "Nada atribuído a você"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Sua chave é armazenada no computador que o Orca usa para Tarefas.",
       "connect": "Conectar",
       "createWorkspaceIn": "Criar Espaço de Trabalho em",
       "description": "Descrição",
-      "keySecurityHint": "Sua chave é criptografada pelo chaveiro do sistema operacional do host e armazenada localmente.",
       "linearSettingsLink": "Abrir configurações do Linear",
       "linearTeam": "Equipe do Linear",
       "origin": "Origin",
@@ -6547,11 +6548,15 @@
       "checkNeutral": "Neutra"
     },
     "jiraConnect": {
+      "savedTitle": "Conta do Jira salva",
+      "refreshFailed": "Ainda não foi possível atualizar o Jira.",
+      "refreshStillFailed": "Continua não sendo possível atualizar o Jira.",
+      "savedTargetMoved": "O Jira está salvo, mas o Orca agora usa outro computador para Tarefas.",
+      "tasksComputerStorageHint": "Seu token é armazenado no computador que o Orca usa para Tarefas.",
       "title": "Conectar Jira",
       "siteUrl": "sua-equipe.atlassian.net",
       "email": "E-mail da Atlassian",
       "apiToken": "Token de API",
-      "storageHint": "Seu token fica armazenado neste host, criptografado quando o sistema operacional permite.",
       "createToken": "Criar um token de API",
       "failed": "Falha na conexão",
       "serverNeedsUpdate": "Este servidor precisa de uma atualização do Orca primeiro. Conecte o Jira pelo Orca para desktop.",

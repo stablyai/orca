@@ -41,7 +41,8 @@ export function createRemoteBrowserFindTarget(send: RemoteFindSend): BrowserFind
           await send('browser.stopFindInPage', {})
           continue
         }
-        const { requestId, text, forward, findNext } = step
+        // Hosts hand an omitted `forward` to Electron as undefined, which searches backward from the last match.
+        const { requestId, text, forward = true, findNext } = step
         const result = await send('browser.findInPage', { text, forward, findNext })
         if (result) {
           for (const listener of listeners) {

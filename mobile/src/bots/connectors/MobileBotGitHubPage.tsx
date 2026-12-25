@@ -2,7 +2,7 @@
 // desktop's BotGitHubCard with GitHubAccountSettings' default bot. Adding repositories opens GitHub's
 // install page in the phone's browser, and the host notices the change itself.
 import { saveRemovingMembers } from '../core/bot-sheet-operations'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { useRef, useState, type ReactNode } from 'react'
 import { Ellipsis, LogIn, Plus, RefreshCw, Unlink } from 'lucide-react-native'
 import {
