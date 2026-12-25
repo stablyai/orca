@@ -7,12 +7,15 @@ import type { ExecutionHostId } from '../../../../src/shared/execution-host/exec
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import type { MobileNativeChatFork } from '../native-chat/history/mobile-native-chat-fork-contract'
-import type { MobileSessionController } from '../use-mobile-session-controller'
 import { useOpenMobileSession } from '../use-open-mobile-session'
 import { chatForkCopy } from './chat-fork-copy'
 import { runChatFork, type ChatForkRunDeps, type ChatForkRunTarget } from './chat-fork-run'
 import type { ChatForkPreset } from './chat-fork-selection'
-import { chatForkRecapOf, chatForkSheetSource } from './chat-fork-sheet-source'
+import {
+  type ChatForkSheetController,
+  chatForkRecapOf,
+  chatForkSheetSource
+} from './chat-fork-sheet-source'
 import { useChatForkShellHandoff } from './use-chat-fork-shell-handoff'
 import { MobileChatForkSheet } from './MobileChatForkSheet'
 
@@ -21,9 +24,9 @@ type SheetRequest = { message: NativeChatMessage; preset: ChatForkPreset; visibl
 /** The open chat's Fork sheet: which response it forks from, and the run its Fork button starts. */
 export function useMobileChatForkSheet(input: {
   fork: MobileNativeChatFork
-  controller: MobileSessionController
+  controller: ChatForkSheetController
   /** Read at the press: the controller is rebuilt each render. */
-  latestController: RefObject<MobileSessionController>
+  latestController: RefObject<ChatForkSheetController>
   createFork: ChatForkRunDeps['createFork']
   createWorktreeFork: ChatForkRunDeps['createWorktreeFork']
   executionHost: ExecutionHostId | undefined

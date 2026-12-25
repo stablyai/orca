@@ -7,7 +7,10 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { startStructuredAgentLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
 import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
-import { relayChatForkTranscript } from '../../../../../../../shared/ai-vault/fork-transfer/chat-fork-transcript-relay'
+import {
+  relayChatForkTranscript,
+  type ChatForkRelayMethod
+} from '../../../../../../../shared/ai-vault/fork-transfer/chat-fork-transcript-relay'
 import {
   CHAT_FORK_TRANSFER_MAX_BYTES,
   chatForkTransferErrorCode
@@ -46,7 +49,7 @@ const RELAY_CLEANUP_METHODS = new Set([
 ])
 
 function relayCall(target: RuntimeClientTarget, signal?: AbortSignal) {
-  return (method: string, params: Record<string, unknown>): Promise<unknown> =>
+  return (method: ChatForkRelayMethod, params: Record<string, unknown>): Promise<unknown> =>
     callRuntimeRpc<unknown>(target, method, params, {
       timeoutMs: HOST_FORK_CALL_TIMEOUT_MS,
       ...(signal && !RELAY_CLEANUP_METHODS.has(method) ? { signal } : {})

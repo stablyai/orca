@@ -13,9 +13,18 @@ import {
   chatForkTransferErrorCode
 } from './chat-fork-transfer-limits'
 
+export type ChatForkRelayMethod =
+  | 'aiVault.exportChatFork'
+  | 'aiVault.readChatForkExport'
+  | 'aiVault.releaseChatForkExport'
+  | 'aiVault.beginChatForkImport'
+  | 'aiVault.appendChatForkImport'
+  | 'aiVault.commitChatForkImport'
+  | 'aiVault.cancelChatForkImport'
+
 /** One RPC to a host; the relay parses every reply, trusting neither side. */
 export type ChatForkRelayCall = (
-  method: string,
+  method: ChatForkRelayMethod,
   params: Record<string, unknown>
 ) => Promise<unknown>
 
