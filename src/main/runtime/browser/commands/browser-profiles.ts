@@ -18,7 +18,7 @@ import { browserSessionRegistry } from '../../../browser/sessions/profiles/brows
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { resolveReadyBrowserTargetWindow } from '../tabs/browser-target-window'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
+import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost

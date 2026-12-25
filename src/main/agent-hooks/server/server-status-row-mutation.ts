@@ -71,7 +71,7 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
       ) {
         return undefined
       }
-      this.scheduleStatusPersist()
+      this.statusPersistence.schedule()
     } else if (previous.toolAgentId) {
       onCommitted?.()
     }
@@ -118,7 +118,7 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
     }
     this.runtimeObservedStatusPaneKeys.add(resumed.paneKey)
     this.commitStatusRowMutation(before, resumed)
-    this.scheduleStatusPersist()
+    this.statusPersistence.schedule()
     return resumed
   }
 

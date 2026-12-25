@@ -1,7 +1,7 @@
 // `automations create --item <n>`: the bot's item shows what will wake it for that item, so the item
 // isn't taken for stalled.
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../shared/bot-runtime-capabilities'
-import { isOpenBotItemStatus, type BotItem } from '../../shared/bots/bot-items'
+import { isOpenBotItemStatus, type BotItem } from '../../shared/bots/items/bot-items'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { errorMessage } from '../../shared/errors/error-message'
 import { getOptionalStringFlag } from '../arguments/flags'

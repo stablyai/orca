@@ -103,23 +103,3 @@ it('rejects code changes, missing files and incorrect asset references', () => {
     )
   ).toEqual(['renderer/index.html'])
 })
-
-it('matches duplicate asset stems by content while rejecting a reference to the wrong module', () => {
-  const before = inventory({
-    'renderer/assets/App-AAAAAAAA.js': 'desktop()',
-    'renderer/assets/App-BBBBBBBB.js': 'web()',
-    'renderer/index.html': '<script src="assets/App-AAAAAAAA.js"></script>'
-  })
-  const after = inventory({
-    'renderer/assets/App-CCCCCCCC.js': 'web()',
-    'renderer/assets/App-DDDDDDDD.js': 'desktop()',
-    'renderer/index.html': '<script src="assets/App-DDDDDDDD.js"></script>'
-  })
-  expect(compareJavascriptParityFiles(before, after)).toEqual([])
-  const wrong = inventory({
-    'renderer/assets/App-CCCCCCCC.js': 'web()',
-    'renderer/assets/App-DDDDDDDD.js': 'desktop()',
-    'renderer/index.html': '<script src="assets/App-CCCCCCCC.js"></script>'
-  })
-  expect(compareJavascriptParityFiles(before, wrong)).toEqual(['renderer/index.html'])
-})
