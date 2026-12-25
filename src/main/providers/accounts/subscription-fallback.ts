@@ -1,5 +1,5 @@
 import { isHostAccountCoolingDown } from '../../../shared/agent-accounts/next-account-in-order'
-import { botStartOptions } from '../../bots/bot-start-options'
+import { botStartOptions } from '../../bots/chats/bot-start-options'
 import type { AccountSwitchSettings } from './automatic-account-switch'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type {
