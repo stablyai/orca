@@ -7,6 +7,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { ResumeFailureAction } from '../failures/native-chat-resume-failure-guidance'
 import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
 import {
+  resumeToastLeftOnServer,
   resumeToastShowsDetails,
   type ResumeToastRow,
   type ResumeToastView
@@ -53,6 +54,18 @@ function headline(
         })
   }
   return progressLine(view, t, onlyName)
+}
+
+function didntResumeLine(view: ResumeToastView, t: Translate, machine: string): string {
+  return t(
+    'auto.components.NativeChatResumeToast.didntResumeOn',
+    '{{count}} agents didn’t resume on {{machine}}.',
+    {
+      count: view.counts.total,
+      machine,
+      defaultValue_one: '{{count}} agent didn’t resume on {{machine}}.'
+    }
+  )
 }
 
 function needYouLine(view: ResumeToastView, t: Translate): string {
@@ -166,26 +179,37 @@ export function NativeChatResumeToast({
   const titleId = useId()
   const listId = useId()
   const rowCount = view.rows.length
-  const showDetails = resumeToastShowsDetails(view)
   const rowName = (row: ResumeToastRow): string =>
     nameFor(
       row.candidate.sessionId,
       firstLine(row.candidate.latestPrompt) ||
         t('auto.components.NativeChatResumeToast.untitled', 'Untitled agent')
     )
-  const offering = view.phase === 'offer'
+  const leftOnServer = resumeToastLeftOnServer(view, machineName !== undefined)
+  // A lone agent the server left opens straight from the toast.
+  const showDetails = resumeToastShowsDetails(view) && !(leftOnServer && rowCount === 1)
+  // Two lines, so a long machine name wraps instead of being cut.
+  const stacked = view.phase === 'offer' || leftOnServer
   const onlyRow = rowCount === 1 ? view.rows[0] : undefined
-  const namesAgent = onlyRow !== undefined && !offering && !leftForPerson(view)
-  const title = headline(view, t, machineName, namesAgent ? rowName(onlyRow) : undefined)
-  const showResume = offering && view.resumable.length > 0
+  const namesAgent = onlyRow !== undefined && !stacked && !leftForPerson(view)
+  const title =
+    leftOnServer && machineName !== undefined
+      ? didntResumeLine(view, t, machineName)
+      : headline(view, t, machineName, namesAgent ? rowName(onlyRow) : undefined)
+  const showResume = view.phase === 'offer' && view.resumable.length > 0
   const needYou = leftForPerson(view) && view.counts.resumed > 0 ? needYouLine(view, t) : undefined
-  const showRetry = view.phase === 'finished' && view.retryable.length > 0
-  const showDismissAll = onDismissAll !== undefined && offering
+  const retryIds = leftOnServer ? view.resumable : view.retryable
+  const showRetry = view.phase === 'finished' && retryIds.length > 0
+  const showDismissAll = onDismissAll !== undefined && view.phase === 'offer'
+  const openOnly =
+    leftOnServer && onlyRow !== undefined && onlyRow.candidate.surface !== 'terminal'
+      ? onlyRow
+      : undefined
   const detailsButton = showDetails && (
     <Button
-      variant={offering ? 'ghost' : 'ghost-muted-disclosure'}
-      size={offering ? 'xs' : 'xs-compact'}
-      className={offering && !showResume ? '-ml-2' : undefined}
+      variant={stacked ? 'ghost' : 'ghost-muted-disclosure'}
+      size={stacked ? 'xs' : 'xs-compact'}
+      className={stacked && !showResume && !showRetry ? '-ml-2' : undefined}
       aria-expanded={expanded}
       aria-controls={listId}
       onClick={() => {
@@ -208,15 +232,15 @@ export function NativeChatResumeToast({
         onClick={onClose}
       />
       <div
-        className={`flex min-w-0 py-2 pl-3 ${!offering && showDetails ? 'pr-5' : 'pr-3'} ${offering ? 'items-start gap-2' : 'items-center gap-1.5'}`}
+        className={`flex min-w-0 py-2 pr-5 pl-3 ${stacked ? 'items-start gap-2' : 'items-center gap-1.5'}`}
       >
-        <span className={`inline-flex shrink-0 ${offering ? 'mt-0.5' : 'mr-0.5'}`}>
+        <span className={`inline-flex shrink-0 ${stacked ? 'mt-0.5' : 'mr-0.5'}`}>
           <HeadlineIcon view={view} />
         </span>
         <div className="min-w-0 flex-1">
           {/* The status line is what changes, so it alone is announced; it stays mounted across phases. */}
           <div role="status">
-            {offering ? (
+            {stacked ? (
               <p
                 id={titleId}
                 className="text-[13px] leading-snug font-medium break-keep [overflow-wrap:anywhere]"
@@ -257,7 +281,7 @@ export function NativeChatResumeToast({
                 )}
               </p>
             )}
-            {offering && (
+            {view.phase === 'offer' && (
               <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
                 {t(
                   'auto.components.NativeChatResumeToast.promptsNotResent',
@@ -265,24 +289,44 @@ export function NativeChatResumeToast({
                 )}
               </p>
             )}
+            {leftOnServer && onlyRow && (
+              <p className="mt-0.5 truncate text-xs leading-snug text-muted-foreground">
+                {rowName(onlyRow)}
+              </p>
+            )}
           </div>
-          {offering && (
+          {stacked && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {showResume && (
                 <Button variant="theme-accent" size="xs" onClick={() => onResume(view.resumable)}>
                   {t('auto.components.NativeChatResumeToast.resume', 'Resume')}
                 </Button>
               )}
+              {leftOnServer && showRetry && (
+                <Button variant="theme-accent" size="xs" onClick={() => onResume(retryIds)}>
+                  {t('auto.components.NativeChatResumeToast.retry', 'Retry')}
+                </Button>
+              )}
+              {openOnly && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className={showRetry ? undefined : '-ml-2'}
+                  onClick={() => onRowAction('open', openOnly.candidate.sessionId)}
+                >
+                  {t('auto.components.NativeChatResumeToast.open', 'Open')}
+                </Button>
+              )}
               {detailsButton}
             </div>
           )}
         </div>
-        {showRetry && (
-          <Button variant="theme-accent" size="xs-compact" onClick={() => onResume(view.retryable)}>
+        {!stacked && showRetry && (
+          <Button variant="theme-accent" size="xs-compact" onClick={() => onResume(retryIds)}>
             {t('auto.components.NativeChatResumeToast.retry', 'Retry')}
           </Button>
         )}
-        {!offering && detailsButton}
+        {!stacked && detailsButton}
       </div>
       {showDetails && (
         <div
@@ -297,11 +341,12 @@ export function NativeChatResumeToast({
             botFor={botFor}
             listedAt={listedAt}
             remote={machineName !== undefined}
+            brief={leftOnServer}
             onRowAction={onRowAction}
           />
-          {(showDismissAll || view.startedBy === 'launch') && (
+          {(showDismissAll || (view.startedBy === 'launch' && !leftOnServer)) && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-              {view.startedBy === 'launch' && (
+              {view.startedBy === 'launch' && !leftOnServer && (
                 <span>
                   {t(
                     'auto.components.NativeChatResumeToast.resumedAutomatically',

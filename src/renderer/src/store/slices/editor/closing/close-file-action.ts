@@ -1,12 +1,12 @@
 import { closedEditorFileSnapshot } from './closed-editor-file-snapshot'
 import { closedEditorTabOrder } from './recently-closed-editor-tabs'
+import { keepEditsTypedWhileClosing } from './keep-edits-typed-while-closing'
 import { findAdjacentOpenFileId } from '../tabs/editor-tab-close-target'
 import {
   editorContentIsReferenced,
   editorPlacementIndex,
   workspaceEditorFiles
 } from '../tabs/workspace-editor-files'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
@@ -23,10 +23,11 @@ import { isSameOwnedDocument } from '../file-ids/same-owned-editor-document'
 import { omitFileKeys } from '../buffers/editor-draft-state'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { closeFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createCloseFileAction(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'closeFile'> {
   return {
     closeFile: (fileId, opts) => {
@@ -100,7 +101,9 @@ export function createCloseFileAction(
 
       // Notify mirrored host closes or its next snapshot reopens the tab.
       for (const file of preCloseFiles) {
-        notifyHostOfMirroredEditorClose(get(), file.worktreeId, file.id)
+        notifyHostOfMirroredEditorClose(get(), file.worktreeId, file.id, undefined, {
+          force: opts?.discardUnsavedDraft === true && file.id === fileId
+        })
       }
 
       // The tab's place is read before main's frame drops the tab.
@@ -108,6 +111,12 @@ export function createCloseFileAction(
         ? getRecentlyClosedTabPosition(get(), placementId ?? preClose.worktreeId, fileId)
         : undefined
       const cleanUp = (): void => {
+        const keepEditorBuffer =
+          opts?.keepEditorBuffer ??
+          (opts?.discardUnsavedDraft || opts?.captureRecentlyClosed === false
+            ? undefined
+            : keepEditsTypedWhileClosing(get, state, [...fileIdsToClose]))
+        const deletesFromDisk = shouldDeleteFromDisk && !keepEditorBuffer?.viewIds.has(fileId)
         set((s) => {
           // The frame that dropped the tab may have dropped its record already.
           const closedFile = s.openFiles.find((f) => f.id === fileId) ?? preClose
@@ -233,7 +242,7 @@ export function createCloseFileAction(
             closedFile &&
             wtRecent &&
             opts?.captureRecentlyClosed !== false &&
-            !shouldDeleteFromDisk &&
+            !deletesFromDisk &&
             closedFile.mode !== 'markdown-preview'
           ) {
             const snap = closedEditorFileSnapshot(closedFile)
@@ -289,12 +298,12 @@ export function createCloseFileAction(
                 : s.pendingEditorFocusRequest,
             recentlyClosedEditorTabsByWorktree: nextRecentlyClosed,
             recentlyClosedTabKindsByWorktree: nextRecentlyClosedKinds,
-            editorBufferKeepRequest: opts?.keepEditorBuffer
+            editorBufferKeepRequest: keepEditorBuffer
           }
         })
 
         // Eagerly created empty untitled paths are bindable placeholders; delete them after close to avoid disk clutter.
-        if (shouldDeleteFromDisk && preClose && typeof window !== 'undefined') {
+        if (deletesFromDisk && preClose && typeof window !== 'undefined') {
           deleteUntouchedUntitledFile(get, preClose)
         }
       }
@@ -311,11 +320,6 @@ export function createCloseFileAction(
         return
       }
       cleanUp()
-
-      // Why: route editor/diff closes through the unified close path (MRU + visual-neighbor fallback) so they match terminal/browser tab-close behavior.
-      for (const unifiedTabId of unifiedTabIdsToClose) {
-        get().closeUnifiedTab(unifiedTabId, { editorRetirementHandled: true })
-      }
     }
   }
 }

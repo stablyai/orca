@@ -1,26 +1,5 @@
+import { structuralValuesEqualIgnoringUndefined } from '../../shared/collections/structural-value-equality'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-
-// Compare nested values structurally with sorted keys while preserving meaningful array order.
-function stableStringify(v: unknown): string {
-  if (v === null || typeof v !== 'object') {
-    return JSON.stringify(v)
-  }
-  if (Array.isArray(v)) {
-    return `[${v.map(stableStringify).join(',')}]`
-  }
-  const entries = Object.entries(v).sort(([ka], [kb]) => ka.localeCompare(kb))
-  return `{${entries.map(([k, val]) => `${JSON.stringify(k)}:${stableStringify(val)}`).join(',')}}`
-}
-
-function valuesEqual(a: unknown, b: unknown): boolean {
-  if (a === b) {
-    return true
-  }
-  if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
-    return stableStringify(a) === stableStringify(b)
-  }
-  return false
-}
 
 // An unset object setting already matches an import that clears it.
 function emptyLike(value: unknown): unknown {
@@ -36,7 +15,9 @@ export function settingsChanges(
   return Object.fromEntries(
     Object.entries(patch).filter(
       ([key, value]) =>
-        value !== undefined && !valuesEqual(currentValues.get(key) ?? emptyLike(value), value)
+        value !== undefined &&
+        // Persisting drops undefined props, so they compare as missing keys.
+        !structuralValuesEqualIgnoringUndefined(currentValues.get(key) ?? emptyLike(value), value)
     )
   )
 }

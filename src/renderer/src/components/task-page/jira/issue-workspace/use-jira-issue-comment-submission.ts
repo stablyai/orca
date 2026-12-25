@@ -36,16 +36,7 @@ export function useJiraIssueCommentSubmission({
       return
     }
     const bodyState = getCommentBodySubmitState(commentDraft)
-    if (bodyState.status === 'empty') {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.JiraIssueWorkspace.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready') {
       return
     }
     setCommentSubmitting(true)

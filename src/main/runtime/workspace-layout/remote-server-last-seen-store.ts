@@ -1,7 +1,7 @@
-// Display-only offline "last seen" tab list for layout.remoteClient.v1 paired servers.
+// Offline "last seen" tab list for layout.remoteClient.v1 paired servers.
 // Persisted debounced and at quit outside profile-state.db; never indexed by TerminalSurfaceIndex or
-// WorkspaceLayoutProjection, never carries live pane bindings, never written back to the server,
-// and updates incrementally per workspace (O(changed workspaces)).
+// WorkspaceLayoutProjection, strips server-local/transient pane state while retaining live terminalHandle
+// for offline reattach, never written back to the server, and updates incrementally per workspace.
 
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { PerServerJsonFile } from './per-server-json-file'
@@ -12,6 +12,7 @@ import {
   stripLivePaneBindings,
   type LastSeenProjectionResult
 } from './remote-server-last-seen-projection'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export {
   mergeDesktopOverlayIntoSession,
@@ -27,10 +28,6 @@ const LAST_SEEN_VERSION = 1
 type PersistedLastSeenEntry = {
   savedAt: number
   workspaces: Record<string, PublishedWorkspaceLayout>
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isPublishedLayoutLike(value: unknown): value is PublishedWorkspaceLayout {
@@ -108,6 +105,12 @@ export class RemoteServerLastSeenStore {
     return this.entries.has(environmentId)
   }
 
+  /** True too for a workspace not recorded yet, which says nothing about its groups. */
+  readonly hasGroup = (environmentId: string, worktreeId: string, groupId: string): boolean =>
+    this.entries
+      .get(environmentId)
+      ?.workspaces[worktreeId]?.groups.some((group) => group.id === groupId) ?? true
+
   listEnvironmentIds(): string[] {
     return [...this.entries.keys()]
   }
@@ -158,7 +161,7 @@ export class RemoteServerLastSeenStore {
     return removedKeys
   }
 
-  /** Incrementally update only the changed/removed workspaces without touching the rest of the server (S4). */
+  /** Incrementally update only the changed/removed workspaces without touching the rest of the server. */
   updateWorkspacesDelta(
     environmentId: string,
     updated: readonly { readonly key: string; readonly layout: PublishedWorkspaceLayout }[],

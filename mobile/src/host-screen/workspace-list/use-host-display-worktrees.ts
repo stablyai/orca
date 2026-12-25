@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useHostDescriptor } from '../../host-descriptors/host-descriptor-store'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import {
@@ -22,7 +23,8 @@ export function useResolvedHostPlatform(
 export function useHostDisplayWorktrees(
   connState: ConnectionState,
   state: HostScreenState,
-  hostPlatform: NodeJS.Platform | null
+  hostPlatform: NodeJS.Platform | null,
+  t: Translate
 ) {
   const { serverWorkspaces } = state
   const hostLabelById = useMemo(
@@ -34,8 +36,8 @@ export function useHostDisplayWorktrees(
     [state.hostHealthById, serverWorkspaces.hosts]
   )
   const hostHealthLabelById = useMemo(
-    () => serverHostHealthLabels(serverWorkspaces.hosts),
-    [serverWorkspaces.hosts]
+    () => serverHostHealthLabels(serverWorkspaces.hosts, t),
+    [serverWorkspaces.hosts, t]
   )
   return useMemo(() => {
     // Use live rows only while connected; connecting/handshaking must preserve the cached list too.

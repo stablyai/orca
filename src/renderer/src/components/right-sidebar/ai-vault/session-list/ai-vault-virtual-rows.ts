@@ -1,9 +1,8 @@
-import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range } from '@tanstack/react-virtual'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
-  getActiveStickyHeaderIndex,
-  getPreviousStickyHeaderIndex
+  extractWorktreeVirtualRowIndexes,
+  getActiveStickyHeaderIndex
 } from '../../../sidebar/worktree-list/viewport/virtual-rows'
 import type {
   AiVaultLabeledSessionGroup,
@@ -66,25 +65,7 @@ export function extractVaultVirtualRowIndexes(args: {
   range: Range
   stickyHeaderIndexes: readonly number[]
 }): number[] {
-  const activeStickyHeaderIndex = getActiveStickyHeaderIndex(
-    args.stickyHeaderIndexes,
-    args.range.startIndex
-  )
-  if (activeStickyHeaderIndex === null) {
-    return defaultRangeExtractor(args.range)
-  }
-
-  const previousStickyHeaderIndex = getPreviousStickyHeaderIndex(
-    args.stickyHeaderIndexes,
-    activeStickyHeaderIndex
-  )
-  return Array.from(
-    new Set([
-      activeStickyHeaderIndex,
-      ...(previousStickyHeaderIndex === null ? [] : [previousStickyHeaderIndex]),
-      ...defaultRangeExtractor(args.range)
-    ])
-  ).sort((a, b) => a - b)
+  return extractWorktreeVirtualRowIndexes(args)
 }
 
 export function getVaultRowKey(

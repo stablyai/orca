@@ -11,10 +11,11 @@ import { translate } from '@/i18n/i18n'
 import {
   TOGGLE_FLOATING_TERMINAL_EVENT,
   requestFloatingTerminalOpenMaximized
-} from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+} from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { createFloatingWorkspaceTourInteractionSnapshot } from '@/components/floating-terminal/workspace/floating-workspace-tour-interaction-snapshot'
-import { persistFloatingTerminalPanelOpen } from '../state/floating-terminal-panel-view-state'
+import { persistFloatingTerminalPanelOpen } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectFloatingVisibleTabCount,
   selectFloatingWorkspaceEnabled
@@ -31,7 +32,7 @@ export type FloatingWorkspacePanelState = ReturnType<typeof useFloatingWorkspace
 
 /** Persist floating-overlay state and return focus on close, including external toggle/disable requests. */
 export function useFloatingWorkspacePanel() {
-  const open = useAppStore((s) => s.floatingWorkspacePanelOpen)
+  const open = useAppStoreKey('floatingWorkspacePanelOpen')
   const setOpen = appStoreActions.setFloatingWorkspacePanelOpen
   const ownershipIndex = useWindowOwnershipIndex()
   const isOwnedByThisWindow = isFloatingTerminalOwnedByThisWindow(ownershipIndex)
@@ -44,13 +45,17 @@ export function useFloatingWorkspacePanel() {
   } | null>(null)
 
   const enabled = useAppStore(selectFloatingWorkspaceEnabled)
-  const enabledInSettings = useAppStore((s) => s.settings?.floatingTerminalEnabled === true)
-  // Unhydrated null settings are not a user disable; wait for the atomic settings replacement.
-  const settingsHydrated = useAppStore((s) => s.settings != null)
-  const triggerLocation = useAppStore(
-    (s) => s.settings?.floatingTerminalTriggerLocation ?? 'floating-button'
+  const enabledInSettings = useAppStoreKey(
+    'settings',
+    (settings) => settings?.floatingTerminalEnabled === true
   )
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
+  // Unhydrated null settings are not a user disable; wait for the atomic settings replacement.
+  const settingsHydrated = useAppStoreKey('settings', (settings) => settings != null)
+  const triggerLocation = useAppStoreKey(
+    'settings',
+    (settings) => settings?.floatingTerminalTriggerLocation ?? 'floating-button'
+  )
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
   const visibleTabCount = useAppStore(selectFloatingVisibleTabCount)
 
   // Return focus to the prior surface when hotkey-minimizing the overlay.
@@ -111,7 +116,7 @@ export function useFloatingWorkspacePanel() {
             )
           )
         }
-        // W11: summon floating terminal into this window (attach, not restart) before opening the panel.
+        // Summon floating terminal into this window (attach, not restart) before opening the panel.
         void claimFloatingTerminalForThisWindow()
           .then((claimed) => {
             if (claimRequestSeqRef.current !== seq) {
@@ -152,7 +157,7 @@ export function useFloatingWorkspacePanel() {
         restoreReturnFocus()
       }
       setOpen(resolvedOpen)
-      // Persist open only in main (secondary W11 summons are ephemeral), while any window may persist close.
+      // Persist open only in main (summons into a secondary window are ephemeral), while any window may persist close.
       if (enabledInSettings && (!resolvedOpen || isMainWindow())) {
         persistFloatingTerminalPanelOpen(resolvedOpen)
       }
@@ -160,7 +165,7 @@ export function useFloatingWorkspacePanel() {
     [enabledInSettings, effectiveOpen, setOpen, rememberReturnFocus, restoreReturnFocus]
   )
 
-  // W11: close locally (without persisting closed) when another window claims the floating terminal.
+  // Close locally (without persisting closed) when another window claims the floating terminal.
   useEffect(() => {
     if (!isOwnedByThisWindow && open) {
       setOpen(false)

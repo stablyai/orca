@@ -31,7 +31,7 @@ export const LEAF_B = '22222222-2222-4222-8222-222222222222'
 export const PTY_A = 'pty-a'
 export const PTY_B = 'pty-b'
 
-function session(split: boolean, pinned: boolean): WorkspaceSessionState {
+export function mainOwnedWorkspaceSession(split: boolean, pinned = false): WorkspaceSessionState {
   const root: TerminalPaneLayoutNode = split
     ? {
         type: 'split',
@@ -68,8 +68,17 @@ function session(split: boolean, pinned: boolean): WorkspaceSessionState {
   }
 }
 
-export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: boolean } = {}) {
-  let current = session(opts.split === true, opts.pinned === true)
+export async function setupMainOwnedWorkspace(
+  opts: {
+    split?: boolean
+    pinned?: boolean
+    mobileAutoRestoreFitMs?: number
+    canRecoverPersistentLocalPtys?: () => boolean
+    awaitLocalPtyProviderStartup?: () => Promise<void>
+  } = {}
+) {
+  let mobileAutoRestoreFitMs = opts.mobileAutoRestoreFitMs ?? null
+  let current = mainOwnedWorkspaceSession(opts.split === true, opts.pinned === true)
   const written = new Set<(hostId: string | null) => void>()
   const write = (next: WorkspaceSessionState): void => {
     current = next
@@ -80,9 +89,11 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
   const store = withDurableRuntimeStore(
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
+      getProjectGroups: () => [],
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
+      getAllWorkspaceSessionPartitionIds: () => ['local'],
       onWorkspaceSessionWritten: (listener: (hostId: string | null) => void) => {
         written.add(listener)
         return () => written.delete(listener)
@@ -111,7 +122,7 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
           })
           .then((change) => {
             if (change.value.ok && change.effects) {
-              run.onEffects?.(change.effects)
+              run.onEffects?.(change.effects, change.value.result)
             }
             return change.value
           }),
@@ -130,13 +141,27 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
           }
           return { value: refused, persist: false }
         }),
-      getSettings: () => ({}),
+      getSettings: () => ({ mobileAutoRestoreFitMs }),
+      updateSettings: (updates: { mobileAutoRestoreFitMs?: number | null }) => {
+        if (updates.mobileAutoRestoreFitMs !== undefined) {
+          mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
+        }
+      },
       persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a close, rename and sleep reach.
-  const runtime = new OrcaRuntimeService(store as never)
+  const runtime = new OrcaRuntimeService(
+    store as never,
+    undefined,
+    opts.canRecoverPersistentLocalPtys
+      ? { canRecoverPersistentLocalPtys: opts.canRecoverPersistentLocalPtys }
+      : undefined
+  )
+  if (opts.awaitLocalPtyProviderStartup) {
+    runtime.setLocalPtyProviderStartupAwaiter(opts.awaitLocalPtyProviderStartup)
+  }
   const stopped: string[] = []
   runtime.setPtyController({
     write: () => true,
@@ -171,6 +196,7 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
     handleOf,
     ptyRecord: (ptyId: string) => internals.ptysById.get(ptyId),
     session: () => current,
+    setSession: write,
     /** Binds a pane in the layout as the real spawn does, before its terminal registers. */
     bindPane: (tabId: string, leafId: string, ptyId: string) => {
       const layout = current.terminalLayoutsByTabId[tabId]!

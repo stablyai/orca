@@ -1,5 +1,6 @@
 import { withheldHostRecoveryMessage } from '@/lib/agent-session/launch/failure/agent-launch-failure'
 import { confirmDirectWorkItemSetup, prepareDirectWorkItemSetup } from './direct-work-item-setup'
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import type { DirectWorkItemLaunchResult } from './direct-work-item-setup'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -31,6 +32,7 @@ import {
 import type { LaunchWorkItemDirectArgs } from '@/lib/workspace/creation/work-item/launch-work-item-direct-types'
 import { prepareDirectWorkItemAgentLaunch } from '@/lib/workspace/creation/work-item/launch-work-item-direct-route-preparation'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 /** Create/activate a workspace and deliver work-item context to its agent. Setup decisions, unresolved repos or unavailable agents fall back to the modal; paste failures retain the usable workspace and surface a notice. */
@@ -40,6 +42,7 @@ export async function launchWorkItemDirect(
   const { item, repoId, openModalFallback, baseBranch } = args
   const { telemetrySource, launchSource, agentOverride } = args
   args = captureDirectWorkItemLaunchArgs(args)
+  refreshGitBashBeforeCreate()
   let creationAccepted = false
   let failureAgent = agentOverride
   const reportFailure = directWorkItemFailureReporter(args.onFailureNotified, () => failureAgent)
@@ -262,6 +265,6 @@ export async function launchWorkItemDirect(
     if (!creationAccepted && args.signal?.aborted) {
       return 'cancelled'
     }
-    return reportFailure(error instanceof Error ? error.message : 'Failed to create workspace.')
+    return reportFailure(readIpcErrorDetail(error) ?? 'Failed to create workspace.')
   }
 }

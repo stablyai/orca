@@ -18,7 +18,6 @@ import {
   type AiVaultSessionResumeActions,
   type AiVaultSessionResumeState
 } from '../session-actions/ai-vault-session-resume'
-import './ai-vault-session-worktree'
 import { isAiVaultSessionInCurrentWorktree } from './ai-vault-session-worktree-affordances'
 import {
   canJumpToAiVaultSessionWorktree,
@@ -27,7 +26,7 @@ import {
 import {
   canOpenAiVaultSessionLogInOrca,
   canUseLocalAiVaultSessionPathActions
-} from '../session-actions/ai-vault-session-path-actions'
+} from '@/lib/agent-session/history/ai-vault-session-path-actions'
 import { canContinueAiVaultSessionInNewSession } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { resolveAiVaultSessionRowChatActions } from '../session-actions/ai-vault-session-chat-action'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
@@ -164,8 +163,9 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   const originalPaneTarget = getOriginalPaneTarget(row.session)
   const structuredSessionOpen = isStructuredSessionOpen(row.session)
   const worktreeInfo = getWorktreeInfo(row.session)
-  // Do not offer Jump for a session already in the on-screen workspace.
-  const showJumpToWorktree = !isAiVaultSessionInCurrentWorktree(worktreeInfo)
+  // Do not offer Jump for a session already in the on-screen workspace, or one no single workspace owns.
+  const showJumpToWorktree =
+    !isAiVaultSessionInCurrentWorktree(worktreeInfo) && !worktreeInfo?.tiedWorktreeIds
   const worktreeJumpId =
     showJumpToWorktree && canJumpToAiVaultSessionWorktree(worktreeInfo)
       ? worktreeInfo?.worktreeId

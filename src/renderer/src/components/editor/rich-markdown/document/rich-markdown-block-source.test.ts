@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
 import { expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
@@ -114,18 +115,32 @@ it.each([
   }
 )
 
-it.each([
-  ['a blank line', ['<br>', '', '- [ ] task', '- [x] done', '']],
-  ['no blank line', ['<br>', '- [ ] task', '']]
-])('keeps the gap between an HTML line and a task list with %s', (_, head) => {
-  const source = createBigSource(head)
+it('keeps other blocks and cell indentation when a table with entity spaces is edited beyond the cap', () => {
+  const source = createBigSource([
+    'Sizes:',
+    '',
+    '| Key | Size |',
+    '|---|---|',
+    '| root | 10&nbsp;kg |',
+    '| &nbsp;&nbsp;sub | &emsp;**&nbsp;1** |',
+    '',
+    '__bold__ &#36;x&#36; foo&#64;ex.com &copy;',
+    ''
+  ])
   const editor = createEditor(source)
   try {
     const refs = createCommitRefs(editor, source)
-    appendToText(editor, 'Intro paragraph.', 'XYZ')
-    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
-      source.replace('Intro paragraph.', 'Intro paragraph.XYZ')
-    )
+    appendToText(editor, 'root', 'X')
+    const saved = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+    const [before, after] = source.split(/\| Key[^]*?\*\* \|\n/)
+    expect(saved.startsWith(before)).toBe(true)
+    expect(saved.endsWith(after)).toBe(true)
+    const reopened = createEditor(saved)
+    try {
+      expect(reopened.state.doc.toJSON()).toEqual(editor.state.doc.toJSON())
+    } finally {
+      reopened.destroy()
+    }
   } finally {
     editor.destroy()
   }

@@ -6,8 +6,9 @@ import type { CreateWorktreeResult } from '../../../../shared/worktree/create-ty
 import type { Store } from '../../../persistence/loading-store/store'
 import type { CreateWorktreeArgsWithSystemProvenance } from '../ipc-context-schemas'
 import { getFolderWorkspaceInstanceId, mergeFolderWorkspace } from '../folder-workspace-model'
-import { resolveWorktreeCreateDisplayNameRequest } from '../creation/worktree-display-name'
+import { resolveWorktreeCreateDisplayNameRequest } from '../../../workspaces/creation/worktree-display-name'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { getCommittedStoreTrustedOrcaHooks } from '../../../runtime/client/mutate-trusted-orca-hooks'
 import {
   isPreparedFolderSetup,
   prepareFolderWorktreeSetup
@@ -123,12 +124,14 @@ export async function createFolderWorkspace(
     worktree,
     settings: store.getSettings(),
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo),
-    shouldUseSetupRunner: true
+    shouldUseSetupRunner: true,
+    trust: {
+      trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store),
+      repos: store.getRepos()
+    }
   })
   const setup = isPreparedFolderSetup(prepared) ? prepared : undefined
-  const warning = [prepared?.warning, materializedTaskFolder?.staleBaseWarning]
-    .filter(Boolean)
-    .join(' ')
+  const warning = [prepared?.warning, materializedTaskFolder?.warning].filter(Boolean).join(' ')
   return {
     worktree,
     ...(setup?.setup ? { setup: setup.setup } : {}),

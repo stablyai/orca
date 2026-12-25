@@ -238,6 +238,7 @@ function Failed({
 
 // What the shell shows natively until its page is ready.
 export function ShellStateScreen({
+  openingLabel,
   hostId,
   state,
   onRetry,
@@ -251,6 +252,7 @@ export function ShellStateScreen({
   onRetry: () => void
   onDiagnostics?: () => void
   onBackToHosts?: () => void
+  openingLabel: string
   downloadProgress: DownloadProgressFeed
   host: HostDisplaySource | null
 }) {
@@ -294,7 +296,7 @@ export function ShellStateScreen({
           <ShellWaitingFrame
             label={
               state.kind === 'activating'
-                ? t('webShell.shellStateScreen.openingWorkspace', 'Opening workspace')
+                ? openingLabel
                 : t('webShell.shellStateScreen.checkingHost', 'Checking host')
             }
           />

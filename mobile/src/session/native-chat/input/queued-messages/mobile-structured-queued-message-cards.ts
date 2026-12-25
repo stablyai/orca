@@ -3,7 +3,12 @@ import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
+import { structuralValuesEqual } from '../../../../../../src/shared/collections/structural-value-equality'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
   type AgentSessionQueuedMessage
@@ -30,7 +35,8 @@ function queuedMessageCardCaption(
   agentName: string | undefined,
   statedFailures: readonly AgentSessionFailureFact[],
   t: Translate,
-  hostUpdate: string | undefined
+  hostUpdate: string | undefined,
+  agentWorking: boolean
 ): string | null {
   switch (card.hold) {
     case 'returned': {
@@ -47,6 +53,15 @@ function queuedMessageCardCaption(
       if (card.pausedReason !== QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
         return t('chat.queuedMessages.pausedState', 'Paused')
       }
+      // A run's send shows only while the agent is idle, so its caption names no button.
+      if (card.automationRun) {
+        return agentWorking
+          ? t(
+              'chat.queuedMessages.couldNotSendRetryAfterTurn',
+              "Couldn't send · retry after this turn"
+            )
+          : t('chat.queuedMessages.couldNotSend', "Couldn't send")
+      }
       return card.waitsForAgent
         ? t(
             'chat.queuedMessages.sendFailedWaitForAgent',
@@ -58,11 +73,15 @@ function queuedMessageCardCaption(
       return null
     case 'turn':
     case 'queue-paused':
-      return card.switchesTo
-        ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-            agent: mobileTuiAgentLabel(card.switchesTo)
-          })
-        : null
+      if (!card.switchesTo) {
+        return null
+      }
+      const destination = t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+        agent: mobileTuiAgentLabel(card.switchesTo)
+      })
+      return card.waitsForBackgroundTasks
+        ? `${destination} · ${t('session.writeNotice.backgroundTasksRunning', 'Background tasks are still running.')}`
+        : destination
   }
 }
 
@@ -73,6 +92,7 @@ export function mobileQueuedMessageCards(
   facts: {
     agentWorking?: boolean
     chatAgent?: string
+    nextWhileMonitoring?: string | null
     queuePaused?: boolean
     agentName?: string
     statedFailures?: readonly AgentSessionFailureFact[]
@@ -95,7 +115,20 @@ export function mobileQueuedMessageCards(
       facts.agentName,
       facts.statedFailures ?? [],
       t,
-      facts.hostUpdate
+      facts.hostUpdate,
+      facts.agentWorking === true
     )
   }))
+}
+
+const NO_FACTS: readonly AgentSessionFailureFact[] = []
+
+/** A returned card's caption reads the transcript: streamed text keeps the same facts, so the cards stay. */
+export function createStatedFailureFacts() {
+  let last = NO_FACTS
+  return (items: readonly AgentJournalRenderItem[] | undefined) => {
+    const next = items ? agentSessionVisibleFailureFacts(items) : NO_FACTS
+    last = structuralValuesEqual(next, last) ? last : next
+    return last
+  }
 }

@@ -9,7 +9,7 @@ import { announceAntigravityAccountSwitchFailure } from '@/lib/provider-accounts
 export async function runAntigravityAccountRename(params: {
   owner: RuntimeClientTarget
   target: AntigravityAccountTarget
-  hostLabel: string
+  hostLabel: string | null
   accountId: string
   displayName: string
   mounted: RefObject<boolean>

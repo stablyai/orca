@@ -1,3 +1,5 @@
+export const WSL_TRANSCRIPT_FS_STRUCTURED_IPC_ENV = 'ORCA_WSL_TRANSCRIPT_FS_STRUCTURED_IPC'
+
 export type WslTranscriptFsProcessCall =
   | { operation: 'access'; path: string }
   | { operation: 'stat' | 'lstat' | 'readdir'; path: string }

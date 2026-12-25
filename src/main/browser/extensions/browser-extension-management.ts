@@ -6,6 +6,7 @@ import type {
   BrowserExtensionListResult,
   InstalledBrowserExtension
 } from '../../../shared/browser/extensions/browser-extension-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { openBrowserExtensionOptionsPage } from './tabs-and-windows/browser-extension-options-page'
 import { getBrowserExtensionInstallStore } from './installation/browser-extension-install-store'
@@ -41,6 +42,7 @@ import { reviewHeldBrowserExtensionUpdate } from './web-store/browser-extension-
 import { withBrowserExtensionLock } from './installation/browser-extension-mutation-lock'
 import {
   BROWSER_EXTENSION_SUPPORT_DISABLED_ERROR,
+  ensureBrowserExtensionSupportInitialized,
   isBrowserExtensionSupportEnabled
 } from './browser-extension-support'
 import {
@@ -69,11 +71,12 @@ async function settle(action: () => Promise<void>): Promise<BrowserExtensionActi
       failure: { reason: 'support-disabled' }
     }
   }
+  await ensureBrowserExtensionSupportInitialized()
   try {
     await action()
     return { ok: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 

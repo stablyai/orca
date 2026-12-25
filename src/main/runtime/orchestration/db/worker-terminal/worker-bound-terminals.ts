@@ -89,8 +89,7 @@ export function unbindWorkerTerminal(db: OrchestrationDb, terminalHandle: string
   )
 }
 
-/** A shown pane's auto-close state: its own worker's, else the worker it is bound to (it closes with
- *  that worker), else null. */
+/** Bound panes inherit their worker's countdown; only the worker's own pane can undo Keep open. */
 export function paneAutoCloseState(
   db: OrchestrationDb,
   setupTerminals: SetupTerminalLiveness,
@@ -132,7 +131,7 @@ export function paneAutoCloseState(
           agent: typeof worker.agent === 'string' ? worker.agent : null
         }
       }
-    : state
+    : null
 }
 
 /** Keep open on a pane: its own worker keeps everything; a bound pane leaves its worker and stays. */

@@ -3,6 +3,7 @@
 // Active, hover-prewarmed, and keyboard-neighbor-prewarmed surfaces stay excluded for 0ms switches;
 // released canvases restore synchronously inside ResizeObserver before first paint (~0.1-0.2ms).
 const releasableHiddenSurfaces = new WeakSet<Element>()
+const hoveredSurfaces = new WeakSet<Element>()
 const releasableListeners = new WeakMap<Element, Set<() => void>>()
 
 export function noteWorktreeSurfaceVisibility(
@@ -21,6 +22,10 @@ export function noteWorktreeSurfaceVisibility(
   } else {
     releasableHiddenSurfaces.add(surface)
   }
+  notifyReleasableListeners(surface)
+}
+
+function notifyReleasableListeners(surface: Element): void {
   const listeners = releasableListeners.get(surface)
   if (listeners) {
     for (const listener of Array.from(listeners)) {
@@ -38,7 +43,22 @@ export function forgetHiddenWorktreeSurface(surface: Element | null): void {
 
 export function canReleaseHiddenWorktreeWebglBacking(surface: Element): boolean {
   // Unknown surfaces (e.g. before first effect or warmRendererWhileHidden) stay protected.
-  return releasableHiddenSurfaces.has(surface)
+  return releasableHiddenSurfaces.has(surface) && !hoveredSurfaces.has(surface)
+}
+
+/** A retained hover needs its pixels, independently of measurement and context retention. */
+export function holdHoveredWebglBacking(surfaces: Element[]): () => void {
+  for (const surface of surfaces) {
+    hoveredSurfaces.add(surface)
+  }
+  return () => {
+    for (const surface of surfaces) {
+      hoveredSurfaces.delete(surface)
+      if (canReleaseHiddenWorktreeWebglBacking(surface)) {
+        notifyReleasableListeners(surface)
+      }
+    }
+  }
 }
 
 /** Notify once when a protected hidden surface transitions to releasable so callers avoid 30s polling loops. */

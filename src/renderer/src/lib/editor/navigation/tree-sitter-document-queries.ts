@@ -1,9 +1,18 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
-import { nodeToSite, withParsedTree, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import {
+  isCommonJsExportName,
+  isOverloadSignature,
+  nodeToSite,
+  withParsedTree,
+  type SymbolDefinitionSite
+} from './tree-sitter-runtime'
 import {
   classifyDocumentSymbolKind,
   isClassFieldDeclarator,
+  isContainerMemberDeclarator,
+  isCppLocalDeclarator,
+  isEnumMember,
   resolveDeclarationNode
 } from './tree-sitter-document-symbol-kinds'
 
@@ -23,7 +32,7 @@ export type DocumentSymbolKindName =
 export type DocumentSymbolItem = SymbolDefinitionSite & {
   name: string
   kind: DocumentSymbolKindName
-  /** From an `@outline_name` capture: listed in Go to Symbol, never a definition target. */
+  /** Listed in Go to Symbol, never a definition target by name alone: `@outline_name` captures and CommonJS exports. */
   outlineOnly: boolean
   /** Full enclosing declaration range (1-based). */
   rangeStartLine: number
@@ -60,25 +69,56 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
-      // Fields only fill capacity left by other declarations so they never displace methods.
-      const fields: DocumentSymbolItem[] = []
-      for (const capture of grammar.query.captures(tree.rootNode)) {
+      // Container members, CommonJS exports, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      const secondary: DocumentSymbolItem[] = []
+      // Enum members fill only what is left after fields.
+      const enumMembers: DocumentSymbolItem[] = []
+      // Not `captures()`: it is quadratic when many matches share a node, as in a large `module.exports = {...}`.
+      for (const capture of grammar.query
+        .matches(tree.rootNode)
+        .flatMap((match) => match.captures)) {
         if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
         const declNode = resolveDeclarationNode(capture.node)
-        const name =
-          declNode.type === 'destructor_declaration' ? `~${capture.node.text}` : capture.node.text
+        if (isCppLocalDeclarator(capture.node, declNode)) {
+          continue
+        }
+        // Ruby `attr_accessor :name` captures a `:name` symbol; list the attribute without the colon.
+        const isRubySymbol = capture.node.type === 'simple_symbol'
+        let name = isRubySymbol ? capture.node.text.slice(1) : capture.node.text
+        if (declNode.type === 'destructor_declaration') {
+          name = `~${name}`
+        } else if (
+          declNode.type === 'operator_declaration' ||
+          declNode.type === 'conversion_operator_declaration'
+        ) {
+          name = formatCSharpOperatorName(declNode, name)
+        }
         if (!name) {
           continue
         }
         const isField = isClassFieldDeclarator(declNode)
+        const isCommonJsExport = isCommonJsExportName(capture.node)
+        const overflow = isEnumMember(declNode)
+          ? enumMembers
+          : isCommonJsExport ||
+              isContainerMemberDeclarator(declNode) ||
+              declNode.type === 'variable_assignment' ||
+              declNode.type === 'declaration'
+            ? secondary
+            : null
         if (
-          isField ? fields.length >= MAX_DOCUMENT_SYMBOLS : !shouldIncludeDocumentSymbol(declNode)
+          overflow
+            ? overflow.length >= MAX_DOCUMENT_SYMBOLS
+            : !shouldIncludeDocumentSymbol(declNode)
         ) {
           continue
         }
         const site = nodeToSite(capture.node)
+        if (isRubySymbol) {
+          site.column += 1
+        }
         const key = `${site.line}:${site.column}:${name}`
         if (seen.has(key)) {
           continue
@@ -87,15 +127,15 @@ export async function findAllDefinitionsInText(
         const item: DocumentSymbolItem = {
           name,
           kind: isField ? 'property' : classifyDocumentSymbolKind(declNode),
-          outlineOnly: capture.name === 'outline_name',
+          outlineOnly: capture.name === 'outline_name' || isCommonJsExport,
           ...site,
           rangeStartLine: declNode.startPosition.row + 1,
           rangeStartColumn: declNode.startPosition.column + 1,
           rangeEndLine: declNode.endPosition.row + 1,
           rangeEndColumn: declNode.endPosition.column + 1
         }
-        if (isField) {
-          fields.push(item)
+        if (overflow) {
+          overflow.push(item)
           continue
         }
         items.push(item)
@@ -103,12 +143,23 @@ export async function findAllDefinitionsInText(
           break
         }
       }
-      return [...items, ...fields.slice(0, MAX_DOCUMENT_SYMBOLS - items.length)].sort(
-        (a, b) => a.line - b.line || a.column - b.column
-      )
+      return [...items, ...secondary, ...enumMembers]
+        .slice(0, MAX_DOCUMENT_SYMBOLS)
+        .sort((a, b) => a.line - b.line || a.column - b.column)
     },
     []
   )
+}
+
+/** C# operator captures are the bare operator token (`+`) or a conversion's target type; spell the keyword so the outline matches the declaration. */
+function formatCSharpOperatorName(declNode: Node, rawName: string): string {
+  if (declNode.type === 'operator_declaration') {
+    return `operator ${rawName}`
+  }
+  const keyword = declNode.children.find(
+    (child) => child?.text === 'implicit' || child?.text === 'explicit'
+  )?.text
+  return keyword ? `${keyword} operator ${rawName}` : `operator ${rawName}`
 }
 
 /** True when the token at 1-based `(lineNumber, column)` is a real code identifier (not a keyword, comment, string, or literal). */
@@ -225,10 +276,10 @@ function isInsideCommentOrString(node: Node): boolean {
   return false
 }
 
-/** Excludes function-local `const`/`let` bindings from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
+/** Excludes function-local `const`/`let` bindings and non-ambient overload signatures from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
 function shouldIncludeDocumentSymbol(decl: Node): boolean {
   if (decl.type !== 'variable_declarator') {
-    return true
+    return !isOverloadSignature(decl)
   }
   const valueType = decl.childForFieldName('value')?.type ?? ''
   if (/function|arrow|class/.test(valueType)) {
@@ -243,6 +294,10 @@ function shouldIncludeDocumentSymbol(decl: Node): boolean {
     scopeParent.type === 'program' ||
     scopeParent.type === 'export_statement' ||
     scopeParent.type === 'module' ||
-    (scopeParent.type === 'statement_block' && scopeParent.parent?.type === 'internal_module')
+    scopeParent.type === 'ambient_declaration' ||
+    (scopeParent.type === 'statement_block' &&
+      (scopeParent.parent?.type === 'internal_module' ||
+        scopeParent.parent?.type === 'module' ||
+        scopeParent.parent?.type === 'ambient_declaration'))
   )
 }

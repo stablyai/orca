@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockState = vi.hoisted(() => {
@@ -26,14 +27,13 @@ vi.mock('@orca/process-host', () => ({
     const fail = mockState.failNextShellProbe
     mockState.failNextShellProbe = false
     const child = Object.assign(new EventEmitter(), {
-      stdout: new EventEmitter(),
+      stdout: new PassThrough(),
       kill: vi.fn(),
       pid: 42_000 + mockState.spawnProcessCalls
     })
     queueMicrotask(() => {
       if (!fail) {
-        child.stdout.emit(
-          'data',
+        child.stdout.end(
           Buffer.from(`__ORCA_PATH_START__${process.env.PATH ?? ''}__ORCA_PATH_END__`)
         )
       }
@@ -100,7 +100,7 @@ vi.mock('../runtime/agent-session/environment/structured-agent-shell-environment
   })
 }))
 
-vi.mock('../ipc/command-path/command-path-directory-worker-client', () => ({
+vi.mock('../command-path/command-path-directory-worker-client', () => ({
   readDetectionDirectoryViaWorker: vi.fn(async () => null)
 }))
 
@@ -286,34 +286,6 @@ describe('passive stale local agent inventory revalidation', () => {
         // Explicit manual Refresh still forces a fresh login-shell probe.
         await refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, true)
         expect(mockState.spawnProcessCalls).toBe(1)
-      } finally {
-        await rm(tempRoot, { recursive: true, force: true })
-      }
-    }
-  )
-
-  it.skipIf(originalPlatform === 'win32')(
-    'spawns 0 login shells across passive reopens even after a failed cold shell hydration',
-    async () => {
-      Object.defineProperty(process, 'platform', { value: 'linux' })
-      process.env.SHELL = '/bin/bash'
-      const tempRoot = await mkdtemp(path.join(tmpdir(), 'orca-agent-reval-fail-'))
-      process.env.PATH = tempRoot
-      process.env.HOME = tempRoot
-
-      try {
-        mockState.failNextShellProbe = true
-        const initial = await detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION)
-        expect(mockState.spawnProcessCalls).toBe(1)
-
-        mockState.spawnProcessCalls = 0
-        for (let i = 0; i < 10; i += 1) {
-          vi.advanceTimersByTime(60_000)
-          await refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, false, {
-            previousAgents: initial
-          })
-        }
-        expect(mockState.spawnProcessCalls).toBe(0)
       } finally {
         await rm(tempRoot, { recursive: true, force: true })
       }

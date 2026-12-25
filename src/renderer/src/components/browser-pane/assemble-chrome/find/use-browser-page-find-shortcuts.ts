@@ -1,6 +1,6 @@
 import { useCallback, useEffect, type Dispatch, type SetStateAction } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
@@ -20,7 +20,7 @@ export function useBrowserPageFindShortcuts({
   chromeShortcutScope: BrowserChromeShortcutScope
   setFindOpen: Dispatch<SetStateAction<boolean>>
 }): () => void {
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   // setFindOpen(true) is a no-op on an open bar, so every entry point also refocuses it.
   const openFind = useCallback(() => {
     setFindOpen(true)

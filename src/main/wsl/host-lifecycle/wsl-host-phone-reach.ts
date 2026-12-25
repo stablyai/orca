@@ -14,22 +14,24 @@ import { focusReachability } from './wsl-host-focus-reachability'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
-/** A phone's call may wake a host Orca stopped idle; its status read only rarely (below). */
-export type PhoneWake = 'never' | 'status' | 'call'
+/** A phone's call may wake a host Orca stopped idle; its status read only rarely (below).
+ *  `no-boot`: this computer's CLI, which may reconnect one only while its distro runs. */
+export type PhoneWake = 'never' | 'status' | 'call' | 'no-boot'
 // Longer than the 5 min idle timeout, so a phone's status probes cannot keep a host awake.
 const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 
 // Opened by a client on its own to follow a host, never because a person asked: like no method
-// at all, they never wake an idle-stopped host (E9). A person's next call does. A client reopens
+// at all, they never wake an idle-stopped host. A person's next call does. A client reopens
 // its host-wide feeds the moment their host stops (QA: a status feed relaunched it every time).
 const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
   'runtime.clientEvents.subscribe',
   'agentSession.subscribeStatus',
+  'agentSession.subscribeAvailability',
   'agentSession.subscribeTurnCompletions'
 ])
 
 /** What a relayed request opening `method` may do to an idle-stopped host. `background`: its
- *  client tagged it a poll (a catalog load, a status sync), so nobody asked for it (E9). */
+ *  client tagged it a poll (a catalog load, a status sync), so nobody asked for it. */
 export function phoneWakeFor(method: string | undefined, background = false): PhoneWake {
   // No method (a grant resync) is nobody asking, so it never wakes.
   if (method === undefined || background || FOLLOWING_STREAMS.has(method)) {
@@ -93,6 +95,8 @@ export class WslHostPhoneGate {
       hasServerFiles: () => boolean
       /** Wakes the host if Orca stopped it idle; false when it did not. */
       wakeIdleStopped?: (environmentId: string) => Promise<boolean>
+      /** Reconnects a host whose distro runs but whose server is down; false when it may not. */
+      reconnectRequested?: (environmentId: string, evenIdleStopped?: boolean) => Promise<boolean>
     }
   ) {}
 
@@ -101,7 +105,9 @@ export class WslHostPhoneGate {
     environmentId: string,
     wake: PhoneWake = 'never',
     /** Who a refusal is worded for: a paired desktop/web client is not the phone. */
-    audience: RelayedClientAudience = 'phone'
+    audience: RelayedClientAudience = 'phone',
+    /** Its client says a person asked. Only a claim, so it allows no more than a no-boot reconnect. */
+    personAsked = false
   ): Promise<void> {
     const record = (await this.host.records()).find(
       (entry) => entry.environmentId === environmentId
@@ -115,6 +121,10 @@ export class WslHostPhoneGate {
       this.statusWakes.delete(environmentId)
     }
     if (isWslHostIdleStopped(environmentId)) {
+      if (wake === 'no-boot' && (await this.host.reconnectRequested?.(environmentId, true))) {
+        this.confirmedStops.delete(environmentId)
+        return
+      }
       if (this.mayWake(environmentId, wake) && (await this.host.wakeIdleStopped?.(environmentId))) {
         // Only a wake that worked uses up the status read's allowance.
         if (wake === 'status') {
@@ -130,6 +140,15 @@ export class WslHostPhoneGate {
     // Why: no bridge in this process means nothing answers, so skip the running-list read.
     const reachability: WslHostReachability = await focusReachability(this.host.connector, record)
     if (reachability === 'available') {
+      this.confirmedStops.delete(environmentId)
+      return
+    }
+    if (
+      reachability === 'unreachable' &&
+      personAsked &&
+      wake !== 'never' &&
+      (await this.host.reconnectRequested?.(environmentId))
+    ) {
       this.confirmedStops.delete(environmentId)
       return
     }

@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import {
   setWindowOwnershipSnapshot,
   workspaceIdentityForRenderer
@@ -101,8 +102,8 @@ function seedChip(tabIds: readonly string[]): void {
 }
 
 function StripPreview(): React.JSX.Element {
-  const layout = useAppStore((state) => state.layoutByWorktree[WT])
-  const focusedGroupId = useAppStore((state) => state.activeGroupIdByWorktree[WT])
+  const layout = useAppStoreEntry('layoutByWorktree', WT)
+  const focusedGroupId = useAppStoreEntry('activeGroupIdByWorktree', WT)
   return (
     <ConfirmationDialogProvider>
       <div className="flex h-[120px] flex-col border border-border bg-background">

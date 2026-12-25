@@ -18,6 +18,7 @@ import {
   isHistoryLockOrBusyError,
   readErrorCode
 } from './browser-history-snapshot'
+import { isRecord } from '#shared/validation/record'
 
 // Chrome stores times as microseconds since 1601-01-01 UTC.
 const CHROME_EPOCH_OFFSET_MS = 11_644_473_600_000n
@@ -147,16 +148,16 @@ function normalizeImportedHistoryRows(rows: readonly RawHistoryRow[]): {
   return { entries, skippedCount }
 }
 
-function isRowRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
-}
-
 function queryHistoryRows(
   databasePath: string,
   format: BrowserHistorySqliteFormat
 ): RawHistoryRow[] {
   const limit = MAX_BROWSER_HISTORY_ENTRIES * 2
-  const db = new SyncDatabase(databasePath, { readonly: true, fileMustExist: true })
+  const db = new SyncDatabase(databasePath, {
+    foreignReadOnly: true,
+    fileMustExist: true,
+    timeout: 250
+  })
   try {
     if (format === 'chromium') {
       return db
@@ -168,7 +169,7 @@ function queryHistoryRows(
            LIMIT ?`
         )
         .all(limit)
-        .filter(isRowRecord)
+        .filter(isRecord)
         .map((row) => ({
           url: row.url,
           title: row.title,
@@ -186,7 +187,7 @@ function queryHistoryRows(
            LIMIT ?`
         )
         .all(limit)
-        .filter(isRowRecord)
+        .filter(isRecord)
         .map((row) => ({
           url: row.url,
           title: row.title,
@@ -220,7 +221,7 @@ function queryHistoryRows(
          ORDER BY t.last_visit_time DESC`
       )
       .all(limit)
-      .filter(isRowRecord)
+      .filter(isRecord)
       .map((row) => ({
         url: row.url,
         title: row.title,

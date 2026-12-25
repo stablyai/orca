@@ -23,10 +23,10 @@ export function configureMacMenuDeadKeyGuard(): void {
       typeof addon.configure !== 'function' ||
       addon.configure() !== true
     ) {
-      throw new Error('Unsupported AppKit menu method')
+      throw new Error('Unsupported AppKit key method')
     }
     configured = true
   } catch (error) {
-    console.warn('[menu] Could not install macOS dead-key guard:', error)
+    console.warn('[menu] Could not install every macOS key guard:', error)
   }
 }

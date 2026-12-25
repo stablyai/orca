@@ -1,7 +1,10 @@
 import { translate } from '@/i18n/i18n'
-import type {
-  NativeChatSessionOptionCopyId,
-  NativeChatSessionOptionSay
+import type { SessionOptionSelectChoice } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import {
+  nativeChatSessionChoiceLabel,
+  sayNativeChatSessionOptionEnglish,
+  type NativeChatSessionOptionCopyId,
+  type NativeChatSessionOptionSay
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 
 // Literal English defaults: the localization gate only reads string literals at the call site.
@@ -59,3 +62,21 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
 
 export const sayNativeChatSessionOptionTranslated: NativeChatSessionOptionSay = (id, values) =>
   PIECES[id](values)
+
+export function translatedSessionChoiceLabel(
+  choice: SessionOptionSelectChoice,
+  optionId: string
+): string {
+  const sharedEnglish = nativeChatSessionChoiceLabel(
+    choice,
+    sayNativeChatSessionOptionEnglish,
+    optionId
+  )
+  const translated = nativeChatSessionChoiceLabel(
+    choice,
+    sayNativeChatSessionOptionTranslated,
+    optionId
+  )
+  // Same string back (English locale or already-literal value): keep the catalog's own label.
+  return translated === sharedEnglish ? choice.label : translated
+}

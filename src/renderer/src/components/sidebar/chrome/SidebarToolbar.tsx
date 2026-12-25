@@ -1,6 +1,6 @@
 import React from 'react'
 import { Kanban } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { ScrollToCurrentWorkspaceToolbarButton } from '../worktree-list/navigation/ScrollToCurrentWorkspaceToolbarButton'
@@ -29,7 +29,7 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
   ...boardProps
 }: SidebarToolbarProps) {
   // Subscribe across this memo boundary so asynchronously applied locale changes relabel the toolbar and its children.
-  useTranslation()
+  useUiLanguageRevision()
   // The rail owns Settings, Help, Reveal current and the Workspace board toggle when it is on,
   // so the footer row has nothing left (and no empty bordered strip).
   const appRailVisible = useAppStore(selectAppRailVisible)

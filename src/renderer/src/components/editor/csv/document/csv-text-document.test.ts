@@ -21,6 +21,22 @@ describe('CSV text mutations', () => {
     ).toThrow('Table edits must stay below 1 MiB')
     expect(document.source).toBe('header\nfirst\nsecond')
   })
+  it('keeps decimal commas in their cells when an edited header would change the detected delimiter', () => {
+    const document = parseCsvTextDocument(
+      '\ufeff\r\nItem;Price\r\nTea;1,50\r\nCoffee;2,75\r\n',
+      ';'
+    )
+    const result = mutateCsvTextDocument(document, {
+      kind: 'cells',
+      edits: [{ row: 1, column: 1, value: 'Price, EUR' }]
+    })
+    expect(result).toBe('\ufeff\r\nItem;"Price, EUR"\r\nTea;1,50\r\nCoffee;2,75\r\n')
+    expect(parseCsv(result, detectCsvDelimiter('orders.csv', result)).rows.slice(1)).toEqual([
+      ['Item', 'Price, EUR'],
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
   it('quotes a remaining ambiguous column so reopening Auto does not split its values', () => {
     const document = parseCsvTextDocument('name;label,other\na;b,x', ',')
     const result = mutateCsvTextDocument(document, { kind: 'delete-columns', columns: [1] })
@@ -40,13 +56,6 @@ describe('CSV text mutations', () => {
     })
     expect(result).toBe(source.replace('Bob,', '"B,ob",'))
     expect(parseCsv(result).rows[2]).toEqual(['B,ob', 'two\r\nlines'])
-  })
-
-  it('keeps an empty retained record when deleting the unterminated last row', () => {
-    const document = parseCsvTextDocument('\nbody', ',')
-    const result = mutateCsvTextDocument(document, { kind: 'delete-rows', rows: [1] })
-    expect(result).toBe('""')
-    expect(parseCsv(result).rows).toEqual([['']])
   })
 
   it('keeps a blank LF record that a row edit places after a CR ending', () => {

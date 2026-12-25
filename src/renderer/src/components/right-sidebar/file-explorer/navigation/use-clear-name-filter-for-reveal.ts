@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { appStoreActions } from '@/store/actions'
 
@@ -16,7 +16,7 @@ export function useClearNameFilterForReveal({
   /** Revealing leaves search, so an empty field drops the text intent an earlier Find set. */
   retireLatch?: () => void
 }): void {
-  const pendingReveal = useAppStore((s) => s.pendingExplorerReveal)
+  const pendingReveal = useAppStoreKey('pendingExplorerReveal')
   const clearPendingExplorerReveal = appStoreActions.clearPendingExplorerReveal
   const handledRevealRef = useRef<AppState['pendingExplorerReveal']>(null)
   useEffect(() => {
