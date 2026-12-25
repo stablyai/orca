@@ -14068,6 +14068,7 @@
           "gitRefInvalid": "# 뒤의 버전이 올바른 태그, 브랜치 또는 커밋 이름이 아닙니다.",
           "gitRefNotFound": "이 저장소에는 {{value0}}(이)라는 태그나 브랜치가 없습니다.",
           "gitUnreachable": "이 저장소를 읽을 수 없습니다. URL과 Git 계정의 접근 권한을 확인하세요.",
+          "gitConnectionFailed": "연결하지 못했습니다. URL과 연결을 확인하세요.",
           "resolvedLatestTag": "최신 버전 {{value0}}(커밋 {{value1}})을 설치합니다.",
           "resolvedTag": "{{value0}}(커밋 {{value1}})을 설치합니다.",
           "resolvedBranch": "브랜치 {{value0}}의 현재 상태(커밋 {{value1}})를 설치합니다.",

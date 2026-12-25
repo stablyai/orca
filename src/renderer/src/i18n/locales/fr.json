@@ -14948,6 +14948,7 @@
           "gitRefInvalid": "La version après # n'est pas un nom de tag, de branche ou de commit valide.",
           "gitRefNotFound": "Ce dépôt n'a aucun tag ni aucune branche nommé {{value0}}.",
           "gitUnreachable": "Impossible de lire ce dépôt. Vérifiez l'URL et que votre compte Git y a accès.",
+          "gitConnectionFailed": "Connexion impossible. Vérifiez l'URL et votre connexion.",
           "resolvedLatestTag": "Installe {{value0}}, la version la plus récente, au commit {{value1}}.",
           "resolvedTag": "Installe {{value0}} au commit {{value1}}.",
           "resolvedBranch": "Installe la branche {{value0}} dans son état actuel, au commit {{value1}}.",

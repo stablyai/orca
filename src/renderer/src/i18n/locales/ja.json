@@ -14068,6 +14068,7 @@
           "gitRefInvalid": "# の後のバージョンは有効なタグ、ブランチ、またはコミット名ではありません。",
           "gitRefNotFound": "このリポジトリには {{value0}} という名前のタグまたはブランチがありません。",
           "gitUnreachable": "このリポジトリを読み取れませんでした。URL と、Git アカウントがアクセスできるかを確認してください。",
+          "gitConnectionFailed": "接続できませんでした。URL と接続を確認してください。",
           "resolvedLatestTag": "最新バージョンの {{value0}} (コミット {{value1}}) をインストールします。",
           "resolvedTag": "{{value0}} (コミット {{value1}}) をインストールします。",
           "resolvedBranch": "ブランチ {{value0}} の現在の状態 (コミット {{value1}}) をインストールします。",

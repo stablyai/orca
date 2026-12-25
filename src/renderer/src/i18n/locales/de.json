@@ -15194,6 +15194,7 @@
           "gitRefInvalid": "Die Version nach # ist kein gültiger Tag-, Branch- oder Commit-Name.",
           "gitRefNotFound": "Dieses Repository hat keinen Tag oder Branch namens {{value0}}.",
           "gitUnreachable": "Dieses Repository konnte nicht gelesen werden. Die URL prüfen und ob dein Git-Konto Zugriff hat.",
+          "gitConnectionFailed": "Verbindung fehlgeschlagen. Prüfe die URL und deine Verbindung.",
           "resolvedLatestTag": "Installiert {{value0}}, die neueste Version, bei Commit {{value1}}.",
           "resolvedTag": "Installiert {{value0}} bei Commit {{value1}}.",
           "resolvedBranch": "Installiert Branch {{value0}} im aktuellen Stand, bei Commit {{value1}}.",

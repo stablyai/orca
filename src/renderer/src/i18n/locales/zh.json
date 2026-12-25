@@ -14161,6 +14161,7 @@
           "gitRefInvalid": "# 后面的版本不是有效的标签、分支或提交名称",
           "gitRefNotFound": "此仓库中没有名为 {{value0}} 的标签或分支",
           "gitUnreachable": "无法读取此仓库。请检查 URL，以及你的 Git 账户是否有访问权限",
+          "gitConnectionFailed": "无法连接。请检查 URL 和网络连接",
           "resolvedLatestTag": "将安装最新版本 {{value0}}（提交 {{value1}}）",
           "resolvedTag": "将安装 {{value0}}（提交 {{value1}}）",
           "resolvedBranch": "将安装分支 {{value0}} 的当前状态（提交 {{value1}}）",
