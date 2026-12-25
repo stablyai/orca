@@ -6,13 +6,16 @@ import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-m
 const models = (ids: string[]): AgentModelCatalogSuccess['models'] =>
   ids.map((id, index) => ({ id, label: id, isDefault: index === 0, efforts: [] }))
 
+const setup = { command: 'claude', env: 'none' }
 const signedIn: AgentModelCatalogSuccess = {
   origin: 'probe',
+  setup,
   complete: true,
   models: models(['claude-sonnet', 'gateway-model'])
 }
 const signedOut: AgentModelCatalogSuccess = {
   origin: 'probe',
+  setup,
   complete: true,
   models: models(['claude-sonnet']),
   unavailable: { reason: 'notSignedIn', account: 'system' }
@@ -58,4 +61,27 @@ it('keeps the unavailable verdict when a later probe is incomplete', () => {
   })
   seed(store)
   expect(store.get('base')).toBeNull()
+})
+
+it('leaves a doubted Claude list doubted, and the account list alone, after a half-finished check', () => {
+  let now = 1000
+  const store = new AgentModelCatalogStore({ now: () => now })
+  recordProbe(store, signedIn)
+  store.observeInputs('exact', 'before')
+  store.observeInputs('exact', 'after')
+  recordProbe(store, { origin: 'probe', setup, complete: false, models: models(['claude-sonnet']) })
+
+  seed(store)
+  expect(store.verified(store.get('exact')!)).toBe(false)
+  expect(store.get('base')).toBeNull()
+  expect(store.probeDue('exact')).toBe(false)
+  now += 15 * 60_000
+  expect(store.probeDue('exact')).toBe(true)
+})
+
+it('seeds the account list from a Claude that has never looked signed in', () => {
+  const store = new AgentModelCatalogStore({ now: () => 1000 })
+  recordProbe(store, signedOut)
+  seed(store)
+  expect(store.get('base')?.models.map((model) => model.id)).toEqual(['claude-sonnet'])
 })

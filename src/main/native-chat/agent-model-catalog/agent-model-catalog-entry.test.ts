@@ -1,8 +1,23 @@
 import { expect, it } from 'vitest'
 import {
   agentModelCatalogEntryWithSuccess,
-  entryWithConfiguredDefault
+  entryWithConfiguredDefault,
+  type AgentModelCatalogEntry,
+  type AgentModelCatalogSuccess
 } from './agent-model-catalog-entry'
+import { createAgentModelCatalogEntryFactory } from './agent-model-catalog-entry-lifetime'
+
+function claudeCheck(
+  previous: AgentModelCatalogEntry | undefined,
+  { agent, fingerprint }: { agent: string; fingerprint: string },
+  success: AgentModelCatalogSuccess,
+  source: 'discovery',
+  at: number
+) {
+  const entries = new Map(previous ? [[fingerprint, previous]] : [])
+  const observe = createAgentModelCatalogEntryFactory(entries, new Set(), () => at)
+  return observe(fingerprint, agent, success, source)
+}
 
 it("takes an ACP listing's configured default over a chat-learned one and keeps the chat's listing", () => {
   const identity = { agent: 'antigravity', fingerprint: 'agy' }
@@ -80,39 +95,28 @@ it('keeps a signed-in listing through signed-out probes and recovers on sign-in'
   const probe = (ids: string[], extra: object = {}) => ({
     origin: 'probe' as const,
     models: ids.map(model),
+    setup: { command: 'claude', env: 'none' },
     complete: true,
     ...extra
   })
   const signedOutProbe = probe(['claude-sonnet'], {
-    unavailable: { reason: 'notSignedIn', account: 'system' }
+    unavailable: { reason: 'notSignedIn' as const, account: 'system' as const }
   })
-  const signedIn = agentModelCatalogEntryWithSuccess(
+  const signedIn = claudeCheck(
     undefined,
     identity,
     probe(['claude-sonnet', 'gateway-model'], { configured: { model: 'gateway-model' } }),
     'discovery',
     1
   )!
-  const signedOut = agentModelCatalogEntryWithSuccess(
-    signedIn,
-    identity,
-    signedOutProbe,
-    'discovery',
-    2
-  )!
-  const stillSignedOut = agentModelCatalogEntryWithSuccess(
-    signedOut,
-    identity,
-    signedOutProbe,
-    'discovery',
-    3
-  )!
+  const signedOut = claudeCheck(signedIn, identity, signedOutProbe, 'discovery', 2)!
+  const stillSignedOut = claudeCheck(signedOut, identity, signedOutProbe, 'discovery', 3)!
 
   expect(stillSignedOut.models.map((row) => row.id)).toEqual(['claude-sonnet', 'gateway-model'])
   expect(stillSignedOut.unavailable).toBe(true)
   expect(stillSignedOut.configured?.modelId).toBe('gateway-model')
 
-  const recovered = agentModelCatalogEntryWithSuccess(
+  const recovered = claudeCheck(
     stillSignedOut,
     identity,
     probe(['claude-sonnet', 'gateway-model', 'new-model']),
@@ -126,24 +130,19 @@ it('keeps a signed-in listing through signed-out probes and recovers on sign-in'
   ])
   expect(recovered.unavailable).toBeUndefined()
 
-  const firstSignedOut = agentModelCatalogEntryWithSuccess(
-    undefined,
-    identity,
-    signedOutProbe,
-    'discovery',
-    1
-  )!
+  const firstSignedOut = claudeCheck(undefined, identity, signedOutProbe, 'discovery', 1)!
   expect(firstSignedOut.models.map((row) => row.id)).toEqual(['claude-sonnet'])
 })
 
 it('adds new models from a signed-out probe without dropping kept models or stealing default, and lets a signed-in probe shrink the list', () => {
   const identity = { agent: 'claude', fingerprint: 'claude' }
   const model = (id: string, isDefault = false) => ({ id, label: id, isDefault, efforts: [] })
-  const signedIn = agentModelCatalogEntryWithSuccess(
+  const signedIn = claudeCheck(
     undefined,
     identity,
     {
       origin: 'probe',
+      setup: { command: 'claude', env: 'none' },
       complete: true,
       models: [model('claude-opus-5-5'), model('gateway-model')],
       configured: { model: 'gateway-model' }
@@ -152,11 +151,12 @@ it('adds new models from a signed-out probe without dropping kept models or stea
     1
   )!
 
-  const signedOutWithNew = agentModelCatalogEntryWithSuccess(
+  const signedOutWithNew = claudeCheck(
     signedIn,
     identity,
     {
       origin: 'probe',
+      setup: { command: 'claude', env: 'none' },
       complete: true,
       models: [
         model('claude-opus-5-5'),
@@ -178,11 +178,12 @@ it('adds new models from a signed-out probe without dropping kept models or stea
   expect(signedOutWithNew.unavailable).toBe(true)
   expect(signedOutWithNew.configured?.modelId).toBe('gateway-model')
 
-  const shorterSignedIn = agentModelCatalogEntryWithSuccess(
+  const shorterSignedIn = claudeCheck(
     signedOutWithNew,
     identity,
     {
       origin: 'probe',
+      setup: { command: 'claude', env: 'none' },
       complete: true,
       models: [model('claude-opus-5-6')],
       configured: { model: 'claude-opus-5-6' }

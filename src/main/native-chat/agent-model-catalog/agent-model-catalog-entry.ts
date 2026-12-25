@@ -31,8 +31,13 @@ export type AgentModelCatalogSource = 'discovery' | 'live'
 /** A process listing models again: the IDs it last listed, or whatever it holds after a reattach. */
 export type AgentModelCatalogRelisting = 'same-models' | 'reattached'
 
+/** `remembered`: signed in, Claude listed it; the latest signed-out check did not. */
+export type AgentModelCatalogRow = AgentSessionModelOption & { remembered?: true }
+
 export type AgentModelCatalogSuccess = {
   models: AgentSessionModelOption[]
+  /** Digests of the command, login and gateway a Claude check used; unreadable parts are absent. */
+  setup?: Record<string, string>
   /** Transient probe progress; unvisited demands remain eligible for the next batch. */
   attemptedModels?: readonly string[]
   fastModeSupport?: AgentSessionFastModeSupport
@@ -52,7 +57,9 @@ export type AgentModelCatalogSuccess = {
 }
 
 export type AgentModelCatalogListing = {
-  models: AgentSessionModelOption[]
+  models: AgentModelCatalogRow[]
+  /** Claude's last complete signed-in check: its setup, and how many leading rows it listed. */
+  signedIn?: { setup: Record<string, unknown>; rows: number }
   fastModeSupport?: AgentSessionFastModeSupport
   origin: 'live-session' | 'probe'
   at: number
@@ -179,7 +186,7 @@ export function agentModelCatalogEntryWithSuccess(
     source === 'discovery'
       ? success.unavailable
         ? true
-        : accountKnown && success.complete !== false
+        : accountKnown && (identity.agent !== 'claude' || success.complete !== false)
           ? undefined
           : previous?.unavailable
       : previous?.unavailable
@@ -194,7 +201,10 @@ export function agentModelCatalogEntryWithSuccess(
     const { unavailable: _previousUnavailable, ...rest } = previous
     return { ...rest, ...(unavailable ? { unavailable } : {}) }
   }
-  return { ...entry, ...(unavailable ? { unavailable } : {}) }
+  return {
+    ...entry,
+    ...(unavailable ? { unavailable } : {})
+  }
 }
 
 function buildEntryWithSuccess(
@@ -204,33 +214,21 @@ function buildEntryWithSuccess(
   source: AgentModelCatalogSource,
   at: number
 ): AgentModelCatalogEntry | null {
-  const { agent, fingerprint } = identity
-  if (modelCatalogOwnership.independentAgentModelCatalog(agent)) {
+  if (modelCatalogOwnership.independentAgentModelCatalog(identity.agent)) {
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    const kept = previous?.discovered?.complete === true ? previous.discovered : null
-    if (kept && previous && success.complete !== true) {
+    if (success.complete !== true && previous?.discovered?.complete === true) {
       return previous
     }
-    // An unavailable probe (e.g. signed out) lists only what the account can reach; keep a complete listing.
-    if (kept && previous && success.unavailable !== undefined) {
-      const added = success.models
-        .filter((row) => !kept.models.some(({ id }) => id === row.id))
-        .map((row) => ({ ...row, isDefault: false }))
-      if (added.length === 0) {
-        return previous
-      }
-      const merged = { ...kept, models: [...kept.models, ...added] }
-      return agentModelCatalogEntry(agent, fingerprint, merged, null, previous.configured)
-    }
+    const signedIn = identity.agent === 'claude' && success.complete && !success.unavailable
     const choice = configuredCatalogChoice(
       success.models,
       success.complete === true ? success.configured?.model : undefined
     )
     return agentModelCatalogEntry(
-      agent,
-      fingerprint,
+      identity.agent,
+      identity.fingerprint,
       {
         models: configuredDeclarationModels(
           success.models.map((row) => ({ ...row })),
@@ -239,6 +237,9 @@ function buildEntryWithSuccess(
         origin: success.origin,
         at,
         complete: success.complete === true,
+        ...(signedIn && success.setup
+          ? { signedIn: { setup: success.setup, rows: success.models.length } }
+          : {}),
         ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {})
       },
       null,
@@ -253,13 +254,14 @@ function buildEntryWithSuccess(
   }
   // A later listing must not forget a menu a chat confirmed; probes stay model-specific-only.
   const models =
-    modelCatalogOwnership.usesModelSpecificAcpEfforts(agent) ||
-    modelCatalogOwnership.confirmsListedEffortAtSend(agent)
+    modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
+    modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent)
       ? fillUnknownModelEfforts(success.models, previous?.models ?? [])
       : success.models
   if (models.length === 0) {
     return null
   }
+  const { agent, fingerprint } = identity
   // Pi and agy listings name the model and level their settings start a chat on.
   const settings = source === 'discovery' ? success.configured : undefined
   const choice = settings?.model ? { modelId: settings.model, effort: settings.effort } : undefined

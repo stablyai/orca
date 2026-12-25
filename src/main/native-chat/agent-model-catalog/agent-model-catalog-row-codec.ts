@@ -7,7 +7,8 @@ import {
   agentModelCatalogEntry,
   type AgentModelCatalogConfiguredDefault,
   type AgentModelCatalogEntry,
-  type AgentModelCatalogListing
+  type AgentModelCatalogListing,
+  type AgentModelCatalogRow
 } from './agent-model-catalog-entry'
 import { serializedAgentModelCatalogListing } from './agent-model-catalog-listing-key'
 import { configuredDeclarationModels } from './agent-model-catalog-models'
@@ -74,7 +75,7 @@ function parseChoice(value: unknown): AgentSessionOptionChoice | null {
   return { value: choice, label, ...(description ? { description } : {}) }
 }
 
-function parseModel(value: unknown): AgentSessionModelOption | null {
+function parseModel(value: unknown): AgentModelCatalogRow | null {
   const row = asRecord(value)
   const id = text(row?.id)
   const label = text(row?.label)
@@ -100,6 +101,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     ...(row.effortsKnown === false ? { effortsKnown: false as const } : {}),
     ...(description ? { description } : {}),
     isDefault: row.isDefault === true,
+    ...(row.remembered === true ? { remembered: true as const } : {}),
     ...(defaultEffort ? { defaultEffort } : {}),
     efforts: efforts.filter((effort): effort is AgentSessionOptionChoice => effort !== null),
     ...(row.levelVariants === true ? { levelVariants: true as const } : {}),
@@ -142,6 +144,8 @@ function parseListing(
   const support = asRecord(row.fastModeSupport)
   const supported = support?.supported
   const supportReason = text(support?.reason)
+  const signedIn = asRecord(row.signedIn)
+  const setup = asRecord(signedIn?.setup)
   return {
     models: pool.internModelList(
       models.filter((model): model is AgentSessionModelOption => model !== null)
@@ -157,6 +161,9 @@ function parseListing(
     origin: row.origin,
     at: row.at,
     ...(typeof row.listedAt === 'number' ? { listedAt: row.listedAt } : {}),
+    ...(setup && typeof signedIn?.rows === 'number'
+      ? { signedIn: { setup, rows: signedIn.rows } }
+      : {}),
     ...(row.listsEveryModel === true ? { listsEveryModel: true } : {}),
     ...(typeof row.complete === 'boolean' ? { complete: row.complete } : {})
   }

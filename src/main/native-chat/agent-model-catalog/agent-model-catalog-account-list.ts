@@ -19,8 +19,12 @@ export function seedAccountList(
     return
   }
   const entry = deps.store.observation(scope.fingerprint)
-  // A listing kept through an unavailable probe is cached display data, not a fresh discovery.
-  if (!entry || entry.discovered?.complete !== true || entry.unavailable) {
+  // A half-finished Claude check renews nothing, and remembered rows were not in the latest one.
+  if (
+    entry?.discovered?.complete !== true ||
+    (agent === 'claude' && deps.store.isStale(entry)) ||
+    entry.discovered.models.some((row) => row.remembered)
+  ) {
     return
   }
   const listing = entry.discovered

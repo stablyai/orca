@@ -5,6 +5,7 @@ import {
   evictAgentModelCatalogEntries,
   recordAgentModelCatalogConfiguredDefault,
   createAgentModelCatalogSuccessWriter,
+  partialAttemptHeld,
   retireAgentModelCatalogObservations,
   agentModelCatalogLaunchAgents
 } from './agent-model-catalog-entry-lifetime'
@@ -187,6 +188,8 @@ export class AgentModelCatalogStore {
   }
 
   expireFailures(agent: string): void {
+    // The account may have changed, so Claude's next check stands alone.
+    this.entries.forEach(({ discovered }) => agent === 'claude' && delete discovered?.signedIn)
     this.retireListings(agent)
     this.failures.expireAgent(agent)
   }
@@ -323,20 +326,19 @@ export class AgentModelCatalogStore {
       return false
     }
     const entry = this.entries.get(fingerprint)
-    return !this.efforts.catalogAttemptActive(fingerprint) && (!entry || this.isStale(entry))
+    return !partialAttemptHeld(this.lifetimeState(), fingerprint) && (!entry || this.isStale(entry))
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
   heldReasonDue(fingerprint: string): boolean {
-    return this.failures.unavailableDue(fingerprint)
+    const held = partialAttemptHeld(this.lifetimeState(), fingerprint, 'claude')
+    return !held && this.failures.unavailableDue(fingerprint)
   }
 
   probeDue(fingerprint: string): boolean {
     return (
       this.shouldRefresh(fingerprint) ||
-      (!this.isListing(fingerprint) &&
-        !this.efforts.catalogAttemptActive(fingerprint) &&
-        this.heldReasonDue(fingerprint))
+      (!this.isListing(fingerprint) && this.heldReasonDue(fingerprint))
     )
   }
 
