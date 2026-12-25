@@ -21,7 +21,7 @@ const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
 
 type HoldRuntime = Pick<
   OrcaRuntimeService,
-  'readTerminalMailHold' | 'getTerminalOrchestrationCliTarget'
+  'readTerminalMailHold' | 'waitForMailHoldVerdict' | 'getTerminalOrchestrationCliTarget'
 > &
   Partial<
     Pick<OrcaRuntimeService, 'readSleepingMailHold' | 'notifyMessageArrived' | 'getOrchestrationDb'>
@@ -53,7 +53,7 @@ async function readDeliveryHoldWithWarning(
     return null
   }
   if (recipient.startsWith('dispatch:')) {
-    const dispatch = db.getDispatchContextById(recipient.slice('dispatch:'.length))
+    const dispatch = db.dispatches.getDispatchContextById(recipient.slice('dispatch:'.length))
     // Mail to a Dispatch not running now follows its Task, not a terminal's note.
     if (dispatch?.status !== 'dispatched') {
       return null
@@ -71,7 +71,10 @@ async function readDeliveryHoldWithWarning(
         return typeof custody === 'object' ? custody.sessionId : null
       },
       readChatAdmit,
-      readTerminalHold: (mailbox) => runtime.readTerminalMailHold(mailbox)
+      readTerminalHold: async (mailbox) => {
+        await runtime.waitForMailHoldVerdict(mailbox)
+        return runtime.readTerminalMailHold(mailbox)
+      }
     }))
   const warning: SendRecipientWarning | null = hold
     ? {

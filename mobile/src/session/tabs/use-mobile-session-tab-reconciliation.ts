@@ -14,6 +14,7 @@ import { useMobileSessionTabsReconciliation } from './use-mobile-session-tabs-re
 import { PendingTerminalHandleRecoveryContextCache } from '../../terminal/session/inventory/pending-terminal-handle-recovery'
 import { hasConnectedTerminalAbsentFromSessionTabs } from '../../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
+import { hostListedTabs } from './unlisted-created-tab'
 import type { MobileSessionMarkdownActionsModel } from '../../files/session-documents/use-mobile-session-markdown-actions'
 import { withoutSessionTabHostOwnership } from './mobile-session-tab-status-clock'
 import { useMobileSessionLastTabs } from './mobile-session-last-tabs'
@@ -21,8 +22,9 @@ import {
   mobileBrowserHostSupport,
   NO_MOBILE_BROWSER_HOST_SUPPORT
 } from '../../browser/mobile-browser-host-support'
+import type { MobileSessionTabReconciliationScope } from './mobile-session-tab-reconciliation-scope'
 
-export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownActionsModel) {
+export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconciliationScope) {
   const {
     hostId,
     worktreeId,
@@ -33,6 +35,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     activeSessionTabIdRef,
     terminalsRef,
     appliedSessionTabsRevisionRef,
+    appliedSnapshotMarkerRef,
     closedTabTombstonesRef,
     orphanedMarkdownTabIdsRef,
     setMarkdownDocs,
@@ -41,6 +44,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     terminalGestureInputInFlightRef,
     terminalDiagnosticsRef,
     pendingBrowserFocusPageIdRef,
+    pendingSelectionRef,
     openingLinkPageId,
     switchSessionTabRef,
     setBrowserScreencastSupported,
@@ -76,7 +80,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     ): void => {
       // Only host-accepted strips; exclude synthetic orphaned draft tabs so discarded drafts never flash on reopen.
       rememberLastSessionTabs(
-        effectiveTabs.filter((tab) => !orphanedMarkdownTabIdsRef?.current.has(tab.id))
+        hostListedTabs(effectiveTabs, pendingSelectionRef.current).filter(
+          (tab) => !orphanedMarkdownTabIdsRef?.current.has(tab.id)
+        )
       )
       runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
         effectiveTabs,
@@ -106,16 +112,42 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
   useLayoutEffect(() => {
     openingPageRef.current = openingLinkPageId
   }, [openingLinkPageId])
-  const hasSessionTabsRecoveryNeed = useCallback(
-    () =>
+  const hasSessionTabsRecoveryNeed = useCallback(() => {
+    const pending = pendingSelectionRef.current
+    return (
+      (pending?.kind === 'tab' && (pending.retryUntil ?? 0) > Date.now()) ||
       closedTabTombstonesRef.current.size > 0 ||
       (pendingBrowserFocusPageIdRef.current !== null &&
         pendingBrowserFocusPageIdRef.current !== openingPageRef.current) ||
-      hasConnectedTerminalAbsentFromSessionTabs(terminalsRef.current, sessionTabsRef.current) ||
+      hasConnectedTerminalAbsentFromSessionTabs(
+        terminalsRef.current,
+        hostListedTabs(sessionTabsRef.current, pending)
+      ) ||
       hasSenderSyncNeed() ||
       // Exhausted/absent chat handles need a fresh tab snapshot to discover the graph reload’s replacement.
-      nativeChatStream.hasTabsRecoveryNeed(),
-    [hasSenderSyncNeed, nativeChatStream]
+      nativeChatStream.hasTabsRecoveryNeed()
+    )
+  }, [hasSenderSyncNeed, nativeChatStream, pendingSelectionRef])
+  // A stream can update inventory during Back verification without superseding a newer list.
+  const canApplyConcurrentList = useCallback(
+    (result: SessionTabsResult) => {
+      const pending = pendingSelectionRef.current
+      const marker = appliedSnapshotMarkerRef.current
+      if (
+        pending?.kind !== 'tab' ||
+        !pending.fallbackTabId ||
+        (result.publicationEpoch ?? null) !== marker.epoch
+      ) {
+        return false
+      }
+      if (result.snapshotVersion < marker.version) {
+        // This stream has already passed a list captured after activation. Its next frame can settle Back.
+        pending.verifiedStreamEpoch = marker.epoch
+        return false
+      }
+      return true
+    },
+    [pendingSelectionRef, appliedSnapshotMarkerRef]
   )
   const getSessionTabsApplicationRevision = useCallback(
     () => appliedSessionTabsRevisionRef.current,
@@ -165,6 +197,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     applySessionTabs,
     consumeAcceptedSessionTabs,
     observeListResult: observeListSenderResult,
+    canApplyConcurrentList,
     captureListFence: captureListSenderFence,
     fetchTerminals,
     terminalInventoryRecoveryScopeKey: terminalInventoryRecoveryScope,

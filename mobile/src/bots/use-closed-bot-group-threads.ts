@@ -4,7 +4,7 @@ import { closedBotGroupThreadsStorageKey } from '../mobile-web-shell/page-storag
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { closedBotGroupThreadsScope } from './closed-bot-group-threads-codec'
 import { defaultClosedBotGroupThreadsStore } from './closed-bot-group-threads-store'
-import { botFailureMessage } from './bot-failure-message'
+import { botFailureMessage } from './core/bot-failure-message'
 import { groupNewThread } from './bot-group-operations'
 
 export { clearClosedBotGroupThreads } from './closed-bot-group-threads-store'
@@ -95,7 +95,7 @@ export function useStartBotGroupThread(
   setError: (error: string) => void
 ) {
   const [startingThread, setStartingThread] = useState(false)
-  const startThread = async () => {
+  const startThread = useCallback(async () => {
     if (startingThread) {
       return
     }
@@ -108,6 +108,6 @@ export function useStartBotGroupThread(
     } finally {
       setStartingThread(false)
     }
-  }
+  }, [client, groupId, openRoom, setError, startingThread])
   return { startThread, startingThread }
 }

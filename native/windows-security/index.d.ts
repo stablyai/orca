@@ -109,6 +109,15 @@ export declare function spawnDetachedIsolated(
   onExit: (code: number) => void
 ): IsolatedSpawnResult
 
+/** `spawnDetachedIsolated` for a GUI app, whose first window shows normally; older binaries lack it. */
+export declare function spawnDetachedAppIsolated(
+  file: string,
+  commandLine: string,
+  cwd: string,
+  environmentBlock: string,
+  onExit: (code: number) => void
+): IsolatedSpawnResult
+
 /** `error` names the failed Win32 call when the owning process or its token can't be read. */
 export type TcpClientOwner = { pid: number; sid: string } | { pid: number; error: string }
 
@@ -122,6 +131,13 @@ export declare function tcpClientOwnerAsync(
   serverHost: string,
   serverPort: number
 ): Promise<TcpClientOwner | null>
+
+/**
+ * The share behind each drive letter in `letters` (such as `QR`), as this logon maps it; a local path for
+ * a disk; '' when this logon has nothing connected there; null when Windows won't name it. Follows
+ * `subst`. Never opens a drive.
+ */
+export declare function driveConnectionsAsync(letters: string): Promise<(string | null)[]>
 
 /**
  * Decrypts a current-user DPAPI blob (no entropy, never prompts). Returns null when DPAPI refuses

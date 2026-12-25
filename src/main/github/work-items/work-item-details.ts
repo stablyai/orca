@@ -183,10 +183,7 @@ export async function getWorkItemDetails(
               timelineItems: collapsed.timelineItems
             }
           }
-          const [
-            { body, bodyUnavailable, bodyImageUrls, comments, assignees, timelineItems },
-            participants
-          ] = await Promise.all([
+          const [{ comments, assignees, ...issueContent }, participants] = await Promise.all([
             getIssueBodyAndComments(
               repoPath,
               item.number,
@@ -214,13 +211,10 @@ export async function getWorkItemDetails(
           )
           return {
             item: enrichItemDisplayAvatars(item, mentionParticipants),
-            body,
-            bodyUnavailable,
-            bodyImageUrls,
+            ...issueContent,
             comments,
             assignees: item.assignees?.map((user) => user.login) ?? assignees,
-            participants: mentionParticipants,
-            timelineItems
+            participants: mentionParticipants
           }
         })
       }
@@ -229,21 +223,29 @@ export async function getWorkItemDetails(
       const detailContext = withWorkItemDetailsPermit(() =>
         getPRDetailContext(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
       )
+      const detailMetadata = detailContext.then(async ({ metadata, needsRenderedBody }) => {
+        if (metadata && !needsRenderedBody) {
+          return metadata
+        }
+        const rendered = await withWorkItemDetailsPermit(() =>
+          getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+        )
+        // Files are read after the context, so a head from this later read could be newer than them.
+        return rendered.bodyUnavailable && metadata
+          ? metadata
+          : { ...rendered, ...metadata, body: rendered.body }
+      })
+      const headPinned = detailContext.then(({ metadata }) => metadata ?? detailMetadata)
       const [context, metadata, files, comments] = await Promise.all([
         detailContext,
-        detailContext.then(async ({ metadata, needsRenderedBody }) => {
-          if (metadata && !needsRenderedBody) {
-            return metadata
-          }
-          const rendered = await withWorkItemDetailsPermit(() =>
-            getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+        detailMetadata,
+        // Read fresh paths after pinning the head. Approval rechecks that same head before sending.
+        headPinned.then(() =>
+          withWorkItemDetailsPermit(() =>
+            getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
+              noCache: true
+            })
           )
-          return rendered.bodyUnavailable && metadata ? metadata : rendered
-        }),
-        withWorkItemDetailsPermit(() =>
-          getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
-            noCache: canonical
-          })
         ),
         resolvedRepository
           ? getPRComments(
@@ -256,7 +258,7 @@ export async function getWorkItemDetails(
             )
           : Promise.resolve([])
       ])
-      const { viewedStates, participants, standingVerdicts } = context
+      const { viewedStates, participants, standingVerdicts, viewerReview } = context
 
       const headSha = metadata.headSha ?? item.headSha
       const [mentionParticipants, { checks, summary }] = await Promise.all([
@@ -304,6 +306,7 @@ export async function getWorkItemDetails(
         headSha: metadata.headSha,
         baseSha: metadata.baseSha,
         pullRequestId: viewedStates?.pullRequestId,
+        viewerReview,
         checks,
         files: files === null ? undefined : mergePRFileViewedStates(files, viewedStates),
         filesUnavailable: files === null,

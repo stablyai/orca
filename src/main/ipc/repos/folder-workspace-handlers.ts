@@ -132,7 +132,8 @@ export function registerFolderWorkspaceHandlers(
         'invalid_folder_workspace_delete_args'
       )
       // Runtime owns teardown of PTYs, browsers and sessions, plus success notifications.
-      const { assertNotBotGroupHomeFolderWorkspace } = await import('../../bots/bot-group-runtime')
+      const { assertNotBotGroupHomeFolderWorkspace } =
+        await import('../../bots/groups/bot-group-runtime')
       assertNotBotGroupHomeFolderWorkspace(runtime, args.folderWorkspaceId)
       return runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)
     }

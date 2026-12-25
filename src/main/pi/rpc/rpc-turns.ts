@@ -3,6 +3,7 @@ import type {
   StructuredAgentSessionCommandRun
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
+import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { PiRpcCompaction } from './rpc-compaction'
 import { PiRpcContextUsage } from './rpc-context-usage'
 import { PiRpcUsageReadBack } from './rpc-usage-read-back'
@@ -67,9 +68,7 @@ export class PiRpcTurns {
         this.awaitingRunTrigger = false
         this.commandCompleted()
       },
-      rejectedAfterAcceptance: (fact) => {
-        this.failure.set(fact)
-      },
+      rejectedAfterAcceptance: (fact) => this.failure.set(fact),
       beforeWrite: () => this.touch(),
       refused: (held) => {
         showPiRpcIdleRows(held, deps)
@@ -150,7 +149,10 @@ export class PiRpcTurns {
           placePiRpcIdleRows(events, this.delivery, this.deps)
           return
         }
-        this.touch()
+        // An extension message sent once Pi settles starts no work, so the idle check stands.
+        if (!this.settling || message?.role !== 'custom') {
+          this.touch()
+        }
         if (message && frame.type === 'message_end') {
           this.messageEnded(message)
         }
@@ -211,6 +213,14 @@ export class PiRpcTurns {
     if (contentLost && this.active && !this.ended) {
       this.deps.lane.apply([piRpcSkippedEventNotice(this.active)])
     }
+  }
+
+  /** Shows rows Pi sent outside its message stream. */
+  showRows(rows: readonly ProviderTimelineEvent[]): void {
+    if (!this.active) {
+      return placePiRpcIdleRows(rows, this.delivery, this.deps)
+    }
+    this.deps.lane.apply(rows)
   }
 
   stop(): void {

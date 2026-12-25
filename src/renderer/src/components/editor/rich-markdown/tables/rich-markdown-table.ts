@@ -1,4 +1,5 @@
-import { renderTableToMarkdown, Table } from '@tiptap/extension-table'
+import type { JSONContent } from '@tiptap/core'
+import { renderTableToMarkdown, Table, TableCell, TableHeader } from '@tiptap/extension-table'
 import { createRawMarkdownAtomScan, matchRawMarkdownAtomAt } from '../raw-source/raw-markdown-html'
 import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
 import {
@@ -8,6 +9,8 @@ import {
 
 const tokenizer = Table.config.markdownTokenizer
 
+// NUL is the placeholder itself; Tiptap would collapse the non-ASCII spaces.
+const SAVED_IN_CELL = /\0|[^\S\t\n\v\f\r ]/g
 const CELL_PIPE = /(?<!\\)((?:\\\\)*)\|/g
 
 function escapePlainCellPipes(markdown: string): string {
@@ -33,7 +36,7 @@ function renderCell(
         i = skipMarkdownBacktickRun(markdown, i) - 1
         continue
       }
-      result += escapePlainCellPipes(markdown.slice(plainStart, i)).replace(/\0/g, save)
+      result += escapePlainCellPipes(markdown.slice(plainStart, i)).replace(SAVED_IN_CELL, save)
       result += escapePlainCellPipes(markdown.slice(i, end)).replace(/\0| {2,}|[^\S \r\n]/g, save)
       plainStart = end
       i = end - 1
@@ -43,13 +46,79 @@ function renderCell(
     if (atom) {
       result += (
         escapePlainCellPipes(markdown.slice(plainStart, i)) + markdown.slice(i, atom.end)
-      ).replace(/\0/g, save)
+      ).replace(SAVED_IN_CELL, save)
       plainStart = atom.end
       i = atom.end - 1
     }
   }
-  return result + escapePlainCellPipes(markdown.slice(plainStart)).replace(/\0/g, save)
+  return result + escapePlainCellPipes(markdown.slice(plainStart)).replace(SAVED_IN_CELL, save)
 }
+
+// Markdown has no merged cells: leave the places they cover empty so values keep their column.
+function splitMergedCells(table: JSONContent): JSONContent {
+  const rows = table.content ?? []
+  const isMerged = ({ attrs }: JSONContent) => attrs?.colspan > 1 || attrs?.rowspan > 1
+  if (!rows.some((row) => row.content?.some(isMerged))) {
+    return table
+  }
+  const grid = rows.map((): JSONContent[] => [])
+  const startColumns = new Set<number>()
+  rows.forEach((row, top) => {
+    let left = 0
+    for (const cell of row.content ?? []) {
+      while (grid[top][left]) {
+        left += 1
+      }
+      const { colspan = 1, rowspan = 1 }: Record<string, number> = cell.attrs ?? {}
+      for (const cells of grid.slice(top, top + rowspan)) {
+        for (let column = left; column < left + colspan; column += 1) {
+          cells[column] = { type: 'tableCell' }
+        }
+      }
+      grid[top][left] = cell
+      startColumns.add(left)
+    }
+  })
+  const content = grid.map((cells, index) => ({
+    ...rows[index],
+    content: cells.filter((_, column) => startColumns.has(column))
+  }))
+  return { ...table, content }
+}
+
+function readSpan(cell: HTMLElement, name: 'colspan' | 'rowspan', max: number): number {
+  const span = Math.trunc(Number(cell.getAttribute(name)))
+  return span >= 1 ? Math.min(span, Math.max(1, max)) : 1
+}
+
+function widestRow(cell: HTMLElement): number {
+  const rows = cell.closest('table')?.rows ?? []
+  return Array.from(rows).reduce((widest, row) => Math.max(widest, row.cells.length), 0)
+}
+
+// Pasted spans can be any text or size, and the editor adds a real cell for every place they cover.
+const spanAttributes = {
+  colspan: {
+    default: 1,
+    parseHTML: (cell: HTMLElement) => {
+      const span = readSpan(cell, 'colspan', 1000)
+      return span > 100 ? Math.min(span, Math.max(100, widestRow(cell))) : span
+    }
+  },
+  rowspan: {
+    default: 1,
+    parseHTML: (cell: HTMLElement) =>
+      readSpan(cell, 'rowspan', cell.closest('table')?.rows.length ?? 1)
+  }
+}
+
+export const richMarkdownTableCells = [TableHeader, TableCell].map((cell) =>
+  cell.extend({
+    addAttributes() {
+      return { ...this.parent?.(), ...spanAttributes }
+    }
+  })
+)
 
 const RichMarkdownTable = Table.extend({
   markdownTokenizer:
@@ -80,14 +149,14 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
         original += text
         return '\0'.repeat(text.length)
       }
-      const table = renderTableToMarkdown(node, {
+      const table = renderTableToMarkdown(splitMergedCells(node), {
         ...h,
         renderChildren: (nodes, separator) => {
           const markdown = h.renderChildren(nodes, separator)
           return markdown.includes('|') ||
             (markdown.includes('`') && /  |[^\S \r\n]/.test(markdown))
             ? renderCell(markdown, htmlSuperscriptLinks, save)
-            : markdown.replace(/\0/g, save)
+            : markdown.replace(SAVED_IN_CELL, save)
         }
       })
       let index = 0
