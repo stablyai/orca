@@ -7,13 +7,9 @@ import {
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
 import type { BotItem, BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
-import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import type { RpcContext } from '../core'
 
-type WaitingReader = Pick<
-  RpcContext,
-  'clientKind' | 'clientCapabilities' | 'caller' | 'callerScope'
->
+type WaitingReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities' | 'caller'>
 
 function readsWaiting(ctx: WaitingReader): boolean {
   // An in-process or local-socket caller is this build; only a negotiated client can predate it.
@@ -25,34 +21,13 @@ function readsWaiting(ctx: WaitingReader): boolean {
 
 const shown = (status: unknown): unknown => (status === 'waiting' ? 'working' : status)
 
-type ItemShown = Pick<BotItem, 'status'> & Partial<Pick<BotItem, 'links'>>
-
-export function botItemsForClient<T extends ItemShown>(
+export function botItemsForClient<T extends Pick<BotItem, 'status'>>(
   items: readonly T[],
   ctx: WaitingReader
 ): T[] {
-  const reachable = linksForTeammate(items, ctx)
   return readsWaiting(ctx)
-    ? reachable
-    : reachable.map((item) => (item.status === 'waiting' ? { ...item, status: 'working' } : item))
-}
-
-/** A teammate reaches only the agent shared with them, so another agent's linked item reads as one
- *  that can't be read. */
-function linksForTeammate<T extends ItemShown>(items: readonly T[], ctx: WaitingReader): T[] {
-  const share = actingTeammateOf(ctx)
-  return items.map((item) =>
-    share && item.links?.some((link) => link.kind === 'item')
-      ? {
-          ...item,
-          links: item.links.map((link) =>
-            link.kind === 'item' && link.item?.owner.botId !== share.botId
-              ? { ...link, item: null }
-              : link
-          )
-        }
-      : item
-  )
+    ? [...items]
+    : items.map((item) => (item.status === 'waiting' ? { ...item, status: 'working' } : item))
 }
 
 export function botItemCountsForClient(

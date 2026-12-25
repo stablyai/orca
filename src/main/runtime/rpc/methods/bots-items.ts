@@ -38,6 +38,7 @@ import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import {
   botNamed,
+  itemView,
   listedItemLink,
   pageSize,
   parseCursor,
@@ -193,8 +194,8 @@ async function runReassign(
     }
   }
   if (out.unchanged) {
-    const [shown] = botItemsForClient(await runtime.botItems.views([item]), context)
-    return { item: shown!, eventId: null, unchanged: true as const }
+    const shown = await itemView(context, item)
+    return { item: shown, eventId: null, unchanged: true as const }
   }
   const updated = (await store.get(item.uid)) ?? item
   if (writerSessionId) {
@@ -203,14 +204,14 @@ async function runReassign(
   const prev = out.previousOwnerBotId
   const moved = prev && prev !== updated.ownerBotId
   runtime.botItems.changed(moved ? [{ uid: updated.uid, ownerBotId: prev }, updated] : [updated])
-  const [shown] = botItemsForClient(await runtime.botItems.views([updated]), context)
+  const shown = await itemView(context, updated)
   if (writerSessionId && out.eventId !== null) {
-    await noteBotItemWrite(store, writerSessionId, updated, out.eventId, shown!.links)
+    await noteBotItemWrite(store, writerSessionId, updated, out.eventId, shown.links)
   }
   if (out.eventId !== null && target.kind === 'bot') {
     await runtime.botItems.sendOwedMail()
   }
-  return { item: shown!, eventId: out.eventId === null ? null : botItemEventId(out.eventId) }
+  return { item: shown, eventId: out.eventId === null ? null : botItemEventId(out.eventId) }
 }
 
 const REASSIGN = defineMethod({

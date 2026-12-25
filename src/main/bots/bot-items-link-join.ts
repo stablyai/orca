@@ -16,7 +16,7 @@ import {
   type BotItemPullRequest,
   type BotItemWorkerState
 } from '../../shared/bots/bot-items'
-import type { BotItemLinkedItem } from '../../shared/bots/bot-item-linked-item'
+import type { BotItemLinkFacts } from './bot-items-linked'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { IssueInfo, PRInfo } from '../../shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'
@@ -35,7 +35,7 @@ export type BotItemAutomations = () => readonly (Pick<
 > &
   Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>)[]
 
-type AutomationsById = ReadonlyMap<string, ReturnType<BotItemAutomations>[number]>
+export type AutomationsById = ReadonlyMap<string, ReturnType<BotItemAutomations>[number]>
 
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
@@ -150,7 +150,9 @@ export class BotItemLinkJoin {
       includeReports: false
     })
     const automationsById = this.automationsById(links)
-    return links.map((link) => this.linkView(link, workers.get(link.ref), automationsById))
+    return links.map((link) =>
+      this.linkView(link, { worker: workers.get(link.ref), automationsById })
+    )
   }
 
   /** One read of the host's automations for all of `links`: each read copies and sorts them all. */
@@ -235,12 +237,9 @@ export class BotItemLinkJoin {
     return entry ? { title: entry.data.title, state: entry.data.state } : null
   }
 
-  /** `linked`: what an `item:` link points at, read with the item; null when it can't be read. */
   linkView(
     link: BotItemLinkRecord,
-    read: WorkerRead | undefined,
-    automationsById?: AutomationsById,
-    linked: BotItemLinkedItem | null = null
+    { worker: read, automationsById, linked }: BotItemLinkFacts
   ): BotItemLinkView {
     switch (link.kind) {
       case 'dispatch': {
@@ -296,7 +295,7 @@ export class BotItemLinkJoin {
         }
       }
       case 'item':
-        return { kind: 'item', ref: link.ref, item: linked }
+        return { kind: 'item', ref: link.ref, item: linked ?? null }
     }
   }
 }

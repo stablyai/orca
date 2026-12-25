@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import type { BotItem } from '../../shared/bots/bot-items'
 import { botItemJsonView } from './bot-item-cli-status'
 
@@ -39,21 +39,11 @@ const item: BotItem = {
 }
 
 // Items Board reads this JSON: a linked item's status must use the same word as the item's own.
-describe('botItemJsonView', () => {
-  it('names in progress the same way for a shown item and its linked items', () => {
-    expect(botItemJsonView({ item })).toMatchObject({
-      item: {
-        status: 'in_progress',
-        links: [{ item: { status: 'in_progress' } }, { item: null }]
-      }
-    })
-  })
-
-  it('names in progress the same way for listed items and their linked items', () => {
-    expect(botItemJsonView({ items: [item] })).toMatchObject({
-      items: [
-        { status: 'in_progress', links: [{ item: { status: 'in_progress' } }, { item: null }] }
-      ]
-    })
-  })
+it('names in progress the same way for an item and the items it links, shown or listed', () => {
+  const named = {
+    status: 'in_progress',
+    links: [{ item: { status: 'in_progress' } }, { item: null }]
+  }
+  expect(botItemJsonView({ item })).toMatchObject({ item: named })
+  expect(botItemJsonView({ items: [item] })).toMatchObject({ items: [named] })
 })

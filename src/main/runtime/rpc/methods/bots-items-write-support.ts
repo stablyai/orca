@@ -26,6 +26,7 @@ import { runtimeBotOwnerNotice } from '../../../bots/automations/bot-could-not-f
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
 import { itemsWriter, type BotItemWriter } from './bots-items-caller'
+import { itemsForReader } from './bots-items-teammate-view'
 import { botItemsForClient } from './bots-items-waiting-compat'
 
 export type BotItemWriteResult = {
@@ -56,12 +57,14 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
   return itemsWriter(sessionId, context)
 }
 
-/** The item a number (as the CLI shows it) or uid names on this host. */
+/** The item a number (as the CLI shows it) or uid names on this host; null when none does. */
+async function findItem(store: BotItemsRemote, ref: string): Promise<BotItemRecord | null> {
+  return /^\d+$/.test(ref) ? store.byNumber(Number(ref)) : store.get(ref)
+}
+
 export async function resolveItem(store: BotItemsRemote, ref: string): Promise<BotItemRecord> {
   const trimmed = ref.trim()
-  const item = /^\d+$/.test(trimmed)
-    ? await store.byNumber(Number(trimmed))
-    : await store.get(trimmed)
+  const item = await findItem(store, trimmed)
   if (!item) {
     throw new BotItemError(
       'not_found',
@@ -73,10 +76,19 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
   return item
 }
 
+type ItemReader = Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities' | 'callerScope'>
+
+/** One item as this caller reads it. */
+export async function itemView(context: ItemReader, record: BotItemRecord): Promise<BotItem> {
+  const views = await context.runtime.botItems.views([record])
+  const [item] = botItemsForClient(itemsForReader(views, context), context)
+  return item!
+}
+
 /** What a write answers with: the item as it is now, and what the write did. The writer's chat shows
  *  the write as an item note; a write that asks the owner tells them. */
 export async function writeResult(
-  context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
+  context: ItemReader,
   outcome: BotItemWriteOutcome,
   writer: BotItemWriter,
   named: readonly BotItemLinkInput[] = []
@@ -89,15 +101,14 @@ export async function writeResult(
   }
   runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
-  const [view] = await runtime.botItems.views([record])
-  const [item] = botItemsForClient([view!], context)
+  const item = await itemView(context, record)
   if (outcome.eventId !== null) {
     const write = await noteBotItemWrite(
       store,
       writer.sessionId,
       record,
       outcome.eventId,
-      item!.links
+      item.links
     )
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
@@ -106,7 +117,7 @@ export async function writeResult(
       notifyBotItemQuestion(
         runtimeBotOwnerNotice(runtime),
         owner,
-        item!,
+        item,
         write,
         record.actsForAccounts
       )
@@ -115,9 +126,9 @@ export async function writeResult(
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
   const { uid: _uid, eventId, ...rest } = outcome
-  const linkedItems = namedItemLinks(item!, named, writer.bot.id)
+  const linkedItems = namedItemLinks(item, named, writer.bot.id)
   return {
-    item: item!,
+    item,
     eventId: eventId === null ? null : botItemEventId(eventId),
     ...rest,
     ...(linkedItems.length > 0 ? { linkedItems } : {})
@@ -261,9 +272,9 @@ async function linkedItemOf(
   botOf: (name: string) => Bot | null
 ): Promise<BotItemRecord | null> {
   // The last `#`: a bot's name can hold one. `#4` alone is how an item whose bot is gone shows.
-  const [, name = '', number] = /^(?:(.*)#)?(\d+)$/s.exec(ref) ?? []
+  const [, name = '', number] = /^(.*)#(\d+)$/s.exec(ref) ?? []
   if (number === undefined) {
-    return store.get(ref)
+    return findItem(store, ref)
   }
   const botName = name.trim()
   const bot = botName ? botOf(botName) : null
@@ -273,7 +284,7 @@ async function linkedItemOf(
       `item:${ref}: no bot named ${botName} on this computer. \`orca bot list\` lists them.`
     )
   }
-  const target = await store.byNumber(Number(number))
+  const target = await findItem(store, number)
   if (bot && target && target.ownerBotId !== bot.id) {
     throw new BotItemError(
       'invalid_argument',

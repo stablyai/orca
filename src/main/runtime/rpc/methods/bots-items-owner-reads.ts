@@ -17,6 +17,7 @@ import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { RpcContext } from '../core'
 import { itemsAccess } from './bots-items-caller'
 import { itemsSeenOf, itemsViewerOf, ownerActor } from './bots-items-owner-person'
+import { itemsForReader } from './bots-items-teammate-view'
 import { botItemCountsForClient, botItemsForClient } from './bots-items-waiting-compat'
 import { parseCursor } from './bots-items-write-support'
 
@@ -117,7 +118,10 @@ export async function listOwnerItems(
     )
     return {
       items: botItemsForClient(
-        params.needsYouOnly ? views.filter((item) => item.status === 'needs_you') : views,
+        itemsForReader(
+          params.needsYouOnly ? views.filter((item) => item.status === 'needs_you') : views,
+          context
+        ),
         context
       ),
       counts: params.needsYouOnly ? {} : botItemCountsForClient(named.counts, context),
@@ -129,7 +133,10 @@ export async function listOwnerItems(
     const views = await ownerViews(context, params.botId, needsYou, params.summary, false)
     return {
       items: botItemsForClient(
-        views.filter((item) => item.status === 'needs_you'),
+        itemsForReader(
+          views.filter((item) => item.status === 'needs_you'),
+          context
+        ),
         context
       ),
       counts: {},
@@ -155,7 +162,10 @@ export async function listOwnerItems(
   const stillOpen = open.filter((item) => !closedUids.has(item.uid))
   return {
     items: botItemsForClient(
-      await ownerViews(context, params.botId, [...stillOpen, ...closedRows], params.summary),
+      itemsForReader(
+        await ownerViews(context, params.botId, [...stillOpen, ...closedRows], params.summary),
+        context
+      ),
       context
     ),
     counts: botItemCountsForClient(closed.counts, context),

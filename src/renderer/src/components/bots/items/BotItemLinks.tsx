@@ -312,7 +312,6 @@ function Row({
 }): React.JSX.Element {
   const t = useTranslate()
   const onLinkOpened = useBotItemLinkOpened()
-  const openItem = useOpenLinkedBotItem(bot)
   switch (row.kind) {
     case 'worker':
       return (
@@ -343,25 +342,31 @@ function Row({
       return <FileRow row={row} fileContext={fileContext} />
     case 'automation':
       return <AutomationRow bot={bot} row={row} />
-    case 'item': {
-      // Unreadable, or its bot gone from this host: said so, and nothing to open it in.
-      const { item } = row
-      return (
-        <LinkRow
-          icon={<BotItemLinkedItemIcon item={item} />}
-          title={
-            <TitleWithLabel
-              title={item?.title ?? t('bots.items.link.itemMissing', 'Item not found')}
-              label={item && botItemLinkedItemName(item)}
-              muted={!item}
-            />
-          }
-          disabled={!item?.owner.name}
-          onClick={item ? () => openItem(item) : undefined}
-        />
-      )
-    }
+    case 'item':
+      return <LinkedItemRow bot={bot} row={row} />
   }
+}
+
+/** Unreadable, or its bot gone from this host: said so, and nothing to open it in. */
+function LinkedItemRow({
+  bot,
+  row: { item }
+}: {
+  bot: Bot
+  row: Extract<BotItemLinkRow, { kind: 'item' }>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const openItem = useOpenLinkedBotItem(bot)
+  const title = item?.title ?? t('bots.items.link.itemMissing', 'Item not found')
+  const name = item && botItemLinkedItemName(item)
+  return (
+    <LinkRow
+      icon={<BotItemLinkedItemIcon item={item} />}
+      title={<TitleWithLabel title={title} label={name} muted={!item} />}
+      disabled={!item?.owner.name}
+      onClick={item ? () => openItem(item) : undefined}
+    />
+  )
 }
 
 function AutomationRow({

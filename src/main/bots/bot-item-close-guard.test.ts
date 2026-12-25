@@ -120,7 +120,7 @@ describe('bot item close guard', () => {
             const workers = await join.readLinkedWorkers(dispatchRefs)
             return {
               uid: item.uid,
-              links: rawLinks.map((l) => join.linkView(l, workers.get(l.ref)))
+              links: rawLinks.map((l) => join.linkView(l, { worker: workers.get(l.ref) }))
             }
           })
         ),

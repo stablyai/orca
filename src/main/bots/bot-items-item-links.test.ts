@@ -5,15 +5,13 @@ import type { BotItemBotActor } from './bot-items-input'
 import type { BotItemsRemote } from './bot-items-ops'
 import { migrateSqliteSchema, sqliteSchemaAccess } from '../sqlite/sqlite-schema-write-floor'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
-import { botItemLinkedWords } from '../../shared/bots/bot-item-linked-item'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
-import { botItemsForClient } from '../runtime/rpc/methods/bots-items-waiting-compat'
+import { itemsForReader } from '../runtime/rpc/methods/bots-items-teammate-view'
 import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
 import {
   botOfName,
   itemLinksByUid,
-  namedItemLinks,
   parseItemLink
 } from '../runtime/rpc/methods/bots-items-write-support'
 
@@ -109,53 +107,11 @@ describe('item links', () => {
     })
     const item = makeTestBotItem(4, { links: [linked('qa'), linked('backend')] })
     const share = { kind: 'bot-share' as const, botId: 'qa', accountId: 'acct-1' }
-    expect(botItemsForClient([item], { callerScope: share })[0]!.links).toEqual([
+    expect(itemsForReader([item], { callerScope: share })[0]!.links).toEqual([
       linked('qa'),
       { kind: 'item', ref: 'backend-1', item: null }
     ])
-    expect(botItemsForClient([item], {})[0]!.links).toEqual(item.links)
-  })
-
-  it('answers a write with whose item each named link is, marking another bot’s', () => {
-    const linked = (ref: string, botId: string, number: number) => ({
-      kind: 'item' as const,
-      ref,
-      item: {
-        number,
-        owner: { botId, name: botId },
-        title: `Item ${number}`,
-        status: 'done' as const
-      }
-    })
-    const item = makeTestBotItem(9, {
-      links: [linked('u1', 'qa', 1), linked('u4', 'backend', 4), linked('u5', 'backend', 5)]
-    })
-    const named = [
-      { kind: 'item' as const, ref: 'u1' },
-      { kind: 'item' as const, ref: 'u4' }
-    ]
-    // Activity names a linked item as its link does, and keeps a ref it can't name.
-    expect(botItemLinkedWords(['item:u4', 'item:gone', 'pr:a/b#1'], item.links)).toEqual([
-      'backend #4',
-      'item:gone',
-      'pr:a/b#1'
-    ])
-    expect(namedItemLinks(item, named, 'qa')).toEqual([
-      {
-        ref: 'u1',
-        number: 1,
-        owner: { botId: 'qa', name: 'qa' },
-        title: 'Item 1',
-        anotherBot: false
-      },
-      {
-        ref: 'u4',
-        number: 4,
-        owner: { botId: 'backend', name: 'backend' },
-        title: 'Item 4',
-        anotherBot: true
-      }
-    ])
+    expect(itemsForReader([item], {})[0]!.links).toEqual(item.links)
   })
 
   it('stores another bot’s item by uid however it was named, never itself or one not there', async () => {
