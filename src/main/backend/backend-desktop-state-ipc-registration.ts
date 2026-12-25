@@ -110,9 +110,12 @@ export async function registerBackendDesktopStateIpcHandlers(
   opts: RegisterBackendDesktopStateIpcOptions
 ): Promise<() => void> {
   const { registrar, userDataPath, runtime, store, hasLiveDesktopRenderer, hostSend } = opts
-  await setMainUiLanguage(store.getSettings().uiLanguage).catch((error: unknown) =>
-    console.warn('[i18n] Failed to apply backend UI language:', error)
-  )
+  const applyInitialUiLanguage = (language: GlobalSettings['uiLanguage']) =>
+    setMainUiLanguage(language).catch((error: unknown) =>
+      console.warn('[i18n] Failed to apply backend UI language:', error)
+    )
+  const appliedLanguage = store.getSettings().uiLanguage
+  await applyInitialUiLanguage(appliedLanguage)
   registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender)
   ensureChatUiLaunchTipCohort(store)
   registerOnboardingHandlers(store, registrar)
@@ -140,6 +143,10 @@ export async function registerBackendDesktopStateIpcHandlers(
     opts,
     applyBackendSettingsSideEffects
   )
+  const latestLanguage = store.getSettings().uiLanguage
+  if (latestLanguage !== appliedLanguage) {
+    await applyInitialUiLanguage(latestLanguage)
+  }
 
   let lastBroadcastUI =
     typeof store.getUI === 'function'

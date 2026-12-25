@@ -11,12 +11,12 @@ export function registerNotebookHandlersOn(
   store: Store,
   registrar: FilesystemIpcRegistrar,
   registerLazy: LazyFilesystemIpcGroupRegistrar,
-  options?: { onLoaded?: () => void }
+  options?: { onLoaded?: () => void; isDisposed?: () => boolean }
 ): void {
   clearFilesystemChannels(registrar, NOTEBOOK_IPC_CHANNELS)
   registerLazy(NOTEBOOK_IPC_CHANNELS, async (ipc) => {
     options?.onLoaded?.()
     const { registerNotebookHandlers } = await import('./notebook')
-    registerNotebookHandlers(store, ipc)
+    registerNotebookHandlers(store, ipc, options)
   })
 }

@@ -27,7 +27,7 @@ export function registerBackendNotebookIpcHandlers(options: {
           throw new Error('Backend notebook IPC handlers disposed while loading')
         }
       }),
-    { onLoaded: () => (loaded = true) }
+    { onLoaded: () => (loaded = true), isDisposed: () => disposed }
   )
 
   return () => {

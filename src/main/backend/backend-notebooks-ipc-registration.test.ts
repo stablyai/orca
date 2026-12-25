@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
-const { standInDir, standInScriptPath } = await vi.hoisted(async () => {
+const { standInDir, standInScriptPath, realpathGate } = await vi.hoisted(async () => {
   const { mkdtempSync, writeFileSync } = await import('node:fs')
   const { tmpdir: getTmpdir } = await import('node:os')
   const { join: joinPath } = await import('node:path')
@@ -37,7 +37,29 @@ const { standInDir, standInScriptPath } = await vi.hoisted(async () => {
     ].join('\n'),
     'utf8'
   )
-  return { standInDir: dir, standInScriptPath: scriptPath }
+  return {
+    standInDir: dir,
+    standInScriptPath: scriptPath,
+    realpathGate: { holdPath: '', entered: () => {}, release: () => {} }
+  }
+})
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof fs>()
+  return {
+    ...actual,
+    realpath: async (path: Parameters<typeof fs.realpath>[0]) => {
+      const resolved = await actual.realpath(path)
+      if (realpathGate.holdPath && String(path) === realpathGate.holdPath) {
+        realpathGate.holdPath = ''
+        realpathGate.entered()
+        await new Promise<void>((resolve) => {
+          realpathGate.release = resolve
+        })
+      }
+      return resolved
+    }
+  }
 })
 
 vi.mock('electron', () => {
@@ -224,4 +246,53 @@ it('delivers burst notebook output in order without dropping frames and stops ke
 
   await disposeNotebooks()
   expect(isPidAlive(kernelPid)).toBe(false)
+})
+
+it('does not create a kernel when disposal begins while startKernel resolves its path', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'orca-nb-dispose-race-')))
+  const repoDir = join(dir, 'repo')
+  await fs.mkdir(repoDir, { recursive: true })
+  const nbPath = join(repoDir, 'race.ipynb')
+  await fs.writeFile(nbPath, '{}', 'utf8')
+  testState.dir = dir
+  const store = createStore()
+  store.addRepo(makeRepo({ id: 'nb-race', path: repoDir }))
+
+  const coreHost = createBackendCoreIpcHost()
+  const disposeNotebooks = registerBackendNotebookIpcHandlers({
+    registrar: coreHost.registrar,
+    store
+  })
+  cleanup = async () => {
+    realpathGate.holdPath = ''
+    realpathGate.release()
+    await disposeNotebooks()
+    coreHost.dispose()
+    await closeTestStores()
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+
+  let enteredResolve!: () => void
+  const entered = new Promise<void>((resolve) => {
+    enteredResolve = resolve
+  })
+  realpathGate.holdPath = nbPath
+  realpathGate.entered = enteredResolve
+
+  const startPromise = coreHost.invoke(
+    {
+      channel: 'notebook:startKernel',
+      senderId: 202,
+      args: [{ filePath: nbPath, python: process.execPath }]
+    },
+    new AbortController().signal
+  )
+  await entered
+  await disposeNotebooks()
+  realpathGate.release()
+
+  expect(await startPromise).toEqual({
+    status: 'failed',
+    detail: 'The notebook closed before its kernel started.'
+  })
 })
