@@ -58,6 +58,20 @@ async function round(tag, name, how) {
   await end(); await start(tag, 'new'); await connect(); await sleep(15000); const first = await shown(`${how} restarted, connected, nothing clicked`); log(`RESULT ${how}: recovered copies right after the restart ${short([...new Set(first.match(/[^"\\/]+\/a \(recovered[^"\\]*/g) ?? [])])}`); await open(name, false); await files(tag, `${how} d, after the restart`); const t = await shown(`${how} after the restart`); const l2 = await settingsLine(); await q.shot(`${how}-line-after`); await q.leaveSettings()
   log(`RESULT ${how}: after the restart the moved text shows ${t.includes('MOVED-TEXT')}, as recovered ${/\(recovered/.test(t)}, line about the restart ${LINE.test(l2)}, on disk ${short(disk(name))}`); await end()
 }
+// #82770: what Stop… (and Forget…) say with one unsaved file, and with none. Nothing is confirmed
+async function stopCase(tag) {
+  await start(tag, 'new'); await connect()
+  for (const typed of [false, true]) {
+    log('open ' + short(await open('first', true))); if (typed) log('typed ' + short(await typeIn('STOP-TEXT '))); await sleep(5000)
+    for (const item of ['Stop', 'Forget']) {
+      log('host row ' + short(await settingsLine())); const m = await js(`const b=[...document.querySelectorAll('button')].filter(b=>b.getAttribute('aria-label')==='More actions for box').find(b=>{let c=b;for(let i=0;i<8&&c.parentElement;i++){c=c.parentElement;if(/127\\.0\\.0\\.1/.test(c.innerText))return !/WSL hosts/.test(c.innerText)}return false});if(!b)return 'NO ROW';b.dispatchEvent(new PointerEvent('pointerdown',e0));b.dispatchEvent(new PointerEvent('pointerup',e0));await zz(900);const all=[...document.querySelectorAll('[role=menuitem]')],i=all.find(x=>x.innerText.trim().startsWith(A.item)),l=all.map(x=>x.innerText);if(i)i.click();await zz(4000);return {all:l,clicked:!!i}`, { item }); await q.shot(`${item}-${typed ? 'unsaved' : 'nothing-unsaved'}`)
+      log(`RESULT ${item}, ${typed ? 'one unsaved file' : 'nothing unsaved'}: ${short(m)} | ${short(await js(`const said=(document.body.innerText.match(/[^\\n]*Unsaved edits[^\\n]*/g)||[]);return {said,row:[...document.querySelectorAll('button')].filter(b=>/^(Keep running|Keep linked|Cancel|Keep state)$/.test(b.innerText.trim())).map(b=>(b.parentElement?.parentElement?.innerText||'').replace(/\\n+/g,' | ').slice(0,700))}`), 2500)}`)
+      log('kept: ' + short(await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.offsetParent&&/^(Keep running|Keep linked|Cancel|Keep state)$/.test(b.innerText.trim()))`)))); await sleep(1500); await q.esc()
+    }
+    await q.leaveSettings()
+  }
+  await end()
+}
 export async function run(...hows) {
   app(); const tag = 'sm' + Date.now().toString(36).slice(-4); try {
     q.hold('qarun'); buildOld(); const key = sshd(tag)
@@ -66,6 +80,6 @@ export async function run(...hows) {
     await project('first'); log('open ' + short(await open('first', false))); log('older Orca lists ' + short(await rows())); await quiet(); await end()
     await start(tag, 'new'); let s = await connect(); for (let i = 0; i < 40 && s?.managedServer?.kind !== 'managed'; i++) { await sleep(5000); s = await js(`return await window.api.ssh.getState({targetId:A.id})`, { id: (await target())[0].id }) } log(`served by ${short(s, 900)}`); log('hosts ' + short(await target())); log('listed ' + short(await rows())); await q.shot('first-move'); if (s?.managedServer?.kind !== 'managed') throw new Error('SETUP: the host is not served by an Orca server'); log('RESULT the SSH stand-in is served by an Orca server after the first move'); await quiet(); await end()
     for (const d of ['ud', 'home']) cpSync(join(q.tmp, `${d}-${tag}`), join(q.tmp, `${d}-${tag}-copy`), { recursive: true, force: true, errorOnExist: false, filter: (p) => !/Singleton|lockfile$/i.test(p) }); log('profile copied')
-    let i = 0; for (const h of hows) await round(tag, `new${++i}${h}`, h)
+    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else await round(tag, `new${++i}${h}`, h)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
 }
