@@ -1,6 +1,7 @@
 import {
   accountSwitchRefreshDue,
-  createFreshInputAdmission
+  createFreshInputAdmission,
+  stopInputContinuationChild
 } from './structured-agent-session-fresh-input-admission'
 import { assertRestartKeptConversation } from './structured-agent-session-lost-conversation'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
@@ -189,22 +190,17 @@ export async function beginStructuredAgentSessionInputHandover(
               if (!acquire) {
                 return null
               }
-              await (deps.stopPermissionTransitionChild
-                ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`)
-                : deps.retireOutgrownChild(sessionId, next.clientMessageId))
-              signal?.throwIfAborted()
-              const ended = session.lastEndedChild
-              if (
-                !ownsInput() ||
-                session.child ||
-                !ended ||
-                !sameProviderChild(ended, binding) ||
-                !ended.rootGone ||
-                ended.cause !== 'evict'
-              ) {
-                throw new Error('input continuation lost its provider binding')
-              }
-              return deps.startProviderChild(sessionId, next)
+              return (await stopInputContinuationChild(
+                deps,
+                sessionId,
+                session,
+                binding,
+                next.clientMessageId,
+                reason,
+                signal
+              ))
+                ? deps.startProviderChild(sessionId, next)
+                : null
             }),
             signal
           )

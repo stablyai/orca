@@ -213,12 +213,32 @@ export function acpCliUpgradeRestart(
     if (!session?.launchedCli || !(await tracker.isOutdated(session.launchedCli))) {
       return false
     }
-    const isIdle = async (): Promise<boolean> =>
-      ((await acpChildConfirmIdle(session, now())) ?? 'idle') === 'idle'
-    if (current() !== session || !(await isIdle()) || (await owesWork())) {
+    const idleNow = (): boolean | Promise<boolean> => {
+      const confirmation = acpChildConfirmIdle(session, now())
+      return confirmation === undefined ? true : confirmation.then((verdict) => verdict === 'idle')
+    }
+    const initialIdle = idleNow()
+    if (
+      current() !== session ||
+      !(initialIdle === true ? true : await initialIdle) ||
+      (await owesWork())
+    ) {
       return false
     }
-    return current() === session && (await isIdle())
+    if (current() !== session) {
+      return false
+    }
+    const finalIdle = idleNow()
+    if (finalIdle === true) {
+      return true
+    }
+    return (
+      (await finalIdle) &&
+      current() === session &&
+      !(await owesWork()) &&
+      current() === session &&
+      idleNow() === true
+    )
   }
 }
 

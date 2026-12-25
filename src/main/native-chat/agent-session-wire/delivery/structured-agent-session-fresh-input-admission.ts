@@ -4,11 +4,20 @@ import type {
   LaunchToolsRefresh,
   StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
-import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import type {
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionProviderChild
+} from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionAcquireReason,
   StructuredAgentSessionAdmitHostInput,
   StructuredAgentSessionInputAdmission
 } from './structured-agent-session-input-admission'
+import type { JournalWorkAnswer } from '../../agent-session-journal/current-work/journal-work-read'
+import { structuredAgentSessionChildOwesWakeUp } from '../recovery/structured-agent-session-outgrown-child'
+import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
+import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 
 export async function accountSwitchRefreshDue(
   deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'childOnOtherAccount' | 'retainedWork'>,
@@ -83,4 +92,76 @@ export function createFreshInputAdmission(
       throw error
     }
   }
+}
+
+type ContinuationStopSession = Pick<
+  StructuredAgentSessionHostSession,
+  'child' | 'lastEndedChild' | 'operationalRevision'
+> & {
+  journal: Pick<StructuredAgentSessionHostSession['journal'], 'cursor' | 'physicalCursor'>
+}
+
+/** Stops `binding` for an input continuation; returns false when a guarded `tools` stop stands down. */
+export async function stopInputContinuationChild(
+  deps: {
+    sessions: ReadonlyMap<string, ContinuationStopSession>
+    adapter: Pick<StructuredAgentSessionDeliveryLoopDeps['adapter'], 'holdsDispatch'>
+    readWork: (
+      sessionId: string
+    ) => (operation: { kind: 'child-work' }) => Promise<JournalWorkAnswer<'child-work'> | null>
+    childWorkOpen: StructuredAgentSessionDeliveryLoopDeps['childWorkOpen']
+    readChildWork: StructuredAgentSessionDeliveryLoopDeps['readChildWork']
+    stopPermissionTransitionChild?: StructuredAgentSessionDeliveryLoopDeps['stopPermissionTransitionChild']
+    retireOutgrownChild: StructuredAgentSessionDeliveryLoopDeps['retireOutgrownChild']
+  },
+  sessionId: string,
+  session: ContinuationStopSession,
+  binding: NonNullable<ContinuationStopSession['child']>,
+  continuingId: string,
+  reason: StructuredAgentSessionAcquireReason,
+  signal?: AbortSignal
+): Promise<boolean> {
+  let onlyIf: (() => boolean) | undefined
+  if (reason === 'tools') {
+    const unchanged = unchangedStructuredAgentSessionChild(session, binding)
+    const work = await deps.readWork(sessionId)({ kind: 'child-work' })
+    const owesNow = () =>
+      structuredAgentSessionChildHasOpenWork(
+        {
+          childWorkOpen: () => deps.childWorkOpen(sessionId),
+          providerHoldsDispatch: () =>
+            deps.adapter.holdsDispatch?.(sessionId) === true ||
+            [...(session.child?.heldSends?.() ?? [])].some((message) => message !== continuingId)
+        },
+        work
+      ) ||
+      structuredAgentSessionChildOwesWakeUp(
+        work?.newestTurnCompletedAt,
+        deps.readChildWork(sessionId)
+      )
+    if (!unchanged() || owesNow()) {
+      return false
+    }
+    onlyIf = () => unchanged() && !owesNow()
+  }
+  await (deps.stopPermissionTransitionChild
+    ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`, onlyIf)
+    : deps.retireOutgrownChild(sessionId, continuingId))
+  signal?.throwIfAborted()
+  const owns = deps.sessions.get(sessionId) === session
+  if (onlyIf && owns && session.child === binding && !binding.close) {
+    return false
+  }
+  const ended = session.lastEndedChild
+  if (
+    !owns ||
+    session.child ||
+    !ended ||
+    !sameProviderChild(ended, binding) ||
+    !ended.rootGone ||
+    ended.cause !== 'evict'
+  ) {
+    throw new Error('input continuation lost its provider binding')
+  }
+  return true
 }

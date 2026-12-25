@@ -3,6 +3,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { stopInputContinuationChild } from '../delivery/structured-agent-session-fresh-input-admission'
 import { retireOutgrownStructuredAgentSessionChild } from './structured-agent-session-outgrown-child'
 
 type Session = NonNullable<Parameters<typeof retireOutgrownStructuredAgentSessionChild>[1]>
@@ -200,5 +201,42 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
         nonAgentChildWorkOpensBeforeStop: true
       })
     ).toBe(false)
+  })
+
+  it('stands down a tools/cli-upgrade handover stop when work opens before the stop decides', async () => {
+    const healthy = usageLimitedSession({ usageLimited: false })
+    const binding = healthy.session.child!
+    let childWorkOpen = false
+    let stopped = false
+    const sessions = new Map([['s1', { ...healthy.session, lastEndedChild: undefined }]])
+    const session = sessions.get('s1')!
+    const result = await stopInputContinuationChild(
+      {
+        sessions,
+        adapter: { holdsDispatch: () => false },
+        readWork: () => async () => ({
+          kind: 'child-work' as const,
+          working: false,
+          activeTurn: false,
+          actionablePrompt: false,
+          newestTurnCompletedAt: undefined
+        }),
+        childWorkOpen: () => childWorkOpen,
+        readChildWork: () => undefined,
+        stopPermissionTransitionChild: async (_id, _evictedBy, onlyIf) => {
+          childWorkOpen = true
+          stopped = !onlyIf || onlyIf()
+        },
+        retireOutgrownChild: vi.fn()
+      },
+      's1',
+      session,
+      binding,
+      'msg-1',
+      'tools'
+    )
+    expect(result).toBe(false)
+    expect(stopped).toBe(false)
+    expect(session.child).toBe(binding)
   })
 })

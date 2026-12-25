@@ -11,10 +11,11 @@ import {
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
-import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
+import { AcpScriptedAgent, deferred } from '../process/testing/acp-scripted-agent.test-support'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from '../session/acp-structured-session-adapter'
+import { AcpCliFreshnessTracker, type AcpLaunchFreshnessInput } from './acp-launched-cli-freshness'
 import { acpLaunchSpecFor } from './acp-launch-registry'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -181,7 +182,10 @@ describe('AcpStructuredSessionAdapter CLI upgrade retirement', () => {
     expect(await rig.send('after upgrade').result).toMatchObject({ ok: true })
     await vi.waitFor(async () => {
       expect(agents).toHaveLength(2)
-      expect(agents[1]!.frames.some((frame) => frame.method === 'session/resume')).toBe(true)
+      expect(agents[1]!.frames.find((frame) => frame.method === 'session/resume')).toMatchObject({
+        params: { sessionId: 'agy-session-1' }
+      })
+      expect(agents[1]!.frames.some((frame) => frame.method === 'session/new')).toBe(false)
       expect(agents[1]!.frames.filter((frame) => frame.method === 'session/prompt')).toHaveLength(1)
       expect(adapter.holdsDispatch(HOST_TEST_SESSION)).toBe(false)
       const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
@@ -197,5 +201,52 @@ describe('AcpStructuredSessionAdapter CLI upgrade retirement', () => {
       expect(agents[1]!.frames.filter((frame) => frame.method === 'session/prompt')).toHaveLength(2)
     })
     expect(outgrownReasons).toEqual(['cli-upgrade'])
+  })
+
+  it('invalidates older cached and in-flight stamps when a new chat captures a newer binary', async () => {
+    const spec = acpLaunchSpecFor('antigravity')!
+    const launch: AcpLaunchFreshnessInput = {
+      spec,
+      command: join(tmpdir(), EXE_NAME),
+      prefixArgs: [],
+      cwd: tmpdir(),
+      env: {},
+      envToDelete: []
+    }
+    let clock = HOST_TEST_NOW
+    const staleInFlight = deferred<string | null>()
+    const reads = [
+      () => Promise.resolve('stamp-v1'), // chat A baseline
+      () => Promise.resolve('stamp-v1'), // chat A caches v1
+      () => Promise.resolve('stamp-v2'), // chat B captures v2 while v1 is cached
+      () => Promise.resolve('stamp-v2'), // chat B freshness check must not read cached v1
+      () => staleInFlight.promise, // chat B starts in-flight read before chat C captures v3
+      () => Promise.resolve('stamp-v3'), // chat C captures v3 while staleInFlight is open
+      () => Promise.resolve('stamp-v3') // chat C freshness check must not read staleInFlight v2
+    ]
+    const tracker = new AcpCliFreshnessTracker('antigravity', {
+      now: () => clock,
+      readStamp: () => reads.shift()!(),
+      subscribeUpdates: () => () => undefined
+    })
+    cleanups.push(async () => tracker.dispose())
+
+    const chatA = await tracker.captureLaunched(launch)
+    expect(await tracker.isOutdated(chatA)).toBe(false)
+
+    // External upgrade to v2 within the 500 ms TTL: chat B must not latch outdated from cached v1.
+    const chatB = await tracker.captureLaunched(launch)
+    expect(await tracker.isOutdated(chatB)).toBe(false)
+    expect(chatB.confirmedOutdated).toBe(false)
+
+    // Expire cache, start an in-flight read on v2, then capture chat C on v3 before that read settles.
+    clock += 1_000
+    const pendingRead = tracker.isOutdated(chatB)
+    const chatC = await tracker.captureLaunched(launch)
+    staleInFlight.resolve('stamp-v2')
+    await pendingRead
+    expect(await tracker.isOutdated(chatC)).toBe(false)
+    expect(chatC.confirmedOutdated).toBe(false)
+    expect(reads).toHaveLength(0)
   })
 })

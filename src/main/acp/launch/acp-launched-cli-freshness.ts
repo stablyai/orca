@@ -60,6 +60,18 @@ function acpFreshnessTarget(
   return { command, prefixArgs, cwd: launch.cwd, env, scopeKey }
 }
 
+function acpStampCacheKey(
+  target: Pick<AcpLaunchedCli, 'command' | 'prefixArgs' | 'cwd' | 'env' | 'scopeKey'>
+): string {
+  const bare = !/[\\/]/.test(target.command)
+  const cwdKey =
+    bare || !isAbsolute(target.command) || target.prefixArgs.some((arg) => !isAbsolute(arg))
+      ? target.cwd
+      : ''
+  const pathKey = bare ? (target.env.PATH ?? target.env.Path ?? '') : ''
+  return JSON.stringify([target.scopeKey, cwdKey, pathKey])
+}
+
 /** Tracks launched ACP binary stamps without spawning CLI version subprocesses. */
 export class AcpCliFreshnessTracker {
   private readonly stampCache = new BoundedMap<
@@ -67,6 +79,7 @@ export class AcpCliFreshnessTracker {
     { value: string; expiresAt: number; seq: number }
   >({ maxEntries: 128 })
   private readonly inFlight = new Map<string, Promise<string | null>>()
+  private readonly minSeq = new BoundedMap<string, number>({ maxEntries: 128 })
   private readonly now: () => number
   private readonly readExecutableStamp: typeof agentExecutableStamp
   private unsubscribeUpdates: (() => void) | null = null
@@ -110,6 +123,9 @@ export class AcpCliFreshnessTracker {
     const initialStamp = target.command
       ? await this.readExecutableStamp(target).catch(() => null)
       : null
+    if (target.command) {
+      this.invalidateCacheKey(acpStampCacheKey(target))
+    }
     return {
       ...target,
       initialStamp,
@@ -145,6 +161,13 @@ export class AcpCliFreshnessTracker {
     this.cacheGeneration += 1
     this.stampCache.clear()
     this.inFlight.clear()
+    this.minSeq.clear()
+  }
+
+  private invalidateCacheKey(cacheKey: string): void {
+    this.minSeq.set(cacheKey, ++this.seq)
+    this.stampCache.delete(cacheKey)
+    this.inFlight.delete(cacheKey)
   }
 
   private readStamp(
@@ -154,13 +177,7 @@ export class AcpCliFreshnessTracker {
     if (!target.command) {
       return Promise.resolve(null)
     }
-    const bare = !/[\\/]/.test(target.command)
-    const cwdKey =
-      bare || !isAbsolute(target.command) || target.prefixArgs.some((arg) => !isAbsolute(arg))
-        ? target.cwd
-        : ''
-    const pathKey = bare ? (target.env.PATH ?? target.env.Path ?? '') : ''
-    const cacheKey = JSON.stringify([target.scopeKey, cwdKey, pathKey])
+    const cacheKey = acpStampCacheKey(target)
     if (!bypass) {
       const cached = this.stampCache.get(cacheKey)
       if (cached && this.now() < cached.expiresAt) {
@@ -176,9 +193,11 @@ export class AcpCliFreshnessTracker {
     const pending = this.readExecutableStamp(target)
       .catch(() => null)
       .then((value) => {
+        const minSeq = this.minSeq.get(cacheKey) ?? 0
         if (
           value !== null &&
           this.cacheGeneration === generation &&
+          seq >= minSeq &&
           (this.stampCache.get(cacheKey)?.seq ?? 0) < seq
         ) {
           this.stampCache.set(cacheKey, {
