@@ -3,16 +3,7 @@ import {
   parseExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { replaceBotRequest } from '../session/session-pane-intent'
-import {
-  focusedIndex,
-  GROUP_ROOM_OPEN_PARAM
-} from '../mobile-web-shell/routing/native-stack-return'
-import {
-  HOST_GROUP_ROUTE,
-  type HostStackNavigationRoute,
-  type HostStackNavigationState,
-  type HostStackRouteTarget
-} from './host-stack-navigation'
+import type { HostStackNavigationRoute, HostStackRouteTarget } from './host-stack-navigation'
 import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
 
 // Match decoded and encoded ids so slash/hash/percent host ids recognize their own push.
@@ -28,28 +19,6 @@ export function hostParamMatches(param: unknown, expectedHostId: string): boolea
   } catch {
     return false
   }
-}
-
-export function focusedRouteOf(
-  state: HostStackNavigationState
-): HostStackNavigationRoute | undefined {
-  return state.routes[focusedIndex(state)]
-}
-
-// Find the focused h route through Expo’s internal root navigator as well as callers already inside the root stack.
-export function focusedHostRoute(state: HostStackNavigationState): HostStackNavigationRoute | null {
-  let current: HostStackNavigationState | undefined = state
-  while (current) {
-    const route = focusedRouteOf(current)
-    if (!route) {
-      return null
-    }
-    if (route.name === 'h') {
-      return route
-    }
-    current = route.state
-  }
-  return null
 }
 
 function routeParam(params: HostStackNavigationRoute['params'], name: string): unknown {
@@ -70,8 +39,8 @@ export function paramExecutionHost(value: unknown): string {
   return readWorkspaceRouteExecutionHost(raw) ?? `invalid:${raw}`
 }
 
-// A group room's `ssh:` is the paired desktop's own room (parseGroupRouteExecutionHost), not another place.
-export function groupParamExecutionHost(value: unknown): string {
+// The paired desktop owns an SSH workspace's group rooms, so `ssh:` names the desktop's own room.
+function groupParamExecutionHost(value: unknown): string {
   const host = paramExecutionHost(value)
   return parseExecutionHostId(host)?.kind === 'ssh' ? '' : host
 }
@@ -82,7 +51,7 @@ export function isSameScreen(
   target: HostStackRouteTarget
 ): boolean {
   const executionHostOf =
-    target.name === HOST_GROUP_ROUTE ? groupParamExecutionHost : paramExecutionHost
+    target.params.groupId === undefined ? paramExecutionHost : groupParamExecutionHost
   const segmentsMatch = [...target.name.matchAll(/\[(\w+)\]/g)].every(([, segment]) =>
     hostParamMatches(routeParam(focused.params, segment), target.params[segment] ?? '')
   )
@@ -95,20 +64,11 @@ export function isSameScreen(
   )
 }
 
-// Counts opens of a room on show, since its page moves between threads without touching native params.
-let groupRoomOpens = 0
-
-// Params merge in place, so a main room's empty threadId clears the thread that was open.
-export function inPlaceParams(target: HostStackRouteTarget): Readonly<Record<string, string>> {
-  return target.name === HOST_GROUP_ROUTE
-    ? { threadId: '', ...target.params, [GROUP_ROOM_OPEN_PARAM]: String(++groupRoomOpens) }
-    : target.params
-}
-
-export function sessionUpdateParams(
-  focused: HostStackNavigationRoute,
-  target: HostStackRouteTarget
-) {
+export function inPlaceParams(focused: HostStackNavigationRoute, target: HostStackRouteTarget) {
+  // Params merge into the screen on show, so a group's main room must clear the thread it replaces.
+  if (target.params.groupId !== undefined) {
+    return { threadId: '', ...target.params }
+  }
   // A pane request names its whole item intent: without an item it ends an earlier one.
   const params = target.params.paneKey ? { botItem: '', ...target.params } : target.params
   return replaceBotRequest(routeParam(focused.params, 'expectedBotRuntimeId'), params)

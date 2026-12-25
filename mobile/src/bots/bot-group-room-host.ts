@@ -3,9 +3,6 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge-init-route'
-import { shellScreenRouteKey } from '../mobile-web-shell/routing/shell-screen-route'
-import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../navigation/host-stack-navigation'
 import { firstParam } from '../navigation/route-param-reader'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -25,9 +22,8 @@ export type ParsedGroupRouteExecutionHost =
   | { kind: 'runtime'; executionHost: ExecutionHostId }
   | { kind: 'invalid' }
 
-/** Strict group-route executionHost parser: absent/empty/local selects the desktop, and so does `ssh:`
- *  because the paired desktop drives SSH workspaces and owns their rooms (workspace routes carry it on
- *  every push); a value that is not a host (e.g. `invalid`) is rejected rather than falling back. */
+/** Strict group-route executionHost parser: absent/empty/local selects the desktop, as does `ssh:`, whose
+ *  workspaces the desktop drives; a value that names no host is rejected rather than falling back. */
 export function parseGroupRouteExecutionHost(
   raw: string | string[] | undefined
 ): ParsedGroupRouteExecutionHost {
@@ -36,11 +32,12 @@ export function parseGroupRouteExecutionHost(
     return { kind: 'local', executionHost: undefined }
   }
   const parsed = parseExecutionHostId(value)
+  if (parsed?.kind === 'ssh') {
+    return { kind: 'local', executionHost: undefined }
+  }
   return parsed?.kind === 'runtime'
     ? { kind: 'runtime', executionHost: parsed.id }
-    : parsed?.kind === 'ssh'
-      ? { kind: 'local', executionHost: undefined }
-      : { kind: 'invalid' }
+    : { kind: 'invalid' }
 }
 
 /** A room keeps its transcript until a different room or a different computer is opened. */
@@ -61,30 +58,6 @@ export function botGroupRouteHref(
   return executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID
     ? workspaceRouteHref(base, executionHost)
     : base
-}
-
-/** The room screen's identity: a new open of the room on show reloads its page on the place it names. */
-export function botGroupScreenKey(route: BridgeInitRoute, roomOpen: string): string {
-  const key = shellScreenRouteKey(route)
-  return roomOpen === '' ? key : `${key}#${roomOpen}`
-}
-
-/** The room as a host stack route, for opens that put the computer's screen under it as a chat's do. */
-export function botGroupRouteTarget(
-  pairedHostId: string,
-  groupId: string,
-  executionHost?: ExecutionHostId,
-  threadId?: string
-): HostStackRouteTarget {
-  return {
-    name: HOST_GROUP_ROUTE,
-    params: {
-      hostId: pairedHostId,
-      groupId,
-      ...(threadId ? { threadId } : {}),
-      ...(executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? { executionHost } : {})
-    }
-  }
 }
 
 /** The client the room reads and writes through: the paired computer's, scoped to the server it

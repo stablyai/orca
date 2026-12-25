@@ -1,13 +1,7 @@
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
-import {
-  focusedHostRoute,
-  focusedRouteOf,
-  hostParamMatches,
-  inPlaceParams,
-  isSameScreen,
-  sessionUpdateParams
-} from './host-stack-route-match'
+import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
+import { hostParamMatches, inPlaceParams, isSameScreen } from './host-stack-route-match'
 
 export type HostStackNavigationState = Readonly<{
   key?: string
@@ -15,12 +9,10 @@ export type HostStackNavigationState = Readonly<{
   routes: readonly HostStackNavigationRoute[]
 }>
 
-type HostStackRouteParam = 'hostId' | 'worktreeId' | 'groupId' | 'threadId' | 'executionHost'
-
 export type HostStackNavigationRoute = Readonly<{
   key?: string
   name: string
-  params?: Readonly<Partial<Record<HostStackRouteParam, unknown>>>
+  params?: Readonly<Partial<Record<'hostId' | 'worktreeId' | 'groupId' | 'executionHost', unknown>>>
   state?: HostStackNavigationState
 }>
 
@@ -77,26 +69,20 @@ export type HostStackRouter = {
   replace: (route: HostStackRouteHref) => void
 }
 
-// Asked when a waiting open lands: false means what asked for it has since been replaced.
-export type HostStackOpenCurrent = () => boolean
-
-type PendingOpen = [HostStackRouteTarget, boolean, HostStackOpenCurrent?]
-
 export type HostStackNavigationController = Readonly<{
   cancel: () => void
   isActive: () => boolean
-  retarget: (
-    target: HostStackRouteTarget,
-    openInHostDocument: boolean,
-    current?: HostStackOpenCurrent
-  ) => void
+  retarget: (target: HostStackRouteTarget, openInHostDocument: boolean) => void
+}>
+
+export type PendingHostStackNavigation = Readonly<{
+  hostId: string
+  controller: HostStackNavigationController
 }>
 
 export const HOST_SESSION_ROUTE = '[hostId]/session/[worktreeId]'
 export const HOST_GROUP_ROUTE = '[hostId]/group/[groupId]'
 const HOST_INDEX_ROUTE = '[hostId]/index'
-// A push commits within frames, network aside; one still unseen by then was dropped and must not hold the host's next open.
-export const HOST_PUSH_COMMIT_WAIT_MS = 10_000
 
 // A session opened in its host list's place (Home's agent and bot rows), so Back leaves the host instead of showing the list.
 export const STANDALONE_SESSION_PARAM = 'standalone'
@@ -150,6 +136,26 @@ function sessionOpenHref(target: HostStackRouteTarget): string | null {
   return href.length <= BRIDGE_MAX_ROUTE_PARAM_CHARS ? href : null
 }
 
+function focusedRouteOf(state: HostStackNavigationState): HostStackNavigationRoute | undefined {
+  return state.routes[focusedIndex(state)]
+}
+
+// Find the focused h route through Expo’s internal root navigator as well as callers already inside the root stack.
+function focusedHostRoute(state: HostStackNavigationState): HostStackNavigationRoute | null {
+  let current: HostStackNavigationState | undefined = state
+  while (current) {
+    const route = focusedRouteOf(current)
+    if (!route) {
+      return null
+    }
+    if (route.name === 'h') {
+      return route
+    }
+    current = route.state
+  }
+  return null
+}
+
 function mountedHostStack(
   hostContainer: HostStackNavigationRoute,
   expectedHostId: string
@@ -173,8 +179,7 @@ export function navigateToHostStackRoute(
   router: HostStackRouter,
   hostId: string,
   target: HostStackRouteTarget,
-  openInHostDocument = false,
-  current?: HostStackOpenCurrent
+  openInHostDocument = false
 ): HostStackNavigationController {
   const state = navigation.getState()
   const hostState = state && focusedHostRoute(state)?.state
@@ -191,9 +196,7 @@ export function navigateToHostStackRoute(
       target: hostState.key,
       source: focused.key,
       payload: {
-        params: isSessionRoute(target)
-          ? sessionUpdateParams(focused, target)
-          : inPlaceParams(target)
+        params: opensInHostStack(target) ? inPlaceParams(focused, target) : target.params
       }
     })
     return SETTLED_NAVIGATION
@@ -241,7 +244,7 @@ export function navigateToHostStackRoute(
     router,
     hostId,
     () => router.push(hostHref),
-    open === null ? [target, openInHostDocument, current] : null
+    open === null ? [target, openInHostDocument] : null
   )
 }
 
@@ -251,7 +254,7 @@ function openWhenHostStackCommits(
   router: HostStackRouter,
   hostId: string,
   pushHost: () => void,
-  first: PendingOpen | null = null
+  first: [HostStackRouteTarget, boolean] | null = null
 ): HostStackNavigationController {
   let active = true
   let hostRouteSeen = false
@@ -260,7 +263,6 @@ function openWhenHostStackCommits(
   const dispose = () => {
     if (active) {
       active = false
-      clearTimeout(unseenTimer)
       unsubscribe()
     }
   }
@@ -268,9 +270,6 @@ function openWhenHostStackCommits(
     const state = active ? navigation.getState() : undefined
     if (!state) {
       return
-    }
-    if (latest?.[2]?.() === false) {
-      latest = null
     }
     const hostContainer = focusedHostRoute(state)
     if (!hostContainer) {
@@ -280,13 +279,6 @@ function openWhenHostStackCommits(
       return
     }
     hostRouteSeen = true
-    // This host's screen may wait on its connection now; that wait is the open's to keep.
-    // Another host's screen on show says nothing about this push.
-    const shown = hostContainer.state && focusedRouteOf(hostContainer.state)
-    const shownHost = shown?.params?.hostId ?? hostContainer.params?.hostId
-    if (shownHost === undefined || hostParamMatches(shownHost, hostId)) {
-      clearTimeout(unseenTimer)
-    }
     const hostStack = mountedHostStack(hostContainer, hostId)
     if (!hostStack) {
       // Root state that omits the mounted child stack: let Expo Router resolve the target instead.
@@ -311,7 +303,6 @@ function openWhenHostStackCommits(
       })
     }
   }
-  const unseenTimer = setTimeout(dispose, HOST_PUSH_COMMIT_WAIT_MS)
 
   try {
     unsubscribe = navigation.addListener('state', onState)
@@ -323,10 +314,29 @@ function openWhenHostStackCommits(
   return {
     cancel: dispose,
     isActive: () => active,
-    retarget: (target, openInHostDocument, current) => {
+    retarget: (target, openInHostDocument) => {
       if (active) {
-        latest = [target, openInHostDocument, current]
+        latest = [target, openInHostDocument]
       }
     }
+  }
+}
+
+export function coordinateHostStackNavigation(
+  current: PendingHostStackNavigation | null,
+  navigation: HostStackRootNavigation,
+  router: HostStackRouter,
+  hostId: string,
+  target: HostStackRouteTarget,
+  openInHostDocument = false
+): PendingHostStackNavigation {
+  if (current?.hostId === hostId && current.controller.isActive()) {
+    current.controller.retarget(target, openInHostDocument)
+    return current
+  }
+  current?.controller.cancel()
+  return {
+    hostId,
+    controller: navigateToHostStackRoute(navigation, router, hostId, target, openInHostDocument)
   }
 }

@@ -1,9 +1,11 @@
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../../navigation/host-stack-navigation'
 import { chatPaneKeySessionId } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { shareIdOfSharedHostEnvironment } from '../../../../src/shared/workspace/identity/shared-folder-workspace-id'
 import { botGroupIdOfRoomPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
-import { parseGroupRouteExecutionHost } from '../../bots/bot-group-room-host'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
 import { mobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { HostCredentialStatus } from '../../host-catalog/host-profile'
@@ -62,12 +64,11 @@ export function getNotificationNavigationTarget(
     record.executionHost !== undefined &&
     record.executionHost !== null &&
     !(typeof record.executionHost === 'string' && rawExecutionHost === null)
-  // A room's push names its host as the room's route does: `ssh:` is the desktop's own room.
-  const groupExecutionHost = !hasExecutionHost
-    ? undefined
-    : typeof record.executionHost === 'string'
-      ? parseGroupRouteExecutionHost(record.executionHost)
-      : ({ kind: 'invalid' } as const)
+  const invalidGroupExecutionHost =
+    hasExecutionHost &&
+    rawExecutionHost?.trim() !== LOCAL_EXECUTION_HOST_ID &&
+    executionHost?.kind !== 'runtime' &&
+    executionHost?.kind !== 'ssh'
   const sharedEnvironmentId =
     executionHost?.kind === 'runtime' &&
     shareIdOfSharedHostEnvironment(executionHost.environmentId) !== null
@@ -91,16 +92,14 @@ export function getNotificationNavigationTarget(
               params: { hostId, environmentId: sharedEnvironmentId }
             }
         : groupId
-          ? groupExecutionHost?.kind === 'invalid'
+          ? invalidGroupExecutionHost
             ? null
             : {
                 name: HOST_GROUP_ROUTE,
                 params: {
                   hostId,
                   groupId,
-                  ...(groupExecutionHost?.kind === 'runtime'
-                    ? { executionHost: groupExecutionHost.executionHost }
-                    : {})
+                  ...(executionHost?.kind === 'runtime' ? { executionHost: executionHost.id } : {})
                 }
               }
           : worktreeId

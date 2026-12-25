@@ -21,7 +21,6 @@ import { groupList } from '../../../bots/bot-group-operations'
 import {
   groupMemberSessionOfSource,
   groupRoomOfMemberSession,
-  type MobileGroupRoomFailure,
   type MobileGroupRoomTarget
 } from './mobile-group-member-room'
 import { isBotGroupMemberSession } from '../../../../../src/shared/bots/bot-group'
@@ -43,7 +42,7 @@ export async function openMobileStructuredSession(args: {
   current: () => boolean
   signal?: AbortSignal
   inventory?: { worktreeId: string; tabs: readonly StructuredSessionOpenTab[] }
-}): Promise<StructuredSessionOpenResult | MobileGroupRoomTarget | MobileGroupRoomFailure> {
+}): Promise<StructuredSessionOpenResult | MobileGroupRoomTarget> {
   const deadline = Date.now() + (args.timeoutMs ?? 15_000)
   const generation = args.client.getGeneration?.()
   // A bot link's open stops when the desktop reports its server connection reset, rather than
@@ -101,7 +100,7 @@ export async function openMobileStructuredSession(args: {
       return groupRoomOfMemberSession(reply, sessionId)
     } catch (error) {
       return current()
-        ? ({ kind: 'failed', failure: structuredSessionOpenFailure(error), room: true } as const)
+        ? ({ kind: 'failed', failure: structuredSessionOpenFailure(error) } as const)
         : ({ kind: 'superseded' } as const)
     }
   }

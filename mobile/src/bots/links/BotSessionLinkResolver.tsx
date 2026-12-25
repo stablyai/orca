@@ -1,3 +1,4 @@
+import { workspacePeerHref } from '../../navigation/workspace-peer-route'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -19,8 +20,7 @@ import {
   botLinkAmbiguousLine,
   botLinkMissingLine,
   botLinkOfflineLine,
-  botLinkOpenFailureLine,
-  botLinkRoomOpenFailureLine
+  botLinkOpenFailureLine
 } from './bot-link-copy'
 import {
   botLinkComputerName,
@@ -30,10 +30,9 @@ import {
   botLinkUpdateHostId,
   botLinkUpdatePress
 } from './bot-link-notice'
-import { botGroupRouteTarget } from '../bot-group-room-host'
+import { botGroupRouteHref } from '../bot-group-room-host'
 import { openBotSessionLink } from './bot-session-link-open'
-import type { MobileSessionRouteParams } from '../../session/mobile-session-route'
-import type { HostStackRouteTarget } from '../../navigation/host-stack-navigation'
+import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { waitForRpcClientReconnected } from '../../transport/rpc/rpc-client-reconnect-wait'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { resolveBotLink } from '../../../../src/shared/bots/bot-link-resolution'
@@ -43,8 +42,6 @@ export function BotSessionLinkResolver({
   link,
   target,
   gate,
-  onOpenSession,
-  onOpenRoom,
   onDone,
   onFallBack
 }: {
@@ -52,23 +49,19 @@ export function BotSessionLinkResolver({
   link: PendingBotLink
   target: BotSessionLinkTarget
   gate: BotLinkHostAnswers
-  /** The router's opens: this resolver unmounting would cancel one of its own still waiting. */
-  onOpenSession: (params: MobileSessionRouteParams) => void
-  /** The router's open, so a room still waiting on its computer's screen outlives this resolver. */
-  onOpenRoom: (hostId: string, target: HostStackRouteTarget) => void
   onDone: () => void
   /** A thread link (no session) that several or no computers answer goes on as the plain bot link. */
   onFallBack: () => void
 }) {
   const { hosts, answers, computers, clientFor, failed } = gate
+  const openSession = useOpenMobileSession()
   const router = useRouter()
   const t = useMobileTranslation()
   const activeAttempt = useRef<AbortController | null>(null)
   const readClients = useEffectEvent(clientFor)
   const done = useEffectEvent(onDone)
   const fallBack = useEffectEvent(onFallBack)
-  const open = useEffectEvent(onOpenSession)
-  const openRoom = useEffectEvent(onOpenRoom)
+  const open = useEffectEvent(openSession)
   const pairedNameOf = useEffectEvent((pairedHostId: string) =>
     botLinkDisplayName(hosts.find((host) => host.id === pairedHostId)?.name)
   )
@@ -242,37 +235,20 @@ export function BotSessionLinkResolver({
               ...(itemId ? { botItem: JSON.stringify({ sessionId, itemId }) } : {})
             })
           } else if (opened.kind === 'room' && current()) {
-            // Over the computer's screen, as a chat opens, so Back leads there.
             const { pairedHostId: hostId, executionHost, peer } = computer
-            const room = botGroupRouteTarget(hostId, opened.groupId, executionHost, opened.threadId)
-            openRoom(
-              hostId,
-              peer && room.params.executionHost
-                ? { ...room, params: { ...room.params, expectedPeerFingerprint: peer } }
-                : room
+            const href = botGroupRouteHref(hostId, opened.groupId, executionHost, opened.threadId)
+            router.push(
+              workspacePeerHref(href, { hostId, executionHost, expectedPeerFingerprint: peer })
             )
-          } else if (
-            opened.kind === 'failed' &&
-            'room' in opened &&
-            opened.failure.reason === 'unsupported' &&
-            (opened.failure.code === 'method_not_found' ||
-              opened.failure.code === 'runtime_compat_block') &&
-            readClients(computer.pairedHostId)?.getState() === 'connected'
-          ) {
-            // Too old to list its groups: the same update notice as a link this computer can't open.
-            // A refusal such as forbidden or invalid_argument is not an older computer: the usual line.
-            updateNeeded([nameOf(computer)], botLinkUpdateHostId(computer, false))
           } else {
             unavailable(
               readClients(computer.pairedHostId)?.getState() !== 'connected'
                 ? botLinkOfflineLine(t, nameOf(computer))
-                : opened.kind === 'failed' && 'room' in opened
-                  ? botLinkRoomOpenFailureLine(t, nameOf(computer), opened.failure)
-                  : botLinkOpenFailureLine(
-                      t,
-                      nameOf(computer),
-                      opened.kind === 'failed' ? opened.failure : undefined
-                    )
+                : botLinkOpenFailureLine(
+                    t,
+                    nameOf(computer),
+                    opened.kind === 'failed' ? opened.failure : undefined
+                  )
             )
           }
         } else {

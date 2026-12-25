@@ -1,14 +1,11 @@
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
-import type {
-  HostStackOpenCurrent,
-  HostStackRootNavigation,
-  HostStackRouteTarget
-} from './host-stack-navigation'
 import {
   coordinateHostStackNavigation,
+  type HostStackRootNavigation,
+  type HostStackRouteTarget,
   type PendingHostStackNavigation
-} from './pending-host-stack-navigation'
+} from './host-stack-navigation'
 import { WorkspacePeerContext } from './workspace-peer-route'
 import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support'
 import { acceptsWorkspacePeerRoute } from '../mobile-web-shell/bridge/page-lifecycle/workspace-peer-route-support'
@@ -16,13 +13,11 @@ import { workspaceExecutionHostsMatch } from './route-param-reader'
 
 // One root navigator needs one pending transition so Resume and Tasks pushes can cancel each other.
 let pendingNavigation: PendingHostStackNavigation | null = null
-// The screen whose tap set the pending transition's latest target.
-let pendingSender: object | null = null
 
 // Jump back in and notification taps open a session inside its host's document instead of a second one.
 export function useOpenHostStackRoute(
   openInHostDocument = false
-): (hostId: string, target: HostStackRouteTarget, current?: HostStackOpenCurrent) => void {
+): (hostId: string, target: HostStackRouteTarget) => void {
   const screenNavigation = useNavigation<HostStackRootNavigation>()
   const container = useNavigationContainerRef()
   // Read the whole tree: a navigator's own state omits a freshly mounted host stack until that stack next changes.
@@ -37,19 +32,14 @@ export function useOpenHostStackRoute(
   const router = useRouter()
   const peer = useContext(WorkspacePeerContext)
   const supportsPeerRoutes = useWorkspacePeerRouteSupport()
-  // Unmount may cancel only its own transition while its tap is still the latest target, never another screen’s push.
+  // Unmount may cancel only its own transition, never another screen’s notification push.
   const armedRef = useRef<PendingHostStackNavigation | null>(null)
 
   useEffect(
     () => () => {
-      if (
-        armedRef.current &&
-        armedRef.current === pendingNavigation &&
-        pendingSender === armedRef
-      ) {
+      if (armedRef.current && armedRef.current === pendingNavigation) {
         pendingNavigation.controller.cancel()
         pendingNavigation = null
-        pendingSender = null
       }
       armedRef.current = null
     },
@@ -57,7 +47,7 @@ export function useOpenHostStackRoute(
   )
 
   return useCallback(
-    (hostId, target, current) => {
+    (hostId, target) => {
       const destination =
         peer?.expectedPeerFingerprint &&
         peer.hostId === hostId &&
@@ -78,12 +68,9 @@ export function useOpenHostStackRoute(
         router,
         hostId,
         destination,
-        openInHostDocument,
-        current
+        openInHostDocument
       )
-      // A retarget takes over another screen's open: the latest sender is the one who can cancel it.
       armedRef.current = pendingNavigation
-      pendingSender = armedRef
     },
     [navigation, openInHostDocument, router, peer, supportsPeerRoutes]
   )

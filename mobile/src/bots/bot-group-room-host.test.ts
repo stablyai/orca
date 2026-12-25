@@ -1,25 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId,
-  toSshExecutionHostId
+  type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { botGroupRoomPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { BridgePageReaders } from '../mobile-web-shell/host-bridge/bridge-page-readers'
+import { navigateToHostStackRoute } from '../navigation/host-stack-navigation'
 import { isSameScreen } from '../navigation/host-stack-route-match'
-import {
-  navigateToHostStackRoute,
-  type HostStackNavigationState
-} from '../navigation/host-stack-navigation'
 import { getNotificationNavigationTarget } from '../notifications/navigation/notification-routing'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   botGroupRoomClient,
   botGroupRoomKey,
   botGroupRouteHref,
-  botGroupRouteTarget,
-  botGroupScreenKey,
   parseGroupRouteExecutionHost
 } from './bot-group-room-host'
 
@@ -85,7 +79,7 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
     )
   })
 
-  it('rejects explicit invalid executionHost values instead of falling back to the desktop, and opens an SSH workspace’s room on the desktop', () => {
+  it('opens an SSH workspace’s room on the desktop and rejects invalid executionHost values', () => {
     expect(parseGroupRouteExecutionHost(undefined)).toEqual({
       kind: 'local',
       executionHost: undefined
@@ -98,19 +92,11 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
       kind: 'runtime',
       executionHost: SERVER
     })
-    // The paired desktop drives an SSH workspace, so its room is the desktop's own.
     expect(parseGroupRouteExecutionHost('ssh:lab')).toEqual({
       kind: 'local',
       executionHost: undefined
     })
     expect(parseGroupRouteExecutionHost('invalid')).toEqual({ kind: 'invalid' })
-    // What an SSH workspace's router pushes reaches the desktop's room and its paired client.
-    const pushed = new URLSearchParams(
-      botGroupRouteHref('phone', 'g1', toSshExecutionHostId('lab'), 't1').split('?')[1]
-    )
-    const target = parseGroupRouteExecutionHost(pushed.get('executionHost') ?? undefined)
-    expect(target).toEqual({ kind: 'local', executionHost: undefined })
-    expect(client(target.kind === 'local' ? target.executionHost : SERVER)).toBe(PAIRED)
   })
 
   it('refuses relayed group routes on older desktop bundles and preserves executionHost in notifications', () => {
@@ -141,7 +127,6 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
       name: '[hostId]/group/[groupId]',
       params: { hostId: 'desktop', groupId: 'g1', executionHost: SERVER }
     })
-    // An SSH workspace's room is the paired desktop's, as its route reads it.
     expect(
       getNotificationNavigationTarget({
         hostId: 'desktop',
@@ -180,111 +165,42 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
     ).toBe(false)
   })
 
-  it('takes an SSH workspace’s room for the desktop’s, and keeps sessions apart', () => {
-    const room = { hostId: 'desktop', groupId: 'g1' }
-    expect(
+  it('takes an SSH workspace’s room for the desktop’s, but keeps its session apart', () => {
+    const matches = (name: string, segments: Record<string, string>, focusedHost: string) =>
       isSameScreen(
-        { name: '[hostId]/group/[groupId]', params: { ...room, executionHost: 'ssh:lab' } },
-        { name: '[hostId]/group/[groupId]', params: room }
+        { name, params: { hostId: 'desktop', ...segments, executionHost: focusedHost } },
+        { name, params: { hostId: 'desktop', ...segments } }
       )
-    ).toBe(true)
-    expect(
-      isSameScreen(
-        { name: '[hostId]/group/[groupId]', params: room },
-        { name: '[hostId]/group/[groupId]', params: { ...room, executionHost: 'ssh:lab' } }
-      )
-    ).toBe(true)
-    expect(
-      isSameScreen(
-        { name: '[hostId]/group/[groupId]', params: { ...room, executionHost: 'ssh:lab' } },
-        { name: '[hostId]/group/[groupId]', params: { ...room, executionHost: SERVER } }
-      )
-    ).toBe(false)
-    const session = { hostId: 'desktop', worktreeId: 'w1' }
-    expect(
-      isSameScreen(
-        { name: '[hostId]/session/[worktreeId]', params: { ...session, executionHost: 'ssh:lab' } },
-        { name: '[hostId]/session/[worktreeId]', params: session }
-      )
-    ).toBe(false)
+    expect(matches('[hostId]/group/[groupId]', { groupId: 'g1' }, 'ssh:lab')).toBe(true)
+    expect(matches('[hostId]/group/[groupId]', { groupId: 'g1' }, SERVER)).toBe(false)
+    expect(matches('[hostId]/session/[worktreeId]', { worktreeId: 'w1' }, 'ssh:lab')).toBe(false)
   })
 
-  it('leaves a thread for its main room in place, and reopens the same thread in place', () => {
+  it('clears the open thread when its main room opens in place', () => {
+    const name = '[hostId]/group/[groupId]'
+    const params = { hostId: 'desktop', groupId: 'g1', threadId: 't1' }
     const dispatch = vi.fn()
     const push = vi.fn()
-    const state: HostStackNavigationState = {
-      routes: [
-        {
-          name: 'h',
-          state: {
-            key: 'host-stack',
-            routes: [
-              {
-                key: 'room',
-                name: '[hostId]/group/[groupId]',
-                params: { hostId: 'desktop', groupId: 'g1', threadId: 't1' }
-              }
-            ]
-          }
-        }
-      ]
-    }
-    const open = (threadId?: string) =>
-      navigateToHostStackRoute(
-        { addListener: () => () => {}, dispatch, getState: () => state },
-        { push, replace: push },
-        'desktop',
-        botGroupRouteTarget('desktop', 'g1', undefined, threadId),
-        true
-      )
-    open()
-    expect(dispatch).toHaveBeenLastCalledWith({
+    navigateToHostStackRoute(
+      {
+        addListener: () => () => {},
+        dispatch,
+        getState: () => ({
+          routes: [
+            { name: 'h', state: { key: 'host-stack', routes: [{ key: 'room', name, params }] } }
+          ]
+        })
+      },
+      { push, replace: push },
+      'desktop',
+      { name, params: { hostId: 'desktop', groupId: 'g1' } }
+    )
+    expect(dispatch).toHaveBeenCalledWith({
       type: 'SET_PARAMS',
       target: 'host-stack',
       source: 'room',
-      payload: {
-        params: { threadId: '', hostId: 'desktop', groupId: 'g1', roomOpen: expect.any(String) }
-      }
-    })
-    open('t1')
-    expect(dispatch).toHaveBeenLastCalledWith({
-      type: 'SET_PARAMS',
-      target: 'host-stack',
-      source: 'room',
-      payload: {
-        params: { hostId: 'desktop', groupId: 'g1', threadId: 't1', roomOpen: expect.any(String) }
-      }
+      payload: { params: { hostId: 'desktop', groupId: 'g1', threadId: '' } }
     })
     expect(push).not.toHaveBeenCalled()
-  })
-
-  it('reloads the room on show for each open, though its page moved threads on its own', () => {
-    const params: Record<string, string> = { hostId: 'desktop', groupId: 'g1' }
-    const route = { key: 'room', name: '[hostId]/group/[groupId]', params }
-    const state: HostStackNavigationState = {
-      routes: [{ name: 'h', state: { key: 'host-stack', routes: [route] } }]
-    }
-    // The native screen's key, after the open's params merge into the route.
-    const openedKey = (asked?: string) => {
-      const dispatch = vi.fn()
-      navigateToHostStackRoute(
-        { addListener: () => () => {}, dispatch, getState: () => state },
-        { push: vi.fn(), replace: vi.fn() },
-        'desktop',
-        botGroupRouteTarget('desktop', 'g1', undefined, asked),
-        true
-      )
-      expect(dispatch.mock.lastCall?.[0].type).toBe('SET_PARAMS')
-      route.params = { ...route.params, ...dispatch.mock.lastCall?.[0].payload.params }
-      const { threadId, roomOpen = '' } = route.params
-      return botGroupScreenKey(
-        { pathname: '/h/desktop/group/g1', ...(threadId ? { params: { threadId } } : {}) },
-        roomOpen
-      )
-    }
-    for (const asked of [undefined, 't1']) {
-      const first = openedKey(asked)
-      expect(openedKey(asked)).not.toBe(first)
-    }
   })
 })
