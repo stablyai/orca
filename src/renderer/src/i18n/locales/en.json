@@ -29704,7 +29704,7 @@
       "finishedEarlierMove": "Orca first finished an earlier move into {{distro}}. Reload the window, then start this move again.",
       "mappedDriveUnverifiable": "Orca could not check a drive letter some projects are saved on. Make sure the drive is connected, then try again.",
       "nothingMovable": "None of these projects can move to the {{distro}} host yet. Each one says why.",
-      "unsavedTextNotKept": "Nothing was moved, because the move could not keep the unsaved changes in these files. Save or close them, then try again:",
+      "unsavedTextNotKept": "Nothing was moved, because the move could not keep the unsaved changes in the files below. Save or undo those changes, then try again. If a file is not open, reopen the changes view where you edited it, such as All Changes.",
       "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again."
     },
     "step": {

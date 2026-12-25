@@ -62,16 +62,16 @@ export function holdsUnsavedText(
 }
 
 /**
- * Whether a reload brings back each of these texts, from any window. The session has one place per
- * file, so two texts of one file never both survive. Without `session`, only what the windows say.
+ * The texts, from any window, a reload would not bring back. The session has one place per file, so
+ * two texts of one file never both survive. Without `session`, only what the windows say.
  */
-export function reloadKeepsUnsavedFiles(
+export function unsavedFilesReloadLoses(
   files: readonly WslMoveUnsavedFile[],
   session?: Pick<WorkspaceSessionState, 'openFilesByWorktree'>
-): boolean {
+): WslMoveUnsavedFile[] {
   const freeDrafts = new Map<string, Set<string>>()
   const claimed = new Set<string>()
-  return files.every(({ worktreeId, fileKey, inSession }) => {
+  return files.filter(({ worktreeId, fileKey, inSession }) => {
     let drafts = freeDrafts.get(worktreeId)
     if (session && !drafts) {
       drafts = new Set(
@@ -84,6 +84,6 @@ export function reloadKeepsUnsavedFiles(
     const claim = JSON.stringify([worktreeId, fileKey])
     const free = !claimed.has(claim) && (!drafts || drafts.has(fileKey))
     claimed.add(claim)
-    return inSession && free
+    return !inSession || !free
   })
 }

@@ -30438,7 +30438,7 @@
       "finishedEarlierMove": "Orca 先完成了之前一次移到 {{distro}} 的操作。请重新加载窗口，然后重新开始此次移动",
       "mappedDriveUnverifiable": "Orca 无法检查部分项目所在的驱动器号。请确保该驱动器已连接，然后重试",
       "nothingMovable": "这些项目暂时都无法移到 {{distro}} 主机。每个项目都会说明原因",
-      "unsavedTextNotKept": "未移动任何内容，因为移动无法保留这些文件中未保存的更改。请保存或关闭它们后重试：",
+      "unsavedTextNotKept": "未移动任何内容，因为移动无法保留以下文件中未保存的更改。请保存或撤销这些更改，然后重试。如果文件未打开，请重新打开你编辑它时所用的更改视图，例如“所有更改”。",
       "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试"
     },
     "step": {

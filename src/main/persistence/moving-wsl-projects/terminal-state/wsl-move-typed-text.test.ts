@@ -35,7 +35,7 @@ import { closeTestStores, createStore, testState } from '../../persistence-test-
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import { releaseWslMovesForNewHost } from '../cutover-recovery/wsl-move-new-host-release'
 import { runWslMoveDesktopRewritePass } from '../desktop-state/wsl-move-desktop-rewrite'
-import { setWslMoveSavedTextKeeper } from '../desktop-state/wsl-move-rewrite-window-lock'
+import { setWslMoveSavedTextKeeper } from '../desktop-state/wsl-move-rewrite-step'
 import {
   keepWslMoveUnsavedEdits,
   readKeptWslMoveUnsavedEdits
@@ -124,6 +124,7 @@ beforeEach(async () => {
       unsavedFiles: async () => [],
       unlock: () => {},
       allowUnload: () => () => {},
+      onPageLeft: () => () => {},
       onLoadedOrGone: (listener) => {
         queueMicrotask(listener)
         return () => {}

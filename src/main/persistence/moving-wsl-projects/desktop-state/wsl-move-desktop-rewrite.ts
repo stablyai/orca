@@ -3,8 +3,7 @@ import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/exec
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope,
-  wslMoveRewriteDrives,
-  type WslMoveCutover
+  wslMoveRewriteDrives
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   WslMovePendingRendererRewrite,
@@ -20,85 +19,25 @@ import {
 import {
   isWslMoveDesktopRewriteRegistryComplete,
   listWslMoveDesktopRewriteStores,
-  pendingWslMoveDesktopRewriteStores,
-  type WslMoveDesktopRewriteContext
+  pendingWslMoveDesktopRewriteStores
 } from './wsl-move-desktop-rewrite-stores'
-import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
 import {
   isWslMoveCommitReloadDue,
+  lockWslMoveWindows,
   reloadWslMoveWindowWithWritesHeld
 } from '../quiescence/wsl-move-window-write-hold'
-import { lockWindowsForRewriteStep } from './wsl-move-rewrite-window-lock'
-
-// One hung store would stall every serialized pass.
-export const WSL_MOVE_REWRITE_STORE_TIMEOUT_MS = 30_000
-
-export type WslMoveDesktopRewritePassOptions = {
-  userDataPath: string
-  /** Applied separately to run and flush; defaults to WSL_MOVE_REWRITE_STORE_TIMEOUT_MS. */
-  storeTimeoutMs?: number
-  warn?: (message: string) => void
-}
-
-/** What each store is handed for a committed move; the re-apply after a stale window builds the same. */
-export function wslMoveDesktopRewriteContext(
-  userDataPath: string,
-  cutover: Readonly<WslMoveCutover>
-): WslMoveDesktopRewriteContext {
-  return {
-    cutover,
-    rewritePath: createUncToLinuxPathRewriter(
-      cutover.manifest.source.distro,
-      wslMoveRewriteDrives(cutover),
-      {
-        linuxRoots: wslMoveScopeRootPaths(cutover.manifest),
-        unmovedPaths: cutover.unmovedWorktreePaths
-      }
-    ),
-    destinationHostId: toRuntimeExecutionHostId(cutover.destinationEnvironmentId),
-    recordSeededHostWorkspaceIds: (workspaceIds) =>
-      recordSeededHostWorkspaces(userDataPath, cutover.migrationId, workspaceIds)
-  }
-}
-
-/** Through the journal's compare-and-swap, like a ledger entry: the record only grows. */
-function recordSeededHostWorkspaces(
-  userDataPath: string,
-  migrationId: string,
-  workspaceIds: readonly string[]
-): void {
-  const current = readCommittedCutover(userDataPath, migrationId)
-  if (!current) {
-    throw new Error('wsl_move_record_missing')
-  }
-  const recorded = current.seededHostWorkspaceIds ?? []
-  const added = workspaceIds.filter((id) => !recorded.includes(id))
-  if (added.length === 0) {
-    return
-  }
-  writeWslMoveCutover(userDataPath, {
-    ...current,
-    seededHostWorkspaceIds: [...recorded, ...added],
-    updatedAt: new Date().toISOString()
-  })
-}
-
-/** Read the current ledger so concurrent acknowledgements cannot be overwritten. */
-function readCommittedCutover(userDataPath: string, migrationId: string): WslMoveCutover | null {
-  const cutover = listWslMoveCutovers(userDataPath).find(
-    (entry) => entry.migrationId === migrationId
-  )
-  return cutover?.phase === 'destination-committed' ? cutover : null
-}
-
-function appendLedgerEntry(userDataPath: string, cutover: WslMoveCutover, storeId: string): void {
-  writeWslMoveCutover(userDataPath, {
-    ...cutover,
-    rewrittenStores: [...cutover.rewrittenStores, storeId],
-    updatedAt: new Date().toISOString()
-  })
-}
+import { rewriteWindowStateLate } from './wsl-move-late-rewrite'
+import {
+  appendLedgerEntry,
+  keepSavedTextIfPossible,
+  readCommittedCutover,
+  recordStoreRewritten,
+  storeTimeoutOf,
+  withStoreTimeout,
+  wslMoveDesktopRewriteContext,
+  type WslMoveDesktopRewritePassOptions
+} from './wsl-move-rewrite-step'
 
 function advanceWhenRewritten(userDataPath: string, migrationId: string): void {
   // Advancing early would permanently skip stores not yet registered.
@@ -116,23 +55,7 @@ function advanceWhenRewritten(userDataPath: string, migrationId: string): void {
   })
 }
 
-/** Ignore late results after timeout; never record them. */
-async function withStoreTimeout(
-  step: () => Promise<void> | void,
-  timeoutMs: number,
-  label: string
-): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`${label} timed out`)), timeoutMs)
-  })
-  try {
-    await Promise.race([Promise.resolve().then(step), timeout])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
+/** `followsCommit`: the windows were checked before the commit; otherwise their steps ran before. */
 async function rewriteMainStores(
   options: WslMoveDesktopRewritePassOptions,
   migrationId: string,
@@ -144,41 +67,29 @@ async function rewriteMainStores(
     return
   }
   const pending = pendingWslMoveDesktopRewriteStores(initial.rewrittenStores)
-  let locked = false
-  let postponed = false
-  for (const store of pending) {
-    // Only window steps wait: no later step reads what they write.
-    if (store.side !== 'main' || (store.windowState && postponed)) {
-      continue
+  // Forward only: a window that does not answer has no newer text than it last saved.
+  if (followsCommit && pending.some((store) => store.side === 'main' && store.windowState)) {
+    if (!(await lockWslMoveWindows()).saved) {
+      console.warn('[wsl-move] A window did not save before the desktop rewrite')
     }
-    if (store.windowState) {
-      // A late step asks each time: a slow one before it may have outlasted the lock.
-      locked =
-        (followsCommit && locked) ||
-        (await lockWindowsForRewriteStep(initial, store.windowState, followsCommit, locked))
-      if (!locked) {
-        postponed = true
-        continue
-      }
+    keepSavedTextIfPossible(initial)
+  }
+  for (const store of pending) {
+    if (store.side !== 'main' || (store.windowState && !followsCommit)) {
+      continue
     }
     const before = readCommittedCutover(userDataPath, migrationId)
     if (!before || before.rewrittenStores.includes(store.id)) {
       continue
     }
-    const timeoutMs = options.storeTimeoutMs ?? WSL_MOVE_REWRITE_STORE_TIMEOUT_MS
+    const timeoutMs = storeTimeoutOf(options)
     await withStoreTimeout(
       () => store.run(wslMoveDesktopRewriteContext(userDataPath, before)),
       timeoutMs,
       `${store.id} run`
     )
     await withStoreTimeout(() => store.flush(), timeoutMs, `${store.id} flush`)
-    const current = readCommittedCutover(userDataPath, migrationId)
-    if (!current) {
-      throw new Error('wsl_move_record_missing')
-    }
-    if (!current.rewrittenStores.includes(store.id)) {
-      appendLedgerEntry(userDataPath, current, store.id)
-    }
+    recordStoreRewritten(userDataPath, migrationId, store.id)
   }
   advanceWhenRewritten(userDataPath, migrationId)
 }
@@ -197,6 +108,11 @@ async function runPass(options: WslMoveDesktopRewritePassOptions): Promise<void>
     return
   }
   const followsCommit = isWslMoveCommitReloadDue(committed)
+  if (!followsCommit) {
+    await rewriteWindowStateLate(options, committed, warn).catch((error: unknown) =>
+      warn(`[wsl-move] Desktop rewrite of the windows' state paused: ${errorMessage(error)}`)
+    )
+  }
   for (const migrationId of committed) {
     try {
       await rewriteMainStores(options, migrationId, followsCommit)
@@ -206,7 +122,9 @@ async function runPass(options: WslMoveDesktopRewritePassOptions): Promise<void>
     }
   }
   // A store that rewrote window-owned state held the window; it reads the result from disk now.
-  reloadWslMoveWindowWithWritesHeld()
+  if (followsCommit) {
+    reloadWslMoveWindowWithWritesHeld()
+  }
 }
 
 let passQueue: Promise<void> = Promise.resolve()

@@ -15,7 +15,7 @@ import type {
   WslMoveUnsavedFile,
   WslMoveWindowSave
 } from '../../../../shared/wsl-move/wsl-move-typing-lock'
-import { reloadKeepsUnsavedFiles } from '../terminal-state/wsl-move-unsaved-text'
+import { unsavedFilesReloadLoses } from '../terminal-state/wsl-move-unsaved-text'
 
 export const WSL_MOVE_WINDOW_LOCK_LIMIT_MS = 20_000
 
@@ -29,6 +29,8 @@ export type WslMoveReloadableWindow = {
   unlock: () => void
   /** Lets the next unload past a beforeunload veto; returns its removal. */
   allowUnload: () => () => void
+  /** Calls back when the page now shown is replaced or gone; returns its removal. */
+  onPageLeft: (listener: () => void) => () => void
   /** Calls back once the next page has loaded or the window is gone; returns its removal. */
   onLoadedOrGone: (listener: () => void) => () => void
 }
@@ -39,6 +41,8 @@ let reloadOwed = false
 let rewritten = false
 // The windows take input, so they may hold text newer than their last locked save.
 let typing = true
+// After a late rewrite: the pages it locked and checked, less any replaced since. Only they reload.
+let checkedPages: ReadonlyMap<WslMoveReloadableWindow, () => void> | null = null
 let lockLimit: ReturnType<typeof setTimeout> | null = null
 // Moves whose windows are locked for a commit; `requested` once the commit request is out. Its
 // outcome, not a rewrite pass that happens to end, decides the reload.
@@ -116,23 +120,29 @@ export async function wslMoveWindowUnsavedFiles(
 export async function lockWslMoveWindows(
   reason: WslMoveTypingLockReason = 'move'
 ): Promise<WslMoveWindowSave> {
-  const windows = openWindows()
+  const { saved, unsavedFiles, ...lock } = await lockWindows(openWindows(), reason)
+  // A caller that can wait must still own the lock on every page it will reload.
+  return { saved: saved && (reason === 'move' || (lock.owned() && lock.coversAll())), unsavedFiles }
+}
+
+async function lockWindows(
+  windows: readonly WslMoveReloadableWindow[],
+  reason: WslMoveTypingLockReason
+): Promise<WslMoveWindowSave & { owned: () => boolean; coversAll: () => boolean }> {
+  const coversAll = (): boolean =>
+    !windows.some((window) => window.isDestroyed()) && openWindows().length === windows.length
   if (windows.length === 0) {
-    return { saved: true, unsavedFiles: [] }
+    return { saved: true, unsavedFiles: [], owned: () => true, coversAll }
   }
   startLockLimit()
   const limit = lockLimit
   const saves = await Promise.all(windows.map((window) => window.lockAndSave(reason)))
   typing = lockLimit === null
-  // A caller that can wait must still own the lock on every page it will reload.
-  const locked =
-    reason === 'move' ||
-    (limit === lockLimit &&
-      !windows.some((window) => window.isDestroyed()) &&
-      openWindows().length === windows.length)
   return {
-    saved: locked && saves.every(({ saved }) => saved),
-    unsavedFiles: saves.flatMap(({ unsavedFiles }) => unsavedFiles)
+    saved: saves.every(({ saved }) => saved),
+    unsavedFiles: saves.flatMap(({ unsavedFiles }) => unsavedFiles),
+    owned: () => limit === lockLimit,
+    coversAll
   }
 }
 
@@ -148,35 +158,47 @@ export function isWslMoveCommitReloadDue(migrationIds: readonly string[]): boole
 }
 
 /**
- * Before a late rewrite, which can wait: false, with input back, unless every window saved and
- * `keepsText` finds all its unsaved text in the store. Looks before it locks, so an edit left open
- * does not interrupt the user at every retry. `held`: nothing new was saved, as when an earlier step
- * of the rewrite still has the windows locked.
+ * A late rewrite, which can wait: false, with input back, unless every window saved and `keepsText`
+ * finds all its unsaved text in the store. Looks before it locks, so an edit left open does not
+ * interrupt the user at every retry. `rewrite` runs in the same tick as the last check, so the lock
+ * cannot be lost, nor a window opened, in between.
  */
-export async function lockWslMoveWindowsForLateRewrite(
-  keepsText: (files: readonly WslMoveUnsavedFile[]) => boolean
-): Promise<'saved' | 'held' | false> {
-  if (reloadOwed && !typing) {
-    return 'held'
-  }
+export async function rewriteWithWslMoveWindowsLocked(
+  keepsText: (files: readonly WslMoveUnsavedFile[]) => boolean,
+  rewrite: () => void
+): Promise<boolean> {
   // Another move's commit has the windows, or their new pages are still loading.
   const taken = (): boolean => commits.size > 0 || held
   if (
     taken() ||
-    !reloadKeepsUnsavedFiles(await wslMoveWindowUnsavedFiles('late-rewrite')) ||
+    unsavedFilesReloadLoses(await wslMoveWindowUnsavedFiles('late-rewrite')).length > 0 ||
     taken()
   ) {
     return false
   }
-  if (openWindows().length === 0) {
-    return 'held'
+  const windows = openWindows()
+  const pages = new Map<WslMoveReloadableWindow, () => void>()
+  for (const window of windows) {
+    const stopWatching = window.onPageLeft(() => {
+      stopWatching()
+      pages.delete(window)
+    })
+    pages.set(window, stopWatching)
   }
-  const { saved, unsavedFiles } = await lockWslMoveWindows('late-rewrite')
-  if (saved && keepsText(unsavedFiles)) {
-    return 'saved'
+  const { saved, unsavedFiles, owned, coversAll } = await lockWindows(windows, 'late-rewrite')
+  const locked = owned() && coversAll() && pages.size === windows.length
+  if (!saved || !locked || taken() || !keepsText(unsavedFiles)) {
+    pages.forEach((stopWatching) => stopWatching())
+    // Whoever took the lock since, or already ended it, decides when input is back.
+    if (owned()) {
+      unlockWslMoveWindows()
+    }
+    return false
   }
-  unlockWslMoveWindows()
-  return false
+  holdWslMoveWindowWrites()
+  rewrite()
+  checkedPages = windows.length > 0 ? pages : null
+  return true
 }
 
 /** Before a rewrite of window-owned state: holds the open windows' saves until they reload. */
@@ -185,6 +207,7 @@ export function holdWslMoveWindowWrites(): void {
     held = true
     reloadOwed = true
     rewritten = true
+    checkedPages = null
   }
 }
 
@@ -216,6 +239,7 @@ export function settleWslMoveWindowWriteHoldForCommit(
   }
   if (committed && held) {
     reloadOwed = true
+    checkedPages = null
   }
   if (commits.size > 0) {
     return
@@ -240,6 +264,14 @@ export function reloadWslMoveWindowWithWritesHeld(onReloaded: () => void = () =>
     return
   }
   saveAndReloadHeldWindows(onReloaded)
+}
+
+/** After a late rewrite is on disk: its pages reload, unless the lock limit reloaded them already. */
+export function reloadWslMoveWindowsAfterLateRewrite(): void {
+  // A commit that began meanwhile has the windows locked, and reloads them when it settles.
+  if (reloadOwed && commits.size === 0) {
+    saveAndReloadHeldWindows()
+  }
 }
 
 /** Holds and reloads the windows in one step; resolves once their next pages have loaded. */
@@ -275,12 +307,18 @@ function reloadHeldWindows(onReloaded: () => void = () => {}): void {
   } catch (error) {
     console.warn('[wsl-move] Could not pick the view the reload opens on:', error)
   }
-  const windows = openWindows()
+  const windows = checkedPages ? [...checkedPages.keys()] : openWindows()
+  const leavesSome = checkedPages !== null
+  checkedPages = null
   const loading = new Set(windows)
   const lift = (): void => {
     held = commitRequested() || reloadOwed
     rewritten = reloadOwed
     typing = true
+    if (leavesSome) {
+      // A window opened since the rewrite does not reload, but a later lock may have reached it.
+      unlockWslMoveWindows()
+    }
     onReloaded()
   }
   if (loading.size === 0) {

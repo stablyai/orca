@@ -26,7 +26,7 @@ import {
   removeCommittedWslMoveCutover,
   writeWslMoveCutover
 } from '../cutover-recovery/wsl-move-cutover-journal'
-import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-desktop-rewrite'
+import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-rewrite-step'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { rewriteWslMoveUiRouting } from '../desktop-state/wsl-move-ui-routing-rewrite'

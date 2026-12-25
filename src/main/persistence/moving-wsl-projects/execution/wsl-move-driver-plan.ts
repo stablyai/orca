@@ -154,16 +154,17 @@ async function finishCommittedOnDesktop(
     console.warn('[wsl-move] Finishing an interrupted move on this desktop paused:', error)
   })
   const head = listWslMoveCutoverChain(deps.userDataPath, wslMoveJournalKey(distro)).at(-1)
-  const windowsWait =
-    head?.phase === 'destination-committed' &&
-    pendingWslMoveDesktopRewriteStores(head.rewrittenStores).some(
-      (store) => store.side === 'main' && store.windowState
-    )
-  // The window must reload before another move starts under it; naming what it waits for comes first.
-  return (
-    (windowsWait ? await refuseForTextEarlierMoveWaitsFor() : null) ??
-    refusal('wsl_move_finished_earlier_move')
+  const pending = pendingWslMoveDesktopRewriteStores(head?.rewrittenStores ?? []).filter(
+    ({ side }) => side === 'main'
   )
+  if (head?.phase !== 'destination-committed' || pending.length === 0) {
+    // The window must reload before another move starts under it.
+    return refusal('wsl_move_finished_earlier_move')
+  }
+  // A reload cannot finish these; only a later pass can.
+  const windowsWait = pending.some((store) => store.side === 'main' && store.windowState)
+  const waitsForText = windowsWait ? await refuseForTextEarlierMoveWaitsFor() : null
+  return waitsForText ?? refusal('wsl_move_already_in_flight')
 }
 
 /** The distro's host, connected and able to take a move; `resetIfUnregistered`: an earlier move whose distro is gone resets. */

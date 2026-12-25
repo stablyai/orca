@@ -37,6 +37,7 @@ function fakeWindow() {
         state.locked = false
       },
       allowUnload: () => () => {},
+      onPageLeft: () => () => {},
       onLoadedOrGone: (listener: () => void) => {
         loaded = listener
         return () => {}

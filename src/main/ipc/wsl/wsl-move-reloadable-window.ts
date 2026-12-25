@@ -34,6 +34,19 @@ export function wslMoveReloadableWindow(contents: WebContents): WslMoveReloadabl
       contents.on('will-prevent-unload', allow)
       return () => contents.removeListener('will-prevent-unload', allow)
     },
+    onPageLeft: (listener: () => void) => {
+      const onNavigation = (event: { isMainFrame: boolean; isSameDocument: boolean }): void => {
+        if (event.isMainFrame && !event.isSameDocument) {
+          listener()
+        }
+      }
+      contents.on('did-start-navigation', onNavigation)
+      const release = addFanoutListeners(contents, ['render-process-gone', 'destroyed'], listener)
+      return () => {
+        release()
+        contents.removeListener('did-start-navigation', onNavigation)
+      }
+    },
     onLoadedOrGone: (listener: () => void) => {
       // A crashed page has nothing stale left to save, and must not hold up the other windows.
       const release = addFanoutListeners(

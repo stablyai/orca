@@ -17,13 +17,26 @@ export const WSL_MOVE_HOST_SESSION_SEED_STORE_ID = 'host-session-seed'
 export type WslMoveMainRewriteStore = {
   id: string
   side: 'main'
-  /** Rewrites state open windows also save, so they lock and save into this session before it runs. */
-  windowState?: () => Pick<WorkspaceSessionState, 'openFilesByWorktree'>
-  /** Must be idempotent: crashes before the ledger write rerun this step. */
-  run: (context: WslMoveDesktopRewriteContext) => Promise<void> | void
   /** Resolve durably before the journal records this store. */
   flush: () => Promise<void> | void
-}
+} & (
+  | {
+      windowState?: undefined
+      /** Must be idempotent: crashes before the ledger write rerun this step. */
+      run: (context: WslMoveDesktopRewriteContext) => Promise<void> | void
+    }
+  | {
+      /** Rewrites state open windows also save, so they lock and save into this session before it runs. */
+      windowState: () => Pick<WorkspaceSessionState, 'openFilesByWorktree'>
+      /** Synchronous, so no window can open on part of a late rewrite. */
+      run: (context: WslMoveDesktopRewriteContext) => void
+    }
+)
+
+export type WslMoveWindowStateStore = Extract<
+  WslMoveMainRewriteStore,
+  { windowState: () => unknown }
+>
 
 export type WslMoveRendererRewriteStore = {
   id: string

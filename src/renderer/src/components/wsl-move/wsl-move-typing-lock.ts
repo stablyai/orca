@@ -82,26 +82,23 @@ function unsavedFilesOf(
       ? []
       : [{ worktreeId: file.worktreeId, fileKey, path: file.relativePath, inSession }]
   })
-  const diffs =
-    reason === 'move'
-      ? []
-      : unsavedCombinedDiffSections().map(({ worktreeId, section }) => {
-          const worktree = findKnownWorktreeById(state, worktreeId)
-          return {
-            worktreeId,
-            fileKey: section.key,
-            path: section.path,
-            inSession: false,
-            workspaceName: worktree && resolveWorktreeDisplayName(worktree)
-          }
-        })
+  const diffs = unsavedCombinedDiffSections().map(({ worktreeId, section }) => {
+    const worktree = findKnownWorktreeById(state, worktreeId)
+    return {
+      worktreeId,
+      fileKey: section.key,
+      path: section.path,
+      inSession: false,
+      workspaceName: worktree && resolveWorktreeDisplayName(worktree)
+    }
+  })
   return [...files, ...diffs]
 }
 
 async function saveTypedText(reason: WslMoveTypingLockReason): Promise<WslMoveWindowSave> {
   const opened = useAppStore.getState()
   if (!shouldPersistWorkspaceSession(opened)) {
-    return { saved: reason !== 'give-back', unsavedFiles: unsavedFilesOf(null, reason) }
+    return { saved: reason === 'move', unsavedFiles: unsavedFilesOf(null, reason) }
   }
   await new Promise((resolve) => setTimeout(resolve, 0))
   const fileIds = opened.openFiles.map((file) => file.id)

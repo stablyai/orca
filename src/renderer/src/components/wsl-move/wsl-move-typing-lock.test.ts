@@ -89,7 +89,19 @@ it.each(['lock', 'check'] as const)(
   }
 )
 
+it.each(['give-back', 'late-rewrite'] as const)(
+  'does not call text saved for %s when the window saves nothing',
+  async (reason) => {
+    useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: false })
+    const respond = vi.fn()
+    await followWslMoveTypingLock({ phase: 'lock', requestId: 'r1', reason }, respond)
+    expect(respond).toHaveBeenCalledWith({ requestId: 'r1', saved: false, unsavedFiles: [] })
+  }
+)
+
 it.each([
+  { phase: 'check', reason: 'move' },
+  { phase: 'lock', reason: 'move' },
   { phase: 'lock', reason: 'give-back' },
   { phase: 'lock', reason: 'late-rewrite' },
   { phase: 'check', reason: 'late-rewrite' }

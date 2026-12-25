@@ -1,9 +1,16 @@
 // A committed move whose window steps failed tries them again later, over windows the user types in.
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+import { ipcMain, type WebContents } from 'electron'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL,
+  type WslMoveTypingLockRequest,
+  type WslMoveUnsavedFile
+} from '../../../../shared/wsl-move/wsl-move-typing-lock'
+import { wslMoveReloadableWindow } from '../../../ipc/wsl/wsl-move-reloadable-window'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import type { Store } from '../../loading-store/store'
@@ -15,7 +22,7 @@ import {
   lockWslMoveWindowsForCommit,
   setWslMoveReloadableWindows,
   settleWslMoveWindowWriteHoldForCommit,
-  type WslMoveReloadableWindow
+  unlockWslMoveWindows
 } from '../quiescence/wsl-move-window-write-hold'
 import { runWslMoveDesktopRewritePass } from './wsl-move-desktop-rewrite'
 import {
@@ -25,6 +32,11 @@ import {
 import { registerWslMoveLocalAutomationsStore } from './wsl-move-local-automations-rewrite'
 import { registerWslMoveMainRewriteStores } from './wsl-move-main-rewrite-stores'
 
+vi.mock('electron', async (original) => ({
+  ...(await original<object>()),
+  ipcMain: new (await import('node:events')).EventEmitter()
+}))
+
 const WINDOW_STEPS = ['ui-routing', 'session-globals', 'host-session-seed']
 const text = (path: string, inSession: boolean): WslMoveUnsavedFile => ({
   worktreeId: 'repo-2::/w',
@@ -33,37 +45,54 @@ const text = (path: string, inSession: boolean): WslMoveUnsavedFile => ({
   inSession
 })
 
+/** The page's side of the lock, behind the real window adapter and relay. */
 function fakeWindow() {
   const unsaved: WslMoveUnsavedFile[] = []
-  const state = { locked: false, locks: 0, reloads: 0, saves: true, unsaved }
-  const window: WslMoveReloadableWindow = {
+  const state = { locked: false, locks: 0, reloads: 0, saves: true, loading: false, unsaved }
+  const answer = (request: WslMoveTypingLockRequest): void => {
+    if (request.phase === 'unlock') {
+      state.locked = false
+      return
+    }
+    const locks = request.phase === 'lock'
+    state.locks += Number(locks)
+    state.locked ||= locks
+    const saved = !locks || state.saves
+    const { requestId } = request
+    queueMicrotask(() =>
+      ipcMain.emit(
+        WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL,
+        { sender: contents },
+        { requestId, saved, unsavedFiles: state.unsaved }
+      )
+    )
+  }
+  const load = (): void => {
+    state.locked = false
+    contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    setImmediate(() => contents.emit('did-finish-load'))
+  }
+  const page = {
     isDestroyed: () => false,
+    isCrashed: () => false,
+    isLoadingMainFrame: () => state.loading,
+    send: (_channel: string, request: WslMoveTypingLockRequest) => answer(request),
     reload: () => {
       state.reloads += 1
-      state.locked = false
-    },
-    lockAndSave: async () => {
-      state.locked = true
-      state.locks += 1
-      return { saved: state.saves, unsavedFiles: state.unsaved }
-    },
-    unsavedFiles: async () => state.unsaved,
-    unlock: () => {
-      state.locked = false
-    },
-    allowUnload: () => () => {},
-    onLoadedOrGone: (listener) => {
-      setImmediate(() => setImmediate(listener))
-      return () => {}
+      load()
     }
   }
-  return { state, window }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter and relay use only these.
+  const contents = Object.assign(new EventEmitter(), page) as unknown as WebContents
+  return { state, contents, load }
 }
 
 let root: string
 let store: Store
 let main: ReturnType<typeof fakeWindow>
 let second: ReturnType<typeof fakeWindow>
+let open: ReturnType<typeof fakeWindow>[]
+let onFlush: () => Promise<void>
 
 const pass = async (): Promise<void> => {
   await runWslMoveDesktopRewritePass({ userDataPath: root, warn: () => {} })
@@ -83,8 +112,13 @@ beforeEach(async () => {
   store = await createStore()
   main = fakeWindow()
   second = fakeWindow()
-  setWslMoveReloadableWindows(() => [main.window, second.window])
-  let failures = 1
+  open = [main, second]
+  // As in the app: every call wraps the windows anew.
+  setWslMoveReloadableWindows(() => open.map(({ contents }) => wslMoveReloadableWindow(contents)))
+  onFlush = async () => {
+    onFlush = async () => {}
+    throw new Error('disk full')
+  }
   initializeWslMoveDesktopRewriteStores(() => {
     registerWslMoveMainRewriteStores({
       getUI: () => store.getUI(),
@@ -93,9 +127,7 @@ beforeEach(async () => {
       patchWorkspaceSession: (...args) => store.patchWorkspaceSession(...args),
       setWorkspaceSession: (...args) => store.setWorkspaceSession(...args),
       flushPendingOrThrowAsync: async () => {
-        if (failures-- > 0) {
-          throw new Error('disk full')
-        }
+        await onFlush()
         await store.flushPendingOrThrowAsync()
       }
     })
@@ -114,10 +146,14 @@ afterEach(() => {
 it.each([
   ['an edited diff', { unsaved: [text('a.ts', false)] }, 0],
   ['a failed save', { saves: false }, 1],
-  ['a draft the store did not keep', { unsaved: [text('b.md', true)] }, 1]
+  ['a draft the store did not keep', { unsaved: [text('b.md', true)] }, 1],
+  ['a page still loading', { loading: true }, 0]
 ])('waits for %s in any window, and only with the window steps', async (_what, problem, locks) => {
   await pass()
-  expect(journal()).toEqual({ phase: 'destination-committed', rewrittenStores: [] })
+  expect(journal()).toEqual({
+    phase: 'destination-committed',
+    rewrittenStores: ['local-automations']
+  })
   expect(seen()).toEqual(both({ locked: false, reloads: 1 }))
   const { locks: before } = second.state
 
@@ -130,7 +166,7 @@ it.each([
     rewrittenStores: ['local-automations']
   })
 
-  Object.assign(second.state, { saves: true, unsaved: [] })
+  Object.assign(second.state, { saves: true, unsaved: [], loading: false })
   await pass()
   expect(seen()).toEqual(both({ locked: false, reloads: 2 }))
   expect(journal()).toEqual({
@@ -154,4 +190,43 @@ it('leaves windows locked for another commit alone, and goes on in the pass of i
   await expect.poll(isWslMoveWindowWriteHeld).toBe(false)
   expect(journal().phase).toBe('client-rewritten')
   expect(seen()).toEqual(both({ locked: false, reloads: 2 }))
+})
+
+it('reloads only pages it locked: not one opened or replaced since the rewrite', async () => {
+  const opened = fakeWindow()
+  onFlush = async () => {
+    onFlush = async () => {}
+    open.push(opened)
+    second.load()
+    // What a give-back that stops here does.
+    unlockWslMoveWindows()
+    expect(main.state.locked).toBe(true)
+  }
+  await pass()
+  expect(open.map(({ state }) => state.reloads)).toEqual([1, 0, 0])
+  expect(journal().phase).toBe('client-rewritten')
+})
+
+it.each([
+  ['opens', () => open.push(fakeWindow())],
+  ['gets a new page', () => second.load()],
+  ['is given its input back by a give-back that stops', () => unlockWslMoveWindows()]
+])('rewrites and reloads nothing when a window %s before the last check', async (_what, change) => {
+  onFlush = async () => {}
+  const { send } = main.contents
+  main.contents.send = (channel, request) => {
+    if (request.phase === 'lock') {
+      // The second window has answered by now.
+      setImmediate(() => {
+        change()
+        send(channel, request)
+      })
+    } else {
+      send(channel, request)
+    }
+  }
+  await pass()
+  expect(open.map(({ state }) => state.reloads)).toEqual(open.map(() => 0))
+  expect(journal().rewrittenStores).toEqual(['local-automations'])
+  expect(second.state.locked).toBe(false)
 })

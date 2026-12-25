@@ -39,7 +39,7 @@ import {
   reloadWslMoveWindowsNow,
   unlockWslMoveWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
-import { reloadKeepsUnsavedFiles } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
+import { unsavedFilesReloadLoses } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
@@ -205,7 +205,7 @@ export function releaseWslMovesForNewHostNow(
       if (
         !saved ||
         isWslMoveWindowWriteHeld() ||
-        !reloadKeepsUnsavedFiles(unsavedFiles, store.getWorkspaceSession())
+        unsavedFilesReloadLoses(unsavedFiles, store.getWorkspaceSession()).length > 0
       ) {
         throw new Error('window_not_saved')
       }
