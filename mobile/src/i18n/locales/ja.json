@@ -7540,7 +7540,19 @@
     },
     "connectorOffer": {
       "paused": "{{host}} で Orca にサインインするまで一時停止中です。",
-      "connect": "{{service}} に接続"
+      "connect": "{{service}} に接続",
+      "slackWhy": "Slack から {{bot}} にメッセージを送れます。",
+      "googleWhy": "{{bot}} がメール、カレンダー、ファイルを使えるようになります。",
+      "linearWhy": "Linear の Issue を {{bot}} に渡せます。",
+      "githubWhy": "Issue や PR で {{bot}} をメンションできます。",
+      "ghSignedOut": "{{host}} で GitHub からサインアウトしています",
+      "ghRunLogin": "そのコンピューターで gh auth login を実行してください。",
+      "copyCommand": "コマンドをコピー",
+      "addAccess": "アクセスを追加",
+      "addMore": "{{bot}} に {{service}} へのアクセスを追加",
+      "moreGitHub": "その他のリポジトリまたは組織",
+      "moreWorkspaces": "別のワークスペース",
+      "connectedCapsule": "{{service}} 接続済み"
     },
     "groups": {
       "manageMembers": "メンバーを管理",
