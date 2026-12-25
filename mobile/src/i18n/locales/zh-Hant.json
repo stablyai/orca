@@ -6426,6 +6426,7 @@
       "nothingForYou": "沒有指派給你的項目"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "你的金鑰儲存在 Orca 用於任務的電腦上。",
       "connect": "連線",
       "createWorkspaceIn": "選擇建立工作區的存放庫",
       "description": "描述",
@@ -6512,6 +6513,11 @@
       "hostBusy": "此主機忙碌中，請稍後再試一次。"
     },
     "jiraConnect": {
+      "savedTitle": "Jira 帳號已儲存",
+      "refreshFailed": "暫時無法重新整理 Jira。",
+      "refreshStillFailed": "仍然無法重新整理 Jira。",
+      "savedTargetMoved": "Jira 已儲存，但任務現在使用的是另一台電腦。",
+      "tasksComputerStorageHint": "你的權杖儲存在 Orca 用於任務的電腦上。",
       "title": "連線 Jira",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian 電子郵件",
