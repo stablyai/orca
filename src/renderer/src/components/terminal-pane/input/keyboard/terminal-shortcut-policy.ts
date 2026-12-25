@@ -150,7 +150,7 @@ function resolveEditingKey(
       return resolveCtrlEditingKey(event, context)
     case 'meta':
       return context.isMac ? resolveCmdEditingKey(event, context) : undefined
-    default:
+    case null:
       return undefined
   }
 }

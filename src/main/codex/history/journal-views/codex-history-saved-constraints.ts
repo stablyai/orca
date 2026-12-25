@@ -51,29 +51,26 @@ export function constrainSavedHistoryItem(
 }
 
 function savedKindAllowsType(body: AgentJournalItemBody, type: string): boolean {
-  switch (body.kind) {
-    case 'message':
-      return savedRoleAllowsType(body.role, type)
-    case 'tool-call':
-      return HISTORY_TOOL_CALL_TYPES.includes(type)
-    case 'diff':
-      return type === 'fileChange'
-    default:
-      return true
+  if (body.kind === 'message') {
+    return savedRoleAllowsType(body.role, type)
   }
+  if (body.kind === 'tool-call') {
+    return HISTORY_TOOL_CALL_TYPES.includes(type)
+  }
+  return body.kind !== 'diff' || type === 'fileChange'
 }
 
 function savedRoleAllowsType(role: AgentJournalMessageItem['role'], type: string): boolean {
-  switch (role) {
-    case 'user':
-      return type === 'userMessage'
-    case 'reasoning':
-      return type === 'reasoning'
-    case 'assistant':
-      return ['agentMessage', 'imageView', 'imageGeneration'].includes(type)
-    default:
-      return !['userMessage', 'agentMessage', 'reasoning'].includes(type)
+  if (role === 'user') {
+    return type === 'userMessage'
   }
+  if (role === 'reasoning') {
+    return type === 'reasoning'
+  }
+  if (role === 'assistant') {
+    return ['agentMessage', 'imageView', 'imageGeneration'].includes(type)
+  }
+  return !['userMessage', 'agentMessage', 'reasoning'].includes(type)
 }
 
 function contradictsProducer(saved: AgentJournalRenderItem, observed: CodexThreadItem): boolean {
