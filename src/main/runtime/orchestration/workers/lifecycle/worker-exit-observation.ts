@@ -13,6 +13,7 @@ import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive
 } from '../archives/worker-output-archive'
+import { isWorkerStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
 import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
@@ -120,7 +121,9 @@ export function observeWorkerEnd(
   // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
   const state = db.getWorkerDispatch?.(dispatch.id)
   if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
-    if (end.processExited) {
+    if (end.processExited && isWorkerStopTurnUnproven(state)) {
+      db.markWorkerStopUnknown(dispatch.id, end.error)
+    } else if (end.processExited) {
       db.settleWorkerStop(dispatch.id)
       bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }

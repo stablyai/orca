@@ -8,6 +8,7 @@ import {
 import { isEquivalentPaneKey } from '../pane-key-match'
 import { refuseStopWhileKeptOpen } from '../worker-terminal/worker-terminal-user-keep'
 import type { OrchestrationDb } from '../orchestration-db'
+import { isWorkerStopTurnUnproven } from './worker-stop-turn-proof'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
 import { releaseExitedWorkerTerminalInTransaction } from '../worker-terminal/worker-terminal-release'
@@ -276,7 +277,7 @@ export function markWorkerStopUnknown(
       from: 'stopping',
       to: 'stop_unknown',
       projection: {
-        stage: 'stop_outcome_unknown',
+        stage: isWorkerStopTurnUnproven(worker) ? worker.stage : 'stop_outcome_unknown',
         last_error: reason,
         updated_at: new Date().toISOString()
       }

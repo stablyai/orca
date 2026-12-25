@@ -11,6 +11,7 @@ import {
   settleTaskAfterLostWorker
 } from '../dispatch-context/task-dispatch-reconciliation'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
+import { isWorkerStopTurnUnproven } from './worker-stop-turn-proof'
 
 export function listLegacyWorkerTerminalRecoveryRows(
   this: OrchestrationDb,
@@ -89,7 +90,7 @@ export function reconcileMissingWorkerTerminal(
       entity: 'worker',
       id: dispatchId,
       from: worker.state,
-      to: stopWasPending ? 'stopped' : 'abandoned',
+      to: stopWasPending && !isWorkerStopTurnUnproven(worker) ? 'stopped' : 'abandoned',
       projection: {
         stage: 'terminal_missing',
         last_error: reason,

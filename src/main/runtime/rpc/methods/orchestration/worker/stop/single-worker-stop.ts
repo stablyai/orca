@@ -6,7 +6,12 @@ import type { WorkerStopReceipt } from '../../../../../../../shared/orchestratio
 import { RemoteCapabilities, RemoteStopReceipt, remoteHelpers } from './worker-stop-remote-receipt'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { RpcContext } from '../../../../core'
-import { describeUnconfirmedAgentStop } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import {
+  describeUnconfirmedAgentStop,
+  describeUnconfirmedStop
+} from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { hermesWorkerTurn } from '../../../../../orchestration/workers/lifecycle/hermes-worker-turn'
+import { setWorkerStopTurnProven } from '../../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import {
   ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY
@@ -207,6 +212,22 @@ export async function stopSingleWorker(
       ),
       'none'
     )
+  }
+  const turn = hermesWorkerTurn(runtime, observation.terminal)
+  if (turn && !turn.ended()) {
+    setWorkerStopTurnProven(db, dispatchId, false)
+    if (!(await turn.interrupt())) {
+      // Its pane stays open: closing it leaves the turn running with nothing attached to end it.
+      const worker = db.getWorkerDispatch(dispatchId)
+      return unknownReceipt(
+        dispatchId,
+        worker && worker.state !== 'stopping'
+          ? worker
+          : db.markWorkerStopUnknown(dispatchId, describeUnconfirmedStop('it is live')),
+        'none'
+      )
+    }
+    setWorkerStopTurnProven(db, dispatchId, true)
   }
   archiveWorkerOutputBeforeStop({
     runtime,

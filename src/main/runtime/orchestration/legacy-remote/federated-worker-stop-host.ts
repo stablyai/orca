@@ -1,7 +1,11 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStopReceipt } from '../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { archiveWorkerOutputBeforeStop } from '../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
-import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import {
+  describeUnconfirmedAgentStop,
+  describeUnconfirmedStop
+} from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { hermesWorkerTurn } from '../workers/lifecycle/hermes-worker-turn'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   inspectRemoteAttachment,
@@ -41,6 +45,20 @@ export async function stopRemoteAttachment(
     const attachment = db.markRemoteAttachmentStopUnknown(
       params.dispatchId,
       `The recorded worker process is ${observation.status}; no terminal was closed.`
+    )
+    return {
+      dispatchId: params.dispatchId,
+      state: attachment.state,
+      alreadySettled: false,
+      processAction: 'none',
+      lastError: attachment.last_error
+    }
+  }
+  const turn = hermesWorkerTurn(runtime, observation.terminal)
+  if (turn && !turn.ended() && !(await turn.interrupt())) {
+    const attachment = db.markRemoteAttachmentStopUnknown(
+      params.dispatchId,
+      describeUnconfirmedStop('it is live')
     )
     return {
       dispatchId: params.dispatchId,
