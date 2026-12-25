@@ -164,7 +164,12 @@ export function resolveWorkerLaunchPreferences(
   const { preferences } = checked
   return {
     preferences,
-    receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences })
+    receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences }),
+    ...(args.inheritedLaunchPreferences &&
+    preferences &&
+    isStructuredOnlyWorkerLaunchPreferences(args.agent)
+      ? { terminalRefusal: structuredOnlyModelLaunchRefusal(args.agent) }
+      : {})
   }
 }
 

@@ -7,24 +7,41 @@ import {
   agentSessionRecordFixture
 } from '../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { Bot } from '../../../../../../../shared/bot-types'
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { makeTestBot } from '../../../../../../bots/bot.test-fixture'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { createWorkerReleaseFixture } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
 const HOME = 'home-folder'
+const NEW_WORKSPACE = 'repo::new'
 
 type Launch = { agent: Bot['agent']; model: string; effort?: string }
 type Start = {
   /** The chat's running selection, or null once its record is gone. */
   chat: Launch | null
-  flags?: { agent?: string; model?: string; effort?: string }
+  flags?: {
+    agent?: string
+    model?: string
+    effort?: string
+    worktree?: string
+    repo?: string
+    name?: string
+    on?: string
+  }
   callerWorkspace?: string
   chatSupported?: boolean
+  /** Whether the workspace the start creates takes chats, once it exists. */
+  newWorkspaceTakesChats?: boolean
 }
 
 afterEach(() => {
@@ -60,9 +77,48 @@ async function startFromChat(start: Start) {
   vi.spyOn(runtime, 'requireStore').mockReturnValue({
     getSettings: () => ({ nativeChatPermissionMode: 'ask' })
   } as never)
-  vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue(
-    start.chatSupported === false ? { supported: false, reason: 'agent' } : { supported: true }
+  vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockImplementation(async (place) =>
+    start.chatSupported === false ||
+    (start.newWorkspaceTakesChats === false && place === `id:${NEW_WORKSPACE}`)
+      ? { supported: false, reason: 'agent' }
+      : { supported: true }
   )
+  vi.spyOn(runtime, 'probeOrchestrationOpenCodeModelLaunchSupport').mockRejectedValue(
+    new OrchestrationError('capability_unsupported', 'OpenCode version not verified.')
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only the repo's identity and host fields.
+  vi.spyOn(runtime, 'showRepo').mockResolvedValue({ id: 'repo', path: '/repo' } as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only the workspace it created.
+  vi.spyOn(runtime, 'createManagedWorktree').mockResolvedValue({
+    worktree: { id: NEW_WORKSPACE, displayName: 'new' }
+  } as never)
+  vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+    terminals: [],
+    totalCount: 0,
+    truncated: false
+  })
+  vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
+    environmentId: 'env_server',
+    name: 'server',
+    peerFingerprint: 'fp_server',
+    homePeerFingerprint: 'fp_home',
+    pairingRevision: 1
+  })
+  const callServer = vi
+    .spyOn(runtime, 'callOrchestrationWorkerServer')
+    .mockImplementation(async (_server, method) => {
+      if (method === 'status.get') {
+        return {
+          runtimeId: 'rt_server',
+          capabilities: [
+            ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+            ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
+            ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+          ]
+        }
+      }
+      throw new Error('Test stops at the start sent to the server.')
+    })
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
     async ({ envelope, agent }) => ({
@@ -99,6 +155,12 @@ async function startFromChat(start: Start) {
       { from: ADDRESS, spec: 'Do work', ...start.flags },
       {
         runtime,
+        orchestrationMutation: {
+          callerFingerprint: 'caller',
+          requestId: 'start-1',
+          method: 'orchestration.workerStart',
+          payloadHash: 'hash'
+        },
         orchestrationCaller: {
           address: ADDRESS,
           terminalHandle: null,
@@ -117,7 +179,10 @@ async function startFromChat(start: Start) {
         model: seeded.options?.model,
         effort: seeded.options?.effort
       },
-      terminal: vi.mocked(runtime.createTerminal).mock.lastCall?.[1]
+      terminal: vi.mocked(runtime.createTerminal).mock.lastCall?.[1],
+      sentToServer: callServer.mock.calls.find(
+        ([, method]) => method === 'orchestration.federationAttachStart'
+      )?.[2]
     }
   } finally {
     db.close()
@@ -188,3 +253,48 @@ it('leaves a worker started outside a bot home on its own defaults', async () =>
   expect(terminal).toMatchObject({ startupAgent: 'claude' })
   expect(terminal).not.toHaveProperty('launchPreferences')
 })
+
+const IN_NEW_WORKSPACE = { worktree: 'new-child', repo: 'id:repo', name: 'new' }
+
+it.each([
+  { place: 'a new workspace', flags: IN_NEW_WORKSPACE },
+  { place: 'a workspace whose OpenCode CLI is not verified for terminals', flags: {} }
+])("starts an OpenCode chat on the chat's model in $place", async ({ flags }) => {
+  const { chat, receipt } = await startFromChat({
+    chat: { agent: 'opencode', model: 'anthropic/claude-opus' },
+    flags
+  })
+  expect(chat).toEqual({ agent: 'opencode', model: 'anthropic/claude-opus', effort: undefined })
+  expect(receipt).not.toHaveProperty('warning')
+})
+
+it('starts a terminal without the model when the new workspace turns out to refuse chats', async () => {
+  const { receipt, chat, terminal } = await startFromChat({
+    chat: { agent: 'dsh', model: 'deepseek-v4' },
+    flags: IN_NEW_WORKSPACE,
+    newWorkspaceTakesChats: false
+  })
+  expect(chat).toBeUndefined()
+  expect(terminal).toMatchObject({ startupAgent: 'dsh' })
+  expect(terminal).not.toHaveProperty('launchPreferences')
+  expect(receipt).toMatchObject({
+    warning: expect.stringContaining('not carrying over model deepseek-v4: ')
+  })
+})
+
+it.each([
+  { chat: OPUS_HIGH, sent: OPUS_HIGH },
+  {
+    chat: { agent: 'claude', model: 'my-gateway-model', effort: 'high' },
+    sent: { agent: 'claude' }
+  }
+] satisfies { chat: Launch; sent: Partial<Launch> }[])(
+  'sends a paired server $sent for a chat on $chat.model',
+  async ({ chat, sent }) => {
+    const { sentToServer } = await startFromChat({
+      chat,
+      flags: { on: 'server', worktree: 'id:repo::remote' }
+    })
+    expect(sentToServer).toMatchObject({ model: undefined, effort: undefined, ...sent })
+  }
+)

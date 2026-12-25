@@ -163,7 +163,10 @@ async function launchWorkerAgent(
         target: existing
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
-        ...(args.launch.preferences ? { sessionOptions: args.launch.preferences } : {}),
+        // The executor refuses options a terminal cannot take; our factory drops inherited ones.
+        ...(args.launch.preferences && !args.launch.terminalRefusal
+          ? { sessionOptions: args.launch.preferences }
+          : {}),
         launchSource: 'orchestration'
       },
       decidedMode: args.mode,

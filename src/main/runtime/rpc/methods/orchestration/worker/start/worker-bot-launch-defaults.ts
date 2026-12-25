@@ -1,5 +1,9 @@
 import { checkAgentLaunchModelPreferences } from '../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  findCatalogModel,
+  getAgentSessionOptionLaunchCatalog
+} from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
 import { botLaunchSeedOptions } from '../../../../../../../shared/bots/chats/bot-launch'
 import { botOfHome } from '../../../../../../bots/bot-home-membership'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -32,7 +36,10 @@ export function withBotWorkerLaunchDefaults(
   if (!isTuiAgent(chat.agent) || launcher !== chat.agent) {
     return params
   }
-  const { model, effort } = chat.options ?? {}
+  const catalog = getAgentSessionOptionLaunchCatalog(chat.agent)
+  // A paired server may lack a model added on this host, and would fail only at its first turn.
+  const carries = !params.on || (catalog && findCatalogModel(catalog, chat.options?.model ?? ''))
+  const { model, effort } = (carries ? chat.options : undefined) ?? {}
   if (!params.model) {
     return {
       ...params,

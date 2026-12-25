@@ -44,14 +44,15 @@ export async function resolveLocalWorkerStartLaunch(args: {
     resolveWorkerConfiguredAgentParams(runtime, args.params, resolveTarget)
   )
   let openCodeModelLaunchSupported = false
-  let probeDropWarning: string | undefined
+  let resumeDropWarning: string | undefined
+  let terminalRefusal: string | undefined
   if (
     args.reopensTerminal &&
     launchParams.agent === 'opencode' &&
     (launchParams.model || launchParams.effort)
   ) {
     // A follow-up's model and effort are always inherited, so they drop rather than refuse.
-    probeDropWarning = formatDroppedInheritedLaunchWarning(
+    resumeDropWarning = formatDroppedInheritedLaunchWarning(
       launchParams,
       OPENCODE_RESUME_PREFERENCES_REFUSAL
     )
@@ -66,14 +67,14 @@ export async function resolveLocalWorkerStartLaunch(args: {
         error instanceof OrchestrationError &&
         error.code === 'capability_unsupported'
       ) {
-        probeDropWarning = formatDroppedInheritedLaunchWarning(launchParams, error.message)
+        terminalRefusal = error.message
       } else {
         throw error
       }
     }
   }
   const prepared = await prepareLocalWorkerStart({
-    params: probeDropWarning
+    params: resumeDropWarning
       ? { ...launchParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
       : launchParams,
     createsWorktree,
@@ -81,7 +82,11 @@ export async function resolveLocalWorkerStartLaunch(args: {
     openCodeModelLaunchSupported,
     listedEfforts: await readWorkerListedEfforts(runtime, launchParams, resolveTarget)
   })
-  return { ...prepared, ...(probeDropWarning ? { warning: probeDropWarning } : {}) }
+  return {
+    ...prepared,
+    ...(terminalRefusal ? { launch: { ...prepared.launch, terminalRefusal } } : {}),
+    ...(resumeDropWarning ? { warning: resumeDropWarning } : {})
+  }
 }
 
 export async function prepareFederationWorkerLaunchOnHost(
