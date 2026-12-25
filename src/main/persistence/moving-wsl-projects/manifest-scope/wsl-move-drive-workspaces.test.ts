@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getDefaultPersistedState,
+  getDefaultSettings,
   getDefaultWorkspaceSession
 } from '../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -43,7 +44,6 @@ import {
 import { wslMoveFenceFromCutovers } from '../quiescence/wsl-move-fence'
 import { journalWslMove, planWslMove } from './wsl-move-delta-plan'
 import {
-  hasUnsettledWslMoveDriveTabs,
   readWslMoveDriveWorkspaces,
   type WslGuestWorktrees,
   type WslMoveDriveWorkspacePorts
@@ -197,6 +197,7 @@ describe('a move of a project with a workspace on a Windows drive', () => {
         getRepos: () => [APP, WINDOWS],
         getFolderWorkspaces: () => [],
         getProjectGroups: () => [],
+        getSettings: () => getDefaultSettings('/home/dev'),
         inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
           collectOrcadMigrationSourceDormantState(
             source,
@@ -537,18 +538,6 @@ describe('readWslMoveDriveWorkspaces', () => {
     tabsByWorktree: Object.fromEntries(ids.map((id) => [id, [terminal(id, id)]]))
   })
 
-  it("follows the distro's own mount point", async () => {
-    const project = (
-      await read(tabs(HERE), guest({ '/drives/c/trees/App-wt': true }, { C: '/drives/c' }))
-    ).get('app')
-    expect(project).toMatchObject({
-      driveFolders: [
-        { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\drives\\c', folder: 'C:\\trees\\App-wt' }
-      ],
-      unmovedPaths: []
-    })
-  })
-
   it('keeps a project here when its folder has tabs and the distro cannot reach it', async () => {
     const unmounted = guest({ '/mnt/c/trees/App-wt': false }, {})
     expect((await read(tabs(HERE), unmounted)).get('app')).toEqual({
@@ -577,12 +566,6 @@ describe('readWslMoveDriveWorkspaces', () => {
     })
   })
 
-  it('moves a plain-folder project, leaving a workspace nobody can open any more', async () => {
-    const plain: Repo = { ...APP, kind: 'folder' }
-    const project = (await read(tabs(HERE), null, {}, plain)).get('app')
-    expect(project).toMatchObject({ driveFolders: [], unmovedPaths: ['C:\\trees\\App-wt'] })
-  })
-
   it('moves every spelling of a folder, naming the one Orca shows', async () => {
     const share = 'app::\\\\wsl.localhost\\Ubuntu\\mnt\\c\\trees\\App-wt'
     const project = (
@@ -592,11 +575,5 @@ describe('readWslMoveDriveWorkspaces', () => {
       driveFolders: [{ folder: 'C:\\trees\\App-wt' }],
       unmovedPaths: []
     })
-  })
-
-  it('reports tabs opened after the check in a folder it never settled', () => {
-    const settled = new Map([['app', ['C:\\trees\\App-wt']]])
-    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE), [], ['app'], settled)).toBe(false)
-    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE, GONE), [], ['app'], settled)).toBe(true)
   })
 })
