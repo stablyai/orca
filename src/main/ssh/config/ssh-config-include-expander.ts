@@ -131,7 +131,13 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
       const { cwd: start, levels } = toOpenSshGlob(absolutePattern, pathApi)
       let matches = [start]
       for (const [depth, level] of levels.entries()) {
-        matches = matches.flatMap((cwd) =>
+        // One path per real folder, the first ssh reads, so several loops cannot multiply the listings.
+        const folders = new Map(
+          matches
+            .sort((a, b) => compareCodePoints(b + pathApi.sep, a + pathApi.sep))
+            .map((folder) => [getCanonicalPath(folder) ?? folder, folder])
+        )
+        matches = [...folders.values()].flatMap((cwd) =>
           globSync(level, { cwd, withFileTypes: true })
             .filter((entry) => depth === levels.length - 1 || !entry.isFile())
             .map((entry) => pathApi.join(entry.parentPath, entry.name))
