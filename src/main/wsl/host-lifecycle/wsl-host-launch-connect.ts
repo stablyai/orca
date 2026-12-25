@@ -62,26 +62,21 @@ const RESTING_STATES = new Set<WslHostStatus['state']>(['distro-stopped', 'idle'
 // One launch per service: a second call (a re-registered window) attempts nothing.
 const launched = new WeakSet<WslHostConnector>()
 
-/** Why the launch leaves this host alone; null when it may try. Spawns nothing. */
-export function wslHostLaunchSkip(
-  port: Pick<WslHostLaunchPort, 'deps' | 'connector' | 'mayWake' | 'status'>,
+/** The user, or Orca until the user acts, left this host off: no connect nobody asked for. */
+export function wslHostLeftOff(
   record: WslHostDeploymentRecord,
-  /** The launch's own connect failed, so a Failed status is its own. */
+  status: WslHostStatus | undefined,
+  /** The caller's own connect failed, so a Failed status is its own. */
   retry = false
-): WslHostLaunchSkip | null {
+): 'opted-out' | 'idle-stopped' | 'update-pending' | null {
   if (record.connectOnLaunch === false) {
     return 'opted-out'
-  }
-  // Turned off in Settings → Remote Orca servers: the row disables Connect, so launch connects nothing.
-  if (!port.deps.isEnabled() || !port.mayWake(record)) {
-    return 'gated'
   }
   // Orca stopped it idle: only the user wakes it (#46567). A deferral never outlives a Ready, so
   // a host held after one is never re-dialed from here.
   if (isWslHostIdleStopped(record.environmentId)) {
     return 'idle-stopped'
   }
-  const status = port.status(record.environmentId)
   // An update this run deferred waits on the user's Update or Force. In memory only: at launch the
   // connect itself re-decides (downgrades refused, live terminals defer).
   // Failed on a temporary deferral means the running server didn't answer: a retry may adopt it.
@@ -89,8 +84,24 @@ export function wslHostLaunchSkip(
     retry &&
     status?.state === 'failed' &&
     isWaitingOrcadUpdateDeferral(status.deferredUpdate?.code ?? '')
-  if (status?.deferredUpdate && !unanswered) {
-    return 'update-pending'
+  return status?.deferredUpdate && !unanswered ? 'update-pending' : null
+}
+
+/** Why the launch leaves this host alone; null when it may try. Spawns nothing. */
+export function wslHostLaunchSkip(
+  port: Pick<WslHostLaunchPort, 'deps' | 'connector' | 'mayWake' | 'status'>,
+  record: WslHostDeploymentRecord,
+  /** The launch's own connect failed, so a Failed status is its own. */
+  retry = false
+): WslHostLaunchSkip | null {
+  // Turned off in Settings → Remote Orca servers: the row disables Connect, so launch connects nothing.
+  if (!port.deps.isEnabled() || !port.mayWake(record)) {
+    return 'gated'
+  }
+  const status = port.status(record.environmentId)
+  const leftOff = wslHostLeftOff(record, status, retry)
+  if (leftOff) {
+    return leftOff
   }
   // Something else (a focus, the user's Connect, liveness) already connected or decided it.
   const resting =
