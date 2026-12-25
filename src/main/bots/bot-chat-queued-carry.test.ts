@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
-import { readTestJournalItems } from '../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,

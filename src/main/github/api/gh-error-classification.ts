@@ -54,12 +54,15 @@ export type PullRequestUpdateAction =
   | 'github.autoMergeDisableFailed'
   | 'github.mergeQueueAddFailed'
 
+// Why: gh names the PR as "owner/repo#12 (title)", and a title like "Fix timeout" is not a failure reason.
+const QUOTED_PULL_REQUEST_PATTERN = /\bPull request \S+#\d+(?: \(.*\))?/g
+
 // Preserve classification while using PR-specific wording; `action` names the operation for unknown failures.
 export function classifyPullRequestUpdateError(
   stderr: string,
   action: PullRequestUpdateAction = 'github.pullRequestUpdateFailed'
 ): ClassifiedError {
-  const c = classifyGhError(stderr)
+  const c = classifyGhError(stderr.replace(QUOTED_PULL_REQUEST_PATTERN, ''))
   const trimmed = stderr.trim()
   switch (c.type) {
     case 'permission_denied':

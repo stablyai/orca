@@ -72,7 +72,7 @@ export class RuntimeGitDiffCommands {
     admissionTier: GitAdmissionTier = 'interactive'
   ): Promise<GitBranchCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    // Polled while Source Control shows the branch; the status wake starts the distro (E9).
+    // Polled while Source Control shows the branch; the status wake starts the distro.
     return readRuntimeGitUnlessWslStopped(target, () =>
       requireRuntimeGitProvider(target).getBranchCompare(target.worktree.path, baseRef, {
         admissionTier
