@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   diffCommentSendKey,
   isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import type { AiReviewNoteTag } from '../../../../../shared/ai-review/ai-review-types'
 import { createStore, host, note, OWNER, shown, WT } from './diff-comment-host.test-fixture'
 

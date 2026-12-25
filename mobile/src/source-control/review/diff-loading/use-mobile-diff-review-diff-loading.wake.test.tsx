@@ -1,5 +1,5 @@
 // Picking a file in Review, or Retry, may start the host's stopped WSL distro. Reading ahead to its
-// neighbours, a reload that replaces the open file, and a reconnect must not (E9).
+// neighbours, a reload that replaces the open file, and a reconnect must not.
 import * as z from 'zod'
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
