@@ -1,3 +1,4 @@
+import { availableLocalStorage } from '../../available-local-storage'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import {
   validRecord,
@@ -27,11 +28,12 @@ function load(): void {
     return
   }
   loaded = true
-  if (typeof localStorage === 'undefined') {
+  const storage = availableLocalStorage()
+  if (!storage) {
     return
   }
   try {
-    const stored = JSON.parse(localStorage.getItem(LAUNCH_STORAGE_KEY) ?? '[]')
+    const stored = JSON.parse(storage.getItem(LAUNCH_STORAGE_KEY) ?? '[]')
     if (Array.isArray(stored)) {
       for (const value of stored) {
         if (validRecord(value)) {
@@ -54,7 +56,7 @@ function load(): void {
         }
       }
     }
-    const storedTombstones = JSON.parse(localStorage.getItem(TOMBSTONE_STORAGE_KEY) ?? '[]')
+    const storedTombstones = JSON.parse(storage.getItem(TOMBSTONE_STORAGE_KEY) ?? '[]')
     if (Array.isArray(storedTombstones)) {
       for (const value of storedTombstones) {
         loadTombstone(value)
@@ -109,14 +111,15 @@ function serializeTombstone(sessionId: string, executionHostId: ExecutionHostId)
 
 function writeRecords(): void {
   launchSlotSignatures = undefined
-  if (typeof localStorage === 'undefined') {
+  const storage = availableLocalStorage()
+  if (!storage) {
     return
   }
   try {
     if (records.size === 0) {
-      localStorage.removeItem(LAUNCH_STORAGE_KEY)
+      storage.removeItem(LAUNCH_STORAGE_KEY)
     } else {
-      localStorage.setItem(LAUNCH_STORAGE_KEY, JSON.stringify([...records.values()]))
+      storage.setItem(LAUNCH_STORAGE_KEY, JSON.stringify([...records.values()]))
     }
   } catch {
     // Recovery bookkeeping must never prevent launch.
@@ -125,14 +128,15 @@ function writeRecords(): void {
 }
 
 function writeTombstones(): void {
-  if (typeof localStorage === 'undefined') {
+  const storage = availableLocalStorage()
+  if (!storage) {
     return
   }
   try {
     if (tombstones.size === 0) {
-      localStorage.removeItem(TOMBSTONE_STORAGE_KEY)
+      storage.removeItem(TOMBSTONE_STORAGE_KEY)
     } else {
-      localStorage.setItem(
+      storage.setItem(
         TOMBSTONE_STORAGE_KEY,
         JSON.stringify(
           [...tombstones].map(([sessionId, executionHostId]) =>

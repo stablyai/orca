@@ -7,7 +7,12 @@ export function isOrchestrationSetupEnabled(): boolean {
 }
 
 export function markOrchestrationSetupComplete(): void {
-  localStorage.setItem(ORCHESTRATION_ENABLED_STORAGE_KEY, '1')
+  try {
+    localStorage.setItem(ORCHESTRATION_ENABLED_STORAGE_KEY, '1')
+  } catch {
+    // The legacy setup marker must not block discovery of installed skills.
+    return
+  }
   notifyOrchestrationSetupStateChanged()
 }
 

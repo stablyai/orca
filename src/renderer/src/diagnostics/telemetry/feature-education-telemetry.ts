@@ -1,3 +1,4 @@
+import { availableLocalStorage } from '../../lib/available-local-storage'
 import type { ContextualTourId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 import type {
   EventName,
@@ -136,12 +137,13 @@ export function trackTerminalPaneSplit(args: {
 }
 
 export function readEmittedSetupGuideStepIds(): Set<FeatureWallSetupStepId> {
-  if (globalThis.localStorage === undefined) {
+  const storage = availableLocalStorage()
+  if (!storage) {
     return new Set()
   }
   try {
     const raw = JSON.parse(
-      globalThis.localStorage.getItem(SETUP_GUIDE_TELEMETRY_COMPLETED_STEPS_STORAGE_KEY) ?? '[]'
+      storage.getItem(SETUP_GUIDE_TELEMETRY_COMPLETED_STEPS_STORAGE_KEY) ?? '[]'
     )
     if (!Array.isArray(raw)) {
       return new Set()
@@ -153,16 +155,14 @@ export function readEmittedSetupGuideStepIds(): Set<FeatureWallSetupStepId> {
 }
 
 export function persistEmittedSetupGuideStepId(id: FeatureWallSetupStepId): void {
-  if (globalThis.localStorage === undefined) {
+  const storage = availableLocalStorage()
+  if (!storage) {
     return
   }
   try {
     const next = readEmittedSetupGuideStepIds()
     next.add(id)
-    globalThis.localStorage.setItem(
-      SETUP_GUIDE_TELEMETRY_COMPLETED_STEPS_STORAGE_KEY,
-      JSON.stringify([...next])
-    )
+    storage.setItem(SETUP_GUIDE_TELEMETRY_COMPLETED_STEPS_STORAGE_KEY, JSON.stringify([...next]))
   } catch {
     // Telemetry is best-effort; hardened-context localStorage failures must not block setup-guide transitions.
   }
@@ -172,17 +172,18 @@ export function reserveTerminalPaneSplitTelemetry(
   source: TerminalPaneSplitSource,
   direction: 'vertical' | 'horizontal'
 ): boolean {
-  if (globalThis.localStorage === undefined) {
+  const storage = availableLocalStorage()
+  if (!storage) {
     return true
   }
   try {
-    const emitted = readTerminalPaneSplitTelemetryKeys()
+    const emitted = readTerminalPaneSplitTelemetryKeys(storage)
     const key = getTerminalPaneSplitTelemetryKey(source, direction, new Date())
     if (emitted.has(key)) {
       return false
     }
     emitted.add(key)
-    globalThis.localStorage.setItem(
+    storage.setItem(
       TERMINAL_PANE_SPLIT_TELEMETRY_STORAGE_KEY,
       JSON.stringify([...emitted].slice(-32))
     )
@@ -214,10 +215,8 @@ function clampSetupGuideStepCount(value: number, min = 0): number {
   return Math.min(8, Math.max(min, Math.round(value)))
 }
 
-function readTerminalPaneSplitTelemetryKeys(): Set<string> {
-  const raw = JSON.parse(
-    globalThis.localStorage?.getItem(TERMINAL_PANE_SPLIT_TELEMETRY_STORAGE_KEY) ?? '[]'
-  )
+function readTerminalPaneSplitTelemetryKeys(storage: Storage): Set<string> {
+  const raw = JSON.parse(storage.getItem(TERMINAL_PANE_SPLIT_TELEMETRY_STORAGE_KEY) ?? '[]')
   if (!Array.isArray(raw)) {
     return new Set()
   }
