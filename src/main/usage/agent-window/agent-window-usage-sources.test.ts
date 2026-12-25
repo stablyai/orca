@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GROK_ACP_DIALECT } from '../../acp/acp-dialects/grok-dialect'
 import { AcpTimelineTranslator } from '../../acp/timeline/acp-timeline-translator'
 import { antigravitySessionSlotDir } from '../../antigravity/sessions/antigravity-session-store'
+import { ClaudePromptCacheClock } from '../../claude/context-usage/claude-prompt-cache-clock'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { collectAgentWindowUsage } from './agent-window-usage'
@@ -258,6 +259,28 @@ describe('chat response usage ledger', () => {
       recordChatResponseUsage('session-back', at, usage)
     }
     expect(sumChatResponseUsage(['session-back'], 9_500, 30_000).complete).toBe(false)
+  })
+
+  it("takes a Claude response's prompt from message_start and its final output from message_delta", () => {
+    const clock = new ClaudePromptCacheClock()
+    const frame = (event: Record<string, unknown>) => ({
+      message: { type: 'stream_event', parent_tool_use_id: null, session_id: 'session-out', event },
+      observedAt: 1_000
+    })
+    const usage = {
+      input_tokens: 2,
+      cache_creation_input_tokens: 16_754,
+      cache_read_input_tokens: 0,
+      output_tokens: 16
+    }
+    clock.observe(frame({ type: 'message_start', message: { usage } }))
+    clock.observe(frame({ type: 'message_delta', usage: { ...usage, output_tokens: 81 } }))
+    expect(sumChatResponseUsage(['session-out'], 0, 2_000)).toMatchObject({
+      responses: 1,
+      inputTokens: 2,
+      cacheCreationInputTokens: 16_754,
+      outputTokens: 81
+    })
   })
 })
 
