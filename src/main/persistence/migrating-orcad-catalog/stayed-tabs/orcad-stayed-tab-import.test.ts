@@ -132,7 +132,8 @@ it('takes the tabs once: closed ones never come back, unless the workspace itsel
   // The user closes them all, and the host restarts.
   host = open({}, { worktreeMeta: { ...host.getAllWorktreeMeta() } })
   expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual({
-    state: 'already-imported'
+    state: 'already-imported',
+    notTaken: []
   })
   expect(tabIds()).toEqual([])
 
@@ -228,13 +229,74 @@ it("keeps the host's records of an emptied workspace that are no tabs", () => {
   })
 })
 
-it('refuses unsaved text instead of dropping it, and stays open for a new try', () => {
-  const typed = { ...file('a.txt'), dirtyDraftContent: 'typed' }
-  const session = { ...stayed, openFilesByWorktree: { [ID]: [typed] } }
-  expect(() => host.parts.orcadStayedTabs.importStayedTabs({ ...request, session })).toThrow(
-    'orcad_migration_stayed_tabs_unsaved_text'
-  )
-  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual(TAKEN)
+it('leaves out unsaved text and rows it can not hold, names them, and takes the rest', () => {
+  host = open({
+    tabsByWorktree: { 'app::/home/dev/app': [{ ...terminalTab, id: 'taken', ptyId: 'p' }] }
+  })
+  const files = stayed.openFilesByWorktree![ID]!
+  const session = {
+    ...stayed,
+    tabsByWorktree: { [ID]: [terminalTab, { ...terminalTab, id: 'taken' }, { id: 'broken' }] },
+    openFilesByWorktree: {
+      [ID]: [
+        { ...files[0], dirtyDraftContent: 'typed' },
+        files[1],
+        { ...file('far.txt'), runtimeEnvironmentId: 'elsewhere' }
+      ],
+      'other::/mnt/d/else': [file('foreign.txt')]
+    },
+    browserTabsByWorktree: { [ID]: [{ ...browserTab('web'), sessionProfileId: 'work' }] },
+    markdownFrontmatterVisible: { [file('far.txt').filePath]: false },
+    unifiedTabs: {
+      [ID]: [
+        ...stayed.unifiedTabs![ID]!,
+        { ...fileTab('ssh', 4), contentType: 'terminal', executionHostId: 'ssh:box' },
+        { ...fileTab('chat', 5), id: 'chat', contentType: 'agent-session' }
+      ]
+    }
+  }
+  const sent = { ...request, session }
+  const first = host.parts.orcadStayedTabs.importStayedTabs(sent)
+  expect(first.state).toBe('imported')
+  expect(
+    first.notTaken?.toSorted((a, b) => a.id.localeCompare(b.id) || a.kind.localeCompare(b.kind))
+  ).toEqual([
+    { kind: 'text', id: file('a.txt').filePath, reason: 'unsaved-text' },
+    { kind: 'file', id: file('far.txt').filePath, reason: 'invalid' },
+    { kind: 'file', id: file('foreign.txt').filePath, reason: 'invalid' },
+    { kind: 'terminal', id: file('ssh').filePath, reason: 'invalid' },
+    { kind: 'terminal', id: 'broken', reason: 'invalid' },
+    { kind: 'other', id: 'chat', reason: 'unsupported' },
+    { kind: 'terminal', id: 'taken', reason: 'invalid' },
+    { kind: 'browser', id: 'web', reason: 'invalid' }
+  ])
+  const taken = host.getWorkspaceSession()
+  expect(tabIds()).toEqual(['shell', file('a.txt').filePath, file('b.txt').filePath])
+  expect(taken.tabsByWorktree[ID]?.map(({ id }) => id)).toEqual(['shell'])
+  expect(taken.tabsByWorktree['app::/home/dev/app']?.map(({ id }) => id)).toEqual(['taken'])
+  expect(taken.browserTabsByWorktree?.[ID]).toEqual([])
+  expect(JSON.stringify(taken)).not.toMatch(/typed|far\.txt|foreign/)
+
+  // After a lost answer the desktop still learns what stayed with it.
+  host = open({}, { worktreeMeta: { ...host.getAllWorktreeMeta() } })
+  expect(host.parts.orcadStayedTabs.importStayedTabs(sent)).toEqual({
+    state: 'already-imported',
+    notTaken: first.notTaken
+  })
+})
+
+it("keeps the host's own view of a file, and names a terminal only the tab bar has", () => {
+  const path = file('a.txt').filePath
+  host = open({ markdownFrontmatterVisible: { [path]: true } })
+  const session = { ...stayed, markdownFrontmatterVisible: { [path]: false } }
+  expect(host.parts.orcadStayedTabs.importStayedTabs({ ...request, session })).toEqual(TAKEN)
+  expect(host.getWorkspaceSession().markdownFrontmatterVisible).toEqual({ [path]: true })
+
+  host = open({ browserTabsByWorktree: { [ID]: [browserTab('own')] } })
+  const barOnly = { ...stayed, tabsByWorktree: {}, openFilesByWorktree: {} }
+  expect(
+    host.parts.orcadStayedTabs.importStayedTabs({ ...request, session: barOnly }).notTaken
+  ).toContainEqual({ kind: 'terminal', id: 'shell', reason: 'has-own-tabs' })
 })
 
 it('refuses a move or a project this host does not hold', () => {

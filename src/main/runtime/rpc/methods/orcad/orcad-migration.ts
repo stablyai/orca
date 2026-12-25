@@ -8,10 +8,6 @@ import {
 import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import { OrcadMigrationSnapshotChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
 import { OrcadMigrationBlobChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-blob-transfer'
-import {
-  assertOrcadMigrationDormantWorkspaceSessionReferences,
-  parseOrcadMigrationDormantWorkspaceSession
-} from '../../../../../shared/orcad-migration/orcad-migration-dormant-session-validation'
 import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import { assertOrcadMigrationSourceServedHere } from '../../../../orcad/migration/orcad-migration-wsl-destination'
 import { defineMethod, type RpcContext } from '../../core'
@@ -94,14 +90,8 @@ export const ORCAD_MIGRATION_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: OrcadMigrationStayedTabsParams,
-    handler: async ({ migrationId, worktreeId, session: sent }, context) => {
+    handler: async ({ migrationId, worktreeId, session }, context) => {
       requireMigrationRuntimeClient(context)
-      const session = parseOrcadMigrationDormantWorkspaceSession(sent)
-      assertOrcadMigrationDormantWorkspaceSessionReferences({
-        session,
-        owns: (ownerKey) => ownerKey === worktreeId,
-        repositoryIds: new Set()
-      })
       return context.runtime.orcadMigration.importStayedTabs(
         { migrationId, worktreeId, session },
         { signal: context.signal }

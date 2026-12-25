@@ -7,7 +7,6 @@ import {
 import type { OrcadStayedTabNotTaken } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
 import { SESSION_FOCUS_FIELDS } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { extractSessionOwnersForTransfer } from '../../../orca-profiles/project-transfer/profile-session-owner-transfer'
 import { applyCommandToSession } from '../../terminal-topology/pane-admission/terminal-pane-admission'
 import { prepareOrcadMigrationWorkspaceSession } from '../destination/orcad-destination-workspace-session'
 
@@ -29,16 +28,12 @@ const WORKSPACE_TAB_FIELDS = [
   'activeBrowserTabIdByWorktree'
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
 
-/** The host's own tabs, focus and visit times always win; `sent` holds this workspace alone. */
+/** The host's own tabs, focus and visit times always win; `incoming` holds this workspace alone. */
 export function withStayedTabs(
   host: WorkspaceSessionState,
-  sent: WorkspaceSessionState,
+  incoming: WorkspaceSessionState,
   worktreeId: string
 ): StayedTabsMerge {
-  const incoming = extractSessionOwnersForTransfer(sent, {
-    mapOwnerKey: (ownerKey) => (ownerKey === worktreeId ? ownerKey : null),
-    mapWorktreeId: (id) => id
-  })
   if (hasTabs(host, worktreeId)) {
     return withMissingFiles(host, incoming, worktreeId)
   }
@@ -54,7 +49,6 @@ export function withStayedTabs(
   const { merged } = prepareOrcadMigrationWorkspaceSession(
     {
       ...incoming,
-      lastVisitedAtByWorktreeId: {},
       markdownFrontmatterVisible: {
         ...incoming.markdownFrontmatterVisible,
         ...host.markdownFrontmatterVisible
@@ -130,7 +124,8 @@ function withMissingFiles(
       createdAt: tab?.createdAt
     })
     if (!value.ok) {
-      throw new Error(`orcad_migration_stayed_tab_refused:${value.code}`)
+      notTaken.push({ kind: 'file', id: file.filePath, reason: 'invalid' })
+      continue
     }
     session = next ?? session
   }

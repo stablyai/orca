@@ -22,7 +22,7 @@ export const OrcadMigrationStayedTabsParams = lazyZodSchema(() =>
   z.object({
     migrationId: z.string().min(1).max(256),
     worktreeId: z.string().min(1).max(8_192),
-    // Parsed and scope-checked by the handler, as a manifest's session is.
+    // The import checks it row by row, and answers which rows it left out.
     session: z.unknown()
   })
 )
