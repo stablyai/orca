@@ -15,7 +15,7 @@ export const RECOVERY_COOLDOWN_MS = 15_000
 // Expire unreported attempts so panes without settlement cannot wedge recovery forever.
 export const RECOVERY_SETTLEMENT_TIMEOUT_MS = 31_000
 
-/** Only automatic retries obey settled-failure refusal; user, external lifecycle or new host process is new evidence. Host evidence still counts against the window cap. */
+/** Only automatic retries obey settled-failure refusal; user, external lifecycle or new host process is new evidence. Host evidence still obeys the window cap; a user click skips it for one remount. */
 export type TerminalRecoveryTrigger = 'automatic' | 'user' | 'external' | 'host-evidence'
 
 export type TerminalRecoveryRemountRequest = {
@@ -97,6 +97,16 @@ export function admitTerminalRecoveryRemount(
     return ADMITTED
   }
   const recent = recentAttempts(ledger, request.now)
+  const outcome = readTerminalRecoveryOutcome(tab, request.now)
+  // Freshly captured epochs cannot stop repeated failure from an unsettled remount; wait for an observed outcome.
+  const unsettled: TerminalRecoveryAdmission = {
+    admitted: false,
+    declinedBy: 'unsettled',
+    retryInMs: ledger.startedAt + RECOVERY_SETTLEMENT_TIMEOUT_MS - request.now
+  }
+  if (request.trigger === 'user') {
+    return outcome === 'pending' ? unsettled : ADMITTED
+  }
   if (recent.length >= MAX_RECOVERIES_PER_WINDOW) {
     // Keep the cap across supersession or generation bumps would lift the ceiling each cycle.
     return {
@@ -105,20 +115,13 @@ export function admitTerminalRecoveryRemount(
       retryInMs: recent[0] + RECOVERY_WINDOW_MS - request.now
     }
   }
-  if (request.trigger === 'user' || request.trigger === 'host-evidence') {
-    // User retry is new evidence; only the window backstop survives it.
+  if (request.trigger === 'host-evidence') {
     return ADMITTED
   }
-  const outcome = readTerminalRecoveryOutcome(tab, request.now)
   if (outcome !== 'superseded') {
     if (ledger.outcome === 'pending') {
       if (outcome === 'pending') {
-        // Freshly captured epochs cannot stop repeated failure from an unsettled remount; wait for an observed outcome.
-        return {
-          admitted: false,
-          declinedBy: 'unsettled',
-          retryInMs: ledger.startedAt + RECOVERY_SETTLEMENT_TIMEOUT_MS - request.now
-        }
+        return unsettled
       }
       // Unreported expiry is not observed failure; panes lacking settlement remain retryable under cooldown/window limits.
     } else if (

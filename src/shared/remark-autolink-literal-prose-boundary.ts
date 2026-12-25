@@ -15,7 +15,7 @@ const EMPHASIS_RUN = /^([*_])\1{0,2}$/
 const PLAIN_WORD = /^[\p{L}\p{N}]+$/u
 // GFM trims no part of a url that ends in one of these characters.
 const PLAIN_URL =
-  /^(\*{0,3})((?:https?:\/\/|www\.)[a-z\d](?:[a-z\d.-]*(?:[/:?#][^\s<\]]*)?[a-z\d/=#%+-])?)(\*{0,3})$/i
+  /^(\*{0,3}|~{1,2})((?:https?:\/\/|www\.)[a-z\d](?:[a-z\d.-]*(?:[/:?#][^\s<\]]*)?[a-z\d/=#%+-])?)(\*{0,3}|~{1,2})$/i
 // Each parse sets up a whole parser (~0.1 ms), so a tree of cut bold urls stays within a frame.
 const MAX_BOLD_CUT_PARSES = 32
 
@@ -39,7 +39,11 @@ function emphasized(link: MarkdownNode, runLength: number): MarkdownNode {
 }
 
 /** What parsing the piece gives, if it is a prose mark, a word or a url whose end is unambiguous. */
-function plainPiece(piece: string, index: number): MarkdownNode[] | null {
+function plainPiece(
+  piece: string,
+  index: number,
+  strikesSingleTilde: () => boolean
+): MarkdownNode[] | null {
   if (!piece) {
     return []
   }
@@ -50,9 +54,17 @@ function plainPiece(piece: string, index: number): MarkdownNode[] | null {
   if (!text || (opener && closer && opener !== closer)) {
     return null
   }
+  if ((opener[0] === '~' || closer[0] === '~') && (opener !== closer || text.includes('~'))) {
+    return null
+  }
   const url = /^www/i.test(text) ? `http://${text}` : text
   const link = { type: 'link', title: null, url, children: [{ type: 'text', value: text }] }
   if (opener && closer) {
+    if (opener[0] === '~') {
+      return opener === '~' && !strikesSingleTilde()
+        ? [{ type: 'text', value: opener }, link, { type: 'text', value: closer }]
+        : [{ type: 'delete', children: [link] }]
+    }
     return [emphasized(link, opener.length)]
   }
   return [
@@ -70,10 +82,10 @@ function onlyChild(node: MarkdownNode): MarkdownNode | undefined {
   return node.children?.length === 1 ? node.children[0] : undefined
 }
 
-// In `**url**和**url**` GFM pairs only the outer runs, as the url still holds the inner ones.
+// In `**url**和**url**` or `~~url~~、~~url~~` GFM pairs only the outer runs, as the url still holds the inner ones.
 function emphasizedUrlPieces(node: MarkdownNode, source: string): string[] {
   const inner = node.type === 'emphasis' ? onlyChild(node) : node
-  const url = inner?.type === 'strong' ? onlyChild(inner) : inner
+  const url = inner?.type === 'strong' || inner?.type === 'delete' ? onlyChild(inner) : inner
   const literal = url ? autolinkLiteralText(url) : null
   const start = node.position?.start.offset
   if (!literal || start === undefined) {
@@ -115,10 +127,11 @@ function emphasizeCutUrl(
   }
   const runStart = urlStart - run.length
   const before = source.slice(Math.max(0, runStart - 2), runStart)
-  if (source.slice(runStart, urlStart) !== run || /[\\*_]$/.test(before)) {
-    return
-  }
-  if (strike && before.endsWith('~')) {
+  if (
+    source.slice(runStart, urlStart) !== run ||
+    before.endsWith('\\') ||
+    before.endsWith(run[0])
+  ) {
     return
   }
   // A bare url starts alphanumeric, so the run opens; `_` cannot also follow a word character.
@@ -172,7 +185,7 @@ export function remarkAutolinkLiteralProseBoundary(
       const pieces = literal
         ? splitAtProseUrlTerminators(literal.text)
         : emphasizedUrlPieces(child, source)
-      const plain = pieces.map(plainPiece)
+      const plain = pieces.map((piece, index) => plainPiece(piece, index, strikesSingleTilde))
       const parses = isCutAfterBold(pieces) ? plain.filter((nodes) => !nodes).length : 0
       if (pieces.length < 2 || parses > remaining.boldCutParses) {
         splitAutolinkLiterals(child, source, remaining)

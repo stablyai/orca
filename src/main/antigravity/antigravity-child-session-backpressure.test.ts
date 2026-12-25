@@ -6,7 +6,7 @@ import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect
 import { AcpStructuredLane } from '../acp/journal/acp-structured-lane'
 import { AcpSessionLaneSlot, createAcpReadingControl } from '../acp/session/acp-session-lane-slot'
 import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
-import { AgentSessionJournal } from '../native-chat/agent-session-journal/journal-store'
+import { AgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-store'
 import { providerTimelineSink } from '../native-chat/agent-session-timeline/provider-timeline-plan'
 import { createDeferredStructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {

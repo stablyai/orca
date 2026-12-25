@@ -1,4 +1,4 @@
-import type { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import type { getLocalPtyProvider } from '../../providers/pty/registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcadFeatureReadiness } from '../../runtime/rpc/startup/orcad-readiness'
 import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adoption/unshown-live-terminal-placement'

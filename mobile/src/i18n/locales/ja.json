@@ -982,11 +982,6 @@
       "switchAccount": "アカウントを切り替え",
       "accounts": "アカウント",
       "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。",
-      "title": "使用量の上限",
-      "titleSession": "セッションの上限",
-      "titleWeekly": "週間の上限",
-      "titleWeeklyModel": "モデル別の週間上限",
-      "titleCredits": "追加使用量の上限",
       "metaReset": "リセット済み",
       "metaResets": "{{time}} にリセット",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -2317,7 +2312,8 @@
         "permissionAcceptEditsDescription": "ファイルの編集とファイル操作コマンドを承認し、それ以外は確認します",
         "permissionAutoDescription": "承認リクエストを代わりに審査します",
         "permissionFullAccessCodexDescription": "確認しません。任意のファイルを編集し、ネットワークを使用できます",
-        "permissionFullAccessDescription": "編集やコマンドの前に確認しません",
+        "permissionFullAccessDescription": "確認しません。チャットでは ask ルールやフックが求めても確認しません",
+        "permissionFullAccessSharedDescription": "編集やコマンドの前に確認しません",
         "permissionAgentSettings": "{{agent}} の設定",
         "permissionFromAgentSettings": "{{mode}}（{{agent}} の設定より）",
         "mcpSkillConnecting": "接続中… 準備ができるとスキルが表示されます。",
@@ -3710,8 +3706,7 @@
       "stateClosed": "クローズ",
       "stateDraft": "下書き",
       "stateMerged": "マージ済み",
-      "stateOpen": "オープン",
-      "unavailable": "チェックは利用できません"
+      "stateOpen": "オープン"
     },
     "tab": {
       "updated": "更新: {{time}}",
@@ -4011,17 +4006,6 @@
     "backgroundTask": {
       "agent": "バックグラウンド Agent",
       "command": "バックグラウンドコマンド",
-      "countAgents_one": "{{count}} Agent",
-      "countAgents_other": "{{count}} Agent",
-      "countMonitors_one": "{{count}} モニター",
-      "countMonitors_other": "{{count}} モニター",
-      "countShellCommandOne": "1 シェルコマンド",
-      "countShell_one": "{{count}} シェル",
-      "countShell_other": "{{count}} シェル",
-      "countTasks_one": "{{count}} タスク",
-      "countTasks_other": "{{count}} タスク",
-      "countWorkflows_one": "{{count}} ワークフロー",
-      "countWorkflows_other": "{{count}} ワークフロー",
       "detailsUnavailable": "このセッションではタスクの詳細は利用できません。",
       "outputFile": "出力: {{value0}}",
       "groupAgents": "Agent",
@@ -4029,35 +4013,17 @@
       "groupShell": "シェル",
       "groupTasks": "タスク",
       "groupWorkflows": "ワークフロー",
-      "headerTotalCount_one": "{{count}} 件のバックグラウンドタスク",
-      "headerTotalCount_other": "{{count}} 件のバックグラウンドタスク",
       "monitor": "バックグラウンドモニター",
-      "monitoring": "バックグラウンドタスクの監視",
       "reasonBlocked": "失敗した",
       "reasonWaiting": "承認が必要です",
       "stateBlocked": "ブロックされました",
-      "stateBlockedCount_one": "ブロック中: {{value0}}",
-      "stateBlockedCount_other": "ブロック中: {{value0}}",
       "stateDone": "終わり",
-      "stateDoneCount_one": "完了: {{value0}}",
-      "stateDoneCount_other": "完了: {{value0}}",
       "stateIdle": "止まった",
-      "stateIdleCount_one": "停止: {{value0}}",
-      "stateIdleCount_other": "停止: {{value0}}",
       "stateMonitoring": "監視",
-      "stateMonitoringCount_one": "監視中: {{value0}}",
-      "stateMonitoringCount_other": "監視中: {{value0}}",
       "stateUnverifiable": "状態を取得できません",
-      "stateUnverifiableCount_one": "状態取得不可: {{value0}}",
-      "stateUnverifiableCount_other": "状態取得不可: {{value0}}",
       "stateWaiting": "待機中",
-      "stateWaitingCount_one": "待機中: {{value0}}",
-      "stateWaitingCount_other": "待機中: {{value0}}",
       "stateWorking": "実行中",
-      "stateWorkingCount_one": "実行中: {{value0}}",
-      "stateWorkingCount_other": "実行中: {{value0}}",
       "stop": "停止",
-      "stopAll": "バックグラウンドタスクを停止する",
       "stopTask": "{{value0}} を停止してください",
       "task": "バックグラウンドタスク",
       "workflow": "バックグラウンドワークフロー"
@@ -4333,7 +4299,7 @@
       "workspaceFile": "ワークスペースファイル"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "ターミナルで続行"
+      "continueInTerminal": "ターミナルでコピーを開く"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "最新の内容にスクロール"
@@ -4940,7 +4906,7 @@
     },
     "terminalChatContinuation": {
       "busy": "別のチャットまたはターミナルを開いています。しばらく待ってから再試行してください。",
-      "continueInChat": "チャットで続行",
+      "continueInChat": "新しいチャットで再開",
       "failed": "チャットで続行できませんでした。{{detail}}",
       "failedAfterClose": "チャットで続行できませんでした。{{detail}} 会話は Agent の履歴にあります。",
       "otherJob": "このターミナルで {{process}} が実行中です。終了してからチャットで続行してください。",
@@ -4950,11 +4916,6 @@
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
       "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。",
       "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
-    },
-    "textSizeSheet": {
-      "chatTitle": "チャットの文字",
-      "size": "サイズ",
-      "moreChat": "その他の文字設定"
     },
     "terminalToolbar": {
       "directionPad": "方向パッド",
@@ -5349,7 +5310,8 @@
     },
     "commitRunners": {
       "actionFailed": "ソース管理の操作に失敗しました。",
-      "commitFailed": "コミットに失敗しました。"
+      "commitFailed": "コミットに失敗しました。",
+      "unconfirmed": "コミットを確認できませんでした。再度コミットする前にコミット履歴を確認してください。"
     },
     "conflictAbort": {
       "abortMerge": "マージを中止する",
@@ -5513,6 +5475,7 @@
       "discardButton": "破棄",
       "discardConfirmMessage": "「{{path}}」への変更を破棄しますか？この操作は取り消せません。",
       "discardTitle": "変更を破棄",
+      "loadBranchesFailed": "ブランチを読み込めませんでした",
       "openPrMessage": "ブラウザで開きますか？",
       "openPrWithWarning": "ブラウザで開きますか？\n\n{{warning}}",
       "prCreatedTitle": "PR を作成しました",
@@ -6432,6 +6395,7 @@
     "listErrors": {
       "connectJiraFailed": "Jira への接続に失敗しました",
       "connectLinearFailed": "Linear への接続に失敗しました",
+      "createIssueUnconfirmed": "作成を確認できませんでした。再作成する前に Issue を確認してください。",
       "createLinearIssueFailed": "Linear Issue の作成に失敗しました",
       "createProviderIssueFailed": "{{provider}} Issue の作成に失敗しました",
       "createTaskFailed": "タスクの作成に失敗しました",
@@ -7081,6 +7045,11 @@
                 "message": "Codex の使用状況は、次に Codex を実行したときに更新されます。"
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "この期間の使用量はまだありません"
+              }
+            },
             "1804cd8c3f": "サインインを更新中",
             "bf2e739f18": "サインインを利用できません",
             "f8f0f9d8cc": "ネットワークの問題",
@@ -7127,6 +7096,9 @@
           },
           "StatusBar": {
             "c676918adc": "システムのデフォルト"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "{{time}} 時点の以前の値"
           }
         }
       }
@@ -7227,6 +7199,7 @@
           "museApiKeySignIn": "Muse の使用量は利用できません。Muse はサブスクリプションではなく API キーでサインインしています。",
           "museNoAllowance": "Muse の使用量は利用できません。このアカウントには Muse サブスクリプションの上限枠がありません。",
           "museAllowanceNotReported": "Muse の使用量は利用できません。Muse からサブスクリプションの上限枠が報告されませんでした。",
+          "museUsageNotReported": "Muse はこの期間の使用量をまだ報告していません。次に Muse を使用すると表示されます。",
           "opencodeGoFailedStatus": "OpenCode Go の使用量リクエストに失敗しました（{{status}}）",
           "opencodeGoFailedNetwork": "OpenCode Go の使用量リクエストに失敗しました（ネットワークエラー）",
           "opencodeGoFailedErrorName": "OpenCode Go の使用量リクエストに失敗しました（{{errorName}}）",
@@ -7251,6 +7224,7 @@
           "antigravityNoQuotaReported": "Antigravity の使用量は利用できません。Antigravity CLI からクォータが報告されませんでした。",
           "antigravityNoQuotaReportedExit": "Antigravity の使用量は利用できません。Antigravity CLI からクォータが報告されませんでした（終了コード {{code}}）。",
           "antigravitySignedOut": "Antigravity の使用量は利用できません。このアカウントのクォータを報告するには `agy` でサインインしてください。",
+          "antigravityAccountUnconfirmed": "Antigravity の使用量は利用できません。どのアカウントの使用量かを Orca が確認できませんでした。使用量を更新してもう一度お試しください。",
           "antigravityRefreshCancelled": "Antigravity 使用量の更新がキャンセルされました。",
           "antigravityCliTooOld": "Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。ステータスバーにクォータを表示するには、agy CLI を更新してください。",
           "antigravityCliVersionUnreadable": "agy CLI のバージョンを読み取れなかったため、Antigravity の使用量を取得できません。agy を {{minVersion}} 以降に更新してください。",
@@ -9607,7 +9581,8 @@
         "ask": "管理者に依頼",
         "asked": "Slack の管理者に通知しました。",
         "check": "再確認",
-        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。"
+        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。",
+        "noAnswer": "Slack の管理者からまだ回答がありません。"
       }
     },
     "cloudSignIn": {

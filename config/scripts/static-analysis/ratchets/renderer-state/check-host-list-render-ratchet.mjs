@@ -1,6 +1,11 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  countPerFile,
+  readTrackedSources,
+  runCountRatchet,
+  stripComments
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Ratchet direct host-row JSX downward: >10k imported SSH hosts once crashed renderer; use bounded searchable host-picker.
 
@@ -16,7 +21,6 @@ const HEADER = [
 // `<name>.map(` where the name says host/target/ssh/machine, whose callback returns JSX directly.
 const HOST_COLLECTION_JSX_MAP =
   /\b[\w.]*(?:[hH]ost|[tT]arget|[sS]sh|SSH|[mM]achine)\w*\.map\(\s*(?:\([^()]*\)|\w+)\s*=>\s*(?:\(\s*)?</g
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
 
 export function isScannedPath(rel) {
   return (
@@ -28,18 +32,14 @@ export function isScannedPath(rel) {
 }
 
 export function countHostCollectionJsxMaps(sourceText) {
-  return sourceText.replace(COMMENT, ' ').match(HOST_COLLECTION_JSX_MAP)?.length ?? 0
+  return stripComments(sourceText).match(HOST_COLLECTION_JSX_MAP)?.length ?? 0
 }
 
 export function collectHostListRenderCounts(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, [SCAN_ROOT], isScannedPath)) {
-    const count = countHostCollectionJsxMaps(source)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
+  return countPerFile(
+    readTrackedSources(root, [SCAN_ROOT], isScannedPath),
+    countHostCollectionJsxMaps
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {

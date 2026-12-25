@@ -557,7 +557,7 @@ describe('non-blocking async question state rule', () => {
     }
   })
 
-  it('keeps turn-end question text when a local bridge posts no card (B1)', async () => {
+  it('keeps turn-end question text when a local bridge posts no card', async () => {
     const r = (active = createRig({
       conversation: { source: 'telegram', externalId: 'telegram:bot-1:42:dm' },
       localBridge: true,
@@ -574,7 +574,7 @@ describe('non-blocking async question state rule', () => {
     })
   })
 
-  it('keeps turn-end question text for iMessage when a question has 3+ options (B1)', async () => {
+  it('keeps turn-end question text for iMessage when a question has 3+ options', async () => {
     const key = { source: 'imessage' as const, externalId: 'imessage:gen-demo-1' }
     const r = (active = createRig({
       conversation: key,
@@ -622,7 +622,7 @@ describe('non-blocking async question state rule', () => {
     }
   })
 
-  it('strips only the still-open question card when two questions are asked in one turn (S2)', async () => {
+  it('strips only the still-open question card when two questions are asked in one turn', async () => {
     const r = (active = createRig())
     await r.startTurn()
     r.ask('ask-first-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
@@ -640,7 +640,7 @@ describe('non-blocking async question state rule', () => {
     expect(r.cards.find('card-2')).toEqual({ id: 'card-2' })
   })
 
-  it('returns agent_not_reachable without closing the question when send fails (B2)', async () => {
+  it('returns agent_not_reachable without closing the question when send fails', async () => {
     const r = (active = createRig())
     await r.startTurn()
     r.ask('ask-err-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
@@ -655,7 +655,7 @@ describe('non-blocking async question state rule', () => {
     expect(await r.seam.answer(r.host, THREAD, 'ask-err-1', '1')).toEqual({ outcome: 'accepted' })
   })
 
-  it('does not show an Orca-typed turn question on a non-bot link (S1)', async () => {
+  it('does not show an Orca-typed turn question on a non-bot link', async () => {
     const r = (active = createRig({ bot: undefined }))
     r.deliverHumanMessage('Typed directly in Orca')
     r.ask('ask-unheard-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])

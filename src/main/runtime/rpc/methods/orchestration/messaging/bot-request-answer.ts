@@ -7,10 +7,10 @@ import {
   botAnswerView,
   botRequestAnswerRef,
   botRequestSenderName
-} from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/requests/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
-import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
+import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
