@@ -16068,6 +16068,7 @@
           "nothingNew": "Keine neuen Elemente zum Hinzufügen.",
           "notReflected": "In der älteren Version geändert oder entfernt; der Server behält seine eigene Kopie",
           "cancel": "Abbrechen",
+          "pathConflict": "Es wurde nichts verschoben: {{path}} ist auf dem Orca-Server dieses Hosts bereits als anderes Projekt vorhanden. Um das Projekt des Servers zu verwenden, schließe diesen Dialog und wähle im Menü des Hosts „Version des Servers beibehalten…“.",
           "confirm": "Neue Projekte verschieben",
           "kind": {
             "repository": "Repository {{name}}",
