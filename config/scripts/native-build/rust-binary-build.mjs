@@ -33,6 +33,7 @@ const LINUX_MUSL_TARGETS = {
 }
 
 const SHARED_FINGERPRINT_FILES = [
+  'rust-toolchain.toml',
   'config/scripts/native-build/rust-binary-build.mjs',
   'config/scripts/native-build/rustup-target.mjs',
   'config/scripts/native-build/native-binary-format.mjs',

@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'rust-toolchain.toml'
       - 'native/**/*.rs'
       - 'native/**/Cargo.toml'
       - 'native/**/Cargo.lock'
@@ -17,6 +18,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
+      - 'rust-toolchain.toml'
       - 'native/**/*.rs'
       - 'native/**/Cargo.toml'
       - 'native/**/Cargo.lock'
