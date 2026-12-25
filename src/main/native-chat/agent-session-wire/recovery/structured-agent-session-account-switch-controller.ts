@@ -246,6 +246,7 @@ export function createAccountSwitchController(
               hostId: store.hostId,
               cuts: candidates,
               isCurrent,
+              hasRoom: (c) => isMovedBySwitch(c.id, c.cut),
               commitAtCut,
               stop
             })

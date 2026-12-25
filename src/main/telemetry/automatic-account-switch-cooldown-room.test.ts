@@ -403,7 +403,7 @@ describe('automatic account switch cooldown_room telemetry', () => {
       if ('reason' in broken) {
         helper.trackAutomaticAccountSwitchAttemptResult({
           provider: 'codex',
-          surface: 'chat',
+          surface: 'terminal',
           result: {
             reasons: [{ cut: fakeCut, reason: broken.reason }],
             cooldownRoom: broken.cooldownRoom
@@ -418,7 +418,7 @@ describe('automatic account switch cooldown_room telemetry', () => {
       expect(attempts).toHaveLength(1)
       expect(attempts[0]?.properties).toMatchObject({
         provider: 'codex',
-        surface: 'chat',
+        surface: 'terminal',
         outcome: 'skipped',
         skip_reason: 'all-cooling-down',
         cooldown_room: 'later_cycle'

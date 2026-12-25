@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import {
@@ -57,3 +58,38 @@ export function makeCodexFixture(root: string, ids: readonly string[], sourceHom
   }
   return { settings, accounts, transcriptPath }
 }
+
+export const makeWeeklyReading = (
+  provider: 'claude' | 'codex',
+  at: { id: string; usedPercent: number; resetsAt: number; updatedAt: number }
+) => ({
+  provider,
+  status: 'ok' as const,
+  error: null,
+  session: null,
+  weekly: {
+    usedPercent: at.usedPercent,
+    windowMinutes: 10080,
+    resetsAt: at.resetsAt,
+    resetDescription: null
+  },
+  updatedAt: at.updatedAt,
+  usageMetadata: {
+    readingAccount: { accountId: at.id, runtime: 'host' as const, wslDistro: null }
+  }
+})
+
+export const makeLimitFailure = (provider: 'claude' | 'codex', resetsAt: number, weekly: boolean) =>
+  agentSessionFailureFact('usageLimitReached', {
+    usageLimit: !weekly
+      ? { resetsAt }
+      : {
+          resetsAt,
+          window: 'weekly',
+          blockers: [
+            provider === 'claude'
+              ? { provider, scope: '7d', resetsAt }
+              : { provider, scope: 'window', minutes: 10080, resetsAt }
+          ]
+        }
+  })

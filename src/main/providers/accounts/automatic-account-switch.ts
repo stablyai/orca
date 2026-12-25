@@ -90,7 +90,7 @@ export const automaticSwitchCutIdentity = (
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
-  { provider, cuts, isCurrent, commitAtCut, stop }: AutomaticAccountSwitchRequest,
+  { provider, cuts, isCurrent, hasRoom, commitAtCut, stop }: AutomaticAccountSwitchRequest,
   deps: Deps
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
@@ -131,7 +131,8 @@ export async function switchAccountAfterLimit(
     handled,
     cutIdOf,
     cdCodec.effectiveCutCooldownResetAt,
-    isCurrent
+    isCurrent,
+    hasRoom
   )
   const first = pending[0]
   const launchP = first?.record

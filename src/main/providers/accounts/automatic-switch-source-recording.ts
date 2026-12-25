@@ -36,6 +36,7 @@ import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import {
   isProvenChargeCut,
   cutMarks,
+  renewals,
   type AutomaticAccountSwitchCut
 } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
@@ -150,6 +151,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
   const [cur, upd] = [deps.settings(), { explicit: explicitUpdates, guessed: guessedUpdates }]
   const roster = provider === 'claude' ? cur.claudeManagedAccounts : cur.codexManagedAccounts
   const [live, liveH] = [roster ?? accounts, readAutomaticAccountSwitchHandledCuts(cur, provider)]
+  const renewed = renewals(liveH)
   for (const [e, key, cid] of ready) {
     const sys = e.sourceProof?.kind === 'system' || key === HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
     const [a0, a1] = sys ? [] : [accounts.find((a) => a.id === key), live.find((a) => a.id === key)]
@@ -159,7 +161,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
     const valid = !readHandledSwitchRoot(liveH, cid).present && isCurrent(e) && (sys || (ok && m))
     const payer = valid ? codec.hostCooldownPayer(provider, key, sys) : undefined
     if (payer) {
-      codec.mergeCooldownUpdates(upd, cutMarks(provider, payer, e.cut, now, liveH))
+      codec.mergeCooldownUpdates(upd, cutMarks(provider, payer, e.cut, now, renewed))
     }
   }
   const guessedEntries = Object.entries(guessedUpdates)

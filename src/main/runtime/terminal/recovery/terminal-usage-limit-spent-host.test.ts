@@ -402,14 +402,13 @@ describe('terminal limit when host is already on a spent account', () => {
       const empty = await setup({ provider, spent: ['b', 'c'] })
       expect(reasonOf(await empty.stop())).toContain('out of usage')
       expect(empty.hostAccount()).toBe('b')
-      if (provider === 'antigravity') {
-        expect(lastEvent('automatic_account_switch_attempt')).toMatchObject({
-          outcome: 'skipped',
-          skip_reason: 'all-cooling-down',
-          onward: false,
-          hop: 0
-        })
-      }
+      expect(lastEvent('automatic_account_switch_attempt')).toMatchObject({
+        outcome: 'skipped',
+        skip_reason: 'all-cooling-down',
+        ...(provider === 'antigravity' ? {} : { cooldown_room: 'other' }),
+        onward: false,
+        hop: 0
+      })
     }
     const wrap = await setup({ provider: 'claude', order: ['a', 'd', 'b', 'c'], spent: ['b', 'c'] })
     expect(await wrap.stop()).toEqual(MOVED)
