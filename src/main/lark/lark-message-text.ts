@@ -131,6 +131,17 @@ export function findLarkGroupThread(
     : byRoot
 }
 
+/** The tracked DM anchor thread a direct message reply belongs to, if any. */
+export function findLarkDmThread(
+  stateStore: Pick<LarkStateStore, 'findThread'>,
+  { appId, threadId, rootId }: Pick<LarkInboundMessageEvent, 'appId' | 'threadId' | 'rootId'>
+): LarkThreadRecord | null {
+  return (
+    (threadId ? stateStore.findThread(appId, { threadId }) : null) ??
+    (rootId ? stateStore.findThread(appId, { rootMessageId: rootId }) : null)
+  )
+}
+
 // These message types carry only resource keys and metadata, never readable text.
 export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'image',

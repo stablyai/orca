@@ -89,6 +89,7 @@
 18 src/main/runtime/orchestration/db/bot-requests/bot-request-store.ts
 2 src/main/runtime/orchestration/db/bot-requests/bot-run-resend-store.ts
 18 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
+4 src/main/runtime/orchestration/db/connector-workers/adopt-session-workers-for-connector.ts # one-shot user-triggered handoff promoting active native workers on OrchestrationDb
 2 src/main/runtime/orchestration/db/connector-workers/connector-worker-candidates.ts
 14 src/main/runtime/orchestration/db/coordinator-runs/coordinator-run-store.ts
 32 src/main/runtime/orchestration/db/decision-gates/decision-gate-store.ts

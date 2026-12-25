@@ -657,6 +657,7 @@
 3 src/main/linear/projects/linear-project-queries.ts
 1 src/main/linear/projects/linear-project-team-queries.ts
 5 src/main/linear/teams/linear-team-queries.ts
+5 src/main/local-connectors/continue-in-connector.ts # one-shot user-triggered handoff calling adoptSessionWorkersForConnector on OrchestrationDb
 6 src/main/macos-permissions/macos-tcc-prompt-notice.ts
 7 src/main/managed-data-accounts/credential-capture.ts
 1 src/main/managed-data-accounts/profile-removal.ts
@@ -1343,6 +1344,7 @@
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
+1 src/main/runtime/rpc/methods/bots-chats-continue.ts # one-shot RPC entry point for user-triggered continueNativeChatInConnector handoff
 2 src/main/runtime/rpc/methods/bots-update.ts
 3 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
