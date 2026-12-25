@@ -21,7 +21,7 @@ import { structuredAgentSessionLaunchHasRetainedInput } from './structured-agent
 import {
   structuredAgentSessionSendOut,
   structuredAgentSessionSendsHeld
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 /** Null when the chat's start has not failed, or its restart could not begin. */
 export function relaunchFailedStructuredAgentSessionWithMessage(

@@ -10,7 +10,7 @@ import {
   resetCreateMessageFixture,
   submission
 } from '../launch/structured-agent-session-launch-create-message.test-fixture'
-import { getStructuredAgentSessionPendingSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   compatibilityEntry,
   runtimeCompatibilityChecks

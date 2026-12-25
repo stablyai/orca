@@ -26,7 +26,7 @@ import { discardStructuredAgentSessionChatSends } from '../launch/structured-age
 import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   dropStructuredAgentSessionSends,
   stopStructuredAgentSessionSends

@@ -54,8 +54,11 @@ export async function findLarkCandidates(
   }
   const trimmed = rawQuery.trim()
   const personOnly = trimmed.startsWith('@')
+  const groupOnly = trimmed.startsWith('#')
   const query = trimmed.replace(/^[@#]/, '').trim()
   const needle = query.toLowerCase()
+  // A group's own name may start with "#".
+  const typed = trimmed.toLowerCase()
   const multi = apps.length > 1
   const matches: MatchCandidate[] = []
   let incomplete = false
@@ -70,13 +73,17 @@ export async function findLarkCandidates(
       mayMissGroups ||= !dir.groupsComplete
       for (const group of dir.groups ?? []) {
         const byId = group.chatId.toLowerCase() === needle
+        const name = group.name.toLowerCase()
         matches.push({
           ref: formatLarkChatRef(app.appId, group.chatId),
           label: `${group.name} (Feishu group${suffix ? ` · ${appDisplayName(app)}` : ''})`,
-          exact: byId || group.name.toLowerCase() === needle,
+          exact: byId || name === needle || name === typed,
           ...(!byId && dir.groupsCutShort ? { nameUnsure: true as const } : {})
         })
       }
+    }
+    if (groupOnly) {
+      continue
     }
     const seenByName = new Set(
       host.stateStore
