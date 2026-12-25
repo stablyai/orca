@@ -1,8 +1,13 @@
-import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { isPiCompatibleAgentType } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
-import type { EnrichedAgentHookEventPayload } from '../server-types'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { isPiCompatibleAgentType } from '#shared/agent-launch/catalog/pi-agent-kind'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusObservationOrigin } from '#shared/agent-status/contracts/agent-status-observation'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
+import type { ProgramStatusFacet } from '#shared/program-status/facet'
+import { isOpenCodeAgent } from '#shared/program-status/opencode-program-status'
+import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 
 // Long tool calls can be hook-silent; allow sustained disagreement before yielding to OSC 7501.
 export const HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS = 2 * 60 * 1000
@@ -50,10 +55,6 @@ export function markAntigravityDoneRetried<T extends TerminalStatusEventIdentity
   return event
 }
 
-function isOpenCodeAgent(agentType: string | undefined): boolean {
-  return agentType === 'opencode' || agentType === 'opencode2'
-}
-
 /** OpenCode's OSC 7501 covers every session sharing its folder's tabs; its hook covers only the pane's own. */
 export function isOpenCodeHookRow(
   row: Pick<EnrichedAgentHookEventPayload, 'observation' | 'payload'>
@@ -73,7 +74,6 @@ export function programStatusLeaseRenewsHookRow(
     renewsProgramStatusLease === true &&
     previous.observation?.origin === 'hook' &&
     previous.restoredUnconfirmed !== true &&
-    // OpenCode's report can describe another session sharing the folder.
     !isOpenCodeAgent(previous.payload.agentType) &&
     payload.agentType === previous.payload.agentType &&
     payload.state === previous.payload.state &&
@@ -88,6 +88,31 @@ function isPiHookRowHeldByChildren({ payload }: EnrichedAgentHookEventPayload): 
     payload.state === 'working' &&
     (payload.subagents?.some((child) => child.state !== 'idle') ?? false)
   )
+}
+
+/** Claude only: elsewhere a block here is a sign-in the user started (Pi) or a token refresh (agy). */
+function isClaudeIdleBoundary({
+  agentType,
+  state,
+  sessionBoundary
+}: ParsedAgentStatusPayload): boolean {
+  return agentType === 'claude' && state === 'done' && sessionBoundary === true
+}
+
+/** Claude's dialog report can land before its SessionStart hook, and nothing repeats it for 10 minutes.
+ *  A late process answer restates the row with its own payload, which says nothing about the block. */
+export function programBlockKeptByHook(
+  previous: EnrichedAgentHookEventPayload,
+  payload: ParsedAgentStatusPayload,
+  facet: ProgramStatusFacet | undefined
+): ParsedAgentStatusPayload | undefined {
+  return (payload === previous.payload || isClaudeIdleBoundary(payload)) &&
+    facet?.state === 'blocked' &&
+    previous.observation?.origin === 'osc' &&
+    previous.payload.state === 'blocked' &&
+    previous.payload.agentType === payload.agentType
+    ? { ...previous.payload, ...(payload.model ? { model: payload.model } : {}) }
+    : undefined
 }
 
 /** Hook precedence ends at this time; undefined means no yield, Infinity means silence cannot end it. */
@@ -113,6 +138,9 @@ export function programStatusHookYieldEndsAt(
     payload.agentType === undefined || payload.agentType === previous.payload.agentType
   // Different app IDs can be forks; only a completed hook agent lets a different program take over immediately.
   if (!sameAgent && previous.payload.state === 'done') {
+    return undefined
+  }
+  if (sameAgent && isClaudeIdleBoundary(previous.payload) && payload.state === 'blocked') {
     return undefined
   }
   // agy reports no end for a backgrounded command that never exits, so its hold lapses after hook silence.
@@ -180,4 +208,20 @@ export function programStatusHookYieldEndsAt(
     return undefined
   }
   return previous.receivedAt + HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS
+}
+
+/** A kept block stays the program's, so its next report settles it; an unnamed event opens no turn. */
+export function keepProgramBlock(
+  previous: EnrichedAgentHookEventPayload | undefined,
+  event: AgentHookEventPayload,
+  origin: AgentStatusObservationOrigin,
+  facet: ProgramStatusFacet | undefined
+): { effectivePayload: AgentHookEventPayload; rowOrigin: AgentStatusObservationOrigin } {
+  const payload =
+    origin === 'hook' && previous && sameAgentStatusTerminalOwner(previous, event)
+      ? programBlockKeptByHook(previous, event.payload, facet)
+      : undefined
+  return payload
+    ? { effectivePayload: { ...event, hookEventName: undefined, payload }, rowOrigin: 'osc' }
+    : { effectivePayload: event, rowOrigin: origin }
 }

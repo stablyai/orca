@@ -10,7 +10,6 @@ import {
   ReopenBrowserPageOnServerButton,
   reopenOnServerCaveat
 } from '../../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
-import '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'

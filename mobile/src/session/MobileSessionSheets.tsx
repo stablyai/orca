@@ -1,73 +1,107 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { Copy } from 'lucide-react-native'
-import { MobileSessionTerminalLayoutSheet } from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
+import {
+  MobileSessionTerminalLayoutSheet,
+  type MobileSessionTerminalLayoutSheetController
+} from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
 import { QuickCommandsSheet } from '../terminal/quick-commands/QuickCommandsSheet'
 import { triggerError } from '../platform/haptics/haptics'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { MobileSessionTabRenameModal } from './tabs/MobileSessionTabRenameModal'
+import {
+  MobileSessionTabRenameModal,
+  type MobileSessionTabRenameModalController
+} from './tabs/MobileSessionTabRenameModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { CustomKeyModal } from '../terminal/shortcuts/settings/CustomKeyModal'
 import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
-import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
-import { MobileSessionLeaveDraftsSheet } from './MobileSessionLeaveDraftsSheet'
+import {
+  MobileSessionLeaveDraftsSheet,
+  type MobileSessionLeaveDraftsSheetController
+} from './MobileSessionLeaveDraftsSheet'
 import { MobileNewTabSheet } from './tabs/MobileNewTabSheet'
-import { MobileNewHomeChatConfirm } from './MobileNewHomeChatConfirm'
+import {
+  MobileNewHomeChatConfirm,
+  type MobileNewHomeChatConfirmController
+} from './MobileNewHomeChatConfirm'
 import {
   MobileBrowserProfilePicker,
   useMobileNewBrowserProfile
 } from './tabs/MobileBrowserProfilePicker'
 import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobile-windows-shell-choices'
+import type { MobileSessionBotItemsHostController } from './mobile-session-bot-items-host-controller'
+
+export type MobileSessionSheetsController = Pick<
+  MobileSessionGroups,
+  | 'route'
+  | 'connection'
+  | 'workspace'
+  | 'keyPreferences'
+  | 'documents'
+  | 'diffNotes'
+  | 'sheets'
+  | 'dictationSettings'
+  | 'hostFeatures'
+  | 'feedback'
+  | 'dictationControls'
+  | 'markdownActions'
+  | 'keyboardState'
+  | 'attachments'
+  | 'terminalCreate'
+  | 'contentCreate'
+  | 'bulkClose'
+  | 'panelRoutes'
+  | 'bot'
+> &
+  MobileSessionBotItemsHostController &
+  MobileSessionTerminalLayoutSheetController &
+  MobileNewHomeChatConfirmController &
+  MobileSessionLeaveDraftsSheetController &
+  MobileSessionTabRenameModalController
 
 export const MobileSessionSheets = memo(function MobileSessionSheets({
   controller
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionSheetsController
 }) {
   const t = useMobileTranslation()
+  const { worktreeId, isFolderWorkspaceRoute, isFloatingWorkspaceRoute } = controller.route
+  const { client } = controller.connection
+  const { worktreeName } = controller.workspace
+  const { pendingDiffNotesDelivery, setPendingDiffNotesDelivery } = controller.diffNotes
   const {
-    worktreeId,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
-    client,
-    worktreeName,
-    pendingDiffNotesDelivery,
-    setPendingDiffNotesDelivery,
     showCreateTabDrawer,
     setShowCreateTabDrawer,
     showQuickCommands,
     setShowQuickCommands,
     showTerminalLayout,
-    setShowTerminalLayout,
-    discardMarkdownTarget,
-    setDiscardMarkdownTarget,
+    setShowTerminalLayout
+  } = controller.sheets
+  const { discardMarkdownTarget, setDiscardMarkdownTarget } = controller.documents
+  const {
     setCustomKeys,
     showCustomKeyModal,
     setShowCustomKeyModal,
     deleteKeyTarget,
-    setDeleteKeyTarget,
-    showDictationSetup,
-    closeDictationSetup,
-    browserScreencastSupported,
-    browserHostSupport,
-    quickCommandsSupported,
-    showToast,
-    confirmDiscardMarkdown,
-    handleDeleteCustomKey,
-    handleCreateTerminal,
-    launchQuickCommand,
-    handleCreateMarkdownNote,
-    handleCreateBrowser,
-    bulkCloseConfirm,
-    createTabAgentStatusRow,
-    createTabAgentOptions,
-    createTabAgentSurfaceChoice,
-    sendDiffNotesAgentActions
-  } = controller
+    setDeleteKeyTarget
+  } = controller.keyPreferences
+  const { showDictationSetup } = controller.dictationSettings
+  const { closeDictationSetup } = controller.dictationControls
+  const { browserScreencastSupported, browserHostSupport, quickCommandsSupported } =
+    controller.hostFeatures
+  const { showToast } = controller.feedback
+  const { confirmDiscardMarkdown } = controller.markdownActions
+  const { handleDeleteCustomKey } = controller.keyboardState
+  const { handleCreateTerminal, launchQuickCommand } = controller.terminalCreate
+  const { handleCreateMarkdownNote, handleCreateBrowser } = controller.contentCreate
+  const { bulkCloseConfirm } = controller.bulkClose
+  const { createTabAgentStatusRow, sendDiffNotesAgentActions } = controller.panelRoutes
+  const { createTabAgentOptions, createTabAgentSurfaceChoice } = controller.attachments
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
   // The host owns which shells it would start here, as desktop's menu does for its own projects.
@@ -101,8 +135,8 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
             : getRepoIdFromWorktreeId(worktreeId) || null
         }
         repoName={worktreeName || null}
-        executionHostId={controller.worktreeHostId}
-        agentPromptMaxLength={controller.quickCommandAgentPromptMaxLength}
+        executionHostId={controller.workspace.worktreeHostId}
+        agentPromptMaxLength={controller.hostFeatures.quickCommandAgentPromptMaxLength}
         onLaunch={launchQuickCommand}
       />
       <MobileNewHomeChatConfirm controller={controller} />
@@ -112,7 +146,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         agentOptions={createTabAgentOptions}
         surfaceChoice={createTabAgentSurfaceChoice}
         agentStatusRow={createTabAgentStatusRow}
-        bot={controller.botNewTabActions}
+        bot={controller.bot.botNewTabActions}
         canCreateBrowser={canCreateBrowser}
         browserProfileLabel={browserProfile.newTabLabel}
         onChooseBrowserProfile={() => browserProfile.setPickerOpen(true)}

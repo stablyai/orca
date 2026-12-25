@@ -28,21 +28,10 @@ import { allocateSshTargetGeneration as allocateSshTargetGenerationOperation } f
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
-import type { RepoLifecycleOperations } from '../project-catalog/repo-lifecycle-operations'
-import { syncProjectHostSetupCompatibilityState } from '../project-catalog/repo-lifecycle-operations'
-import { scheduleSave } from '../profile-writing/write-scheduling'
+import type { RepoCatalog } from '../project-catalog/repo-catalog'
 import { forgetSshConnectionGeneration } from '../../../ssh/connection/authority/ssh-connection-generation'
 
 type SshProfileOperationsRuntime = Pick<StoreRuntimeState, 'protectedSecrets' | 'state'>
-
-const sshProfileOperationsContext = Symbol('SshProfileOperations')
-type SshProfileOperationsContext = {
-  runtime: SshProfileOperationsRuntime
-  scheduling: WriteSchedulingOperations
-  repos: RepoLifecycleOperations
-  // The migration edits session entries in place, which an incremental save cannot see.
-  forgetSessionSaveBaseline: () => void
-}
 
 /** Re-adopting an SSH target rewrites every record that names the old target. */
 const SSH_TARGET_REASSIGNMENT_DOMAINS = [
@@ -62,99 +51,92 @@ const SSH_TARGET_REASSIGNMENT_DOMAINS = [
 ]
 
 export class SshProfileOperations {
-  readonly [sshProfileOperationsContext]: SshProfileOperationsContext
-
   constructor(
-    runtime: SshProfileOperationsRuntime,
-    scheduling: WriteSchedulingOperations,
-    repos: RepoLifecycleOperations,
-    forgetSessionSaveBaseline: () => void
-  ) {
-    this[sshProfileOperationsContext] = { runtime, scheduling, repos, forgetSessionSaveBaseline }
-  }
+    private readonly runtime: SshProfileOperationsRuntime,
+    private readonly scheduling: WriteSchedulingOperations,
+    private readonly catalog: RepoCatalog,
+    private readonly forgetSessionSaveBaseline: () => void
+  ) {}
 
   getSshTargets(): SshTarget[] {
-    return getSshTargetsOperation(this[sshProfileOperationsContext].runtime.state)
+    return getSshTargetsOperation(this.runtime.state)
   }
 
   getSshTarget(id: string): SshTarget | undefined {
-    return getSshTargetOperation(this[sshProfileOperationsContext].runtime.state, id)
+    return getSshTargetOperation(this.runtime.state, id)
   }
 
   addSshTarget(target: SshTarget): void {
-    addSshTargetOperation(getSshTargetStateOperations(this), target)
+    addSshTargetOperation(this.getSshTargetStateOperations(), target)
   }
 
   updateSshTarget(id: string, updates: Partial<Omit<SshTarget, 'id'>>): SshTarget | null {
-    return updateSshTargetOperation(getSshTargetStateOperations(this), id, updates)
+    return updateSshTargetOperation(this.getSshTargetStateOperations(), id, updates)
   }
 
   removeSshTarget(id: string): void {
     const existed = this.getSshTarget(id) !== undefined
-    removeSshTargetOperation(getSshTargetStateOperations(this), id)
+    removeSshTargetOperation(this.getSshTargetStateOperations(), id)
     if (existed) {
       forgetSshConnectionGeneration(id)
     }
   }
 
   allocateSshTargetGeneration(): number {
-    const context = this[sshProfileOperationsContext]
-    return allocateSshTargetGenerationOperation(context.runtime.state, () =>
-      scheduleSave(context.scheduling, ['sshTargetGenerationCounter'])
+    return allocateSshTargetGenerationOperation(this.runtime.state, () =>
+      this.scheduling.scheduleSave(['sshTargetGenerationCounter'])
     )
   }
 
   getDeletedSshConfigAliases(): string[] {
-    return getDeletedSshConfigAliasesOperation(this[sshProfileOperationsContext].runtime.state)
+    return getDeletedSshConfigAliasesOperation(this.runtime.state)
   }
 
   addDeletedSshConfigAlias(alias: string): void {
-    addDeletedSshConfigAliasOperation(getSshTargetStateOperations(this), alias)
+    addDeletedSshConfigAliasOperation(this.getSshTargetStateOperations(), alias)
   }
 
   removeDeletedSshConfigAlias(alias: string): void {
-    removeDeletedSshConfigAliasOperation(getSshTargetStateOperations(this), alias)
+    removeDeletedSshConfigAliasOperation(this.getSshTargetStateOperations(), alias)
   }
 
   clearDeletedSshConfigAliases(): void {
-    clearDeletedSshConfigAliasesOperation(getSshTargetStateOperations(this))
+    clearDeletedSshConfigAliasesOperation(this.getSshTargetStateOperations())
   }
 
   getRemovedSshTargetTombstones(): RemovedSshTargetTombstone[] {
-    return getRemovedSshTargetTombstonesOperation(this[sshProfileOperationsContext].runtime.state)
+    return getRemovedSshTargetTombstonesOperation(this.runtime.state)
   }
 
   addRemovedSshTargetTombstone(tombstone: RemovedSshTargetTombstone): void {
-    addRemovedSshTargetTombstoneOperation(getSshTargetStateOperations(this), tombstone)
+    addRemovedSshTargetTombstoneOperation(this.getSshTargetStateOperations(), tombstone)
   }
 
   releaseRemovedSshTargetTombstone(oldTargetId: string): void {
-    releaseRemovedSshTargetTombstoneOperation(getSshTargetStateOperations(this), oldTargetId)
+    releaseRemovedSshTargetTombstoneOperation(this.getSshTargetStateOperations(), oldTargetId)
   }
 
   removeRemovedSshTargetTombstone(oldTargetId: string): void {
-    removeRemovedSshTargetTombstoneOperation(getSshTargetStateOperations(this), oldTargetId)
+    removeRemovedSshTargetTombstoneOperation(this.getSshTargetStateOperations(), oldTargetId)
   }
 
   reassignSshTargetId(oldTargetId: string, newTargetId: string): string[] {
     const operations: SshTargetReassignmentOperations = {
-      state: this[sshProfileOperationsContext].runtime.state,
-      protectedSecrets: this[sshProfileOperationsContext].runtime.protectedSecrets,
-      syncProjectHostSetupCompatibilityState: () =>
-        syncProjectHostSetupCompatibilityState(this[sshProfileOperationsContext].repos),
-      scheduleSave: () =>
-        scheduleSave(this[sshProfileOperationsContext].scheduling, SSH_TARGET_REASSIGNMENT_DOMAINS)
+      state: this.runtime.state,
+      protectedSecrets: this.runtime.protectedSecrets,
+      syncProjectHostSetupCompatibilityState: () => this.catalog.syncProjectHostSetups(),
+      scheduleSave: () => this.scheduling.scheduleSave(SSH_TARGET_REASSIGNMENT_DOMAINS)
     }
     const repoIds = reassignSshTargetIdOperation(operations, oldTargetId, newTargetId)
-    this[sshProfileOperationsContext].forgetSessionSaveBaseline()
+    this.forgetSessionSaveBaseline()
     return repoIds
   }
-}
 
-export function getSshTargetStateOperations(owner: SshProfileOperations): SshTargetStateOperations {
-  return {
-    state: owner[sshProfileOperationsContext].runtime.state,
-    protectedSecrets: owner[sshProfileOperationsContext].runtime.protectedSecrets,
-    scheduleSave: (domains) => scheduleSave(owner[sshProfileOperationsContext].scheduling, domains)
+  private getSshTargetStateOperations(): SshTargetStateOperations {
+    return {
+      state: this.runtime.state,
+      protectedSecrets: this.runtime.protectedSecrets,
+      scheduleSave: (domains) => this.scheduling.scheduleSave(domains)
+    }
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import {
   getFileExplorerOperationRoute,
@@ -71,8 +72,13 @@ export function useQuickOpenWorkspaceSymbols({
         connectionId: routeConnectionId,
         target
       }
+      const showHits = (hits: WorkspaceSymbolHit[]): void => {
+        if (!controller.signal.aborted) {
+          setSettled({ key: requestKey, symbols: hits, error: null })
+        }
+      }
       void searchWorkspaceSymbols(
-        { worktreePath, query: trimmed, signal: controller.signal },
+        { worktreePath, query: trimmed, signal: controller.signal, onFirstHits: showHits },
         {
           searchFiles: (options, signal) => searchRuntimeFiles(searchContext, options, signal),
           readFile: async (targetPath) => {
@@ -81,14 +87,10 @@ export function useQuickOpenWorkspaceSymbols({
           }
         }
       )
-        .then((hits) => {
-          if (!controller.signal.aborted) {
-            setSettled({ key: requestKey, symbols: hits, error: null })
-          }
-        })
+        .then(showHits)
         .catch((err: unknown) => {
           if (!controller.signal.aborted) {
-            const rawMsg = err instanceof Error ? err.message : String(err)
+            const rawMsg = errorMessage(err)
             setSettled({
               key: requestKey,
               symbols: [],

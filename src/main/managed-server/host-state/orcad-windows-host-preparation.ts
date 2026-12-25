@@ -5,7 +5,8 @@ import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtim
 import { ensureRemoteOrcadNodeRuntime } from '../install/orcad-remote-node-runtime'
 import {
   installOrcadWindowsHostScript,
-  orcadRemoteBaseDir
+  orcadRemoteBaseDir,
+  tagWindowsPreparationError
 } from '../install/orcad-remote-windows-node'
 import {
   materializeNodeRuntimeArchive,
@@ -33,6 +34,8 @@ export async function prepareWindowsOrcadHost(options: {
     archivePath: () =>
       materializeNodeRuntimeArchive(options.serverTarget, cacheRoot, { signal: options.signal }),
     signal: options.signal
+  }).catch((error: unknown) => {
+    throw tagWindowsPreparationError(error, 'windows_node_prepare')
   })
   await installOrcadWindowsHostScript(options, baseDir)
 }

@@ -14,6 +14,7 @@ import {
 } from '../../../shared/node-runtime/node-runtime-pin'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -164,11 +165,7 @@ export class NodeRuntimeUnreachableError extends Error {
     readonly hostDownloadSkipped = false
   ) {
     const desktop =
-      cause instanceof DesktopDownloadUnreachableError
-        ? cause.reason
-        : cause instanceof Error
-          ? cause.message
-          : String(cause)
+      cause instanceof DesktopDownloadUnreachableError ? cause.reason : errorMessage(cause)
     const mirrorAdvice =
       mirror === 'unsupported'
         ? ''
