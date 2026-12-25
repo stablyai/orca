@@ -13,7 +13,7 @@ import {
   larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
-import { resolveLarkGroupThread, runLarkGroupInOrder } from './lark-group-reply-mode'
+import { buildLarkThreadContext, runLarkGroupInOrder } from './lark-main-chat-recovery'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
@@ -162,17 +162,11 @@ export class LarkRouter {
     }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
-    const active = isGroup ? resolveLarkGroupThread(this.deps, app.appId, event, thread) : null
-    const muteThreadId = isGroup ? (active?.threadId ?? event.threadId ?? event.rootId) : undefined
+    const { active, place } = buildLarkThreadContext(this.deps, app.appId, event, isGroup, thread)
     const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, {
       accountId: app.appId,
       botSenderId: app.botOpenId,
-      place: {
-        kind: isGroup ? 'group' : 'dm',
-        chatId: event.chatId,
-        threadId: active?.threadId,
-        externalId: muteThreadId ? larkConversationExternalId(app.appId, muteThreadId) : undefined
-      },
+      place,
       author,
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),

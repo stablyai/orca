@@ -521,15 +521,21 @@ describe('Lark main_chat reply binding durability and opening serialization', ()
     replySpy.mockRestore()
     expect(outbox.rows).toHaveLength(1)
 
-    // Restart with fresh in-memory state while uploadFile now fails permanently (230001).
-    const uploadSpy = vi.spyOn(LarkRestClient.prototype, 'uploadFile').mockRejectedValue(
-      new LarkApiError({
-        path: '/open-apis/im/v1/files',
-        httpStatus: 400,
-        code: 230001,
-        apiMessage: 'invalid file upload'
+    // Restart with fresh in-memory state: persisted checkpoint skips re-upload/card; file post fails permanently (230001).
+    const uploadSpy = vi.spyOn(LarkRestClient.prototype, 'uploadFile')
+    const restartedReplySpy = vi
+      .spyOn(LarkRestClient.prototype, 'replyMessage')
+      .mockImplementation(async function (this: LarkRestClient, input) {
+        if (input.msgType === 'file') {
+          throw new LarkApiError({
+            path: `/open-apis/im/v1/messages/${input.messageId}/reply`,
+            httpStatus: 400,
+            code: 230001,
+            apiMessage: 'invalid file message'
+          })
+        }
+        return realReply.call(this, input)
       })
-    )
     const bot = makeTestBot({
       id: 'bot-durable',
       name: 'DurableBot',
@@ -578,9 +584,12 @@ describe('Lark main_chat reply binding durability and opening serialization', ()
     await server.waitForClient(APP_ID)
     service.repliesFilled()
 
-    // Restarted upload permanently refused -> outbox marks done, yet preview binding survived on disk.
+    // Restarted file post permanently refused -> outbox marks done without re-uploading or re-sending card; preview survives.
     await vi.waitFor(() => expect(outbox.rows).toHaveLength(0))
-    expect(uploadSpy).toHaveBeenCalledTimes(1)
+    expect(uploadSpy).not.toHaveBeenCalled()
+    expect(
+      restartedReplySpy.mock.calls.filter(([input]) => input.uuid === 'om_open_crash_perm:card')
+    ).toHaveLength(0)
     expect(service.stateStore.findThread(APP_ID, { replyMessageId: previewId })?.threadId).toBe(
       'om_open_crash_perm'
     )

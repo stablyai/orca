@@ -146,7 +146,8 @@ export async function deliverLarkTurnReply(params: {
           ...legacyInPlace,
           ...durabilityOpts
         })
-      )
+      ),
+    { appId, threadId: target.replyToMessageId, deliveryId: patchId }
   )
   recordLarkSentReply(sentId, answer.plain)
   await flushMainChatReplyBinding()

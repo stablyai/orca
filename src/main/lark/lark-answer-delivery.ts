@@ -139,26 +139,56 @@ export async function deliverLarkAnswerWithMainChatDurability(
   run: (options: {
     resumePreview?: LarkAnswerPreviewState
     onPreviewSent: (preview: LarkAnswerPreviewState) => Promise<void>
-  }) => Promise<string | undefined>
+  }) => Promise<string | undefined>,
+  checkpoint?: { appId: string; threadId?: string; deliveryId?: string }
 ): Promise<string | undefined> {
+  const canPersistPreview = Boolean(isMainChat && checkpoint?.threadId && checkpoint?.deliveryId)
+  const persistedPreview = canPersistPreview
+    ? stateStore.findThread(checkpoint!.appId, { threadId: checkpoint!.threadId })
+        ?.pendingPreviews?.[checkpoint!.deliveryId!]
+    : undefined
   const prior = progressKey ? getMainChatDeliveryProgress(stateStore, progressKey) : undefined
-  let previewSent = Boolean(prior?.preview)
+  const resumePreview = prior?.preview ?? persistedPreview
+  let previewSent = Boolean(resumePreview)
+  const clearPersistedPreview = (): void => {
+    if (canPersistPreview) {
+      stateStore.setThreadPendingPreview(
+        checkpoint!.appId,
+        checkpoint!.threadId!,
+        checkpoint!.deliveryId!,
+        null
+      )
+    }
+  }
   try {
-    return await run({
-      ...(prior?.preview ? { resumePreview: prior.preview } : {}),
+    const sentId = await run({
+      ...(resumePreview ? { resumePreview } : {}),
       onPreviewSent: async (preview) => {
         previewSent = true
         if (progressKey) {
           recordMainChatPreviewSent(stateStore, progressKey, preview)
         }
+        if (canPersistPreview) {
+          stateStore.setThreadPendingPreview(
+            checkpoint!.appId,
+            checkpoint!.threadId!,
+            checkpoint!.deliveryId!,
+            preview
+          )
+        }
         if (isMainChat) {
-          // Persist the preview binding before posting the attachment so an abrupt crash mid-upload/send keeps it.
+          // Persist the preview binding + checkpoint before posting the attachment so restart avoids re-sending it.
           await stateStore.flush()
         }
       }
     })
+    clearPersistedPreview()
+    return sentId
   } catch (error) {
     if (isMainChat && previewSent) {
+      if (progressKey && isLarkPermanentSendFailure(error)) {
+        clearPersistedPreview()
+      }
       await flushMainChatPreviewOnError(stateStore, progressKey, error)
     }
     throw error

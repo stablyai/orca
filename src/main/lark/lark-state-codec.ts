@@ -10,6 +10,11 @@ import {
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isFileMissing } from '../../shared/errors/errno-code'
 
+export type LarkThreadPendingPreview = {
+  readonly cardMessageId?: string
+  readonly fileKey: string
+}
+
 export type LarkThreadRecord = {
   appId: string
   threadId: string
@@ -18,6 +23,7 @@ export type LarkThreadRecord = {
   botId: string
   replyMode?: LarkGroupReplyMode
   replyMessageIds?: string[]
+  pendingPreviews?: Record<string, LarkThreadPendingPreview>
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
@@ -48,6 +54,13 @@ export type LarkPendingStatusCard = {
   unsent?: boolean
 }
 
+const LarkThreadPendingPreviewSchema = lazyZodSchema(() =>
+  z.object({
+    cardMessageId: z.string().optional(),
+    fileKey: z.string()
+  })
+)
+
 const LarkThreadRecordSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string(),
@@ -57,6 +70,10 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     botId: z.string(),
     replyMode: LarkGroupReplyModeSchema.optional().catch(undefined),
     replyMessageIds: z.array(z.string()).optional().catch(undefined),
+    pendingPreviews: z
+      .record(z.string(), LarkThreadPendingPreviewSchema)
+      .optional()
+      .catch(undefined),
     createdAt: z.number(),
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional(),
@@ -114,7 +131,14 @@ export function pairKey(appId: string, id: string): string {
 export function cloneThreadRecord(entry: LarkThreadRecord): LarkThreadRecord {
   return {
     ...entry,
-    ...(entry.replyMessageIds ? { replyMessageIds: [...entry.replyMessageIds] } : {})
+    ...(entry.replyMessageIds ? { replyMessageIds: [...entry.replyMessageIds] } : {}),
+    ...(entry.pendingPreviews
+      ? {
+          pendingPreviews: Object.fromEntries(
+            Object.entries(entry.pendingPreviews).map(([k, v]) => [k, { ...v }])
+          )
+        }
+      : {})
   }
 }
 

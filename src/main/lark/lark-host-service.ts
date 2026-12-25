@@ -24,6 +24,7 @@ import { openLarkAsyncQuestion } from './lark-prompt-delivery'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
+import { createMainChatParentResolver } from './lark-main-chat-recovery'
 import { larkConnectorOn } from './lark-switch'
 import { LarkWsManager } from './lark-ws-manager'
 
@@ -108,6 +109,7 @@ export class LarkHostService {
       onPromptAnswer: (...args) => this.bridge.answerPrompt(...args),
       onStalePromptTap: (_, ext, id) => openLarkAsyncQuestion(this.deps, ext, id),
       onStopRequested: (...args) => this.bridge.cancelConversation(...args),
+      resolveMainChatParent: createMainChatParentResolver(this.clients, this.stateStore),
       now: deps.now
     })
     this.wsManager = new LarkWsManager({
