@@ -11,6 +11,8 @@ import {
   captureSpawn,
   setup
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-target-account.test-fixture'
+import { checkClaudeTarget } from '../../claude/structured/launch/claude-launch-account'
+import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountService } from '../service'
 import { claudeStateFile, isSameClaudeLogin } from '../sign-in/claude-account-folder'
@@ -102,26 +104,34 @@ it('keeps the email comparison while either side lacks an ID', async () => {
   expect(isSameClaudeLogin({ ...live, claudeUser }, { ...live, organizationUuid: null })).toBe(true)
 })
 
-it('learns nothing from a cancelled start or when the account or selection moved on', async () => {
+it('learns nothing when the start, account or selection changed after the login was read', async () => {
   const { accounts, resolve, input, home, user } = await namedStart()
   writeLogin(home, 'b@example.test', 'user-b', 'org-b')
-  let checks = 0
-  const current = () => ++checks < 4
-  await expect(
-    resolve({ ...input, targetAccount: { accountId: 'b', current } })
-  ).rejects.toBeDefined()
-  expect(checks).toBe(4)
+  const spawn = await captureSpawn(resolve, {
+    ...input,
+    targetAccount: { accountId: 'b', current: () => true }
+  })
+  expect(user()?.claudeUser?.id).toBe('user-b')
+  // Runs `change` at the last fence of a recheck, after its login read.
+  const recheck = (change: () => boolean) => {
+    accounts.forgetUser('b')
+    let fences = 0
+    const target = { accountId: 'b', current: () => ++fences < 2 || change() }
+    return checkClaudeTarget(target, getClaudeProfileRouter(), spawn.accountRecipe!)
+  }
+  await expect(recheck(() => false)).rejects.toBeDefined()
   expect(user()?.claudeUser).toBeUndefined()
-
-  const router = accounts.router
-  const login = router.accountLogin('b')!
-  const read = router.savedAccount('b')!
-  accounts.select('b')
-  router.learnClaudeUser(read, 'a', login)
+  await recheck(() => {
+    accounts.select('b')
+    return true
+  })
   expect(user()?.claudeUser).toBeUndefined()
-  router.learnClaudeUser({ ...read }, 'b', login)
+  await recheck(() => {
+    accounts.forgetUser('b')
+    return true
+  })
   expect(user()?.claudeUser).toBeUndefined()
-  router.learnClaudeUser(read, 'b', login)
+  await recheck(() => true)
   expect(user()?.claudeUser?.id).toBe('user-b')
 })
 

@@ -13,6 +13,8 @@ import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/clau
 import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
 import { readClaudeStateObjectAsync } from './claude-state-login'
 
+export { isSameClaudeLogin } from './claude-state-login'
+
 export type ClaudeFolderLogin = {
   email: string
   organizationUuid: string | null
@@ -99,24 +101,6 @@ function isCacheFresh(entry: CachedLoginEntry, now: number, maxAgeMs: number): b
 
 function isSignatureReusable(entry: CachedLoginEntry, signature: string, now: number): boolean {
   return entry.signature === signature && (entry.retryAfter === undefined || now < entry.retryAfter)
-}
-
-type ClaudeLoginIdentity = Partial<ClaudeFolderLogin> & { email: string }
-
-/** Claude's own IDs decide when both sides have them. Otherwise missing organization IDs permit an email-only match. */
-export function isSameClaudeLogin(left: ClaudeLoginIdentity, right: ClaudeLoginIdentity): boolean {
-  if (left.claudeUser && right.claudeUser) {
-    return (
-      left.claudeUser.id === right.claudeUser.id &&
-      left.claudeUser.organizationUuid === right.claudeUser.organizationUuid
-    )
-  }
-  return (
-    left.email.trim().toLowerCase() === right.email.trim().toLowerCase() &&
-    (!left.organizationUuid ||
-      !right.organizationUuid ||
-      left.organizationUuid === right.organizationUuid)
-  )
 }
 
 export function claudeStateLogin(state: Record<string, unknown>): ClaudeFolderLogin | null {

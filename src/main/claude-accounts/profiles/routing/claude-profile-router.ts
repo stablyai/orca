@@ -63,6 +63,7 @@ export type ClaudeProfileRouterSettings = Pick<
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
+  readonly saveAccounts = (rows: ClaudeManagedAccount[]) => this.args.saveAccounts?.(rows)
   private readonly setup: profileLifecycle.ClaudeProfileSetup
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
@@ -72,7 +73,7 @@ export class ClaudeProfileRouter {
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
-      saveAccounts?: (claudeManagedAccounts: ClaudeManagedAccount[]) => void
+      saveAccounts?: (rows: ClaudeManagedAccount[]) => void
       dataRoot: string
       userHome?: string
       env?: NodeJS.ProcessEnv
@@ -167,19 +168,6 @@ export class ClaudeProfileRouter {
 
   savedAccount(accountId: string): ClaudeManagedAccount | undefined {
     return findClaudeAccount(this.args.getSettings(), accountId)
-  }
-
-  /** Saves who a checked login is, unless the account or selection changed since `account` was read. */
-  learnClaudeUser(
-    account: ClaudeManagedAccount,
-    selected: string | undefined,
-    { claudeUser }: ClaudeFolderLogin
-  ): void {
-    const accounts = this.savedAccounts()
-    const index = account.claudeUser ? -1 : accounts.indexOf(account)
-    if (claudeUser && index !== -1 && selected === this.selectedProfile()?.accountId) {
-      this.args.saveAccounts?.(accounts.with(index, { ...account, claudeUser }))
-    }
   }
 
   systemDefaultHome(): string {

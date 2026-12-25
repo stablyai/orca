@@ -136,7 +136,14 @@ async function claudeTargetId(
   }
   return {
     accountId: managed ? accountId : null,
-    learn: () => router.learnClaudeUser(saved, selected, login)
+    // Save who this login is, unless the account or selection changed since it was read.
+    learn: () => {
+      const accounts = router.savedAccounts()
+      const index = saved.claudeUser ? -1 : accounts.indexOf(saved)
+      if (login.claudeUser && index !== -1 && selected === router.selectedProfile()?.accountId) {
+        router.saveAccounts(accounts.with(index, { ...saved, claudeUser: login.claudeUser }))
+      }
+    }
   }
 }
 

@@ -117,7 +117,12 @@ export function createClaudeAccountRouting() {
       select: (account: 'a' | 'b' | null) => {
         settings.activeClaudeManagedAccountId = account
       },
-      router: installed,
+      /** Replaces the saved account, as any write to it does, without its learned user. */
+      forgetUser: (account: 'a' | 'b') => {
+        settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((saved) =>
+          saved.id === account ? { ...saved, claudeUser: undefined } : saved
+        )
+      },
       savedAccount: (account: 'a' | 'b') =>
         settings.claudeManagedAccounts.find((saved) => saved.id === account),
       accounts: () => settings.claudeManagedAccounts.map((account) => account.id),
