@@ -12,6 +12,7 @@ import {
   resolveEffectiveGitUpstream
 } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
+import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 
 import {
@@ -48,8 +49,10 @@ import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstre
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
 
-function explicitPushTarget(target: GitPushTarget): { remote: string; refspec: string } {
-  return { remote: target.remoteName, refspec: `HEAD:${target.branchName}` }
+async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarget) {
+  // A full ref would let a detached HEAD create a missing remote branch; Git refuses the short name.
+  const prefix = (await getGitCurrentBranchName(runGit)) ? 'refs/heads/' : ''
+  return { remote: target.remoteName, refspec: `HEAD:${prefix}${target.branchName}` }
 }
 
 export async function gitPush(
@@ -66,14 +69,15 @@ export async function gitPush(
     if (pushTarget) {
       await validateGitPushTarget(worktreePath, pushTarget, options)
     }
-    // Honor configured fork push targets; use origin/HEAD only for first publication.
+    const runGit: GitCommandRunner = (args) =>
+      gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    // Honor configured fork push targets; Git's default remote applies only to first publication.
     const resolution = pushTarget
-      ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
-      : await resolveConfiguredGitPushTarget((args) =>
-          gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-        )
+      ? { kind: 'target' as const, ...(await explicitPushTarget(runGit, pushTarget)) }
+      : await resolveConfiguredGitPushTarget(runGit)
     if (resolution.kind === 'rejected') {
-      throw new Error(resolution.message)
+      // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
+      throw new Error(`fatal: ${resolution.message}`)
     }
     const forceWithLeaseArg = options.forceWithLease
       ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
@@ -87,9 +91,9 @@ export async function gitPush(
       '--end-of-options',
       ...(resolution.kind === 'target'
         ? [resolution.remote, resolution.refspec]
-        : [resolution.remote ?? 'origin', 'HEAD'])
+        : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
     ]
-    await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    await runGit(args)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
@@ -222,13 +226,12 @@ async function gitPullWithArgs(
     }
     const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
     // git pull strips --end-of-options before invoking child git fetch; reject option-like names.
-    if (
-      pullTarget &&
-      (pullTarget.remoteName.startsWith('-') || pullTarget.branchName.startsWith('-'))
-    ) {
+    if (pullTarget?.remoteName.startsWith('-') || pullTarget?.branchName.startsWith('-')) {
       throw new Error('Cannot pull from a remote or branch name starting with "-".')
     }
-    const ref = pullTarget ? ['--end-of-options', pullTarget.remoteName, pullTarget.branchName] : []
+    const ref = pullTarget
+      ? ['--end-of-options', pullTarget.remoteName, `refs/heads/${pullTarget.branchName}`]
+      : []
     const pullStderr = await runPullWithDivergenceFallback(effectivePullArgs, async (args) => {
       const { stderr } = await gitExecFileAsync(['pull', ...args, ...ref], execOptions)
       return stderr

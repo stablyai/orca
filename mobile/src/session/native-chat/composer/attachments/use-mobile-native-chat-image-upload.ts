@@ -20,6 +20,7 @@ import {
   type MobileImageSource
 } from '../../../../platform/media-picking/media-picker-contract'
 import {
+  NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS,
   uploadMobileNativeChatImages,
   type PendingNativeChatImage
 } from './mobile-native-chat-image-attachment'
@@ -29,13 +30,11 @@ import {
 } from './mobile-native-chat-composer-paste'
 import { useClipboardReader } from '../../../../platform/clipboard/clipboard'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import {
   fitMobileAgentImages,
   MobileImageCountError
 } from '../../../../files/attachments/mobile-agent-image-fit'
-
-// Covers a Wi-Fi to cellular handoff or relay redial; a longer outage still ends the pick with the images already uploaded.
-const NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS = 20_000
 
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
@@ -48,6 +47,7 @@ export function useMobileNativeChatImageUpload(args: {
   connState: ConnectionState
   scopeKey: string | null
   structuredNativeChat: boolean
+  attachmentSessionId?: string | null
   showToast: ShowToast
   onImagesUploaded: (
     scope: MobileNativeChatDraftDestination,
@@ -61,6 +61,7 @@ export function useMobileNativeChatImageUpload(args: {
 } {
   const {
     activeHandleRef,
+    attachmentSessionId,
     client,
     connState,
     getActiveWorktreeConnectionId,
@@ -121,6 +122,7 @@ export function useMobileNativeChatImageUpload(args: {
         await uploadMobileNativeChatImages(source, {
           canContinue: () => destination.active,
           client,
+          attachmentSessionId,
           getConnectionId: getActiveWorktreeConnectionId,
           waitForReconnect: async () =>
             (await waitForRpcClientReconnected(
@@ -204,7 +206,7 @@ export function useMobileNativeChatImageUpload(args: {
         pending: Math.max(0, (inputs.pending ?? 0) - 1)
       }))
       if (uploadError !== null && destination.active) {
-        const message = uploadError instanceof Error ? uploadError.message : String(uploadError)
+        const message = errorMessage(uploadError)
         onError?.()
         if (connStateRef.current !== 'connected') {
           showToast(
@@ -243,6 +245,7 @@ export function useMobileNativeChatImageUpload(args: {
     },
     [
       activeHandleRef,
+      attachmentSessionId,
       client,
       connState,
       getActiveWorktreeConnectionId,

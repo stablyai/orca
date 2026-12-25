@@ -1,3 +1,4 @@
+import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
@@ -5,11 +6,11 @@ import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
-import { findBotByWorkspace } from '../../bots/bot-workspace'
-import { selectFolderAncestorsByIdentity } from '../../bots/use-worktree-bot'
+import { findBotByWorkspace } from '../../bots/workspaces/bot-workspace'
+import { selectFolderAncestorsByIdentity } from '../../bots/workspaces/use-worktree-bot'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { isBotHome } from '../../../../../shared/bots/bot-homes'
+import { isBotHome } from '../../../../../shared/bots/workspaces/bot-homes'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
@@ -49,9 +50,12 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
 import { createThreadOwnerChangeCheck, startThread } from './start-thread'
 
-import { sidebarThreads } from './sidebar-threads'
+import { placeUntitledChat, sidebarThreads } from './sidebar-threads'
 
 const loadReopener = () => import('./reopen-thread')
+
+// An owner move can outlive the sidebar while Settings is open.
+const moves = new Map<string, { forget: () => void }>()
 
 const noBulkThreads: AgentPaneThread[] = []
 const FOLD_KEY = 'threads-section'
@@ -59,15 +63,23 @@ const FOLD_KEY = 'threads-section'
 export default function SidebarThreads({
   onOpen,
   visible,
+  standalone,
+  projectsCollapsed,
   projectsFirst
 }: {
   onOpen: () => void
   visible: boolean
+  standalone: boolean
+  projectsCollapsed: boolean
   projectsFirst: boolean
 }) {
   const t = useTranslate()
   const savedHeight = useAppStoreKey('sidebarThreadsHeight')
-  const folded = useAppStoreKey('collapsedGroups', (groups) => groups.has(FOLD_KEY))
+  const botsFolded = useAppStoreKey(
+    'collapsedGroups',
+    (groups) => projectsCollapsed && groups.has(BOTS_GROUP_KEY)
+  )
+  const folded = useAppStoreKey('collapsedGroups', (groups) => !standalone && groups.has(FOLD_KEY))
   const profile = useAppStoreKey('activeOrcaProfileId')
   const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
   const listRef = useRef<HTMLDivElement>(null)
@@ -100,6 +112,7 @@ export default function SidebarThreads({
       'crossStoreLineageByStoreKey',
       'ownLineageInstallationId',
       'removedRuntimeEnvironmentIds',
+      'pendingSidebarParents',
       'workspaceLineageByChildKey',
       'folderWorkspaces'
     ],
@@ -268,7 +281,10 @@ export default function SidebarThreads({
           })
         return
       }
-      selectThread(thread)
+      const host = selectThread(thread)
+      if (thread.untitledChat && host) {
+        placeUntitledChat(thread, host, moves)
+      }
       if (thread.unread) {
         markThreadRead(thread)
       }
@@ -281,22 +297,28 @@ export default function SidebarThreads({
   return (
     <SidebarSectionSplit
       section="threads"
+      projectsCollapsed={standalone || botsFolded}
+      hideDivider={standalone}
       projectsFirst={projectsFirst}
       collapsed={folded}
       savedHeight={savedHeight}
-      setHeight={appStoreActions.setSidebarThreadsHeight}
     >
       <SidebarSectionHeader
+        customizeSection="threads"
         title={t('threads.title', 'Threads')}
         sectionId="threads"
-        reorderable
-        fold={{
-          collapsed: folded,
-          label: folded
-            ? t('threads.expand', 'Expand threads')
-            : t('threads.collapse', 'Collapse threads'),
-          onToggle: toggle
-        }}
+        reorderable={!standalone}
+        fold={
+          standalone
+            ? undefined
+            : {
+                collapsed: folded,
+                label: folded
+                  ? t('threads.expand', 'Expand threads')
+                  : t('threads.collapse', 'Collapse threads'),
+                onToggle: toggle
+              }
+        }
         actions={
           <>
             <NewThreadButton busy={busy} launch={launch} />
@@ -319,7 +341,7 @@ export default function SidebarThreads({
             const done = Boolean(record?.done || record?.archived)
             const action = done
               ? t('threads.reopen', 'Reopen thread')
-              : t('threads.markDone', 'Mark as done')
+              : t('threads.moveToDone', 'Move to Done')
             const editable = record && history.canEdit(record.key) && deleting !== record.key
             const canToggle =
               editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
@@ -341,7 +363,8 @@ export default function SidebarThreads({
                   canToggle ? (
                     <ThreadDoneButton
                       done={done}
-                      label={[action, thread.paneTitle].join(' ')}
+                      label={action}
+                      title={thread.paneTitle.trim()}
                       onClick={(event) => {
                         if (event.detail === 0 && document.activeElement === event.currentTarget) {
                           focusAfterMove.current = event.currentTarget

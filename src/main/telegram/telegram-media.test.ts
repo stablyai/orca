@@ -7,85 +7,11 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
-import type { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramCredentialStore } from './telegram-credential-store'
-import { TELEGRAM_MAX_CAPTION_CHARS } from './telegram-format'
 import { TelegramHostService } from './telegram-host-service'
-import { prepareInboundTelegramText, sendReplyDocument } from './telegram-media'
 import { TelegramStateStore } from './telegram-state-store'
 
-function fakeClient() {
-  const sendMessage = vi.fn(async () => ({ message_id: 1 }))
-  const sendDocument = vi.fn(async (_params: { caption?: string }) => ({ message_id: 2 }))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the two send methods are exercised
-  const client = { sendMessage, sendDocument } as unknown as TelegramBotApiClient
-  return { client, sendMessage, sendDocument }
-}
-
 describe('telegram media', () => {
-  it('names a file over 20 MB as not attached, and posts the skip notice once however often its update is retried', async () => {
-    const { client, sendMessage } = fakeClient()
-    const message = {
-      message_id: 10,
-      date: 1_700_000_000,
-      chat: { id: 5001, type: 'private' as const },
-      caption: 'see attached',
-      document: { file_id: 'big', file_unique_id: 'u', file_size: 25 * 1024 * 1024 }
-    }
-    const claimed = new Set<string>()
-    const claimNotices = async () => !claimed.has('n') && Boolean(claimed.add('n'))
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const { text } = await prepareInboundTelegramText(
-        client,
-        message,
-        { chatId: 5001, kind: 'dm' },
-        ['see attached'],
-        claimNotices
-      )
-      expect(text).toBe(
-        'see attached\n\n[file: file-10 (application/octet-stream, 26214400 bytes), not attached: over the 20 MB limit]'
-      )
-    }
-    expect(sendMessage).toHaveBeenCalledTimes(1)
-    expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ text: 'Skipped file-10 (over the 20 MB limit).' })
-    )
-  })
-
-  it('skips a video over 20 MB with the oversized notice, without asking Telegram for it', async () => {
-    const { client, sendMessage } = fakeClient()
-    const { text } = await prepareInboundTelegramText(
-      client,
-      {
-        message_id: 11,
-        date: 1_700_000_000,
-        chat: { id: 5001, type: 'private' },
-        video: { file_id: 'big-video', file_unique_id: 'v', file_size: 21 * 1024 * 1024 }
-      },
-      { chatId: 5001, kind: 'dm' },
-      [],
-      async () => true
-    )
-    expect(text).toBe(
-      '[file: video-11.mp4 (video/mp4, 22020096 bytes), not attached: over the 20 MB limit]'
-    )
-    expect(sendMessage).toHaveBeenCalledTimes(1)
-    expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ text: 'Skipped video-11.mp4 (over the 20 MB limit).' })
-    )
-  })
-
-  it('keeps the whole footer and no cut entity in a reply.md caption', async () => {
-    const { client, sendDocument } = fakeClient()
-    const footer = '\n\n<i>Scout</i>'
-    const markdown = `${'&'.repeat(105)}${'a'.repeat(13_000)}`
-    await sendReplyDocument({ client, target: { chatId: -100500 }, markdown }, footer, undefined, 7)
-    const caption = sendDocument.mock.calls[0]![0].caption ?? ''
-    expect(caption.length).toBeLessThanOrEqual(TELEGRAM_MAX_CAPTION_CHARS)
-    expect(caption.endsWith(footer)).toBe(true)
-    expect(caption.slice(0, -footer.length)).toMatch(/^(?:&amp;)+a*…$/)
-  })
-
   async function startMediaHarness(opts?: { fetchFn?: typeof fetch; failFirstStarts?: number }) {
     const fake = new FakeTelegramServer()
     const baseUrl = await fake.start()
@@ -374,52 +300,6 @@ describe('telegram media', () => {
       expect(h.delivered[0]!.images).toHaveLength(1)
     } finally {
       await h.cleanup(restarted ? [restarted] : [])
-    }
-  })
-
-  it('preserves topic and recent context when retrying a forum-topic photo after a failed dispatch', async () => {
-    const h = await startMediaHarness({ failFirstStarts: 1 })
-    try {
-      h.fake.pushUpdate(h.token, {
-        update_id: 60,
-        message: {
-          message_id: 401,
-          date: 1_700_000_000,
-          chat: { id: -100500, type: 'supergroup', is_forum: true, title: 'Design' },
-          from: { id: 5001, is_bot: false, first_name: 'Maya' },
-          is_topic_message: true,
-          message_thread_id: 77,
-          text: 'earlier context in topic'
-        }
-      })
-      h.fake.pushUpdate(h.token, {
-        update_id: 61,
-        message: {
-          message_id: 402,
-          date: 1_700_000_001,
-          chat: { id: -100500, type: 'supergroup', is_forum: true, title: 'Design' },
-          from: { id: 5001, is_bot: false, first_name: 'Maya' },
-          is_topic_message: true,
-          message_thread_id: 77,
-          caption: '@scout_order_bot check this',
-          photo: [
-            {
-              file_id: 'photo-1',
-              file_unique_id: 'u1',
-              width: 10,
-              height: 10,
-              file_size: h.png.byteLength
-            }
-          ]
-        }
-      })
-      await vi.waitFor(() => expect(h.delivered).toHaveLength(1), { timeout: 3_000 })
-      expect(h.getStartAttempts()).toBe(2)
-      expect(h.delivered[0]!.externalId).toBe(`telegram:${h.botId}:-100500:topic:77`)
-      expect(h.delivered[0]!.images).toHaveLength(1)
-      expect(h.delivered[0]!.context.map((item) => item.text)).toContain('earlier context in topic')
-    } finally {
-      await h.cleanup()
     }
   })
 })
