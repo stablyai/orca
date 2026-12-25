@@ -32,7 +32,7 @@ export async function prepareWorkerClaudeHome(home: string): Promise<void> {
     const shared = selectUnattendedClaudeState(await readClaudeState(source))
     const deviceId = randomBytes(32).toString('hex')
     await seedConfigFile(await claudeGlobalConfigFile(context, home), (config) =>
-      withStartupNoticesAnswered(mergeClaudeProfileState(config, shared, {}), deviceId)
+      withStartupNoticesAnswered(mergeClaudeProfileState(config, shared, {}, {}), deviceId)
     )
     const store = resolveClaudeDefaultHome(homedir(), readUserClaudeConfigDir(process.env))
     // Claude 2.1.x moves the legacy bypass acceptance here; seeding it skips that migration.
