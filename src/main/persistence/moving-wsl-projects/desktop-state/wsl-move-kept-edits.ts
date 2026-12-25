@@ -6,6 +6,7 @@ import {
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
+import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { unsavedDraftFiles } from '../../../../shared/workspace-session/repeated-editor-files'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
@@ -22,6 +23,23 @@ import {
 import { wslMoveRewriteScope } from './wsl-move-rewrite-scope'
 import { wslMoveDesktopRewriteContext } from './wsl-move-rewrite-step'
 import { isHostSessionSeeded } from './wsl-move-unsaved-edits'
+
+/** `file` as its host names it: the same file with the same text always gets the same id. */
+export function wslMoveKeptEditId(environmentId: string, file: PersistedOpenFile): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        environmentId,
+        file.worktreeId,
+        file.runtimeEnvironmentId ?? null,
+        file.externalSshTargetId ?? null,
+        file.filePath,
+        file.dirtyDraftContent
+      ])
+    )
+    .digest('hex')
+    .slice(0, 32)
+}
 
 const hasReachedHost = (cutover: WslMoveCutover): boolean =>
   isHostSessionSeeded(cutover) ||
@@ -41,11 +59,15 @@ function projectNameOf({ manifest }: WslMoveCutover, owner: string): string {
   )
 }
 
-/** Reads only this computer's files. `editsHandedOver`: whether that move brought its edits along. */
+/**
+ * Reads only this computer's files. `editsHandedOver`: whether that move brought its edits along;
+ * `stayedTextHandedOver`: whether a workspace that stayed has since given its own to the host.
+ */
 export function listWslMoveKeptEdits(
   profile: Pick<Store, 'getWorkspaceSession'>,
   userDataPath: string,
-  editsHandedOver: (environmentId: string, migrationId: string) => boolean
+  editsHandedOver: (environmentId: string, migrationId: string) => boolean,
+  stayedTextHandedOver: (cutover: WslMoveCutover, owner: string) => boolean = () => false
 ): WslMoveKeptEdit[] {
   const distros = new Set(scanWslMoveCutovers(userDataPath).map(({ journalKey }) => journalKey))
   const newestFirst = [...distros]
@@ -69,9 +91,11 @@ export function listWslMoveKeptEdits(
     // On a network share or in another distro: the project moved without it, and nothing shows it now.
     const hasStayed =
       worktreeId === owner && isWindowsAbsolutePathLike(splitWorktreeId(owner)?.worktreePath ?? '')
+    const isGone = hasStayed ? stayedTextHandedOver(cutover, owner) : isHandedOver
     for (const text of unsavedDraftFiles(files)) {
-      const keepsItsPath = hasStayed || isHostBoundOpenFile(text)
-      if (!text.dirtyDraftContent || (isHandedOver && !keepsItsPath)) {
+      const isHostBound = isHostBoundOpenFile(text)
+      const keepsItsPath = hasStayed || isHostBound
+      if (!text.dirtyDraftContent || (isGone && !isHostBound)) {
         continue
       }
       const file = keepsItsPath
@@ -83,19 +107,7 @@ export function listWslMoveKeptEdits(
             relativePath: text.relativePath.replaceAll('\\', '/'),
             runtimeEnvironmentId: environmentId
           }
-      const id = createHash('sha256')
-        .update(
-          JSON.stringify([
-            environmentId,
-            worktreeId,
-            file.runtimeEnvironmentId ?? null,
-            file.externalSshTargetId ?? null,
-            file.filePath,
-            text.dirtyDraftContent
-          ])
-        )
-        .digest('hex')
-        .slice(0, 32)
+      const id = wslMoveKeptEditId(environmentId, file)
       const projectName = projectNameOf(cutover, owner)
       kept.set(id, { id, projectName, environmentId, file })
     }
