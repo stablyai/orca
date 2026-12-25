@@ -33955,7 +33955,8 @@
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
         "telegram": "Groups, topics, and direct messages",
-        "lark": "Groups, threads, and direct messages"
+        "lark": "Groups, threads, and direct messages",
+        "opennoe": "Share project memory across your AI apps"
       },
       "mcp": {
         "adding": "Adding {{app}}…",

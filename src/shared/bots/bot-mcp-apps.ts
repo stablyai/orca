@@ -308,5 +308,13 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'opennoe',
+    name: 'OpenNöe',
+    line: 'Share project memory across your AI apps',
+    url: 'https://mcp.opennoe.com/mcp',
+    signIn: 'browser',
+    category: 'docs'
   }
 ]

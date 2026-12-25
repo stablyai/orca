@@ -32774,7 +32774,8 @@
         "intercom": "Pesquise conversas, contatos e artigos",
         "discord": "Canais, tópicos e mensagens diretas",
         "telegram": "Grupos, tópicos e mensagens diretas",
-        "lark": "Grupos, threads e mensagens diretas"
+        "lark": "Grupos, threads e mensagens diretas",
+        "opennoe": "Compartilhe a memória do projeto entre seus apps de IA"
       },
       "composioLine": {
         "outlook": "E-mail, agenda e contatos",

@@ -17,6 +17,7 @@ import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
 
 export type { BotAppCategory }
 export { BOT_APP_CATEGORIES }
+export { matchesAppQuery } from '../../../../../shared/bots/bot-app-search'
 
 export function botAppCategoryName(category: BotAppCategory): string {
   switch (category) {
@@ -120,9 +121,4 @@ export function curatedComposioApps(connected: ReadonlySet<string>): ComposioCur
   return COMPOSIO_CURATED_APPS.filter(
     (app) => !hasDirectRoute(app.slug) && !connected.has(app.slug)
   )
-}
-
-export function matchesAppQuery(query: string, ...texts: string[]): boolean {
-  const needle = query.trim().toLocaleLowerCase()
-  return !needle || texts.some((text) => text.toLocaleLowerCase().includes(needle))
 }
