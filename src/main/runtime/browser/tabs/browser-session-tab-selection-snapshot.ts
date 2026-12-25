@@ -25,9 +25,10 @@ export function applyBrowserSessionTabSelection(args: {
     ? groups.map((group) => {
         const withoutTab = group.tabOrder.filter((id) => id !== tabId)
         if (group.id === targetGroupId) {
+          const tabOrder = group.tabOrder.includes(tabId) ? group.tabOrder : [...withoutTab, tabId]
           return {
             ...group,
-            tabOrder: [...withoutTab, tabId],
+            tabOrder,
             ...(focusesHost ? { activeTabId: tabId } : {})
           }
         }
