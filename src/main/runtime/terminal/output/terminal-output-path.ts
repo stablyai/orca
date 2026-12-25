@@ -19,7 +19,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
 
   // Why: legacy mobile RPC entrypoint. After the state-machine rewrite this
   // is a thin shim that computes a `PtyLayoutTarget` and routes through
-  // `enqueueLayout`. Keeps the same observable return shape so older mobile
+  // `TerminalLayouts.enqueue`. Keeps the same observable return shape so older mobile
   // builds continue to work.
   async resizeForClient(
     ptyId: string,
@@ -107,7 +107,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
 
       // Why: mobile-fit via resizeForClient is a deliberate mobile action;
       // the actor takes the floor (updates lastActedAt; mode-flip case is
-      // already handled by enqueueLayout above).
+      // already handled by the enqueue above).
       await phoneFloor.takeFloor(ptyId, clientId)
 
       return {
