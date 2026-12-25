@@ -1,3 +1,4 @@
+import type { OrphanedMarkdownDraftsScope } from '../files/session-documents/orphaned-markdown-drafts-scope'
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,10 +23,7 @@ import {
   matchOrphanedMarkdownDraftByBaseHash,
   orphanedMarkdownDraftTabs
 } from '../files/session-documents/orphaned-markdown-draft-tabs'
-import {
-  useOrphanedMarkdownDrafts,
-  type OrphanedMarkdownDraftsScope
-} from '../files/session-documents/use-orphaned-markdown-drafts'
+import { useOrphanedMarkdownDrafts } from '../files/session-documents/use-orphaned-markdown-drafts'
 import { publishPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import type { MobileSessionTab } from '../session/tabs/mobile-session-tabs'
 
@@ -356,28 +354,27 @@ describe('markdown draft recovery across host-side renames', () => {
     const sessionTabsRef = { current: sessionTabs }
     const activeSessionTabIdRef: { current: string | null } = { current: newTab.id }
     const selectedSessionTabIdRef: { current: string | null } = { current: newTab.id }
-    const activeSessionTabTypeRef: OrphanedMarkdownDraftsScope['activeSessionTabTypeRef'] = {
-      current: 'markdown'
-    }
     const hookScope: OrphanedMarkdownDraftsScope = {
-      hostId: scope.hostId,
-      worktreeId: scope.worktreeId,
-      sessionTabsRef,
-      setSessionTabs: (updater) => {
-        sessionTabs = typeof updater === 'function' ? updater(sessionTabs) : updater
-        sessionTabsRef.current = sessionTabs
+      route: { hostId: scope.hostId, worktreeId: scope.worktreeId },
+      tabState: {
+        sessionTabsRef,
+        setSessionTabs: (updater) => {
+          sessionTabs = typeof updater === 'function' ? updater(sessionTabs) : updater
+          sessionTabsRef.current = sessionTabs
+        },
+        activeSessionTabIdRef,
+        selectedSessionTabIdRef,
+        setActiveSessionTabId: (updater) => {
+          activeSessionTabIdRef.current =
+            typeof updater === 'function' ? updater(activeSessionTabIdRef.current) : updater
+        },
+        appliedSessionTabsRevisionRef: { current: 0 }
       },
-      markdownDocsRef: { current: new Map() },
-      setMarkdownDocs: vi.fn(),
-      activeSessionTabIdRef,
-      selectedSessionTabIdRef,
-      activeSessionTabTypeRef,
-      setActiveSessionTabId: (updater) => {
-        activeSessionTabIdRef.current =
-          typeof updater === 'function' ? updater(activeSessionTabIdRef.current) : updater
-      },
-      appliedSessionTabsRevisionRef: { current: 0 },
-      switchSessionTabRef: { current: null }
+      documents: { markdownDocsRef: { current: new Map() }, setMarkdownDocs: vi.fn() },
+      selection: {
+        activeSessionTabTypeRef: { current: 'markdown' },
+        switchSessionTabRef: { current: null }
+      }
     }
 
     let hook!: ReturnType<typeof useOrphanedMarkdownDrafts>
@@ -393,7 +390,7 @@ describe('markdown draft recovery across host-side renames', () => {
       renderer = create(createElement(Harness))
     })
     await act(async () => {
-      hookScope.appliedSessionTabsRevisionRef.current = 1
+      hookScope.tabState.appliedSessionTabsRevisionRef.current = 1
       hook.mergeOrphanedMarkdownTabs([newTab, liveTab], [newTab, liveTab])
       sessionTabs = [newTab]
       sessionTabsRef.current = sessionTabs
@@ -453,7 +450,7 @@ describe('markdown draft recovery across host-side renames', () => {
       await Promise.resolve()
     })
     await act(async () => {
-      hookScope.appliedSessionTabsRevisionRef.current += 1
+      hookScope.tabState.appliedSessionTabsRevisionRef.current += 1
       hook.mergeOrphanedMarkdownTabs([newTab], [newTab])
       await Promise.resolve()
     })

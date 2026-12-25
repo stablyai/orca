@@ -150,7 +150,10 @@ export function fullLayoutFrameBuildPatch(
 ): LayoutFrameBuildPatch {
   const built = new Set(keys)
   const own = splitWorkspaceSessionByHost(
-    { ...buildWorkspaceSessionPayload(state), ...buildUnifiedTabSessionData(state) },
+    {
+      ...buildWorkspaceSessionPayload(state, { keepsPairedDesktopTabs: true }),
+      ...buildUnifiedTabSessionData(state)
+    },
     (key) => (built.has(key) ? LOCAL_EXECUTION_HOST_ID : OTHER_WORKSPACES)
   )[LOCAL_EXECUTION_HOST_ID]!
   const { facts, desktopView } = loadWorkspaceLayoutWithoutReport(
