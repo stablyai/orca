@@ -1,8 +1,11 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { UpdateInfo } from 'electron-updater'
+import { setImmediate } from 'node:timers/promises'
+import { NsisUpdater, type UpdateInfo } from 'electron-updater'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { prepareWindowsUpdateRelaunch } from '../lifecycle/windows-administrator-update'
+import { runWindowsBridgeOneHop } from './runner'
 import {
   evaluateOneHopEligibility,
   oneHopStateFilePath,
@@ -137,4 +140,78 @@ describe('validateOneHopUpdateInfo', () => {
       )
     ).toBe('team-policy-disallowed')
   })
+})
+
+const readStatus = vi.hoisted(() => vi.fn<() => Promise<boolean | null>>())
+vi.mock('../../windows/windows-administrator-status', () => ({
+  getWindowsAdministratorStatus: readStatus
+}))
+
+it('waits for administrator status even when the bridge download is already cached', async () => {
+  for (const answer of [true, false, null]) {
+    const status = Promise.withResolvers<boolean | null>()
+    readStatus.mockReturnValue(status.promise)
+    const commands: string[][] = []
+    const noop = (): void => {}
+    let beforeQuit = noop
+    const updater = Object.assign(Object.create(NsisUpdater.prototype), {
+      setFeedURL: noop,
+      checkForUpdates: async () => ({
+        isUpdateAvailable: true,
+        updateInfo: makeUpdateInfo('1.4.308')
+      }),
+      downloadUpdate: async () => ['setup.exe'],
+      downloadedUpdateHelper: { file: 'setup.exe', packageFile: null },
+      quitAndInstall: (isSilent: boolean, isForceRunAfter: boolean) => {
+        updater.doInstall({ isSilent, isForceRunAfter, isAdminRightsRequired: false })
+        beforeQuit()
+      },
+      spawnLog: async (command: string, args: string[]) => {
+        commands.push([command, ...args])
+        return true
+      }
+    })
+    const run = runWindowsBridgeOneHop({
+      ...makeEligibilityInput(),
+      arch: 'x64',
+      readState: () => null,
+      writeState: () => true,
+      prepareProxy: async () => {},
+      prepareUpdaterProxy: async () => true,
+      resolveFeed: async () => ({
+        kind: 'ready',
+        url: 'https://example.invalid',
+        tags: ['v1.4.308'],
+        includePrerelease: false,
+        delayedUpdate: null,
+        prereleaseFallback: null,
+        lastGoodTag: null,
+        source: 'newer'
+      }),
+      loadAutoUpdater: () => {
+        void prepareWindowsUpdateRelaunch(updater)
+        return updater
+      },
+      createUpdaterLogger: () => null,
+      resolveInstallDirectory: () => undefined,
+      createFinishingWindow: () => ({ show: noop, setProgress: noop, closeQuietly: noop }),
+      setStartupUpdateInstallInProgress: noop,
+      armExitWatchdog: noop,
+      disarmExitWatchdog: noop,
+      subscribeBeforeQuit: (listener) => {
+        beforeQuit = listener
+        return noop
+      }
+    })
+
+    await setImmediate()
+    expect(commands).toEqual([])
+    status.resolve(answer)
+    expect(await run).toEqual({ action: 'installing', targetVersion: '1.4.308' })
+    expect(commands).toEqual(
+      answer === true
+        ? [['setup.exe', '--updated', '--orca-keep-administrator', '--force-run']]
+        : [['setup.exe', '--updated', '--force-run']]
+    )
+  }
 })
