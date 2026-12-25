@@ -11,6 +11,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { Translate } from '@/i18n/use-translate'
 import { isStackedReviewFailureReason } from '../../../../../../shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
 import { stackedFailureMessage } from './stacked-review-create-failure-copy'
+import { targetFailureDetail } from './hosted-review-target-failure-copy'
 import { authRequiredDetail } from './hosted-review-sign-in-copy'
 import {
   localizedHostedReviewCopy,
@@ -174,20 +175,8 @@ function createFailureCopy(
         )
       )
     case 'target_unconfirmed':
-      return detail(
-        t(
-          'sourceControl.createReviewFailure.targetUnconfirmed',
-          'Orca could not confirm the target repository, so nothing was created. Refresh source control and try again.'
-        )
-      )
     case 'target_permission':
-      return detail(
-        t(
-          'sourceControl.createReviewFailure.targetPermission',
-          'GitHub does not allow this account to open a pull request against {{base}}.',
-          { base }
-        )
-      )
+      return detail(targetFailureDetail(reason, base, t))
     case 'create_failed':
       return detail(
         t(

@@ -8,9 +8,7 @@ import type {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { normalizeHostedReviewBaseRef } from '../../shared/source-control/hosted-review/hosted-review-refs'
-import { getPullRequestFork } from '../github/client/create/fork-pull-request-target'
-import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
-import { isDefaultGitHubHost } from '../../shared/github/repositories/repository-identity-key'
+import { getGitHubCreationTarget } from '../github/client/create/fork-pull-request-target'
 import {
   detectHostedReviewProvider,
   getForgeProviderForRepository
@@ -29,7 +27,6 @@ import {
   type HostedReviewBaseProbe
 } from './hosted-review-creation-git-state'
 import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
-import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -183,28 +180,15 @@ export async function getHostedReviewCreationEligibility(
     : lookupFailed
       ? 'unavailable'
       : 'not_found'
-  const githubRepository =
-    provider === 'github'
-      ? await getRepoSlug(
-          args.repoPath,
-          hostedReviewSshConnectionId(args.executionHostId),
-          args
-        ).catch(() => null)
-      : null
-  const fork =
-    provider === 'github' && !review
-      ? await getPullRequestFork(args.repoPath, githubRepository, args)
-      : undefined
+  const githubTarget =
+    provider === 'github' ? await getGitHubCreationTarget(args, Boolean(review)) : {}
   const baseResult = {
     provider,
     review: review ? { number: review.number, url: review.url } : null,
     reviewLookupOutcome,
     defaultBaseRef,
     head: branch || null,
-    ...(fork ? { fork } : {}),
-    ...(!fork && githubRepository && isDefaultGitHubHost(githubRepository.host)
-      ? { stackedCreationSupported: true }
-      : {})
+    ...githubTarget
   }
 
   if (!branch || branch === 'HEAD') {
@@ -227,7 +211,8 @@ export async function getHostedReviewCreationEligibility(
     }
   }
   // A caller that does not send the parent creates in origin, where equal names are one branch.
-  const toParent = fork?.parent && (!args.enforceBaseOnRemote || args.targetRepo === fork.parent)
+  const parent = githubTarget.fork?.parent
+  const toParent = parent && (!args.enforceBaseOnRemote || args.targetRepo === parent)
   if (baseBranch && branch === baseBranch && !toParent) {
     return { ...baseResult, canCreate: false, blockedReason: 'default_branch', nextAction: null }
   }
