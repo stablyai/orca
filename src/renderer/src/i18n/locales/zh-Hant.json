@@ -6888,8 +6888,6 @@
             "8c17d6786d": "關閉窗格",
             "copyTerminalId": "複製終端機 ID",
             "2cf85a6a55": "複製窗格 ID",
-            "39809d152f": "設定標題…",
-            "clearPaneTitle": "清除窗格標題",
             "06c2b0f043": "均衡窗格大小",
             "98bccf4fa2": "向下分割終端機",
             "20e565d865": "向右分割終端機",
@@ -28906,11 +28904,7 @@
       "taskBatchDescription": "從 Orca 移除這些工作區，並刪除其 Git 工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskDescription": "從磁碟刪除此工作區中的所有工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskChanges": "刪除前請先提交或儲藏每個存放庫中的變更。",
-      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。",
-      "deletesChats_other": "聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
-      "deletesChats": "聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
-      "deletesSomeChats_other": "其中部分工作區的聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
-      "deletesSomeChats": "其中部分工作區的聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。"
+      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。"
     },
     "archiveTrust": {
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
