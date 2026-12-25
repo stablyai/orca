@@ -2287,7 +2287,6 @@
         "ranTimes": "{{count}} 回実行",
         "didNotFinish": "未完了 {{count}} 件",
         "messages": "メッセージ {{count}} 件",
-        "since": "{{time}} 以降",
         "count": "{{count}} 件の更新",
         "memoryUpdated": "メモリを更新しました",
         "toolAdded": "ツールを追加しました",

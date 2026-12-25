@@ -2358,7 +2358,6 @@
       "botFold": {
         "ranTimes": "{{count}} exécutions",
         "didNotFinish": "Inachevées : {{count}}",
-        "since": "depuis {{time}}",
         "count": "{{count}} mises à jour",
         "memoryUpdated": "Mémoire mise à jour",
         "toolAdded": "Outil ajouté",
