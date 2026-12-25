@@ -23096,7 +23096,8 @@
         "unverifiable": "No se pudo comprobar {{value0}}: {{value1}}",
         "unresolved": "No se pudo resolver {{value0}} en este espacio de trabajo",
         "folderUnavailable": "Este equipo no puede abrir la carpeta {{value0}}",
-        "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca"
+        "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca",
+        "movedProjectUnavailable": "{{project}} se movió a {{distro}}, pero Orca no lo encuentra allí."
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}} % usados",
@@ -31270,6 +31271,20 @@
       "title": "Finalizando el traslado del proyecto…",
       "giveBackTitle": "Preparando tus proyectos para trasladarlos de nuevo…",
       "description": "Tu texto sin guardar se conserva. Podrás volver a escribir en un momento. Las terminales y los chats siguen en marcha."
+    },
+    "keptEdits": {
+      "answerNotSaved": "Orca no pudo guardar tu elección, así que este aviso se queda. Inténtalo de nuevo.",
+      "openFailed": "No se pudieron abrir algunas ediciones. Abre un espacio de trabajo e inténtalo de nuevo.",
+      "label": "Ediciones sin guardar de antes de un traslado a WSL",
+      "title_one": "Se encontró {{count}} edición sin guardar",
+      "title_many": "Se encontraron {{count}} de ediciones sin guardar",
+      "title_other": "Se encontraron {{count}} ediciones sin guardar",
+      "fromProjects": "De antes del traslado a WSL: {{projects}}. Abrir añade cada una como archivo nuevo en su propio espacio de trabajo, o en el actual si ese no está disponible, con el nombre del original. Tus archivos guardados no cambian.",
+      "fromMove": "De antes del traslado a WSL. Abrir añade cada una como archivo nuevo en su propio espacio de trabajo, o en el actual si ese no está disponible, con el nombre del original. Tus archivos guardados no cambian.",
+      "openSome": "Abrir {{n}}",
+      "open": "Abrir",
+      "later": "Más tarde",
+      "hide": "No volver a mostrar"
     },
     "leftOut": {
       "remove": "Quitar de este equipo",
