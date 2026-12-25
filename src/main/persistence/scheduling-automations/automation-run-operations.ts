@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
+import { isRetryableStartFailure } from '../../../shared/automations/scheduling/automation-start-retry'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
@@ -113,7 +114,9 @@ export function createAutomationRun(
       (rerun
         ? run.rerun?.originalRunId === rerun.originalRunId &&
           !isFinalAutomationRunStatus(run.status)
-        : !(automation.once && onceRunAllowsRetryRow(run)) &&
+        : !(automation.once
+            ? onceRunAllowsRetryRow(run)
+            : trigger === 'scheduled' && isRetryableStartFailure(run)) &&
           (trigger === 'event'
             ? event !== undefined && runHasEvent(run, event.key)
             : run.scheduledFor === scheduledFor))
