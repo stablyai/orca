@@ -116,4 +116,18 @@ describe('KittyPlaceholderImages', () => {
       ['2', '3']
     ])
   })
+
+  it('stops retaining a mid-flight payload once a reset releases it', async () => {
+    const { images, write } = createTerminal()
+    // The control promises more than the limit, so eviction keeps the receiver alive until reset.
+    await write(`\x1b_Ga=T,U=1,f=24,s=4096,v=4096,i=1;${'A'.repeat(2048)}\x1b\\`)
+    await write('\x1bc')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the leak lives in private accounting fields; no public surface reports a mid-flight image.
+    const { chars, receiving } = images as unknown as {
+      chars: number
+      receiving?: { payload: string } | null
+    }
+    expect(chars).toBe(0)
+    expect(receiving?.payload.length ?? 0).toBe(0)
+  })
 })

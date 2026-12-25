@@ -211,6 +211,7 @@ export class KittyPlaceholderImages {
     if (this.pending === image) {
       this.pending = null
     }
+    this.receiving = this.receiving === image ? null : this.receiving
     const id = image.command.get('i') ?? ''
     if (this.images.get(id) === image) {
       this.images.delete(id)
