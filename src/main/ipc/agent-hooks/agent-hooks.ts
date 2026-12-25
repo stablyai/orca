@@ -38,16 +38,11 @@ type AgentHookHandlerDependencies = {
   ) => AgentStatusIpcPayload[]
 }
 
-/** A moved pane's row sits under its owner or its first key (tmux); a resume-only row is no status. */
+/** A moved pane's row is under its owner's key; a row holding only a resume id is no status. */
 function statusRowsForPanes(paneKeys: readonly unknown[]): AgentStatusIpcPayload[] {
-  const keys = new Set<string>()
-  for (const key of paneKeys) {
-    if (typeof key === 'string') {
-      keys.add(key)
-      keys.add(agentHookServer.resolvePaneAuthorityOwner(key))
-    }
-  }
-  return [...keys]
+  const keys = paneKeys.filter((key) => typeof key === 'string')
+  const owners = new Set(keys.map((key) => agentHookServer.resolvePaneAuthorityOwner(key)))
+  return [...owners]
     .flatMap((key) => agentHookServer.getStatusRowsForPaneOrHandle(key))
     .filter((row) => row.providerSessionOnly !== true)
 }
