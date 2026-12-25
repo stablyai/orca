@@ -109,7 +109,8 @@ async function carryAttachment(
 
 function taskOf(db: OrchestrationDb, dispatchId: string): string | undefined {
   return (
-    getRemoteDispatch(db, dispatchId)?.task_id ?? db.dispatches.getDispatchContextById(dispatchId)?.task_id
+    getRemoteDispatch(db, dispatchId)?.task_id ??
+    db.dispatches.getDispatchContextById(dispatchId)?.task_id
   )
 }
 

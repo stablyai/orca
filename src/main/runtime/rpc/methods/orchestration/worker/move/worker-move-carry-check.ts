@@ -34,7 +34,9 @@ export async function whyTurnCannotMove(
   } else {
     captureReportedWorkerResumeSession(runtime, db, dispatchId)
   }
-  const session = readWorkerResumeSession(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId))
+  const session = readWorkerResumeSession(
+    db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+  )
   if (!session) {
     return 'its agent has not named a conversation Orca can carry (its status hooks never reported one)'
   }

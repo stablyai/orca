@@ -150,7 +150,11 @@ async function runWorkspaceMove(
     throw error
   }
   if (params.dryRun) {
-    db.taskStatus.updateTaskStatus(taskId, 'completed', `Checked: ${targetName} can take the workspace.`)
+    db.taskStatus.updateTaskStatus(
+      taskId,
+      'completed',
+      `Checked: ${targetName} can take the workspace.`
+    )
     return receipt(params, place, { checked: true, taskId })
   }
   const dispatchId = generateId('chatmv')

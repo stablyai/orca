@@ -37,7 +37,10 @@ export function parentHost(runtime: OrcaRuntimeService, parentId: string): strin
   if (remote) {
     return remote.environment_id
   }
-  if (db.dispatches.getDispatchContextById(parentId) && !db.federatedDispatches.getFederatedDispatch(parentId)) {
+  if (
+    db.dispatches.getDispatchContextById(parentId) &&
+    !db.federatedDispatches.getFederatedDispatch(parentId)
+  ) {
     return COORDINATOR_HOST_ID
   }
   throw new OrchestrationError(

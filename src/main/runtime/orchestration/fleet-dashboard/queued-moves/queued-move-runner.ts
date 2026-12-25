@@ -70,7 +70,9 @@ function isOpenHere(runtime: QueuedMoveRuntime, source: MoveSource, move: Queued
   if (source.environmentId !== null) {
     return true
   }
-  const status = runtime.getOrchestrationDb().dispatches.getDispatchContextById(move.dispatchId)?.status
+  const status = runtime
+    .getOrchestrationDb()
+    .dispatches.getDispatchContextById(move.dispatchId)?.status
   return status === 'pending' || status === 'dispatched'
 }
 

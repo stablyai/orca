@@ -278,7 +278,11 @@ export class WorkerStopStore extends OrchestrationStore {
   }
 
   /** `processGone`: the stop proved the worker never started or its process absent, so its terminal closes. */
-  markWorkerStopUnknown(dispatchId: string, reason: string, processGone = false): WorkerDispatchRow {
+  markWorkerStopUnknown(
+    dispatchId: string,
+    reason: string,
+    processGone = false
+  ): WorkerDispatchRow {
     return this.notifyCrewAfter('markWorkerStopUnknown', dispatchId, () => {
       const worker = this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)
       if (!worker || worker.state !== 'stopping') {

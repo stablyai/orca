@@ -115,7 +115,9 @@ describe('worker terminal automatic close', () => {
     db.workerStops.markWorkerStopUnknown(stopping[1], 'process missing', true)
     db.workerStops.markWorkerStopUnknown(stopping[2], 'identity changed', false)
 
-    expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.parse('2100-01-01T00:00:00Z'))).toBe(3)
+    expect(
+      db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.parse('2100-01-01T00:00:00Z'))
+    ).toBe(3)
     expect(releaseStates(db)).toEqual({
       resource_failed_start: 'requested',
       resource_gone: 'requested',

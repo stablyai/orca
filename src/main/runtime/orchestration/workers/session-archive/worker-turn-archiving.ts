@@ -67,7 +67,9 @@ export async function archiveTurnAtFence(
   }
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
-  const session = readWorkerResumeSession(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId))
+  const session = readWorkerResumeSession(
+    db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+  )
   if (!dispatch || !worker?.worktree_id || !session) {
     return null
   }

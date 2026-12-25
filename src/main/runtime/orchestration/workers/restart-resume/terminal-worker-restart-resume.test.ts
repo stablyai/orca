@@ -130,7 +130,9 @@ describe('TerminalWorkerRestartResume', () => {
     resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
     await vi.waitFor(() => expect(fail).toHaveBeenCalledTimes(1))
     expect(stopAgent).toHaveBeenCalledWith('term_resumed')
-    expect(db!.dispatches.getDispatchContextById(dispatchId)?.assignee_handle).not.toBe('term_resumed')
+    expect(db!.dispatches.getDispatchContextById(dispatchId)?.assignee_handle).not.toBe(
+      'term_resumed'
+    )
     expect(sendPrompt).not.toHaveBeenCalled()
     expect(settle).toHaveBeenCalledTimes(1)
   })
