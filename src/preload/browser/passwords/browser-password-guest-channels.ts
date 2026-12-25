@@ -12,6 +12,7 @@ export const PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS = {
   formReturned: 'browserPasswords:guest:formReturned',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
+  usernamePicked: 'browserPasswords:guest:usernamePicked',
   fillResult: 'browserPasswords:guest:fillResult'
 } as const satisfies typeof BROWSER_PASSWORDS_GUEST_CHANNELS
 

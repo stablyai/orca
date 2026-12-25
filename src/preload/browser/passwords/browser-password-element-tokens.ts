@@ -16,9 +16,9 @@ export type BrowserPasswordElementTokens<T extends object> = {
 
 const PRUNE_THRESHOLD = 256
 
-export function createBrowserPasswordElementTokens<
-  T extends object
->(): BrowserPasswordElementTokens<T> {
+export function createBrowserPasswordElementTokens<T extends object>(
+  prefix = ''
+): BrowserPasswordElementTokens<T> {
   const tokenByTarget = new WeakMap<T, string>()
   const targetByToken = new Map<string, WeakRef<T>>()
 
@@ -39,7 +39,7 @@ export function createBrowserPasswordElementTokens<
       if (targetByToken.size >= PRUNE_THRESHOLD) {
         prune()
       }
-      const token = createElementToken()
+      const token = prefix + createElementToken()
       tokenByTarget.set(target, token)
       targetByToken.set(token, new WeakRef(target))
       return token

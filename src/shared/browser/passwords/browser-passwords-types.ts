@@ -14,6 +14,9 @@ export type BrowserPasswordsGlobalSettings = {
   browserPasswordsFillRequiresReauth?: boolean
 }
 
+export const MAX_BROWSER_PASSWORD_CAPTURE_LENGTH = 1000
+export const USERNAME_PICKER_PREFIX = 'username:'
+
 /** Channels the guest preload sends on. The preload writes these out literally (see its test). */
 export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   /** Debounced snapshot of the credential forms currently on the page. */
@@ -28,6 +31,7 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   formReturned: 'browserPasswords:guest:formReturned',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
+  usernamePicked: 'browserPasswords:guest:usernamePicked',
   fillResult: 'browserPasswords:guest:fillResult'
 } as const
 
@@ -102,7 +106,8 @@ export type BrowserPasswordFillRequest = {
   fieldToken: string
   /** Null when the form has no username field, or it already holds a non-placeholder value. */
   username: string | null
-  password: string
+  /** Username-only choices never receive the saved password. */
+  password: string | null
 }
 
 export type BrowserPasswordFillResult = {

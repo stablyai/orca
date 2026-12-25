@@ -1,4 +1,9 @@
 import { getDomain } from 'tldts'
+import {
+  USERNAME_PICKER_PREFIX,
+  type BrowserPasswordEntrySummary,
+  type BrowserPasswordSuggestion
+} from '../../shared/browser/passwords/browser-passwords-types'
 
 export type BrowserPasswordMatchable = {
   origin: string
@@ -73,4 +78,20 @@ export function matchBrowserPasswordEntries<T extends BrowserPasswordMatchable>(
   exact.sort(compareByRecency)
   sameSite.sort(compareByRecency)
   return { exact, sameSite }
+}
+
+export function browserPasswordSuggestions(
+  matches: BrowserPasswordMatches<BrowserPasswordEntrySummary>,
+  fieldToken: string
+): BrowserPasswordSuggestion[] {
+  const pickerOnly = fieldToken.startsWith(USERNAME_PICKER_PREFIX)
+  const suggestions: BrowserPasswordSuggestion[] = []
+  for (const group of ['exact', 'sameSite'] as const) {
+    for (const { id: entryId, username, origin } of matches[group]) {
+      if (!pickerOnly || username) {
+        suggestions.push({ entryId, username, origin, exactOrigin: group === 'exact' })
+      }
+    }
+  }
+  return suggestions
 }

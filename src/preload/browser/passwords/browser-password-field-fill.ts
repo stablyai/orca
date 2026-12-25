@@ -14,6 +14,7 @@ type FillRefusal = NonNullable<BrowserPasswordFillResult['reason']>
 export type BrowserPasswordFillContext = {
   scanner: BrowserPasswordFormScanner
   resolveField: (fieldToken: string) => HTMLInputElement | null
+  pickerTarget: HTMLInputElement | null
   recordFilledValue: (input: HTMLInputElement, value: string) => void
 }
 
@@ -28,7 +29,7 @@ export function isBrowserPasswordFillRequest(value: unknown): value is BrowserPa
   return (
     typeof candidate.requestId === 'string' &&
     typeof candidate.fieldToken === 'string' &&
-    typeof candidate.password === 'string' &&
+    (candidate.password === null || typeof candidate.password === 'string') &&
     (candidate.username === null || typeof candidate.username === 'string')
   )
 }
@@ -93,8 +94,7 @@ function refusalFor(input: HTMLInputElement): FillRefusal | null {
   return hasVisibleStyleChain(input) && isTopmostAtCentre(input, rect) ? null : 'not-visible'
 }
 
-function writeValue(input: HTMLInputElement, value: string): void {
-  input.focus()
+function writeValue(input: HTMLInputElement, value: string, beforeEvents?: () => void): void {
   const nativeValueSetter = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
     'value'
@@ -106,6 +106,7 @@ function writeValue(input: HTMLInputElement, value: string): void {
   } else {
     input.value = value
   }
+  beforeEvents?.()
   input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
   input.dispatchEvent(new Event('change', { bubbles: true }))
 }
@@ -119,9 +120,12 @@ export function applyBrowserPasswordFill(
     ok: false,
     reason
   })
-  const target = context.resolveField(request.fieldToken)
-  const form = target?.isConnected ? context.scanner.scanFormOf(target) : null
-  if (!target || !form) {
+  const target = context.pickerTarget ?? context.resolveField(request.fieldToken)
+  const form = target?.isConnected
+    ? context.scanner.scanFormOf(target, context.pickerTarget ? 'username-fill' : undefined)
+    : null
+  // Adding a password field cannot expand a username pick into permission to fill a password.
+  if (!target || !form || (context.pickerTarget && form.parsed.kind !== 'username-only')) {
     return refuse('field-gone')
   }
   const { parsed } = form
@@ -141,18 +145,38 @@ export function applyBrowserPasswordFill(
     // Why: a username-first step has no password box, or has one that is not fillable until Next;
     // fill just the username the user picked. A pick on that box itself still refuses.
     if (!usernameInput || request.username === null) {
-      return { requestId: request.requestId, ok: true }
+      return refuse('username-mismatch')
     }
     const usernameRefusal = refusalFor(usernameInput)
     if (usernameRefusal) {
       return refuse(usernameRefusal)
     }
-    writeValue(usernameInput, request.username)
-    context.recordFilledValue(usernameInput, request.username)
+    usernameInput.focus()
+    if (context.pickerTarget) {
+      const current = context.scanner.scanFormOf(usernameInput, 'username-fill')
+      if (
+        current?.parsed.kind !== 'username-only' ||
+        current.parsed.username?.element !== usernameInput
+      ) {
+        return refuse('field-gone')
+      }
+    }
+    const afterFocus = refusalFor(usernameInput)
+    if (afterFocus) {
+      return refuse(afterFocus)
+    }
+    const username = request.username
+    // A page can synchronously submit a recognized form from its input handler.
+    writeValue(usernameInput, username, () =>
+      context.recordFilledValue(usernameInput, usernameInput.value)
+    )
     return { requestId: request.requestId, ok: true }
   }
   if (refusal) {
     return refuse(refusal)
+  }
+  if (request.password === null) {
+    return refuse('field-gone')
   }
   if (
     request.username !== null &&
@@ -160,6 +184,11 @@ export function applyBrowserPasswordFill(
     !isSameUsername(usernameInput.value, request.username)
   ) {
     if (refusalFor(usernameInput) === null) {
+      usernameInput.focus()
+      const afterFocus = refusalFor(usernameInput)
+      if (afterFocus) {
+        return refuse(afterFocus)
+      }
       writeValue(usernameInput, request.username)
       context.recordFilledValue(usernameInput, request.username)
       // Why again: the username's focus and input events run page code that can hide or swap this box.
@@ -171,6 +200,11 @@ export function applyBrowserPasswordFill(
       // Why refuse: this password beside a username we can't change would pair two accounts.
       return refuse('username-mismatch')
     }
+  }
+  passwordInput.focus()
+  const afterFocus = refusalFor(passwordInput)
+  if (afterFocus) {
+    return refuse(afterFocus)
   }
   writeValue(passwordInput, request.password)
   context.recordFilledValue(passwordInput, request.password)

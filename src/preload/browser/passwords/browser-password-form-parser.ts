@@ -22,10 +22,13 @@ export type PasswordFormDescriptor<F extends PasswordFieldDescriptor> = {
   fields: readonly F[]
   /** Lowercase text of the form; for a formless group, the text of its buttons only. */
   text: string
+  /** Submit labels can suggest an account, but cannot identify a submitted or returning login. */
+  pickerLabels?: (field: F) => string
 }
 
 export type ParsedPasswordForm<F extends PasswordFieldDescriptor> = {
   kind: BrowserPasswordFormKind
+  pickerOnly?: true
   username: F | null
   password: F | null
   newPassword: F | null
@@ -105,7 +108,7 @@ function findUsernameBeforePasswords<F extends PasswordFieldDescriptor>(
 function findUsernameOnlyField<F extends PasswordFieldDescriptor>(
   form: PasswordFormDescriptor<F>,
   textFields: readonly F[]
-): F | null {
+): { username: F; pickerOnly?: true } | null {
   if (isNewsletterForm(form.text, form.fields)) {
     return null
   }
@@ -116,10 +119,22 @@ function findUsernameOnlyField<F extends PasswordFieldDescriptor>(
     return role === 'username' || (role === 'email' && visible.length === 1 && visible[0] === field)
   })
   if (byAutocomplete) {
-    return byAutocomplete
+    return { username: byAutocomplete }
   }
   const only = visible.length === 1 ? visible[0] : undefined
-  return only && mentionsUsernameStep(form.text) ? only : null
+  if (!only) {
+    return null
+  }
+  if (mentionsUsernameStep(form.text)) {
+    return { username: only }
+  }
+  if (only.type === 'number' || (only.type !== 'email' && !matchesUsernameWords(only))) {
+    return null
+  }
+  const labels = form.pickerLabels?.(only)
+  return labels && mentionsUsernameStep(labels) && !isNewsletterForm(labels, [])
+    ? { username: only, pickerOnly: true }
+    : null
 }
 
 function kindOf(roles: PasswordRoles<unknown>): BrowserPasswordFormKind {
@@ -146,7 +161,7 @@ export function parsePasswordForm<F extends PasswordFieldDescriptor>(
     return username
       ? {
           kind: 'username-only',
-          username,
+          ...username,
           password: null,
           newPassword: null,
           confirmPassword: null
