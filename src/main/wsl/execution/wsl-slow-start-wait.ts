@@ -14,7 +14,7 @@ export type SlowWslStartWaiter = (cancel: (reason: Error) => void) => () => void
  */
 export class WslSlowStartWait {
   slow = false
-  /** Ended because every waiter left: a new one needs its own. */
+  /** Ended because nobody was waiting: a new waiter needs its own. */
   gaveUp = false
   /** The running step's reaction to its last waiter leaving. */
   onAbandoned: (() => void) | null = null
@@ -109,6 +109,7 @@ export async function runWslStep({
   const extraStartMs = Math.max(0, START_LIMIT_MS - step.timeoutMs)
   const atLimit = (): void => {
     if (started || !wait.outwait()) {
+      wait.gaveUp = !started
       return expire()
     }
     timer = setTimeout(expire, extraStartMs)

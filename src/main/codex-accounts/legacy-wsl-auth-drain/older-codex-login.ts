@@ -2,7 +2,10 @@ import {
   compareCodexAuthFreshness,
   readCodexAuthIdentity
 } from '../credentials/codex-auth-identity'
-import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
+import {
+  hasStoredCodexSubscription,
+  mayHoldCodexSubscription
+} from '../credentials/managed-codex-auth-readiness'
 import type { WslCodexAuthRead } from '../runtime-home/wsl/wsl-codex-auth-batch-reader'
 
 export type CodexHomeLogin = { linuxPath: string; read: WslCodexAuthRead }
@@ -19,9 +22,12 @@ export function leavesOlderCodexLogin(
   if (updatedHome && !hasStoredCodexSubscription(oldHomeLogin)) {
     return true
   }
+  if (!mayHoldCodexSubscription(oldHomeLogin)) {
+    return false
+  }
   const account = readCodexAuthIdentity(oldHomeLogin)?.providerAccountId
   return homes.some(({ linuxPath, read }) => {
-    if (read.kind !== 'present' || !hasStoredCodexSubscription(read.contents)) {
+    if (read.kind !== 'present' || !mayHoldCodexSubscription(read.contents)) {
       return false
     }
     const homeAccount = readCodexAuthIdentity(read.contents)?.providerAccountId

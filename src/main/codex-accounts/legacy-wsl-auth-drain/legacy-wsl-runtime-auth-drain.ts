@@ -92,7 +92,7 @@ export function startLegacyWslRuntimeAuthDrain(
   // Coalesce callers so polling a pending migration cannot build an unbounded promise chain.
   const inFlight = drainQueueByDistro.get(key)
   if (inFlight?.wait.gaveUp && startOptions.slowStartWaiter) {
-    // It is ending because every terminal waiting on it closed; this one needs its own.
+    // It is ending because no terminal was waiting on it; this one needs its own.
     const again = () => startLegacyWslRuntimeAuthDrain(options, startOptions)
     return inFlight.task.then(again, again)
   }
