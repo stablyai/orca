@@ -1,6 +1,7 @@
 // Making an item and changing its fields or status. A status move can carry a comment (Needs you
 // must: it is the question); any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
+import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
 import {
@@ -19,8 +20,10 @@ import {
   type BotItemSetInput,
   type BotItemWriteOutcome
 } from '../bot-items-input'
-import { BotItemsReads } from '../bot-items-reads'
 import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemsTables } from './bot-items-tables'
+import type { BotItemSteps } from './bot-item-steps'
+import type { BotItemTransactions } from './bot-item-transactions'
 
 type TextField = 'title' | 'description' | 'doneMeans'
 
@@ -29,11 +32,21 @@ const WAIT_WORDS = {
   tooLong: `Keep the wait to one line (up to ${BOT_ITEM_LIMITS.wait} characters); put details in --comment.`
 }
 
-export class BotItemsEdits extends BotItemsReads {
+export class BotItemsEdits {
+  constructor(
+    private readonly db: SyncDatabase,
+    private readonly tables: Pick<
+      BotItemsTables,
+      'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
+    >,
+    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
+  ) {}
+
   add(input: BotItemAddInput, actor: BotItemBotActor, now = Date.now()): BotItemWriteOutcome {
     const links = uniqueBotItemLinks(input.links)
     assertBotItemAddable({ ...input, links })
-    return this.transaction(() => this.insertItem({ ...input, links }, actor, now))
+    return this.transactions.run(() => this.insertItem({ ...input, links }, actor, now))
   }
 
   private insertItem(
@@ -68,7 +81,7 @@ export class BotItemsEdits extends BotItemsReads {
         now,
         now
       )
-    const eventId = this.appendEvent(
+    const eventId = this.transactions.appendEvent(
       uid,
       'made',
       actor,
@@ -85,7 +98,7 @@ export class BotItemsEdits extends BotItemsReads {
       false,
       now
     )
-    this.insertLinks(uid, input.links, eventId)
+    this.steps.insertLinks(uid, input.links, eventId)
     return { uid, eventId, created: true }
   }
 
@@ -96,7 +109,7 @@ export class BotItemsEdits extends BotItemsReads {
     now = Date.now()
   ): BotItemWriteOutcome {
     assertBotItemSetInput(changes)
-    return this.transaction(() => this.applySet(uid, changes, actor, now))
+    return this.transactions.run(() => this.applySet(uid, changes, actor, now))
   }
 
   private applySet(
@@ -105,8 +118,8 @@ export class BotItemsEdits extends BotItemsReads {
     actor: BotItemBotActor,
     now: number
   ): BotItemWriteOutcome {
-    const item = this.requireItem(uid)
-    this.requireOwnerWrite(item, actor, changes.status)
+    const item = this.tables.requireItem(uid)
+    this.tables.requireOwnerWrite(item, actor, changes.status)
     assertBotItemVersion(item, changes.expectedVersion)
     const waitNote =
       changes.status === 'waiting' ? botItemWaitText(changes.note, WAIT_WORDS) : undefined
@@ -148,7 +161,7 @@ export class BotItemsEdits extends BotItemsReads {
       changes.status !== undefined &&
       (changes.status !== item.status ||
         (changes.status === 'needs_you' && commentData !== undefined) ||
-        (waitNote !== undefined && waitNote !== this.waitText(item)))
+        (waitNote !== undefined && waitNote !== this.tables.waitText(item)))
         ? changes.status
         : undefined
     if (!edited && status === undefined && commentData === undefined) {
@@ -159,7 +172,7 @@ export class BotItemsEdits extends BotItemsReads {
     const mail = baseMail && !passiveRepeatedWait
     const closing = status === 'done' || status === 'canceled'
     if (closing) {
-      assertCheckedLinksUnchanged(item, this.links(item.uid), changes.checkedLinks)
+      assertCheckedLinksUnchanged(item, this.tables.links(item.uid), changes.checkedLinks)
     }
     const { closeNote, forceReason } = closing
       ? resolveBotItemCloseFields({
@@ -172,9 +185,9 @@ export class BotItemsEdits extends BotItemsReads {
     const moveNote = closing ? closeNote : edited ? null : (changes.note ?? null)
     const move = (question: number | null) => {
       if (waitNote !== undefined) {
-        return this.moveToWait(item, waitNote, actor, mail, now)
+        return this.steps.moveToWait(item, waitNote, actor, mail, now)
       }
-      this.writeStatus(uid, status!, question, actor, now, closing ? closeNote : null)
+      this.steps.writeStatus(uid, status!, question, actor, now, closing ? closeNote : null)
       const data = {
         from: item.status,
         to: status,
@@ -183,7 +196,7 @@ export class BotItemsEdits extends BotItemsReads {
         ...(forceReason ? { forceReason } : {}),
         ...(closing && changes.closedFor ? { actsFor: changes.closedFor } : {})
       }
-      return this.appendEvent(uid, 'status', actor, data, mail, now)
+      return this.transactions.appendEvent(uid, 'status', actor, data, mail, now)
     }
     // A reopen comes first, so the edits it allows read after it.
     const reopening = status !== undefined && !isOpenBotItemStatus(item.status)
@@ -192,12 +205,12 @@ export class BotItemsEdits extends BotItemsReads {
       this.writeFields(item, fields)
       const note =
         changes.note && status !== 'done' && waitNote === undefined ? { note: changes.note } : {}
-      eventId = this.appendEvent(uid, 'edited', actor, { fields, ...note }, mail, now)
+      eventId = this.transactions.appendEvent(uid, 'edited', actor, { fields, ...note }, mail, now)
     }
     const comment =
       commentData === undefined
         ? null
-        : this.appendEvent(uid, 'commented', actor, commentData, mail, now)
+        : this.transactions.appendEvent(uid, 'commented', actor, commentData, mail, now)
     eventId = comment ?? eventId
     if (reopening && status === 'needs_you' && comment !== null) {
       // Reopening wrote the status event first; bind the real comment before intent evaluation.

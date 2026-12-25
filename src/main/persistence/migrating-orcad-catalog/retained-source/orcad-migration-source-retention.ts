@@ -1,4 +1,5 @@
 /** Keep source rows for downgraded clients using their old relays; new clients hide them and serve managed state. Never delete retained rows automatically. */
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -15,13 +16,13 @@ import {
 
 type OrcadMigrationDraftRenameStore = Pick<
   Store,
-  | 'collectOrcadMigrationSourceDrafts'
-  | 'disableAutomations'
-  | 'getWorkspaceSession'
-  | 'listAutomations'
-  | 'runDurableMutation'
-  | 'setWorkspaceSession'
->
+  'getWorkspaceSession' | 'listAutomations' | 'runDurableMutation'
+> &
+  StorePartsPick<{
+    orcadSourceExport: 'collectOrcadMigrationSourceDrafts'
+    automations: 'disableAutomations'
+    sessionSnapshots: 'setWorkspaceSession'
+  }>
 
 type SettledServerDrafts = Pick<RemoteServerDesktopOverlayStore, 'ready' | 'addCommittedMoveDrafts'>
 
@@ -79,14 +80,14 @@ async function retainOnce(
     settledServerDrafts?.addCommittedMoveDrafts(cutover.destinationEnvironmentId, {
       migrationId,
       drafts: orcadMigrationDraftsOnServer(
-        store.collectOrcadMigrationSourceDrafts(cutover.manifest),
+        store.parts.orcadSourceExport.collectOrcadMigrationSourceDrafts(cutover.manifest),
         cutover.destinationEnvironmentId
       ),
       // Only a first move's edits stay on screen in the open windows.
       hiddenFromWindows: cutover.supersedesMigrationId !== undefined
     })
     // A downgraded desktop would otherwise run the retained copy alongside the server.
-    store.disableAutomations(moved)
+    store.parts.automations.disableAutomations(moved)
     const renamed = renamedDestinationSession(store, cutover)
     if (!renamed) {
       // Startup rename may still be in memory; flush before recording retained completion.
@@ -153,10 +154,7 @@ function readCommittedCutover(userDataPath: string, migrationId: string) {
 
 /** Add only files absent from the destination partition so startup/connect retains remain idempotent. */
 function renamedDestinationSession(
-  store: Pick<
-    OrcadMigrationDraftRenameStore,
-    'collectOrcadMigrationSourceDrafts' | 'getWorkspaceSession'
-  >,
+  store: Pick<OrcadMigrationDraftRenameStore, 'getWorkspaceSession' | 'parts'>,
   cutover: OrcadMigrationSourceCutover
 ): { next: WorkspaceSessionState } | null {
   const before = store.getWorkspaceSession(
@@ -164,17 +162,20 @@ function renamedDestinationSession(
   )
   const next = withRenamedOrcadMigrationDrafts(
     before,
-    store.collectOrcadMigrationSourceDrafts(cutover.manifest),
+    store.parts.orcadSourceExport.collectOrcadMigrationSourceDrafts(cutover.manifest),
     cutover.destinationEnvironmentId
   )
   return next ? { next } : null
 }
 
 function writeDestinationSession(
-  store: Pick<OrcadMigrationDraftRenameStore, 'setWorkspaceSession'>,
+  store: Pick<OrcadMigrationDraftRenameStore, 'parts'>,
   cutover: OrcadMigrationSourceCutover,
   session: WorkspaceSessionState
 ): void {
   // Drafts are desktop view state absent from layout commands; manifest transfer alone carries their tabs.
-  store.setWorkspaceSession(session, toRuntimeExecutionHostId(cutover.destinationEnvironmentId))
+  store.parts.sessionSnapshots.setWorkspaceSession(
+    session,
+    toRuntimeExecutionHostId(cutover.destinationEnvironmentId)
+  )
 }

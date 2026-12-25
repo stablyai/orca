@@ -2189,8 +2189,6 @@
         "undoTip": "將 MEMORY.md 還原成這次整理之前的樣子。主題檔案與封存中的副本會保留。",
         "undoAction": "復原",
         "showAll": "顯示全部（{{count}} 項）",
-        "everyDayAfterLine": "每天 {{time}} 之後",
-        "everySevenDaysAfterLine": "每 7 天 {{time}} 之後",
         "everyDay": "每天",
         "everySevenDays": "每 7 天",
         "subtitle": "有新聊天時整理記憶。",
@@ -16097,6 +16095,7 @@
           "nothingNew": "沒有可新增的新內容。",
           "notReflected": "在較舊版本上已更改或移除；伺服器會保留自己的副本",
           "cancel": "取消",
+          "pathConflict": "未遷移任何內容：{{path}} 已作為另一個專案存在於此主機的 Orca 伺服器上。若要使用伺服器上的專案，請關閉此視窗，然後在主機選單中選擇「保留伺服器的版本…」。",
           "confirm": "移動新專案",
           "kind": {
             "repository": "存放庫 {{name}}",
@@ -35375,6 +35374,7 @@
     },
     "homeAgentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
+      "titleWithModel": "要將 {{name}} 切換到 {{agent}} · {{model}} 嗎？",
       "action": "切換到 {{agent}}",
       "body": "主聊天、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
     },

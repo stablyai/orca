@@ -1,43 +1,40 @@
 // One window's report of its unsaved texts and local pages, applied to the server's stored entry.
 
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { applyOverlayPatchToEntry } from './remote-server-desktop-overlay-mutate'
-import type { PersistedServerOverlay } from './remote-server-desktop-overlay-parse'
+import {
+  emptyOverlayBucket,
+  type PersistedServerOverlay
+} from './remote-server-desktop-overlay-parse'
 import { isDraftHandedOver, type OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
 import { setMovedDraftsApart } from './remote-server-moved-drafts'
-import {
-  dropRecoveredTexts,
-  withoutRecoveredTexts,
-  type RecoveredTextsByPage
-} from './remote-server-recovered-texts'
+import type { RecoveredTexts } from './remote-server-recovered-texts'
+import { notClosedCheck } from './remote-server-unlisted-workspaces'
 
 export function applyContentPatchToEntry(
+  environmentId: string,
   entry: PersistedServerOverlay,
   windowKey: string,
-  patch: Omit<PureClientDesktopOverlayPatch, 'tabSelectionSet'>,
-  heldByPages: RecoveredTextsByPage,
+  patch: PureClientDesktopOverlayPatch,
+  recoveredTexts: RecoveredTexts,
   moved: { readonly isUnread: boolean; readonly isReloadPending: boolean },
   isWindowLive?: (key: string) => boolean,
   heldOutside?: OverlayHeldOutsideWindow
 ): boolean {
   if (moved.isUnread) {
-    const ended = patch.draftsRemove?.filter((key) => !isDraftHandedOver(patch, key, heldOutside))
+    const bucket = entry.byWindow[windowKey] ?? emptyOverlayBucket()
+    const notClosed = notClosedCheck(bucket, patch.workspacesGone, heldOutside)
+    const ended = patch.draftsRemove?.filter(
+      (key) => !isDraftHandedOver(patch, key, notClosed.draft(bucket.drafts[key]), heldOutside)
+    )
     setMovedDraftsApart(entry, windowKey, ended)
   }
-  const isRecovered = dropRecoveredTexts(
-    entry,
-    heldByPages,
-    windowKey,
-    patch.draftsRecovered ?? {},
-    isWindowLive
-  )
-  const isPatched = applyOverlayPatchToEntry(
+  return recoveredTexts.applyPatch(
+    environmentId,
     entry,
     windowKey,
-    withoutRecoveredTexts(heldByPages, windowKey, patch),
+    patch,
     isWindowLive,
     heldOutside,
     moved.isReloadPending || moved.isUnread
   )
-  return isRecovered || isPatched
 }

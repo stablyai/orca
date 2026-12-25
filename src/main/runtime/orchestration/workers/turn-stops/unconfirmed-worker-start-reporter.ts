@@ -41,14 +41,14 @@ export class UnconfirmedWorkerStartReporter {
   async report(dispatchId: string, delivery?: UnconfirmedStartDelivery): Promise<void> {
     const db = this.host.getDb()
     // A paired server's start is settled by federation reconcile, not here.
-    if (!db || db.getFederatedDispatch(dispatchId)) {
+    if (!db || db.federatedDispatches.getFederatedDispatch(dispatchId)) {
       return
     }
     const worker = this.host.settleRestartCutStart(db, dispatchId)
     if (worker?.state !== 'start_unknown') {
       return
     }
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     // A chat's Dispatch names its session; only a terminal worker has a screen to read.
     const handle = dispatch?.assignee_orca_session_id ? null : dispatch?.assignee_handle
     const start: UnconfirmedWorkerStart =

@@ -2402,8 +2402,6 @@
         "undoTip": "MEMORY.md dosyasını bu temizlikten önceki hâline döndürür. Konu dosyalarındaki ve arşivdeki kopyalar kalır.",
         "undoAction": "Geri al",
         "showAll": "Tümünü göster ({{count}})",
-        "everyDayAfterLine": "Her gün {{time}} sonrası",
-        "everySevenDaysAfterLine": "Her 7 günde bir {{time}} sonrası",
         "everyDay": "Her gün",
         "everySevenDays": "Her 7 günde bir",
         "subtitle": "Yeni sohbetler olduğunda belleği düzenler.",
@@ -16013,6 +16011,7 @@
           "nothingNew": "Eklenecek yeni bir şey yok.",
           "notReflected": "Eski sürümde değiştirildi veya kaldırıldı; sunucu kendi kopyasını korur",
           "cancel": "İptal",
+          "pathConflict": "Hiçbir şey taşınmadı: {{path}} bu ana makinenin Orca sunucusunda zaten farklı bir proje olarak bulunuyor. Sunucudaki projeyi kullanmak için bu pencereyi kapatın ve ana makinenin menüsünden “Sunucudaki sürümü koru…” seçeneğini seçin.",
           "confirm": "Yeni projeleri taşı",
           "kind": {
             "repository": "Repo {{name}}",
@@ -35045,6 +35044,7 @@
     },
     "homeAgentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
+      "titleWithModel": "{{name}}, {{agent}} · {{model}} modeline geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
       "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },

@@ -162,7 +162,7 @@ export function registerSessionReadAndFlushHandlers(
       if (!requestedWorkspaceKeys && options?.deferHydrationConfirm !== true) {
         const environmentId = runtimeEnvIdOf(hostId)
         if (environmentId) {
-          runtime.remoteServerLayouts?.partitions.overlay.noteWindowReadDrafts(
+          runtime.remoteServerLayouts?.partitions.overlay.moved.noteWindowRead(
             environmentId,
             senderWindowKey,
             stored
@@ -210,6 +210,15 @@ export function registerSessionReadAndFlushHandlers(
     await runtime.remoteServerLayouts?.partitions.ready()
     return runtime.remoteServerLayouts?.partitions.listFrozenEnvironmentIds() ?? []
   })
+  ipc.handle(
+    'session:list-unsaved-server-files',
+    async (_event, environmentId: string): Promise<string[]> => {
+      return (
+        (await runtime.remoteServerLayouts?.partitions.overlay.listUnsavedFiles(environmentId)) ??
+        []
+      )
+    }
+  )
   ipc.handle(
     'session:save-pure-client-desktop-overlay',
     async (event, environmentId: string, patch: PureClientDesktopOverlayPatch) => {
@@ -273,6 +282,8 @@ export function registerSessionReadAndFlushHandlers(
     )
   })
   ipc.handle('session:read-terminal-scrollback', (_event, args: { ref?: unknown } | undefined) =>
-    typeof args?.ref === 'string' ? store.readTerminalScrollbackSnapshotAsync(args.ref) : null
+    typeof args?.ref === 'string'
+      ? store.parts.sessions.readTerminalScrollbackSnapshotAsync(args.ref)
+      : null
   )
 }

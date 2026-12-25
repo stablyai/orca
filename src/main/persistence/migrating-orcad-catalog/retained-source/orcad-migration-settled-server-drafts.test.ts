@@ -162,7 +162,7 @@ const readTexts = (): (string | undefined)[] =>
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'orcad-settled-drafts-'))
   store = createSqliteTestStore(Store, { dataFile: join(directory, 'orca-data.json') })
-  store.addSshTarget(TARGET)
+  store.parts.sshTargets.addSshTarget(TARGET)
   store.addRepo({
     id: 'repo-1',
     path: '/srv/app',
@@ -172,7 +172,7 @@ beforeEach(async () => {
     kind: 'git',
     connectionId: TARGET.id
   })
-  store.setWorkspaceSession(
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...getDefaultWorkspaceSession(),
       openFilesByWorktree: { [WORKTREE]: [file('typed over SSH')] }
@@ -209,7 +209,7 @@ it('does not bring a discarded edit back when a move is finished again', async (
   const retained = await retainOrcadMigrationSource(directory, migrationId, store)
   partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
   expect(readTexts()).toEqual(['typed over SSH'])
-  partitions.overlay.noteWindowReadDrafts(ENV, 'main')
+  partitions.overlay.moved.noteWindowRead(ENV, 'main')
   partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
   expect(readTexts()).toEqual([])
 
@@ -287,7 +287,7 @@ it('does not bring back an edit discarded before any window settled on the serve
   expect(store.getWorkspaceSession(HOST).openFilesByWorktree?.[WORKTREE]).toMatchObject([
     { dirtyDraftContent: 'typed over SSH' }
   ])
-  store.setWorkspaceSession(
+  store.parts.sessionSnapshots.setWorkspaceSession(
     { ...store.getWorkspaceSession(HOST), openFilesByWorktree: { [WORKTREE]: [] } },
     HOST
   )
@@ -325,7 +325,7 @@ it('keeps and announces the edit of a later move made before any window settled 
 
 /** What an open window saves for the server until it settles on it. */
 function saveInWindow(rows: PersistedOpenFile[]): void {
-  store.setWorkspaceSession(
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...store.getWorkspaceSession(HOST),
       unifiedTabs: { [WORKTREE]: [] },
@@ -334,6 +334,7 @@ function saveInWindow(rows: PersistedOpenFile[]): void {
     },
     HOST
   )
+  partitions.overlay.noteSavedSession(ENV, 'main')
 }
 
 const { dirtyDraftContent: _text, ...cleanRow } = file('')
@@ -361,6 +362,8 @@ it.each([
     if (options !== null) {
       await readInWindow(options)
     }
+    // A save that leaves the file's row as the move wrote it goes first.
+    partitions.overlay.noteSavedSession(ENV, 'main')
     saveInWindow(rows)
     partitions.setHandoverSettled(
       ENV,
@@ -372,3 +375,19 @@ it.each([
     expect(readTexts().filter((text) => text !== undefined)).toEqual(texts)
   }
 )
+
+it('keeps an unread edit over Disconnect until the window read it and then discards it', async () => {
+  await retainOrcadMigrationSource(directory, commitMove(), store)
+  partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+  partitions.onConnectionRetired(ENV)
+  const savedTexts = async (): Promise<string[]> => partitions.overlay.listUnsavedFiles(ENV)
+
+  saveInWindow([file('typed over SSH')])
+  saveInWindow([cleanRow])
+  expect(await savedTexts()).toHaveLength(1)
+
+  await readInWindow()
+  saveInWindow([file('typed over SSH')])
+  saveInWindow([cleanRow])
+  expect(await savedTexts()).toEqual([])
+})

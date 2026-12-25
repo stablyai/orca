@@ -198,7 +198,9 @@ export class RuntimeWorkspaceSessionController {
   }
 
   setForWorktree(worktreeId: string, session: WorkspaceSessionState): void {
-    this.deps.getStore()?.setWorkspaceSession?.(session, this.getHostId(worktreeId))
+    this.deps
+      .getStore()
+      ?.parts?.sessionSnapshots?.setWorkspaceSession?.(session, this.getHostId(worktreeId))
   }
 
   getKnownWorktreeIds(): Set<string> {

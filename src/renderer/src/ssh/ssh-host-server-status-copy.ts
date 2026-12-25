@@ -68,8 +68,8 @@ function serverStatusLine(
   if (status?.kind === 'managed' && status.linked?.length) {
     return linkedProjectsLine(status.linked, t)
   }
-  if (status?.kind === 'managed' && status.automationsLeftDisabled) {
-    return automationsLeftDisabledLine(status.automationsLeftDisabled, t)
+  if (status?.kind === 'managed' && status.automationsLeftDisabled?.length) {
+    return automationsLeftDisabledLine(status.automationsLeftDisabled.length, t)
   }
   // A healthy managed server is the default; the card stays quiet unless something needs attention.
   if (status?.kind === 'managed' || (!status && target.orcadFence)) {

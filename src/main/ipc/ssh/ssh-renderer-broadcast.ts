@@ -59,7 +59,7 @@ function withSshRemotePlatform(targetId: string, state: SshConnectionState): Ssh
 /** Read when published: a reload of the window shows the edits too. */
 function withUnshownMovedEdits(status: SshManagedServerStatus): SshManagedServerStatus {
   return status.kind === 'managed' &&
-    currentRuntime?.remoteServerLayouts?.partitions.overlay.isWindowWithoutMovedDrafts(
+    currentRuntime?.remoteServerLayouts?.partitions.overlay.moved.isUnreadBy(
       status.environmentId,
       MAIN_WINDOW_KEY
     )

@@ -10,8 +10,7 @@ import type {
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import {
   mergeOverlayEntry,
-  migrateStoredSessionIntoOverlay,
-  removeWorkspacesFromOverlayEntry
+  migrateStoredSessionIntoOverlay
 } from './remote-server-desktop-overlay-mutate'
 import {
   isOverlayEntryEmpty,
@@ -21,39 +20,44 @@ import {
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
 import {
-  addCommittedMoveDrafts,
   followSavedSession,
   followsSavedSession,
+  handedOverMoves,
   isMoveHandedOver,
-  releaseStagedDrafts,
-  stageMovedDrafts,
   type CommittedMoveDrafts,
   type MovedDrafts
 } from './remote-server-moved-drafts'
 import type { OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
-import { keepTextOfClosedWindow } from './remote-server-draft-origins'
 import { applyContentPatchToEntry } from './remote-server-overlay-content-patch'
-import type { RecoveredTextsByPage } from './remote-server-recovered-texts'
-import { UnreadMovedDrafts } from './remote-server-unread-moved-drafts'
-import type { PureClientPartitionsHooks } from './remote-server-layout-types'
+import { MovedDraftHandOver } from './remote-server-moved-draft-hand-over'
+import { RecoveredTexts } from './remote-server-recovered-texts'
+import { retireTexts } from './remote-server-retired-texts'
+import { unsavedServerFileKeys } from './remote-server-unsaved-files'
+import {
+  draftWorkspaceKeys,
+  markUnlistedTexts,
+  removeWorkspacesFromOverlayEntry,
+  WorkspacesRemovedHere,
+  type ListedLayouts
+} from './remote-server-unlisted-workspaces'
+import { keepTextsOfClosedWindow } from './remote-server-draft-origins'
+import type { OverlayHooks } from './remote-server-layout-types'
 import { MergedOverlays } from './remote-server-merged-overlays'
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { PerServerJsonFile } from './per-server-json-file'
 import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-store'
 
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
 
-type OverlayHooks = Pick<
-  PureClientPartitionsHooks,
-  'readMovedDrafts' | 'isMoveReloadPending' | 'getLiveWindowKeys'
->
-
 export class RemoteServerDesktopOverlayStore {
   private hooks: OverlayHooks = {}
-  private readonly recoveredTexts = new Map<string, RecoveredTextsByPage>()
+  private readonly removedHere = new WorkspacesRemovedHere()
+  private readonly recoveredTexts = new RecoveredTexts()
   private readonly file: PerServerJsonFile<PersistedServerOverlay>
   private readonly entries: Map<string, PersistedServerOverlay>
   private readonly tabSelection: RemoteServerTabSelectionStore
-  private readonly unreadMoved = new UnreadMovedDrafts()
+  readonly moved: MovedDraftHandOver
   private readonly mergedCache = new MergedOverlays()
 
   constructor(
@@ -67,13 +71,18 @@ export class RemoteServerDesktopOverlayStore {
       debounceMs
     )
     this.entries = this.file.entries
+    this.moved = new MovedDraftHandOver({
+      file: this.file,
+      hooks: () => this.hooks,
+      onChanged: (id) => this.mergedCache.delete(id)
+    })
     this.tabSelection = new RemoteServerTabSelectionStore(debounceMs, hasGroup)
   }
 
   initialize(profileDirectory: string, hooks: OverlayHooks = {}): void {
     this.hooks = hooks
     this.mergedCache.clear()
-    this.unreadMoved.clear()
+    this.moved.clear()
     this.file.initialize(profileDirectory)
     this.tabSelection.initialize(profileDirectory)
   }
@@ -90,33 +99,41 @@ export class RemoteServerDesktopOverlayStore {
     const existing = this.entries.get(environmentId)
     if (existing && followsSavedSession(existing)) {
       followSavedSession(existing, readStoredSession(), true)
-      this.saveMovedDrafts(environmentId)
+      this.moved.saveAtOnce(environmentId)
     }
     if (existing?.draftsInitialized) {
       return
     }
-    this.file.markMutated(environmentId)
     const entry = existing ?? newOverlayEntry()
     migrateStoredSessionIntoOverlay(environmentId, entry, readStoredSession())
     this.entries.set(environmentId, entry)
-    this.mergedCache.delete(environmentId)
-    this.file.scheduleSave()
+    this.saveChanged(environmentId)
   }
 
-  /** Trim drafts and local browser pages belonging to workspaces deleted on the server. */
+  /** The server's list changed: these are the workspaces it names now. */
+  noteListed(environmentId: string, listed: ListedLayouts): void {
+    this.removedHere.noteListed(environmentId, listed)
+    const entry = this.entries.get(environmentId)
+    if (entry && markUnlistedTexts(entry, listed)) {
+      this.saveChanged(environmentId)
+    }
+  }
+
+  draftWorkspaceKeys = (environmentId: string): string[] =>
+    draftWorkspaceKeys(this.entries.get(environmentId))
+
+  /** Removed here, or gone for good: nothing else deletes what a workspace held. */
   removeWorkspaces(environmentId: string, removedWorktreeIds: readonly string[]): boolean {
     const entry = this.entries.get(environmentId)
     const entryChanged = entry ? removeWorkspacesFromOverlayEntry(entry, removedWorktreeIds) : false
     if (entryChanged) {
-      this.file.markMutated(environmentId)
-      this.file.scheduleSave()
+      this.saveChanged(environmentId)
     }
     const selectionChanged = this.tabSelection.removeWorkspaces(environmentId, removedWorktreeIds)
-    const changed = entryChanged || selectionChanged
-    if (changed) {
+    if (selectionChanged) {
       this.mergedCache.delete(environmentId)
     }
-    return changed
+    return entryChanged || selectionChanged
   }
 
   /** Apply an incremental per-window patch without overwriting sibling windows. */
@@ -127,14 +144,16 @@ export class RemoteServerDesktopOverlayStore {
     isWindowLive?: (key: string) => boolean,
     heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
-    const { tabSelectionSet, ...contentPatch } = patch
-    const selectionChanged = tabSelectionSet
-      ? this.tabSelection.apply(environmentId, tabSelectionSet)
-      : false
+    const { tabSelectionSet, workspacesRemoved = [], ...sent } = patch
+    this.removedHere.note(environmentId, workspacesRemoved, heldOutside?.layoutOf)
+    const isRemoved = this.removeWorkspaces(environmentId, workspacesRemoved)
+    const contentPatch = this.removedHere.withoutRemoved(environmentId, sent)
+    const selectionChanged =
+      tabSelectionSet !== undefined && this.tabSelection.apply(environmentId, tabSelectionSet)
     const contentChanged =
       Object.keys(contentPatch).length > 0 &&
       this.applyContentPatch(environmentId, windowKey, contentPatch, isWindowLive, heldOutside)
-    const changed = selectionChanged || contentChanged
+    const changed = isRemoved || selectionChanged || contentChanged
     if (changed) {
       this.mergedCache.delete(environmentId)
     }
@@ -143,43 +162,37 @@ export class RemoteServerDesktopOverlayStore {
 
   /** A window closes before it can say that its last tab left with an unsaved text. */
   releaseClosedWindow(windowKey: string): void {
-    const live = this.hooks.getLiveWindowKeys?.() ?? []
-    const isWindowLive = (key: string): boolean => live.includes(key)
+    const isWindowLive = (key: string): boolean => this.liveWindowKeys().includes(key)
     for (const [environmentId, { byWindow }] of this.entries) {
-      const draftsRemove = Object.keys(byWindow[windowKey]?.drafts ?? {})
-      for (const tabKey of draftsRemove) {
-        keepTextOfClosedWindow(byWindow, windowKey, tabKey, isWindowLive)
-      }
+      const draftsRemove = keepTextsOfClosedWindow(byWindow, windowKey, isWindowLive)
       if (draftsRemove.length > 0) {
-        this.applyPatch(environmentId, windowKey, { draftsRemove }, isWindowLive, {
-          draft: () => true
-        })
+        const heldOutside = { draft: () => true }
+        this.applyPatch(environmentId, windowKey, { draftsRemove }, isWindowLive, heldOutside)
       }
     }
-    this.recoveredTexts.forEach((pages) => pages.delete(windowKey))
+    this.recoveredTexts.forgetWindow(windowKey)
   }
 
   private applyContentPatch(
     environmentId: string,
     windowKey: string,
-    patch: Omit<PureClientDesktopOverlayPatch, 'tabSelectionSet'>,
+    patch: Omit<PureClientDesktopOverlayPatch, 'tabSelectionSet' | 'workspacesRemoved'>,
     isWindowLive?: (key: string) => boolean,
     heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
     this.file.markMutated(environmentId)
     const entry = this.entries.get(environmentId) ?? newOverlayEntry()
     this.entries.set(environmentId, entry)
-    const heldByPages: RecoveredTextsByPage = this.recoveredTexts.get(environmentId) ?? new Map()
-    this.recoveredTexts.set(environmentId, heldByPages)
     const moved = {
-      isUnread: this.isWindowWithoutMovedDrafts(environmentId, windowKey),
+      isUnread: this.moved.isUnreadBy(environmentId, windowKey),
       isReloadPending: this.hooks.isMoveReloadPending?.() === true
     }
     const changed = applyContentPatchToEntry(
+      environmentId,
       entry,
       windowKey,
       patch,
-      heldByPages,
+      this.recoveredTexts,
       moved,
       isWindowLive,
       heldOutside
@@ -195,79 +208,16 @@ export class RemoteServerDesktopOverlayStore {
     return changed
   }
 
-  /**
-   * On disk when this returns; throws, with nothing newly staged, when that failed. Synchronous: the move
-   * asks for its commit right after, with nothing awaited in between.
-   */
-  stageMovedDrafts(environmentId: string, moved: MovedDrafts): void {
-    // An entry made before the load would replace the drafts saved on disk.
-    this.file.assertLoaded()
-    this.file.markMutated(environmentId)
-    const entry = this.entries.get(environmentId) ?? newOverlayEntry()
-    // An earlier move's edits no window has read yet; this one must not replace them.
-    releaseStagedDrafts(entry, this.hooks.readMovedDrafts ?? (() => null))
-    this.writeMoved(environmentId, entry, stageMovedDrafts(entry, moved))
-  }
+  /** Synchronous, and on disk when this returns; see MovedDraftHandOver. */
+  stageMovedDrafts = (environmentId: string, moved: MovedDrafts): void =>
+    this.moved.stage(environmentId, moved)
 
-  private writeMoved(
-    environmentId: string,
-    entry: PersistedServerOverlay,
-    takeBack: () => void
-  ): void {
-    this.mergedCache.delete(environmentId)
-    if (isOverlayEntryEmpty(entry)) {
-      this.entries.delete(environmentId)
-    } else {
-      this.entries.set(environmentId, entry)
-    }
-    try {
-      this.file.flushOrThrow()
-    } catch (error) {
-      takeBack()
-      throw error
-    }
-  }
+  addCommittedMoveDrafts = (environmentId: string, moved: CommittedMoveDrafts): void =>
+    this.moved.addCommitted(environmentId, moved)
 
-  /** After `ready()`, for a move that already committed. On disk when this returns; throws otherwise. */
-  addCommittedMoveDrafts(environmentId: string, moved: CommittedMoveDrafts): void {
-    const entry = this.entries.get(environmentId) ?? newOverlayEntry()
-    const added = addCommittedMoveDrafts(entry, moved)
-    if (!added) {
-      return
-    }
-    this.file.markMutated(environmentId)
-    this.writeMoved(environmentId, entry, added.takeBack)
-    if (added.holdsEdits) {
-      this.unreadMoved.arrived(environmentId, this.hooks.getLiveWindowKeys?.() ?? [])
-    }
-  }
-
-  isWindowWithoutMovedDrafts = this.unreadMoved.isUnreadBy
-
-  /** `saved`: the session windows save to before they settle on the server; a discard there counts from now on. */
-  noteWindowReadDrafts(
-    environmentId: string,
-    windowKey: string,
-    saved?: WorkspaceSessionState
-  ): void {
-    const entry = this.entries.get(environmentId)
-    const isFirstRead = this.unreadMoved.noteRead(environmentId, windowKey)
-    if (isFirstRead && saved && entry && !entry.draftsInitialized) {
-      this.followSavedOnceRead(environmentId, entry, saved)
-    }
-  }
-
-  private followSavedOnceRead(
-    environmentId: string,
-    entry: PersistedServerOverlay,
-    saved: WorkspaceSessionState
-  ): void {
-    const isUnread = this.hooks
-      .getLiveWindowKeys?.()
-      .some((key) => this.isWindowWithoutMovedDrafts(environmentId, key))
-    if (!isUnread && followSavedSession(entry, saved, false)) {
-      this.saveMovedDrafts(environmentId)
-    }
+  /** Every id whose edits reached the windows of this host, or will at their next read. */
+  handedOverMoves(environmentId: string): string[] {
+    return handedOverMoves(this.entries.get(environmentId))
   }
 
   /** Whether a move's edits reached the windows of its host, or will at their next read. */
@@ -283,7 +233,7 @@ export class RemoteServerDesktopOverlayStore {
       return null
     }
     if (entry) {
-      this.releaseStaged(environmentId, entry)
+      this.moved.releaseStaged(environmentId, entry)
     }
     return this.mergedCache.read(environmentId, entry, selection)
   }
@@ -297,27 +247,61 @@ export class RemoteServerDesktopOverlayStore {
     if (!entry) {
       return null
     }
-    this.releaseStaged(environmentId, entry)
-    this.followSavedOnceRead(environmentId, entry, saved)
+    this.moved.releaseStaged(environmentId, entry)
+    this.moved.followSaved(environmentId, entry, saved)
     return mergeOverlayEntry(entry, this.tabSelection.get(environmentId), saved)
   }
 
-  private releaseStaged(environmentId: string, entry: PersistedServerOverlay): void {
-    const { readMovedDrafts } = this.hooks
-    if (readMovedDrafts && releaseStagedDrafts(entry, readMovedDrafts)) {
-      this.saveMovedDrafts(environmentId)
+  /** One key per file; reading them here does not count as a window reading them. */
+  async listUnsavedFiles(environmentId: string): Promise<string[]> {
+    await this.ready()
+    const saved = this.readSaved(environmentId)
+    const { readMovedDrafts, savesToSession } = this.hooks
+    return unsavedServerFileKeys(this.entries.get(environmentId), saved, {
+      readMovedDrafts,
+      ...(savesToSession?.(environmentId) ? { liveWindowKeys: this.liveWindowKeys() } : {})
+    })
+  }
+
+  listEnvironmentIds = (): string[] => [...this.entries.keys()]
+
+  /** Before the settle: a kept text a window saved to its session can be discarded there from then on. */
+  noteSavedSession(environmentId: string, windowKey: string): void {
+    // The main window may still replace what another one saved without ever having had its text.
+    const entry = windowKey === MAIN_WINDOW_KEY && this.entries.get(environmentId)
+    if (
+      entry &&
+      !entry.draftsInitialized &&
+      this.moved.isReadByAllWindows(environmentId) &&
+      followSavedSession(entry, this.readSaved(environmentId), false)
+    ) {
+      this.saveChanged(environmentId)
     }
   }
 
-  /** At once: a crash within the usual delay would bring back an edit discarded since. */
-  private saveMovedDrafts(environmentId: string): void {
+  private saveChanged(environmentId: string): void {
     this.mergedCache.delete(environmentId)
     this.file.markMutated(environmentId)
-    try {
-      this.file.flushOrThrow()
-    } catch {
-      this.file.scheduleSave()
+    this.file.scheduleSave()
+  }
+
+  private readSaved = (environmentId: string): WorkspaceSessionState | null | undefined =>
+    this.hooks.readStoredSession?.(toRuntimeExecutionHostId(environmentId))
+
+  private liveWindowKeys = (): readonly string[] => this.hooks.getLiveWindowKeys?.() ?? []
+
+  /** Keeps the texts of a retired connection; returns those for the saved session, null when that is up to date. */
+  retire(environmentId: string): PureClientDesktopOverlay['openFilesWithDrafts'] | null {
+    this.removedHere.forget(environmentId)
+    this.recoveredTexts.forgetServer(environmentId)
+    this.mergedCache.delete(environmentId)
+    this.tabSelection.remove(environmentId)
+    const entry = this.entries.get(environmentId)
+    if (!entry?.draftsInitialized) {
+      return null
     }
+    this.saveChanged(environmentId)
+    return retireTexts(entry, this.liveWindowKeys(), this.hooks.savesToSession?.(environmentId))
   }
 
   /** Unsaved texts are on disk when this returns; throws when that failed. */
@@ -326,9 +310,10 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   remove(environmentId: string): void {
-    this.recoveredTexts.delete(environmentId)
+    this.removedHere.forget(environmentId)
+    this.recoveredTexts.forgetServer(environmentId)
     this.mergedCache.delete(environmentId)
-    this.unreadMoved.remove(environmentId)
+    this.moved.forgetServer(environmentId)
     this.file.remove(environmentId)
     this.tabSelection.remove(environmentId)
   }
