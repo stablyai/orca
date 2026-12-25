@@ -35,6 +35,10 @@ export function isOverlayBucketEmpty(bucket: WindowOverlayBucket): boolean {
   )
 }
 
+export function isOverlayEntryEmpty(entry: PersistedServerOverlay): boolean {
+  return !entry.draftsInitialized && Object.keys(entry.byWindow).length === 0
+}
+
 function parseBucket(raw: unknown): WindowOverlayBucket | null {
   if (!isPlainRecord(raw)) {
     return null
@@ -98,8 +102,9 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
       }
     }
     const draftsInitialized = serverRaw.draftsInitialized === true
-    if (draftsInitialized || Object.keys(byWindow).length > 0) {
-      out.set(envId, { draftsInitialized, byWindow })
+    const entry = { draftsInitialized, byWindow }
+    if (!isOverlayEntryEmpty(entry)) {
+      out.set(envId, entry)
     }
   }
   return out

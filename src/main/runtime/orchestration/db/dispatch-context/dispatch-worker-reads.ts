@@ -17,6 +17,7 @@ import {
   batchResolveWorkerLineages,
   type BatchedDispatchWorkerRows
 } from './batch-worker-lineage'
+import { listDispatchesCreatedByAny } from './dispatches-created-by-any-read'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 
 export type DispatchWorkerSelector =
@@ -28,17 +29,15 @@ function sessionDispatchIds(
   session: string,
   connectorOnly: boolean
 ): string[] {
-  // Connector workers share the same recent window as every other worker.
-  return connection.db
-    .prepare(
-      `SELECT id, creator_turn_source FROM dispatch_contexts
-       WHERE creator_orca_session_id = ? ORDER BY rowid DESC LIMIT ?`
+  // Every open Dispatch plus the recent limit; filter connector workers after so an open one is never cut.
+  return listDispatchesCreatedByAny
+    .call(
+      connection,
+      { orcaSessionIds: [session], paneKeys: [] },
+      ORCHESTRATION_SESSION_WORKERS_LIMIT
     )
-    .all(session, ORCHESTRATION_SESSION_WORKERS_LIMIT)
-    .flatMap((row) =>
-      typeof row.id === 'string' && (!connectorOnly || row.creator_turn_source === 'connector')
-        ? [row.id]
-        : []
+    .flatMap((dispatch) =>
+      !connectorOnly || dispatch.creatorTurnSource === 'connector' ? [dispatch.id] : []
     )
 }
 
