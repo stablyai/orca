@@ -430,6 +430,7 @@ orca emulator tap 0.5 0.7 --worktree active --json
 orca emulator tap --label "Log in" --worktree active --json
 orca emulator wait --label "Welcome" --worktree active --json
 orca emulator type "hello" --worktree active --json
+pass show test-app/login | orca emulator type --text-stdin --device <udid-or-serial> --json
 orca emulator key Backspace --worktree active --json
 orca emulator gesture '[{"type":"begin","x":0.5,"y":0.8},{"type":"move","x":0.5,"y":0.4},{"type":"end","x":0.5,"y":0.2}]' --worktree active --json
 orca emulator button home --worktree active --json
@@ -437,7 +438,11 @@ orca emulator rotate landscape_left --worktree active --json
 orca emulator exec --command "tap 0.5 0.7" --worktree active --json
 orca emulator kill --worktree active --json
 orca emulator shutdown --worktree active --json
+orca emulator tabs --worktree all --json
+orca emulator close-tab --worktree active --json
 ```
+
+`attach --split` opens the emulator tab beside your terminal. `kill` and `shutdown` accept `--close-tab` to close the tab as well. A pinned tab is never closed: the command is refused before it stops anything.
 
 Coordinates are normalized from `0` to `1`. Prefer `tap` for single taps, and use `gesture` for drags or multi-step touch input. Pass `--device <udid-or-name>` or `--emulator <id>` when a script must target a specific simulator instead of the worktree's active emulator.
 

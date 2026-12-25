@@ -281,6 +281,19 @@ export class RuntimeRepositoryRegistrationController {
     return { repo: store.getRepo(repo.id) ?? repo }
   }
 
+  /** Root of the repository that `folderPath` is the root or a tracked folder of, by Add project's rule. */
+  async findGitRepoRoot(folderPath: string): Promise<string | null> {
+    const path = withoutWin32Namespace(folderPath.trim())
+    const folder = isAbsolute(path) ? await stat(path).catch(() => null) : null
+    if (!folder?.isDirectory()) {
+      return null
+    }
+    await awaitWindowsHostGitEnvironmentReady({ cwd: path })
+    const { findEnclosingGitRepoRootAsync } =
+      await import('../../git/repositories/discovery/enclosing-git-repo')
+    return findEnclosingGitRepoRootAsync(path)
+  }
+
   /** Read on this host so a paired client suggests this host's Workspace Directory, not its own. */
   defaultCreateParent(): string {
     return getDefaultCreateProjectParent(this.requireStore().getSettings())

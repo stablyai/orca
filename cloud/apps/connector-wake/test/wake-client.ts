@@ -1,4 +1,4 @@
-// A wake socket as the desktop will run it (design §2.4): bearer wake token and gap header on the
+// A wake socket as the desktop will run it: bearer wake token and gap header on the
 // upgrade, the exact keepalive every interval, silence check at 2 intervals, and the close-code
 // table from the contract. Used by the protocol test and the spike's synthetic hosts.
 import WebSocket from 'ws'

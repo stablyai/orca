@@ -2,17 +2,13 @@
 // rows open a page per value, saved with bots.tools.update. Saved header and variable values never
 // reach the phone, only their names.
 import { useEffect, useState, type ReactNode } from 'react'
-import { Plus } from 'lucide-react-native'
-import { freeBotToolName, type BotToolDetails } from '../../../../src/shared/bot-tools'
+import type { BotToolDetails } from '../../../../src/shared/bot-tools'
 import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
-  hasSavedValue,
-  type BotToolDraft,
-  type SecretDraft
+  type BotToolDraft
 } from '../../../../src/shared/bots/bot-tool-draft'
-import { createNonSecureContextUuid as createUuid } from '../../../../src/shared/identifiers/non-secure-context-uuid'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -29,14 +25,15 @@ import {
 } from './bot-tool-operations'
 import type { ToolsBot } from './bot-tool-words'
 import { MobileBotToolValuePage } from './MobileBotToolValuePage'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import {
+  BotToolArgumentPage,
+  BotToolNamePage,
+  BotToolSecretPage
+} from './MobileBotToolDraftValuePages'
+import { BotToolValueRows, type BotToolValue } from './MobileBotToolValueRows'
 
 type Loaded = { platform: NodeJS.Platform; saved: BotToolDetails }
-type Sub =
-  | { kind: 'type' | 'name' | 'url' | 'command' }
-  | { kind: 'arg' | 'secret'; index: number | null }
-
 export function MobileBotEditToolPage(props: {
   client: RpcClient | null
   bot: ToolsBot
@@ -49,12 +46,11 @@ export function MobileBotEditToolPage(props: {
   onCancel: () => void
   onSaved: (tool: PhoneOwnTool) => Promise<void>
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { client, bot, name } = props
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [draft, setDraft] = useState<BotToolDraft | null>(null)
-  const [sub, setSub] = useState<Sub | null>(null)
+  const [sub, setSub] = useState<BotToolValue | null>(null)
   const [readError, setReadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -144,7 +140,6 @@ export function MobileBotEditToolPage(props: {
     }
     const url = draft.mode === 'url'
     const secrets = url ? draft.headers : draft.env
-    const setSecrets = (rows: SecretDraft[]) => patch(url ? { headers: rows } : { env: rows })
     const urlLabel = t('bots.tools.urlMode', 'Connect to a URL')
     const commandLabel = t('bots.tools.commandMode', 'Run a command')
     const close = () => setSub(null)
@@ -167,32 +162,12 @@ export function MobileBotEditToolPage(props: {
       )
     }
     if (sub?.kind === 'name') {
-      const label = t('bots.tools.serverName', 'Server name')
       return (
-        <MobileBotToolValuePage
-          title={label}
-          initial={[draft.name]}
-          fields={() => [{ label, required: true, maxLength: 64 }]}
-          problem={([typed]) => {
-            const next = typed.trim()
-            return props.taken.has(next)
-              ? {
-                  text: t(
-                    'bots.tools.nameTaken',
-                    'A tool named {{name}} already exists. Choose another name.',
-                    { name: next }
-                  ),
-                  fix: {
-                    label: t('bots.tools.useName', 'Use {{name}}', {
-                      name: freeBotToolName(next, props.taken)
-                    }),
-                    values: [freeBotToolName(next, props.taken)]
-                  }
-                }
-              : null
-          }}
+        <BotToolNamePage
+          name={draft.name}
+          taken={props.taken}
           onCancel={close}
-          onDone={([next]) => patch({ name: next.trim() })}
+          onDone={(name) => patch({ name })}
         />
       )
     }
@@ -221,172 +196,36 @@ export function MobileBotEditToolPage(props: {
       )
     }
     if (sub?.kind === 'arg') {
-      const index = sub.index
       return (
-        <MobileBotToolValuePage
-          title={t('bots.tools.argument', 'Argument')}
-          initial={[index === null ? '' : draft.args[index].value]}
-          fields={() => [{ label: t('bots.tools.argument', 'Argument') }]}
-          remove={
-            index === null
-              ? undefined
-              : {
-                  label: t('bots.tools.removeArgument', 'Remove argument'),
-                  onPress: () => patch({ args: draft.args.filter((_, i) => i !== index) })
-                }
-          }
+        <BotToolArgumentPage
+          args={draft.args}
+          index={sub.index}
           onCancel={close}
-          onDone={([value]) =>
-            patch({
-              args:
-                index === null
-                  ? [...draft.args, { id: createUuid(), value }]
-                  : draft.args.map((arg, i) => (i === index ? { ...arg, value } : arg))
-            })
-          }
+          onDone={(args) => patch({ args })}
         />
       )
     }
     if (sub?.kind === 'secret') {
-      const index = sub.index
-      const row = index === null ? null : secrets[index]
-      // The saved value stays only under its saved name; any other name needs a new value.
-      const keeps = (key: string) =>
-        hasSavedValue({ key: key.trim(), savedKey: row?.savedKey }, url ? 'header' : 'env')
       return (
-        <MobileBotToolValuePage
-          title={url ? t('bots.tools.header', 'Header') : t('bots.tools.variable', 'Variable')}
-          initial={[row?.key ?? '', row?.value ?? '']}
-          fields={([key]) => [
-            { label: t('bots.tools.keyPlaceholder', 'Name'), required: true, maxLength: 256 },
-            {
-              label: t('bots.tools.valuePlaceholder', 'Value'),
-              secret: true,
-              maxLength: 4096,
-              required: !keeps(key),
-              placeholder: keeps(key)
-                ? t('bots.tools.savedPlaceholder', 'Saved value · enter to replace')
-                : undefined
-            }
-          ]}
-          remove={
-            index === null
-              ? undefined
-              : {
-                  label: url
-                    ? t('bots.tools.removeHeaderRow', 'Remove header')
-                    : t('bots.tools.removeVariableRow', 'Remove variable'),
-                  onPress: () => setSecrets(secrets.filter((_, i) => i !== index))
-                }
-          }
+        <BotToolSecretPage
+          kind={url ? 'header' : 'env'}
+          secrets={secrets}
+          index={sub.index}
           onCancel={close}
-          onDone={([key, value]) => {
-            const next = {
-              id: row?.id ?? createUuid(),
-              key: key.trim(),
-              value,
-              savedKey: row?.savedKey
-            }
-            setSecrets(
-              index === null ? [...secrets, next] : secrets.map((r, i) => (i === index ? next : r))
-            )
-          }}
+          onDone={(rows) => patch(url ? { headers: rows } : { env: rows })}
         />
       )
     }
-    const editable = !saving && props.online
-    const open = (next: Sub) => () => setSub(next)
-    const add = (title: string, onPress: () => void) => (
-      <ListRow
-        key="add"
-        title={title}
-        leading={<Plus size={18} color={colors.textMuted} />}
-        disabled={!editable}
-        onPress={onPress}
-      />
-    )
     return (
       <>
         {header}
         {props.banner}
-        <SettingsSection first>
-          <ListRow
-            key="type"
-            title={t('bots.tools.serverType', 'Server type')}
-            value={url ? urlLabel : commandLabel}
-            navigates
-            disabled={!editable}
-            onPress={open({ kind: 'type' })}
-          />
-          <ListRow
-            key="name"
-            title={t('bots.tools.serverName', 'Server name')}
-            value={draft.name}
-            navigates
-            disabled={!editable}
-            onPress={open({ kind: 'name' })}
-          />
-          {url ? (
-            <ListRow
-              key="url"
-              title={t('bots.tools.url', 'Server URL')}
-              subtitle={draft.url}
-              subtitleMono
-              navigates
-              disabled={!editable}
-              onPress={open({ kind: 'url' })}
-            />
-          ) : (
-            <ListRow
-              key="command"
-              title={t('bots.tools.executable', 'Executable')}
-              value={draft.command}
-              navigates
-              disabled={!editable}
-              onPress={open({ kind: 'command' })}
-            />
-          )}
-        </SettingsSection>
-        {url ? null : (
-          <SettingsSection title={t('bots.tools.args', 'Arguments')}>
-            {draft.args.map((arg, index) => (
-              <ListRow
-                key={arg.id}
-                title={arg.value || t('bots.tools.emptyArgument', 'Empty')}
-                navigates
-                disabled={!editable}
-                onPress={open({ kind: 'arg', index })}
-              />
-            ))}
-            {add(t('bots.tools.addArg', 'Add argument'), open({ kind: 'arg', index: null }))}
-          </SettingsSection>
-        )}
-        <SettingsSection
-          title={
-            url ? t('bots.tools.headers', 'Headers') : t('bots.tools.env', 'Environment variables')
-          }
-        >
-          {secrets.map((row, index) => (
-            <ListRow
-              key={row.id}
-              title={row.key}
-              value={
-                row.value
-                  ? t('bots.tools.valueNew', 'New value')
-                  : t('bots.tools.valueSaved', 'Saved')
-              }
-              navigates
-              disabled={!editable}
-              onPress={open({ kind: 'secret', index })}
-            />
-          ))}
-          {add(
-            url
-              ? t('bots.tools.addHeader', 'Add header')
-              : t('bots.tools.addVariable', 'Add variable'),
-            open({ kind: 'secret', index: null })
-          )}
-        </SettingsSection>
+        <BotToolValueRows
+          draft={draft}
+          typeLabel={url ? urlLabel : commandLabel}
+          editable={!saving && props.online}
+          onOpen={setSub}
+        />
         {error || invalid ? (
           <SettingsNote error>{error ?? invalid}</SettingsNote>
         ) : url ? null : (

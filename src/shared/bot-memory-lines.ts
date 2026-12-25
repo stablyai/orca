@@ -193,7 +193,7 @@ export function botMemoryLineKey({ line }: BotMemoryLine): string | null {
   return rawFactKey(line)
 }
 
-/** Both changes as one, each fact once. */
+/** Both changes as one, each fact once: for a Tidy-up, which merges a fact's lines into one. */
 export function mergeBotMemoryChanges(a: BotMemoryChange, b: BotMemoryChange): BotMemoryChange {
   const unique = (lines: BotMemoryLine[]): BotMemoryLine[] => {
     const seen = new Set<string | null>()
@@ -247,9 +247,9 @@ export function botMemoryChange(before: string, after: string): BotMemoryChange 
   return { added: only(after, before, afterKeys), removed: only(before, afterKeys) }
 }
 
-/** `text` with `change` made: its removed facts gone, and each added one not already there where
- *  botMemoryPutBack puts it. `text` itself when that
- *  changes no line, so its line endings stay as they are. */
+/** `text` with `change` made: its removed facts gone, and every added line whose fact `text` doesn't
+ *  still state where botMemoryPutBack puts it, so lines that differ only in date or spacing all come
+ *  back. `text` itself when that changes no line, so its line endings stay as they are. */
 export function applyBotMemoryChange(text: string, change: BotMemoryChange): string {
   if (isEmptyBotMemoryChange(change)) {
     return text
@@ -270,7 +270,6 @@ export function applyBotMemoryChange(text: string, change: BotMemoryChange): str
     if (key === null || present.has(key)) {
       continue
     }
-    present.add(key)
     putBack(added.line, added.after)
     changed = true
   }

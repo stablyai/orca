@@ -1,4 +1,4 @@
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 
 type JournalObserver = (journal: AgentSessionJournal) => void
 

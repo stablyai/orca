@@ -3,12 +3,16 @@ import path from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
+  AddFileParams,
   AttachParams,
   AxParams,
   ButtonParams,
+  CloseEmulatorTabParams,
   EmulatorAvailabilityParams,
+  EmulatorKeyboardParams,
   EmulatorListDevicesParams,
   EmulatorListSimulatorsParams,
+  EmulatorRepairInputParams,
   EmulatorUnregisterActiveParams,
   ExecParams,
   GestureParams,
@@ -107,6 +111,20 @@ export const EMULATOR_METHODS = [
     handler: async (params, { runtime }) => runtime.emulatorCheckInput(params)
   }),
   defineMethod({
+    name: 'emulator.repairInput',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: EmulatorRepairInputParams,
+    handler: async (params, { runtime }) => runtime.emulatorRepairInput(params)
+  }),
+  defineMethod({
+    name: 'emulator.keyboard',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: EmulatorKeyboardParams,
+    handler: async (params, { runtime }) => runtime.emulatorKeyboard(params)
+  }),
+  defineMethod({
     name: 'emulator.rotate',
     permission: 'workspace',
     share: 'not-shared',
@@ -125,7 +143,26 @@ export const EMULATOR_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: KillParams,
-    handler: async (params, { runtime }) => runtime.emulatorKill(params)
+    handler: async (params, context) =>
+      context.runtime.emulatorKill({
+        ...params,
+        // The tabs are the host's; a teammate's kill leaves them open.
+        closeTab: params.closeTab && emulatorViewerOf(context).showsHostWindow
+      })
+  }),
+  defineMethod({
+    name: 'emulator.listTabs',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ListParams,
+    handler: async (params, { runtime }) => runtime.emulatorListTabs(params)
+  }),
+  defineMethod({
+    name: 'emulator.closeTab',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: CloseEmulatorTabParams,
+    handler: async (params, { runtime }) => runtime.emulatorCloseTab(params)
   }),
   defineMethod({
     name: 'emulator.shutdown',
@@ -134,7 +171,10 @@ export const EMULATOR_METHODS = [
     params: ShutdownParams,
     handler: async (params, context) =>
       context.runtime.emulatorShutdown(
-        params,
+        {
+          ...params,
+          closeTab: params.closeTab && emulatorViewerOf(context).showsHostWindow
+        },
         emulatorViewerOf(context),
         context.windowKey ? { callerWindowKey: context.windowKey } : undefined
       )
@@ -159,6 +199,13 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     params: EmulatorListDevicesParams,
     handler: async (params, { runtime }) => runtime.emulatorListDevices(params)
+  }),
+  defineMethod({
+    name: 'emulator.addFile',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AddFileParams,
+    handler: async (params, { runtime }) => runtime.emulatorAddFile(params)
   }),
   defineMethod({
     name: 'emulator.install',

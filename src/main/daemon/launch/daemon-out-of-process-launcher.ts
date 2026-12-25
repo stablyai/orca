@@ -7,7 +7,6 @@ import * as preflightGuard from './daemon-preflight-guard'
 import { createLaunchGuard } from './daemon-guard-liveness'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
-import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
 import * as launchedChild from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
@@ -16,7 +15,7 @@ import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch
 import { resolveAppImageGenerationDaemonLaunch } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
 import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
-import { launchMacDaemonFromStableBundle } from '../executable-host/macos/macos-daemon-launchd'
+import * as macLaunch from '../executable-host/macos/macos-stable-daemon-launch'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
 import { getDaemonPidPath, type DaemonLauncher, type DaemonProcessHandle } from './daemon-spawner'
 import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
@@ -25,10 +24,6 @@ import { createSameProtocolHandoverAttempt } from './daemon-live-handover'
 import { resolveDaemonFdClosingExec } from './daemon-fd-closing-exec'
 import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-
-// The fork fallback's readiness wait plus the lease and adapter connects must still fit the gate.
-const MAC_STABLE_LAUNCH_HANDOFF_MS =
-  LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS - childSpawn.DAEMON_CHILD_STARTUP_TIMEOUT_MS - 5_000
 
 export function createOutOfProcessLauncher(
   runtimeDir: string,
@@ -104,6 +99,7 @@ export function createOutOfProcessLauncher(
           startupTimeoutMs,
           spawnAdmission
         }
+        macLaunch.noteMacDaemonJitUse(policy)
         const guard = createLaunchGuard(leaseBase, getKnownOwner, onIncumbentReplaced, signal)
         const guardLive = (check?: boolean) => (check ? guard.assertNoLive() : undefined)
         const spawnDaemonProcess = async (
@@ -127,7 +123,7 @@ export function createOutOfProcessLauncher(
                   isCanceled: () => Boolean(signal?.aborted || isRestartCanceled())
                 }
               : undefined
-          const macResult = await launchMacDaemonFromStableBundle(
+          const macResult = await macLaunch.launchMacDaemonFromStableBundle(
             {
               ...targetParams,
               recovery: macRecovery,
@@ -209,7 +205,7 @@ export function createOutOfProcessLauncher(
                       launchOpts?.incumbentIdentity,
                       launchParams.userDataPath
                     ),
-                    macDeadlineMs: launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS,
+                    macDeadlineMs: launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
                     gen: await refreshAppImageGeneration()
                   })
                   if (staged.kind === 'declined') {
@@ -263,7 +259,7 @@ export function createOutOfProcessLauncher(
         try {
           const spawned = await spawnDaemonProcess({
             macLabelSuffix: policy.macLaunchdLabelSuffix,
-            macDeadlineMs: launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS,
+            macDeadlineMs: launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
             gen: launchGeneration,
             pruneStaging: true,
             checkLiveGuard: true

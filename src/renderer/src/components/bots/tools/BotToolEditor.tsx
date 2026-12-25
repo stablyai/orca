@@ -2,20 +2,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
-import {
-  freeBotToolName,
-  type BotToolContext,
-  type BotToolDetails,
-  type BotToolInput,
-  type BotToolServer
+import type {
+  BotToolContext,
+  BotToolDetails,
+  BotToolInput,
+  BotToolServer
 } from '../../../../../shared/bot-tools'
-import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { parseBotToolPaste } from '../../../../../shared/bot-tool-paste'
 import { botToolErrorMessage } from './bot-tools-client'
-import { botAgentLabel } from '../bot-presentation'
 import {
   botToolDraftError,
   botToolDraftInput,
@@ -23,7 +18,12 @@ import {
   emptyBotToolDraft
 } from '../../../../../shared/bots/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
+import { BotToolEditorFooter } from './BotToolEditorFooter'
+import { BotToolExecutionContext } from './BotToolExecutionContext'
+import { BotToolNameCollision } from './BotToolNameCollision'
+import { BotToolPasteDecision } from './BotToolPasteDecision'
 import { BotToolPastedServers } from './BotToolPastedServers'
+import { BotToolSourceField } from './BotToolSourceField'
 
 /** The editor outside a bot (Settings › MCP servers): its own words, and no bot facts. */
 export type BotToolEditorWords = {
@@ -31,10 +31,6 @@ export type BotToolEditorWords = {
   sourceHint: string
   nameTaken: (name: string) => string
 }
-
-// The source field as a growing box, for a pasted config: the input's look, many lines.
-const SOURCE_BOX =
-  'block max-h-60 min-h-9 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none [field-sizing:content] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30 data-[code=true]:font-mono data-[code=true]:text-xs'
 
 export function BotToolEditor({
   heading,
@@ -151,6 +147,8 @@ export function BotToolEditor({
     }
   }
   const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
+  const canSubmit =
+    !busy && !pending && !pasteError && !collision && (!invalid || canSubmitUntouchedInitial)
   return (
     <form
       className={cn('flex min-h-0 min-w-0 flex-col gap-4', heading && 'flex-1')}
@@ -187,57 +185,17 @@ export function BotToolEditor({
         {heading}
         <fieldset disabled={busy} className="min-w-0 space-y-4">
           {'folder' in context && !words ? (
-            <p className="text-xs text-muted-foreground">
-              {host
-                ? t('settings.bots.tools.details.executionContextOnHost', '{{agent}} · {{host}}', {
-                    agent: botAgentLabel(context.agent),
-                    host
-                  })
-                : t('settings.bots.tools.details.executionContext', '{{agent}} · This computer', {
-                    agent: botAgentLabel(context.agent)
-                  })}
-              <br />
-              {t('settings.bots.tools.details.workingFolder', 'Working folder:')}{' '}
-              <span className="break-all font-mono">{context.folder}</span>
-            </p>
+            <BotToolExecutionContext context={context} host={host} />
           ) : null}
           {!saved && (!heading || !expanded || pending || pasteError || many) ? (
-            <div className="space-y-2">
-              <Label htmlFor="bot-tool-source">
-                {words?.sourceLabel ??
-                  t('settings.bots.tools.details.sourceLabel', 'Server URL or start command')}
-              </Label>
-              {words ? (
-                <ImeTextarea
-                  id="bot-tool-source"
-                  autoFocus={!initial}
-                  rows={1}
-                  spellCheck={false}
-                  value={source}
-                  data-code={/\n/.test(source)}
-                  aria-invalid={Boolean(pasteError)}
-                  placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
-                  className={SOURCE_BOX}
-                  onChange={(event) => changeSource(event.target.value)}
-                />
-              ) : (
-                <Input
-                  id="bot-tool-source"
-                  autoFocus={!initial}
-                  value={source}
-                  aria-invalid={Boolean(pasteError)}
-                  placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
-                  onChange={(event) => changeSource(event.target.value)}
-                />
-              )}
-              <p hidden={many} className="text-xs text-muted-foreground">
-                {words?.sourceHint ??
-                  t(
-                    'settings.bots.tools.details.sourceHint',
-                    'Paste a server URL or start command, or enter the details yourself.'
-                  )}
-              </p>
-            </div>
+            <BotToolSourceField
+              value={source}
+              onChange={changeSource}
+              invalid={Boolean(pasteError)}
+              autoFocus={!initial}
+              hintHidden={many}
+              words={words}
+            />
           ) : null}
           {many && found ? (
             <BotToolPastedServers
@@ -258,32 +216,15 @@ export function BotToolEditor({
             />
           ) : null}
           {pending ? (
-            <div className="space-y-2 rounded-md border border-border p-3" role="status">
-              <p className="text-sm">
-                {t(
-                  'settings.bots.tools.details.pasteDecision',
-                  'You’ve edited the details. Applying this paste will replace those edits.'
-                )}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="secondary" onClick={() => apply(source)}>
-                  {t('settings.bots.tools.details.usePaste', 'Use this paste')}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setPending(false)
-                    setSource('')
-                    setPasteError(null)
-                    setExpanded(true)
-                  }}
-                >
-                  {t('settings.bots.tools.details.keepDetails', 'Keep my details')}
-                </Button>
-              </div>
-            </div>
+            <BotToolPasteDecision
+              onUsePaste={() => apply(source)}
+              onKeepDetails={() => {
+                setPending(false)
+                setSource('')
+                setPasteError(null)
+                setExpanded(true)
+              }}
+            />
           ) : null}
           <div className="!mb-2" hidden={many}>
             <Button
@@ -327,32 +268,17 @@ export function BotToolEditor({
             </div>
           ) : null}
           {collision ? (
-            <div className="space-y-2" role="alert">
-              <p className="text-xs text-destructive">
-                {words
-                  ? words.nameTaken(draft.name)
-                  : t(
-                      'settings.bots.tools.details.nameTaken',
-                      'A tool named {{name}} already exists. Choose another name.',
-                      { name: draft.name }
-                    )}
-              </p>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setDraft({ ...draft, name: freeBotToolName(draft.name, taken) })
-                  setManual(true)
-                  setTouched(true)
-                  setExpanded(true)
-                }}
-              >
-                {t('settings.bots.tools.details.useName', 'Use {{name}}', {
-                  name: freeBotToolName(draft.name, taken)
-                })}
-              </Button>
-            </div>
+            <BotToolNameCollision
+              name={draft.name}
+              taken={taken}
+              nameTaken={words?.nameTaken}
+              onUseName={(name) => {
+                setDraft({ ...draft, name })
+                setManual(true)
+                setTouched(true)
+                setExpanded(true)
+              }}
+            />
           ) : null}
           {pasteError || error || showInvalid ? (
             <p className="text-xs text-destructive" role="alert">
@@ -375,33 +301,13 @@ export function BotToolEditor({
           ) : null}
         </fieldset>
       </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border pt-3">
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
-          {t('settings.bots.tools.details.cancel', 'Cancel')}
-        </Button>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={
-            busy ||
-            pending ||
-            Boolean(pasteError) ||
-            collision ||
-            (Boolean(invalid) && !canSubmitUntouchedInitial)
-          }
-        >
-          {busy
-            ? t('settings.bots.tools.details.saving', 'Saving…')
-            : saved
-              ? t('settings.bots.tools.details.save', 'Save changes')
-              : many
-                ? t('settings.mcpServers.custom.addMany', 'Add {{count}} servers', {
-                    count: picked.length,
-                    defaultValue_one: 'Add {{count}} server'
-                  })
-                : t('settings.bots.tools.addButton', 'Add')}
-        </Button>
-      </div>
+      <BotToolEditorFooter
+        busy={busy}
+        canSubmit={canSubmit}
+        editing={Boolean(saved)}
+        addCount={many ? picked.length : null}
+        onCancel={onCancel}
+      />
     </form>
   )
 }

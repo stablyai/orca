@@ -10,7 +10,7 @@ import { resolveAgentRowPaneLiveTitle } from './agent-row-pane-live-title'
 import { workspaceTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import type { AppState } from '@/store/types'
-import type { DashboardAgentRow } from './dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { useBotForChatTab } from '@/components/bots/bot-workspace'
 import { isOwnBotHome } from '../../../../../shared/bots/bot-home-of'
 
