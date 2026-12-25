@@ -6831,8 +6831,6 @@
             "8c17d6786d": "Bölmeyi kapat",
             "copyTerminalId": "Terminal Kimliğini Kopyala",
             "2cf85a6a55": "Bölme kimliğini kopyala",
-            "39809d152f": "Başlık Belirle…",
-            "clearPaneTitle": "Bölme başlığını temizle",
             "06c2b0f043": "Bölme boyutlarını eşitle",
             "98bccf4fa2": "Terminali Aşağı Böl",
             "20e565d865": "Terminali Sağa Böl",
@@ -7465,13 +7463,16 @@
             "f85af9cda6": "Kaynak anlık görüntüleri ve terminal oturumları kullanılamıyor.",
             "f8e0d794b4": "Arka plan süreci yanıt vermiyor",
             "59f178fe11": "{{value0}}, arka plan sürecine ulaşılamıyor",
+            "21cacb16d1": "· uzak",
             "8a0472ab54": "{{value0}} ana makinesine ulaşılamadı; kaynakları bilinmiyor.",
+            "1ea066b73f": "Kaynaklarını görmek için {{value0}} öğesini güncelleyin.",
             "73a3fd68a9": "Repoyu daralt",
             "b12e31dfcb": "Repoyu genişlet",
             "d659d71d2d": "{{value0}} çalışma alanına devam et",
             "bbcd9b7b85": "Çalışma alanını daralt",
             "c4a8968bdd": "Çalışma alanını genişlet",
             "b10695d6ce": "Oturumu sonlandır",
+            "288a4dd177": "Orca",
             "53dd5560ae": "Orca'yı daralt",
             "e419d27083": "Orca'yı genişlet",
             "41ae4fa725": "Sonlandırılıyor…",
@@ -7484,10 +7485,7 @@
             "0f9e50eb07": "Diğer",
             "d406915b78": "Renderer",
             "81cd37af99": "Main",
-            "e9a5d3c2b1f0": "{{value0}} sonlandırılsın mı?",
-            "21cacb16d1": "· uzak",
-            "288a4dd177": "Orca",
-            "1ea066b73f": "Kaynaklarını görmek için {{value0}} öğesini güncelleyin."
+            "e9a5d3c2b1f0": "{{value0}} sonlandırılsın mı?"
           },
           "SshStatusSegment": {
             "3ad70e0365": "Uzak Ana Bilgisayarları Yönet…",
@@ -24089,7 +24087,10 @@
         "show": "Göster",
         "role": {
           "generalPurpose": "Genel amaçlı"
-        }
+        },
+        "loadingSteps": "Adımları yükleniyor…",
+        "earlierSteps": "Önceki adımlar gösterilmiyor",
+        "stepsUnread": "Adımları okunamadı"
       },
       "rewind": {
         "unsupported": "Bu sohbette önceki bir mesaja dönülemiyor.",
@@ -25197,7 +25198,12 @@
         "moveLoading": "Bilgisayarlar yükleniyor…",
         "moveNoTargets": "Eşlenmiş başka bilgisayar yok",
         "moveHere": "Bu bilgisayar",
-        "unknownAgent": "Ajan"
+        "unknownAgent": "Ajan",
+        "workflowCount_one": "{{count}} iş akışı",
+        "workflowCount_other": "{{count}} iş akışı",
+        "workflowsRegion": "İş akışları",
+        "tasksRegion": "Arka plan görevleri",
+        "workflowAgentCount": "{{done}}/{{total}} ajan"
       },
       "webhookSetup": {
         "heading": "Webhook kur",
@@ -25543,6 +25549,23 @@
       },
       "groupMember": {
         "sendInRoom": "Mesajları grup sohbetinde gönderin."
+      },
+      "workflowRun": {
+        "failed": "Başarısız",
+        "running": "Çalışıyor",
+        "queued": "Sırada",
+        "stopped": "Durduruldu",
+        "unknown": "Durum bilinmiyor",
+        "notRun": "Çalıştırılmadı",
+        "done": "Tamamlandı",
+        "failedCount": "{{count}} başarısız",
+        "runFailed": "Çalıştırma başarısız oldu",
+        "progress": "Görevlendirilen {{total}} ajandan {{done}} tanesi tamamlandı",
+        "unphased": "Ajanlar",
+        "more": "+{{count}} tane daha",
+        "phaseTitle": "Aşama {{index}}",
+        "phasePosition": "Aşama {{position}}/{{phases}}",
+        "notListed": "{{count}} tanesi daha listelenmiyor"
       }
     },
     "tab": {
@@ -30755,7 +30778,7 @@
       "serveSimUnavailable": "serve-sim kullanılamıyor.",
       "serveSimNoEndpoints": "serve-sim, akış uç noktalarını döndürmedi.",
       "serveSimEndpointUnreachable": "serve-sim başladı ancak akış uç noktasına erişilemiyor.",
-      "deviceHubInputBlocked": "Xcode'un Device Hub uygulaması bu simülatörün girişini devraldığı için dokunmalar ve yazılanlar ona ulaşmıyor. Device Hub'dan çıkın, ardından simülatörü yeniden bağlayın.",
+      "deviceHubInputBlocked": "Xcode'un Device Hub uygulaması veya başka bir otomasyon aracı bu simülatörün girişini devraldığı için dokunmalar ve yazılanlar ona ulaşmayabilir. O araçtan çıkıp simülatörü yeniden bağlayın veya emülatör panelindeki Girişi onar seçeneğini kullanın.",
       "androidSdkMissing": "Android SDK bulunamadı. Android Studio'yu yükleyin ve ANDROID_HOME değişkenini ayarlayın.",
       "adbUnavailable": "adb kullanılamıyor.",
       "noAndroidDevices": "Android cihazı veya AVD bulunamadı. Android Studio'da bir tane oluşturun.",
@@ -30884,6 +30907,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Çerçeve yok"
+    },
+    "repair": {
+      "title": "{{device}} girişi onarılsın mı?",
+      "description": "Bu işlem simülatörün sistem arayüzünü yeniden başlatır ve çalışan uygulamaları kapatır; kaydedilmemiş uygulama durumu kaybolabilir. Simülatör açık kalır.",
+      "action": "Girişi onar",
+      "shared": "Bu simülatörü başka çalışma alanları da kullanıyor. Onların bağlantısı kesilecek.",
+      "restarted": "Simülatörün giriş hizmetleri yeniden başlatıldı. Girişin çalıştığını görmek için ekrana dokunun.",
+      "failed": "Simülatörün girişi onarılamadı.",
+      "working": "Giriş onarılıyor ve yeniden bağlanılıyor…",
+      "open": "Girişi onar…"
     }
   },
   "ephemeralVm": {

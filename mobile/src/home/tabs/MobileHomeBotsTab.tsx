@@ -39,7 +39,7 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBottomBar'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
-import { homeBotFolders } from '../bots/home-bot-folders'
+import { useHomeBotPins } from '../bots/use-home-bot-pins'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
@@ -168,7 +168,7 @@ export function MobileHomeBotsTab(props: {
   const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
   const activeNow = useWhileActive(data.agentList.now, props.active)
-  const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
+  const { folders, overlay, ...pins } = useHomeBotPins(listedRows, folderSource, barHeight)
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
     [listedRows, query, folders]
@@ -352,6 +352,7 @@ export function MobileHomeBotsTab(props: {
             rows={shown}
             listedRows={listedRows}
             folders={folders}
+            {...pins}
             query={query}
             narrowed={narrowed}
             asks={askLines}
@@ -384,6 +385,7 @@ export function MobileHomeBotsTab(props: {
         />
       ) : null}
       {chrome}
+      {overlay}
     </>
   )
 }

@@ -83,7 +83,6 @@ export function TerminalPaneSurface({
     managerRef,
     menuAgentIds,
     menuChatMovePaneKey,
-    menuPaneHasCustomTitle,
     openQuickCommandEditor,
     paneCount,
     paneTitleBackground,
@@ -296,9 +295,6 @@ export function TerminalPaneSurface({
                 : openQuickCommandEditor({ type: 'global' }, hostId)
             }
             onToggleExpand={contextMenu.onToggleExpand}
-            onSetTitle={contextMenu.onSetTitle}
-            onClearPaneTitle={contextMenu.onClearPaneTitle}
-            canClearPaneTitle={menuPaneHasCustomTitle}
             onCopyTerminalId={() => void contextMenu.onCopyTerminalId()}
             onCopyPaneId={contextMenu.onCopyPaneId}
             {...terminalPaneMenuAgentIdProps(contextMenu, menuAgentIds)}

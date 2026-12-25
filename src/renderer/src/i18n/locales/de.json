@@ -6831,8 +6831,6 @@
             "8c17d6786d": "Bereich schließen",
             "copyTerminalId": "Terminal-ID kopieren",
             "2cf85a6a55": "Bereichs-ID kopieren",
-            "39809d152f": "Titel festlegen…",
-            "clearPaneTitle": "Bereichstitel leeren",
             "06c2b0f043": "Bereichsgrößen angleichen",
             "98bccf4fa2": "Terminal nach unten teilen",
             "20e565d865": "Terminal nach rechts teilen",
@@ -7465,13 +7463,16 @@
             "f85af9cda6": "Momentaufnahmen der Ressourcennutzung und Terminal-Sitzungen sind nicht verfügbar.",
             "f8e0d794b4": "Daemon antwortet nicht",
             "59f178fe11": "{{value0}}, Daemon nicht erreichbar",
+            "21cacb16d1": "· entfernt",
             "8a0472ab54": "{{value0}} konnte nicht erreicht werden; die Ressourcen sind unbekannt.",
+            "1ea066b73f": "{{value0}} aktualisieren, um die Ressourcen anzuzeigen.",
             "73a3fd68a9": "Repo einklappen",
             "b12e31dfcb": "Repo ausklappen",
             "d659d71d2d": "Arbeitsbereich {{value0}} fortsetzen",
             "bbcd9b7b85": "Arbeitsbereich einklappen",
             "c4a8968bdd": "Arbeitsbereich ausklappen",
             "b10695d6ce": "Sitzung zwangsweise beenden",
+            "288a4dd177": "Orca",
             "53dd5560ae": "Orca einklappen",
             "e419d27083": "Orca ausklappen",
             "41ae4fa725": "Wird zwangsweise beendet…",
@@ -7484,10 +7485,7 @@
             "0f9e50eb07": "Sonstige",
             "d406915b78": "Renderer",
             "81cd37af99": "Hauptprozess",
-            "e9a5d3c2b1f0": "{{value0}} zwangsweise beenden?",
-            "21cacb16d1": "· entfernt",
-            "288a4dd177": "Orca",
-            "1ea066b73f": "{{value0}} aktualisieren, um die Ressourcen anzuzeigen."
+            "e9a5d3c2b1f0": "{{value0}} zwangsweise beenden?"
           },
           "SshStatusSegment": {
             "3ad70e0365": "Remote-Hosts verwalten…",
@@ -24088,7 +24086,10 @@
         "show": "Anzeigen",
         "role": {
           "generalPurpose": "Allgemeiner Zweck"
-        }
+        },
+        "loadingSteps": "Schritte werden geladen…",
+        "earlierSteps": "Frühere Schritte werden nicht angezeigt",
+        "stepsUnread": "Die Schritte konnten nicht gelesen werden"
       },
       "rewind": {
         "unsupported": "Dieser Chat kann nicht zu einer früheren Nachricht zurückgesetzt werden.",
@@ -25170,7 +25171,12 @@
         "moveLoading": "Computer werden geladen…",
         "moveNoTargets": "Kein anderer Computer ist gekoppelt",
         "moveHere": "Dieser Computer",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "workflowCount_one": "{{count}} Workflow",
+        "workflowCount_other": "{{count}} Workflows",
+        "workflowsRegion": "Workflows",
+        "tasksRegion": "Hintergrundaufgaben",
+        "workflowAgentCount": "{{done}}/{{total}} Agenten"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
@@ -25540,6 +25546,23 @@
       },
       "groupMember": {
         "sendInRoom": "Sende Nachrichten im Gruppenchat."
+      },
+      "workflowRun": {
+        "failed": "Fehlgeschlagen",
+        "running": "Läuft",
+        "queued": "In Warteschlange",
+        "stopped": "Gestoppt",
+        "unknown": "Status unbekannt",
+        "notRun": "Nicht ausgeführt",
+        "done": "Fertig",
+        "failedCount": "{{count}} fehlgeschlagen",
+        "runFailed": "Lauf fehlgeschlagen",
+        "progress": "{{done}} von {{total}} zugewiesenen Agenten fertig",
+        "unphased": "Agenten",
+        "more": "+{{count}} weitere",
+        "phaseTitle": "Phase {{index}}",
+        "phasePosition": "Phase {{position}}/{{phases}}",
+        "notListed": "{{count}} weitere nicht aufgeführt"
       }
     },
     "tab": {
@@ -30853,7 +30876,7 @@
       "serveSimUnavailable": "serve-sim ist nicht verfügbar.",
       "serveSimNoEndpoints": "serve-sim hat keine Stream-Endpunkte zurückgegeben.",
       "serveSimEndpointUnreachable": "serve-sim wurde gestartet, aber der Stream-Endpunkt ist nicht erreichbar.",
-      "deviceHubInputBlocked": "Device Hub von Xcode hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe nicht an. Beende Device Hub und verbinde den Simulator erneut.",
+      "deviceHubInputBlocked": "Device Hub von Xcode oder ein anderes Automatisierungstool hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe möglicherweise nicht an. Beende das Tool und verbinde den Simulator erneut, oder nutze „Eingabe reparieren“ im Emulatorbereich.",
       "androidSdkMissing": "Android SDK nicht gefunden. Android Studio installieren und ANDROID_HOME setzen.",
       "adbUnavailable": "adb ist nicht verfügbar.",
       "noAndroidDevices": "Keine Android-Geräte oder AVDs gefunden. Eines in Android Studio erstellen.",
@@ -30982,6 +31005,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Kein Rahmen"
+    },
+    "repair": {
+      "title": "Eingabe auf {{device}} reparieren?",
+      "description": "Dadurch wird die Systemoberfläche des Simulators neu gestartet und laufende Apps werden geschlossen. Nicht gespeicherte App-Daten können verloren gehen. Der Simulator bleibt eingeschaltet.",
+      "action": "Eingabe reparieren",
+      "shared": "Dieser Simulator wird auch in anderen Arbeitsbereichen verwendet. Deren Verbindung wird getrennt.",
+      "restarted": "Die Eingabedienste des Simulators wurden neu gestartet. Tippe zum Testen auf den Bildschirm.",
+      "failed": "Die Eingabe des Simulators konnte nicht repariert werden.",
+      "working": "Eingabe wird repariert und neu verbunden…",
+      "open": "Eingabe reparieren…"
     }
   },
   "ephemeralVm": {

@@ -71,11 +71,11 @@ describe('useActivityInboxActions under Unreads', () => {
     expect(inbox.listedOnceRead()).toEqual([])
   })
 
-  it('keeps the row you opened listed once it reads', () => {
+  it('drops an opened agent and lets a later result on the same pane leave on U', () => {
     const entry = agentEntry('agent:a')
     const inbox = renderInbox([entry])
-    inbox.actions.openEntry(entry)
-    expect(inbox.listedOnceRead()).toEqual(['agent:a'])
-    expect(inbox.actions.toggleReadByKey('agent:a')).toBe(false)
+    expect(inbox.actions.openEntry(entry)).toBe(true)
+    expect(inbox.listedOnceRead()).toEqual([])
+    expect(inbox.actions.toggleReadByKey('agent:a')).toBe(true)
   })
 })

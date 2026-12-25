@@ -21,7 +21,7 @@ import {
   type CachedPairedBotRoster,
   type PairedBotRosterCache,
   type PairedBotServers
-} from '../paired-bot-rosters'
+} from '../hosts/paired-bot-rosters'
 import { saveHostBotRead, type HostBotRead } from './host-bot-copy-store'
 
 const READ_TIMEOUT_MS = 8_000

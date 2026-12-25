@@ -14,7 +14,10 @@ import type { QuestionPartyReads } from './question-party-facts'
 import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
 import { answersRequest } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
 import { botAnswerPayload } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
-import { botRequestPayload, type BotRequestRecord } from '../../../../bots/bot-request-view'
+import {
+  botRequestPayload,
+  type BotRequestRecord
+} from '../../../../bots/requests/bot-request-view'
 import { formatMessageBanner } from '../formatting/message-formatting'
 
 const ASKER_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000201')

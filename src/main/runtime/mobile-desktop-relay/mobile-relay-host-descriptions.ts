@@ -14,7 +14,7 @@ import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-s
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { hostBotCopyCounts } from '../../bots/host-bot-copies/host-bot-copy-store'
-import type { PairedBotRosterCache } from '../../bots/paired-bot-rosters'
+import type { PairedBotRosterCache } from '../../bots/hosts/paired-bot-rosters'
 import type {
   MobileDesktopRelayHostListing,
   MobileDesktopRelayListing,

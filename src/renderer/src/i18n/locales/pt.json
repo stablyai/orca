@@ -6305,12 +6305,14 @@
             "f85af9cda6": "Snapshots de recursos e sessões de terminal estão indisponíveis.",
             "f8e0d794b4": "O daemon não está respondendo",
             "59f178fe11": "{{value0}}, daemon inacessível",
+            "21cacb16d1": "· remoto",
             "73a3fd68a9": "Recolher repositório",
             "b12e31dfcb": "Expandir repositório",
             "d659d71d2d": "Retomar espaço de trabalho {{value0}}",
             "bbcd9b7b85": "Recolher espaço de trabalho",
             "c4a8968bdd": "Expandir espaço de trabalho",
             "b10695d6ce": "Encerrar sessão",
+            "288a4dd177": "Orca",
             "53dd5560ae": "Recolher Orca",
             "e419d27083": "Expandir Orca",
             "41ae4fa725": "Encerrando…",
@@ -6325,8 +6327,6 @@
             "81cd37af99": "Principal",
             "e9a5d3c2b1f0": "Encerrar {{value0}}?",
             "8a0472ab54": "Não foi possível acessar {{value0}}; seus recursos são desconhecidos.",
-            "21cacb16d1": "· remoto",
-            "288a4dd177": "Orca",
             "1ea066b73f": "Atualize {{value0}} para ver seus recursos."
           },
           "SshStatusSegment": {
@@ -20325,8 +20325,6 @@
             "8c17d6786d": "Fechar Painel",
             "copyTerminalId": "Copiar ID do Terminal",
             "2cf85a6a55": "Copiar ID do Painel",
-            "39809d152f": "Definir Título…",
-            "clearPaneTitle": "Limpar Título do Painel",
             "06c2b0f043": "Equalizar Tamanhos de Painel",
             "98bccf4fa2": "Dividir Terminal para Baixo",
             "20e565d865": "Dividir Terminal para a Direita",
@@ -25087,7 +25085,10 @@
         "show": "Mostrar",
         "role": {
           "generalPurpose": "Uso geral"
-        }
+        },
+        "loadingSteps": "Carregando as etapas…",
+        "earlierSteps": "As etapas anteriores não são exibidas",
+        "stepsUnread": "Não foi possível ler as etapas"
       },
       "drop": {
         "title": "Solte para anexar a este chat",
@@ -26506,7 +26507,13 @@
         "moveLoading": "Carregando computadores…",
         "moveNoTargets": "Nenhum outro computador está pareado",
         "moveHere": "Este computador",
-        "unknownAgent": "Agente"
+        "unknownAgent": "Agente",
+        "workflowCount_one": "{{count}} fluxo de trabalho",
+        "workflowCount_other": "{{count}} fluxos de trabalho",
+        "workflowCount_many": "{{count}} fluxos de trabalho",
+        "workflowsRegion": "Fluxos de trabalho",
+        "tasksRegion": "Tarefas em segundo plano",
+        "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {
         "heading": "Configurar um webhook",
@@ -26837,6 +26844,23 @@
       },
       "groupMember": {
         "sendInRoom": "Envie mensagens no chat em grupo."
+      },
+      "workflowRun": {
+        "failed": "Falhou",
+        "running": "Em execução",
+        "queued": "Na fila",
+        "stopped": "Interrompido",
+        "unknown": "Status desconhecido",
+        "notRun": "Não executado",
+        "done": "Concluído",
+        "failedCount": "{{count}} com falha",
+        "runFailed": "A execução falhou",
+        "progress": "{{done}} de {{total}} agentes designados concluídos",
+        "unphased": "Agentes",
+        "more": "+{{count}} mais",
+        "phaseTitle": "Fase {{index}}",
+        "phasePosition": "Fase {{position}}/{{phases}}",
+        "notListed": "Mais {{count}} não listados"
       }
     },
     "tab": {
@@ -31391,7 +31415,7 @@
       "serveSimUnavailable": "serve-sim não está disponível.",
       "serveSimNoEndpoints": "serve-sim não retornou endpoints de streaming.",
       "serveSimEndpointUnreachable": "serve-sim foi iniciado, mas seu endpoint de streaming não está acessível.",
-      "deviceHubInputBlocked": "O Device Hub do Xcode assumiu a entrada deste simulador, então toques e digitação não chegarão até ele. Feche o Device Hub e conecte o simulador novamente.",
+      "deviceHubInputBlocked": "O Device Hub do Xcode ou outra ferramenta de automação assumiu a entrada deste simulador, então toques e digitação podem não chegar até ele. Feche essa ferramenta e conecte o simulador novamente, ou use Reparar entrada no painel do emulador.",
       "androidSdkMissing": "Android SDK não encontrado. Instale o Android Studio e defina ANDROID_HOME.",
       "adbUnavailable": "adb não está disponível.",
       "noAndroidDevices": "Nenhum dispositivo Android ou AVD encontrado. Crie um no Android Studio.",
@@ -31520,6 +31544,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Sem moldura"
+    },
+    "repair": {
+      "title": "Reparar a entrada em {{device}}?",
+      "description": "Isso reinicia a interface do sistema do simulador e fecha os apps em execução, portanto dados não salvos podem ser perdidos. O simulador continua ligado.",
+      "action": "Reparar entrada",
+      "shared": "Outros espaços de trabalho também estão usando este simulador e serão desconectados.",
+      "restarted": "Os serviços de entrada do simulador foram reiniciados. Toque na tela para verificar se a entrada funciona.",
+      "failed": "Não foi possível reparar a entrada do simulador.",
+      "working": "Reparando a entrada e reconectando…",
+      "open": "Reparar entrada…"
     }
   },
   "ephemeralVm": {

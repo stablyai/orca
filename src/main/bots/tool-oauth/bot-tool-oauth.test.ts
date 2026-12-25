@@ -16,6 +16,7 @@ import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '.
 import { adoptLostBotToolSignIn } from './bot-tool-lost-login'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
+import { classifyAddedBotTool } from './bot-tool-owned-sign-in'
 import { startBotToolSignInAttempt, waitBotToolSignInAttempt } from './bot-tool-sign-in-attempts'
 import {
   connectBotToolSignIn,
@@ -663,6 +664,39 @@ describe('what an app’s address needs', () => {
     // An exact match: a trailing slash names another issuer.
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
+  })
+
+  it('says which private sign-in server a public app named, without asking it', async () => {
+    const asked: string[] = []
+    setBotToolOAuthDeps({
+      lookup: async (host) => [host === 'iam.corp.example' ? '10.0.0.5' : '93.184.216.34'],
+      fetch: async (url) => {
+        asked.push(new URL(url).host)
+        return String(url).endsWith('/mcp')
+          ? new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer' } })
+          : Response.json({
+              resource: 'https://app.example/mcp',
+              authorization_servers: ['https://iam.corp.example/oauth2/']
+            })
+      }
+    })
+    await expect(
+      classifyAddedBotTool({ name: 'app', url: 'https://app.example/mcp' })
+    ).rejects.toThrow(
+      'This app’s sign-in server, https://iam.corp.example, is on a private address. Orca blocks that for an app on a public address.'
+    )
+
+    const added = { ...key, credentialId: 'cred-0002' }
+    await createBotToolSignIn(added, 'https://app.example/mcp')
+    for (const mode of ['routed', 'paste'] as const) {
+      // The code stays one that clients from before `privateOrigin` have words for.
+      expect(await startBotToolSignInAttempt('device', added, mode)).toMatchObject({
+        state: 'failed',
+        code: 'unavailable',
+        privateOrigin: 'https://iam.corp.example'
+      })
+    }
+    expect(new Set(asked)).toEqual(new Set(['app.example']))
   })
 
   it('probes plain-http off-loopback servers for open MCP, refuses 401/403 and non-http schemes, and short-circuits saved-tool probes', async () => {

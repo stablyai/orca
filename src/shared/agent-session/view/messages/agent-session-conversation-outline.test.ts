@@ -19,6 +19,23 @@ describe('assistantReplyProse', () => {
     expect(assistantReplyProse([{ type: 'text', text }])).toBe('Example: Then restart.')
   })
 
+  it('reads links and paired marks as words and keeps literal ones', () => {
+    const text = [
+      'Opened [#123](https://github.com/acme/app/pull/123) and *tested* it.',
+      '- ~~Old~~ notes: `__init__.py`, ~/notes.md, src/**/*.ts',
+      '- **Two',
+      '  lines** in dist/*',
+      '- and *.map'
+    ].join('\n')
+
+    expect(assistantReplyProse([{ type: 'text', text }])).toBe(
+      'Opened #123 and tested it. Old notes: __init__.py, ~/notes.md, src/**/*.ts Two lines in dist/* and *.map'
+    )
+    expect(assistantReplyProse([{ type: 'text', text: `**${'a'.repeat(3000)}\nb**` }])).toBe(
+      'a'.repeat(200)
+    )
+  })
+
   it('drops inline visual and webhook directive lines from the preview', () => {
     const text = [
       'Here is the breakdown:',

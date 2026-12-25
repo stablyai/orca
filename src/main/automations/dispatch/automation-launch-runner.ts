@@ -58,7 +58,7 @@ export class AutomationDispatchRefusedError extends Error {
   }
 }
 
-/** A launch the runtime held for a stopped WSL distro is a retryable skip, not a crash (E9). */
+/** A launch the runtime held for a stopped WSL distro is a retryable skip, not a crash. */
 function heldForStoppedWslDistro(error: unknown): AutomationRunFailure | null {
   const hold = parseWslDistroHold(errorMessage(error))
   return hold ? automationRunFailure('wslDistroStopped', { distro: hold.distro }) : null

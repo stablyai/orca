@@ -524,6 +524,7 @@ import {
   EmulatorKeyboardParams,
   EmulatorListDevicesParams,
   EmulatorListSimulatorsParams,
+  EmulatorRepairInputParams,
   EmulatorUnregisterActiveParams,
   ExecParams,
   GestureParams,
@@ -1268,7 +1269,8 @@ import {
   SubscribeTurnCompletionsParams,
   ThreadGoalParams,
   ToolCallerParams,
-  UnsubscribeParams
+  UnsubscribeParams,
+  WorkflowAgentTranscriptParams
 } from './structured-agent-session/structured-agent-session-params'
 import { RespondToQuestionParams } from './structured-agent-session/structured-agent-session-question-params'
 import {
@@ -1276,7 +1278,10 @@ import {
   QueuedMessageMoveParams,
   QueuedMessageUpdateParams
 } from './structured-agent-session/structured-agent-session-queued-edit-params'
-import { RenameParams } from './structured-agent-session/structured-agent-session-rename-params'
+import {
+  AdoptCodexThreadNamesParams,
+  RenameParams
+} from './structured-agent-session/structured-agent-session-rename-params'
 import {
   EarlierOperationsParams,
   SendRecordedParams
@@ -1534,6 +1539,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentHooks.status': null,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
+  'agentSession.adoptCodexThreadNames': AdoptCodexThreadNamesParams,
   'agentSession.agents': AgentsParams,
   'agentSession.approveAutoReviewDenial': AutoReviewApprovalParams,
   'agentSession.backgroundCommand': BackgroundCommandParams,
@@ -1601,6 +1607,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,
+  'agentSession.workflowAgentTranscript': WorkflowAgentTranscriptParams,
   'agentSessionAttachment.read': AttachmentReadParams,
   'agentSessionAttachment.readTextChunk': AttachmentTextReadParams,
   'agentSessionAttachment.uploadAbort': AttachmentUploadIdParams,
@@ -2042,6 +2049,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.openUrl': OpenUrlParams,
   'emulator.permissions': PermissionsParams,
   'emulator.readCapture': ReadCaptureParams,
+  'emulator.repairInput': EmulatorRepairInputParams,
   'emulator.rotate': RotateParams,
   'emulator.screenshot': AxParams,
   'emulator.shutdown': ShutdownParams,

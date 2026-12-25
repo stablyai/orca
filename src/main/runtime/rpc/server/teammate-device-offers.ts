@@ -2,7 +2,7 @@
 // teammate's phone that their computer asks for.
 import { mintBotShareOffer, type BotShareOfferDeps } from './pairing/bot-share-offer'
 import { DeliverAgainError } from '../../../connector-cloud/connector-deliver-again'
-import type { BotShareOfferMint } from '../../../bots/bot-team-share-deliveries'
+import type { BotShareOfferMint } from '../../../bots/sharing/bot-team-share-deliveries'
 import { provisionBotSharePhone, type BotSharePhoneDeps } from './pairing/bot-share-phone'
 import type {
   BotShareProvisionedPhone,

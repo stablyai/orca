@@ -29,6 +29,7 @@ import {
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
+import { observeRemoveStatus, reportAgentHookFailure } from './agent-hook-failure-sink'
 import {
   pluginAgents,
   installPluginAgents,
@@ -167,6 +168,9 @@ async function installHooks(
             shouldHydrateShellPath: options.shouldHydrateShellPath
           })
   } catch (error) {
+    if (targets.some((t) => options.shouldContinue?.(t.agent) !== false)) {
+      reportAgentHookFailure('setup', 'none', error)
+    }
     const detail = errorMessage(error)
     const skipped = installers.map(([agent]) =>
       disabled.has(agent)
@@ -186,13 +190,8 @@ async function installHooks(
       continue
     }
     if (shouldContinue && !shouldContinue(agent)) {
-      results.push(
-        skippedStatus(
-          agent,
-          'hooks_disabled',
-          'Agent status hooks were disabled before install completed.'
-        )
-      )
+      const msg = 'Agent status hooks were disabled before install completed.'
+      results.push(skippedStatus(agent, 'hooks_disabled', msg))
       continue
     }
     const presence = presenceByAgent[agent]
@@ -236,14 +235,15 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
   clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
+  const { launchSettings } = options
   for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
     if (allowed !== null && !allowed.has(agent)) {
       continue
     }
     try {
-      results.push(await remove({ launchSettings: options.launchSettings }))
+      results.push(observeRemoveStatus(agent, await remove({ launchSettings }), false))
     } catch (error) {
-      results.push(errorStatus(agent, error))
+      results.push(observeRemoveStatus(agent, errorStatus(agent, error), false))
     }
   }
   return results
@@ -258,9 +258,9 @@ export async function removeManagedAgentHooksAsync(
       ([agent]) => allowed === null || allowed.has(agent)
     ).map(async ([agent, remove]) => {
       try {
-        return await remove()
+        return observeRemoveStatus(agent, await remove())
       } catch (error) {
-        return errorStatus(agent, error)
+        return observeRemoveStatus(agent, errorStatus(agent, error))
       }
     })
   )
