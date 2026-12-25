@@ -1,5 +1,6 @@
 // The row you opened, kept in the list while it isn't listed; an item that left Needs you stays only to anchor its reply.
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import type React from 'react'
 import { useAppStore } from '@/store'
 import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -23,7 +24,7 @@ export function useActivityInboxOpenedEntry({
 }: {
   listedEntries: ActivityInboxEntry[]
   opened: ActivityInboxEntry | null
-  setOpened: (entry: null) => void
+  setOpened: React.Dispatch<React.SetStateAction<ActivityInboxEntry | null>>
   popoverItemKey: string | null
   countedBotsByKey: ReadonlyMap<string, Bot>
   itemsByBot: BotItemsByBot
@@ -63,8 +64,9 @@ export function useActivityInboxOpenedEntry({
   // Forgotten, so a later disconnect or pause can't bring the row back. After the commit, which hands its focus on.
   useEffect(() => {
     if (dropped) {
-      setOpened(null)
+      // A row opened since that commit stays.
+      setOpened((current) => (current === opened ? null : current))
     }
-  }, [dropped, setOpened])
+  }, [dropped, opened, setOpened])
   return { entries, openedItemLeft }
 }
