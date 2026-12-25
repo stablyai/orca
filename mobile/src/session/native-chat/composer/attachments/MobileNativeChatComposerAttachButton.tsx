@@ -44,12 +44,26 @@ type AddSheet = {
   skillCount: number
 }
 
-function failedRecentPhotoPick(error: unknown): MobileRecentPhotoPick {
+// Opens the shell's sheet only when the upload reads it, so the draft destination is held from the press.
+function deferredRecentPhotoPick(
+  pickRecentPhotos: () => Promise<MobileRecentPhotoPick | null>
+): MobileRecentPhotoPick {
+  let picking: Promise<MobileRecentPhotoPick | null> | null = null
   return {
     recentPhotos: {
-      [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(error) })
+      async *[Symbol.asyncIterator]() {
+        const pick = await (picking ??= pickRecentPhotos())
+        if (pick) {
+          yield* pick.recentPhotos
+        }
+      }
     },
-    release: () => {}
+    release: (kept) => {
+      void picking?.then(
+        (pick) => pick?.release(kept),
+        () => {}
+      )
+    }
   }
 }
 
@@ -95,13 +109,8 @@ export function MobileNativeChatComposerAttachButton({
     : library
       ? () => setRecentOpen(true)
       : pickRecentPhotos
-        ? () => {
-            pickRecentPhotos().then(
-              (pick) => pick && onAttachImages(pick),
-              // The upload's own error toast explains a refused pick, such as an oversized photo.
-              (error: unknown) => onAttachImages(failedRecentPhotoPick(error))
-            )
-          }
+        ? // The upload's own error toast explains a refused pick, such as an oversized photo.
+          () => onAttachImages(deferredRecentPhotoPick(pickRecentPhotos))
         : undefined
   if (!open) {
     return null
