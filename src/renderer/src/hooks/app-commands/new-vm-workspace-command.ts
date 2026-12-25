@@ -90,6 +90,7 @@ async function createVmWorkspace(): Promise<void> {
       now.activeModal === 'none'
     )
   }
+  const warmedStartup = loadQuickStartupPlan().catch(() => undefined)
   const result = await checkRuntimeHooks('local', source.id)
   if (result.status === 'error') {
     throw new Error(
@@ -118,7 +119,7 @@ async function createVmWorkspace(): Promise<void> {
   const start = async (recipe: OrcaVmRecipe): Promise<void> => {
     const [retired, { buildQuickComposerStartup }] = await Promise.all([
       window.api.worktrees.listRetiredNames({ repoId: source.id }),
-      loadQuickStartupPlan()
+      warmedStartup.then((plan) => plan ?? loadQuickStartupPlan())
     ])
     const state = useAppStore.getState()
     const pending = Object.values(state.pendingWorktreeCreations)
