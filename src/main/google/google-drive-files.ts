@@ -53,8 +53,8 @@ export function driveIdOf(ref: string): string | null {
         return id
       }
     }
-    const id = url.searchParams.get('id')
-    if (id && /^[A-Za-z0-9_-]+$/.test(id)) {
+    const id = /^[A-Za-z0-9_-]+/.exec(url.searchParams.get('id') ?? '')?.[0]
+    if (id) {
       return id
     }
     throw new GoogleToolError(
