@@ -5,6 +5,10 @@ import {
   flushTerminalOutput,
   writeTerminalOutput
 } from '../terminal-output/pane-terminal-output-scheduler'
+import {
+  discardTerminalOutput,
+  hasQueuedTerminalOutput
+} from '../terminal-output/pane-terminal-output-queue-registry'
 import { installCompletedFramePresent } from './terminal-completed-frame-present'
 
 const OPEN = '\x1b[?2026h\x1b[H'
@@ -63,11 +67,13 @@ it('shows each finished frame before the next one replaces it', async () => {
   expect(tui.shown()).toBe('frame 2')
 
   // At most one early paint per display frame.
-  await tui.write(`${CLOSE}${OPEN}frame 4`)
+  await tui.write(CLOSE)
+  await tui.write(`${OPEN}frame 4`)
   expect(tui.shown()).toBe('frame 2')
 
   tui.nextDisplayFrame()
-  await tui.write(`${CLOSE}${OPEN}frame 5`)
+  await tui.write(CLOSE)
+  await tui.write(`${OPEN}frame 5`)
   expect(tui.shown()).toBe('frame 4')
   tui.terminal.dispose()
 })
@@ -97,12 +103,21 @@ it.each([
   tui.terminal.dispose()
 })
 
-it('never shows a clear that follows a frame closed in the same write', async () => {
+it.each([
+  ['in the closing write', [`${CLOSE}${CLEAR}`, `${OPEN}frame 4`]],
+  ['between a close and an open', [`${CLOSE}${CLEAR}${OPEN}frame 4`]],
+  ['before reopening under another spelling', [`${CLOSE}${CLEAR}\x1b[?25;2026h${CLOSE}${OPEN}`]],
+  ['after a close split across writes', ['\x1b[?20', `26l${CLEAR}${OPEN}frame 4`]],
+  [
+    'after a split close, before two more frames',
+    ['\x1b[?2026', `l${CLEAR}${OPEN}frame 4${CLOSE}${OPEN}frame 5`]
+  ]
+])('never shows a clear that follows a finished frame %s', async (_where, writes) => {
   const tui = await tuiThatLostAPaint()
   await tui.write(`${OPEN}frame 3`)
-  for (const reopen of ['', `\x1b[?25;2026h${CLOSE}`]) {
-    tui.nextDisplayFrame()
-    await tui.write(`${CLOSE}${CLEAR}${reopen}${OPEN}frame 4`)
+  tui.nextDisplayFrame()
+  for (const data of writes) {
+    await tui.write(data)
     expect(tui.shown()).toBe('frame 2')
   }
   tui.terminal.dispose()
@@ -118,6 +133,10 @@ it('waits for output the scheduler still holds while xterm parses inside its wri
 
   expect(tui.terminal.modes.synchronizedOutputMode).toBe(true)
   expect(tui.shown()).toBe('frame 0')
+
+  expect(hasQueuedTerminalOutput(tui.terminal)).toBe(true)
+  discardTerminalOutput(tui.terminal)
+  expect(hasQueuedTerminalOutput(tui.terminal)).toBe(false)
   tui.terminal.dispose()
 })
 

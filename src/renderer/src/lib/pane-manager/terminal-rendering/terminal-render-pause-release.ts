@@ -23,7 +23,7 @@ type TerminalWithRenderService = {
     _renderService?: MaybePausableRenderService
     _writeBuffer?: { _writeBuffer?: unknown[]; _bufferOffset?: number }
     _inputHandler?: {
-      onRequestRefreshRows?: (listener: (rows?: unknown) => void) => { dispose: () => void }
+      onRequestRefreshRows?: (listener: () => void) => { dispose: () => void }
     }
     coreService?: { decPrivateModes?: { synchronizedOutput?: boolean } }
     _coreService?: { decPrivateModes?: { synchronizedOutput?: boolean } }
@@ -290,10 +290,10 @@ export function readWriteBeingParsed(terminal: unknown): { data: string; isLast:
   return typeof data === 'string' ? { data, isLast: writes?.length === (offset ?? 0) + 1 } : null
 }
 
-/** Reports the rows each parsed write changed; `undefined` asks for a full refresh, as DEC 2026 reset does. Null if xterm lacks the event. */
+/** Fires while parsing whenever output changed the screen or DEC 2026 closed. Null if xterm lacks the event. */
 export function onRowsNeedRefresh(
   terminal: unknown,
-  listener: (rows?: unknown) => void
+  listener: () => void
 ): { dispose: () => void } | null {
   const input = (terminal as TerminalWithRenderService | null)?._core?._inputHandler
   return input?.onRequestRefreshRows?.(listener) ?? null

@@ -120,6 +120,12 @@ export const FOREGROUND_BACKLOG_WARNING =
 export const ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY = (): boolean => true
 
 export const queuedByTerminal = new Map<ForegroundTerminalOutputTarget, QueueEntry>()
+// Drain and flush detach an entry while writing it, and xterm may parse inside that write.
+export const charsLeftAfterTake = new WeakMap<object, number>()
+
+export function hasQueuedTerminalOutput(terminal: ForegroundTerminalOutputTarget): boolean {
+  return queuedByTerminal.has(terminal) || (charsLeftAfterTake.get(terminal) ?? 0) > 0
+}
 setTerminalOutputDebugQueueReader(() => queuedByTerminal.values())
 const backlogRecoveryByTerminal = new WeakMap<
   ForegroundTerminalOutputTarget,
@@ -233,6 +239,7 @@ export function discardTerminalOutput(
   terminal: ForegroundTerminalOutputTarget
 ): readonly { data: string }[] {
   exposeTerminalOutputSchedulerDebugApi()
+  charsLeftAfterTake.delete(terminal)
   const entry = queuedByTerminal.get(terminal)
   if (entry) {
     // Why: discarded chunks still consumed their deliveries — credit them or main's in-flight window leaks (fireQueuedAckCredits).

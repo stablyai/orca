@@ -1,7 +1,6 @@
 import type { IDisposable, Terminal } from '@xterm/xterm'
 import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
-import { hasDetachedQueuedOutput } from '../terminal-output/pane-terminal-output-queue-chunks'
-import { queuedByTerminal } from '../terminal-output/pane-terminal-output-queue-registry'
+import { hasQueuedTerminalOutput } from '../terminal-output/pane-terminal-output-queue-registry'
 import {
   hasQueuedPaint,
   onRowsNeedRefresh,
@@ -38,7 +37,7 @@ export function installCompletedFramePresent(
   let framesInDisplayFrame = 0
   let displayFrameAtOpen: CSSNumberish | null = null
   let presentedDisplayFrame: CSSNumberish | null = null
-  // The write that closed the last frame, until something else changes or paints the screen.
+  // The write that ended by closing a frame, until something else changes or paints the screen.
   let closingWrite: string | null = null
   const element = terminal.element
   const timeline = element?.ownerDocument.timeline
@@ -50,29 +49,23 @@ export function installCompletedFramePresent(
 
   const wheelIsActive = (now: number): boolean => now - lastWheelAt <= WHEEL_ACTIVE_MS
 
-  // Only a frame that directly follows the finished one, with its own end still to come.
+  // Opening at the very start of the next write means the screen is exactly the finished frame.
   const nextFrameHasOnlyBegun = (): boolean => {
     const write = readWriteBeingParsed(terminal)
-    if (!write?.isLast || closingWrite === null) {
-      return false
-    }
-    const { data } = write
-    const openAt = data.lastIndexOf(FRAME_MARKER)
-    const followsClose =
-      data === closingWrite
-        ? data.indexOf(FRAME_CLOSE) === openAt - FRAME_CLOSE.length
-        : openAt === 0 && closingWrite.endsWith(FRAME_CLOSE)
     return (
-      followsClose &&
-      data.startsWith(FRAME_OPEN, openAt) &&
-      !queuedByTerminal.has(terminal) &&
-      !hasDetachedQueuedOutput(terminal)
+      closingWrite !== null &&
+      write !== null &&
+      write.isLast &&
+      write.data !== closingWrite &&
+      write.data.startsWith(FRAME_OPEN) &&
+      write.data.lastIndexOf(FRAME_MARKER) === 0 &&
+      !hasQueuedTerminalOutput(terminal)
     )
   }
 
-  // xterm reports changed rows at the end of each write, including the closing one.
-  const changed = onRowsNeedRefresh(terminal, (rows) => {
-    if (rows && closingWrite !== null && readWriteBeingParsed(terminal)?.data !== closingWrite) {
+  // xterm reports changes at the end of each write, including the closing one.
+  const changed = onRowsNeedRefresh(terminal, () => {
+    if (closingWrite !== null && readWriteBeingParsed(terminal)?.data !== closingWrite) {
       closingWrite = null
     }
   })
@@ -132,7 +125,7 @@ export function installCompletedFramePresent(
         changed && terminal.modes.synchronizedOutputMode && wheelIsActive(performance.now())
           ? readWriteBeingParsed(terminal)
           : null
-      closingWrite = write?.data ?? null
+      closingWrite = write?.data.endsWith(FRAME_CLOSE) ? write.data : null
       return false
     })
   )

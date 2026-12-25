@@ -1,25 +1,18 @@
 import { flattenRetainedSlice } from '../../../../../shared/text/flatten-retained-slice'
 import { resolveSynchronizedOutputSafeSplit } from '../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
-import type {
-  QueueEntry,
-  QueuedWrite,
-  TerminalOutputBeforeWrite,
-  TerminalOutputParsedCallback
+import {
+  charsLeftAfterTake,
+  type QueueEntry,
+  type QueuedWrite,
+  type TerminalOutputBeforeWrite,
+  type TerminalOutputParsedCallback
 } from './pane-terminal-output-queue-registry'
 import { recordTerminalOutputQueueDebugPressure } from './pane-terminal-output-scheduler-debug'
 
 type ForegroundRefreshSyncResolver = () => boolean
 const ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY = (): boolean => true
 
-const lastTakenEntries = new WeakMap<object, QueueEntry>()
-
-/** Drain and flush detach an entry from the queue map while writing it, and xterm may parse inside that write. */
-export function hasDetachedQueuedOutput(terminal: object): boolean {
-  return (lastTakenEntries.get(terminal)?.queuedChars ?? 0) > 0
-}
-
 export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite | null {
-  lastTakenEntries.set(entry.terminal, entry)
   let remaining = limit
   let data = ''
   // Join source chunks once; repeated `data += chunk` can flatten tiny-chunk floods.
@@ -127,6 +120,7 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
   if (entry.queuedChars < 0) {
     entry.queuedChars = 0
   }
+  charsLeftAfterTake.set(entry.terminal, entry.queuedChars)
   recordTerminalOutputQueueDebugPressure()
   const assembledData = dataParts ? dataParts.join('') : data
   return assembledData
