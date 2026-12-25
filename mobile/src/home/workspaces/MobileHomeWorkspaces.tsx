@@ -1,0 +1,297 @@
+import { FolderGit2, Plus, SlidersHorizontal } from 'lucide-react-native'
+import { useCallback, useMemo, useState, type ReactElement } from 'react'
+import { View, type RefreshControlProps, type StyleProp, type ViewStyle } from 'react-native'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
+import { groupByChoices } from '../../host-screen/workspace-options/workspace-option-controls-copy'
+import { WorkspaceOptionsDrawer } from '../../host-screen/workspace-options/workspace-options-sheet'
+import type { WorkspaceOptionsModel } from '../../host-screen/workspace-options/workspace-options-model'
+import type { Translate } from '../../i18n/mobile-i18n'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { worktreeReadStateWrite } from '../../host-screen/workspace-actions/workspace-row-menu-operations'
+import { useOpenMobileSession } from '../../session/use-open-mobile-session'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type { MobileHomeData } from '../use-mobile-home-data'
+import { MobileHomeTabEmpty } from '../tabs/MobileHomeTabEmpty'
+import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
+import { useWhileActive } from '../tabs/use-while-active'
+import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspace-sections'
+import type { useHomeWorkspaceView } from './use-home-workspace-view'
+import { MobileHomeWorkspaceList } from './MobileHomeWorkspaceList'
+
+const COMPUTER_GROUP = 'computer'
+
+const homeGroupByChoices = (t: Translate) => [
+  ...groupByChoices(t),
+  { id: COMPUTER_GROUP, label: t('homeWorkspaces.groupByComputer', 'Computer') }
+]
+
+/** The Sessions tab's Workspaces: every computer's workspaces in the desktop list's shape, with its options. */
+export function MobileHomeWorkspaces(props: {
+  data: MobileHomeData
+  active: boolean
+  /** The field's text; the list filters by `search`, which waits for typing to pause. */
+  query: string
+  search: string
+  onQueryChange: (query: string) => void
+  workspaceView: ReturnType<typeof useHomeWorkspaceView>
+  tabTitle: MobileHomeTabTitleState
+  refreshControl: ReactElement<RefreshControlProps>
+  contentContainerStyle: StyleProp<ViewStyle>
+  onCoveredHeightChange: (height: number) => void
+  onNewWorkspace?: () => void
+}) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const { data, search } = props
+  const hosts = data.sortedHosts
+  const liveInfo = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(data.worktreeInfo).filter(([id]) => data.hostStates[id] === 'connected')
+      ),
+    [data.worktreeInfo, data.hostStates]
+  )
+  const worktreeInfo = useWhileActive(liveInfo, props.active)
+  const { value, settings } = props.workspaceView
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const listed = useHomeWorkspaceSections({
+    hosts,
+    clients: data.allClients,
+    active: props.active && data.homeFocused,
+    worktreeInfo,
+    value,
+    search
+  })
+  const openMobileSession = useOpenMobileSession()
+  const { computerOf } = listed
+  const computerOfRow = useCallback((row: Worktree) => computerOf.get(row), [computerOf])
+  const computerTitles = useMemo(
+    () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
+    [hosts]
+  )
+  // Only a list that really mixes computers names them; one computer on every row tells you nothing.
+  const mixesComputers = useMemo(
+    () => new Set(listed.rows.map((row) => computerOf.get(row))).size > 1,
+    [listed.rows, computerOf]
+  )
+  const computerTitle = useCallback(
+    (row: Worktree) => {
+      const hostId = mixesComputers ? computerOf.get(row) : undefined
+      return hostId ? (computerTitles.get(hostId) ?? null) : null
+    },
+    [mixesComputers, computerOf, computerTitles]
+  )
+  const open = useCallback(
+    (row: Worktree, paneKey?: string) => {
+      const hostId = computerOf.get(row)
+      if (!hostId) {
+        return
+      }
+      if (row.unread) {
+        readOnArrival(data.allClients, hostId, row)
+      }
+      openMobileSession({
+        hostId,
+        worktreeId: row.worktreeId,
+        name: row.displayName.trim() || row.repo,
+        ...(row.hostId?.startsWith('runtime:') ? { executionHost: row.hostId } : {}),
+        // This list spans computers, so Back returns here rather than to one computer's list.
+        standalone: true,
+        ...(paneKey ? { paneKey } : {})
+      })
+    },
+    [computerOf, openMobileSession, data.allClients]
+  )
+
+  const { visibleComputerIds } = listed
+  const optionHosts = useMemo(
+    () => hosts.map((host) => ({ id: host.id, label: homeComputerTitle(host) })),
+    [hosts]
+  )
+  const model: WorkspaceOptionsModel = {
+    view: value.view,
+    settings,
+    groupBy: {
+      selected: value.groupByComputer ? COMPUTER_GROUP : value.view.groupBy,
+      choices: homeGroupByChoices,
+      onSelect: (id) => {
+        const choice = groupByChoices(t).find((candidate) => candidate.id === id)
+        settings.setGroupBy(choice ? choice.id : COMPUTER_GROUP)
+      }
+    },
+    hostFilter: {
+      hosts: optionHosts,
+      visible: visibleComputerIds,
+      checked: (host) => visibleComputerIds?.includes(host.id) ?? false,
+      toggle: (host) => {
+        const shown = visibleComputerIds ?? []
+        const next = shown.includes(host.id)
+          ? shown.filter((id) => id !== host.id)
+          : [...shown, host.id]
+        // Hiding every computer would leave nothing to list.
+        if (next.length === 0) {
+          return undefined
+        }
+        return () => settings.setVisibleComputers(next.length === optionHosts.length ? null : next)
+      },
+      toggleAll: () =>
+        settings.setVisibleComputers(
+          visibleComputerIds || !optionHosts[0] ? null : [optionHosts[0].id]
+        ),
+      hasRemote: optionHosts.length > 1
+    },
+    uniqueRepos: listed.uniqueRepos,
+    projectOrderBy: listed.projectOrderBy,
+    activeFilterCount: listed.activeFilterCount,
+    showClearProjectFilter: listed.showClearProjectFilter,
+    mayHaveServerHosts: listed.rows.some((row) => row.desktopOtherClient === true),
+    hasFolderWorkspaces: listed.rows.some((row) => row.workspaceKind === 'folder-workspace'),
+    pendingLine: null
+  }
+
+  const emptyState = (): ReactElement => {
+    if (listed.loadingRepos) {
+      return <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
+    }
+    const trimmed = search.trim()
+    if (trimmed) {
+      return (
+        <WorkspacesEmpty
+          title={t('homeWorkspaces.noMatches', 'No workspaces match “{{query}}”', {
+            query: trimmed
+          })}
+        />
+      )
+    }
+    if (hosts.length === 0) {
+      return (
+        <WorkspacesEmpty
+          title={t('homeWorkspaces.emptyTitle', 'No workspaces')}
+          message={t('homeWorkspaces.pairComputer', 'Pair a computer to see its workspaces here.')}
+        />
+      )
+    }
+    const shown = hosts.filter(
+      (host) => !visibleComputerIds || visibleComputerIds.includes(host.id)
+    )
+    if (!shown.some((host) => worktreeInfo[host.id]?.rows)) {
+      const waiting = shown.some((host) =>
+        data.hostStates[host.id] === 'connected'
+          ? !worktreeInfo[host.id]?.catalogUnavailable
+          : !data.unreachableHosts.has(host.id)
+      )
+      return waiting ? (
+        <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
+      ) : (
+        <WorkspacesEmpty
+          title={t('agents.list.noComputerTitle', 'No computer connected')}
+          message={t(
+            'homeWorkspaces.noComputerBody',
+            'Workspaces show up here once a computer connects.'
+          )}
+        />
+      )
+    }
+    return listed.activeFilterCount > 0 ? (
+      <WorkspacesEmpty
+        title={t('homeWorkspaces.filteredTitle', 'No workspaces match these filters')}
+        action={{
+          label: t('homeWorkspaces.clearFilters', 'Clear filters'),
+          onPress: settings.clearFilters
+        }}
+      />
+    ) : (
+      <WorkspacesEmpty
+        title={t('homeWorkspaces.emptyTitle', 'No workspaces')}
+        message={t('homeWorkspaces.emptyBody', 'Create a workspace and it shows up here.')}
+      />
+    )
+  }
+
+  const filterCount = listed.activeFilterCount
+  return (
+    <>
+      <MobileHomeWorkspaceList
+        sections={listed.sections}
+        repoById={listed.repoById}
+        view={value.view}
+        collapsedGroups={listed.collapsedGroups}
+        searching={search.trim().length > 0}
+        byComputer={value.groupByComputer}
+        computerOf={computerOfRow}
+        tabTitle={props.tabTitle}
+        onOpen={open}
+        onToggleCollapsed={settings.toggleCollapsed}
+        onToggleLineage={settings.toggleWorktreeLineage}
+        empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
+        refreshControl={props.refreshControl}
+        contentContainerStyle={props.contentContainerStyle}
+        allRows={listed.rows}
+        computerTitle={computerTitle}
+      />
+      {props.active ? (
+        <BottomSearchBar
+          value={props.query}
+          onChangeText={props.onQueryChange}
+          placeholder={t('homeWorkspaces.search', 'Search workspaces')}
+          // The tab bar under it already keeps clear of the home indicator.
+          bottomInset={0}
+          grouped
+          leading={{
+            icon: SlidersHorizontal,
+            accessibilityLabel:
+              filterCount === 0
+                ? t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
+                : t('agents.filterSheet.activeLabel', 'Filter, {{count}} active', {
+                    count: filterCount
+                  }),
+            onPress: () => setOptionsOpen(true),
+            badge: filterCount
+          }}
+          primary={
+            props.onNewWorkspace
+              ? {
+                  icon: Plus,
+                  accessibilityLabel: t('home.bottomBar.newWorkspace', 'New workspace'),
+                  onPress: props.onNewWorkspace
+                }
+              : undefined
+          }
+          onCoveredHeightChange={props.onCoveredHeightChange}
+        />
+      ) : null}
+      <WorkspaceOptionsDrawer
+        model={model}
+        visible={optionsOpen}
+        onClose={() => setOptionsOpen(false)}
+      />
+    </>
+  )
+}
+
+function WorkspacesEmpty(props: {
+  title: string
+  message?: string
+  action?: { label: string; onPress: () => void }
+}) {
+  return <MobileHomeTabEmpty icon={FolderGit2} {...props} />
+}
+
+const stylesSheet = themedStyleSheet(() => ({
+  content: { paddingHorizontal: spacing.lg }
+}))
+
+// Opening a workspace reads its flag, as arriving at it on the desktop does; the next list read shows it.
+// A row relayed from another server needs that server's route, which Home doesn't hold, so it keeps its flag.
+function readOnArrival(clients: MobileHomeData['allClients'], hostId: string, row: Worktree): void {
+  const entry = clients.find((candidate) => candidate.hostId === hostId)
+  if (!entry || entry.state !== 'connected' || row.hostId?.startsWith('runtime:')) {
+    return
+  }
+  void worktreeReadStateWrite
+    .request(entry.client, { worktree: `id:${row.worktreeId}`, isUnread: false })
+    .catch((error: unknown) => console.warn('[home] could not read the workspace on open', error))
+}

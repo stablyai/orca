@@ -5,7 +5,11 @@ import {
 } from '../credentials/credential-file-io'
 import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import {
+  getSecretStore,
+  type AsyncSecretProtectionAdapter,
+  type SecretStore
+} from '../../shared/secure-storage/secret-store'
 import { writeCredentialFileAtomic } from '../credentials/integration-credential-file'
 import type { AntigravityAccountSummary } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../shared/agent-accounts/managed-account-display-names'
@@ -15,6 +19,9 @@ import {
   sanitizeStoredAntigravityUsage,
   type StoredAntigravityUsage
 } from './native-account-usage-reading'
+import { sanitizeDriftingAccountIds } from './native-account-drift'
+import { sanitizeRemovedLoginGrants } from './native-account-removed-logins'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export type { StoredAntigravityUsage }
 
@@ -49,6 +56,11 @@ export type AntigravityAccountVault = {
   accountOrder?: string[]
   selectedAccountId: string | null
   pendingAutomaticSelection?: string
+  /** Saved accounts whose Orca-started agy processes ran under `selectedAccountId` and may have
+   *  written their login back before a launch verified `selectedAccountId`. */
+  driftingAccountIds?: string[]
+  /** Grant digests of removed accounts, so a login agy writes back isn't saved again by a switch. */
+  removedLoginGrants?: string[]
   /** Older builds drop it when they write the vault; Orca then reads the login again on request. */
   verifiedLogin?: VerifiedAntigravityLogin
 }
@@ -58,14 +70,11 @@ export type AntigravityAccountStore = {
 }
 
 const MAX_VAULT_BYTES = 4 * 1024 * 1024
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+const ASYNC_VAULT_CRYPTO_TIMEOUT_MS = 10_000
 
 function isAccount(value: unknown): value is StoredAntigravityAccount {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.id === 'string' &&
     value.id.length > 0 &&
     (value.email === null || typeof value.email === 'string') &&
@@ -91,7 +100,7 @@ function sanitizeStoredDisplayName(value: unknown): string | undefined {
 
 function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.fingerprint === 'string' &&
     (value.createdAt === undefined || typeof value.createdAt === 'string') &&
     nullableString(value.email) &&
@@ -106,8 +115,38 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   )
 }
 
-function requireProtection(): void {
-  const secrets = getSecretStore()
+const PROTECTION_UNAVAILABLE_ERROR =
+  'Protected secret storage is unavailable; Antigravity accounts were not changed.'
+
+async function withVaultCryptoDeadline<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('vault crypto timed out')), timeoutMs)
+        timer.unref?.()
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function ensureVaultProtection(
+  secrets: SecretStore,
+  timeoutMs: number
+): Promise<AsyncSecretProtectionAdapter | null> {
+  const adapter = process.platform === 'darwin' ? secrets.asyncProtection : undefined
+  if (adapter) {
+    const available = await withVaultCryptoDeadline(adapter.isProtectedAsync(), timeoutMs).catch(
+      () => false
+    )
+    if (!available) {
+      throw new Error(`${PROTECTION_UNAVAILABLE_ERROR} ${adapter.describeRefusal()}`)
+    }
+    return adapter
+  }
   // A gap alone is not a refusal: a headless server seals with a key kept beside its credential
   // directory and always reports that gap, so gating on the gap makes saving impossible there (#50266).
   // Writers here differ by what they promise: profile-cloud-session-sealing.ts accepts the same
@@ -117,15 +156,15 @@ function requireProtection(): void {
   // seal is treated as unsealed, per the SecretStore contract.
   const sealing = secrets.describeSealing?.()
   if (!secrets.isEncryptionAvailable() || sealing?.kind === 'none' || !sealing) {
-    throw new Error(
-      'Protected secret storage is unavailable; Antigravity accounts were not changed.'
-    )
+    throw new Error(PROTECTION_UNAVAILABLE_ERROR)
   }
+  return null
 }
 
 export function createEncryptedAntigravityAccountStore(
   path: string,
-  parseCredential = parseAntigravityNativeCredential
+  parseCredential = parseAntigravityNativeCredential,
+  cryptoTimeoutMs = ASYNC_VAULT_CRYPTO_TIMEOUT_MS
 ): AntigravityAccountStore {
   return {
     async read() {
@@ -133,7 +172,8 @@ export function createEncryptedAntigravityAccountStore(
         if (!(await credentialFileExists(path))) {
           return { accounts: [], selectedAccountId: null }
         }
-        requireProtection()
+        const secrets = getSecretStore()
+        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
         let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
           'file access'
         try {
@@ -153,12 +193,14 @@ export function createEncryptedAntigravityAccountStore(
             throw new Error('vault disappeared')
           }
           stage = 'decryption'
-          const decrypted = getSecretStore().decryptString(raw)
+          const decrypted = asyncProtection
+            ? await withVaultCryptoDeadline(asyncProtection.unsealAsync(raw), cryptoTimeoutMs)
+            : secrets.decryptString(raw)
           stage = 'JSON parsing'
           const value: unknown = JSON.parse(decrypted)
           stage = 'account validation'
           if (
-            !isRecord(value) ||
+            !isPlainRecord(value) ||
             !Array.isArray(value.accounts) ||
             !value.accounts.every(isAccount) ||
             (value.selectedAccountId !== null && typeof value.selectedAccountId !== 'string')
@@ -185,6 +227,12 @@ export function createEncryptedAntigravityAccountStore(
               throw new Error('inconsistent identity')
             }
           }
+          const driftingAccountIds = sanitizeDriftingAccountIds(
+            value.driftingAccountIds,
+            value.selectedAccountId,
+            ids
+          )
+          const removedLoginGrants = sanitizeRemovedLoginGrants(value.removedLoginGrants)
           return {
             accounts: value.accounts.map(
               ({
@@ -214,6 +262,8 @@ export function createEncryptedAntigravityAccountStore(
             ids.has(value.pendingAutomaticSelection)
               ? { pendingAutomaticSelection: value.pendingAutomaticSelection }
               : {}),
+            ...(driftingAccountIds.length > 0 ? { driftingAccountIds } : {}),
+            ...(removedLoginGrants.length > 0 ? { removedLoginGrants } : {}),
             ...(Array.isArray(value.accountOrder) &&
             value.accountOrder.every((id): id is string => typeof id === 'string')
               ? { accountOrder: value.accountOrder }
@@ -251,10 +301,14 @@ export function createEncryptedAntigravityAccountStore(
     },
     async write(vault) {
       return inCredentialFileOrder(`${path}.mutation`, async () => {
-        requireProtection()
+        const secrets = getSecretStore()
+        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
         await mkdir(dirname(path), { recursive: true, mode: 0o700 })
         try {
-          const encrypted = getSecretStore().encryptString(JSON.stringify(vault))
+          const serialized = JSON.stringify(vault)
+          const encrypted = asyncProtection
+            ? await withVaultCryptoDeadline(asyncProtection.sealAsync(serialized), cryptoTimeoutMs)
+            : secrets.encryptString(serialized)
           if (encrypted.length > MAX_VAULT_BYTES) {
             throw new Error('vault exceeds readable size')
           }

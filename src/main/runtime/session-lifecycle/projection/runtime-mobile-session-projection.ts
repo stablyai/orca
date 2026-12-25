@@ -1,3 +1,4 @@
+import { isPtyLive, findSnapshotPty, readyTerminalPty } from './mobile-terminal-ready-pty'
 import { frameAgentStatus } from './frame-agent-status'
 import {
   normalizeCompatibleAgentStatusEntryForOwner,
@@ -28,6 +29,7 @@ import {
   resolveMainLayoutStatusPty,
   selectRuntimeHookAgentRowForPane
 } from './runtime-mobile-agent-status-projection'
+import { replacePublishedSessionFields } from './published-session-fields'
 import { finalizeRuntimeMobileSessionTabsResult } from './runtime-mobile-session-result-finalization'
 import { withStructuredChatStatus } from './runtime-mobile-structured-tab-status'
 import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
@@ -60,8 +62,6 @@ export function projectRuntimeMobileSessionTabs(
     host.getStatusRows(paneKey, terminalHandle)
   // Claim each live PTY once or duplicate leaf keys crash client React.
   const claimedLivePtyIds = new Set<string>()
-  const isPtyLive = (ptyId: string): boolean =>
-    host.getPtyAvailability(ptyId) ?? host.ptysById.get(ptyId)?.connected ?? false
   const surfaceTitles = createRuntimeMobileTerminalSurfaceTitles(snapshot.tabs)
   for (const snapshotTab of snapshot.tabs) {
     let tab = snapshotTab
@@ -95,15 +95,10 @@ export function projectRuntimeMobileSessionTabs(
     }
     const syncedTab = host.tabs.get(tab.parentTabId)
     const leaf = host.leaves.get(host.getLeafKey(tab.parentTabId, tab.leafId)) ?? null
-    const liveLeaf = leaf?.ptyId && isPtyLive(leaf.ptyId) ? leaf : null
-    const liveLeafPtyId = liveLeaf?.ptyId ?? null
+    const liveLeafPtyId = leaf?.ptyId && isPtyLive(host, leaf.ptyId) ? leaf.ptyId : null
+    const pty = liveLeafPtyId ? null : findSnapshotPty(host, snapshot, tab)
+    const livePty = pty?.connected && isPtyLive(host, pty.ptyId) ? pty : null
     const liveLeafPty = liveLeafPtyId ? (host.ptysById.get(liveLeafPtyId) ?? null) : null
-    const pty = liveLeaf
-      ? null
-      : host.findPty(snapshot.worktree, tab, {
-          allowWorktreeOnlyMatch: !snapshot.publicationEpoch.startsWith('headless')
-        })
-    const livePty = pty?.connected && isPtyLive(pty.ptyId) ? pty : null
     // Drop later tabs sharing an already-claimed PTY so handles stay unique.
     const resolvedLivePtyId = liveLeafPtyId ?? livePty?.ptyId ?? null
     if (resolvedLivePtyId !== null) {
@@ -171,13 +166,12 @@ export function projectRuntimeMobileSessionTabs(
     )
     const hookSessionMatchesRenderer =
       !rendererStatusAgent || !hookSessionAgent || rendererStatusAgent === hookSessionAgent
-    const hookProviderSession =
+    const useHookSession = Boolean(
       hookAgentStatus?.providerSession &&
       hookSessionMatchesRenderer &&
       (!tab.agentStatus?.providerSession ||
         (hookAgentStatus.providerSessionReceivedAt ?? -1) >= tab.agentStatus.updatedAt)
-        ? hookAgentStatus.providerSession
-        : tab.agentStatus?.providerSession
+    )
     const nativeStatusPty = liveLeafPty ?? mobileStatusPty
     const statusPty = nativeStatusPty
       ? getPtyDisplayRecord(nativeStatusPty, host.getTitleDisplayClear(nativeStatusPty.ptyId))
@@ -210,10 +204,9 @@ export function projectRuntimeMobileSessionTabs(
       : renewRuntimeMobileAgentStatusFromPtyTitle(
           tab.agentStatus
             ? normalizeCompatibleAgentStatusEntryForOwner(
-                {
-                  ...tab.agentStatus,
-                  ...(hookProviderSession ? { providerSession: hookProviderSession } : {})
-                },
+                useHookSession
+                  ? replacePublishedSessionFields(tab.agentStatus, hookAgentStatus)
+                  : tab.agentStatus,
                 ownerAgent,
                 ownerOptions
               )
@@ -244,14 +237,14 @@ export function projectRuntimeMobileSessionTabs(
             agentStatus: demoteRuntimeMobileAgentStatus(normalizedTabAgentStatus, statusPty)
           }
         : null
-    // PTY handles survive renderer graph syncs; epoch-bound leaf handles do not.
-    const terminalPty = liveLeafPtyId
-      ? host.recordPty(liveLeafPtyId, snapshot.worktree, {
-          tabId: tab.parentTabId,
-          paneKey,
-          connected: true
-        })
-      : livePty
+    const terminalPty = readyTerminalPty(
+      host,
+      snapshot.worktree,
+      tab,
+      paneKey,
+      liveLeafPtyId,
+      livePty
+    )
     const terminalHandle = terminalPty ? host.issuePtyHandle(terminalPty) : null
     const projectedAgentStatus =
       agentStatus ??

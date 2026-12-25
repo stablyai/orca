@@ -26,6 +26,8 @@ import {
   type CodexSessionBackfillSummary
 } from './codex-session-backfill-types'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 let backgroundBackfillTask: Promise<CodexSessionBackfillSummary | null> | null = null
 
@@ -154,7 +156,7 @@ export async function backfillManagedCodexSessionsIntoSystemHome(
           await auditPass.appendRecord({
             action: 'scan-failed',
             source: directoryPath,
-            error: describeError(error)
+            error: errorMessage(error)
           })
         }
       )) {
@@ -199,7 +201,7 @@ async function checkManagedSessionsRoot(
     await lstat(paths.managedSessionsRoot)
     return true
   } catch (error) {
-    if (isNotFoundError(error)) {
+    if (isFileMissing(error)) {
       return false
     }
     // Access failures cannot count as absence and incorrectly certify completion.
@@ -207,7 +209,7 @@ async function checkManagedSessionsRoot(
     await auditPass.appendRecord({
       action: 'scan-failed',
       source: paths.managedSessionsRoot,
-      error: describeError(error)
+      error: errorMessage(error)
     })
     return false
   }
@@ -257,7 +259,7 @@ async function backfillOneManagedSessionFile(
     summary.linkedFiles += 1
     await auditPass.recordPublished('hardlink', managedSessionFilePath, systemSessionFilePath)
   } catch (linkError) {
-    if (linkAttempted && isExistsError(linkError)) {
+    if (linkAttempted && hasErrorCode(linkError, 'EEXIST')) {
       // A concurrent publisher may have died before auditing; enqueue its existing target for healing.
       await auditPass.recordExisting(
         summary,
@@ -267,7 +269,7 @@ async function backfillOneManagedSessionFile(
       )
       return
     }
-    if (isNotFoundError(linkError)) {
+    if (isFileMissing(linkError)) {
       ensuredTargetDirectories.delete(dirname(systemSessionFilePath))
     }
     const sourceStat = await readCodexSessionTargetStat(managedSessionFilePath)
@@ -290,7 +292,7 @@ async function backfillOneManagedSessionFile(
         action: 'failed',
         source: managedSessionFilePath,
         target: systemSessionFilePath,
-        linkError: describeError(linkError),
+        linkError: errorMessage(linkError),
         linkErrorCode: describeCodexSessionBackfillErrorCode(linkError)
       },
       sourceStat
@@ -306,19 +308,7 @@ async function isSymbolicLink(filePath: string): Promise<boolean> {
   }
 }
 
-function isExistsError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'EEXIST'
-}
-
-function isNotFoundError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
-}
-
 function isUnsupportedHardlinkError(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException | null)?.code
   return code === 'EXDEV' || code === 'ENOTSUP' || code === 'EOPNOTSUPP' || code === 'ENOSYS'
-}
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

@@ -27,8 +27,14 @@ export type LegacyRestoreRecord = {
   identityDigest: string | null
 }
 
-/** What a daemon reports about automatic restores; `admission` says whether its gate enforces. */
-export type AutomaticWorkStatus = {
+/** A resume may only lift pauses on the hosts included in the preview. */
+export type AutomaticWorkResumePreview = {
+  daemonNonce: string
+  legacyDaemonNonces?: readonly string[]
+}
+
+/** Older hosts omit the preview. */
+export type AutomaticWorkStatus = Partial<AutomaticWorkResumePreview> & {
   admission: 'observe' | 'enforce'
   mode: AutomaticWorkMode
   /** Absent from daemons that predate the record; clients treat absence as none. */
@@ -40,6 +46,11 @@ export type AutomaticWorkResumeResult = AutomaticWorkStatus & { cleared: Automat
 
 /** A gate-bearing terminal host from before resume existed: its pause is real but unreachable. */
 export const AUTOMATIC_WORK_RESUME_UNSUPPORTED = 'terminal-host-predates-resume'
+
+export type AutomaticWorkStatusOutcome =
+  | AutomaticWorkStatus
+  | typeof AUTOMATIC_WORK_RESUME_UNSUPPORTED
+  | null
 
 export type AutomaticWorkResumeOutcome =
   | AutomaticWorkResumeResult

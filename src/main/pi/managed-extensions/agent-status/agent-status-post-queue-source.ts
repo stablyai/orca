@@ -9,20 +9,11 @@ export function getPiAgentStatusPostQueueSourceLines(kind: PiAgentKind): string[
     "const CRITICAL_ORDERED_EVENTS = new Set(['agent_end', 'tool_approval_requested', 'tool_approval_resolved', 'plan_review_requested', 'plan_review_resolved', 'ui_prompt_start', 'ui_prompt_end'])",
     'type HookPost = { hookEventName: string; extra: Record<string, unknown>; metadata: Record<string, unknown>; ompRuntime: boolean; revision: number; attempts: number; delivered: boolean; final?: boolean; fromOrdered?: boolean; bytes?: number }',
     'type HookPostQueue = { activePost: HookPost | null; pendingPost: HookPost | null; latestPost: HookPost | null; finalPosts: HookPost[]; orderedPosts?: HookPost[]; orderedBytes?: number; pluginToolHooksWanted?: boolean; drain?: () => void; finalRetryTimer: ReturnType<typeof setTimeout> | null; postRevision: number; retryTimer: ReturnType<typeof setTimeout> | null }',
+    'let postQueue: HookPostQueue = { activePost: null, pendingPost: null, latestPost: null, finalPosts: [], orderedPosts: [], orderedBytes: 0, pluginToolHooksWanted: false, finalRetryTimer: null, postRevision: 0, retryTimer: null }',
     ...(kind === 'pi'
-      ? [
-          'declare global { var __orcaPiStatusPostQueue: HookPostQueue | undefined }',
-          // Reloaded registrations and old continuations must share one serialized queue.
-          'const postQueue: HookPostQueue = globalThis.__orcaPiStatusPostQueue ??= { activePost: null, pendingPost: null, latestPost: null, finalPosts: [], orderedPosts: [], orderedBytes: 0, pluginToolHooksWanted: false, finalRetryTimer: null, postRevision: 0, retryTimer: null }',
-          "const adoptedLegacyActivePost = postQueue.activePost !== null && typeof postQueue.drain !== 'function'"
-        ]
-      : [
-          'const postQueue: HookPostQueue = { activePost: null, pendingPost: null, latestPost: null, finalPosts: [], orderedPosts: [], orderedBytes: 0, pluginToolHooksWanted: false, finalRetryTimer: null, postRevision: 0, retryTimer: null }',
-          'const adoptedLegacyActivePost = false'
-        ]),
-    'postQueue.orderedPosts ??= []',
-    'postQueue.orderedBytes ??= 0',
-    'postQueue.pluginToolHooksWanted ??= false',
+      ? ['declare global { var __orcaPiStatusPostQueue: HookPostQueue | undefined }']
+      : []),
+    'let postQueueInitialized = false',
     '',
     'function cancelPostRetry(): void {',
     '  if (postQueue.retryTimer !== null) clearTimeout(postQueue.retryTimer)',
@@ -158,7 +149,6 @@ export function getPiAgentStatusPostQueueSourceLines(kind: PiAgentKind): string[
     '      if (next.final) {',
     '        if (next.attempts >= 3) {',
     '          postQueue.finalPosts.shift()',
-    "          console.warn('[orca-pi-status] hook delivery failed after retries:', next.hookEventName)",
     '          return',
     '        }',
     '        postQueue.finalRetryTimer = setTimeout(() => {',
@@ -173,10 +163,7 @@ export function getPiAgentStatusPostQueueSourceLines(kind: PiAgentKind): string[
     '      const mustRetryOrdered = next.fromOrdered === true && ((ordered.length === 0 && !postQueue.pendingPost && next.revision === postQueue.postRevision) || CRITICAL_ORDERED_EVENTS.has(next.hookEventName))',
     '      if (!mustRetryOrdered && next.revision !== postQueue.postRevision) return',
     '      if (next.fromOrdered && !mustRetryOrdered) return',
-    '      if (next.attempts >= 3) {',
-    "        console.warn('[orca-pi-status] hook delivery failed after retries:', next.hookEventName)",
-    '        return',
-    '      }',
+    '      if (next.attempts >= 3) return',
     '      const delay = 250 * 2 ** next.attempts++',
     '      cancelPostRetry()',
     '      if (next.fromOrdered) {',
@@ -202,20 +189,36 @@ export function getPiAgentStatusPostQueueSourceLines(kind: PiAgentKind): string[
     '      ;(postQueue.drain ?? drainPosts)()',
     '    })',
     '}',
-    'postQueue.drain = drainPosts',
-    'if (adoptedLegacyActivePost) {',
-    '  let legacyTicks = 0',
-    '  const handoffLegacyDrain = (): void => {',
-    '    if (postQueue.activePost === null) {',
-    '      ;(postQueue.drain ?? drainPosts)()',
-    '      return',
-    '    }',
-    '    if (++legacyTicks >= 40) return',
-    '    const t = setTimeout(handoffLegacyDrain, 25)',
-    "    if (typeof t.unref === 'function') t.unref()",
+    'function initPostQueue(): void {',
+    '  if (!postQueueInitialized) {',
+    '    postQueueInitialized = true',
+    ...(kind === 'pi'
+      ? [
+          // Reloaded registrations and old continuations must share one serialized queue.
+          '    postQueue = globalThis.__orcaPiStatusPostQueue ??= postQueue',
+          "    const adoptedLegacyActivePost = postQueue.activePost !== null && typeof postQueue.drain !== 'function'",
+          '    postQueue.orderedPosts ??= []',
+          '    postQueue.orderedBytes ??= 0',
+          '    postQueue.pluginToolHooksWanted ??= false',
+          '    postQueue.drain = drainPosts',
+          '    if (adoptedLegacyActivePost) {',
+          '      let legacyTicks = 0',
+          '      const handoffLegacyDrain = (): void => {',
+          '        if (postQueue.activePost === null) {',
+          '          ;(postQueue.drain ?? drainPosts)()',
+          '          return',
+          '        }',
+          '        if (++legacyTicks >= 40) return',
+          '        const t = setTimeout(handoffLegacyDrain, 25)',
+          "        if (typeof t.unref === 'function') t.unref()",
+          '      }',
+          '      const t = setTimeout(handoffLegacyDrain, 25)',
+          "      if (typeof t.unref === 'function') t.unref()",
+          '    }'
+        ]
+      : ['    postQueue.drain = drainPosts']),
     '  }',
-    '  const t = setTimeout(handoffLegacyDrain, 25)',
-    "  if (typeof t.unref === 'function') t.unref()",
+    '  resetPostQueue()',
     '}',
     ''
   ]

@@ -71,9 +71,11 @@ export async function readJsonlSnapshotRange(
   handle: FileHandle,
   initial: JsonlFileSnapshot,
   start: number,
-  endExclusive: number
+  endExclusive: number,
+  scratch?: Buffer
 ): Promise<Buffer | null> {
-  const buffer = Buffer.allocUnsafe(endExclusive - start)
+  const length = endExclusive - start
+  const buffer = scratch?.length === length ? scratch : Buffer.allocUnsafe(length)
   let consumed = 0
   while (consumed < buffer.length) {
     const { bytesRead } = await handle.read(

@@ -15,6 +15,7 @@ import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import type { useFileExplorerTreePaneState } from './use-file-explorer-tree-pane-state'
+import { useFileExplorerShownReadError } from './use-file-explorer-shown-read-error'
 import type { WslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 
@@ -58,26 +59,25 @@ export function FileExplorerFilesTreePane({
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
-  const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  const rootCache = displayRootPath ? tree.shownDirCache[displayRootPath] : undefined
   const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
-    canOpenWorkspaceFileBrowserForPath,
     statusByRelativePath,
     folderStatusByRelativePath,
     deletion,
     dragDrop,
     inlineInputState,
+    inlineInputIndex,
     rowScrolling,
     handlers,
     nodeCommands,
     fileDropOwnerRef
   } = paneState
-  const { inlineInput, inlineInputIndex, startNew, dismissInlineInput, handleInlineSubmit } =
-    inlineInputState
+  const { inlineInput, startNew, dismissInlineInput, handleInlineSubmit } = inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick, handleWheelCapture } = handlers
+  const { handleClick, handleDoubleClick } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -108,7 +108,8 @@ export function FileExplorerFilesTreePane({
   const isEmptyState = visibleRowCount === 0 && !inlineInput
   const isRootLoading = !rootCache || (!!displayRootPath && loadingDirPaths.has(displayRootPath))
   const isLoading = isEmptyState && isRootLoading
-  const treeError = displayRootPath ? (rootCache?.error ?? null) : rootError
+  const shownReadError = useFileExplorerShownReadError()
+  const treeError = shownReadError(displayRootPath ? (rootCache?.error ?? null) : rootError)
   const hasError = isEmptyState && !isLoading && treeError !== null
   const showTree = !isEmptyState
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.
@@ -133,7 +134,6 @@ export function FileExplorerFilesTreePane({
       viewportRef={scrollRef}
       viewportTabIndex={-1}
       viewportClassName="h-full min-h-0 py-2"
-      onWheelCapture={handleWheelCapture}
       onDragOverCapture={rootDragHandlers.onDragOverCapture}
       onDragOver={rootDragHandlers.onDragOver}
       onDragEnter={rootDragHandlers.onDragEnter}
@@ -204,9 +204,8 @@ export function FileExplorerFilesTreePane({
           deleteShortcutLabel={deletion.deleteShortcutLabel}
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
-          dirCache={tree.dirCache}
+          dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
-          canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}

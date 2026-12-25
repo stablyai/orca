@@ -27,7 +27,7 @@ const ROWS: [string, string, React.ReactNode][] = [
     <AgentStateDot key="d" state="working" size="md" title={null} />
   ],
   ['E', 'Slot jump menu · 8px', <AgentWorkingSpinner key="e" size={8} />],
-  ['F', 'Bot preview / WorkerDock row · 10px', <AgentWorkingSpinner key="f" size={10} />],
+  ['F', 'WorkerDock row · 10px', <AgentWorkingSpinner key="f" size={10} />],
   ['G', 'BotPanelRow · 12px', <AgentWorkingSpinner key="g" size={12} />],
   ['H', 'BotChatOriginIcon badge · 7px', <AgentWorkingSpinner key="h" size={7} />],
   ['I', 'NativeChatEventRow badge · 7px', <AgentWorkingSpinner key="i" size={7} />],

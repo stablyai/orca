@@ -312,6 +312,9 @@ export function codexConnectionRelay(
 
 /** The notification being handled came from output spooled before this attach. */
 export function isCodexRelayReplay(relay: CodexAppServerConnection['relay']): boolean {
-  const seq = relay?.recordSeq?.() ?? null
-  return relay?.reattached === true && seq !== null && seq <= (relay.replayThrough?.() ?? 0)
+  if (relay?.reattached !== true) {
+    return false
+  }
+  const seq = relay.recordSeq?.() ?? null
+  return seq !== null && seq <= (relay.replayThrough?.() ?? 0)
 }

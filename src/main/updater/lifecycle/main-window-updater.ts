@@ -14,7 +14,12 @@ import {
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { getOrcaProfileDirectory } from '../../orca-profiles/profile-storage-paths'
 import { loadUpdaterService } from '../updater-service-slot'
+import {
+  markUpdaterSetupRegistered,
+  pendingUpdaterSetupRegistration
+} from './updater-setup-registration'
 import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 import type { UpdaterSetupOptions } from './updater-setup'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -32,8 +37,13 @@ const UPDATER_SETUP_AFTER_PAINT_MS = 3_000
 // Manual checks may precede deferred setup or follow a failed one; entry points must configure first.
 let pendingAutoUpdaterSetup: (() => Promise<void>) | null = null
 
-export function ensureAutoUpdaterConfigured(): Promise<void> {
-  return pendingAutoUpdaterSetup ? pendingAutoUpdaterSetup() : Promise.resolve()
+export async function ensureAutoUpdaterConfigured(): Promise<void> {
+  if (pendingAutoUpdaterSetup) {
+    return pendingAutoUpdaterSetup()
+  }
+  if (pendingUpdaterSetupRegistration()) {
+    throw new Error('Update checks require initial updater setup')
+  }
 }
 
 type UpdaterSetupHooks = {
@@ -153,7 +163,7 @@ async function setupAutoUpdaterWithAppProxy(
     import('../releases/updater-emergency-policy'),
     import('../releases/updater-release-policy')
   ])
-  // Starts synchronously before setupAutoUpdater, so the session request guard holds the first update check until it settles.
+  // Seed the policy without creating a Chromium partition until a check passes preflight.
   void applyProxyToElectronUpdaterSession(nativeSettings.getSettings())
   // A window closed meanwhile is dropped; the updater reaches later windows through getMainWindow.
   updaterService.setupAutoUpdater(
@@ -185,13 +195,11 @@ export function setupHeadlessServeAutoUpdater(
       hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
     })
       .then(() => {
+        markUpdaterSetupRegistered()
         logStartupMilestone('updater-setup-done')
       })
       .catch((error: unknown) => {
-        console.warn(
-          '[serve] updater setup failed:',
-          error instanceof Error ? error.message : String(error)
-        )
+        console.warn('[serve] updater setup failed:', errorMessage(error))
       })
   })
 }
@@ -224,6 +232,7 @@ export function scheduleMainWindowAutoUpdaterSetup(
     })
   )
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
+  markUpdaterSetupRegistered()
   // will-quit fires only once no handler canceled the quit; a canceled quit keeps setup scheduled.
   app.once('will-quit', clearSetupTimers)
   mainWindow.once('ready-to-show', () => {

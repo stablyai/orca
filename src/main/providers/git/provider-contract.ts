@@ -19,6 +19,7 @@ import type {
   ContinueRebaseResult,
   GitConflictOperation,
   RebaseFromBaseResult,
+  GitPullResult,
   GitStagingArea,
   GitStatusResult,
   GitUpstreamStatus
@@ -39,7 +40,10 @@ import type { BranchSwitchCreation } from '../../../shared/git/branch-switch-tar
 import type { RuntimeGitLocalBranches } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
-import type { DiscardStagedResult } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type {
+  BulkDiscardResult,
+  DiscardStagedResult
+} from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 
 export type IGitProvider = {
   getStatus(worktreePath: string, options?: GitProviderStatusOptions): Promise<GitStatusResult>
@@ -92,7 +96,7 @@ export type IGitProvider = {
   ): Promise<void>
   bulkUnstageFiles(worktreePath: string, filePaths: string[]): Promise<void>
   discardChanges(worktreePath: string, filePath: string): Promise<void>
-  bulkDiscardChanges(worktreePath: string, filePaths: string[]): Promise<void>
+  bulkDiscardChanges(worktreePath: string, filePaths: string[]): Promise<BulkDiscardResult>
   discardStagedChanges(worktreePath: string, filePaths: string[]): Promise<DiscardStagedResult>
   detectConflictOperation(worktreePath: string): Promise<GitConflictOperation>
   abortMerge(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>
@@ -128,10 +132,14 @@ export type IGitProvider = {
     pushTarget?: GitPushTarget,
     options?: { forceWithLease?: boolean }
   ): Promise<void>
-  pullBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
-  fastForwardBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
+  pullBranch(
+    worktreePath: string,
+    pushTarget?: GitPushTarget,
+    afterFetch?: boolean
+  ): Promise<GitPullResult>
+  fastForwardBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<GitPullResult>
   rebaseFromBase(worktreePath: string, baseRef: string): Promise<RebaseFromBaseResult>
-  fetchRemote(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
+  fetchRemote(worktreePath: string, pushTarget?: GitPushTarget, forSync?: boolean): Promise<void>
   syncForkDefaultBranch(
     worktreePath: string,
     expectedUpstream: GitForkSyncExpectedUpstream,

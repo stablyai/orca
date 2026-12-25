@@ -45,10 +45,9 @@ export function gitLabJobTraceToLogExcerpt(trace: string): string {
     return ''
   }
   // Strip ANSI first to remove erase-to-EOL; normalize CR last so marker/header boundaries remain detectable.
-  const stripped = stripAnsiEscapeSequences(rawTraceTail(trace))
-  const readable = (
-    TIMESTAMP_PREFIX_PATTERN.test(trace) ? dropRunnerTimestamps(stripped) : stripped
-  )
+  const tail = rawTraceTail(trace)
+  const stripped = stripAnsiEscapeSequences(tail)
+  const readable = (TIMESTAMP_PREFIX_PATTERN.test(tail) ? dropRunnerTimestamps(stripped) : stripped)
     .replace(SECTION_MARKER_PREFIX_PATTERN, '')
     .replace(SECTION_MARKER_LINE_PATTERN, '')
     // Bare-CR progress redraws must become newlines or they defeat line-based tails.

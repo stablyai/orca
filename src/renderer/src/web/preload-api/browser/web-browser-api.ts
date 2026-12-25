@@ -16,7 +16,9 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial stub; withFallback in web-preload-api answers every browser member it omits.
   return {
     preparePageAttach: () => Promise.reject(new Error('Browser pages require desktop')),
+    onPageAttachFailed: () => () => {},
     reportGuestVisibility: () => {},
+    reportGuestReadFavicon: () => {},
     refuseGuestIdleDiscard: () => {},
     onGuestIdleDiscardDue: () => () => {},
     reserveGuestDiscard: async () => false,
@@ -32,8 +34,6 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     setViewportOverride: () => Promise.resolve(false),
     reportViewportScrollState: () => {},
     setAnnotationViewportBridge: () => Promise.resolve(false),
-    // A web client never hosts pages, so it has no lease to publish over.
-    publishClientPageMetadata: () => Promise.resolve({ status: 'refused' as const }),
     onGuestLoadFailed: () => noopUnsubscribe,
     onCertificateFailureChanged: () => noopUnsubscribe,
     onPasskeyRequestChanged: () => noopUnsubscribe,
@@ -105,12 +105,14 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onGrabActionShortcut: () => noopUnsubscribe,
     onGuestEscape: () => noopUnsubscribe,
     sessionListProfiles: () => Promise.resolve([]),
+    sessionGetDefaultProfile: () => Promise.resolve(null),
     onSessionProfilesChanged: () => noopUnsubscribe,
     // Web clients render remote workspaces through the server; no local SSH routing exists.
     prepareSshWorkspacePartition: () =>
       Promise.reject(new Error('browser_local_route_unavailable')),
     sessionCreateProfile: () => Promise.resolve(null),
     sessionDeleteProfile: () => Promise.resolve(false),
+    sessionSetDefaultProfile: () => Promise.resolve(null),
     sessionImportCookies: () =>
       Promise.resolve({
         ok: false,

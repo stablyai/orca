@@ -1,6 +1,6 @@
 // Per-host state records for bot-catalog-snapshot, kept apart to keep the snapshot store focused.
 import type { Bot } from '../../../shared/bot-types'
-import type { BotListWaits } from '../../../shared/bots/bot-list-waits'
+import type { BotListWaits } from '../../../shared/bots/automations/bot-list-waits'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -8,14 +8,15 @@ import {
 import { readKeptBotHostList } from './bot-host-kept-lists'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
 import type { BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
-import type { ConnectorCloudStatus } from '../../../shared/bots/connector-cloud-status'
+import type { ConnectorCloudStatus } from '../../../shared/bots/connectors/connector-cloud-status'
 
 /** What a host's bots.list says of its link to Orca Cloud. */
 export type BotHostConnectorStatus = ConnectorCloudStatus
 
 /** A listed host is read while connected; a disconnected one keeps its last read, shown dimmed. A
- *  shared agent accepted moments ago is connecting: not callable yet, but not away either. */
-export type BotHostState = 'live' | 'connecting' | 'offline'
+ *  shared agent accepted moments ago is connecting: not callable yet, but not away either. One
+ *  whose computer has as many connections as it takes is full: on, but it let this computer in no more. */
+export type BotHostState = 'live' | 'connecting' | 'offline' | 'full'
 
 export type BotHostEntry = {
   state: BotHostState

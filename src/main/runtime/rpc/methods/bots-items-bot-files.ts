@@ -3,16 +3,16 @@
 import {
   admitBotItemCommentAttachments,
   type BotItemCommentAttached
-} from '../../../bots/bot-item-comment-attachments'
+} from '../../../bots/items/bot-item-comment-attachments'
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { sanitizeAgentSessionAttachmentName } from '../../../../shared/agent-session/agent-session-attachments'
-import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
+import { BOT_ITEM_LIMITS } from '../../../../shared/bots/items/bot-items'
 import { isAgentInlineImagePath } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
-import { BotItemError } from '../../../bots/bot-item-error'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { botMailSession } from '../../../bots/bot-mail-chat'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import { botMailSession } from '../../../bots/chats/bot-mail-chat'
 import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore

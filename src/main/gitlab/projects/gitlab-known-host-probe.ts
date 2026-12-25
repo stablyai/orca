@@ -49,16 +49,6 @@ export function _resetKnownHostsCache(): void {
   unauthenticatedHostExpiries.clear()
 }
 
-/** @internal - exposed for tests only */
-export function _resetGlabUnauthenticatedHosts(): void {
-  unauthenticatedHostExpiries.clear()
-}
-
-/** @internal - exposed for cache-bound tests only. */
-export function _getKnownHostsCacheSize(): number {
-  return knownHostsCacheByExecutionContext.size
-}
-
 function trimKnownHostsCache(): void {
   while (knownHostsCacheByExecutionContext.size > KNOWN_HOSTS_CACHE_MAX_ENTRIES) {
     const oldest = knownHostsCacheByExecutionContext.keys().next()
@@ -151,6 +141,14 @@ export function rememberGlabHostSubfolders(
     }
   }
   hostSubfoldersByExecutionContext.set(key, subfolders)
+}
+
+// A completed push must not wait for another glab auth probe.
+export function isCachedGlabHost(host: string, localGitOptions: LocalGitExecOptions): boolean {
+  const key = knownHostsExecutionKey(undefined, localGitOptions)
+  const hosts =
+    knownHostsCacheByExecutionContext.get(key) ?? knownHostsFailureBackoff.get(key)?.hosts
+  return hosts?.includes(normalizeGitLabHost(host)) ?? false
 }
 
 export function getGlabPartialHosts(

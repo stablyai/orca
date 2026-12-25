@@ -31,7 +31,7 @@ import {
   readExtensionSettingsMap
 } from './browser-extensions-discovery'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { mainI18n, translateMain as t } from '../../i18n/main-i18n'
+import { translateMain as t } from '../../i18n/main-i18n'
 
 const EXTENSION_DOWNLOAD_CONCURRENCY = 3
 
@@ -72,16 +72,6 @@ function summarizeInstallError(error: unknown): string {
   return message.length > 140 ? `${sliceAtCodeUnitLimit(message, 137)}…` : message
 }
 
-export function formatBatchPromptName(names: readonly string[], lang = mainI18n.language): string {
-  let locale = 'en'
-  try {
-    locale = (lang && Intl.ListFormat.supportedLocalesOf([lang])[0]) || 'en'
-  } catch {
-    // Unsupported or pseudo locale tags fall back to English.
-  }
-  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
-}
-
 const extensionImportCanceledReason = (): string =>
   t('browser.import.extensions.importCanceled', 'Import was canceled')
 
@@ -96,24 +86,23 @@ async function promptForStagedExtensions(
   const hostPermissions = [
     ...new Set(stagedItems.flatMap((item) => item.staged.access.hostPermissions))
   ]
-  const isSingle = stagedItems.length === 1
-  const iconDataUrl = isSingle
-    ? await readBrowserExtensionIconDataUrl(
-        stagedItems[0].staged.directory,
-        stagedItems[0].staged.summary.iconPath
-      )
-    : null
+  const extensions = await Promise.all(
+    stagedItems.map(async ({ staged }) => ({
+      name: staged.summary.name,
+      iconDataUrl: await readBrowserExtensionIconDataUrl(staged.directory, staged.summary.iconPath)
+    }))
+  )
+  const isSingle = extensions.length === 1
   return requestBrowserExtensionInstallOutcome(
     renderer,
     {
       kind: 'install',
-      name: isSingle
-        ? stagedItems[0].staged.summary.name
-        : formatBatchPromptName(stagedItems.map((item) => item.staged.summary.name)),
-      iconDataUrl,
+      name: extensions.map((extension) => extension.name).join(', '),
+      iconDataUrl: isSingle ? extensions[0].iconDataUrl : null,
       permissions,
       hostPermissions,
-      profileLabel
+      profileLabel,
+      ...(isSingle ? {} : { extensions })
     },
     undefined,
     signal

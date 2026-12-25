@@ -11,11 +11,15 @@ import type {
   AgentChildWorkOutcomeBasis,
   AgentChildWorkRecord
 } from './agent-status-child-work'
-import type { AgentChildWorkLiveObservation } from './agent-status-child-work-evidence'
+import type {
+  AgentChildWorkLiveObservation,
+  AgentChildWorkResultModelEvidence
+} from './agent-status-child-work-evidence'
 import {
   agentChildWorkHandleAliases,
   currentAgentChildWorkAliases,
   isPreviousAgentChildWorkRun,
+  isRetiredAgentChildWorkRun,
   resolveAgentChildWorkHandle,
   resolveAgentChildWorkOwner,
   STRUCTURED_CHILD_WORK_PROVENANCE,
@@ -74,7 +78,13 @@ function nextOperation(
   if (reported === null) {
     return current?.basis === 'open' ? undefined : current
   }
-  return reported
+  // A progress report names only the tool, so the call it echoes keeps what it runs on.
+  return reported.basis === 'reported' &&
+    reported.input === undefined &&
+    current?.input !== undefined &&
+    reported.toolName === current.toolName
+    ? { ...reported, input: current.input }
+    : reported
 }
 
 /** Resolve a handle as the current run (including no stored handle), an ended run or a new provider run. */
@@ -90,7 +100,10 @@ export function agentChildWorkRunVerdict(
   if (isPreviousAgentChildWorkRun(ctx, existing, runId)) {
     return 'previous'
   }
-  return current === undefined ? 'current' : 'new'
+  if (current === undefined) {
+    return 'current'
+  }
+  return isRetiredAgentChildWorkRun(ctx, runId) ? 'previous' : 'new'
 }
 
 /** Pass only this edge's facts: admission retains labels/tokens and same-run owner/message. prior names the current run only; new runs start bare. */
@@ -118,8 +131,10 @@ function liveFields(
     ...(child.totalTokens !== undefined ? { totalTokens: child.totalTokens } : {}),
     ...(owner !== undefined ? { parentChildWorkId: owner } : {}),
     residency: child.residency,
+    ...(child.startUnsaved ? { startUnsaved: true } : {}),
     ...(operation ? { operation } : {}),
     ...(child.lastMessage !== undefined ? { lastMessage: child.lastMessage } : {}),
+    ...(child.workflow !== undefined ? { workflow: child.workflow } : {}),
     observedAt: at,
     stoppable: child.stoppable,
     provenance: STRUCTURED_CHILD_WORK_PROVENANCE
@@ -209,6 +224,29 @@ export function applyAgentChildWorkLive(
       : ctx.admission.announce({ ...fields, fence: existing.invocation, lifetime: 'current' })
   counted(ctx, handle.id, result, 'admitted')
   admitted(result, false)
+}
+
+export function applyResultModel(
+  ctx: AgentChildWorkEvidenceContext,
+  edge: AgentChildWorkResultModelEvidence
+): void {
+  const record = resolveAgentChildWorkHandle(ctx, ['task_id'], edge.taskId)?.child
+  if (record?.kind !== 'agent' || record.model !== undefined) {
+    return
+  }
+  const current = currentAgentChildWorkAliases(ctx, record)
+  if (current.runId !== edge.toolUseId || current.stableId !== edge.taskId) {
+    return
+  }
+  // A result describes the original spawn, not new activity or another ending.
+  const result = ctx.admission.announce({
+    ...record,
+    model: edge.model,
+    aliases: current.aliases,
+    fence: record.invocation,
+    lifetime: 'current'
+  })
+  counted(ctx, edge.taskId, result, 'admitted')
 }
 
 export function settleAgentChildWork(

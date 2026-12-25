@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import type { BotAgent } from '../../../../src/shared/bot-types'
-import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-files'
+import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
@@ -17,10 +17,10 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { ListedBot, PhoneBot } from '../host-bots-operations'
+import type { ListedBot, PhoneBot } from '../core/host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAvatar } from '../MobileBotAvatar'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botShareDate, botShareErrorMessage } from './bot-share-copy'
 import { MobileBotSharePasteLink } from './MobileBotSharePasteLink'
 import {
@@ -166,7 +166,10 @@ export function MobileBotShareReceiveSheet(props: {
         <MobileBotSharePasteLink
           reachable={client !== null}
           value={link}
-          setValue={setLink}
+          setValue={(link) => {
+            setError(null)
+            setLink(link)
+          }}
           error={error}
           onBack={props.onBack}
           onLink={(shareId) => {

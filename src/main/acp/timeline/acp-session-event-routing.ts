@@ -18,7 +18,12 @@ function emitOptionsReported(
     AcpStructuredSession,
     'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes'
   >,
-  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
+  steering: 'inject' | 'queue' | undefined = session.options.dialect.steerCommand
+    ? session.options.hasSteerCommand
+      ? 'inject'
+      : 'queue'
+    : undefined
 ): void {
   onEvent?.({
     type: 'options-reported',
@@ -26,10 +31,8 @@ function emitOptionsReported(
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
     reportedOptions: session.options.observedCurrent(session.permissionModes),
-    ...(session.options.dialect.steerCommand
-      ? { steering: session.options.hasSteerCommand ? ('inject' as const) : ('queue' as const) }
-      : {}),
-    catalogListing: { models: session.options.read().models }
+    ...(steering ? { steering } : {}),
+    catalogListing: session.options.modelListing.update()
   })
 }
 
@@ -48,6 +51,14 @@ export function reportAcpReadySessionUpdate(
   if (reportsAcpOptions(update) || steeringChanged) {
     emitOptionsReported(session, onEvent)
   }
+}
+
+/** Tells the chat its agent steers, answered after the open. */
+export function reportAcpSteeringConfirmed(
+  session: Parameters<typeof emitOptionsReported>[0],
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  emitOptionsReported(session, onEvent, 'inject')
 }
 
 /** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
@@ -70,7 +81,9 @@ export function reportsAcpOptions(update: SessionUpdate): boolean {
 
 /** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
-  session: Pick<AcpStructuredSession, 'lane' | 'options'>,
+  session: Pick<AcpStructuredSession, 'lane' | 'options'> & {
+    turns?: Pick<AcpStructuredSession['turns'], 'typed' | 'syncQueueBoundary'> | null
+  },
   event: AcpSessionEvent,
   at: number,
   reattaching = false
@@ -100,8 +113,26 @@ export function routeAcpSessionEvent(
       session.options.adoptCurrentMode(update.currentModeId)
     }
   }
+  const deliver = (): void => deliverAcpSessionEvent(session, event, at, reattaching)
+  const update = event.kind === 'known' ? event.notification.update : undefined
+  const command = session.options.dialect.contextReport
+  // A kept agent replays a reply this app never asked for; only one the person typed is shown.
+  const replayed = command && !session.turns?.typed(`/${command.name}`) ? command : undefined
+  const { hidden } = session.lane.translator.context
+  if (reattaching || !hidden.withholds(update, deliver, replayed)) {
+    deliver()
+  }
+  return steeringChanged
+}
+
+function deliverAcpSessionEvent(
+  session: Parameters<typeof routeAcpSessionEvent>[0],
+  event: AcpSessionEvent,
+  at: number,
+  reattaching: boolean
+): void {
   if (absorbsAcpModelCommandOutput(session.options, event)) {
-    return steeringChanged
+    return
   }
   const { translator } = session.lane
   session.lane.apply(
@@ -113,5 +144,14 @@ export function routeAcpSessionEvent(
         )
       : translator.sessionEvent(event, at)
   )
-  return steeringChanged
+  if (!reattaching) {
+    const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
+    if (kind === 'usage_update' && session.options.dialect.usageEndsAgentTurn) {
+      session.lane.agentTurn.finish()
+    }
+    // Text/thought chunks never alter background-work trackers, and beforeUpdate already cleared any boundary.
+    if (kind !== 'agent_message_chunk' && kind !== 'agent_thought_chunk') {
+      session.turns?.syncQueueBoundary()
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useCallback, useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
@@ -31,6 +32,10 @@ export function WslCliRegistration({
   const [status, setStatus] = useState<CliInstallStatus | null>(null)
   const [loading, setLoading] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const { announce, clear, statusRegion } = useStatusAnnouncement(
+    4000,
+    'block text-xs text-status-success'
+  )
   const [busyAction, setBusyAction] = useState<'install' | 'remove' | null>(null)
   const mountedRef = useMountedRef()
   const { wslAvailable } = useWindowsTerminalCapabilities(currentPlatform === 'win32')
@@ -82,6 +87,7 @@ export function WslCliRegistration({
   const commandName = status?.commandName ?? 'orca-ide'
 
   const handleInstall = async (): Promise<void> => {
+    clear()
     setBusyAction('install')
     try {
       const next = await window.api.cli.installWsl()
@@ -90,7 +96,18 @@ export function WslCliRegistration({
       }
       setStatus(next)
       setDialogOpen(false)
-      toast.success(
+      if (next.state !== 'installed') {
+        toast.error(
+          formatCliUserFacingDetail(next.detail) ||
+            t(
+              'auto.components.settings.WslCliRegistration.6f91ad1333',
+              'Failed to register `{{value0}}` in WSL.',
+              { value0: next.commandName }
+            )
+        )
+        return
+      }
+      announce(
         t(
           'auto.components.settings.WslCliRegistration.951536dda5',
           'Registered `{{value0}}` in WSL.',
@@ -117,6 +134,7 @@ export function WslCliRegistration({
   }
 
   const handleRemove = async (): Promise<void> => {
+    clear()
     setBusyAction('remove')
     try {
       const next = await window.api.cli.removeWsl()
@@ -125,7 +143,18 @@ export function WslCliRegistration({
       }
       setStatus(next)
       setDialogOpen(false)
-      toast.success(
+      if (next.state !== 'not_installed') {
+        toast.error(
+          formatCliUserFacingDetail(next.detail) ||
+            t(
+              'auto.components.settings.WslCliRegistration.52d990420e',
+              'Failed to remove `{{value0}}` from WSL.',
+              { value0: next.commandName }
+            )
+        )
+        return
+      }
+      announce(
         t(
           'auto.components.settings.WslCliRegistration.89c7414cf5',
           'Removed `{{value0}}` from WSL.',
@@ -174,6 +203,7 @@ export function WslCliRegistration({
                     'Register `orca-ide` in ~/.local/bin inside WSL.'
                   )}
             </p>
+            {statusRegion}
           </div>
           <div className="flex items-center gap-2">
             <TooltipProvider>

@@ -89,7 +89,7 @@ export function ArtifactsSettingsPane({
     if (setting.state === 'unsupported') {
       return t(
         'settings.artifacts.hostUnsupported',
-        'Artifact publishing is unavailable on {{host}}.',
+        '{{host}} needs a newer Orca to publish artifacts. Update Orca on {{host}}.',
         { host: hostLabel }
       )
     }
@@ -98,7 +98,7 @@ export function ArtifactsSettingsPane({
     }
     return t(
       'auto.components.settings.artifacts.allowPublishingDescription',
-      'Publish HTML and Markdown files as links anyone with the URL can open. Existing links remain until you delete them from Artifacts.'
+      'Anyone with the link can view published HTML or Markdown. Links stay public until deleted in Artifacts.'
     )
   }
 
