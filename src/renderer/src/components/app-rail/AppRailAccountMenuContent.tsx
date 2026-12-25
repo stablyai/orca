@@ -164,7 +164,7 @@ export function AppRailAccountMenuContent({
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           <Globe className="size-3.5" />
-          {t('appRail.connect', 'Connect')}
+          {t('appRail.resources', 'Resources')}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent scrollable className="min-w-44 whitespace-nowrap">
           <HelpExternalMenuItems />

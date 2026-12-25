@@ -65,7 +65,7 @@ function ExternalMenuItem({
   )
 }
 
-/** External docs and community links shared between Help and the rail's Connect submenu. */
+/** External docs and community links shared between Help and the rail's Resources submenu. */
 export function HelpExternalMenuItems({
   showInnerSeparator = false
 }: {
