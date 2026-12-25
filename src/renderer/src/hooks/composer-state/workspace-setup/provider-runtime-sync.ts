@@ -248,7 +248,7 @@ export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyn
             { repo: repoId },
             { timeoutMs: 30_000 }
           )
-        : // Opening the composer is not a user act on the repo's WSL distro (E9).
+        : // Opening the composer is not a user act on the repo's WSL distro.
           window.api.gh.repoSlug({ repoPath: selectedRepoPath, repoId })
     void slugRequest
       .then((result) => {
