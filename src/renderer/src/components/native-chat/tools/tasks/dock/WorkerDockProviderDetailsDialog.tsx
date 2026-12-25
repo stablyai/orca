@@ -17,13 +17,12 @@ import { NativeChatBackgroundTaskRun } from '../NativeChatBackgroundTaskRun'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionHistoryResult } from '../../../../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../../shared/native-chat/native-chat-types'
 import { matchesBackgroundTaskProviderId } from '../../../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { nativeChatFullCommand } from '../../../../../../../shared/native-chat/tools/native-chat-tool-input-text'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockCommandBlock } from './WorkerDockCommandBlock'
 import { useWorkerDockCommandDetail } from './use-worker-dock-command-detail'
-import { backgroundTaskCommandFromJournal } from './worker-dock-background-command-from-journal'
 
 export function WorkerDockProviderDetailsDialog({
   row,
@@ -47,7 +46,7 @@ export function WorkerDockProviderDetailsDialog({
   const [held] = useState(row)
   const t = useTranslate()
   const [block, setBlock] = useState<NativeChatBackgroundTaskBlock | null>(null)
-  const [journalItems, setJournalItems] = useState<readonly AgentJournalRenderItem[]>([])
+  const [launchCommand, setLaunchCommand] = useState<string | null>(null)
   const command = useWorkerDockCommandDetail(held, sessionId, target)
   useEffect(() => {
     let cancelled = false
@@ -56,11 +55,7 @@ export function WorkerDockProviderDetailsDialog({
       if (held.settlement || !providerId) {
         return
       }
-      // A command row without a structured detail read keeps scanning until the launching tool
-      // call surfaces too; every other row stops at its task block, as before.
-      const wantCommand = held.kind === 'command'
-      let found: NativeChatBackgroundTaskBlock | null = null
-      const items: AgentJournalRenderItem[] = []
+      let found: NativeChatBackgroundTaskBlock | undefined
       let cursor: AgentJournalCursor | undefined
       for (let page = 0; page < 20; page++) {
         const result = await callRuntimeRpc<AgentSessionHistoryResult>(
@@ -76,32 +71,34 @@ export function WorkerDockProviderDetailsDialog({
         if (cancelled || !result.ok) {
           return
         }
-        items.push(...result.page.items)
-        setJournalItems([...items])
-        for (const item of result.page.items.toReversed()) {
-          if (item.body.kind !== 'message') {
-            continue
+        const newestFirst = result.page.items.toReversed()
+        // An older run can reuse the task id, so the newest block wins.
+        found =
+          found ??
+          newestFirst
+            .flatMap(({ body }) => (body.kind === 'message' ? body.blocks : []))
+            .find(
+              (candidate): candidate is NativeChatBackgroundTaskBlock =>
+                candidate.type === 'background-task' &&
+                matchesBackgroundTaskProviderId(candidate.taskId, providerId)
+            )
+        if (found) {
+          setBlock(found)
+          const launchCallId = found.parentToolUseId
+          if (held.kind !== 'command' || !launchCallId) {
+            return
           }
-          const foundBlock = item.body.blocks.find(
-            (candidate): candidate is NativeChatBackgroundTaskBlock =>
-              candidate.type === 'background-task' &&
-              matchesBackgroundTaskProviderId(candidate.taskId, providerId)
-          )
-          if (foundBlock) {
-            found = foundBlock
-            break
+          for (const { body } of newestFirst) {
+            if (body.kind === 'tool-call' && body.callId === launchCallId) {
+              setLaunchCommand(nativeChatFullCommand(body.input))
+              return
+            }
           }
-        }
-        if (found && (!wantCommand || backgroundTaskCommandFromJournal(found, items) !== null)) {
-          break
         }
         if (!result.page.hasOlder || !result.page.window.oldest) {
-          break
+          return
         }
         cursor = result.page.window.oldest
-      }
-      if (!cancelled && found) {
-        setBlock(found)
       }
     })().catch(() => {})
     return () => {
@@ -109,11 +106,6 @@ export function WorkerDockProviderDetailsDialog({
     }
   }, [held, sessionId, target])
   const isCommand = held.kind === 'command'
-  // When the read has no exact command (providers without a structured session store), the
-  // launching tool call in history supplies the command for display; Copy stays exact-read only.
-  const commandText =
-    command.exact ??
-    (isCommand && block ? backgroundTaskCommandFromJournal(block, journalItems) : null)
   return (
     <Dialog
       open
@@ -136,7 +128,7 @@ export function WorkerDockProviderDetailsDialog({
         </DialogHeader>
         {isCommand ? (
           <WorkerDockCommandBlock
-            text={commandText ?? row.title}
+            text={command.exact ?? launchCommand ?? row.title}
             exact={command.exact !== null}
             onCopy={command.copy}
           />
