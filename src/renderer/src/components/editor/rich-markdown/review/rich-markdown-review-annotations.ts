@@ -84,10 +84,11 @@ export function getRichMarkdownAnnotationHighlightRangesForComment(
     return []
   }
   const bodyLineNumber = Math.max(1, comment.lineNumber - markdownSourceLineOffset)
-  for (const readBlocks of [
-    () => prebuiltBlocks ?? getRichMarkdownCommentBlocks(editor),
-    () => getRichMarkdownSerializedCommentBlocks(editor)
-  ]) {
+  const readFileBlocks = () => prebuiltBlocks ?? getRichMarkdownCommentBlocks(editor)
+  const readSerializedBlocks = () => getRichMarkdownSerializedCommentBlocks(editor)
+  for (const readBlocks of comment.countsFileLines
+    ? [readFileBlocks]
+    : [readSerializedBlocks, readFileBlocks]) {
     const block = readBlocks().find(
       (candidate) => candidate.startLine <= bodyLineNumber && bodyLineNumber <= candidate.endLine
     )

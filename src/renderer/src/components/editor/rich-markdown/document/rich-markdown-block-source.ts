@@ -57,7 +57,10 @@ export function readRichMarkdownCommittedBlocks(
     const { source, document } = context.committed
     context.committedBlocks = null
     try {
-      const read = readSourceDocument(editor, context, source, document)
+      const read =
+        context.baseline?.source === source
+          ? context.baseline
+          : readSourceDocument(editor, context, source, document)
       context.committedBlocks = read && {
         leading: read.leading,
         blocks: read.blocks.map((block, index) => ({ ...block, node: document.child(index) }))

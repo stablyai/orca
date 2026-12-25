@@ -154,7 +154,9 @@ function readCommentBlocks(
     return cached.blocks
   }
 
-  const counts = cached?.counts ?? createCommentBlockCounts()
+  // A file that can no longer be split must not keep line counts of its earlier text.
+  const reusable = source || !cached?.source ? cached : undefined
+  const counts = reusable?.counts ?? createCommentBlockCounts()
   if (source && source !== cached?.source) {
     seedSourceLineCounts(counts, source)
   }

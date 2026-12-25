@@ -8,6 +8,7 @@ import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
 import { setRichMarkdownCommittedSource } from './rich-markdown-block-source'
 import { getRichMarkdownCommentBlocks } from '../review/rich-markdown-comment-blocks'
+import { getRichMarkdownAnnotationHighlightRangesForComment } from '../review/rich-markdown-review-annotations'
 
 function createEditor(source: string): Editor {
   const codec = createRichMarkdownEditorCodec()
@@ -187,14 +188,14 @@ it.each([
     ['', '# Title', 'Right under it.', ''],
     ['Files:', '| A | B |', '|---|---|', '| 1 | 2 |', ''],
     ['Setext', '------', '- one', '', '- two', '', '', ''],
-    ['Do this:', '```sh', 'ls', '```', '- note', '- [ ] task', ''],
+    ['Do this:', '```sh', 'ls', '```', '- note', '- [ ] task', '### Next', ''],
     ['<div align="center">', '  <img src="x.png">', '</div>', ''],
     ['1. first', '', '   > quoted', '', 'Closing words.', '']
   ]
     .flat()
     .join(eol)
   const lines =
-    '2-2 3-3 5-5 6-8 10-11 12-14 16-16 18-18 19-21 22-22 23-23 25-25 26-26 27-27 29-31 33-33'
+    '2-2 3-3 5-5 6-8 10-11 12-14 16-16 18-18 19-21 22-22 23-23 24-24 26-26 27-27 28-28 30-32 34-34'
   const editor = createEditor(source)
   const readLines = (): string =>
     getRichMarkdownCommentBlocks(editor)
@@ -213,6 +214,37 @@ it.each([
     const saved = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
     expect(saved).toBe(source.replace('- two', '- two!'))
     expect(readLines()).toBe(lines)
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('keeps a note that counts serialized lines on its own occurrence of repeated text', () => {
+  const source = '# Title\nSame\n# Same\n'
+  const editor = createEditor(source)
+  const note = {
+    id: 'note',
+    worktreeId: 'worktree',
+    filePath: 'plan.md',
+    source: 'markdown' as const,
+    selectedText: 'Same',
+    lineNumber: 3,
+    body: 'Fix this.',
+    createdAt: 1,
+    side: 'modified' as const
+  }
+  const readParent = (countsFileLines?: boolean): string => {
+    const [range] = getRichMarkdownAnnotationHighlightRangesForComment(
+      editor,
+      { ...note, countsFileLines },
+      0
+    )
+    return editor.state.doc.resolve(range.from).parent.type.name
+  }
+  try {
+    setRichMarkdownCommittedSource(editor, source)
+    expect(readParent()).toBe('paragraph')
+    expect(readParent(true)).toBe('heading')
   } finally {
     editor.destroy()
   }
