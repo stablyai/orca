@@ -515,7 +515,8 @@ describe('createAntigravityChildSessionObserver', () => {
           step_index: 5,
           type: 'PLANNER_RESPONSE',
           tool_calls: [{ name: 'send_message', args: { Recipient: `"${child1}"` } }]
-        })
+        }),
+        JSON.stringify({ step_index: 6, type: 'GENERIC', content: 'Message sent' })
       ].join('\n')}\n`
     )
     const beforeWake = emitted.length

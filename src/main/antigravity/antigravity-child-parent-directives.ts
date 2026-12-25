@@ -21,7 +21,7 @@ export type ParentTranscriptDirective =
   | { kind: 'tool-result-settled'; stepIndex: number; createdAt?: string }
   | { kind: 'spawned'; id: string; createdAt?: string; stepIndex?: number }
   | { kind: 'child-message'; id: string }
-  | { kind: 'wake'; id: string; expectedStepIndex?: number }
+  | { kind: 'pending-wake'; id: string; expectedStepIndex: number }
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
   | { kind: 'stop-all'; endOffset?: number }
@@ -126,8 +126,8 @@ export function parseParentTranscriptEntry(
           })
         } else if (call.name === 'send_message' && call.args) {
           const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
-          if (recipient) {
-            directives.push({ kind: 'wake', id: recipient, expectedStepIndex })
+          if (recipient && expectedStepIndex !== undefined) {
+            directives.push({ kind: 'pending-wake', id: recipient, expectedStepIndex })
           }
         } else if (call.name === 'manage_subagents' && call.args) {
           const action = unquoteTranscriptArg(call.args.Action)

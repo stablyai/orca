@@ -22,7 +22,7 @@ export type TrackedAntigravityChild = {
   reportedTokens?: number
   startedReported: boolean
   workStartedAt?: number
-  pendingWakeStep?: number
+  lastNoticeAt?: number
   repliedToParent: boolean
   needsPostReplyDrain: boolean
   turnEnded: boolean

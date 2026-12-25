@@ -93,81 +93,45 @@ afterEach(() => {
 })
 
 describe('Antigravity subagent system error notices', () => {
-  it('keeps newer spawns and wakes working across older idle, failure and stop-all notices', async () => {
+  it.each([
+    ['idle', 'Subagent missing has gone idle.'],
+    ['failed', failureNotice('Probe', 'missing')],
+    ['stopped', '[Notice] All your subagents and background tasks have been stopped.']
+  ])('only a confirmed send supersedes an older %s notice', async (_, notice) => {
     const brain = makeTempBrain()
-    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent')
+    let open = true
+    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent', () => open)
     await observer.readyForTest
-    const before = '2026-12-24T10:00:00Z'
-    const after = '2026-12-24T10:05:00Z'
+    const before = '2026-12-24T10:05:00Z'
+    const during = '2026-12-24T10:05:20Z'
+    const after = '2026-12-24T10:05:48Z'
+    const ids = ['sent', 'missing']
     appendJsonLines(parentTranscript, [
-      ...['old', 'awake', 'new'].map((id) => ({
+      ...[...ids, 'new'].map((id) => ({
         type: 'GENERIC',
         created_at: id === 'new' ? after : before,
         content: `Created the following subagent:\n{"conversationId":"${id}"}`
       })),
       {
         type: 'PLANNER_RESPONSE',
-        created_at: after,
-        tool_calls: [{ name: 'send_message', args: { Recipient: '"awake"' } }]
-      }
-    ])
-    queueNotice(brain, 'idle', 'Subagent awake has gone idle.', before)
-    queueNotice(brain, 'failure', failureNotice('Probe', 'new'), before)
-    queueNotice(
-      brain,
-      'stop',
-      '[Notice] All your subagents and background tasks have been stopped due to server restart.',
-      before
-    )
-    await observer.flushForTest!()
-    observer.dispose()
-    expect(translator.subagents.openIds).toEqual(['awake', 'new'])
-  })
-
-  it('dates each wake at its send step, keeping notices from during composition out of newer work', async () => {
-    const brain = makeTempBrain()
-    let open = true
-    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent', () => open)
-    await observer.readyForTest
-    const writing = '2026-12-24T10:05:00Z'
-    const during = '2026-12-24T10:05:20Z'
-    const sent = '2026-12-24T10:05:48Z'
-    const ids = ['earlier', 'idle', 'failed', 'stopped', 'missing']
-    appendJsonLines(parentTranscript, [
-      ...ids.map((id) => ({
-        type: 'GENERIC',
-        created_at: '2026-12-24T10:00:00Z',
-        content: `Created the following subagent:\n{"conversationId":"${id}"}`
-      })),
-      {
-        type: 'PLANNER_RESPONSE',
         step_index: 5,
-        created_at: writing,
+        created_at: before,
         tool_calls: ids.map((Recipient) => ({ name: 'send_message', args: { Recipient } }))
       }
     ])
     await observer.flushForTest!()
-    queueNotice(brain, 'idle', 'Subagent idle has gone idle.', during)
-    queueNotice(brain, 'failure', failureNotice('Probe', 'failed'), during)
-    queueNotice(
-      brain,
-      'stop',
-      '[Notice] All your subagents and background tasks have been stopped due to server restart.',
-      during
-    )
-    appendJsonLines(
-      parentTranscript,
-      [6, 7, 8, 9].map((step_index) => ({
-        type: 'GENERIC',
-        step_index,
-        created_at: step_index === 6 ? during : sent,
-        content: 'Message sent'
-      }))
-    )
+    for (const id of [...ids, 'new']) {
+      queueNotice(brain, id, notice.replace('missing', id), during)
+    }
+    const send = { type: 'GENERIC', content: 'Message sent' }
+    appendJsonLines(parentTranscript, [{ ...send, step_index: 6, created_at: after }])
     open = false
     await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual(['sent', 'new'])
+    appendJsonLines(parentTranscript, [{ ...send, step_index: 7, created_at: during }])
+    await observer.flushForTest!()
     observer.dispose()
-    expect(translator.subagents.openIds).toEqual(['idle', 'failed', 'stopped', 'missing'])
+    expect(translator.subagents.openIds).toEqual(['sent', 'new'])
   })
 
   it('finds a late failure after the inbox watcher could not start', async () => {
@@ -376,6 +340,10 @@ describe('Antigravity subagent system error notices', () => {
     ])
     await observer.flushForTest!()
 
+    expect(evidence.slice(priorCount)).toEqual([])
+    appendJsonLines(parentTranscript, [{ step_index: 7, type: 'GENERIC', content: 'Message sent' }])
+    await observer.flushForTest!()
+
     const wakeLive = evidence
       .slice(priorCount)
       .find(
@@ -389,7 +357,7 @@ describe('Antigravity subagent system error notices', () => {
     const wakeCount = evidence.length
     appendJsonLines(parentTranscript, [
       {
-        step_index: 7,
+        step_index: 8,
         type: 'SYSTEM_MESSAGE',
         content: systemMessage('system', `Subagent ${retriedId} has gone idle.`)
       }

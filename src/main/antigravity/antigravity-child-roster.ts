@@ -228,7 +228,7 @@ export class AntigravityChildRoster {
   stopWorkingSubagents(
     onlyIds?: ReadonlySet<string>,
     stopAllOffset?: number,
-    noticeTime = Infinity
+    noticeTime?: number
   ): TrackedAntigravityChild[] {
     return this.stopMatching(
       (child) =>
@@ -238,7 +238,8 @@ export class AntigravityChildRoster {
             (onlyIds !== undefined ||
               child.stopAllFenceOffset === undefined ||
               (stopAllOffset !== undefined && stopAllOffset > child.stopAllFenceOffset))
-          : child.state === 'working' && (child.workStartedAt ?? 0) <= noticeTime)
+          : child.state === 'working' &&
+            (noticeTime === undefined || (child.workStartedAt ?? 0) <= noticeTime))
     )
   }
 

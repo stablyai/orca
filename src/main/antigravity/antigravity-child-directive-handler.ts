@@ -51,6 +51,7 @@ export type DirectiveApplyContext = {
   providerSessionId: string
   roster: AntigravityChildRoster
   pendingInvokeLabels: PendingInvokeLabel[]
+  pendingWakes?: Map<number, string>
   killWatch?: SubagentKillWatch
   readParentStopAllWatermark?: () => Promise<number | null | undefined>
   isDisposed: () => boolean
@@ -71,21 +72,16 @@ export async function applyAntigravityParentDirective(
 ): Promise<void> {
   if (directive.kind === 'clear-pending-labels') {
     ctx.pendingInvokeLabels.length = 0
+    ctx.pendingWakes?.clear()
     return
   }
   if (directive.kind === 'pending-label') {
     recordPendingInvokeLabel(ctx.pendingInvokeLabels, directive.label, directive.expectedStepIndex)
     return
   }
-  if (directive.kind === 'tool-result-settled') {
-    prunePendingInvokeLabelAtStep(ctx.pendingInvokeLabels, directive.stepIndex)
-    for (const child of ctx.roster.values()) {
-      if (child.pendingWakeStep === directive.stepIndex) {
-        child.pendingWakeStep = undefined
-        child.workStartedAt = Date.parse(directive.createdAt ?? '') || Infinity
-        break
-      }
-    }
+  if (directive.kind === 'pending-wake') {
+    ctx.pendingWakes ??= new Map()
+    ctx.pendingWakes.set(directive.expectedStepIndex, directive.id)
     return
   }
   if (directive.kind === 'spawned') {
@@ -105,7 +101,7 @@ export async function applyAntigravityParentDirective(
       'working'
     )
     if (child) {
-      child.pendingWakeStep = undefined
+      child.lastNoticeAt = undefined
       child.workStartedAt = Date.parse(directive.createdAt ?? '') || 0
       startWorking(ctx, child)
     }
@@ -116,6 +112,7 @@ export async function applyAntigravityParentDirective(
     if (child?.kind === 'subagent' && !isTerminalChildState(child.state)) {
       const drained = await ctx.pollChildTranscript(child)
       if (!ctx.isDisposed()) {
+        child.lastNoticeAt = noticeTime
         ctx.roster.markCompleted(child, drained)
         ctx.emitStatus(child)
       }
@@ -125,6 +122,7 @@ export async function applyAntigravityParentDirective(
   if (directive.kind === 'failed') {
     const child = ctx.roster.get(directive.id)
     if (child?.kind === 'subagent' && !isTerminalChildState(child.state)) {
+      child.lastNoticeAt = noticeTime
       ctx.roster.markFailed(child, directive.error)
       await ctx.pollChildTranscript(child)
       if (!ctx.isDisposed()) {
@@ -142,10 +140,16 @@ export async function applyAntigravityParentDirective(
     }
     return
   }
-  if (directive.kind === 'wake') {
-    let child = ctx.roster.reopenSubagent(directive.id)
+  if (directive.kind === 'tool-result-settled') {
+    const id = ctx.pendingWakes?.get(directive.stepIndex)
+    if (!id) {
+      prunePendingInvokeLabelAtStep(ctx.pendingInvokeLabels, directive.stepIndex)
+      return
+    }
+    ctx.pendingWakes?.delete(directive.stepIndex)
+    let child = ctx.roster.reopenSubagent(id)
     if (!child) {
-      const snap = await readSubagentWakeSnapshot(ctx.brainDir, ctx.providerSessionId, directive.id)
+      const snap = await readSubagentWakeSnapshot(ctx.brainDir, ctx.providerSessionId, id)
       if (ctx.isDisposed()) {
         return
       }
@@ -154,13 +158,12 @@ export async function applyAntigravityParentDirective(
         child = ctx.roster.reopenSubagent(snap.id)
       }
     }
-    if (child) {
-      // The planner timestamp predates delivery. Only the send result can date this wake.
-      child.pendingWakeStep = directive.expectedStepIndex
-      child.workStartedAt = Infinity
-    }
-    if (child && child.state !== 'working') {
-      startWorking(ctx, child)
+    const sentAt = Date.parse(directive.createdAt ?? '') || 0
+    if (child && (child.lastNoticeAt === undefined || child.lastNoticeAt < sentAt)) {
+      child.workStartedAt = sentAt
+      if (child.state !== 'working') {
+        startWorking(ctx, child)
+      }
     }
     return
   }
@@ -172,6 +175,7 @@ export async function applyAntigravityParentDirective(
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
     }
+    stopped.lastNoticeAt = noticeTime
     await ctx.pollChildTranscript(stopped)
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
