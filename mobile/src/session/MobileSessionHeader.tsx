@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useRef, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -31,36 +32,27 @@ import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
-import type { MobileSessionController } from './use-mobile-session-controller'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 
 export type MobileSessionHeaderController = Pick<
-  MobileSessionController,
-  | 'hostId'
-  | 'worktreeId'
-  | 'forceReconnectHost'
-  | 'worktreeName'
-  | 'setHeaderMoreActionsTarget'
-  | 'requestLeaveSession'
-  | 'showConnectionRetry'
-  | 'terminalSummary'
-  | 'routeBot'
-  | 'botStatus'
-  | 'itemsOnPhone'
-  | 'activePanel'
-  | 'handlePanelTap'
-  | 'openBotPanel'
-  | 'terminalResume'
-  | 'connState'
-  | 'statusDot'
-  | 'activeSessionTab'
-  | 'activeSessionTabId'
-  | 'activeSessionTabIdRef'
-  | 'openAfterKeyboardDismiss'
-  | 'visibleTabs'
-  | 'nativeChatController'
-  | 'switchSessionTab'
+  MobileSessionGroups,
+  | 'route'
+  | 'connection'
+  | 'workspace'
+  | 'screenLayout'
+  | 'tabState'
+  | 'sheets'
+  | 'selection'
+  | 'nativeChat'
+  | 'subscriptions'
+  | 'markdownActions'
+  | 'tabSwitching'
+  | 'terminalSend'
+  | 'bulkClose'
+  | 'presentation'
+  | 'panelRoutes'
+  | 'bot'
 > &
   MobileSessionTabSummariesController &
   MobileSessionHeaderMoreMenuController
@@ -80,29 +72,19 @@ export function MobileSessionHeader({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const {
-    hostId,
-    worktreeId,
-    forceReconnectHost,
-    worktreeName,
-    setHeaderMoreActionsTarget,
-    requestLeaveSession,
-    showConnectionRetry,
-    terminalSummary,
-    routeBot,
-    botStatus,
-    itemsOnPhone,
-    activePanel,
-    handlePanelTap,
-    openBotPanel,
-    terminalResume,
-    connState,
-    statusDot,
-    activeSessionTab,
-    activeSessionTabId,
-    activeSessionTabIdRef,
-    openAfterKeyboardDismiss
-  } = controller
+  const { hostId, worktreeId } = controller.route
+  const { forceReconnectHost, connState } = controller.connection
+  const { worktreeName } = controller.workspace
+  const { setHeaderMoreActionsTarget } = controller.sheets
+  const { requestLeaveSession } = controller.markdownActions
+  const { showConnectionRetry, terminalSummary, statusDot } = controller.presentation
+  const { routeBot, botStatus, itemsOnPhone, openBotPanel } = controller.bot
+  const { activePanel } = controller.screenLayout
+  const { handlePanelTap } = controller.panelRoutes
+  const { terminalResume } = controller.subscriptions
+  const { activeSessionTab } = controller.selection
+  const { activeSessionTabId, activeSessionTabIdRef } = controller.tabState
+  const { openAfterKeyboardDismiss } = controller.terminalSend
   // A switched-back terminal shows its last screen at once; only a slow catch-up shows the refresh line.
   const catchingUp = useSyncExternalStore(terminalResume.subscribe, terminalResume.anyCatchingUp)
   // While offline the header already says so; a resume queued for the reconnect isn't a refresh.
@@ -126,16 +108,20 @@ export function MobileSessionHeader({
   // Why: the first tap must reach the bar with the keyboard open instead of only dismissing it (#5106).
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
   // The clock only re-reads agent states; with no tabs there is nothing to age.
-  const now = useNow(60_000, controller.visibleTabs.length > 0)
+  const now = useNow(60_000, controller.bulkClose.visibleTabs.length > 0)
   const tabs = useMobileSessionTabSummaries(
     controller,
     routeBot?.bot ?? null,
     now,
-    controller.nativeChatController.nativeChatPreWorkAgent
+    controller.nativeChat.nativeChatController.nativeChatPreWorkAgent
   )
   usePublishTabSummaries(summaries, tabs)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
-  const swipe = useMobileSessionTabSwipe(tabs, activeSessionTabId, controller.switchSessionTab)
+  const swipe = useMobileSessionTabSwipe(
+    tabs,
+    activeSessionTabId,
+    controller.tabSwitching.switchSessionTab
+  )
   // On the web a drag's release also clicks the bar control it ended over; that click is the drag's.
   const press = (action: () => void) => () => {
     if (!swipe.tapIsDragEnd()) {
