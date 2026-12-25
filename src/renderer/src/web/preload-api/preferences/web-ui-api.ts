@@ -267,6 +267,7 @@ export function createWebUiApi(): WebUiApi {
     onCtrlTabKeyUp: () => noopUnsubscribe,
     onToggleStatusBar: () => noopUnsubscribe,
     onMoveActiveTabToNewWindow: () => noopUnsubscribe,
+    onDictationHold: () => noopUnsubscribe,
     onDictationKeyDown: () => noopUnsubscribe,
     onActivateWorktree: () => noopUnsubscribe,
     onCreateTerminal: () => noopUnsubscribe,

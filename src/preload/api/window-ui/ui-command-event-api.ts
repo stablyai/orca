@@ -80,6 +80,11 @@ import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts
 
 export type CloseActiveTabPayload = { sourceId: string }
 
+export type DictationHoldEvent =
+  | { type: 'press' }
+  | { type: 'release'; heldMs: number }
+  | { type: 'blur' }
+
 export type UiCommandEventApi = {
   /** Desktop only. */
   onAgentHeldForUnsentText?: (callback: (event: AgentHeldForUnsentTextEvent) => void) => () => void
@@ -193,6 +198,7 @@ export type UiCommandEventApi = {
   onCtrlTabKeyUp: (callback: () => void) => () => void
   onToggleStatusBar: (callback: () => void) => () => void
   onMoveActiveTabToNewWindow: (callback: () => void) => () => void
+  onDictationHold: (callback: (event: DictationHoldEvent) => void) => () => void
   onDictationKeyDown: (callback: () => void) => () => void
   onExportPdfRequested: (callback: () => void) => () => void
   onAppMenuPaste: (callback: () => void) => () => void

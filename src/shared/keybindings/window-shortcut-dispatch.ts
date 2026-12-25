@@ -3,12 +3,13 @@ import type { VoiceSettings } from '../speech/speech-types'
 import { textInputOwnsComposition, type TextShortcutInput } from './text-input-shortcut-policy'
 import type { WindowShortcutAction } from './window-shortcut-policy'
 
-/** pass: leave the key to the page; consume: swallow it without acting; dispatch: run the action. */
-export type WindowShortcutDispatch = 'pass' | 'consume' | 'dispatch'
+/** A hold needs its keyup, so dispatch the press without preventing the keydown. */
+export type WindowShortcutDispatch = 'pass' | 'consume' | 'dispatch' | 'hold'
 
 export type WindowShortcutDispatchContext = {
   input: TextShortcutInput
   isAutoRepeat: boolean
+  tracksModifierRelease?: boolean
   floatingTerminalInputFocused: boolean
   floatingPanelFocused: boolean
   voice: Pick<VoiceSettings, 'enabled' | 'dictationMode' | 'dictationHoldToRecord'> | undefined
@@ -44,7 +45,10 @@ export function resolveWindowShortcutDispatch(
       return 'pass'
     }
     const dictationMode = dictationShortcutMode(context.voice)
-    // A double tap has no release to hold, so Auto toggles on it.
+    if (input.doubleTapModifier && context.tracksModifierRelease && dictationMode !== 'toggle') {
+      return isAutoRepeat ? 'pass' : 'hold'
+    }
+    // In isolated frames only a toggle can finish without a keyup.
     const toggles =
       dictationMode === 'toggle' ||
       (dictationMode === 'auto' && input.doubleTapModifier !== undefined)

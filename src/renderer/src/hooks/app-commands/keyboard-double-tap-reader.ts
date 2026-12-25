@@ -38,7 +38,7 @@ export function createKeyboardDoubleTapReader(): KeyboardDoubleTapReader {
         meta: event.metaKey,
         isAutoRepeat: event.repeat
       }),
-      Date.now()
+      event.timeStamp
     )
   }
 
