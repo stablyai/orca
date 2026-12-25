@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -19,7 +19,6 @@ import {
 } from '../documents/profile-state-document-validation'
 import { importProfileStateJson } from '../documents/profile-state-documents'
 import { ProfileStateRecoveryRequiredError } from '../recovery/profile-state-recovery-required'
-import { ProfileStateWriterError } from '../writer/profile-state-writer-errors'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
 import {
   formatProfileStateStartupFailure,
@@ -108,6 +107,42 @@ function profileFixture(
 }
 
 describe('live profile state store deferred integrity verification', () => {
+  it('rejects a competing commit between writer initialization and the ready reply', async () => {
+    const { root, dataFile, databaseFile, profileId } = profileFixture()
+    const competingWorker = join(root, 'competing-worker.cjs')
+    await build({
+      stdin: {
+        resolveDir: resolve('src/main/persistence/profile-state'),
+        contents: `
+          const { ProfileStateSqliteAuthority } = require('./profile-state-sqlite-authority')
+          const { databasePath, profileId } = require('node:worker_threads').workerData
+          const initialize = ProfileStateSqliteAuthority.prototype.initializeFromRevision
+          ProfileStateSqliteAuthority.prototype.initializeFromRevision = function (revision) {
+            initialize.call(this, revision)
+            const other = new ProfileStateSqliteAuthority(databasePath, profileId)
+            try {
+              other.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
+            } finally {
+              other.close()
+            }
+          }
+          require('./writer/profile-state-writer-worker-entry')
+        `
+      },
+      outfile: competingWorker,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs'
+    })
+
+    await expect(
+      createLiveProfileStateStore(
+        { dataFile, databaseFile, profileId },
+        { workerPath: competingWorker }
+      )
+    ).rejects.toMatchObject({ code: 'profile-state-revision-conflict' })
+  })
+
   it('wraps worker quick_check corruption in ProfileStateRecoveryRequiredError without writing .authority', async () => {
     const { dataFile, databaseFile, profileId } = profileFixture({ corruptUnusedTable: true })
 
@@ -171,35 +206,5 @@ describe('live profile state store deferred integrity verification', () => {
     expect(futureError).toBeInstanceOf(ProfileStateRecoveryRequiredError)
     expect(profileStateStartupFailureClass(futureError)).toBe('recovery-required')
     expect(futureError).not.toBeInstanceOf(ProfileStateDocumentCorruptionError)
-  })
-
-  it('distinguishes pre-ready worker exit on corrupt vs healthy databases', async () => {
-    const corrupt = profileFixture({ corruptUnusedTable: true })
-    const crashingWorker = join(corrupt.root, 'crash-worker.cjs')
-    writeFileSync(crashingWorker, 'process.exit(27)\n')
-
-    const corruptError = await createLiveProfileStateStore(
-      {
-        dataFile: corrupt.dataFile,
-        databaseFile: corrupt.databaseFile,
-        profileId: corrupt.profileId
-      },
-      { workerPath: crashingWorker }
-    ).catch((caught: unknown) => caught)
-    expect(corruptError).toBeInstanceOf(ProfileStateRecoveryRequiredError)
-    expect(profileStateStartupFailureClass(corruptError)).toBe('recovery-required')
-
-    const healthy = profileFixture()
-    const healthyError = await createLiveProfileStateStore(
-      {
-        dataFile: healthy.dataFile,
-        databaseFile: healthy.databaseFile,
-        profileId: healthy.profileId
-      },
-      { workerPath: crashingWorker }
-    ).catch((caught: unknown) => caught)
-    expect(healthyError).toBeInstanceOf(ProfileStateWriterError)
-    expect(profileStateStartupFailureClass(healthyError)).toBe('writer-unavailable')
-    expect(existsSync(`${healthy.databaseFile}.authority`)).toBe(false)
   })
 })

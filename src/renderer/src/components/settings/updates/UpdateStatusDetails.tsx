@@ -1,7 +1,6 @@
 import type React from 'react'
-import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '../../ui/button'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function UpdateStatusDetails({
@@ -27,20 +26,14 @@ export function UpdateStatusDetails({
       >
         {text}
       </pre>
-      <Button
-        type="button"
+      <CopyTextButton
+        text={text}
         variant="ghost-muted"
-        size="icon-xs"
-        aria-label={t('settings.about.status.copyDetails', 'Copy details')}
-        onClick={() => {
-          void window.api.ui.writeClipboardText(text).then(
-            () => toast.message(t('settings.about.status.copied', 'Copied')),
-            () => toast.error(t('settings.about.status.copyFailed', 'Could not copy details.'))
-          )
-        }}
-      >
-        <Copy />
-      </Button>
+        label={t('settings.about.status.copyDetails', 'Copy details')}
+        onCopyError={() =>
+          toast.error(t('settings.about.status.copyFailed', 'Could not copy details.'))
+        }
+      />
     </div>
   )
 }

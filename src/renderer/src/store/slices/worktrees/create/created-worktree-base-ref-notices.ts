@@ -5,8 +5,9 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { CreatedWorktreeResult } from './worktree-create-payload'
 import type { AppState } from '@/store/types'
 import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/workspace-creation/base-ref-update/local-base-ref-suggestion-toast'
-import { requestWorktreeBaseFallbackNotice } from '@/components/sidebar/workspace-creation/base-ref-update/worktree-base-fallback-notice'
+import { requestWorktreeBaseFallbackNotice } from '@/store/slices/worktrees/create/worktree-base-fallback-notice'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
+import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
 
 type SettingsWriter = {
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
@@ -38,7 +39,14 @@ export function showCreatedWorktreeBaseRefNotices(
   creationHostId: ExecutionHostId,
   get: () => Pick<
     AppState,
-    'updateSettings' | 'settings' | 'openSettingsPage' | 'openSettingsTarget'
+    | 'updateSettings'
+    | 'settings'
+    | 'openSettingsPage'
+    | 'openSettingsTarget'
+    | 'persistedUIReady'
+    | 'onboardingSettled'
+    | 'localBaseRefSuggestionFirstSkipped'
+    | 'markLocalBaseRefSuggestionFirstSkipped'
   >
 ): void {
   // The create already learned whether the host used its own settings; older hosts used this app's.
@@ -56,10 +64,37 @@ export function showCreatedWorktreeBaseRefNotices(
   if (result.baseFallback) {
     requestWorktreeBaseFallbackNotice(result.baseFallback)
   }
+  if (!shouldShowLocalBaseRefSuggestion(result, state)) {
+    return
+  }
   showLocalBaseRefUpdateSuggestionToast(result.localBaseRefUpdateSuggestion, {
     ...writer,
     ...(owner.kind === 'environment' ? { settingsHostScope: owner } : {}),
     openSettingsPage: state.openSettingsPage,
     openSettingsTarget: state.openSettingsTarget
   })
+}
+
+/** New users first see this prompt the second time local main is behind, and only after onboarding settles. */
+function shouldShowLocalBaseRefSuggestion(
+  result: CreatedWorktreeResult,
+  state: Pick<
+    AppState,
+    | 'persistedUIReady'
+    | 'onboardingSettled'
+    | 'localBaseRefSuggestionFirstSkipped'
+    | 'markLocalBaseRefSuggestionFirstSkipped'
+  >
+): boolean {
+  if (!result.localBaseRefUpdateSuggestion) {
+    return true
+  }
+  if (!selectOnboardingSettled(state)) {
+    return false
+  }
+  if (!state.localBaseRefSuggestionFirstSkipped) {
+    state.markLocalBaseRefSuggestionFirstSkipped()
+    return false
+  }
+  return true
 }

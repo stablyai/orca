@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { reportAgentShareFailure } from '../../../../telemetry/agent-share-failure'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -24,7 +23,7 @@ let probedRoot: { appPath: string; root: string } | undefined
 // Once a manifest validates for this appPath, getStatus() advertises it with zero fs calls until an async load observes it gone/invalid.
 let validatedRoot: { appPath: string; root: string } | undefined
 
-// Avoid repeated sync ENOENT probes in dev builds while still picking up a bundle built later.
+// Avoid repeated ENOENT probes in dev builds while still picking up a bundle built later.
 const MISSING_BUNDLE_REPROBE_MS = 5_000
 let missingBundleCheck: { appPath: string; checkedAt: number } | undefined
 
@@ -99,59 +98,43 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
   return load
 }
 
-/** Ensure capability cache is populated asynchronously before sync getStatus() reads it. */
-export async function ensureBundledMobileWebBundleCheckedAsync(): Promise<void> {
+function needsBundleCheck(): boolean {
   if (!hasAppEnvironment()) {
-    return
+    return false
   }
   const appPath = getAppEnvironment().getAppPath()
-  if (validatedRoot?.appPath === appPath) {
-    return
-  }
-  const now = Date.now()
-  if (
-    missingBundleCheck?.appPath === appPath &&
-    now - missingBundleCheck.checkedAt < MISSING_BUNDLE_REPROBE_MS
-  ) {
-    return
-  }
-  await loadBundledMobileWebBundle()
+  return (
+    validatedRoot?.appPath !== appPath &&
+    (missingBundleCheck?.appPath !== appPath ||
+      Date.now() - missingBundleCheck.checkedAt >= MISSING_BUNDLE_REPROBE_MS)
+  )
 }
 
-/** Synchronous check for capability advertisement: only advertise when manifest.json parses and validates. */
+// A dev bundle can appear after startup. Refresh for the next graph without delaying this one.
+export function warmBundledMobileWebBundle(): void {
+  if (!inFlightLoad && needsBundleCheck()) {
+    void loadBundledMobileWebBundle().catch(() => {})
+  }
+}
+
+/** A bundle this install once held is missing only while an update replaces it, so status never waits out the reprobe delay. */
+function lostKnownBundle(): boolean {
+  return (
+    !hasValidBundledMobileWebBundle() &&
+    hasAppEnvironment() &&
+    probedRoot?.appPath === getAppEnvironment().getAppPath()
+  )
+}
+
+export async function ensureBundledMobileWebBundleCheckedAsync(): Promise<void> {
+  if (lostKnownBundle() || needsBundleCheck()) {
+    await loadBundledMobileWebBundle()
+  }
+}
+
+// A miss may expire while status waits on other providers. Only the async check may reprobe.
 export function hasValidBundledMobileWebBundle(): boolean {
-  if (!hasAppEnvironment()) {
-    return false
-  }
-  const appPath = getAppEnvironment().getAppPath()
-  if (validatedRoot?.appPath === appPath) {
-    return true
-  }
-  const now = Date.now()
-  if (
-    missingBundleCheck?.appPath === appPath &&
-    now - missingBundleCheck.checkedAt < MISSING_BUNDLE_REPROBE_MS
-  ) {
-    return false
-  }
-  for (const root of candidateBundleRoots(appPath)) {
-    const manifestPath = join(root, MANIFEST_FILENAME)
-    let raw: Buffer
-    try {
-      raw = readFileSync(manifestPath)
-    } catch {
-      continue
-    }
-    probedRoot = { appPath, root }
-    missingBundleCheck = undefined
-    if (parseAndCacheBundledMobileWebBundle(root, manifestPath, raw) !== null) {
-      validatedRoot = { appPath, root }
-      return true
-    }
-    return false
-  }
-  missingBundleCheck = { appPath, checkedAt: now }
-  return false
+  return hasAppEnvironment() && validatedRoot?.appPath === getAppEnvironment().getAppPath()
 }
 
 function parseAndCacheBundledMobileWebBundle(

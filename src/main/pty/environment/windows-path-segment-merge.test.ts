@@ -15,3 +15,16 @@ it('keeps append-only seeds behind the persisted PATH and other injected entries
 
   expect(env.PATH?.split(';')).toEqual([volta, system, localBin, npmBin])
 })
+
+it('scrubs inherited and Registry shims before fitting without consuming cleanup metadata', () => {
+  const valid = `C:\\tools;${'x'.repeat(30_703)};C:\\tail`
+  const legacy = 'C:\\old\\orca-terminal-attribution\\win32'
+  const custom = 'C:\\retired-custom'
+  const env = { Path: [legacy, valid, custom].join(';'), KEEP: 'yes' }
+  const source = { ORCA_ATTRIBUTION_SHIM_DIR: custom }
+  mergeWindowsPathSegments(env, [legacy, ...valid.split(';'), custom], 'win32', source)
+  expect(env.Path).toBe(valid)
+  expect(env.Path.length).toBe(30_720)
+  expect(env.KEEP).toBe('yes')
+  expect(source.ORCA_ATTRIBUTION_SHIM_DIR).toBe(custom)
+})

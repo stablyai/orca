@@ -11,7 +11,7 @@ import {
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
@@ -29,7 +29,7 @@ import {
   getWslHostServerFilesMissingLabel,
   getWslHostsPausedLabel,
   getWslHostsTurnedOffLabel
-} from '../../../sidebar/host-admission/wsl/wsl-host-row-status'
+} from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { Button } from '../../../ui/button'
 import { WslMoveUnfinishedNotice } from '../../../wsl-move/WslMoveUnfinishedNotice'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -45,7 +45,7 @@ export function WslHostsSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   // Read WSL hosts directly because the remote-server catalog excludes them.
-  const environments = useAppStore((s) => s.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const enabled = useWslHostsEnabled()
   const acceptsNewWork = useWslHostsAcceptNewWork()
   const paused = useWslHostsPaused()
@@ -56,7 +56,7 @@ export function WslHostsSection({
     : enabled
       ? null
       : getWslHostsTurnedOffLabel(t)
-  const statuses = useAppStore((s) => s.wslHostStatuses)
+  const statuses = useAppStoreKey('wslHostStatuses')
   const [dialogMode, setDialogMode] = useState<AddRemoteHostMode | null>(null)
   const [connectingId, setConnectingId] = useState<string | null>(null)
   const [removing, setRemoving] = useState<PublicKnownRuntimeEnvironment | null>(null)
@@ -111,7 +111,7 @@ export function WslHostsSection({
                 ? getWslHostsPausedLabel(t)
                 : t(
                     'auto.components.settings.wslHosts.description',
-                    'Orca runs a server inside each distro. To start a stopped distro, click Start, open a terminal, or connect it here.'
+                    'Each distro runs its own Orca server. Click Start, open a terminal or connect here to start a stopped distro.'
                   ))}
           </p>
         </div>

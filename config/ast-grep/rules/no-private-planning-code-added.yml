@@ -1,0 +1,18 @@
+# `hint` rules gate added lines only (scanAddedLineRules), so open pull requests cannot break main.
+# Only codes this repo has cited before: a general letter-and-digit pattern would also match file formats and sleep states.
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: no-private-planning-code-added
+language: typescript
+severity: hint
+message: This code comes from planning notes that are not in the repo. Say the reason in plain words, or drop the code if the sentence already does.
+rule:
+  kind: comment
+  regex: '\((E9|D1c|[Ss]lice \d+|[Rr]uling \d+(\.\d+)?)\)|^//\s*E9: |^/\*[\s*]*E9: '
+---
+id: no-private-planning-code-added-tsx
+language: tsx
+severity: hint
+message: This code comes from planning notes that are not in the repo. Say the reason in plain words, or drop the code if the sentence already does.
+rule:
+  kind: comment
+  regex: '\((E9|D1c|[Ss]lice \d+|[Rr]uling \d+(\.\d+)?)\)|^//\s*E9: |^/\*[\s*]*E9: '

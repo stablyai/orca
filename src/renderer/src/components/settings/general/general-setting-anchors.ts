@@ -19,8 +19,11 @@ export const GENERAL_SETTING_ANCHORS = {
   lineHeight: 'general-editor-line-height',
   ligatures: 'general-editor-ligatures',
   fontSmoothing: 'general-editor-font-smoothing',
+  ambiguousCharacters: 'general-editor-ambiguous-characters',
   editorWrap: 'general-editor-word-wrap',
+  editorKeybindings: 'general-editor-keybindings',
   minimap: 'general-editor-minimap',
+  jsonSchemas: 'general-editor-json-schemas',
   inlineBlame: 'general-editor-inline-blame',
   diffView: 'general-editor-diff-view',
   diffGuessFileEncoding: 'general-editor-diff-guess-file-encoding',
@@ -31,7 +34,8 @@ export const GENERAL_SETTING_ANCHORS = {
   diffTree: 'general-editor-diff-tree',
   markdownView: 'general-editor-markdown-view',
   spellcheck: 'general-editor-spellcheck',
-  reviewNotes: 'general-editor-review-notes'
+  reviewNotes: 'general-editor-review-notes',
+  settingsFile: 'general-settings-file'
 } as const
 
 // A search result for a General sub-page opens that page at this row.
@@ -42,12 +46,15 @@ export const GENERAL_SUB_PAGE_ENTRY_ANCHORS: readonly (readonly [GeneralSubPage,
   ['editor', GENERAL_SETTING_ANCHORS.autoSaveDelay]
 ]
 
-export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | null>> = {
+type GeneralSettingAnchor = (typeof GENERAL_SETTING_ANCHORS)[keyof typeof GENERAL_SETTING_ANCHORS]
+
+const GENERAL_SETTING_OWNER_MAP = {
   [GENERAL_SETTING_ANCHORS.folder]: 'folder',
   [GENERAL_SETTING_ANCHORS.nesting]: 'folder',
   [GENERAL_SETTING_ANCHORS.worktrees]: 'worktrees',
   [GENERAL_SETTING_ANCHORS.defaultWorktreeHost]: null,
   [GENERAL_SETTING_ANCHORS.openIn]: 'open-in',
+  [GENERAL_SETTING_ANCHORS.cliSkill]: null,
   [GENERAL_SETTING_ANCHORS.autoSave]: null,
   [GENERAL_SETTING_ANCHORS.autoSaveDelay]: 'editor',
   [GENERAL_SETTING_ANCHORS.formatOnSave]: 'editor',
@@ -59,8 +66,12 @@ export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | nu
   [GENERAL_SETTING_ANCHORS.lineHeight]: 'editor',
   [GENERAL_SETTING_ANCHORS.ligatures]: 'editor',
   [GENERAL_SETTING_ANCHORS.fontSmoothing]: 'editor',
+  [GENERAL_SETTING_ANCHORS.ambiguousCharacters]: 'editor',
   [GENERAL_SETTING_ANCHORS.editorWrap]: 'editor',
+  [GENERAL_SETTING_ANCHORS.editorKeybindings]: 'editor',
   [GENERAL_SETTING_ANCHORS.minimap]: 'editor',
+  [GENERAL_SETTING_ANCHORS.jsonSchemas]: 'editor',
+  [GENERAL_SETTING_ANCHORS.inlineBlame]: 'editor',
   [GENERAL_SETTING_ANCHORS.diffView]: 'editor',
   [GENERAL_SETTING_ANCHORS.diffGuessFileEncoding]: 'editor',
   [GENERAL_SETTING_ANCHORS.diffFileEncoding]: 'editor',
@@ -71,8 +82,12 @@ export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | nu
   [GENERAL_SETTING_ANCHORS.markdownView]: 'editor',
   [GENERAL_SETTING_ANCHORS.spellcheck]: 'editor',
   [GENERAL_SETTING_ANCHORS.reviewNotes]: 'editor',
+  [GENERAL_SETTING_ANCHORS.settingsFile]: null,
   'general-editor-settings': 'editor'
-}
+} satisfies Record<GeneralSettingAnchor | 'general-editor-settings', GeneralSubPage | null>
+
+export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | null>> =
+  GENERAL_SETTING_OWNER_MAP
 
 export type GeneralSearchDescriptor = {
   sectionId: string
@@ -84,5 +99,9 @@ export function generalSetting(
   sectionId: string,
   entry: SettingsSearchEntry
 ): GeneralSearchDescriptor {
-  return { sectionId, page: GENERAL_SETTING_OWNERS[sectionId] ?? null, entry }
+  return {
+    sectionId,
+    page: GENERAL_SETTING_OWNERS[sectionId] ?? null,
+    entry: entry.targetSectionId ? entry : { ...entry, targetSectionId: sectionId }
+  }
 }

@@ -31,6 +31,8 @@ const SKILL_SCOPE_TAG = /\s*\((?:project |user |builtin )?skill\)$/
 const QUESTION_FALLBACK_SKIP = '__ask_question_skip__'
 // cursor-agent's exact chunk for a billing refusal; "Upgrade" also means plan-gated models, so not a usage limit.
 const BILLING_NOTICE = /^\n\n(?:Upgrade your plan|Add a payment method) to continue$/
+// cursor-agent's exact chunk when a prompt dies on any retriable error (dropped or stalled connection).
+const TRANSPORT_NOTICE = /^\n\nError: RetriableError: [^\n]+$/
 
 const questionRequestSchema = lazyZodSchema(() =>
   z.object({
@@ -157,8 +159,8 @@ function settleRequest(method: string, params: unknown): AcpRequestSettlement | 
   }
 }
 
-// Older Claude ids lead with the version and end with `-thinking`: claude-4.6-opus-high-thinking.
-const LEGACY_CLAUDE_ID = /^claude-(\d+(?:\.\d+)?)-([a-z]+)(-[a-z-]+?)??(-thinking)?$/
+// Older Claude ids lead with the version: claude-4.6-opus-high-thinking-fast.
+const LEGACY_CLAUDE_ID = /^claude-(\d+(?:\.\d+)?)-([a-z]+)(-[a-z-]+?)??(-thinking)?(-fast)?$/
 
 function cliModelChoices(value: string, listed: readonly string[]): AcpListedChatModel | null {
   const id = value.replace(/^cursor-/, '')
@@ -189,11 +191,15 @@ function unlistedChatModel(
   models: readonly { id: string }[]
 ): AcpListedChatModel | null {
   const listed = models.map((model) => model.id)
-  const [, version, name, effort = '', thinking = ''] = LEGACY_CLAUDE_ID.exec(value) ?? []
+  const [, version, name, effort = '', thinking = '', fast = ''] =
+    LEGACY_CLAUDE_ID.exec(value) ?? []
   return (
     cliModelChoices(value, listed) ??
     (version && name
-      ? cliModelChoices(`claude-${name}-${version.replace('.', '-')}${thinking}${effort}`, listed)
+      ? cliModelChoices(
+          `claude-${name}-${version.replace('.', '-')}${thinking}${effort}${fast}`,
+          listed
+        )
       : null)
   )
 }
@@ -239,7 +245,17 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   detachedReplies: Object.fromEntries(REPORTS.map((method) => [method, {}])),
   normalizeToolUpdate,
   diffNullOldTextIsNewFile: true,
-  notification: (method, params) => acpReplyNoticeFailure(method, params, BILLING_NOTICE),
+  notification: (method, params) =>
+    acpReplyNoticeFailure(method, params, BILLING_NOTICE) ??
+    acpReplyNoticeFailure(
+      method,
+      params,
+      TRANSPORT_NOTICE,
+      {},
+      // The frame keeps the notice as an automation run's provider detail.
+      (text) => ({ failureDetail: text, failureFrame: text }),
+      { provisional: true }
+    ),
   skillDescription: ({ description }) => {
     const untagged = description.replace(SKILL_SCOPE_TAG, '')
     return untagged === description ? null : untagged

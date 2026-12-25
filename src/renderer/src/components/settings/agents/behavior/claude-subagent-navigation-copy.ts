@@ -3,36 +3,51 @@ import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
 export function getClaudeSubagentNavigationTitle(t: Translate = translate): string {
-  return t('auto.components.settings.claudeSubagentNavigation.title', 'Claude subagent navigation')
+  return t(
+    'auto.components.settings.claudeSubagentNavigation.title',
+    'Claude CLI subagent shortcuts'
+  )
 }
 
 export function getClaudeSubagentNavigationDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.claudeSubagentNavigation.description',
-    'Open Claude subagents from the sidebar. Adds a shortcut to Claude’s keybindings.json and loads an Orca mod in new Orca panes. Requires Claude 2.1.300+ and status hooks. Turning off removes Orca’s shortcut; shortcuts you delete stay deleted.'
+    'Open subagents from the sidebar with Orca’s Claude CLI plugin.'
+  )
+}
+
+export function getClaudeSubagentNavigationHelpLabel(t: Translate = translate): string {
+  return t('auto.components.settings.claudeSubagentNavigation.helpLabel', 'About the Claude plugin')
+}
+
+export function getClaudeSubagentNavigationHelpTooltip(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.claudeSubagentNavigation.helpTooltip',
+    'Orca loads a local plugin in new Claude CLI terminals and adds a shortcut. Requires Claude 2.1.300+ and Agent status hooks. Deleted shortcuts stay deleted.'
+  )
+}
+
+export function getClaudeSubagentNavigationPolicyTitle(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.claudeSubagentNavigation.policyTitle',
+    'Skipped automatically.'
+  )
+}
+
+export function getClaudeSubagentNavigationPolicyBody(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.claudeSubagentNavigation.policyBody',
+    'Your organization’s Claude policy blocks plugins, so Claude CLI starts normally without it.'
   )
 }
 
 export function getClaudeSubagentNavigationSearchKeywords(): string[] {
   return searchKeywords([
-    {
-      key: 'auto.components.settings.agents.search.f412abbba5',
-      fallback: 'claude',
-      englishOnly: true
-    },
-    {
-      key: 'auto.components.settings.claudeSubagentNavigation.search.subagent',
-      fallback: 'subagent'
-    },
-    {
-      key: 'auto.components.settings.claudeSubagentNavigation.search.navigation',
-      fallback: 'navigation'
-    },
-    { key: 'auto.components.settings.claudeSubagentNavigation.search.plugin', fallback: 'plugin' },
-    { key: 'auto.components.settings.claudeSubagentNavigation.search.mod', fallback: 'mod' },
-    {
-      key: 'auto.components.settings.claudeSubagentNavigation.search.shortcut',
-      fallback: 'shortcut'
-    }
+    ['auto.components.settings.agents.search.f412abbba5', 'claude', { englishOnly: true }],
+    ['auto.components.settings.claudeSubagentNavigation.search.subagent', 'subagent'],
+    ['auto.components.settings.claudeSubagentNavigation.search.navigation', 'navigation'],
+    ['auto.components.settings.claudeSubagentNavigation.search.plugin', 'plugin'],
+    ['auto.components.settings.claudeSubagentNavigation.search.mod', 'mod'],
+    ['auto.components.settings.claudeSubagentNavigation.search.shortcut', 'shortcut']
   ])
 }

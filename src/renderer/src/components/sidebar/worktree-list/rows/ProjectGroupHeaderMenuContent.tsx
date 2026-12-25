@@ -1,8 +1,10 @@
 import React from 'react'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { Layers, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import {
@@ -65,7 +67,7 @@ export function ProjectGroupHeaderMenuContent({
         }
       })
       .catch((error: unknown) => {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(readIpcErrorDetail(error) ?? String(error))
       })
   }
   return (
@@ -96,9 +98,12 @@ export function ProjectGroupHeaderMenuContent({
       <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
         {t('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
       </DropdownMenuItem>
-      <DropdownMenuItem variant="destructive" onSelect={() => onDelete(groupId, label, hostId)}>
-        {t('auto.components.sidebar.WorktreeList.902115cdbe', 'Delete group')}
-      </DropdownMenuItem>
+      {/* Another window may show only some of the group's projects. */}
+      {!isSecondaryAppWindow() && (
+        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(groupId, label, hostId)}>
+          {t('auto.components.sidebar.WorktreeList.902115cdbe', 'Delete group')}
+        </DropdownMenuItem>
+      )}
     </DropdownMenuContent>
   )
 }

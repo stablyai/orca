@@ -5,8 +5,18 @@ import { useAppStore } from '@/store/index'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { extractTerminalHandleLinks, TERMINAL_HANDLE_PREFIX } from './terminal-handle-extraction'
+import {
+  ptyIdMatchesTerminalHandle,
+  terminalHandleTarget,
+  type TerminalHandleTarget
+} from './terminal-handle-target'
 import {
   buildWrappedLogicalLine,
   rangeForParsedFileLink
@@ -26,18 +36,6 @@ import {
 } from '../terminal-link-action-request'
 import { translate } from '@/i18n/i18n'
 
-export type ParsedTerminalHandleLink = {
-  handle: string
-  startIndex: number
-  endIndex: number
-}
-
-export type TerminalHandleTarget = {
-  worktreeId: string
-  tabId: string
-  leafId: string | null
-}
-
 export type TerminalHandleFocusState = Pick<
   AppState,
   'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'
@@ -50,62 +48,6 @@ type TerminalHandleLinkProviderDeps = {
   getLinkActionContext?: () => TerminalLinkActionContext | null
 }
 
-const TERMINAL_HANDLE_PREFIX = 'term_'
-const MAX_TERMINAL_HANDLE_BODY_LENGTH = 128
-const TERMINAL_HANDLE_BOUNDARY_CHAR = /[A-Za-z0-9_-]/
-
-export function extractTerminalHandleLinks(lineText: string): ParsedTerminalHandleLink[] {
-  return extractPrefixedTokenLinks(lineText, TERMINAL_HANDLE_PREFIX).map((link) => ({
-    handle: link.token,
-    startIndex: link.startIndex,
-    endIndex: link.endIndex
-  }))
-}
-
-function extractPrefixedTokenLinks(
-  lineText: string,
-  prefix: string
-): { token: string; startIndex: number; endIndex: number }[] {
-  if (!lineText.includes(prefix)) {
-    return []
-  }
-
-  const links: { token: string; startIndex: number; endIndex: number }[] = []
-  let searchStart = 0
-  while (searchStart < lineText.length) {
-    const startIndex = lineText.indexOf(prefix, searchStart)
-    if (startIndex === -1) {
-      break
-    }
-
-    const bodyStart = startIndex + prefix.length
-    const tokenEnd = findPrefixedTokenEnd(lineText, bodyStart)
-    searchStart = Math.max(tokenEnd, bodyStart + 1)
-    const bodyLength = tokenEnd - bodyStart
-    if (bodyLength === 0 || bodyLength > MAX_TERMINAL_HANDLE_BODY_LENGTH) {
-      continue
-    }
-
-    const token = lineText.slice(startIndex, tokenEnd)
-    if (
-      TERMINAL_HANDLE_BOUNDARY_CHAR.test(lineText[startIndex - 1] ?? '') ||
-      TERMINAL_HANDLE_BOUNDARY_CHAR.test(lineText[tokenEnd] ?? '')
-    ) {
-      continue
-    }
-    links.push({ token, startIndex, endIndex: tokenEnd })
-  }
-  return links
-}
-
-function findPrefixedTokenEnd(lineText: string, startIndex: number): number {
-  let index = startIndex
-  while (index < lineText.length && TERMINAL_HANDLE_BOUNDARY_CHAR.test(lineText[index])) {
-    index += 1
-  }
-  return index
-}
-
 export function findTerminalHandleTarget(
   handle: string,
   state: TerminalHandleFocusState,
@@ -116,17 +58,18 @@ export function findTerminalHandleTarget(
       const layout = state.terminalLayoutsByTabId[tab.id]
       for (const [leafId, ptyId] of Object.entries(layout?.ptyIdsByLeafId ?? {})) {
         if (ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)) {
-          return { worktreeId, tabId: tab.id, leafId }
+          return terminalHandleTarget(ptyId, worktreeId, tab.id, leafId)
         }
       }
 
       const tabPtyIds = [tab.ptyId, ...(state.ptyIdsByTabId[tab.id] ?? [])].filter(
         (ptyId): ptyId is string => Boolean(ptyId)
       )
-      if (
-        tabPtyIds.some((ptyId) => ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId))
-      ) {
-        return { worktreeId, tabId: tab.id, leafId: layout?.activeLeafId ?? null }
+      const matchedPtyId = tabPtyIds.find((ptyId) =>
+        ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)
+      )
+      if (matchedPtyId) {
+        return terminalHandleTarget(matchedPtyId, worktreeId, tab.id, layout?.activeLeafId ?? null)
       }
     }
   }
@@ -138,12 +81,26 @@ export function focusRendererTerminalHandle(
   runtimeEnvironmentId?: string | null
 ): boolean {
   const store = useAppStore.getState()
-  const target = findTerminalHandleTarget(handle, store, runtimeEnvironmentId)
+  // A handle printed on one host may point at a terminal on another paired host.
+  const target =
+    findTerminalHandleTarget(handle, store, runtimeEnvironmentId) ??
+    findTerminalHandleTarget(handle, store, undefined)
   if (!target) {
     return false
   }
 
-  revealWorkspaceSurface(store, target.worktreeId)
+  // A local PTY under a remote twin's selection must leave that twin, not reveal its host.
+  const localOwner = findIndexedWorktreeOwnerForHost(
+    selectWorktreesByRepo(store),
+    target.worktreeId,
+    LOCAL_EXECUTION_HOST_ID
+  )
+  revealWorkspaceSurface(
+    store,
+    target.worktreeId,
+    undefined,
+    target.executionHostId ?? (localOwner ? LOCAL_EXECUTION_HOST_ID : undefined)
+  )
   store.setActiveTabType('terminal', target.worktreeId)
   if (target.leafId) {
     activateTabAndFocusPane(target.tabId, target.leafId)
@@ -229,9 +186,7 @@ export function createTerminalHandleLinkProvider(
               }
             },
             hover: () => {
-              const showActions = deps.getLinkActionContext
-                ? deps.getLinkActionContext() !== null
-                : true
+              const showActions = deps.getLinkActionContext?.() !== null
               deps.linkTooltip.textContent = `${parsed.text} (${getTerminalHandleFocusHint(showActions)})`
               deps.linkTooltip.style.display = ''
             },
@@ -254,7 +209,7 @@ async function activateParsedLink(
   try {
     if (parsed.kind === 'terminal') {
       if (!focusRendererTerminalHandle(parsed.text, runtimeEnvironmentId)) {
-        await focusRuntimeTerminalHandle(parsed.text, runtimeEnvironmentId)
+        await focusRuntimeTerminalHandleOrLocal(parsed.text, runtimeEnvironmentId)
       }
       return
     }
@@ -267,24 +222,19 @@ async function activateParsedLink(
   }
 }
 
-function ptyIdMatchesTerminalHandle(
-  ptyId: string,
+/** A handle printed on a paired host may name a terminal of this computer, whose PTY ids hold no handle. */
+async function focusRuntimeTerminalHandleOrLocal(
   handle: string,
-  runtimeEnvironmentId?: string | null
-): boolean {
-  const targetEnvironmentId = runtimeEnvironmentId?.trim() || null
-  if (ptyId === handle) {
-    return targetEnvironmentId === null
+  runtimeEnvironmentId: string | null
+): Promise<void> {
+  try {
+    await focusRuntimeTerminalHandle(handle, runtimeEnvironmentId)
+  } catch (error) {
+    if (!runtimeEnvironmentId?.trim() || !provesTerminalGone(error)) {
+      throw error
+    }
+    await focusRuntimeTerminalHandle(handle, null)
   }
-  const remotePty = parseRemoteRuntimePtyId(ptyId)
-  if (!remotePty || remotePty.handle !== handle) {
-    return false
-  }
-  const ptyEnvironmentId = remotePty.environmentId?.trim() || null
-  if (runtimeEnvironmentId === undefined) {
-    return true
-  }
-  return ptyEnvironmentId === targetEnvironmentId
 }
 
 function getTerminalHandleFocusHint(showActions: boolean): string {
@@ -312,12 +262,23 @@ function getTerminalHandleFocusHint(showActions: boolean): string {
 
 export async function focusRuntimeTerminalHandle(
   handle: string,
-  runtimeEnvironmentId: string | null
-): Promise<void> {
-  const environmentId = runtimeEnvironmentId?.trim()
-  const target = environmentId
-    ? ({ kind: 'environment', environmentId } as const)
-    : ({ kind: 'local' } as const)
-  // Main owns term_* mapping; resolve through terminal.focus on click instead of mirroring hover state.
-  await callRuntimeRpc(target, 'terminal.focus', { terminal: handle, navigation: 'host' })
+  runtimeEnvironmentId: string | null,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId)
+  const params = { terminal: handle, navigation: 'host' as const }
+  const { focus } = await callRuntimeRpc(target, 'terminal.focus', params, { signal })
+  return focus.navigated === true
 }
+
+/** The answers that prove the terminal is gone; anything else proves nothing about it. */
+const TERMINAL_GONE_CODES = new Set([
+  'terminal_exited',
+  'terminal_gone',
+  'terminal_handle_stale',
+  'terminal_not_found'
+])
+/** A host names a missing terminal by code, or by message under runtime_error as its runtime throws. */
+export const provesTerminalGone = (error: unknown) =>
+  error instanceof RuntimeRpcCallError &&
+  (TERMINAL_GONE_CODES.has(error.code) || TERMINAL_GONE_CODES.has(error.message))
