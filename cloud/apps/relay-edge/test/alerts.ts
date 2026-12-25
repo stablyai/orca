@@ -79,7 +79,7 @@ check('director 401/4xx/5xx/config/elsewhere/unassigned are counted', [
 // ...) or a director context's record(...)) is either a status or listed as not one, so a new label
 // cannot silently inflate a path's request count. The front door director records its own metric.
 const srcDir = new URL('../src/', import.meta.url)
-const literals = readdirSync(srcDir).flatMap((f) => {
+const literals = readdirSync(srcDir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).flatMap((f) => {
   const text = readFileSync(new URL(f, srcDir), 'utf8')
   const pattern = f === 'front-door-director.ts' ? /'director', 1, '([a-z_]+:[a-z_0-9]+)'/g : /(?:'director', 1, |record\()'([a-z_]+:[a-z_0-9]+)'/g
   return [...text.matchAll(pattern)].map((m) => m[1])
