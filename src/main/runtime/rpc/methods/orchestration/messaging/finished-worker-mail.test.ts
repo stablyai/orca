@@ -46,91 +46,84 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       lifecycle: { action: 'completed' }
     })
   })
-
-  it('downgrades worker_done from a superseded agent_prompt_stalled Dispatch to status mail after retry failure', async () => {
-    const workerPaneKey = 'tab_w1:11111111-1111-1111-8111-111111111111'
+  it.each([
+    { retry: 'reported failure', corrects: false },
+    { retry: 'also stalled', corrects: true },
+    { retry: 'never started', corrects: true }
+  ])('late success of a stalled Dispatch whose retry $retry', async ({ retry, corrects }) => {
     const { db, runtime, ctx } = harness.setup()
     vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const workerPaneKey = 'tab_w1:11111111-1111-1111-8111-111111111111'
     vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
-      handle === 'term_coord'
-        ? harness.coordinatorPaneKey
-        : handle === WORKER
-          ? workerPaneKey
-          : null
+      handle === WORKER ? workerPaneKey : harness.coordinatorPaneKey
     )
     const parent = db.createTask({ spec: 'parent' })
     const child = db.createTask({ spec: 'child', deps: [parent.id] })
-    const first = db.createStartingWorkerDispatch({
-      creator: { kind: 'system' },
-      maxDepth: Number.MAX_SAFE_INTEGER,
-      taskId: parent.id,
-      startOptions: {}
-    })
-    db.prepareStartingWorkerAuthority({
-      dispatchId: first.dispatch.id,
-      handle: WORKER,
-      paneKey: workerPaneKey,
-      processIncarnation: `runtime_test:${WORKER}:1`,
-      worktreeId: 'repo::worker-1',
-      effects: [],
-      setupState: 'not_applicable',
-      terminalOwnership: 'created'
-    })
-    db.failWorkerStart(first.dispatch.id, 'prompt_submission', AGENT_PROMPT_STALLED_ERROR)
+    const start = (handle: string, paneKey: string, retryOf?: string) => {
+      const { dispatch } = db.createStartingWorkerDispatch({
+        creator: { kind: 'system' },
+        maxDepth: Number.MAX_SAFE_INTEGER,
+        taskId: parent.id,
+        retryOf,
+        startOptions: {}
+      })
+      db.prepareStartingWorkerAuthority({
+        dispatchId: dispatch.id,
+        handle,
+        paneKey,
+        processIncarnation: `runtime_test:${handle}:1`,
+        worktreeId: 'repo::worker',
+        effects: [],
+        setupState: 'not_applicable',
+        terminalOwnership: 'created'
+      })
+      return dispatch.id
+    }
+    const first = start(WORKER, workerPaneKey)
+    db.failWorkerStart(first, 'dispatch_input', AGENT_PROMPT_STALLED_ERROR)
+    const second = start('term_retry', 'tab_w2:22222222-2222-4222-9222-222222222222', first)
+    if (retry === 'reported failure') {
+      db.markWorkerDispatchReady(second)
+      db.settleWorkerReport({
+        taskId: parent.id,
+        dispatchId: second,
+        outcome: 'failed',
+        result: 'retry result'
+      })
+      expect(
+        db.settleWorkerReport({
+          taskId: parent.id,
+          dispatchId: first,
+          outcome: 'succeeded',
+          result: 'late'
+        })
+      ).toMatchObject({ action: 'rejected' })
+    } else {
+      const stalled = retry === 'also stalled'
+      db.failWorkerStart(
+        second,
+        stalled ? 'dispatch_input' : 'agent_readiness',
+        stalled ? AGENT_PROMPT_STALLED_ERROR : 'timed out'
+      )
+    }
 
-    const retry = db.createStartingWorkerDispatch({
-      creator: { kind: 'system' },
-      maxDepth: Number.MAX_SAFE_INTEGER,
-      taskId: parent.id,
-      retryOf: first.dispatch.id,
-      startOptions: {}
-    })
-    db.prepareStartingWorkerAuthority({
-      dispatchId: retry.dispatch.id,
-      handle: 'term_worker_2',
-      paneKey: 'tab_w2:22222222-2222-4222-9222-222222222222',
-      processIncarnation: 'worker:2',
-      worktreeId: 'repo::worker-2',
-      effects: [],
-      setupState: 'not_applicable',
-      terminalOwnership: 'created'
-    })
-    db.markWorkerDispatchReady(retry.dispatch.id)
-    db.settleWorkerReport({
-      taskId: parent.id,
-      dispatchId: retry.dispatch.id,
-      outcome: 'failed',
-      result: 'authoritative retry failure'
-    })
-
-    const receipt = await harness.call(
+    await harness.call(
       'orchestration.send',
       {
         from: WORKER,
-        to: `dispatch:${first.dispatch.id}`,
-        subject: 'stale done',
+        subject: 'late done',
         type: 'worker_done',
-        payload: JSON.stringify({
-          taskId: parent.id,
-          dispatchId: first.dispatch.id,
-          outcome: 'succeeded'
-        })
+        payload: JSON.stringify({ taskId: parent.id, dispatchId: first, outcome: 'succeeded' })
       },
       ctx
     )
 
-    expect(receipt).toMatchObject({ lifecycle: { action: 'settled', outcome: 'failed' } })
     expect(
-      db.db
-        .prepare(
-          "SELECT type, subject FROM messages WHERE from_handle = ? AND subject = 'stale done'"
-        )
-        .get(WORKER)
-    ).toEqual({ type: 'status', subject: 'stale done' })
-    expect(db.getTask(parent.id)).toMatchObject({
-      status: 'failed',
-      result: 'authoritative retry failure'
-    })
-    expect(db.getTask(child.id)?.status).toBe('pending')
+      db.db.prepare("SELECT type FROM messages WHERE subject = 'late done'").get()
+    ).toMatchObject({ type: corrects ? 'worker_done' : 'status' })
+    expect(db.getTask(parent.id)).toMatchObject(
+      corrects ? { status: 'completed' } : { status: 'failed', result: 'retry result' }
+    )
+    expect(db.getTask(child.id)?.status).toBe(corrects ? 'ready' : 'pending')
   })
 })

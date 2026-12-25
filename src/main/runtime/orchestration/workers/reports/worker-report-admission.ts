@@ -1,5 +1,6 @@
 import { OrchestrationError } from '../../orchestration-error'
 import { AGENT_PROMPT_STALLED_ERROR } from '../../../terminal/input/agent-prompt-submission-verification'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   DispatchContextRow,
   TaskRow,
@@ -58,14 +59,42 @@ export function assertWorkerCanReport(args: Parameters<typeof workerReportRefusa
   }
 }
 
-/** A first-hand worker report can correct an unobserved prompt failure, even after circuit break. */
+/** A first-hand worker report can correct an unobserved prompt failure, even after circuit break,
+ *  until a later attempt fails for its own reason. */
 export function reportCorrectsUnobservedPrompt(
-  dispatch: Pick<DispatchContextRow, 'status' | 'last_failure'>,
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow,
   task: Pick<TaskRow, 'status'>
 ): boolean {
   return (
-    (dispatch.status === 'failed' || dispatch.status === 'circuit_broken') &&
+    isFailedDispatch(dispatch) &&
     dispatch.last_failure === AGENT_PROMPT_STALLED_ERROR &&
-    task.status === 'failed'
+    task.status === 'failed' &&
+    !hasLaterFailedRun(db, dispatch)
   )
+}
+
+function isFailedDispatch({ status }: Pick<DispatchContextRow, 'status'>): boolean {
+  return status === 'failed' || status === 'circuit_broken'
+}
+
+// A failed start keeps the stage it failed at.
+const FAILED_RUN_STAGES = ['settled', 'process_exited', 'agent_session_lost']
+
+function hasLaterFailedRun(db: OrchestrationDb, dispatch: DispatchContextRow): boolean {
+  let later = db.getDispatchContext(dispatch.task_id)
+  while (later && later.id !== dispatch.id) {
+    const worker = db.getWorkerDispatch(later.id)
+    if (
+      isFailedDispatch(later) &&
+      later.last_failure !== AGENT_PROMPT_STALLED_ERROR &&
+      (!worker || FAILED_RUN_STAGES.includes(worker.stage))
+    ) {
+      return true
+    }
+    later = later.retry_of_dispatch_id
+      ? db.getDispatchContextById(later.retry_of_dispatch_id)
+      : undefined
+  }
+  return false
 }
