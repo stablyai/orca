@@ -27,6 +27,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
       this.db.exec('COMMIT')
       if (removesDispatches) {
         clearWorkerMailCutoffs(this.db)
+        this.orchestration.workerStatusListener?.(null, 'deleted')
       }
       notifyPeerMailQueued(this.db)
       return watermark

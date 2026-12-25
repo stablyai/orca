@@ -76,10 +76,10 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     getStore: () => this.store,
     readLineageByPaneKey: () => this.agentOrchestrationByPaneKey(),
     workerProgressed: (dispatchId) => this.announceBotWorkerProgress(dispatchId),
-    workerStatusChanged: (dispatchId, change) => {
+    workerStatusChanged: (dispatchId, change, workerSessionId) => {
       this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       retireStrandedWorkerMailMonitor(this, () => this._orchestrationDb, dispatchId)
-      this.botDispatchChanged(dispatchId, change)
+      this.botDispatchChanged(dispatchId, change, workerSessionId)
     },
     federatedWorkersChanged: (dispatchIds) => this.botFederatedWorkersChanged(dispatchIds),
     sessionWorkersChanged: (sessionId) => {
