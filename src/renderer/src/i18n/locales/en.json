@@ -8890,7 +8890,8 @@
           "deleteFailed": "Orca could not delete this from the Cloud.",
           "deleted": "Deleted from the Cloud",
           "moreActions": "More actions for {{name}}",
-          "deletePackage": "Delete from the Cloud"
+          "deletePackage": "Delete from the Cloud",
+          "deleteWithLinks": "Delete with all links"
         },
         "SkillSharedLinksView": {
           "loading": "Loading shared links…",
@@ -24058,9 +24059,6 @@
         "openTerminal": "Answer in terminal",
         "recommended": "Recommended",
         "stepOf": "{{value0}} of {{value1}}",
-        "answered": "Answered",
-        "previous": "Previous question",
-        "nextQuestion": "Next question",
         "back": "Back",
         "skipAndSubmit": "Skip and submit",
         "questionStepLabel": "{{value0}}, {{value1}} of {{value2}}",
@@ -28654,7 +28652,7 @@
       "chatBillingDetail": "pay per use",
       "chatBillingShort": "GCP",
       "loginNow": "agy's login right now",
-      "signedInUnread": "agy is signed in",
+      "signedInUnread": "Signed in",
       "unreadDetail": "Show the account to see which one. macOS may ask you to allow keychain access.",
       "showAccount": "Show account",
       "agyCli": "agy CLI",

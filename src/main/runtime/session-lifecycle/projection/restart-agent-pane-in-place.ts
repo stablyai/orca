@@ -89,7 +89,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       }
       const liveElsewhere = (): Promise<boolean> =>
         resumed
-          ? this.isProviderSessionLiveInAnotherPane(resumed, ownPaneKey).catch(() => true)
+          ? this.providerSessionHolders.isLiveInAnotherPane(resumed, ownPaneKey).catch(() => true)
           : Promise.resolve(false)
       if (await liveElsewhere()) {
         return refuse(manual ? 'shared_session' : 'busy')
@@ -112,7 +112,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       }
       // Asked together, so neither answer waits out the other's await; a conversation
       // started outside Orca holds no claim and may have appeared since the first check.
-      const holderAppeared = this.providerSessionHolderWatch(resumed, ownPaneKey)
+      const holderAppeared = this.providerSessionHolders.watch(resumed, ownPaneKey)
       const [wanted, elsewhere] = await Promise.all([
         stillCurrentLater(stillCurrent),
         liveElsewhere()
