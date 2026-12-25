@@ -16,23 +16,23 @@ export function watchEmptyChatRows(
     return
   }
   const { store, isBotHome } = host.deps
-  const visible = new Map<string, Location | null>()
+  const visible = new Map<string, (Location & { agent: string }) | null>()
   emptyChatTabs.set(host, visible)
   let batch: { isBot: (tab: Location) => boolean; changed: boolean } | undefined
   function update(id: string, summary?: AgentSessionStatusSummary) {
     const previous = visible.get(id)
     const shown =
       summary && store.isSessionTabVisible(id) ? (store.recordLocation(id) ?? null) : null
+    const same =
+      shown?.workspaceId === previous?.workspaceId &&
+      shown?.executionHostId === previous?.executionHostId &&
+      (!shown || previous?.agent === summary?.agent)
     if (!summary) {
       visible.delete(id)
-    } else if (previous !== shown) {
-      visible.set(id, shown)
+    } else if (previous === undefined || !same) {
+      visible.set(id, shown && { ...shown, agent: summary.agent })
     }
-    if (
-      batch?.changed ||
-      (shown?.workspaceId === previous?.workspaceId &&
-        shown?.executionHostId === previous?.executionHostId)
-    ) {
+    if (batch?.changed || same) {
       return
     }
     if (!batch) {

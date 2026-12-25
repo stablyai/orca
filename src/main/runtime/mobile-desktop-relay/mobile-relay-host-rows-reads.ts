@@ -170,9 +170,8 @@ async function publishedBy(
   }
   const previous = serverRows.rows(id, fence, mode)
   const invalidate = atStart(mode, previous)
-  const other = serverRows.separateModeSlots
-    ? atStart(mode === 'coarse' ? 'exact' : 'coarse')
-    : null
+  const opposite = mode === 'coarse' ? 'exact' : 'coarse'
+  const other = serverRows.separateModeSlots ? atStart(opposite) : null
   const done = await refreshing.catch(() => undefined)
   if (!done?.published) {
     return withdrawOnFailure && [invalidate(), other?.()].some(Boolean) ? 'icons' : false
@@ -180,14 +179,14 @@ async function publishedBy(
   const { snapshot = previous } = done
   const current = serverRows.rows(id, fence, mode)
   const confirmed = !!current && serverRows.rowsInContact?.(id, current) !== false
-  if (current && restoredIcons(current, confirmed, snapshot) && !serverRows.onRowsPublished) {
-    return 'icons'
-  }
-  return 'rows'
+  return current && restoredIcons(current, confirmed, snapshot) && !serverRows.onRowsPublished
+    ? 'icons'
+    : 'rows'
 }
 
 /**
- * Phone reads waiting out the floor or fetch bound return held rows, then notify on publication.
+ * Refreshes a server's rows for a phone's read. While a read waits out its floor, or outlasts the
+ * fetch bound, the rows held answer at once and the phone is told once the read publishes.
  * An on-demand context miss does not withdraw icons. The shared producer reports its own failures.
  */
 export async function refreshRelayedRows(
@@ -223,20 +222,20 @@ export async function refreshRelayedRows(
     announcer?.refreshed(host.environmentId)
     return
   }
-  let pending = true
+  let settled = false
   const observed = published.then((change) => {
-    if (pending && change === 'icons') {
+    if (!settled && change === 'icons') {
       announcer?.announceAfterRead(host, notice)
     }
-    pending = false
+    settled = true
     return refreshing
   })
   if (context) {
     return (await observed.catch(() => undefined))?.listing
   }
   const refreshed = await withinFetchBound(observed, SERVER_FETCH_TIMEOUT_MS)
-  if (pending) {
-    pending = false
+  if (!settled) {
+    settled = true
     announcer?.announceAfterRead(host, notice)
   }
   announcer?.refreshed(host.environmentId)
@@ -286,14 +285,15 @@ export function announceRowChanges(
         withdrawnFor.delete(watch)
       }
       if (restoredIcons(current, confirmed, previous)) {
-        if (announcer.quietSince(watch.host) === null) {
+        const live = announcer.watchFor(id, 'live')
+        if (live && announcer.quietSince(watch.host) === null) {
           return serverRows.reads?.deferred(id)
             ? announcer.refreshed(id)
             : announcer.iconNotice(watch.host)
         }
         // Join the shared read's notice without queuing another read behind its multipart floor.
         announcer.iconNotice(watch.host, 'cancel')
-        announcer.announceAfterRead(watch.host, { slot: '', read: async () => true })
+        announcer.announceAfterRead(watch.host, { slot: '', read: 'published' }, !live)
       }
     }
   })
