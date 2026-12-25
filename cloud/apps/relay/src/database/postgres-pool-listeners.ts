@@ -11,7 +11,9 @@ export function keepPostgresClientErrorsHandled(pool: Pick<pg.Pool, 'on'>): void
 export function reportPostgresIdleSessionTimeoutOnce(pool: Pick<pg.Pool, 'on'>): void {
   let reported = false
   pool.on('connect', (client) => {
-    if (reported) return
+    if (reported) {
+      return
+    }
     reported = true
     client
       .query("SELECT current_setting('idle_session_timeout') AS value")

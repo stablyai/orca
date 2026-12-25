@@ -17,7 +17,9 @@ export async function timedQuery(
   const startedAt = performance.now()
   try {
     const timeout = queryTimeout?.()
-    if (timeout === undefined) return values === undefined ? await client.query(text) : await client.query(text, values)
+    if (timeout === undefined) {
+      return values === undefined ? await client.query(text) : await client.query(text, values)
+    }
     // pg@8.22 reads it at client.js:660; @types/pg does not declare it on QueryConfig.
     const config: pg.QueryConfig & { query_timeout: number } = {
       text,

@@ -68,7 +68,9 @@ class SqliteTransaction implements RelayDatabase {
   ) {}
 
   consumeHold(): MeasuredHold | undefined {
-    if (this.held === undefined) return undefined
+    if (this.held === undefined) {
+      return undefined
+    }
     const hold = { holdMs: performance.now() - this.held.fromMs, site: this.held.site }
     this.held = undefined
     return hold

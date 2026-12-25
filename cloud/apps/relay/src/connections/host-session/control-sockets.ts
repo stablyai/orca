@@ -95,17 +95,21 @@ export class ControlSockets {
       const counts = session.connections.countsForCloseLog()
       // One line per control close makes reconnect churners attributable by
       // host digest without exposing the raw relay host id.
-      console.warn(
-        `[orca-relay] control closed host=${relayHostLogDigest(session.relayHostId)}` +
-          ` gen=${session.generation} state=${session.state} ageMs=${this.context.now() - wiredAt}` +
-          ` app=${JSON.stringify(printableCloseReason(appVersion))}` +
-          ` splices=${counts.splices}` +
-          ` pending=${counts.pending}` +
-          ` code=${code} reason=${JSON.stringify(printableCloseReason(reason))}` +
-          (socketError === null
-            ? ''
-            : ` error=${JSON.stringify(printableCloseReason(socketError))}`)
-      )
+      const fields = [
+        `host=${relayHostLogDigest(session.relayHostId)}`,
+        `gen=${session.generation}`,
+        `state=${session.state}`,
+        `ageMs=${this.context.now() - wiredAt}`,
+        `app=${JSON.stringify(printableCloseReason(appVersion))}`,
+        `splices=${counts.splices}`,
+        `pending=${counts.pending}`,
+        `code=${code}`,
+        `reason=${JSON.stringify(printableCloseReason(reason))}`
+      ]
+      if (socketError !== null) {
+        fields.push(`error=${JSON.stringify(printableCloseReason(socketError))}`)
+      }
+      console.warn(`[orca-relay] control closed ${fields.join(' ')}`)
     })
   }
 

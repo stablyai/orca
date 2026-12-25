@@ -43,7 +43,9 @@ export function isRelayDatabaseTransientError(error: unknown): boolean {
     return true
   }
   // Lost reply answers 503 but may have committed: no transaction retry. Startup reconcile alone retries convergent upserts (cell-admission-startup.ts).
-  if (isPostgresReadTimeout(error)) return true
+  if (isPostgresReadTimeout(error)) {
+    return true
+  }
   // A pool that cannot hand out a client reports no SQLSTATE at all, so the
   // acquire boundary owns that vocabulary.
   return isPostgresPoolConnectFailure(error)
@@ -52,8 +54,12 @@ export function isRelayDatabaseTransientError(error: unknown): boolean {
 // pg may still call ended sessions queryable until socket end; destroy on release or the next caller inherits a dead connection.
 const SESSION_ENDING_CODES = new Set(['57P01', '57P02', '57P03', '57P04', '57P05', '25P03'])
 export function endsPostgresSession(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false
+  if (typeof error !== 'object' || error === null) {
+    return false
+  }
   const code = 'code' in error ? String(error.code) : ''
-  if (SESSION_ENDING_CODES.has(code) || code.startsWith('08')) return true
+  if (SESSION_ENDING_CODES.has(code) || code.startsWith('08')) {
+    return true
+  }
   return error instanceof Error && error.message.startsWith('Connection terminated')
 }

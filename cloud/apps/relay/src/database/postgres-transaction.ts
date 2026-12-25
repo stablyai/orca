@@ -87,12 +87,16 @@ export class PostgresTransaction implements RelayDatabase {
   }
 
   private failIfPoisoned(): void {
-    if (this.lostReply) throw this.lostReply
+    if (this.lostReply) {
+      throw this.lostReply
+    }
   }
 
   private noteFailure(error: unknown): void {
     markRelayDatabaseError(error)
-    if (isPostgresReadTimeout(error)) this.lostReply ??= error
+    if (isPostgresReadTimeout(error)) {
+      this.lostReply ??= error
+    }
   }
 
   get open(): boolean {
@@ -128,11 +132,15 @@ export class PostgresTransaction implements RelayDatabase {
 
   private assertNotCommitted(): void {
     // A later statement would run in autocommit, outside the work it belongs to.
-    if (this.state === 'committed') throw new Error('postgres_transaction_already_committed')
+    if (this.state === 'committed') {
+      throw new Error('postgres_transaction_already_committed')
+    }
   }
 
   consumeHold(): MeasuredHold | undefined {
-    if (this.held === undefined) return undefined
+    if (this.held === undefined) {
+      return undefined
+    }
     const hold = { holdMs: performance.now() - this.held.fromMs, site: this.held.site }
     this.held = undefined
     return hold
@@ -180,7 +188,9 @@ export class PostgresTransaction implements RelayDatabase {
     try {
       // A blocked waiter holds its pooled client for the whole lock_timeout, so
       // hot tiny-table locks bound their own wait well under the pool default.
-      if (bounded) await this.query(setLocalLockTimeout(options.lockTimeoutMs!))
+      if (bounded) {
+        await this.query(setLocalLockTimeout(options.lockTimeoutMs!))
+      }
       const rows = await this.query(lockedStatement(sql, options), params)
       if (options.measureHoldMs && this.held === undefined) {
         this.held = { fromMs: performance.now(), site: options.holdSite ?? 'inventory' }
@@ -191,7 +201,9 @@ export class PostgresTransaction implements RelayDatabase {
         options.failIfUnavailable &&
         String((error as { code?: unknown }).code) === '55P03'
       ) {
-        if (options.measureHoldMs) this.lockUnavailable += 1
+        if (options.measureHoldMs) {
+          this.lockUnavailable += 1
+        }
         throw new Error('database_lock_unavailable')
       }
       // A bounded wait that expires raises the same 55P03 without NOWAIT. This is
@@ -203,7 +215,9 @@ export class PostgresTransaction implements RelayDatabase {
     } finally {
       // Restore on the error path too: the transaction may still be retried or
       // continue with unrelated locks after a caught lock failure.
-      if (bounded) await this.query(setLocalLockTimeout(POSTGRES_LOCK_TIMEOUT_MS)).catch(() => undefined)
+      if (bounded) {
+        await this.query(setLocalLockTimeout(POSTGRES_LOCK_TIMEOUT_MS)).catch(() => undefined)
+      }
     }
   }
 

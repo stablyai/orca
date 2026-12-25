@@ -8,7 +8,9 @@ export function relayPostgresStatementTimeoutMs(
   env: NodeJS.ProcessEnv = process.env
 ): number {
   const configured = env.ORCA_RELAY_POSTGRES_STATEMENT_TIMEOUT_MS
-  if (configured === undefined || configured === '') return POSTGRES_STATEMENT_TIMEOUT_MS
+  if (configured === undefined || configured === '') {
+    return POSTGRES_STATEMENT_TIMEOUT_MS
+  }
   const milliseconds = Number(configured)
   // 0 is PostgreSQL's "no timeout"; refusing it keeps the deadline this exists
   // to enforce from being disabled by a typo in an environment variable.
@@ -22,7 +24,9 @@ export function relayPostgresReadTimeoutMarginMs(
   env: NodeJS.ProcessEnv = process.env
 ): number {
   const configured = env.ORCA_RELAY_POSTGRES_READ_TIMEOUT_MARGIN_MS
-  if (configured === undefined || configured === '') return POSTGRES_READ_TIMEOUT_MARGIN_MS
+  if (configured === undefined || configured === '') {
+    return POSTGRES_READ_TIMEOUT_MARGIN_MS
+  }
   const milliseconds = Number(configured)
   if (!Number.isInteger(milliseconds) || milliseconds < 1) {
     throw new Error('invalid_read_timeout_margin')

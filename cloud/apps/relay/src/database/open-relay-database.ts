@@ -28,7 +28,9 @@ const POSTGRES_IDLE_SESSION_TIMEOUT_MS = 30_000
 
 async function applySchema(database: RelayDatabase): Promise<void> {
   for (const statement of SCHEMA.split(';')) {
-    if (statement.trim()) await database.query(statement)
+    if (statement.trim()) {
+      await database.query(statement)
+    }
   }
   for (const [table, column, definition] of [
     ['relay_control_capabilities', 'idle_regional_rehome', 'BIGINT NOT NULL DEFAULT 0'],
@@ -145,8 +147,12 @@ export async function openRelayDatabase(input: RelayDatabaseOpenInput): Promise<
     database = new SqliteDatabase(sqlite)
   }
   try {
-    if (!input.databaseUrl) await applySchema(database)
-    if (!input.databaseUrl || appliesPostgresSchema) await backfillRelayCellRegions(database)
+    if (!input.databaseUrl) {
+      await applySchema(database)
+    }
+    if (!input.databaseUrl || appliesPostgresSchema) {
+      await backfillRelayCellRegions(database)
+    }
     return database
   } catch (error) {
     await database.close().catch(() => undefined)

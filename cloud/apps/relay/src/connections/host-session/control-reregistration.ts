@@ -133,7 +133,7 @@ export class ControlReregistration {
     )
     while (pass.inFlight < maxInFlight) {
       const index = pass.queue.findIndex((entry) => entry.dueAt <= now)
-      if (index < 0) {
+      if (index === -1) {
         break
       }
       const [entry] = pass.queue.splice(index, 1)

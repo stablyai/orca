@@ -9,7 +9,9 @@ export function setLocalLockTimeout(milliseconds: number): string {
 }
 
 export function lockedStatement(sql: string, options: RelayLockOptions): string {
-  if (options.lockClauseInStatement) return sql
+  if (options.lockClauseInStatement) {
+    return sql
+  }
   return `${sql} FOR UPDATE${options.failIfUnavailable ? ' NOWAIT' : ''}`
 }
 
@@ -28,10 +30,16 @@ export function inlinePostgresParameters(sql: string, params: unknown[], client:
   let index = 0
   const inlined = sql.replace(/\?/g, () => {
     const value = params[index++]
-    if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value)
-    if (typeof value === 'string') return client.escapeLiteral(value)
+    if (typeof value === 'number' && Number.isSafeInteger(value)) {
+      return String(value)
+    }
+    if (typeof value === 'string') {
+      return client.escapeLiteral(value)
+    }
     throw new Error('unsupported_inline_parameter')
   })
-  if (index !== params.length) throw new Error('inline_parameter_count_mismatch')
+  if (index !== params.length) {
+    throw new Error('inline_parameter_count_mismatch')
+  }
   return inlined
 }

@@ -7,5 +7,7 @@ type HoldMeasuringTransaction = { consumeHold(): MeasuredHold | undefined }
 
 export function recordMeasuredHold(holds: CellInventoryHoldSamples, transaction: unknown): void {
   const hold = (transaction as HoldMeasuringTransaction).consumeHold?.()
-  if (hold) holds.record(hold.holdMs, hold.site)
+  if (hold) {
+    holds.record(hold.holdMs, hold.site)
+  }
 }

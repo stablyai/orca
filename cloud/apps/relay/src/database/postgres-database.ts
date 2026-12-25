@@ -86,8 +86,11 @@ export class PostgresDatabase implements RelayDatabase {
       return returnsRows(sql) ? (result.rows as SqlRow[]) : [{ changes: result.rowCount ?? 0 }]
     } catch (error) {
       markRelayDatabaseError(error)
-      if (isPostgresReadTimeout(error)) lostReply = error
-      else if (error instanceof Error && endsPostgresSession(error)) lostReply = error
+      if (isPostgresReadTimeout(error)) {
+        lostReply = error
+      } else if (error instanceof Error && endsPostgresSession(error)) {
+        lostReply = error
+      }
       reportPostgresQueryFailure({
         error,
         phase,
@@ -121,7 +124,9 @@ export class PostgresDatabase implements RelayDatabase {
         options.failIfUnavailable &&
         String((error as { code?: unknown }).code) === '55P03'
       ) {
-        if (options.measureHoldMs) this.holds.recordUnavailable()
+        if (options.measureHoldMs) {
+          this.holds.recordUnavailable()
+        }
         throw new Error('database_lock_unavailable')
       }
       throw error
@@ -142,7 +147,9 @@ export class PostgresDatabase implements RelayDatabase {
         await timedQuery(client, connectionId, 'BEGIN', undefined, this.queryTimeout)
         const result = await operation(transaction)
         // Even when the operation caught it: COMMIT must not run after a lost reply.
-        if (transaction.poisonedBy) throw transaction.poisonedBy
+        if (transaction.poisonedBy) {
+          throw transaction.poisonedBy
+        }
         if (transaction.open) {
           await timedQuery(client, connectionId, 'COMMIT', undefined, this.queryTimeout)
         }
@@ -155,7 +162,9 @@ export class PostgresDatabase implements RelayDatabase {
         // No ROLLBACK behind a lost reply: it would queue behind the dead statement. Destroying
         // the client ends the session, and the server drops its locks.
         lostReply = transaction.poisonedBy ?? (isPostgresReadTimeout(error) ? error : undefined)
-        if (error instanceof Error && endsPostgresSession(error)) sessionEnded = error
+        if (error instanceof Error && endsPostgresSession(error)) {
+          sessionEnded = error
+        }
         const open = transaction.open
         // An ended session cannot roll back; the untimed ROLLBACK would only wait on a dead socket.
         if (open && !lostReply && !sessionEnded) {
