@@ -3602,7 +3602,7 @@
       "minutesAgo_other": "{{count}} 分前",
       "monthsAgo_one": "{{count}} か月前",
       "monthsAgo_other": "{{count}} か月前",
-      "reply": "返事",
+      "reply": "返信",
       "resolve": "解決",
       "unresolve": "未解決に戻す",
       "yearsAgo_one": "{{count}} 年前",
@@ -3680,7 +3680,7 @@
       "mergeableChecksPassedHint": "GitHub によると、この PR はマージ可能で、チェックも成功しています",
       "mergeableChecksPassedLabel": "マージ可能",
       "mergeableChecksPendingHint": "GitHub によると、この PR はマージ可能ですが、チェックはまだ実行中です",
-      "mergeableChecksPendingLabel": "保留中のチェック",
+      "mergeableChecksPendingLabel": "チェック保留中",
       "mergeableHint": "GitHub によると、この PR はマージ可能です",
       "mergeableLabel": "マージ可能",
       "mergedHint": "この PR はすでにマージされています",
@@ -4086,7 +4086,7 @@
       "commitDiffUnavailable": "コミットの差分は利用できません。",
       "needsNewerOrca": "レビューを使用するには Orca の更新が必要です。",
       "diffLoadFailed": "差分を読み込めません。",
-      "reviewNotesLoadFailed": "レビューノートを読み込めません。"
+      "reviewNotesLoadFailed": "レビューメモを読み込めません。"
     },
     "diffReviewQueue": {
       "committedOnBranch": "ブランチでコミット済み",
@@ -4297,7 +4297,7 @@
       "items": "アイテム"
     },
     "headerMoreActionsSheet": {
-      "agentHistory": "Agent の履歴",
+      "agentHistory": "Agent セッション履歴",
       "agentHistoryHint": "Agent セッションを閲覧・再開",
       "checks": "チェック"
     },
@@ -4486,7 +4486,7 @@
       "shellGitBash": "Git Bash",
       "shellWsl": "WSL",
       "terminalName": "ターミナル名",
-      "allowAutoClose": "自動終了を許可",
+      "allowAutoClose": "自動で閉じるのを許可",
       "agents": "Agent",
       "renameTerminalFailed": "ターミナルの名前を変更できませんでした。{{reason}}",
       "renameChat": "チャット名を変更",
@@ -4564,7 +4564,7 @@
       "noteAdded": "メモを追加しました。",
       "notesCopied": "メモをコピーしました。",
       "saveNoteFailed": "メモの保存に失敗しました。",
-      "saveNotesFailed": "レビューノートの保存に失敗しました。"
+      "saveNotesFailed": "レビューメモの保存に失敗しました。"
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "レビューの保存に失敗しました。",
@@ -4589,9 +4589,9 @@
       "copyFailed": "レビューノートをコピーできませんでした。",
       "inputLocked": "ターミナルへの入力がロックされています。",
       "loadSessionsFailed": "Agent セッションを読み込めませんでした。",
-      "notesCopied": "レビューノートをコピーしました。",
-      "notesSent": "レビューノートを送信しました。",
-      "notesSentWithWarning": "レビューノートを送信しました。 {{warning}}",
+      "notesCopied": "レビューメモをコピーしました。",
+      "notesSent": "レビューメモを送信しました。",
+      "notesSentWithWarning": "レビューメモを送信しました。 {{warning}}",
       "promptNotSent": "Agent は起動しましたが、メモは送信されませんでした。「メモをコピー」でコピーして貼り付けてください。",
       "sendFailed": "メモの送信に失敗しました。",
       "startingAgent": "Agent を起動中…"
@@ -5298,7 +5298,7 @@
       "commitAndForcePush": "ステージ済みの変更をコミットし、lease 付きで強制プッシュ",
       "commitAndPush": "ステージ済みの変更をコミットしてプッシュ",
       "commitAndTryPush": "ステージ済みの変更をコミットし、プッシュを試行",
-      "commitForcePush": "コミットとフォースプッシュ",
+      "commitForcePush": "コミットと強制プッシュ",
       "commitPush": "コミットとプッシュ",
       "commitStagedChanges": "ステージ済みの変更をコミット",
       "commitSync": "コミットと同期",
@@ -5431,7 +5431,7 @@
       "close": "ソース管理を閉じる",
       "openNumberedPrWeb": "PR #{{number}} をウェブで開く",
       "openPrWeb": "PR をウェブで開く",
-      "refresh": "ソース管理を更新",
+      "refresh": "更新",
       "title": "ソース管理",
       "moreActions": "ソース管理のその他の操作"
     },
@@ -5546,8 +5546,8 @@
     },
     "primaryAction": {
       "commit": "Commit",
-      "forcePush": "フォースプッシュ",
-      "forcePushFromDesktop": "デスクトップからこの PR のブランチを強制プッシュ",
+      "forcePush": "強制プッシュ",
+      "forcePushFromDesktop": "デスクトップからこの PR のブランチを強制プッシュしてください",
       "publishBranch": "ブランチを公開",
       "commitFiles_one": "{{count}} 件のファイルをコミット",
       "commitFiles_other": "{{count}} 件のファイルをコミット",
@@ -5574,7 +5574,7 @@
       "fastForward": "Fast-forward",
       "fetch": "フェッチ",
       "fetchTitle": "マージせずにリモートから取得",
-      "forcePush": "フォースプッシュ",
+      "forcePush": "強制プッシュ",
       "linkedReviewBranchExists": "リンクされたレビューブランチは既に存在します",
       "linkedReviewTargetUnavailable": "リンクされたレビューブランチのターゲットを利用できません",
       "nothingNewToFastForward": "fast-forward する新しいものはありません — リモートにはローカルコミットの古いコピーしかありません",
@@ -5847,7 +5847,7 @@
     "filterPickers": {
       "allTeams": "全チーム",
       "changeStatus": "ステータスを変更",
-      "statesFailed": "状態を読み込めませんでした。開き直して再試行してください。",
+      "statesFailed": "ステータスを読み込めませんでした。開き直して再試行してください。",
       "linearIssue": "Linear Issue",
       "loadingStates": "ステータスを読み込み中…",
       "noStates": "利用可能なステータスがありません。",
@@ -6008,7 +6008,7 @@
       "retryLoadingIssues": "{{source}} からの Issue の読み込みを再試行",
       "retrying": "再試行中…",
       "sourceFallback": "{{repo}} では優先する Issue ソースの upstream が利用できません。origin を使用します。",
-      "subIssueDataUnavailable": "トークンではサブ Issue データを利用できません。",
+      "subIssueDataUnavailable": "お使いのトークンではサブ Issue データを利用できません。",
       "updateItemTitle": "項目を更新"
     },
     "linearList": {
@@ -6257,7 +6257,7 @@
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
       "upstreamSource": "upstream · {{slug}}",
-      "originSource": "オリジン · {{slug}}"
+      "originSource": "origin · {{slug}}"
     },
     "providerViewProjection": {
       "allSites": "すべてのサイト",
@@ -6305,7 +6305,7 @@
       "keySecurityHint": "キーはホスト OS のキーチェーンで暗号化され、ローカルに保存されます。",
       "linearSettingsLink": "Linearの設定を開く",
       "linearTeam": "Linear チーム",
-      "origin": "オリジン",
+      "origin": "origin",
       "personalApiKey": "個人用APIキー",
       "repository": "リポジトリ",
       "team": "チーム",
@@ -7007,7 +7007,7 @@
               "039c072f94": "遅れ",
               "bf5e4c6c92": "ブロック中",
               "87fa36ac83": "チェックに失敗しました",
-              "4e2507176b": "保留中のチェック",
+              "4e2507176b": "チェック保留中",
               "def355ff38": "マージ可能",
               "f958920f3a": "確認中"
             }
@@ -7027,7 +7027,7 @@
                   "893a999c8c": "変更要求",
                   "01ab632a21": "未解決のスレッド",
                   "bf628700f6": "チェックに合格する必要があります",
-                  "65c847ad1e": "保留中のチェック",
+                  "65c847ad1e": "チェック保留中",
                   "382c70faeb": "遅れ",
                   "195917574e": "確認中",
                   "4ecc0d90ee": "ブロック中",
@@ -8198,7 +8198,7 @@
         "open": "オープン",
         "checksPassing": "チェック成功",
         "checksFailing": "チェック失敗",
-        "checksPending": "保留中のチェック",
+        "checksPending": "チェック保留中",
         "pr": "PR #{{number}}",
         "issue": "Issue #{{number}}",
         "serverPr": "サーバーでの作業の PR はまだ表示されません",
