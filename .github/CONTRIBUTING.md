@@ -2,11 +2,14 @@
 
 Thanks for contributing to Orca.
 
-Found a security vulnerability? Do not open a public issue or PR; report it privately as described in [`SECURITY.md`](./SECURITY.md).
+> [!IMPORTANT]
+> **Outside contributors: every PR must link an issue, or it will not be reviewed.** Find or [open an issue](https://github.com/stablyai/orca/issues/new/choose) first, then put `Fixes #123` in the PR description. `Refs #123` does not count. Maintainers are exempt.
+
+Found a security vulnerability? Do not open a public issue or PR; report it privately as described in [`SECURITY.md`](https://github.com/stablyai/orca/blob/main/.github/SECURITY.md).
 
 ## Local Setup
 
-Install Node 24, the pnpm version in `packageManager` in [`package.json`](../package.json), and the Bun version in [`config/.bun-version`](../config/.bun-version). `pnpm install` compiles native modules, so you also need a C++ toolchain and Python 3 (Xcode Command Line Tools on macOS, Visual Studio Build Tools on Windows, `build-essential` and Electron's libraries on Linux).
+Install Node 24 (24.16.0 or later), the pnpm version in `packageManager` in [`package.json`](https://github.com/stablyai/orca/blob/main/package.json), and the Bun version in [`config/.bun-version`](https://github.com/stablyai/orca/blob/main/config/.bun-version). `pnpm install` compiles native modules, so you also need a C++ toolchain and Python 3 (Xcode Command Line Tools on macOS, Visual Studio Build Tools on Windows, `build-essential` and Electron's libraries on Linux).
 
 ```bash
 pnpm install
@@ -16,7 +19,7 @@ pnpm dev
 
 `pnpm dev` in a linked Git worktree uses its own profile and ports, so instances in different worktrees run side by side.
 
-See [`docs/development.md`](../docs/development.md) for per-OS packages, Corepack and Windows notes, dev profiles and seeding, cross-architecture and Linux (Docker) builds, and troubleshooting.
+See [`docs/development.md`](https://github.com/stablyai/orca/blob/main/docs/development.md) for per-OS packages, Corepack and Windows notes, dev profiles and seeding, cross-architecture and Linux (Docker) builds, and troubleshooting.
 
 ## Branch Naming
 
@@ -24,12 +27,15 @@ Use a clear, descriptive branch name that reflects the change, such as `fix/ctrl
 
 ## Code Guidelines
 
+New to the code? Start with [`docs/ARCHITECTURE.md`](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md): the processes, what each owns, and where new code goes.
+
 - Keep changes scoped to a clear user-facing improvement, bug fix, or refactor.
-- Orca targets macOS, Linux, and Windows. Guard platform-specific code with runtime checks, use `CmdOrCtrl` in Electron menu accelerators, show `⌘`/`⇧` labels on macOS and `Ctrl+`/`Shift+` elsewhere, and build paths with `path.join`. See [cross-platform support](../docs/agents-md-refs/cross-platform-support.md).
+- Orca targets macOS, Linux, and Windows. Guard platform-specific code with runtime checks, use `CmdOrCtrl` in Electron menu accelerators, show `⌘`/`⇧` labels on macOS and `Ctrl+`/`Shift+` elsewhere, and build paths with `path.join`. See [cross-platform support](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/cross-platform-support.md).
 - Orca must work against local repositories, remote servers, and SSH worktrees. Do not assume a process, file, credential, shell, or network path exists only on the local machine.
 - Keep generic behavior provider-neutral across CLI agents, integrations, and git providers; guard integration-specific logic behind explicit checks.
 - Follow existing architecture, avoid unnecessary work in hot paths, clean up owned resources, and use concrete module names.
-- For UI work, follow [`docs/STYLEGUIDE.md`](../docs/STYLEGUIDE.md) and verify behavior across platforms, light/dark mode, and SSH latency.
+- Import `src/shared/` as `#shared/…` (for example `#shared/bot-types`) from `src/main`, `src/preload`, `src/renderer`, `src/cli` and `src/wsl-guest`, and renderer files as `@/…`, instead of long `../../..` paths. `#shared/` finds only `.ts` files, so JSON and images stay relative. `src/shared` itself, `src/packages`, `mobile` and `cloud` cannot use these.
+- For UI work, follow [`docs/STYLEGUIDE.md`](https://github.com/stablyai/orca/blob/main/docs/STYLEGUIDE.md) and verify behavior across platforms, light/dark mode, and SSH latency.
 
 ### Type Declarations: Prefer `.ts` Over `.d.ts`
 
@@ -37,18 +43,27 @@ Put project-owned types in `.ts` files. `.d.ts` is reserved for ambient shims (e
 
 ## Checks Before Opening a PR
 
-Run the same checks CI runs, after the `mobile/` install above:
+Run this once, right before pushing:
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
+pnpm check:changed
 ```
 
-For faster repeat typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
+It runs the checks your changed files need. CI runs the full lint, typecheck, test, and build, so you do not need to run those locally.
 
-Tests are the exception: add one only for logic where a silent regression is costly (parsers, security boundaries, data integrity, concurrency invariants), never for UI behavior or wiring; see [test anti-patterns](../docs/agents-md-refs/test-antipatterns.md). If your change affects UI or interaction behavior, verify it on the platforms it could impact.
+If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks.
+
+While iterating, run only what you touched. For typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
+
+Root checks use the pinned Bun with four threads per project and up to two projects at once. With CPU to spare, try `pnpm tc --bun-threads=8` (up to 16). Different thread counts use separate caches. The E2E lint check caps Bun at 16 threads.
+
+Each worktree keeps its own incremental results in `.cache/typecheck/bun/` across pulls. A successful local project check shares an updated snapshot in the clone’s Git directory under `orca-cache/bun-typecheck-v1/`. A worktree missing that project’s cache can start from a compatible snapshot less than seven days old, even if the primary checkout is idle. Bun rechecks affected files. An ARM Linux job refreshes the separate PR cache from `main` hourly and on toolchain or dependency changes.
+
+Only share caches between trusted worktrees. The checksum detects corruption, but anyone with write access to the clone can replace the snapshot. Set `ORCA_TYPECHECK_SHARED_CACHE=0` to disable both reading and publishing. For a cold check, also remove the worktree’s `.cache/typecheck/bun/` before running `pnpm tc`.
+
+CLI builds use tsrs on Apple Silicon and supported Linux hosts. Set `ORCA_CLI_BUILD_COMPILER=bun` to use Bun checking and TypeScript emission instead.
+
+Do not add tests by default, including for bug fixes: add one only for logic where a silent regression is costly (parsers, security boundaries, data integrity, concurrency invariants), never for UI behavior or wiring; see [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md). If your change affects UI or interaction behavior, verify it on the platforms it could impact.
 
 ### Targeting Local Tests
 
@@ -64,9 +79,13 @@ Affected tests follow Vitest's static import graph, so run suites explicitly for
 
 ## Pull Requests
 
-Fill in every section of [`.github/pull_request_template.md`](./pull_request_template.md): an ELI5, what changed and why, a linked issue (required for outside contributors), a before and after (screenshots or videos) for any UI or behavior change (only if there is truly no visual or interaction change, write exactly `N/A` and briefly say why), how you tested it, the risk, its performance impact (one line such as `None, because …` is fine when nothing gets slower or heavier), and under Review a short summary from your AI coding agent covering cross-platform, SSH/remote, agent and integration compatibility, performance, UI quality, and security. Keep each PR small and focused on one topic.
+Fill in every section of [`.github/pull_request_template.md`](https://github.com/stablyai/orca/blob/main/.github/pull_request_template.md): an ELI5, what changed and why, a linked issue (`Fixes #123`, [required for outside contributors](#contributing-to-orca)), a before and after (screenshots or videos) for any UI or behavior change (only if there is truly no visual or interaction change, write exactly `N/A` and briefly say why), how you tested it, the risk, its performance impact (one line such as `None, because …` is fine when nothing gets slower or heavier), and under Review a short summary from your AI coding agent covering cross-platform, SSH/remote, agent and integration compatibility, performance, UI quality, and security. Keep each PR small and focused on one topic.
 
 Version bumps, tags, and releases are maintainer-managed. Do not include release version changes unless a maintainer asks. Maintainers cut releases with the [Cut Release](https://github.com/stablyai/orca/actions/workflows/release-cut.yml) workflow.
+
+### Community PRs
+
+We genuinely appreciate every contribution and will always credit you (with co-authorship where appropriate and a link back to your PR)—even when we don't merge your PR directly. To keep AI-assisted shipping fast, maintainers often take your idea or fix and adapt or re-implement it in a fresh PR rather than going back and forth on the original PR first.
 
 ## Getting Help
 

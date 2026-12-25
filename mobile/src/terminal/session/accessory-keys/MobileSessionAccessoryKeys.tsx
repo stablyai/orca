@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   View,
   Text,
@@ -6,11 +7,9 @@ import {
   Pressable,
   type GestureResponderEvent,
   type HostInstance,
-  type ScrollViewInstance,
-  type StyleProp,
-  type ViewStyle
+  type ScrollViewInstance
 } from 'react-native'
-import { ClipboardPaste, Delete, Ellipsis } from 'lucide-react-native'
+import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
 import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { TERMINAL_ACCESSORY_REPEAT_DELAY_MS } from '../../key-input/terminal-accessory-repeat'
 import {
@@ -26,73 +25,97 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import type { AgentSmartKey } from '../../../../../src/shared/terminal/input/agent-smart-keys'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { resolveMobileTerminalTabSmartKeys } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
-import { hasStickyModifier } from '../../key-input/terminal-sticky-modifiers'
 import {
   isAccessibilityClick,
   useTerminalKeyRowTouch,
   type KeyRowTouch
 } from './use-terminal-key-row-touch'
-import { usePhoneBarDeleteFit } from './phone-bar-delete-fit'
 import { sendAgentSmartKey } from './send-agent-smart-key'
-import { MobileSessionRowCustomKeys } from './MobileSessionRowCustomKeys'
+import {
+  MobileSessionRowCustomKeys,
+  type MobileSessionRowCustomKeysController
+} from './MobileSessionRowCustomKeys'
 import { useKeyboardButtonPresses } from './use-keyboard-button-presses'
 import { useKeyboardHoldRelease } from './use-keyboard-hold-release'
-import { MobileTerminalPhoneDockKeys } from './MobileTerminalPhoneDockKeys'
+import {
+  MobileTerminalPhoneDockKeys,
+  type MobileTerminalPhoneDockKeysController
+} from './MobileTerminalPhoneDockKeys'
+import {
+  MobileTerminalToolbar,
+  type MobileTerminalToolbarController
+} from './MobileTerminalToolbar'
 
-type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
+type PreparedPress = ReturnType<MobileSessionGroups['accessorySelection']['prepareAccessoryPress']>
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
 const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
 const LEADING_KEYS = [builtIn('escape'), builtIn('tab')]
 const ARROW_KEYS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight'].map(builtIn)
 const BACKSPACE_KEY = builtIn('backspace')
-const PHONE_BAR_ARROWS = [builtIn('arrowUp'), builtIn('arrowDown')]
-const ENTER_KEY = builtIn('enter')
 const SENT_AT_KEYDOWN: PreparedPress = { tap: async () => false, hold: () => {} }
 
 /**
  * `row`: the scrolling key row above the live input on tablets, then ⋯ for the rest.
- * `phoneBar`: the installed app's fixed bar on a phone, Paste ↑ ↓ ⌫ Enter More, each a full-size
- * target; ⌫ moves to the keys More opens when the six don't fit.
+ * `phoneBar`: the installed app's toolbar pill on a phone, in the user's order, with Shortcuts
+ * opening the full keys above it.
  * `sheet`: the scrolling row inside ⋯ on the phone, without its own ⋯.
  */
 export type TerminalAccessoryKeysVariant = 'row' | 'phoneBar' | 'sheet'
+
+export type MobileSessionAccessoryKeysController = Pick<
+  MobileSessionGroups,
+  | 'terminalState'
+  | 'keyPreferences'
+  | 'selection'
+  | 'liveInput'
+  | 'accessorySelection'
+  | 'attachments'
+  | 'dockKeys'
+> &
+  MobileTerminalPhoneDockKeysController &
+  MobileTerminalToolbarController &
+  MobileSessionRowCustomKeysController
 
 export function MobileSessionAccessoryKeys({
   controller,
   variant,
   onMoreKeys,
   dockHeight = null,
-  onCollapseDock
+  onCollapseDock,
+  toolbar
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionAccessoryKeysController
   variant: TerminalAccessoryKeysVariant
   onMoreKeys?: () => void
   /** The phone bar's open keys under it, and their height; null while closed. */
   dockHeight?: number | null
   onCollapseDock?: () => void
+  /** The phone toolbar's mic and keyboard keys, dictation status and bounds. */
+  toolbar?: {
+    trailing: ReactNode
+    status: ReactNode
+    statusShown: boolean
+    width: number
+    maxPadBottom: number
+  }
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const {
-    canPaste,
-    canSend,
-    stopAccessoryRepeat,
-    cancelAccessoryRepeat,
-    prepareAccessoryPress,
-    handlePaste,
-    dockKeys,
-    activeSessionTab,
-    terminals,
-    smartRailEnabled
-  } = controller
+  const { canPaste, terminals } = controller.terminalState
+  const { canSend } = controller.liveInput
+  const { stopAccessoryRepeat, cancelAccessoryRepeat, prepareAccessoryPress } =
+    controller.accessorySelection
+  const { handlePaste } = controller.attachments
+  const { dockKeys } = controller
+  const { activeSessionTab } = controller.selection
+  const { smartRailEnabled } = controller.keyPreferences
   const accessoryPresses = useRef(new Map<string, PreparedPress>())
   const keyboardPresses = useKeyboardButtonPresses()
   const scrollRef = useRef<ScrollViewInstance>(null)
@@ -110,7 +133,6 @@ export function MobileSessionAccessoryKeys({
   const smartKeys = touch.shown
   const keyboardHold = useKeyboardHoldRelease(stopAccessoryRepeat, keyboardPresses, touch.disarm)
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  const deleteFit = usePhoneBarDeleteFit(cancelAccessoryRepeat, keyboardHold.drop)
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
   useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
   const keyStyle = ({ pressed }: { pressed: boolean }) => [
@@ -200,110 +222,15 @@ export function MobileSessionAccessoryKeys({
     </Pressable>
   )
   if (variant === 'phoneBar') {
-    const { showDelete } = deleteFit
-    // Press and disabled feedback go last, so no key's own look can hide them.
-    const barKeyStyle =
-      (look: StyleProp<ViewStyle>, off = !canSend) =>
-      ({ pressed }: { pressed: boolean }) => [
-        styles.key,
-        styles.phoneBarKey,
-        look,
-        pressed && styles.keyPressed,
-        off && styles.disabled
-      ]
-    const heldKey = (key: TerminalAccessoryKey) => (
-      <Pressable
-        key={key.id}
-        style={barKeyStyle(undefined)}
-        {...builtInPressProps(key)}
-        // A button on the page too, so Space presses it and assistive tech names it one.
-        accessibilityRole="button"
-      >
-        {/* ⌫ in 13 pt type is a speck on a phone; the key's label already names it Backspace. */}
-        {key === BACKSPACE_KEY ? (
-          <Delete size={21} color={colors.textPrimary} strokeWidth={2} />
-        ) : (
-          <Text style={styles.keyText}>{key.label}</Text>
-        )}
-      </Pressable>
-    )
     const expanded = dockHeight !== null
-    const bar = (
-      <View
-        ref={keepsKeyboard}
-        style={[styles.keyRow, styles.phoneBar]}
-        onLayout={deleteFit.onBarLayout}
-        {...touch.rowTouchHandlers}
-      >
-        {/* Enter at its full width, unseen and unread, to tell whether ⌫ fits beside it. */}
-        <Text
-          style={[styles.phoneBarLabel, styles.phoneBarMeasure]}
-          numberOfLines={1}
-          onLayout={deleteFit.onEnterLayout}
-          aria-hidden
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {ENTER_KEY.label}
-        </Text>
-        {/* The slot stays with nothing to paste; the clipboard's has-content check dims it, never a read. */}
-        <Pressable
-          style={barKeyStyle(undefined, !canSend || !canPaste)}
-          disabled={!canSend || !canPaste}
-          onPressIn={() => touch.arm('paste')}
-          onPress={(event) => touch.fire('paste', event, () => void handlePaste())}
-          accessibilityRole="button"
-          accessibilityLabel={t('session.accessoryKeys.pasteFromClipboard', 'Paste from clipboard')}
-          accessibilityState={{ disabled: !canSend || !canPaste }}
-        >
-          <ClipboardPaste size={20} color={colors.textPrimary} strokeWidth={2} />
-        </Pressable>
-        {PHONE_BAR_ARROWS.map(heldKey)}
-        {showDelete ? heldKey(BACKSPACE_KEY) : null}
-        <Pressable style={barKeyStyle(styles.phoneBarWord)} {...builtInPressProps(ENTER_KEY)}>
-          {/* At a large text size, the word shrinks to fit its key. */}
-          <Text
-            style={styles.phoneBarLabel}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.5}
-          >
-            {ENTER_KEY.label}
-          </Text>
-        </Pressable>
-        {/* More keeps a faint outline to stand apart; a Ctrl or Alt held from the open keys makes
-            it solid until the next key uses it, and it's filled while they're open. */}
-        <Pressable
-          ref={moreRef}
-          style={barKeyStyle(
-            [
-              styles.keyLatch,
-              styles.phoneBarMore,
-              expanded && styles.phoneBarMoreOpen,
-              hasStickyModifier(dockKeys.modifiers) && styles.keyLatched
-            ],
-            false
-          )}
-          onPress={onMoreKeys}
-          accessibilityRole="button"
-          accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
-          aria-expanded={expanded}
-        >
-          <Ellipsis size={20} color={colors.textPrimary} strokeWidth={2.2} />
-        </Pressable>
-      </View>
-    )
     return (
       <>
-        {bar}
-        {/* Mounted only while open, right after the bar so assistive tech reads it next. */}
+        {/* Mounted only while open, above the toolbar, so assistive tech reads it before the pill. */}
         {expanded ? (
           <MobileTerminalPhoneDockKeys
             controller={controller}
             height={dockHeight}
-            showDelete={!showDelete}
             smartKeys={latestSmartKeys}
-            pressProps={builtInPressProps}
             preparePress={prepareBuiltInPress}
             keyboardPresses={keyboardPresses}
             keyboardHold={keyboardHold}
@@ -312,6 +239,21 @@ export function MobileSessionAccessoryKeys({
             onCollapse={onCollapseDock ?? (() => {})}
           />
         ) : null}
+        <MobileTerminalToolbar
+          controller={controller}
+          touch={touch}
+          scrollRef={scrollRef}
+          pressProps={(key) => builtInPressProps(key)}
+          shortcutsOpen={expanded}
+          onShortcuts={onMoreKeys ?? (() => {})}
+          trailing={toolbar?.trailing}
+          status={toolbar?.status}
+          statusShown={toolbar?.statusShown ?? false}
+          width={toolbar?.width ?? 0}
+          maxPadBottom={toolbar?.maxPadBottom ?? 0}
+          smartKeys={smartKeys}
+          onSmartKey={sendSmartKey}
+        />
       </>
     )
   }

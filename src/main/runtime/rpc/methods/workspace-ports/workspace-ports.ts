@@ -12,15 +12,18 @@ export const WORKSPACE_PORT_METHODS = [
   defineMethod({
     name: 'workspacePorts.scan',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspacePortScanParams,
-    handler: async (params, { runtime }) => runtime.scanWorkspacePorts(params.repoId)
+    handler: async (params, { runtime }) =>
+      runtime.workspacePorts.scan(params.repoId, params.background)
   }),
   defineMethod({
     name: 'workspacePorts.kill',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspacePortKillParams,
     handler: async (params, { runtime }) =>
-      runtime.killWorkspacePort({
+      runtime.workspacePorts.kill({
         repoId: params.repoId,
         pid: params.pid,
         port: params.port
@@ -29,21 +32,24 @@ export const WORKSPACE_PORT_METHODS = [
   defineMethod({
     name: 'workspacePorts.probePage',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspacePortProbePageParams,
     handler: async (params) => probeWorkspacePortPage(params)
   }),
   defineMethod({
     name: 'workspacePorts.scanHost',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspacePortScanHostParams,
-    handler: async (params, { runtime }) => runtime.scanWorkspacePortsOnHost(params.worktree)
+    handler: async (params, { runtime }) => runtime.workspacePorts.scanOnHost(params.worktree)
   }),
   defineMethod({
     name: 'workspacePorts.killHost',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspacePortKillHostParams,
     handler: async (params, { runtime }) =>
-      runtime.killWorkspacePortOnHost({
+      runtime.workspacePorts.killOnHost({
         worktree: params.worktree,
         executionHostId: params.executionHostId,
         pid: params.pid,

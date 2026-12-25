@@ -2,8 +2,49 @@ import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent
 } from '../../agent-session/lifecycle/agent-session-resume'
+import type { TuiAgent } from '../catalog/tui-agent'
 import { ompTranscriptProfileArgs } from './omp-profile'
 import { hermesStateDbProfileArgs } from './hermes-profile'
+
+/** Launch choices that the resume command must retain instead of the current picker defaults. */
+export function getAgentResumeLaunchModelArgs(
+  agent: TuiAgent,
+  tokens: readonly string[]
+): string[] {
+  if (agent !== 'claude' && agent !== 'antigravity') {
+    return []
+  }
+  const retained: string[] = []
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]
+    if (token === '--') {
+      break
+    }
+    if (token.startsWith('--model=') || (agent === 'antigravity' && token.startsWith('-model='))) {
+      retained.push(token)
+      continue
+    }
+    if (
+      (token === '--model' || (agent === 'antigravity' && token === '-model')) &&
+      index + 1 < tokens.length
+    ) {
+      retained.push(token, tokens[index + 1])
+      index += 1
+      continue
+    }
+    if (agent === 'antigravity') {
+      if (token.startsWith('--effort=') || token.startsWith('-effort=')) {
+        retained.push(token)
+        continue
+      }
+      if ((token === '--effort' || token === '-effort') && index + 1 < tokens.length) {
+        retained.push(token, tokens[index + 1])
+        index += 1
+      }
+    }
+  }
+  return retained
+}
 
 /** Keep per-agent resume argv separate from session metadata; type-only imports avoid runtime cycles. */
 export function getAgentResumeArgv(
@@ -34,6 +75,8 @@ export function getAgentResumeArgv(
       return providerSession.key === 'session_id' ? ['qwen', '--resume', id] : null
     case 'qoder':
       return providerSession.key === 'session_id' ? ['qodercli', '--resume', id] : null
+    case 'gemini':
+      return providerSession.key === 'session_id' ? ['gemini', '--resume', id] : null
     case 'antigravity':
       return providerSession.key === 'conversation_id' ? ['agy', '--conversation', id] : null
     case 'opencode':
@@ -101,11 +144,11 @@ const FORK_ARGV: Partial<
   pi: ({ transcriptPath }) => (transcriptPath ? ['pi', '--fork', transcriptPath] : null)
 }
 
-/** OpenCode2.0.14/OMP17.0.5 fork through ACP session/fork then resume the copy. Refuse without host-advertised fork; OpenCode2 chats list as opencode2. */
+/** OpenCode2.0.14 forks through ACP session/fork then resumes the copy. OMP's RPC runtime has no
+ *  copy path, so a History row must not offer a copy the router would reject. */
 const FORKS_THROUGH_CHAT: ReadonlySet<string> = new Set<ResumableTuiAgent>([
   'opencode',
-  'opencode2',
-  'omp'
+  'opencode2'
 ])
 
 /** Whether "Resume in New CLI" can open a copy of this agent's conversations at all. A row's own

@@ -2,7 +2,7 @@ import { markdownParserAliases } from './config/build-plugins/markdown-parser-ex
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig, type UserConfig } from 'electron-vite'
-import type { Plugin } from 'vite'
+import { Features } from 'lightningcss'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createInheritedOrcaIdentityFirstGuardPlugin } from './config/build-plugins/inherited-orca-identity-banner'
@@ -10,15 +10,21 @@ import { createMainCjsEntryShimPlugin } from './config/build-plugins/main-cjs-en
 import { createMainChunkBudgetGuardPlugin } from './config/build-plugins/main-chunk-budget-guard'
 import { createMainChunkGrouping } from './config/build-plugins/main-chunk-groups'
 import { createMainEntryPostBanner } from './config/build-plugins/main-entry-post-banner'
+import { createDarkBuildMarkerPlugin } from './config/build-plugins/dark-build-marker'
 import {
   createSandboxedScriptBundlesPlugin,
   ONE_BYTE_UNMINIFIED_OUTPUT
 } from './config/build-plugins/sandboxed-script-bundles'
 import { createMainLocaleSubsetPlugin } from './config/build-plugins/main-locale-subset'
+import { createMainEnglishSourceGuardPlugin } from './config/build-plugins/main-english-source-guard'
 import { createSucraseUnusedTransformersPlugin } from './config/build-plugins/sucrase-unused-transformers'
 import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
+import { createRendererCssSupportedFallbacksPlugin } from './config/build-plugins/renderer-css-supported-fallbacks'
 import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
+import { createInlinedWasmAssetsPlugin } from './config/build-plugins/inlined-wasm-assets'
+import { createPierreHighlightsCoreAliasPlugin } from './config/build-plugins/pierre-highlights-core-alias'
+import { createPierreDiffsShikiStubPlugin } from './config/build-plugins/pierre-diffs-shiki-stub'
 import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import { MAIN_BUILD_ENTRY_POINTS } from './config/build-plugins/main-build-entry-points'
@@ -50,23 +56,10 @@ const ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL =
     ? JSON.stringify(orcaDiagnosticsTokenUrl)
     : 'null'
 
-const darkBuildSwitches: {
-  darkBuildDefines: () => Record<string, string>
-  darkBuildMarkers: () => { fileName: string; text: string }[]
-} = createRequire(import.meta.url)('./config/dark-build-switches.cjs')
-const DARK_BUILD_DEFINES = darkBuildSwitches.darkBuildDefines()
-
-/** Marks a dark switched-on main build so packaging refuses it. */
-function createDarkBuildMarkerPlugin(): Plugin {
-  return {
-    name: 'orca-dark-build-marker',
-    generateBundle() {
-      for (const marker of darkBuildSwitches.darkBuildMarkers()) {
-        this.emitFile({ type: 'asset', fileName: marker.fileName, source: marker.text })
-      }
-    }
-  }
-}
+const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } = createRequire(
+  import.meta.url
+)('./config/dark-build-switches.cjs')
+const DARK_BUILD_DEFINES = darkBuildDefines()
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
@@ -196,10 +189,10 @@ export const electronViteConfig: UserConfig = {
       minify: MAIN_MINIFY,
       // Hidden maps omit sourceMappingURL because packaging strips them; release CI uploads maps for crash decoding.
       sourcemap: 'hidden',
-      // PR fixtures discard maps; official releases must always retain them.
-      ...(process.env.ORCA_CI_MAIN_SOURCEMAPS === '0' &&
-      orcaBuildIdentity !== 'stable' &&
-      orcaBuildIdentity !== 'rc'
+      // Local builds and PR fixtures skip hidden maps unless opted in; official releases always retain them.
+      ...(orcaBuildIdentity !== 'stable' &&
+      orcaBuildIdentity !== 'rc' &&
+      process.env.ORCA_MAIN_SOURCEMAPS !== '1'
         ? { sourcemap: false }
         : {}),
       // Forked daemon-entry.js must be unpacked; its Node resolver cannot reach app.asar, and startup-critical JS must survive partial Windows resource copies.
@@ -230,7 +223,8 @@ export const electronViteConfig: UserConfig = {
           createProcessHostDevRebuildPlugin(),
           createDarkBuildMarkerPlugin(),
           createSandboxedScriptBundlesPlugin(),
-          createMainLocaleSubsetPlugin()
+          createMainLocaleSubsetPlugin(),
+          createMainEnglishSourceGuardPlugin()
         ]
       }
     },
@@ -241,8 +235,10 @@ export const electronViteConfig: UserConfig = {
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
       ...DARK_BUILD_DEFINES
     },
-    // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
     resolve: {
+      // Cloud contracts can resolve Zod from a separate install; bundle only the root copy.
+      dedupe: ['zod'],
+      // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
       alias: {
         '@xterm/headless': resolve('node_modules/@xterm/headless/lib-headless/xterm-headless.js'),
         '@xterm/addon-serialize': resolve(
@@ -252,12 +248,16 @@ export const electronViteConfig: UserConfig = {
     }
   },
   preload: {
+    define: DARK_BUILD_DEFINES,
     build: {
+      minify: MAIN_MINIFY,
       externalizeDeps: false,
       rollupOptions: { output: ONE_BYTE_UNMINIFIED_OUTPUT }
     }
   },
   renderer: {
+    // Lowering :dir() to :lang() breaks direction set by markup in Markdown previews.
+    css: { lightningcss: { exclude: Features.DirSelector } },
     // Shared node_modules installs must not share dependency optimization state across worktrees.
     cacheDir: resolve('.cache/vite/renderer'),
     define: {
@@ -278,13 +278,19 @@ export const electronViteConfig: UserConfig = {
     plugins: [
       react(reactPluginOptions()),
       tailwindcss(),
+      createRendererCssSupportedFallbacksPlugin(),
       createKatexWoff2OnlyPlugin(),
       createMinifyLocaleJsonPlugin(),
       createPdfjsViewerAssetsPlugin(),
+      // The 6.5 KB emitter stays inlined: a .wasm loader needs a top-level await, which splits every renderer chunk.
+      createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
+      createPierreHighlightsCoreAliasPlugin(),
+      createPierreDiffsShikiStubPlugin(),
       createViteCacheRetentionPlugin()
     ],
     worker: {
       format: 'es',
+      plugins: () => [createInlinedWasmAssetsPlugin(), createPierreDiffsShikiStubPlugin()],
       rollupOptions: {
         output: { charset: 'ascii' }
       }
@@ -295,7 +301,9 @@ export const electronViteConfig: UserConfig = {
       chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
       modulePreload: { polyfill: true },
       minify: 'oxc',
-      target: 'es2020',
+      target: 'es2022',
+      // Match Tailwind CSS v4's browser floor so Lightning CSS minify does not re-emit lab() fallbacks.
+      cssTarget: ['chrome111', 'safari16.4', 'firefox128'],
       // Give pop-out dashboard its own HTML/React root with shared preload API; retain index or overriding input drops electron-vite’s default entry.
       rollupOptions: {
         // Shared chunks must not import HTML entries that mount another React root.
@@ -304,6 +312,7 @@ export const electronViteConfig: UserConfig = {
         output: { charset: 'ascii' },
         input: {
           index: resolve('src/renderer/index.html'),
+          'pet-window': resolve('src/renderer/pet-window.html'),
           popout: resolve('src/renderer/popout.html'),
           space: resolve('src/renderer/space.html'),
           web: resolve('src/renderer/web-index.html')

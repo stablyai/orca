@@ -1,11 +1,11 @@
-import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
+import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 // Owns the host's CI-line watches apart from the chat host: they start once startup settles, so a
 // PR is watched whether or not any chat was opened.
 
-import { PRWatchService } from '../../../github/pr-watch/pr-watch-service'
+import type { PRWatchService } from '../../../github/pr-watch/pr-watch-service'
 import type { PRWatchWorkspace } from '../../../github/pr-watch/pr-watch-types'
-import type { JournalWriterCommit } from '../../../native-chat/agent-session-journal/journal-writer-changes'
-import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store'
+import type { JournalWriterCommit } from '../../../native-chat/agent-session-journal/writing/journal-writer-changes'
+import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -18,6 +18,7 @@ import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 export type PRWatchRuntimeDeps = {
   stateDirectory: string
   legacySessionTabIds: readonly string[]
+  teammateHomeBots: TeammateHomeBots
   hostId: string
   logger: StructuredAgentSessionLogger
   resolveWorkspace: (workspaceId: string) => Promise<PRWatchWorkspace | 'not-git' | null>
@@ -62,10 +63,14 @@ export function startPRWatchRuntime(
       }
       return
     }
+    if (startedIn !== generation || isHostShuttingDown()) {
+      return
+    }
     const { store, journalDatabase } = await openAgentSessionRecordStoreOnce(
       withPRWatchRecovery({
         stateDirectory: deps.stateDirectory,
         legacySessionTabIds: [...deps.legacySessionTabIds],
+        teammateHomeBots: deps.teammateHomeBots,
         hostId: deps.hostId,
         logger: deps.logger
       })
@@ -73,7 +78,14 @@ export function startPRWatchRuntime(
     if (startedIn !== generation) {
       return
     }
-    const service = new PRWatchService({
+    const [{ PRWatchService: PRWatchServiceCtor }, { prWatchStorage }] = await Promise.all([
+      import('../../../github/pr-watch/pr-watch-service'),
+      import('../../../github/pr-watch/pr-watch-storage')
+    ])
+    if (startedIn !== generation) {
+      return
+    }
+    const service = new PRWatchServiceCtor({
       database: prWatchStorage(journalDatabase),
       chatExists: (chatId) => store.getConversation(chatId) != null,
       chatFence: (chatId) => store.getConversation(chatId)?.currentFence ?? null,

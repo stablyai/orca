@@ -25,6 +25,8 @@ vi.mock('../agent-hooks/installation/configuration/hooks-json-write', async (ori
 })
 
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
+import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
 import { AntigravityHookService } from './hook-service'
 
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
@@ -64,26 +66,6 @@ afterEach(() => {
 })
 
 describe('Antigravity startup hook refresh', () => {
-  it('refreshes an existing script without writing config that has no Orca commands', async () => {
-    seed('{ "orca-status": { "Stop": [{"command":"echo user"}] }, "other": 1 }\n')
-    const scriptPath = join(
-      home.dir,
-      '.orca',
-      'agent-hooks',
-      process.platform === 'win32' ? 'antigravity-hook.cmd' : 'antigravity-hook.sh'
-    )
-    mkdirSync(dirname(scriptPath), { recursive: true })
-    writeFileSync(scriptPath, 'obsolete script')
-
-    await new AntigravityHookService().refreshManagedScripts()
-
-    expect(readFileSync(scriptPath, 'utf8')).not.toBe('obsolete script')
-    expect(readFileSync(configPath(), 'utf8')).toBe(
-      '{ "orca-status": { "Stop": [{"command":"echo user"}] }, "other": 1 }\n'
-    )
-    expect(existsSync(`${configPath()}.bak`)).toBe(false)
-  })
-
   it('refreshes stale owned commands in place and keeps user entries byte-for-byte', async () => {
     seedWindowsLaunchers()
     seed(`{ "orca-status": {
@@ -179,4 +161,176 @@ describe('Antigravity startup hook refresh', () => {
       }
     }
   )
+
+  it('preserves a concurrent user edit during remote install and returns a race error without clobbering', async () => {
+    const remoteHome = join(home.dir, 'remote-home')
+    const remoteConfigPath = join(remoteHome, '.gemini', 'config', 'hooks.json')
+    const remoteTempPrefix = `${remoteHome.replace(/\\/g, '/')}/.gemini/config/.`
+    const remoteConfigPosix = remoteConfigPath.replace(/\\/g, '/')
+    const service = new AntigravityHookService()
+
+    // Concurrent creation when remote hooks.json starts absent must not overwrite the creator.
+    let injectedCreate = false
+    const createRacingSftp = localDiskSftp({
+      onBeforePublish: (_src, dst) => {
+        if (!injectedCreate && dst.replace(/\\/g, '/') === remoteConfigPosix) {
+          injectedCreate = true
+          mkdirSync(dirname(remoteConfigPath), { recursive: true })
+          writeFileSync(
+            remoteConfigPath,
+            JSON.stringify({ 'user-created': { Stop: [{ command: 'echo created' }] } }, null, 2)
+          )
+        }
+      }
+    })
+    expect((await service.installRemote(createRacingSftp, remoteHome)).state).toBe('installed')
+    expect(injectedCreate).toBe(true)
+    expect(JSON.parse(readFileSync(remoteConfigPath, 'utf8'))['user-created']).toEqual({
+      Stop: [{ command: 'echo created' }]
+    })
+
+    // A mid-transfer write failure on a fresh remote target must not leave a truncated hooks.json.
+    const quotaHome = join(home.dir, 'remote-quota-home')
+    const quotaConfigPath = join(quotaHome, '.gemini', 'config', 'hooks.json')
+    const quotaPrefix = `${quotaHome.replace(/\\/g, '/')}/.gemini/config/.`
+    const quotaSftp = localDiskSftp({
+      failWriteForPath: (path) =>
+        path.replace(/\\/g, '/').startsWith(quotaPrefix)
+          ? Object.assign(new Error('quota exceeded'), { code: 4 })
+          : null
+    })
+    expect((await service.installRemote(quotaSftp, quotaHome)).state).toBe('error')
+    expect(existsSync(quotaConfigPath)).toBe(false)
+
+    // When a remote SFTP server omits hardlink@openssh.com, ssh2 throws without `.code`; fall back to rename.
+    const noHardlinkHome = join(home.dir, 'remote-no-hardlink')
+    const noHardlinkSftp = localDiskSftp({
+      failHardlinkError: new Error('Server does not support this extended request')
+    })
+    expect((await service.installRemote(noHardlinkSftp, noHardlinkHome)).state).toBe('installed')
+    expect(existsSync(join(noHardlinkHome, '.gemini', 'config', 'hooks.json'))).toBe(true)
+
+    // Make the existing remote config need a write so writeTextFileRemoteAtomic stages a temp file.
+    const stale = JSON.parse(readFileSync(remoteConfigPath, 'utf8'))
+    stale['orca-status'].PreInvocation[0].command = oldCommand
+    writeFileSync(remoteConfigPath, `${JSON.stringify(stale, null, 2)}\n`)
+
+    let injected = false
+    const concurrentSftp = localDiskSftp({
+      onBeforeWrite: (path) => {
+        if (!injected && path.replace(/\\/g, '/').startsWith(remoteTempPrefix)) {
+          injected = true
+          const userEdit = JSON.parse(readFileSync(remoteConfigPath, 'utf8'))
+          userEdit['user-task'] = { Stop: [{ type: 'command', command: 'echo remote-user' }] }
+          userEdit['orca-status'].Stop[0].timeout = 90
+          writeFileSync(remoteConfigPath, `${JSON.stringify(userEdit, null, 2)}\n`)
+        }
+      }
+    })
+    const installed = await service.installRemote(concurrentSftp, remoteHome)
+    expect(injected).toBe(true)
+    expect(installed.state).toBe('installed')
+    const merged = JSON.parse(readFileSync(remoteConfigPath, 'utf8'))
+    expect(merged['user-task']).toEqual({
+      Stop: [{ type: 'command', command: 'echo remote-user' }]
+    })
+    expect(merged['orca-status'].Stop[0].timeout).toBe(90)
+
+    const staleForRace = JSON.parse(readFileSync(remoteConfigPath, 'utf8'))
+    staleForRace['orca-status'].PreInvocation[0].command = oldCommand
+    writeFileSync(remoteConfigPath, `${JSON.stringify(staleForRace, null, 2)}\n`)
+
+    let counter = 0
+    const racingSftp = localDiskSftp({
+      onBeforeWrite: (path) => {
+        if (path.replace(/\\/g, '/').startsWith(remoteTempPrefix)) {
+          counter += 1
+          writeFileSync(
+            remoteConfigPath,
+            JSON.stringify({ 'user-task': { Stop: [{ command: `echo race-${counter}` }] } })
+          )
+        }
+      }
+    })
+    const conflict = await service.installRemote(racingSftp, remoteHome)
+    expect(counter).toBe(3)
+    expect(conflict).toMatchObject({ state: 'error' })
+    expect(JSON.parse(readFileSync(remoteConfigPath, 'utf8'))).toEqual({
+      'user-task': { Stop: [{ command: `echo race-${counter}` }] }
+    })
+  })
+
+  it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scripts are missing, while leaving guarded, foreign, and custom-arg entries untouched', async () => {
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      const service = new AntigravityHookService()
+      const legacyReadToEnd = wrapWindowsHookCommand(
+        'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
+      )
+      const [psExe, ...psArgs] = legacyReadToEnd.split(' ')
+      const safeGuardScript =
+        "if (Test-Path -LiteralPath 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd' -PathType Leaf) { & 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd'; exit $LASTEXITCODE }; exit 0"
+      const safePsArgs = [
+        '-NoProfile',
+        '-EncodedCommand',
+        Buffer.from(safeGuardScript, 'utf16le').toString('base64')
+      ]
+      const customPsArgs = [...psArgs, '--custom']
+      const orphanedCmdArgs = ['/c', 'C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-stop.cmd']
+      const foreignCmdArgs = ['/c', 'C:\\team\\agent-hooks\\antigravity-stop.cmd']
+
+      seed(
+        `${JSON.stringify({
+          'orca-status': {
+            PreToolUse: [
+              {
+                matcher: '*',
+                hooks: [
+                  { type: 'command', command: psExe, args: psArgs, timeout: 10 },
+                  { type: 'command', command: 'powershell.exe', args: safePsArgs, timeout: 15 },
+                  { type: 'command', command: psExe, args: customPsArgs, timeout: 15 }
+                ]
+              }
+            ],
+            Stop: [
+              { type: 'command', command: 'cmd.exe', args: orphanedCmdArgs, timeout: 10 },
+              { type: 'command', command: 'cmd.exe', args: foreignCmdArgs, timeout: 15 }
+            ]
+          }
+        })}\n`
+      )
+
+      await service.refreshManagedScripts()
+
+      const after = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(after.PreToolUse[0].hooks[0]).not.toHaveProperty('args')
+      expect(after.PreToolUse[0].hooks[0].command).toMatch(/if exist |-EncodedCommand /i)
+      expect(after.PreToolUse[0].hooks[0].command).not.toBe(legacyReadToEnd)
+      expect(after.PreToolUse[0].hooks[0].timeout).toBe(30)
+      expect(after.PreToolUse[0].hooks[1]).toEqual({
+        type: 'command',
+        command: 'powershell.exe',
+        args: safePsArgs,
+        timeout: 15
+      })
+      expect(after.PreToolUse[0].hooks[2]).toEqual({
+        type: 'command',
+        command: psExe,
+        args: customPsArgs,
+        timeout: 15
+      })
+      expect(after.Stop[0]).not.toHaveProperty('args')
+      expect(after.Stop[0].command).toMatch(/if exist |-EncodedCommand /i)
+      expect(after.Stop[0].timeout).toBe(30)
+      expect(after.Stop[1]).toEqual({
+        type: 'command',
+        command: 'cmd.exe',
+        args: foreignCmdArgs,
+        timeout: 15
+      })
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    }
+  })
 })

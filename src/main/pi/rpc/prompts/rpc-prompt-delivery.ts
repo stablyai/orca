@@ -1,13 +1,14 @@
+import { liveInputNotDelivered } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import {
   agentSessionFailureFact,
-  providerDiagnostic,
   type SubmissionRejectionFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import { piRpcPromptReplySchema } from '../rpc-protocol'
-import { PI_RPC_PEER_OPTIONS } from './rpc-prompt'
+import { parseOmpPromptResult, PI_RPC_PEER_OPTIONS, piPromptRejection } from './rpc-prompt'
+import { MISSING_KEY_PREFIX, piRpcFailureFact } from './rpc-provider-failure'
 
 type Submission = {
   id: string
@@ -15,109 +16,77 @@ type Submission = {
   frame?: JsonlRpcRecord
   bytes: number
   accepted: boolean
+  requestId?: string
+  /** Rows Pi sent while running this prompt's command, before its reply; they follow its opener. */
+  held: ProviderTimelineEvent[]
   retries: number
+  canWrite?: () => boolean
   /** Retain sign-in refusal until resubmission. */
   signInRefusal?: string
 }
 type DeliveryDeps = {
+  correlated?: boolean
   send: (frame: JsonlRpcRecord) => Promise<void>
-  accepted: (id: string, at: number) => void
+  accepted: (id: string, at: number, held: readonly ProviderTimelineEvent[]) => void
   commandOnly: () => void
   rejectedAfterAcceptance: (fact: SubmissionRejectionFact) => void
   settled: (id: string, outcome: AgentSessionDispatchOutcome) => void
   failed: (error: Error) => void
   beforeWrite?: () => void
-  refused?: () => void
+  /** Pi refused an unaccepted prompt; rows it held have no opener to follow. */
+  refused?: (held: readonly ProviderTimelineEvent[]) => void
 }
-
-const MISSING_KEY_PREFIX = 'No API key found for '
-const DEAD_OAUTH_GRANT = /invalid_grant|invalid_token|unauthorized_client|\brevoked\b/i
-const TEMPORARY_OAUTH_FAILURE =
-  /timeout|network|fetch failed|ECONN(?:REFUSED|RESET)|ETIMEDOUT|ETIMEOUT|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|FailedToOpenSocket|EAI_AGAIN|socket hang up|\b(?:408|425|429|5\d{2})\b|rate.?limit|too many requests|temporar|unavailable|forbidden|permission_denied|cloudflare|captcha/i
-
-function hasExpiredRefreshToken(error: string): boolean {
-  let refreshToken = false
-  // Consume bounded tokens once rather than searching the remaining suffix at every token.
-  for (const [part] of error.matchAll(/refresh[\s_]?token|expired|[\r\n\u2028\u2029]/gi)) {
-    if (part.toLowerCase() === 'expired') {
-      if (refreshToken) {
-        return true
-      }
-    } else {
-      refreshToken = part.length > 1
-    }
-  }
-  return false
-}
-
-function piHttpErrorStatus(error: string): number | undefined {
-  // Provider SDKs put status in the outer envelope; numbers in the body are not auth evidence.
-  const status =
-    /^([1-5]\d{2})(?:[ \t:]|$)/.exec(error)?.[1] ??
-    /^[^\r\n:()]+ error \(([1-5]\d{2})\):/i.exec(error)?.[1] ??
-    /^[^\r\n:()]+: ([1-5]\d{2}):/.exec(error)?.[1]
-  return status === undefined ? undefined : Number(status)
-}
-
-export function piRpcFailureFact<K extends 'providerRejected' | 'providerResponseFailed'>(
-  error: string,
-  fallback: K
-) {
-  const signInRequired =
-    error.startsWith(MISSING_KEY_PREFIX) ||
-    (error.startsWith('Authentication failed for ') && error.includes("Run '/login ")) ||
-    (error.startsWith('OAuth refresh failed for ')
-      ? DEAD_OAUTH_GRANT.test(error) ||
-        hasExpiredRefreshToken(error) ||
-        (/\b401\b/.test(error) && !TEMPORARY_OAUTH_FAILURE.test(error))
-      : piHttpErrorStatus(error) === 401)
-  return agentSessionFailureFact(signInRequired ? 'notSignedIn' : fallback, {
-    detail: providerDiagnostic(error, signInRequired ? 'log' : 'person')
-  })
-}
-
-function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome {
-  return {
-    state: 'rejected',
-    ...agentSessionFailureWords(fact, { agentName: 'Pi', surface: 'rejection' })
-  }
-}
+type PiRpcPromptReply = ReturnType<typeof piRpcPromptReplySchema.parse>
 
 export class PiRpcPromptDelivery {
   private readonly acknowledgements: Submission[] = []
   private readonly waiting: Submission[] = []
   private readonly retries = new Set<ReturnType<typeof setTimeout>>()
   private readonly pending = new Set<Submission>()
+  private readonly correlated = new Map<string, Submission>()
+  private nextRequest = 0
   private heldBytes = 0
   private ended = false
   constructor(private readonly deps: DeliveryDeps) {}
   get holdsDispatch(): boolean {
     return this.waiting.length > 0 || this.retries.size > 0
   }
+  get hasPendingAcknowledgement(): boolean {
+    return this.acknowledgements.length > 0
+  }
 
   async submit(
     id: string,
     at: number,
     frame: JsonlRpcRecord,
-    before?: () => Promise<void>
+    before?: (() => Promise<void>) & { canWrite?: () => boolean }
   ): Promise<AgentSessionDispatchOutcome> {
     if (this.ended) {
       throw new Error('Pi prompt queue unavailable')
+    }
+    const requestId = this.deps.correlated ? `orca-prompt-${++this.nextRequest}` : undefined
+    if (requestId) {
+      frame = { ...frame, id: requestId }
     }
     const bytes = Buffer.byteLength(JSON.stringify(frame))
     if (
       this.pending.size >= 128 ||
       this.heldBytes + bytes > PI_RPC_PEER_OPTIONS.maxQueuedWriteBytes
     ) {
-      return {
-        state: 'rejected',
-        ...agentSessionFailureWords(agentSessionFailureFact('queueFull'), {
-          agentName: 'Pi',
-          surface: 'rejection'
-        })
-      }
+      return piPromptRejection(agentSessionFailureFact('queueFull'))
     }
-    const submission: Submission = { id, at, frame, bytes, accepted: false, retries: 0 }
+    const canWrite = before?.canWrite
+    const submission: Submission = {
+      id,
+      at,
+      frame,
+      bytes,
+      accepted: false,
+      held: [],
+      retries: 0,
+      canWrite,
+      ...(requestId ? { requestId } : {})
+    }
     this.pending.add(submission)
     this.heldBytes += bytes
     try {
@@ -125,16 +94,29 @@ export class PiRpcPromptDelivery {
       if (this.ended) {
         throw new Error('Pi ended before writing the prompt')
       }
+      if (canWrite && !canWrite()) {
+        this.remove(submission)
+        return liveInputNotDelivered()
+      }
       this.deps.beforeWrite?.()
-      this.acknowledgements.push(submission)
+      void (requestId
+        ? this.correlated.set(requestId, submission)
+        : this.acknowledgements.push(submission))
       this.waiting.push(submission)
       await this.deps.send(frame)
       return { state: 'admitted' }
     } catch {
       this.remove(submission)
-      this.deps.refused?.()
+      this.deps.refused?.(submission.held)
       return { state: 'unknown', reason: 'Pi prompt write did not settle' }
     }
+  }
+
+  /** Pi runs a prompt's extension command before replying to it, so rows sent meanwhile join that prompt. */
+  hold(events: readonly ProviderTimelineEvent[]): boolean {
+    const submission = this.waiting[0]
+    submission?.held.push(...events)
+    return submission !== undefined
   }
 
   consumeNext(): boolean {
@@ -147,14 +129,42 @@ export class PiRpcPromptDelivery {
   }
 
   reply(frame: JsonlRpcRecord): void {
+    if (this.deps.correlated) {
+      const submission = typeof frame.id === 'string' ? this.correlated.get(frame.id) : undefined
+      if (!submission) {
+        return
+      }
+      this.handleReply(submission, piRpcPromptReplySchema.parse(frame))
+      return
+    }
     const reply = piRpcPromptReplySchema.parse(frame)
     const submission = this.acknowledgements.shift()
     if (!submission) {
       throw new Error('Pi prompt reply has no request')
     }
+    this.handleReply(submission, reply)
+  }
+
+  result(frame: JsonlRpcRecord): void {
+    const parsed = parseOmpPromptResult(frame)
+    const submission = parsed ? this.correlated.get(parsed.id) : undefined
+    if (!parsed || !submission) {
+      return
+    }
+    if (parsed.outcome.kind === 'error') {
+      this.reject(submission, parsed.outcome.message)
+    } else if (parsed.outcome.kind === 'aborted' && !submission.accepted) {
+      this.reject(submission, 'OMP cancelled the prompt')
+    } else if (parsed.outcome.kind === 'aborted' || !submission.accepted) {
+      this.completeLocal(submission)
+    } else {
+      this.remove(submission)
+    }
+  }
+
+  private handleReply(submission: Submission, reply: PiRpcPromptReply): void {
     if (!reply.success) {
       const error = reply.error ?? 'Pi rejected the prompt'
-      const fact = piRpcFailureFact(error, 'providerRejected')
       if (
         !submission.accepted &&
         error.startsWith(MISSING_KEY_PREFIX) &&
@@ -172,8 +182,19 @@ export class PiRpcPromptDelivery {
             this.deps.failed(new Error('Pi retry lost its unaccepted prompt'))
             return
           }
+          if (submission.canWrite && !submission.canWrite()) {
+            this.remove(submission)
+            this.deps.settled(submission.id, liveInputNotDelivered())
+            // No retry ran. Leave the existing turn's idle confirmation intact.
+            if (submission.held.length) {
+              this.deps.refused?.(submission.held)
+            }
+            return
+          }
           submission.signInRefusal = undefined
-          this.acknowledgements.push(submission)
+          if (!submission.requestId) {
+            this.acknowledgements.push(submission)
+          }
           this.waiting.push(submission)
           void this.deps
             .send(frame)
@@ -185,26 +206,44 @@ export class PiRpcPromptDelivery {
         this.retries.add(timer)
         return
       }
-      this.remove(submission)
-      // Pi 0.84+ rejects sign-in before recording a prompt, proving it never reached the agent.
-      const settledFact =
-        fact.kind === 'notSignedIn' && !submission.accepted
-          ? { ...fact, neverReachedAgent: true as const }
-          : fact
-      this.deps.settled(submission.id, piRejection(settledFact))
-      if (submission.accepted) {
-        this.deps.rejectedAfterAcceptance(fact)
-      } else {
-        this.deps.refused?.()
-      }
+      this.reject(submission, error)
       return
     }
     this.releaseFrame(submission)
     if (reply.data?.disposition === 'handled' || reply.data?.agentInvoked === false) {
-      this.accept(submission)
-      this.deps.commandOnly()
+      if (this.deps.correlated) {
+        this.completeLocal(submission)
+      } else {
+        this.accept(submission)
+        this.deps.commandOnly()
+        this.finishIfConsumed(submission)
+      }
     }
-    this.finishIfConsumed(submission)
+  }
+
+  private completeLocal(submission: Submission): void {
+    this.accept(submission)
+    this.deps.commandOnly()
+    this.remove(submission)
+  }
+
+  private reject(submission: Submission, error: string): void {
+    this.remove(submission)
+    const fact = piRpcFailureFact(error, 'providerRejected')
+    // Pi 0.84+ rejects sign-in before recording a prompt, proving it never reached the agent.
+    this.deps.settled(
+      submission.id,
+      piPromptRejection(
+        fact.kind === 'notSignedIn' && !submission.accepted
+          ? { ...fact, neverReachedAgent: true as const }
+          : fact
+      )
+    )
+    if (submission.accepted) {
+      this.deps.rejectedAfterAcceptance(fact)
+    } else {
+      this.deps.refused?.(submission.held)
+    }
   }
 
   end(): void {
@@ -218,7 +257,7 @@ export class PiRpcPromptDelivery {
       if (submission.signInRefusal !== undefined) {
         this.deps.settled(
           submission.id,
-          piRejection({
+          piPromptRejection({
             ...piRpcFailureFact(submission.signInRefusal, 'providerRejected'),
             neverReachedAgent: true
           })
@@ -234,6 +273,7 @@ export class PiRpcPromptDelivery {
     this.waiting.length = 0
     this.acknowledgements.length = 0
     this.pending.clear()
+    this.correlated.clear()
   }
 
   private accept(submission: Submission): void {
@@ -244,9 +284,12 @@ export class PiRpcPromptDelivery {
     this.removeWaiting(submission)
     this.releaseFrame(submission)
     this.finishIfConsumed(submission)
-    this.deps.accepted(submission.id, submission.at)
+    this.deps.accepted(submission.id, submission.at, submission.held)
   }
   private remove(submission: Submission): void {
+    if (submission.requestId) {
+      this.correlated.delete(submission.requestId)
+    }
     for (const list of [this.waiting, this.acknowledgements]) {
       const index = list.indexOf(submission)
       if (index !== -1) {
@@ -257,9 +300,9 @@ export class PiRpcPromptDelivery {
     this.pending.delete(submission)
   }
   private removeWaiting(submission: Submission): void {
-    const index = this.waiting.indexOf(submission)
-    if (index !== -1) {
-      this.waiting.splice(index, 1)
+    const i = this.waiting.indexOf(submission)
+    if (i !== -1) {
+      this.waiting.splice(i, 1)
     }
   }
   private releaseFrame(submission: Submission): void {

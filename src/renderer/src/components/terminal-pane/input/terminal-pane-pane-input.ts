@@ -25,14 +25,19 @@ import {
   resolveNonLatinControlChordInput
 } from './keyboard/terminal-non-latin-control-chord'
 import {
+  isKittyNumpadTextKeydown,
   shouldBypassXtermKeyboardEvent,
   shouldHandleTerminalInterruptKeyboardEvent,
   shouldPreventDefaultTerminalImeCandidateKey,
   shouldSuppressTerminalImeKeyboardEvent,
   shouldSuppressTerminalInterruptKeyup,
   shouldSuppressTerminalModifierKeyboardEvent,
-  TERMINAL_INTERRUPT_INPUT
+  TERMINAL_INTERRUPT_INPUT,
+  type XtermBypassEvent
 } from './keyboard/xterm-bypass-policy'
+import { useAppStore } from '@/store'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { markTerminalPinnedViewport } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import { syncTerminalScrollIntentSoon } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-settle'
 
@@ -94,7 +99,9 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
           terminalElement: pane.terminal.element,
           isComposing: () => imeCompositionTracker.isActive(),
           sendInput: (data) => pane.terminal.input(data),
-          getKittyKeyboardFlags
+          getKittyKeyboardFlags,
+          // macOS only: Linux IBus commits every composed syllable as insertText, and none of it is rebuilt.
+          subscribeToTerminalData: isMac ? (listener) => pane.terminal.onData(listener) : undefined
         })
       : { claimKeyEvent: () => false, dispose: () => undefined }
   imeNativeTextForwarderDisposablesRef.current.set(pane.id, imeNativeTextForwarder)
@@ -183,17 +190,23 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       }
       return false
     }
-    if (event.type === 'keydown') {
+    if (
+      event.type === 'keydown' &&
+      event.shiftKey &&
+      pane.terminal.buffer.active.type !== 'alternate' &&
+      getKittyKeyboardFlags() === 0
+    ) {
       const shouldSyncCurrentTerminal = (): boolean =>
         managerRef.current?.getPanes().some((candidate) => candidate.terminal === pane.terminal) ===
         true
-      if (event.key === 'PageUp' || event.key === 'Home') {
+      // Only Shift+PageUp/Down trigger xterm's built-in scroll; bare Home/End/PageUp/Down send escape bytes.
+      if (event.key === 'PageUp') {
         markTerminalPinnedViewport(pane.terminal)
         syncTerminalScrollIntentSoon(pane.terminal, {
           preservePinnedAtBottom: true,
           shouldSync: shouldSyncCurrentTerminal
         })
-      } else if (event.key === 'PageDown' || event.key === 'End') {
+      } else if (event.key === 'PageDown') {
         syncTerminalScrollIntentSoon(pane.terminal, { shouldSync: shouldSyncCurrentTerminal })
       }
     }
@@ -205,7 +218,8 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       isMac,
       isIosWeb,
       hasSelection: pane.terminal.hasSelection(),
-      kittyKeyboardFlags
+      kittyKeyboardFlags,
+      matchesPasteBinding: matchesTerminalPasteBinding
     })
     if (shouldBypass) {
       return false
@@ -219,8 +233,23 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
     return true
   }
 
-  pane.terminal.attachCustomKeyEventHandler((event) =>
-    kittyOrphanKeyupGuard.filter(event, resolveXtermKeyEvent(event), getKittyKeyboardFlags())
+  pane.terminal.attachCustomKeyEventHandler((event) => {
+    const reachesXterm = resolveXtermKeyEvent(event)
+    const kittyKeyboardFlags = getKittyKeyboardFlags()
+    return (
+      kittyOrphanKeyupGuard.filter(event, reachesXterm, kittyKeyboardFlags) &&
+      // After the guard, which must record the press: its keyup still owes a release report.
+      !isKittyNumpadTextKeydown(event, kittyKeyboardFlags)
+    )
+  })
+}
+
+function matchesTerminalPasteBinding(event: XtermBypassEvent): boolean {
+  return keybindingMatchesAction(
+    'terminal.paste',
+    event,
+    getShortcutPlatform(),
+    useAppStore.getState().keybindings
   )
 }
 
@@ -228,5 +257,3 @@ function isOpenHarmonyDesktopUserAgent(userAgent: string): boolean {
   // Scoped to ArkWeb PC UAs, the only HarmonyOS device type whose IME commit trace (#36015) was recorded.
   return /\(PC;[^)]*\bOpenHarmony\b/i.test(userAgent)
 }
-
-export type { PaneInputContext }

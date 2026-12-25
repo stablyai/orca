@@ -1,3 +1,4 @@
+import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter,
@@ -13,7 +14,10 @@ import { PI_RPC_FAMILY_PI, type PiRpcFamily } from './rpc/pi-rpc-family'
 import { PiAtRestCommandCatalog } from './rpc/options/rpc-at-rest-commands'
 import { piRpcLaunchPart } from './rpc/launch/rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc/rpc-session-adapter'
+import { registerPiRelayAgent } from './rpc/relay/pi-relay-markers'
 import { PI_RPC_RUNTIME_METADATA } from './rpc-runtime-metadata'
+
+registerPiRelayAgent()
 
 export function createPiRpcAdapter(
   context: StructuredAgentAdapterContext,
@@ -32,11 +36,29 @@ export function createPiRpcAdapter(
           family,
           logger: deps.logger,
           dataDirectory: deps.stateDirectory,
-          managedExtensionsEnabled: deps.piManagedExtensionsEnabled
+          extensionPolicy: deps.piExtensionPolicy
         })
       ),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
+    managedExtensionsEnabled: () => deps.piExtensionPolicy?.().managed === true,
+    ...(deps.nativeChatBackgroundCompaction
+      ? {
+          backgroundCompaction: deps.nativeChatBackgroundCompaction,
+          copyUnsupportedModels: new Set<string>()
+        }
+      : {}),
+    keptWork: async (sessionId) => {
+      const work = await context.host()?.currentWork(sessionId)
+      const turn = work?.activeTurn()
+      const body = turn ? readAgentJournalTurn(turn.item.body) : null
+      return {
+        turnId: turn?.turnId ?? null,
+        turnItemId: turn?.item.itemId ?? null,
+        userItemId: body?.userItemId ?? turn?.item.itemId ?? null,
+        startedAt: body?.startedAt ?? null
+      }
+    },
     atRestCommands: new PiAtRestCommandCatalog({
       family,
       resolveWorkspacePath: deps.resolveWorkspacePath,

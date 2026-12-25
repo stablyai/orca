@@ -16,8 +16,6 @@ import {
   type PtyStartupIngressOptions
 } from './pty-startup-ingress-contract'
 
-import './pty-startup-ingress-intent'
-
 // Why a default: every PTY has a startup window, because it bounds the long echo watch.
 const DEFAULT_STARTUP_WINDOW_MS = 5_000
 
@@ -58,7 +56,9 @@ export class PtyStartupIngress {
     this.delivery = new PtyStartupReplyDelivery(
       this.ownerBackend,
       options.write,
-      Date.now() + (options.intent?.deadlineMs ?? DEFAULT_STARTUP_WINDOW_MS)
+      Date.now() + (options.intent?.deadlineMs ?? DEFAULT_STARTUP_WINDOW_MS),
+      options.fencedWrite,
+      options.readForegroundGroup
     )
     this.onEmission = options.onEmission
     this.scope = {

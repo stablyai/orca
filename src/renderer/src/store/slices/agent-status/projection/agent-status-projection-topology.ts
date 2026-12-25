@@ -1,12 +1,12 @@
 import type { AppState } from '../../../types'
-import { structuredTabsShowingConversation } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { structuredTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   orchestrationForStatusRows,
   remoteRowContextsFor
 } from '@/runtime/agent-orchestration/remote-row-orchestration'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { parseAgentStatusPaneIdentity } from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import { buildTitleDerivedAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-title-derived-agent-rows'
@@ -22,9 +22,9 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import {
   EMPTY_STRING_SET,
   changedRemoteRowKeys,
-  collectOwnKeys,
-  resolveRepeatedTabOwners
+  collectOwnKeys
 } from './agent-status-projection-key-diff'
+import { stageTerminalTabTopology } from './agent-status-projection-terminal-tabs'
 
 const SEAM_AGENT_PRESENTATION_FIELDS = [
   'runtimePaneTitlesByTabId',
@@ -63,45 +63,12 @@ export function stageProjectionTopology(
   const nextTabs = new Map<string, TerminalTab | null>()
   const nextTabOwners = new Map<string, string | null>()
   if (state.tabsByWorktree !== previous?.tabsByWorktree) {
-    const diff = previous ? readTabMapChanges(state.tabsByWorktree, previous.tabsByWorktree) : null
-    const owners =
-      diff?.kind === 'addressed'
-        ? diff.workspaceIds
-        : collectOwnKeys(previous?.tabsByWorktree, state.tabsByWorktree)
-    let skippedUnchanged = false
-    for (const owner of owners) {
-      const prevOwnerTabs = previous?.tabsByWorktree[owner]
-      const nextOwnerTabs = state.tabsByWorktree[owner]
-      if (prevOwnerTabs === nextOwnerTabs) {
-        skippedUnchanged = true
-        continue
-      }
-      if (prevOwnerTabs) {
-        for (const tab of prevOwnerTabs) {
-          if (diff?.kind === 'addressed' && !diff.tabIds.has(tab.id)) {
-            continue
-          }
-          nextTabs.set(tab.id, null)
-          nextTabOwners.set(tab.id, null)
-          changedTabs.add(tab.id)
-          bindingTabs.add(tab.id)
-        }
-      }
-      if (nextOwnerTabs) {
-        for (const tab of nextOwnerTabs) {
-          if (diff?.kind === 'addressed' && !diff.tabIds.has(tab.id)) {
-            continue
-          }
-          nextTabs.set(tab.id, tab)
-          nextTabOwners.set(tab.id, owner)
-          changedTabs.add(tab.id)
-          bindingTabs.add(tab.id)
-        }
-      }
-    }
-    if (skippedUnchanged && diff?.kind !== 'addressed' && nextTabs.size > 0) {
-      resolveRepeatedTabOwners(state.tabsByWorktree, nextTabs, nextTabOwners)
-    }
+    stageTerminalTabTopology(state.tabsByWorktree, previous?.tabsByWorktree, {
+      nextTabs,
+      nextTabOwners,
+      changedTabs,
+      bindingTabs
+    })
   }
   const represented = new AgentStatusStoreDraftTable(data.represented)
   if (state.unifiedTabsByWorktree !== previous?.unifiedTabsByWorktree) {

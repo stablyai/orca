@@ -9,7 +9,6 @@ import {
   getWorkspaceCleanupAutomationRunReasons,
   getWorkspaceCleanupInactivityReasons,
   getWorkspaceCleanupMergeReasons,
-  getWorkspaceCleanupOrchestrationWorkerReasons,
   isWorkspaceOldForCleanup,
   type WorkspaceCleanupAutomationRunLookup,
   type WorkspaceCleanupBlocker,
@@ -27,12 +26,22 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchestration-workers'
-import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
+import {
+  getWorkspaceCleanupOrchestrationWorkerReasons,
+  type WorkspaceCleanupReleasedWorker
+} from './workspace-cleanup-orchestration-workers'
+import { hasOpenCachedGitHubPR } from './workspace-cleanup-merge-evidence'
+import {
+  withCompanionGitEvidence,
+  type CleanupCompanion,
+  type CleanupRepoReads
+} from './workspace-cleanup-companion-evidence'
+import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
   worktree: Worktree
+  lockedByGit: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -41,7 +50,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
   findAutomationRun: WorkspaceCleanupAutomationRunLookup
   releasedWorker?: WorkspaceCleanupReleasedWorker
   signal?: AbortSignal
-  repoRefs: WorkspaceCleanupRepoRefs
+  repoReads: CleanupRepoReads
+  companions: readonly CleanupCompanion[]
+  localGitOptions?: LocalProjectWorktreeGitOptions
 }): Promise<WorkspaceCleanupCandidate> {
   const {
     repo,
@@ -52,8 +63,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     skipGit,
     forceGitCheck,
     releasedWorker,
-    signal,
-    repoRefs
+    signal
   } = args
   const blockers: WorkspaceCleanupBlocker[] = []
   const reasons = getWorkspaceCleanupWorkspaceReasons(worktree, scannedAt, args.findAutomationRun)
@@ -65,8 +75,14 @@ export async function buildWorkspaceCleanupCandidate(args: {
   if (repoIsFolder) {
     blockers.push('folder-repo')
   }
+  if (args.lockedByGit) {
+    blockers.push('locked-by-git')
+  }
   if (worktree.isPinned) {
     blockers.push('pinned')
+  }
+  if (!repoIsFolder && !worktree.isMainWorktree && hasOpenCachedGitHubPR(worktree, repo, prCache)) {
+    blockers.push('open-pr')
   }
 
   const localContext = buildWorkspaceCleanupLocalContext(worktree)
@@ -78,22 +94,34 @@ export async function buildWorkspaceCleanupCandidate(args: {
     forceGitCheck
   })
 
+  const coordinatorBranch = releasedWorker?.coordinatorBranch
+  const { repoRefs, reuse } = args.repoReads.forRepo(repo)
   const gitEvidence = !shouldReadGit
     ? createEmptyWorkspaceCleanupGitEvidence()
-    : await readWorkspaceCleanupGitEvidence(
-        worktree,
-        repo,
-        route,
-        prCache,
-        repoRefs,
-        signal,
-        releasedWorker?.coordinatorBranch
+    : await withCompanionGitEvidence(
+        () =>
+          readWorkspaceCleanupGitEvidence(
+            worktree,
+            repo,
+            route,
+            prCache,
+            repoRefs,
+            signal,
+            coordinatorBranch,
+            reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
+            args.localGitOptions
+          ),
+        { ...args, coordinatorBranch }
       )
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(
     reasons,
-    getWorkspaceCleanupOrchestrationWorkerReasons(releasedWorker !== undefined, gitEvidence.merge)
+    getWorkspaceCleanupOrchestrationWorkerReasons(
+      releasedWorker !== undefined,
+      gitEvidence.merge,
+      gitEvidence.headOnRemote
+    )
   )
 
   const candidateWithoutFingerprint: WorkspaceCleanupCandidate = {
@@ -103,7 +131,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     connectionId: repo.connectionId ?? null,
     executionHostId: getWorktreeExecutionHostId(worktree, repo),
     displayName: worktree.displayName ?? '',
-    branch: shortWorkspaceCleanupBranchName(worktree.branch),
+    branch: shortWorkspaceCleanupBranchName(gitEvidence.branch ?? worktree.branch),
     path: worktree.path,
     reasons,
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
@@ -119,7 +147,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
         ? { dirtyFileCount: gitEvidence.dirtyFileCount }
         : {}),
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
-      atRiskLocalFiles: gitEvidence.atRiskLocalFiles
+      atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
+      ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {}),
+      ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {})
     },
     fingerprint: ''
   }
@@ -142,7 +172,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
 export function buildWorkspaceCleanupCandidateFromError(
   repo: Repo,
   worktree: Worktree,
-  scannedAt: number
+  scannedAt: number,
+  lockedByGit: boolean
 ): WorkspaceCleanupCandidate {
   return {
     worktreeId: worktree.id,
@@ -154,7 +185,7 @@ export function buildWorkspaceCleanupCandidateFromError(
     branch: shortWorkspaceCleanupBranchName(worktree.branch),
     path: worktree.path,
     reasons: getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt),
-    blockers: ['git-status-error'],
+    blockers: lockedByGit ? ['locked-by-git', 'git-status-error'] : ['git-status-error'],
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
     localContext: buildWorkspaceCleanupLocalContext(worktree),

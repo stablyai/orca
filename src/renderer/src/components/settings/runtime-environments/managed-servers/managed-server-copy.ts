@@ -1,7 +1,11 @@
-import type {
-  OrcadManagedPendingMigrationRow,
-  OrcadManagedRuntimeStatus
+import {
+  ORCAD_UPDATE_CHATS_RUNNING_CODE,
+  ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
+  type OrcadManagedPendingMigrationRow,
+  type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { countOrcadTerminals } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { OrcadMigrationBlocker } from '../../../../../../shared/orcad-migration/orcad-migration-preflight'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -55,7 +59,8 @@ export function terminalCensusLabel(
   terminals: OrcadManagedRuntimeStatus['terminals'],
   t: Translate = translate
 ): string {
-  if (terminals.liveSessions === null) {
+  const count = countOrcadTerminals(terminals)
+  if (count === null) {
     return t(
       'auto.components.settings.managedServers.terminals.unknown',
       'Running terminals: unknown'
@@ -64,18 +69,33 @@ export function terminalCensusLabel(
   return t(
     'auto.components.settings.managedServers.terminals.count',
     'Running terminals: {{count}}',
-    { count: terminals.liveSessions }
+    { count }
   )
 }
 
 /** Copy for Update anyway; it states only what the forced update was verified to keep. */
-export function forceUpdateMessage(t: Translate = translate, uncounted = false): string {
-  if (uncounted) {
+export function forceUpdateMessage(
+  t: Translate = translate,
+  held: { uncounted?: true; legacyChatHandoff?: true; liveTerminals?: number } = {}
+): string {
+  if (held.legacyChatHandoff) {
+    return t(
+      'auto.components.settings.managedServers.row.forceUpdateLegacyChats',
+      'Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more.'
+    )
+  }
+  if (held.uncounted) {
     return uncountedForceUpdateMessage(t)
+  }
+  if (held.liveTerminals !== undefined) {
+    return t('localBuild.liveTerminals', '{{count}} live terminals will reconnect after restart.', {
+      count: held.liveTerminals,
+      defaultValue_one: '{{count}} live terminal will reconnect after restart.'
+    })
   }
   return t(
     'auto.components.settings.managedServers.row.forceUpdate',
-    'Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.'
+    'Terminals keep running and reconnect after the server restarts.'
   )
 }
 
@@ -171,6 +191,7 @@ export function managedServerOutcomeLabel(
     outcome: string
     code?: string
     verdict?: string
+    firstBlockingChatTitle?: string
   },
   t: Translate = translate
 ): string {
@@ -212,10 +233,33 @@ export function managedServerOutcomeLabel(
       'Not done: the new Orca server failed its startup check on this host, so Orca left the host as it was.'
     )
   }
+  if (code === ORCAD_UPDATE_LEGACY_CHATS_CODE) {
+    return forceUpdateMessage(t, { legacyChatHandoff: true })
+  }
+  if (code === ORCAD_UPDATE_CHATS_RUNNING_CODE) {
+    const title = result.firstBlockingChatTitle?.trim()
+    if (title) {
+      return t(
+        'auto.components.settings.managedServers.outcome.chatInterrupted',
+        'Updating could interrupt “{{title}}”. Retry when the chat is idle. Older servers may need the agent to stop first.',
+        { title }
+      )
+    }
+    return t(
+      'auto.components.settings.managedServers.outcome.chatsRunning',
+      'Updating restarts the server and could interrupt a chat. Try again when agents finish. Older servers may count idle chats too.'
+    )
+  }
+  if (code === ORCAD_UPDATE_CHATS_UNCOUNTED_CODE) {
+    return t(
+      'auto.components.settings.managedServers.outcome.chatsUncounted',
+      'Orca couldn’t tell whether a restart would interrupt a chat. Try updating again when this host is idle.'
+    )
+  }
   if (result.verdict === 'live' || LIVE_TERMINAL_CODES.has(code)) {
     return t(
       'auto.components.settings.managedServers.outcome.live',
-      'Not done: terminals on this server are still running. Close them and try again.'
+      'Not done: terminals or kept chats on this server are still active. Close them and try again.'
     )
   }
   if (result.verdict === 'unverifiable' || UNVERIFIABLE_CODES.has(code)) {

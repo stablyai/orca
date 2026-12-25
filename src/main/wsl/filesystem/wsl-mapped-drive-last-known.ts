@@ -2,31 +2,33 @@
  * Each drive letter's last settled answer from any lookup: the WSL share it maps to, or nowhere.
  * Background paths read only these, never a drive (a mapped share's read can boot its distro).
  */
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import {
+  heldWslMappedDrives,
+  isWslShare,
+  lastKnownWslMappedDrives,
+  type WslMappedDriveAnswer
+} from './wsl-mapped-drive-last-known-read'
 
-/** `read`: Windows answered; `failed`: the lookup errored. Absent on answers saved before either. */
-export type WslMappedDriveLookup = 'read' | 'failed'
-
-/** A letter's settled answer: the share it maps to (null: nowhere), when, and how it was learned. */
-export type WslMappedDriveAnswer = {
-  letter: string
-  share: string | null
-  at: number
-  lookup?: WslMappedDriveLookup
-}
+export {
+  isWslBackedPath,
+  isWslMappedDriveLastKnownAbsent,
+  isWslMappedDriveLastKnownInWsl,
+  wslMappedDriveDistroForPath,
+  wslMappedDriveLastKnownShare,
+  wslMappedDriveLastKnownWslShare,
+  type WslMappedDriveAnswer,
+  type WslMappedDriveLookup
+} from './wsl-mapped-drive-last-known-read'
 
 type Known = Omit<WslMappedDriveAnswer, 'letter'>
 
-const lastKnown = new Map<string, Known>()
+const lastKnown = lastKnownWslMappedDrives
 // Told every changed answer, so a restart knows a drive without reading it.
 let answerSink: ((answers: WslMappedDriveAnswer[]) => void) | null = null
 let settledListeners: (() => void)[] = []
 
-function isWslShare(share: string | null): share is string {
-  return share !== null && parseWslUncPath(share) !== null
-}
-
 function settle(key: string, known: Known): void {
+  heldWslMappedDrives.delete(key)
   lastKnown.set(key, known)
   answerSink?.(wslMappedDriveAnswers())
   const listeners = settledListeners
@@ -59,6 +61,40 @@ export function rememberWslMappedDriveFailure(key: string, at: number): boolean 
   return false
 }
 
+/**
+ * No drive at the letter now (or a CD or RAM disk): maps nowhere, unless last known in WSL, of any
+ * date. A reboot drops a session-only mapping until it is re-mapped, so that answer stands; true then.
+ */
+export function rememberWslMappedDriveAbsent(key: string, at: number): boolean {
+  heldWslMappedDrives.delete(key)
+  if (isWslShare(lastKnown.get(key)?.share ?? null)) {
+    return true
+  }
+  settle(key, { share: null, at, lookup: 'read', absent: true })
+  return false
+}
+
+/**
+ * Windows couldn't say what is at the letter now. The mapping saved in Windows, else the last
+ * answer, stays as a guess when it is in WSL; `hold` keeps reads waiting until Windows answers.
+ */
+export function rememberWslMappedDriveUnanswered(
+  key: string,
+  saved: string | null,
+  at: number,
+  hold: boolean
+): void {
+  const share = [saved, lastKnown.get(key)?.share ?? null].find(isWslShare)
+  if (!share) {
+    rememberWslMappedDriveFailure(key, at)
+    return
+  }
+  settle(key, { share: share.replace(/[\\/]+$/, ''), at, lookup: 'failed' })
+  if (hold) {
+    heldWslMappedDrives.add(key)
+  }
+}
+
 export function setWslMappedDriveAnswerSink(
   sink: ((answers: WslMappedDriveAnswer[]) => void) | null
 ): void {
@@ -79,32 +115,15 @@ export function wslMappedDriveAnswers(): WslMappedDriveAnswer[] {
 
 /** Seeds answers read from disk; one already settled in this run is newer and wins. */
 export function seedWslMappedDriveAnswers(answers: readonly WslMappedDriveAnswer[]): void {
-  for (const { letter, share, at, lookup } of answers) {
+  for (const { letter, share, at, lookup, absent } of answers) {
     const key = letter.toUpperCase()
     if (!lastKnown.has(key)) {
-      lastKnown.set(key, lookup ? { share, at, lookup } : { share, at })
+      lastKnown.set(key, {
+        share,
+        at,
+        ...(lookup ? { lookup } : {}),
+        ...(absent ? { absent } : {})
+      })
     }
   }
-}
-
-/**
- * The letter's last answer, never read here; null before any lookup of it settled, when it is
- * older than `maxAgeMs`, or dated after `now` (a clock that moved back can't vouch for it).
- */
-export function wslMappedDriveLastKnownShare(
-  letter: string,
-  maxAgeMs = Number.POSITIVE_INFINITY,
-  now: number = Date.now()
-): { share: string | null; lookup?: WslMappedDriveLookup } | null {
-  const known = lastKnown.get(letter.toUpperCase())
-  return known && known.at <= now && now - known.at < maxAgeMs
-    ? { share: known.share, lookup: known.lookup }
-    : null
-}
-
-/** Whether the letter's last answer, of any age, maps into WSL. */
-export function isWslMappedDriveLastKnownInWsl(letter: string, now: number = Date.now()): boolean {
-  return isWslShare(
-    wslMappedDriveLastKnownShare(letter, Number.POSITIVE_INFINITY, now)?.share ?? null
-  )
 }

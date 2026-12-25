@@ -1,9 +1,6 @@
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  ClosedBrowserWorkspaceSnapshot
-} from '../browser-slice-contract'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import type { BrowserSlice, ClosedBrowserWorkspaceSnapshot } from '../browser-slice-contract'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
@@ -12,26 +9,31 @@ import {
   afterPendingEntityTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserTabFocusActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'reopenClosedBrowserTab' | 'setActiveBrowserTab'> {
   return {
-    reopenClosedBrowserTab: (worktreeId) => {
+    reopenClosedBrowserTab: (worktreeId, browserTabId) => {
       // Why: read and pop atomically inside set() so two rapid Cmd+Shift+T presses can't both restore the same entry (TOCTOU).
       let entryToRestore: ClosedBrowserWorkspaceSnapshot | undefined
 
       set((s) => {
         const recentlyClosed = s.recentlyClosedBrowserTabsByWorktree[worktreeId] ?? []
-        entryToRestore = recentlyClosed[0]
+        const index =
+          browserTabId === undefined
+            ? 0
+            : recentlyClosed.findIndex((entry) => entry.workspace.id === browserTabId)
+        entryToRestore = index === -1 ? undefined : recentlyClosed[index]
         if (!entryToRestore) {
           return s
         }
         return {
           recentlyClosedBrowserTabsByWorktree: {
             ...s.recentlyClosedBrowserTabsByWorktree,
-            [worktreeId]: recentlyClosed.slice(1)
+            [worktreeId]: recentlyClosed.filter((_, at) => at !== index)
           }
         }
       })
@@ -39,7 +41,7 @@ export function createBrowserTabFocusActions(
       if (!entryToRestore) {
         return null
       }
-      /** The restored record; a layout-owner build's, before main's frame drew it, as proposed. */
+      /** The restored record; as proposed until main's frame draws it. */
       const restoredRecord = (restored: BrowserWorkspace): BrowserWorkspace | null =>
         get().browserTabsByWorktree[worktreeId]?.find((tab) => tab.id === restored.id) ??
         (hasPendingEntityTab(worktreeId, restored.id) ? restored : null)
@@ -59,7 +61,7 @@ export function createBrowserTabFocusActions(
           targetGroupId: entryToRestore.position?.groupId
         })
         const position = entryToRestore.position
-        // A layout-owner build's tab moves once main's frame drew it.
+        // The tab moves once main's frame drew it.
         afterPendingEntityTabs(worktreeId, restored.id, () =>
           restoreRecentlyClosedTabPosition(get, worktreeId, restored.id, position)
         )
@@ -93,7 +95,7 @@ export function createBrowserTabFocusActions(
 
         restoreRecentlyClosedTabPosition(get, worktreeId, restored.id, position)
       }
-      // A layout-owner build adds the pages once main drew the tab, and selects once it added them.
+      // Add the pages once main drew the tab, and select once it added them.
       afterPendingEntityTabs(worktreeId, restored.id, () => {
         for (const p of restPages) {
           get().createBrowserPage(restored.id, p.url, {
@@ -133,6 +135,9 @@ export function createBrowserTabFocusActions(
 
       // Why: notify the CDP bridge of the active guest; it keys on page IDs not workspace IDs, so resolve the workspace's active page.
       const workspace = findWorkspace(get().browserTabsByWorktree, tabId)
+      if (workspace) {
+        clearPendingFrameDrawnFollow(workspace.worktreeId)
+      }
       const activePage = workspace?.activePageId
         ? (get().browserPagesByWorkspace[workspace.id] ?? []).find(
             (page) => page.id === workspace.activePageId
@@ -155,9 +160,18 @@ export function createBrowserTabFocusActions(
           .catch(() => {})
       }
 
-      const item = Object.values(get().unifiedTabsByWorktree)
-        .flat()
-        .find((entry) => entry.contentType === 'browser' && entry.entityId === tabId)
+      const isBrowserTab = (entry: Tab): boolean =>
+        entry.contentType === 'browser' && entry.entityId === tabId
+      // The owner's bucket holds the tab; scan every workspace only for a stray entry.
+      const ownerWorktreeId = targetWorktreeId ?? workspace?.worktreeId
+      const ownedItem = ownerWorktreeId
+        ? get().unifiedTabsByWorktree[ownerWorktreeId]?.find(isBrowserTab)
+        : undefined
+      if (ownedItem) {
+        get().activateTab(ownedItem.id, { worktreeId: ownerWorktreeId })
+        return
+      }
+      const item = Object.values(get().unifiedTabsByWorktree).flat().find(isBrowserTab)
       if (item) {
         get().activateTab(item.id)
       }

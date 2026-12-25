@@ -1,24 +1,41 @@
 import { parentPort } from 'node:worker_threads'
-import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
 import {
   serveWorkerThreadChildProcesses,
   type WorkerThreadChildPort
 } from './worker-thread-child-process-server'
+import type {
+  HelperPing,
+  HelperPong,
+  WorkerThreadChildRequest
+} from './worker-thread-child-process-protocol'
+import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
+
+function helperProcessPort(): WorkerThreadChildPort {
+  const send = process.send?.bind(process)
+  if (!send) {
+    throw new Error('Child process host must run with a parent port or an IPC channel.')
+  }
+  // The server decides when to stop; a signal to its whole group must not take its launcher first.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.on(signal, () => {})
+  }
+  process.once('disconnect', () => process.exit(0))
+  // Swallow a send that loses the race with the server's exit.
+  const post = (event: unknown): void => void send(event, undefined, undefined, () => {})
+  return {
+    on: (event, listener) =>
+      process.on(event, (request: WorkerThreadChildRequest | HelperPing) => {
+        if (request === 'helper-ping') {
+          post('helper-pong' satisfies HelperPong)
+        } else {
+          listener(request)
+        }
+      }),
+    postMessage: post
+  }
+}
 
 if (parentPort) {
   installWorkerSendLedger('orca-child-process-spawner')
-  serveWorkerThreadChildProcesses(parentPort)
-} else if (process.parentPort) {
-  process.parentPort.once('message', ({ ports }) => {
-    const port = ports[0]
-    const workerPort: WorkerThreadChildPort = {
-      on: (event, listener) => port.on(event, ({ data }) => listener(data)),
-      postMessage: (event) => port.postMessage(event),
-      copiesOutput: true
-    }
-    serveWorkerThreadChildProcesses(workerPort)
-    port.start()
-  })
-} else {
-  throw new Error('Worker-thread child process host must run with a parent port.')
 }
+serveWorkerThreadChildProcesses(parentPort ?? helperProcessPort())

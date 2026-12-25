@@ -18,6 +18,8 @@ type ClaudeTokenRates = {
 type ClaudeModelPricing = ClaudeTokenRates & {
   /** Applies to whole requests; bump CLAUDE_USAGE_PROJECTION_VERSION when tiers change. */
   longContext?: ClaudeTokenRates & { thresholdTokens: number }
+  /** Factor on every rate for a turn in Fast; absent where no Fast price is published. */
+  fast?: number
 }
 
 const SONNET_4_LONG_CONTEXT = {
@@ -35,7 +37,8 @@ const FABLE_5_2_PRICING: ClaudeModelPricing = {
   output: 40,
   cacheRead: 0.2,
   cacheWrite: 10,
-  cacheWrite1h: 16
+  cacheWrite1h: 16,
+  fast: 2
 }
 const FABLE_5_1_PRICING: ClaudeModelPricing = {
   input: 10,
@@ -60,14 +63,58 @@ export const MODEL_PRICING: Record<string, ClaudeModelPricing> = {
   'claude-mythos-5-1': FABLE_5_1_PRICING,
   'claude-fable-5': FABLE_5_PRICING,
   'claude-mythos-5': FABLE_5_PRICING,
-  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8 },
-  'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWrite1h: 10 },
+  'claude-opus-5-6': {
+    input: 4,
+    output: 20,
+    cacheRead: 0.2,
+    cacheWrite: 5,
+    cacheWrite1h: 8,
+    fast: 2
+  },
+  'claude-opus-5-5': {
+    input: 4,
+    output: 20,
+    cacheRead: 0.2,
+    cacheWrite: 5,
+    cacheWrite1h: 8,
+    fast: 2
+  },
+  'claude-opus-5': {
+    input: 5,
+    output: 25,
+    cacheRead: 0.5,
+    cacheWrite: 6.25,
+    cacheWrite1h: 10,
+    fast: 2
+  },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4 },
   // Sonnet 5 has no long-context premium or scheduled increase from its $2/$10 rates.
   'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5, cacheWrite1h: 4 },
-  'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWrite1h: 10 },
-  'claude-opus-4-7': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWrite1h: 10 },
-  'claude-opus-4-6': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWrite1h: 10 },
+  'claude-opus-4-8': {
+    input: 5,
+    output: 25,
+    cacheRead: 0.5,
+    cacheWrite: 6.25,
+    cacheWrite1h: 10,
+    fast: 2
+  },
+  'claude-opus-4-7': {
+    input: 5,
+    output: 25,
+    cacheRead: 0.5,
+    cacheWrite: 6.25,
+    cacheWrite1h: 10,
+    fast: 6
+  },
+  'claude-opus-4-6': {
+    input: 5,
+    output: 25,
+    cacheRead: 0.5,
+    cacheWrite: 6.25,
+    cacheWrite1h: 10,
+    fast: 6
+  },
   'claude-opus-4-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWrite1h: 10 },
   'claude-opus-4-1': { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75, cacheWrite1h: 30 },
   'claude-opus-4': { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75, cacheWrite1h: 30 },
@@ -145,16 +192,46 @@ function parseModelKey(normalized: string): string | null {
     return null
   }
   const { family, major, minor } = groups
-  return minor === undefined ? `claude-${family}-${major}` : `claude-${family}-${major}-${minor}`
+  // Aliases such as claude-sonnet-4-0 and claude-opus-4.0 name the major release.
+  return minor === undefined || minor === '0'
+    ? `claude-${family}-${major}`
+    : `claude-${family}-${major}-${minor}`
+}
+
+const FAST_LABEL = ' (fast)'
+
+/** The model as users see it; the Fast label only steers pricing. */
+export function withoutFastLabel(model: string): string {
+  return model.endsWith(FAST_LABEL) ? model.slice(0, -FAST_LABEL.length) : model
 }
 
 export function normalizeModelForPricing(model: string | null): string | null {
   if (!model) {
     return null
   }
-  const lower = model.toLowerCase().trim()
+  const lower = withoutFastLabel(model).toLowerCase().trim()
   const key = MODEL_ALIASES[lower] ?? parseModelKey(lower.replace(/\./g, '-'))
   return key !== null && Object.hasOwn(MODEL_PRICING, key) ? key : null
+}
+
+/** Fast turns get their own model label because they cost more than standard ones. */
+export function labelClaudeModelForSpeed(
+  model: string | null,
+  speed: string | undefined
+): string | null {
+  const key = speed === 'fast' ? normalizeModelForPricing(model) : null
+  return key && MODEL_PRICING[key].fast ? `${model}${FAST_LABEL}` : model
+}
+
+/** A session keeps its last model, and counts as Fast only if every turn was Fast. */
+export function resolveClaudeSessionModel(
+  previous: string | null,
+  next: string | null
+): string | null {
+  if (previous === null || next === null) {
+    return next ?? previous
+  }
+  return previous.endsWith(FAST_LABEL) ? next : withoutFastLabel(next)
 }
 
 const longContextThresholdByModel = new Map<string, number | null>()
@@ -199,7 +276,8 @@ export function estimateCostUsd(model: string | null, tokens: ClaudeBillableToke
   }
   const pricing = MODEL_PRICING[normalized]
   if (!pricing.longContext || !tokens.longContext) {
-    return priceTokens(pricing, tokens) / 1_000_000
+    const speedFactor = model?.endsWith(FAST_LABEL) ? (pricing.fast ?? 1) : 1
+    return (priceTokens(pricing, tokens) * speedFactor) / 1_000_000
   }
   const longTokens = minTokenTotals(tokens.longContext, tokens)
   return (

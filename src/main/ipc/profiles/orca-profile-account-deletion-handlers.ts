@@ -1,11 +1,12 @@
-import { BrowserWindow, ipcMain } from 'electron'
-import type {
-  AccountDeletionPreviewResult,
-  AccountDeletionStartResult
+import { ipcMain } from 'electron'
+import {
+  typedEmailMatchesAccount,
+  type AccountDeletionPreviewResult,
+  type DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { confirmAccountDeletionInWindow } from './account-deletion-confirmation'
+import { isFullTrustUIRendererMainFrame } from '../ui'
 
 function accountDeletionEmailFromUnknown(args: unknown): string {
   if (typeof args !== 'object' || args === null || !('email' in args)) {
@@ -21,31 +22,39 @@ export function registerOrcaProfileAccountDeletionHandlers(
   >,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipc.handle('orcaProfiles:accountDeletionPreview', (): Promise<AccountDeletionPreviewResult> =>
-    orcaAccount.accountDeletionPreview()
+  ipc.handle(
+    'orcaProfiles:accountDeletionPreview',
+    async (event): Promise<AccountDeletionPreviewResult> => {
+      if (!isFullTrustUIRendererMainFrame(event)) {
+        return { status: 'failed', error: 'unauthorized_sender' }
+      }
+      return orcaAccount.accountDeletionPreview()
+    }
   )
 
   ipc.handle(
     'orcaProfiles:accountDeletionStart',
-    async (event, rawArgs: unknown): Promise<AccountDeletionStartResult> => {
+    async (event, rawArgs: unknown): Promise<DesktopAccountDeletionStartResult> => {
+      if (!isFullTrustUIRendererMainFrame(event)) {
+        return {
+          status: 'failed',
+          error: 'unauthorized_sender',
+          errorCode: 'unauthorized_sender'
+        }
+      }
       const submittedEmail = accountDeletionEmailFromUnknown(rawArgs)
       if (!submittedEmail) {
         return { status: 'failed', error: 'email_mismatch', errorCode: 'email_mismatch' }
       }
-      // Bind confirmation and start to the signed-in account's own address and userId; never let renderer text spoof the prompt.
+      // Bind deletion start to the signed-in account's own address and userId.
       const cloud = orcaAccount.getAuthStatus().cloud
       const signedInEmail = cloud?.email?.trim()
       const expectedUserId = cloud?.userId?.trim()
       if (!signedInEmail || !expectedUserId) {
         return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
       }
-      if (submittedEmail.toLowerCase() !== signedInEmail.toLowerCase()) {
+      if (!typedEmailMatchesAccount(submittedEmail, signedInEmail)) {
         return { status: 'failed', error: 'email_mismatch', errorCode: 'email_mismatch' }
-      }
-      const window = BrowserWindow.fromWebContents(event.sender)
-      const confirmed = await confirmAccountDeletionInWindow(window, signedInEmail)
-      if (!confirmed) {
-        return { status: 'cancelled' }
       }
       return orcaAccount.accountDeletionStart(signedInEmail, expectedUserId)
     }

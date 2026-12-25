@@ -14,9 +14,25 @@ describe('skill frontmatter', () => {
     )
   })
 
-  it('reads the doubled apostrophe inside a single-quoted description', () => {
-    expect(skillDescription("'Routes to that format''s skill.'")).toBe(
-      "Routes to that format's skill."
+  it('reads the \\x, \\u and \\t escapes PyYAML writes for non-ASCII text', () => {
+    expect(skillDescription('"R\\xE9sum\\xE9 helper \\u2014 tabs\\there \\U0001F600"')).toBe(
+      'Résumé helper — tabs\there 😀'
     )
+  })
+
+  it('folds a description wrapped onto indented lines and still reads the next key', () => {
+    for (const description of [
+      'Show a chart inline\n  as an HTML page. Use when\n  a visual helps.',
+      '"Show a chart inline\n  as an HTML page. Use when\n  a visual helps."'
+    ]) {
+      expect(
+        summarizeSkillMarkdown(
+          ['---', `description: ${description}`, 'name: wrapped', '---'].join('\n')
+        )
+      ).toEqual({
+        name: 'wrapped',
+        description: 'Show a chart inline as an HTML page. Use when a visual helps.'
+      })
+    }
   })
 })

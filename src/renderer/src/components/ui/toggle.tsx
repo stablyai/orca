@@ -26,8 +26,9 @@ const toggleVariants = cva(
       size: {
         default: 'h-9 min-w-9 px-2',
         xs: 'h-6 min-w-6 px-2 text-xs',
-        toolbar: 'h-7 min-w-7 gap-1.5 rounded-md px-2.5 text-xs',
-        'icon-toolbar': 'size-7 rounded-md',
+        // A 24px toolbar chip for narrow sidebar bands; shrink-0 so a squeezed row never clips its label.
+        'toolbar-compact': 'h-6 min-w-6 shrink-0 gap-1 rounded-md px-2 text-xs',
+        'icon-toolbar-compact': 'size-6 shrink-0 rounded-md',
         sm: 'h-8 min-w-8 px-1.5',
         lg: 'h-10 min-w-10 px-2.5'
       }

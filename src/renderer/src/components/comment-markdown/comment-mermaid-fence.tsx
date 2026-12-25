@@ -2,14 +2,17 @@ import React from 'react'
 import CommentMermaidBlock from './CommentMermaidBlock'
 
 export function isMermaidFence(className: string | undefined): boolean {
-  return /\blanguage-mermaid\b/.test(className ?? '')
+  const label = className ?? ''
+  // Capitals count only as the whole label, so no new suffixed label becomes a diagram.
+  return /\blanguage-mermaid\b/.test(label) || /^language-mermaid(?:\s|$)/i.test(label)
 }
 
 export function renderMermaidFence(
   children: React.ReactNode,
   className?: string,
   pendingContent?: React.ReactNode,
-  renderEnabled = true
+  renderEnabled = true,
+  drawnSource?: React.ReactNode
 ): React.JSX.Element {
   return (
     <CommentMermaidBlock
@@ -17,6 +20,7 @@ export function renderMermaidFence(
       className={className}
       pendingContent={pendingContent}
       renderEnabled={renderEnabled}
+      drawnSource={drawnSource}
     />
   )
 }

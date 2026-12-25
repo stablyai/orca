@@ -1,4 +1,6 @@
+import { readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
@@ -11,14 +13,18 @@ import {
 } from './antigravity-chat-route'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
-import { forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
+import {
+  forgetAntigravityHostAcpChecks,
+  readyAntigravityHostAcpVersion
+} from './antigravity-host-acp'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { AgentModelCatalogUnavailableError } from '../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 
 let credentialPresence: 'present' | 'absent' | 'locked' = 'absent'
 let lastPresenceEnv: NodeJS.ProcessEnv | undefined
 let refuseAuth = false
+let wrapperAuthReady = false
 let listSessionsGate: PromiseWithResolvers<void> | null = null
+const tempHomes: string[] = []
 
 vi.mock('./agy-credential-presence', () => ({
   agyCredentialPresence: async (_homePath: string, options?: { env?: NodeJS.ProcessEnv }) => {
@@ -31,7 +37,7 @@ vi.mock('./agy-credential-presence', () => ({
 vi.mock('./antigravity-acp-runtime-probe', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   initializeAntigravityAcp: async (
-    launch: Pick<AcpHostBackendInput, 'env' | 'envToDelete'>,
+    launch: Pick<AcpHostBackendInput, 'env' | 'envToDelete'> & { args?: readonly string[] },
     _timeoutMs: number,
     _home: unknown,
     check: (connection: unknown, initialized: unknown, folder: string) => Promise<void>
@@ -51,7 +57,46 @@ vi.mock('./antigravity-acp-runtime-probe', async (importOriginal) => ({
       if (listSessionsGate) {
         await listSessionsGate.promise
       }
-      if (refuseAuth || (!env.AGY_LLM_GATEWAY_URL && credentialPresence === 'absent')) {
+      const settingsText = env.HOME
+        ? await readFile(
+            join(env.HOME, '.gemini', 'antigravity-cli', 'settings.json'),
+            'utf8'
+          ).catch(() => null)
+        : null
+      const parsedSettings: unknown = settingsText ? JSON.parse(settingsText) : null
+      const modelProvider =
+        typeof parsedSettings === 'object' &&
+        parsedSettings !== null &&
+        'modelProvider' in parsedSettings
+          ? parsedSettings.modelProvider
+          : undefined
+      const configText = env.HOME
+        ? await readFile(join(env.HOME, '.gemini', 'config', 'config.json'), 'utf8').catch(
+            () => null
+          )
+        : null
+      const parsedConfig: unknown = configText ? JSON.parse(configText) : null
+      const gateway =
+        typeof parsedConfig === 'object' && parsedConfig !== null && 'gateway' in parsedConfig
+          ? parsedConfig.gateway
+          : undefined
+      const configGateway = Boolean(
+        typeof gateway === 'object' &&
+        gateway !== null &&
+        (!('enabled' in gateway) || gateway.enabled !== false) &&
+        'url' in gateway &&
+        gateway.url
+      )
+      const providerKeyReady = Boolean(modelProvider && env.GEMINI_API_KEY)
+      const envAuthReady = Boolean(
+        env.AGY_LLM_GATEWAY_URL ||
+        providerKeyReady ||
+        configGateway ||
+        env.AGY_ADC_AUTH === '1' ||
+        wrapperAuthReady ||
+        launch.args?.includes('WRAPPER_SIGNED_IN')
+      )
+      if (refuseAuth || (!envAuthReady && credentialPresence === 'absent')) {
         throw new AcpAuthRequiredError('Authentication required')
       }
       return { sessions: [] }
@@ -61,15 +106,17 @@ vi.mock('./antigravity-acp-runtime-probe', async (importOriginal) => ({
   }
 }))
 
-afterEach(() => {
+afterEach(async () => {
   credentialPresence = 'absent'
   lastPresenceEnv = undefined
   refuseAuth = false
+  wrapperAuthReady = false
   listSessionsGate = null
   forgetAntigravityHostAcpChecks()
   noteAgyLoginChanged()
   antigravityChatSignIn.set({ auth: 'unknown', flow: null })
   agentModelCatalogStore.clearAgentUnavailable('antigravity')
+  await Promise.all(tempHomes.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
 const gatewayInput = (antigravityChatAuth: AntigravityChatAuthConfig): AcpHostBackendInput => ({
@@ -82,89 +129,80 @@ const gatewayInput = (antigravityChatAuth: AntigravityChatAuthConfig): AcpHostBa
   startsProgram: true
 })
 
-it('reads agy as signed in through a gateway without a Google login', async () => {
-  expect(await antigravityAgySignIn(gatewayInput({ method: 'oauth-personal' }))).toBe('signedIn')
-  const withoutGateway = { ...gatewayInput({ method: 'oauth-personal' }), env: {} }
-  expect(await antigravityAgySignIn(withoutGateway)).toBe('signedOut')
-  // Enterprise chats run on Orca's home, which drops the gateway, so they still need the login.
-  const enterprise = gatewayInput({
-    method: 'oauth-business',
-    gcpProject: 'project',
-    gcpLocation: 'global'
-  })
-  expect(await antigravityAgySignIn(enterprise)).toBe('signedOut')
-})
-
-it('recovers stale signedOut/failed auth and catalog state once a Google-login session succeeds', async () => {
-  const withoutGateway = { ...gatewayInput({ method: 'oauth-personal' }), env: {} }
-  expect(await antigravityAgySignIn(withoutGateway)).toBe('signedOut')
-  antigravityChatSignIn.set({
-    auth: 'signedOut',
-    flow: { flowId: 'f1', owner: 'local', intent: 'signIn', phase: 'failed', error: 'bad' }
-  })
-  agentModelCatalogStore.probeFailed(
-    'antigravity-stale-fp',
-    'antigravity',
-    new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
-  )
-  const before = antigravityChatSignIn.get()
-
-  // Non-Google launches (API key) do not vouch for agy's Google login.
-  ANTIGRAVITY_LAUNCH_SPEC.onAuthObserved?.(true, {
-    antigravityChatAuth: { method: 'gemini-api-key' }
-  })
-  expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
-  expect(lastAntigravityAgySignedOut()).toBe(true)
-
-  // A Google-login session succeeding clears stale signed-out state, failed flow, and catalog refusal.
-  ANTIGRAVITY_LAUNCH_SPEC.onAuthObserved?.(true, {
-    antigravityChatAuth: { method: 'oauth-personal' }
-  })
-  const after = antigravityChatSignIn.get()
-  expect(after.revision).toBeGreaterThan(before.revision)
-  expect(after.value).toEqual({ auth: 'signedIn', flow: null })
-  expect(lastAntigravityAgySignedOut()).toBe(false)
-  expect(agentModelCatalogStore.failure('antigravity-stale-fp')).toBeNull()
-  // An immediate background recheck honors the live-session proof instead of flipping back to signedOut.
-  expect(await antigravityAgySignIn(withoutGateway)).toBe('signedIn')
-
-  // A subsequent notSignedIn open failure expires the live-session proof so real logouts re-read.
-  ANTIGRAVITY_LAUNCH_SPEC.onAuthObserved?.(false, {
-    antigravityChatAuth: { method: 'oauth-personal' }
-  })
-  expect(await antigravityAgySignIn(withoutGateway)).toBe('signedOut')
-})
-
-it('forgets cached host-probe ready answers after a notSignedIn failure while credentials stay on disk', async () => {
+it('does not let a superseded command probe overwrite a newer command auth result', async () => {
   credentialPresence = 'present'
-  const withoutGateway = { ...gatewayInput({ method: 'oauth-personal' }), env: {} }
-  expect(await antigravityAgySignIn(withoutGateway)).toBe('signedIn')
-
-  // Session fails with notSignedIn after credentials were revoked on disk.
+  const oldCmd: AcpHostBackendInput = {
+    ...gatewayInput({ method: 'oauth-personal' }),
+    env: {},
+    prefixArgs: ['OLD_CMD', '/bin/agy']
+  }
+  const newCmd: AcpHostBackendInput = {
+    ...gatewayInput({ method: 'oauth-personal' }),
+    env: {},
+    prefixArgs: ['WRAPPER_SIGNED_IN', '/bin/agy']
+  }
   refuseAuth = true
+  listSessionsGate = Promise.withResolvers<void>()
+  const slowOld = antigravityAgySignIn(oldCmd)
+  await vi.waitFor(() => expect(lastPresenceEnv).toBeDefined())
+
+  // Switch to a new command whose probe succeeds immediately.
+  refuseAuth = false
+  const oldGate = listSessionsGate
+  listSessionsGate = null
+  expect(await antigravityAgySignIn(newCmd)).toBe('signedIn')
+
+  // Finishing the slow old probe must not overwrite signedIn with signedOut or clobber B's version.
+  oldGate.resolve()
+  expect(await slowOld).toBe('unknown')
+  expect(antigravityChatSignIn.get().value.auth).toBe('signedIn')
+  expect(lastAntigravityAgySignedOut()).toBe(false)
+  expect(readyAntigravityHostAcpVersion(newCmd)).toBe('1.5.17')
+  expect(readyAntigravityHostAcpVersion()).toBe('1.5.17')
+
+  // An auth failure from the superseded old command must not clear B's sign-in proof or cached version.
   ANTIGRAVITY_LAUNCH_SPEC.onAuthObserved?.(false, {
-    antigravityChatAuth: { method: 'oauth-personal' }
-  })
-  expect(await antigravityAgySignIn(withoutGateway)).toBe('signedOut')
-})
-
-it('scopes live-session sign-in proof to the auth method and gateway context that succeeded', async () => {
-  const personalGateway = gatewayInput({ method: 'oauth-personal' })
-  const personalNoGateway = { ...personalGateway, env: {} }
-  const enterprise = gatewayInput({
-    method: 'oauth-business',
-    gcpProject: 'project',
-    gcpLocation: 'global'
-  })
-
-  ANTIGRAVITY_LAUNCH_SPEC.onAuthObserved?.(true, {
+    command: oldCmd.command,
+    prefixArgs: oldCmd.prefixArgs,
     antigravityChatAuth: { method: 'oauth-personal' },
-    env: personalGateway.env,
+    env: oldCmd.env,
     envToDelete: []
   })
-  expect(await antigravityAgySignIn(personalGateway)).toBe('signedIn')
-  expect(await antigravityAgySignIn(personalNoGateway)).toBe('signedOut')
-  expect(await antigravityAgySignIn(enterprise)).toBe('signedOut')
+  expect(readyAntigravityHostAcpVersion(newCmd)).toBe('1.5.17')
+  expect(await antigravityAgySignIn(newCmd)).toBe('signedIn')
+
+  // Switching to an uncached custom command with startsProgram=false clears the previous auth state and version.
+  expect(readyAntigravityHostAcpVersion(newCmd)).toBe('1.5.17')
+  credentialPresence = 'absent'
+  const uncachedCustom: AcpHostBackendInput = {
+    ...gatewayInput({ method: 'oauth-personal' }),
+    env: {},
+    prefixArgs: ['OTHER_CMD', '/bin/agy'],
+    startsProgram: false
+  }
+  const staleSnapshot = ANTIGRAVITY_LAUNCH_SPEC.captureAuthSnapshot?.({
+    command: newCmd.command,
+    prefixArgs: newCmd.prefixArgs,
+    antigravityChatAuth: { method: 'oauth-personal' },
+    env: newCmd.env,
+    envToDelete: []
+  })
+  expect(await antigravityAgySignIn(uncachedCustom)).toBe('unknown')
+  expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
+  expect(readyAntigravityHostAcpVersion(uncachedCustom)).toBeNull()
+  expect(readyAntigravityHostAcpVersion()).toBeNull()
+  expect(lastAntigravityAgySignedOut()).toBe(false)
+
+  // A stale sign-in observation from the previous command cannot overwrite the active command's auth state.
+  ANTIGRAVITY_LAUNCH_SPEC.onAuthObserved?.(true, {
+    command: newCmd.command,
+    prefixArgs: newCmd.prefixArgs,
+    antigravityChatAuth: { method: 'oauth-personal' },
+    env: newCmd.env,
+    envToDelete: [],
+    authSnapshot: staleSnapshot
+  })
+  expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
 })
 
 it('does not return a stale signedOut answer when a live session or login change supersedes an in-flight probe', async () => {

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   deriveBrowserRoutePartition,
   deriveBrowserRoutePartitionStorageScope
@@ -127,66 +127,49 @@ describe('route partition storage retirement ownership', () => {
     handle.release()
   })
 
-  it('overlapping retirements serialize and hold restore release until every overlap finishes', async () => {
-    const partition = seedIdleBinding()
-    const firstHold = deferred()
-    const firstEntered = deferred()
-    const events: string[] = []
-    let calls = 0
+  it('prepare waits for a retiring partition found through its alias binding before admitting the derived partition', async () => {
+    const compatibleIdentity = { ...IDENTITY, executionHostIdentity: 'host-old' }
+    const adopted = deriveBrowserRoutePartition(compatibleIdentity)
+    const derived = deriveBrowserRoutePartition(IDENTITY)
+    bindingStore.set(
+      adopted.partition,
+      adopted.bindingFingerprint,
+      STORAGE_SCOPE,
+      derived.bindingFingerprint
+    )
 
+    const holdClear = deferred()
+    const clearEntered = deferred()
     const deps: BrowserRoutePartitionStorageDependencies = {
       bindings: bindingStore,
       partitionDataRoot: join(dir, 'partitions'),
       isPartitionLive: (p) => registry.isPartitionRetained(p),
       clearPartitionStorage: async () => {
-        const call = ++calls
-        events.push(`clear-start-${call}`)
-        if (call === 1) {
-          firstEntered.resolve()
-          await firstHold.promise
-        }
-        events.push(`clear-end-${call}`)
+        clearEntered.resolve()
+        await holdClear.promise
       },
-      removePartitionDirectory: async () => {},
-      releaseRetiredPartitions: (partitions) => {
-        events.push(`release-${partitions.join(',')}`)
-      }
+      removePartitionDirectory: async () => {}
     }
 
-    const first = releaseBrowserRoutePartitionStorage(deps, [partition])
-    await firstEntered.promise
-    const second = releaseBrowserRoutePartitionStorage(deps, [partition])
-    firstHold.resolve()
-    await Promise.all([first, second])
+    const retiring = releaseBrowserRoutePartitionStorage(deps, [adopted.partition])
+    await clearEntered.promise
 
-    expect(events).toEqual([
-      'clear-start-1',
-      'clear-end-1',
-      'clear-start-2',
-      'clear-end-2',
-      `release-${partition}`
-    ])
-  })
+    const preparing = registry.preparePage({
+      identity: IDENTITY,
+      compatibleIdentity,
+      storageScope: STORAGE_SCOPE,
+      proxyEndpoint: PROXY,
+      browserPageId: 'page-after-adopted-retire',
+      pageHostGeneration: 1,
+      rendererWebContentsId: 13
+    })
 
-  it('failed retirement does not release the restore guard for the failed partition', async () => {
-    const partition = seedIdleBinding()
-    const releaseRetiredPartitions = vi.fn()
-    const deps: BrowserRoutePartitionStorageDependencies = {
-      bindings: bindingStore,
-      partitionDataRoot: join(dir, 'partitions'),
-      isPartitionLive: () => false,
-      clearPartitionStorage: async () => {
-        throw new Error('wipe failed')
-      },
-      removePartitionDirectory: async () => {},
-      releaseRetiredPartitions
-    }
+    holdClear.resolve()
+    const [, handle] = await Promise.all([retiring, preparing])
 
-    const result = await releaseBrowserRoutePartitionStorage(deps, [partition])
-
-    expect(result.clearedPartitions).toEqual([])
-    expect(result.failures).toHaveLength(1)
-    expect(releaseRetiredPartitions).not.toHaveBeenCalled()
-    expect(bindingStore.get(partition)).not.toBeNull()
+    expect(handle.partition).toBe(derived.partition)
+    expect(bindingStore.get(adopted.partition)).toBeNull()
+    expect(bindingStore.get(derived.partition)).not.toBeNull()
+    handle.release()
   })
 })

@@ -10,8 +10,12 @@ import { isTeamUpdatesDisabled, type TeamUpdatePolicy } from '../releases/update
 import { UpdaterBuildSelection } from '../releases/updater-build-selection'
 
 export abstract class UpdaterNudge extends UpdaterBuildSelection {
+  private nudgeCheckTimer: ReturnType<typeof setTimeout> | null = null
+  private nudgeCheckInFlight = false
+  private lastNudgeCheckAt = 0
+
   protected async checkForUpdateNudge(): Promise<void> {
-    if (!app.isPackaged || !this.areBackgroundUpdateChecksEnabled()) {
+    if (!app.isPackaged) {
       return
     }
     if (this.nudgeCheckInFlight) {
@@ -32,18 +36,15 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
         return
       }
       const appVersion = app.getVersion()
-      const pendingUpdateNudgeId = this._getPendingUpdateNudgeId?.() ?? null
-      const dismissedUpdateNudgeId = this._getDismissedUpdateNudgeId?.() ?? null
       if (
         shouldApplyNudge({
           nudge,
           appVersion,
-          pendingUpdateNudgeId,
-          dismissedUpdateNudgeId
+          pendingUpdateNudgeId: this.nudgeCampaign.getPendingId(),
+          dismissedUpdateNudgeId: this.nudgeCampaign.getDismissedId()
         })
       ) {
-        this.awaitingNudgeCheckOutcome = true
-        this._setPendingUpdateNudgeId?.(nudge.id)
+        this.nudgeCampaign.start(nudge.id)
         this.sendToMainWindow('updater:clearDismissal')
         this.runBackgroundUpdateCheck(nudge.id)
       }
@@ -57,9 +58,6 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
       clearTimeout(this.nudgeCheckTimer)
       this.nudgeCheckTimer = null
     }
-    if (!this.areBackgroundUpdateChecksEnabled()) {
-      return
-    }
     this.nudgeCheckTimer = setTimeout(() => {
       void this.checkForUpdateNudge()
       this.scheduleUpdateNudgeCheck()
@@ -70,12 +68,13 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
     lastUpdateCheckAt?: number | null
     forceImmediate?: boolean
   }): void {
+    // Keep polling nudge.json even when app updates are off so rollout flags and kill switches stay fresh.
+    if (!this.nudgeCheckTimer) {
+      this.scheduleUpdateNudgeCheck()
+    }
     if (!this.areBackgroundUpdateChecksEnabled()) {
       this.clearAutomaticUpdateTimers()
       return
-    }
-    if (!this.nudgeCheckTimer) {
-      this.scheduleUpdateNudgeCheck()
     }
     if (this.autoUpdateCheckTimer) {
       return
@@ -94,14 +93,12 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
     lastUpdateCheckAt?: number | null
     forceImmediate?: boolean
   }): void {
-    if (this.areBackgroundUpdateChecksEnabled()) {
-      void this.checkForUpdateNudge()
-    }
+    void this.checkForUpdateNudge()
     const checkDailyOnWake = () => {
+      void this.checkForUpdateNudge()
       if (!this.areBackgroundUpdateChecksEnabled()) {
         return
       }
-      void this.checkForUpdateNudge()
       if (
         this.backgroundCheckLaunchPending ||
         this.currentStatus.state === 'checking' ||
@@ -124,6 +121,7 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
   protected applyTeamPolicyUpdateChange(next: TeamUpdatePolicy | undefined): void {
     if (isTeamUpdatesDisabled(next, app.getVersion())) {
       this.clearAutomaticUpdateTimers()
+      this.cancelInFlightBackgroundUpdateCheck({ includeUserInitiated: true })
       if (
         this.currentStatus.state === 'available' ||
         this.currentStatus.state === 'downloading' ||
@@ -135,6 +133,7 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
     }
     if (!this.areBackgroundUpdateChecksEnabled()) {
       this.clearAutomaticUpdateTimers()
+      this.cancelInFlightBackgroundUpdateCheck()
       return
     }
     if (!this.nudgeCheckTimer) {
@@ -143,14 +142,6 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
     this.teamPolicyCheckPending = true
     if (!this.runBackgroundUpdateCheck()) {
       this.scheduleAutomaticUpdateCheck(TEAM_POLICY_CHECK_RETRY_MS)
-    }
-  }
-
-  protected dismissNudge(): void {
-    const pendingId = this.activeUpdateNudgeId ?? this._getPendingUpdateNudgeId?.() ?? null
-    if (pendingId) {
-      this._setDismissedUpdateNudgeId?.(pendingId)
-      this.clearPendingUpdateNudge()
     }
   }
 

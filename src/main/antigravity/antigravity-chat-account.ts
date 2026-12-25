@@ -1,9 +1,13 @@
+import type { ProfileLogin } from './profiles/antigravity-profile-login'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { ANTIGRAVITY_CLOUD_PROJECT_MISSING } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { durableWriteTempPath, writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
 import type {
   AntigravityChatAuth,
+  AntigravityChatSignInIntent,
+  AntigravityChatSignInStatus,
   AntigravityChatSignInState
 } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { RevisionedState } from '../runtime/events/revisioned-state'
@@ -27,6 +31,7 @@ type AntigravityOwnedSignIn = Omit<AntigravityChatSignInState, 'flowId'> & {
 export const antigravityChatSignIn = new RevisionedState<{
   auth: AntigravityChatAuth
   flow: AntigravityOwnedSignIn | null
+  invalidation?: number
 }>({ auth: 'unknown', flow: null })
 
 async function gcpProjection(
@@ -41,9 +46,7 @@ async function gcpProjection(
   }
   const { project, location } = await resolveAgentPlatformProject(auth, env)
   if (!project) {
-    throw new AntigravitySignInSentence(
-      'Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.'
-    )
+    throw new AntigravitySignInSentence(ANTIGRAVITY_CLOUD_PROJECT_MISSING)
   }
   return { gcp: { project, location } }
 }
@@ -83,4 +86,37 @@ export async function writeAntigravityChatSettings(
       { cause }
     )
   }
+}
+
+export const subscribeAntigravityChatSignIn = (onChange: () => void): (() => void) =>
+  antigravityChatSignIn.subscribe(onChange)
+
+/** Hide the flow ID and sign-in link from other clients. */
+export function readAntigravityChatSignInStatus(owner: string): AntigravityChatSignInStatus {
+  const { value, revision } = antigravityChatSignIn.get()
+  const invalidation = value.invalidation ? { invalidation: value.invalidation } : {}
+  if (!value.flow) {
+    return { revision, auth: value.auth, flow: null, ...invalidation }
+  }
+  const { owner: starter, ...state } = value.flow
+  const { phase, error, errorCode, verificationRequired } = state
+  const flow =
+    starter === owner ? state : { flowId: null, phase, error, errorCode, verificationRequired }
+  return { revision, auth: value.auth, flow, ...invalidation }
+}
+
+export type AgyInvocation = { command: string; prefixArgs?: readonly string[] }
+type AgySignInLaunch = AgyInvocation & { env: Record<string, string>; proxyFallbackReason?: string }
+
+export type AntigravityChatSignInHost = {
+  profile?: ProfileLogin
+  /** agy and the environment a chat on agy's own home runs it with. */
+  agy(signal: AbortSignal): Promise<AgySignInLaunch>
+  /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
+  beforeSignedIn?: (invocation?: AgyInvocation) => boolean | void
+  /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
+   *  added account is saved before the flow ends. */
+  signedIn(intent: AntigravityChatSignInIntent): Promise<void> | void
+  /** Runs before the sign-in hold releases when `agy` was spawned and exited without completing. */
+  afterFailedSignIn?: () => Promise<void> | void
 }

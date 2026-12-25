@@ -1,8 +1,4 @@
-import type { RuntimeLinearCommands } from './runtime-linear-connection-commands'
-
-type PublicMethods<T> = Pick<T, keyof T>
-
-export type RuntimeLinearCommandSurface = PublicMethods<RuntimeLinearCommands>
+import type { RuntimeLinearCommands } from './runtime-linear-commands'
 
 type LinearFacadeInstance = {
   loadLinearCommands(): Promise<RuntimeLinearCommands>
@@ -10,57 +6,69 @@ type LinearFacadeInstance = {
 
 type LinearMethodBag = Record<string, (...values: unknown[]) => unknown>
 
-const LINEAR_COMMAND_NAMES = [
-  'linearConnect',
-  'linearDisconnect',
-  'linearSelectWorkspace',
-  'linearStatus',
-  'linearTestConnection',
-  'linearSearchIssues',
-  'linearSearchForAgents',
-  'linearIssueContext',
-  'linearTeamListForAgents',
-  'linearTeamMembersForAgents',
-  'linearTeamStatesForAgents',
-  'linearTeamLabelsForAgents',
-  'linearProjectListForAgents',
-  'linearIssueListForAgents',
-  'linearMcpIssueList',
-  'linearListIssues',
-  'linearCreateIssue',
-  'linearGetIssue',
-  'linearUpdateIssue',
-  'linearAddIssueComment',
-  'linearIssueAddComment',
-  'linearIssueAttachLink',
-  'linearCommentEdit',
-  'linearCommentDelete',
-  'linearIssueCreate',
-  'linearIssueSetState',
-  'linearIssueRelationWrite',
-  'linearSaveIssue',
-  'linearIssueUpdateTask',
-  'linearResolveCurrentIssue',
-  'linearIssueComments',
-  'linearListTeams',
-  'linearListProjects',
-  'linearCreateProject',
-  'linearGetProject',
-  'linearListProjectIssues',
-  'linearListCustomViews',
-  'linearGetCustomView',
-  'linearListCustomViewIssues',
-  'linearListCustomViewProjects',
-  'linearTeamStates',
-  'linearTeamLabels',
-  'linearTeamMembers'
-] as const satisfies readonly (keyof RuntimeLinearCommands)[]
+const LINEAR_COMMAND_GROUPS = {
+  linearConnect: 'connection',
+  linearDisconnect: 'connection',
+  linearSelectWorkspace: 'connection',
+  linearStatus: 'connection',
+  linearTestConnection: 'connection',
+  linearIssueComments: 'browse',
+  linearListTeams: 'browse',
+  linearListProjects: 'browse',
+  linearCreateProject: 'browse',
+  linearGetProject: 'browse',
+  linearListProjectIssues: 'browse',
+  linearListCustomViews: 'browse',
+  linearGetCustomView: 'browse',
+  linearListCustomViewIssues: 'browse',
+  linearListCustomViewProjects: 'browse',
+  linearTeamStates: 'browse',
+  linearTeamLabels: 'browse',
+  linearTeamMembers: 'browse',
+  linearSearchIssues: 'issues',
+  linearListIssues: 'issues',
+  linearCreateIssue: 'issues',
+  linearGetIssue: 'issues',
+  linearUpdateIssue: 'issues',
+  linearAddIssueComment: 'issues',
+  linearSearchForAgents: 'read',
+  linearIssueContext: 'read',
+  linearTeamListForAgents: 'read',
+  linearTeamMembersForAgents: 'read',
+  linearTeamStatesForAgents: 'read',
+  linearTeamLabelsForAgents: 'read',
+  linearProjectListForAgents: 'read',
+  linearIssueListForAgents: 'read',
+  linearMcpIssueList: 'read',
+  linearResolveCurrentIssue: 'read',
+  resolveLinearAgentWriteTarget: 'read',
+  linearIssueCreate: 'save',
+  linearSaveIssue: 'save',
+  linearIssueUpdateTask: 'taskFields',
+  linearIssueSetState: 'state',
+  linearIssueRelationWrite: 'state',
+  linearIssueAddComment: 'comments',
+  linearIssueAttachLink: 'comments',
+  linearCommentEdit: 'comments',
+  linearCommentDelete: 'comments'
+} as const satisfies Record<string, keyof RuntimeLinearCommands>
 
-const LINEAR_COMMAND_NAME_SET: ReadonlySet<string> = new Set(LINEAR_COMMAND_NAMES)
+type LinearCommandGroups = typeof LINEAR_COMMAND_GROUPS
+
+type LinearCommand<Group, Name> = Name extends keyof Group ? Group[Name] : never
+
+export type RuntimeLinearCommandSurface = {
+  [Name in keyof LinearCommandGroups]: LinearCommand<
+    RuntimeLinearCommands[LinearCommandGroups[Name]],
+    Name
+  >
+}
+
+const LINEAR_COMMAND_NAME_SET: ReadonlySet<string> = new Set(Object.keys(LINEAR_COMMAND_GROUPS))
 const delegators = new WeakSet<object>()
 const receiverByCommands = new WeakMap<LinearMethodBag, LinearMethodBag>()
 
-// Preserve facade overrides/spies on reentrant this calls through the chain.
+// Preserve facade overrides/spies on reentrant this calls through a command group.
 function overrideAwareReceiver(
   facade: LinearFacadeInstance,
   commands: LinearMethodBag,
@@ -79,7 +87,6 @@ function overrideAwareReceiver(
           return override.bind(facade)
         }
       }
-      // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy `get` trap: raw string|symbol pass-through; the receiver stays the target on purpose.
       return Reflect.get(target, property, proxyReceiver)
     }
   })
@@ -88,11 +95,11 @@ function overrideAwareReceiver(
 }
 
 export function installRuntimeLinearCommandSurface(target: LinearFacadeInstance): void {
-  for (const name of LINEAR_COMMAND_NAMES) {
+  for (const [name, group] of Object.entries(LINEAR_COMMAND_GROUPS)) {
     const method = {
       async [name](this: LinearFacadeInstance, ...args: unknown[]): Promise<unknown> {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RuntimeLinearCommands implements every name in LINEAR_COMMAND_NAMES.
-        const commands = (await this.loadLinearCommands()) as unknown as LinearMethodBag
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a name missing from its group is typed never in RuntimeLinearCommandSurface.
+        const commands = (await this.loadLinearCommands())[group] as unknown as LinearMethodBag
         return commands[name].call(
           overrideAwareReceiver(this, commands, LINEAR_COMMAND_NAME_SET),
           ...args

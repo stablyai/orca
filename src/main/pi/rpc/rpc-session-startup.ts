@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   providerDiagnostic,
@@ -6,7 +7,6 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
@@ -17,17 +17,46 @@ import {
 import { piRpcProviderLink } from './launch/rpc-provider-link'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { piModelOptionId } from './options/rpc-model-options'
-import { readPiRpcCommands, readPiRpcSessionOptions } from './options/rpc-options'
+import {
+  readPiRpcCommands,
+  readPiRpcCommandsUpdate,
+  readPiRpcSessionOptions
+} from './options/rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
-import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session'
+import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import { catchUpPiSession } from './history/rpc-history-catch-up'
 import type { PiHistoryAnchor } from './history/rpc-history-capture'
 import { decodePiHistoryClaim, encodePiHistoryClaim } from './history/rpc-history-journal-view'
+import { reattachKeptPiSession } from './relay/pi-relay-reattach'
+import type { PiRpcSession } from './rpc-session'
+
+/** The pushed list repeats until command metadata changes; an equal list needs no republish. */
+function sameCommands(
+  before: readonly AgentSessionSlashCommand[] | undefined,
+  after: readonly AgentSessionSlashCommand[]
+): boolean {
+  if (!before || before.length !== after.length) {
+    return false
+  }
+  return before.every((command, index) => {
+    const next = after[index]
+    return (
+      next !== undefined &&
+      command.name === next.name &&
+      command.kind === next.kind &&
+      command.kindUnspecified === next.kindUnspecified &&
+      command.description === next.description
+    )
+  })
+}
 
 export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
   /** Continue capture only from a claim reconciled to Pi's current leaf. */
   historyAnchor?: PiHistoryAnchor
+  /** Bumped by every pushed list, so a reply to a read begun before it is discarded. */
+  private commandsRevision = 0
+  private commandsReported = false
 
   constructor(
     private readonly input: StructuredAgentSessionAcquireInput,
@@ -38,13 +67,27 @@ export class PiRpcSessionStartup {
     private readonly setState: (state: PiRpcState) => void,
     private readonly failedCause: () => Error | undefined,
     private readonly failed: Promise<never>,
-    private readonly prepareObservation: () => (options: AgentSessionOptionsResult) => boolean
+    private readonly prepareObservation: () => (options: AgentSessionOptionsResult) => boolean,
+    private readonly reattachSession?: PiRpcSession,
+    private readonly isCurrent: () => boolean = () => true
   ) {}
 
   async run(
     launch: PiRpcResolvedLaunch,
     signal: AbortSignal
   ): Promise<StructuredAgentSessionProviderOpenResult> {
+    if (this.reattachSession?.relayed?.reattached) {
+      return reattachKeptPiSession(this.reattachSession, this.deps, launch, signal, {
+        setState: this.setState,
+        setHistoryAnchor: (anchor) => {
+          this.historyAnchor = anchor
+        },
+        assertLive: (current) => this.assertLive(current),
+        isCurrent: () => this.isCurrent(),
+        wait: (promise, current) => this.wait(promise, current),
+        notSignedIn: () => this.notSignedIn()
+      })
+    }
     const answer = await this.wait(
       this.connection.request('get_state', {}, { timeoutMs: null }),
       signal
@@ -96,6 +139,10 @@ export class PiRpcSessionStartup {
   }
 
   reportAfterOpen(generation: string, opening: AgentSessionOptionsResult['current']): void {
+    if (this.reattachSession?.endedBeforeAcquire) {
+      return
+    }
+    this.commandsReported = true
     void this.readAfterOpen(generation, opening).catch((error: unknown) =>
       this.warn('Pi startup reports failed', 'pi-startup-reports', error)
     )
@@ -111,7 +158,7 @@ export class PiRpcSessionStartup {
     const options = await this.readListing(() => {
       observe = this.prepareObservation()
     })
-    if (options && !this.failedCause() && !this.connection.closed) {
+    if (options && !this.failedCause() && !this.connection.closed && this.isCurrent()) {
       const adopted = observe?.(options) === true
       // What it started on names its config's default once; a later switch teaches nothing.
       const { catalogListing } = withLiveCatalogListing(
@@ -124,6 +171,9 @@ export class PiRpcSessionStartup {
         })
       )
       this.reportOptions(generation, adopted ? options.current : {}, catalogListing)
+    }
+    if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+      return
     }
     await this.readCommands()
   }
@@ -147,20 +197,49 @@ export class PiRpcSessionStartup {
     beforeStateRead: () => void
   ): Promise<AgentSessionOptionsResult | undefined> {
     try {
-      return await readPiRpcSessionOptions(this.connection, beforeStateRead)
+      return await readPiRpcSessionOptions(
+        this.connection,
+        beforeStateRead,
+        this.deps.family?.agent
+      )
     } catch (error) {
       this.warn('Pi options could not be read', 'pi-options', error)
       return undefined
     }
   }
 
-  private async readCommands(): Promise<void> {
+  applyCommandsUpdate(frame: unknown): void {
+    const commands = readPiRpcCommandsUpdate(frame)
+    if (commands) {
+      this.acceptCommandsUpdate(commands)
+    }
+  }
+
+  /** OMP pushes a newer list, possibly while the initial read is in flight (or before it runs). */
+  acceptCommandsUpdate(commands: AgentSessionSlashCommand[]): void {
+    if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+      return
+    }
+    const changed = !sameCommands(this.commands, commands)
+    this.commands = commands
+    this.commandsRevision += 1
+    if (changed && this.commandsReported) {
+      this.input.events?.publish()
+    }
+  }
+
+  async readCommands(): Promise<void> {
+    const revision = this.commandsRevision
     try {
       const result = await readPiRpcCommands(
         this.connection,
         this.deps.family?.commandsRequest ?? 'get_commands'
       )
-      if (this.failedCause() || this.connection.closed) {
+      if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+        return
+      }
+      // A list pushed after this read began is newer than its reply.
+      if (this.commandsRevision !== revision) {
         return
       }
       this.commands = result.commands
@@ -170,12 +249,12 @@ export class PiRpcSessionStartup {
     }
   }
 
-  assertLive(signal: AbortSignal): void {
+  assertLive(signal: AbortSignal, allowExited = false): void {
     const failure = this.failedCause()
-    if (failure) {
+    if (failure && !(allowExited && failure instanceof JsonlRpcAgentExitError)) {
       throw failure
     }
-    if (signal.aborted || this.connection.closed) {
+    if (signal.aborted || (!allowExited && this.connection.closed) || !this.isCurrent()) {
       throw new Error('Pi closed while starting')
     }
   }

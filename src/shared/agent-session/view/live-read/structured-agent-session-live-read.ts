@@ -1,4 +1,5 @@
 import {
+  applyLiveAgentSessionEvent,
   createStructuredAgentSessionFrameHandler,
   createStructuredAgentSessionFrameState
 } from './structured-agent-session-frame-handler'
@@ -40,8 +41,6 @@ export function startStructuredAgentSessionLiveRead(args: {
   /** Mark retained content stale until reconnect delivers. */
   onContactLost: () => void
   onHistoryReadInvalidated: () => void
-  /** The provider confirmed it holds this send (local Claude only). */
-  onProviderReceived?: (clientMessageId: string) => void
   hydrate?: (shouldStop: () => boolean) => Promise<void>
   sessionId: string
   subscribe: StructuredAgentSessionLiveSubscribe
@@ -63,6 +62,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   credit?: StructuredAgentSessionLiveReadCredit
 }): {
   captureHistoryReadGuard: () => () => boolean
+  flush: () => void
   dispose: () => void
 } {
   let stopped = false
@@ -77,15 +77,13 @@ export function startStructuredAgentSessionLiveRead(args: {
   const asks = createStructuredAgentSessionSubscribeAsks(args)
   const coalescer = coalescing.createStructuredAgentSessionEventCoalescer((event) => {
     if (!frame.shouldStopCoalescedEvent()) {
-      args.applyEvent(event)
+      applyLiveEvent(event)
     }
   }, args.coalesce)
   const reconnectScheduler = createReconnectScheduler({
     shouldStop: () => stopped || connected || failedFinally,
     reconnect: () => void open()
   })
-  // A reachable-again host should bypass outage-expanded retry delay.
-  const stopHostContactWatch = args.subscribeRetryNow(() => reconnectScheduler.retryNow())
   const loseContact = (): void => {
     connected = false
     // Flush before marking contact lost or buffered frames would appear to restore contact.
@@ -126,8 +124,25 @@ export function startStructuredAgentSessionLiveRead(args: {
     read: args.readCurrentRequests,
     complete: (marker, items) => args.applyRequests?.({ type: 'requests-complete', marker, items }),
     replaceMarker: (marker) => args.applyRequests?.({ type: 'requests-marker', marker }),
+    fail: (marker) => args.applyRequests?.({ type: 'requests-failed', marker }),
     error: reportReadFailure
   })
+  // A reachable-again host should bypass outage-expanded retry delay for both stream and requests.
+  const stopHostContactWatch = args.subscribeRetryNow(() => {
+    reconnectScheduler.retryNow()
+    requestReader.retryNow()
+  })
+  const applyLiveEvent = (
+    event: AgentSessionSubscribeEvent,
+    options?: { opensSubscription: true }
+  ): void =>
+    applyLiveAgentSessionEvent(
+      frame,
+      { applyEvent: args.applyEvent, getCursor: args.getCursor, isStopped: () => stopped },
+      requestReader,
+      event,
+      options
+    )
   /** Resume from the last applied cursor on a new stream, which starts with whole items. */
   const replaceStream = (eventOpenGeneration: number): void => {
     frame.replacedOpenGeneration = eventOpenGeneration
@@ -142,17 +157,21 @@ export function startStructuredAgentSessionLiveRead(args: {
     connected = false
     void open()
   }
-  const handleEvent = createStructuredAgentSessionFrameHandler(args, frame, {
-    asks,
-    coalescer,
-    reconnectScheduler,
-    requestReader,
-    captureHistoryReadGuard,
-    clearUnattachedReadGrace,
-    isCurrentOpenGeneration,
-    loseContact,
-    replaceStream
-  })
+  const handleEvent = createStructuredAgentSessionFrameHandler(
+    { ...args, applyEvent: applyLiveEvent },
+    frame,
+    {
+      asks,
+      coalescer,
+      reconnectScheduler,
+      requestReader,
+      captureHistoryReadGuard,
+      clearUnattachedReadGrace,
+      isCurrentOpenGeneration,
+      loseContact,
+      replaceStream
+    }
+  )
   async function open(): Promise<void> {
     if (stopped || connected) {
       return
@@ -260,6 +279,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   }
   return {
     captureHistoryReadGuard,
+    flush: () => coalescer.flush(),
     dispose: () => {
       stopped = true
       requestReader.invalidate()
