@@ -19,6 +19,13 @@ export class HostMovesPart implements HostMoves {
       this.deps.catalog.invalidateResolvedWorktreeCache()
       this.deps.events.notifyReposChanged()
     },
+    resolveWorkspace: (worktreeId) =>
+      this.deps.catalog.resolveWorkspaceSelector(`id:${worktreeId}`),
+    tabsImported: (worktreeId) => {
+      const { tabs } = this.deps
+      tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
+      tabs.notifyMobileSessionTabsChanged(worktreeId)
+    },
     hasLiveShells: (workspaceId) => this.livePtyIdsOnThisComputer(workspaceId).size > 0,
     canListProcesses: () => Boolean(this.deps.ptyHost.ptyController?.listProcesses),
     refreshTerminalInventory: async () =>

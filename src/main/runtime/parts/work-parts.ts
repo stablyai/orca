@@ -219,6 +219,7 @@ export function createWorkParts(
     catalog,
     events,
     ptyHost,
+    tabs,
     stops,
     registry: later.registry
   })

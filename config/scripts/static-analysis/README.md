@@ -24,7 +24,11 @@ workflow step or `package.json` script.
 
 Locally, `react-compiler-compat` caches per-file results in the clone's Git directory under
 `orca-cache/react-compiler-ratchet-v1/`, shared by its worktrees. CI never uses it; set
-`ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off.
+`ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off. `lint:ast-grep-gates` does the same under
+`orca-cache/ast-grep-v1/`; `ORCA_AST_GREP_CACHE=0` turns that off.
+
+`run-ratchets.mjs` and `check:changed` read the tree once into a temporary file. Read sources through
+`readTrackedSources*` in `ratchet-baseline.mjs` to use it; the file is deleted when the run ends.
 
 ## Strict checks
 

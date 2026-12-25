@@ -1,7 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
-import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
-import { hasPersistedStructuredAgentSessionStore } from '../../agent-session/records/agent-session-record-store-slot'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { PersonChatTabs } from '../person/person-chat-tabs'
 import { ChatTabPublisher, type ChatTabPublisherHost } from './chat-tab-publisher'
@@ -43,7 +41,6 @@ export function createChatTabControls(
       tabs.emitMobileSessionTabsSnapshot(tabs.storeMobileSessionSnapshot(worktreeId, snapshot))
   })
   const structuredSessionStartup = new StructuredSessionStartup({
-    hasSavedRecords: () => hasPersistedStructuredAgentSessionStore(getProfileUserDataPath()),
     ensureSessionHost: (request) => chatHost.ensureStructuredAgentSessionHost(request),
     refreshPtyRecords: () => tabs.refreshMobileSessionPtyRecords(),
     continueAfterRestoration: (restoration) =>

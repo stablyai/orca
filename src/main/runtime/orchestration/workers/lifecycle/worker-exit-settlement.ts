@@ -4,6 +4,7 @@ import {
   type TerminalExitCause
 } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { CLOSED_WORKER_GONE } from '../../../terminal/lifecycle/agent-exit-ending'
+import { closeStoppedWorkerTerminals } from '../../../rpc/methods/orchestration/worker/release/worker-bound-terminal-close'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { matchesProcessIncarnation } from '../../terminal-authority/release/worker-terminal-process-liveness'
 import type { AgentWorkersDeps } from '../agent-workers-contract'
@@ -240,12 +241,12 @@ export class WorkerExitSettlement {
   /** Reports to the coordinator here, or at the worker's Run home when no Dispatch here ran on the
    *  surface; returns whether one here did. */
   private report(db: OrchestrationDb, exit: TerminalWorkerExit): boolean {
-    const settledHere = observeTerminalWorkerExit(
-      db,
-      this.deps.host.runtimeId,
-      exit,
-      this.reportDeps
-    )
+    const { runtimeId, service } = this.deps.host
+    const settledHere = observeTerminalWorkerExit(db, runtimeId, exit, {
+      ...this.reportDeps,
+      closeStoppedWorkerTerminals: (dispatchId) =>
+        void closeStoppedWorkerTerminals(service, db, dispatchId)
+    })
     const { handle, paneKey, processIncarnation, gone } = exit
     if (!settledHere && paneKey) {
       observeRemoteWorkerExit(db, { handle, paneKey, processIncarnation, gone }, this.reportDeps)
