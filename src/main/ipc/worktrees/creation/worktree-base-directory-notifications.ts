@@ -36,7 +36,7 @@ import { holdsWatchedWorktreeStructure } from '../listing/orca-worktree-mutation
 import {
   invalidatedSinceWorktreeChange,
   nextWorktreeChangeSeq
-} from '../listing/worktree-change-invalidators'
+} from '../../../workspaces/catalog/worktree-change-invalidators'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
   mainWindow: BroadcastableWindow | null

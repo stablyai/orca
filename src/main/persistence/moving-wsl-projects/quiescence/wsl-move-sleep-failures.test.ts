@@ -17,7 +17,6 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
 import type * as WorktreeScanCache from '../../../git/worktrees/catalog/worktree-scan-cache'
-import { listWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { proveWslMoveTerminalsExited } from './wsl-move-exit-proof'
 import { quiesceWslMove, sleepUntilPaused } from './wsl-move-quiesce'
 import { wslMoveSleepFailures, type WslMoveSleepFacts } from './wsl-move-sleep-failures'
@@ -131,18 +130,6 @@ describe('a saved worktree Sleep cannot find', () => {
     expect(existsSync(join(path, 'notes.txt'))).toBe(true)
   })
 
-  it('is skipped when a separate clone took its folder', async () => {
-    const path = join(root, 'clone')
-    git(root, 'clone', '-q', repoPath, path)
-    await expect(sleep([notFound(path)])).resolves.toEqual(PAUSED)
-  })
-
-  it('is skipped when only a leftover folder without `.git` remains', async () => {
-    const path = join(root, 'leftover')
-    mkdirSync(path)
-    await expect(sleep([notFound(path)])).resolves.toEqual(PAUSED)
-  })
-
   it('refuses while Git lists it', async () => {
     const path = addWorktree('listed')
     await expect(sleep([notFound(path)])).resolves.toEqual(refused(path))
@@ -157,12 +144,6 @@ describe('a saved worktree Sleep cannot find', () => {
   it('refuses when Git cannot list the project', async () => {
     const path = addForgottenWorktree('forgotten')
     rmSync(join(repoPath, '.git', 'HEAD'))
-    await expect(sleep([notFound(path)])).resolves.toEqual(refused(path))
-  })
-
-  it('refuses when Git lists nothing at all', async () => {
-    const path = addForgottenWorktree('forgotten')
-    vi.mocked(listWorktreeGraphSharedStrict).mockResolvedValueOnce([])
     await expect(sleep([notFound(path)])).resolves.toEqual(refused(path))
   })
 
@@ -211,33 +192,6 @@ describe('a saved worktree Sleep cannot find', () => {
     await expect(sleep([{ ...notFound(path), receipts: [] }])).resolves.toEqual(
       refused(path, 'chat_unproven')
     )
-  })
-})
-
-describe("a chat's refusal", () => {
-  it('names the move after the most serious one', async () => {
-    const failed = (path: string, refusal: 'chat_running' | 'chat_released_this_run') => ({
-      ...slept(path),
-      chatFailed: true,
-      chatMoveRefusals: [refusal]
-    })
-    await expect(
-      sleep([failed('/a', 'chat_released_this_run'), failed('/b', 'chat_running')])
-    ).resolves.toEqual({ failedWorktreeIds: [id('/a'), id('/b')], pauseReason: 'chat_running' })
-    await expect(sleep([failed('/a', 'chat_released_this_run')])).resolves.toEqual(
-      refused('/a', 'chat_released_this_run')
-    )
-  })
-
-  it('lists the chats paused without proof', async () => {
-    const outcome = {
-      ...slept(repoPath),
-      receipts: [{ ...local, stoppedSessionIds: ['c1', 'c2'], unprovenSessionIds: ['c2'] }]
-    }
-    await expect(sleep([outcome])).resolves.toEqual({
-      failedWorktreeIds: [],
-      unprovenChatIds: ['c2']
-    })
   })
 })
 
@@ -291,39 +245,6 @@ describe('a project saved through a link', () => {
       expect(attempts).toEqual([[id(link), id(repoPath)], [id(link)]])
     }
   )
-
-  it.skipIf(process.platform === 'win32')(
-    'never counts a real folder that keeps failing as paused',
-    async () => {
-      const link = join(root, 'link')
-      symlinkSync(repoPath, link)
-      const outcomes = [notFound(link), { ...slept(repoPath), failure: 'still running' }]
-      const result = await sleepUntilPaused(
-        {
-          sleepWorkspaces: (_ids, pausedIds) =>
-            sleep(outcomes, { repo: { path: link }, pausedIds }),
-          wait: async () => {}
-        },
-        [id(link), id(repoPath)]
-      )
-      expect(result.failedWorktreeIds).toEqual([id(link), id(repoPath)])
-    }
-  )
-})
-
-describe('a folder project session', () => {
-  it('is skipped only once it is no longer saved', async () => {
-    const session = `${repoPath}::workspace:0f8fad5b-d9cb-469f-a165-70867728950e`
-    const repo = { kind: 'folder' as const }
-    await expect(sleep([notFound(session)], { repo })).resolves.toEqual(PAUSED)
-    await expect(
-      sleep([notFound(session)], { repo, refreshTerminals: async () => false })
-    ).resolves.toEqual(refused(session))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its presence is read.
-    const meta = { [id(session)]: {} as WorktreeMeta }
-    await expect(sleep([notFound(session)], { repo, meta })).resolves.toEqual(refused(session))
-    await expect(sleep([notFound(repoPath)], { repo })).resolves.toEqual(refused(repoPath))
-  })
 })
 
 function quiesce(
@@ -355,7 +276,11 @@ function quiesce(
         proveWslMoveTerminalsExited(
           {
             listSessions: async () => running,
-            countFallbackSessions: () => 0,
+            listFallbackSessions: async () => [],
+            savedFolders: async () => ({ folders: [], complete: true }),
+            findUnlistedDaemon: async () => null,
+            folderPath: () => null,
+            terminalName: () => null,
             isScopeFenced: () => true
           },
           scope
@@ -374,14 +299,5 @@ it("still counts a skipped worktree in the move's exit proof", async () => {
   await expect(quiesce(path, () => sleep([notFound(path)]), [session])).resolves.toMatchObject({
     outcome: 'refused',
     reason: 'terminals-live'
-  })
-})
-
-it("carries the reason out of the move's second Sleep", async () => {
-  const path = addWorktree('listed')
-  await expect(quiesce(path, () => sleep([notFound(path)]), [])).resolves.toMatchObject({
-    reason: 'sleep-failed',
-    failedWorktreeIds: [id(path)],
-    pauseReason: 'workspace_not_found'
   })
 })

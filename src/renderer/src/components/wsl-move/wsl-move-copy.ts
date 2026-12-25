@@ -2,13 +2,14 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { wslMoveHostUpdateRequiredMessage } from './wsl-move-host-copy'
+import { wslMovePauseFailedMessage } from './wsl-move-pause-failed-copy'
 import {
   WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL,
   type WslMoveProgressStep,
   type WslMoveRefusal
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 
-/** Decision C, verbatim from the design. */
+/** Moving a project leaves its existing chats local. */
 export function wslMoveChatsStayCopy(t: Translate = translate): string {
   return t(
     'wslMove.preview.chatsStay',
@@ -131,11 +132,14 @@ export function wslMoveRefusalMessage(
         )
       )
     case 'wsl_move_pause_failed':
-      return t(
-        'wslMove.refusal.pauseFailed',
-        'Orca could not pause the terminals in these projects, so nothing was moved. Paused terminals start again when you open them. Try again.'
-      )
+      return wslMovePauseFailedMessage(refusal, t)
     case 'wsl_move_scope_changed':
+      if (refusal.detail === 'unsaved-text-not-kept') {
+        return t(
+          'wslMove.refusal.unsavedTextNotKept',
+          'Nothing was moved, because the move could not keep the unsaved changes in these files. Save or close them, then try again:'
+        )
+      }
       return t(
         'wslMove.refusal.scopeChanged',
         'A project changed while the move was getting ready, so nothing was moved. Check the projects and try again.'

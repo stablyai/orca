@@ -163,6 +163,8 @@ function BotItemRowView({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
+  // Done here would discard the unanswered question; the item's own view can still close it.
+  const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
   const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
   const cancelLabel = t('bots.items.row.cancel', 'Cancel')
@@ -305,22 +307,24 @@ function BotItemRowView({
             'pointer-events-none flex gap-0.5 opacity-0 group-has-[:focus-visible]/item:pointer-events-auto group-has-[:focus-visible]/item:opacity-100 group-hover/item:pointer-events-auto group-hover/item:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100'
           )}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost-on-accent"
-                size="icon-xs"
-                aria-label={doneLabel}
-                tabIndex={tabbable ? undefined : -1}
-                onClick={() => onAction(item, { kind: 'done' })}
-              >
-                <Check className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {doneLabel}
-            </TooltipContent>
-          </Tooltip>
+          {asksOwner ? null : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost-on-accent"
+                  size="icon-xs"
+                  aria-label={doneLabel}
+                  tabIndex={tabbable ? undefined : -1}
+                  onClick={() => onAction(item, { kind: 'done' })}
+                >
+                  <Check className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {doneLabel}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
             <Tooltip>
               <TooltipTrigger asChild>

@@ -47,10 +47,12 @@ const copilot: TerminalMcpAdapter = {
     if (refused) {
       return refused
     }
-    const platform = platformOf(launch)
+    const shaped = await shimmed(
+      launch.servers.map((server) => withLiteralToken(server, launch.token)),
+      platformOf(launch)
+    )
     const mcpServers = Object.fromEntries(
-      launch.servers.map((given) => {
-        const server = shimmed(withLiteralToken(given, launch.token), platform)
+      shaped.map((server) => {
         return [
           server.name,
           'url' in server
@@ -89,10 +91,12 @@ const amp: TerminalMcpAdapter = {
     if (refused) {
       return refused
     }
-    const platform = platformOf(launch)
+    const shaped = await shimmed(
+      launch.servers.map((server) => withLiteralToken(server, launch.token)),
+      platformOf(launch)
+    )
     const servers = Object.fromEntries(
-      launch.servers.map((given) => {
-        const server = shimmed(withLiteralToken(given, launch.token), platform)
+      shaped.map((server) => {
         return [
           server.name,
           'url' in server

@@ -22,7 +22,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { formatKeybindingList } from '../../../../../../shared/keybindings/formatting'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
-import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
+import {
+  toCodeClipboardText,
+  withoutRenderedCodeNewline
+} from '@/lib/clipboard/clipboard-line-endings'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 
@@ -65,7 +68,7 @@ export function NativeChatContextMenuTargetItems({
       {quoteText ? (
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />
-          {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+          {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
         </DropdownMenuItem>
       ) : null}
       {linkRows.map((action) =>
@@ -85,7 +88,9 @@ export function NativeChatContextMenuTargetItems({
         </DropdownMenuItem>
       ) : null}
       {codeText ? (
-        <DropdownMenuItem onSelect={() => copyText(toCodeClipboardText(codeText))}>
+        <DropdownMenuItem
+          onSelect={() => copyText(toCodeClipboardText(withoutRenderedCodeNewline(codeText)))}
+        >
           <Copy />
           {t('components.native-chat.copyCode', 'Copy code')}
         </DropdownMenuItem>

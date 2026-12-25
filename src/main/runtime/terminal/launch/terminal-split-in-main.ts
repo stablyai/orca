@@ -5,7 +5,7 @@ import { mainOwnsTabLayout } from './main-owned-tab-layout'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { spawnInAdmittedPane } from './runtime-pane-admission'
-import type { PtyGridSize } from '../../../ipc/pty/delivery/pty-first-size'
+import type { PtyGridSize } from '../../../pty/pane/pty-first-size'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { randomUUID } from 'node:crypto'
 import { paneStartFailure } from '../surface/pane-start-statuses'
@@ -116,7 +116,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     opts: SplitPaneInMainOptions
   ): Promise<RuntimeTerminalSplit> {
     if (!this.ownsTabLayout(source.worktreeId, source.tabId)) {
-      // The window then splits it as before (a paired server's tab, or the window-owned build).
+      // The window then splits it as before (a paired server's tab).
       throw new Error('host_not_owned')
     }
     return this.splitPaneInMain(
@@ -211,7 +211,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       awaitTerminalLaunchPaint(createdPty, opts.command)
     }
     recordPtySurface(this.terminalIdentity, createdPty)
-    this.publishPtyBackedMobileSessionTerminal(source.worktreeId, createdPty, {
+    this.ptyBackedSessionTabs.publish(source.worktreeId, createdPty, {
       tabId: source.tabId,
       leafId,
       title: null,

@@ -62,7 +62,12 @@ function skillIndex(projects: readonly LinkedSkillListing[]): string[] {
         skills: project.skills.filter((skill) => (skill.manualOnly === true) === manualOnly)
       }))
       .filter((project) => project.skills.length > 0)
-    if (listed.length === 0 || !fits(intro)) {
+    if (listed.length === 0) {
+      return
+    }
+    if (!fits(intro)) {
+      const count = listed.reduce((total, project) => total + project.skills.length, 0)
+      push(`- ${count} more, only for when the user names one, not listed`)
       return
     }
     push(intro)

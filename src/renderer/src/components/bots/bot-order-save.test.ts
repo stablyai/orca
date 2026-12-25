@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { sortBotsBySidebarOrder } from '../../../../shared/bots/bot-homes'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { saveBotOrder } from './bot-order-save'
@@ -16,13 +17,15 @@ const never = [...'ABCD'].map((id, index) => ({
   members: [],
   createdAt: 100 - index
 })) as unknown as Bot[]
-const entries: BotSidebarSelectionEntry[] = never.map((bot) => ({
-  id: `local/${bot.id}`,
-  kind: 'bot',
-  bot,
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ordering reads only the home's id and host.
-  home: { id: bot.folderWorkspaceId } as FolderWorkspace
-}))
+const entriesOn = (hostId: ExecutionHostId, bots: readonly Bot[]): BotSidebarSelectionEntry[] =>
+  bots.map((bot) => ({
+    id: `${hostId}/${bot.id}`,
+    kind: 'bot',
+    bot: stampBotHost(hostId, bot),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ordering reads only the home's id and host.
+    home: { id: bot.folderWorkspaceId, executionHostId: hostId } as FolderWorkspace
+  }))
+const entries = entriesOn('local', never)
 
 let host: Bot[]
 let groupsAnswer: boolean

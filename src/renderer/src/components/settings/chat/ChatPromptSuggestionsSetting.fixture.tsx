@@ -55,3 +55,14 @@ export const enabledAntigravity = defineFixture({
   }),
   render: () => <PromptSuggestionsPreview />
 })
+
+export const savedDisabledPredictor = defineFixture({
+  width: 680,
+  store: withSettings({
+    nativeChatPromptSuggestions: true,
+    nativeChatPromptSuggestionsFallback: true,
+    nativeChatPromptSuggestionPredictor: { mode: 'agent', agentId: 'claude' },
+    disabledTuiAgents: ['claude']
+  }),
+  render: () => <PromptSuggestionsPreview />
+})

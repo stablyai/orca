@@ -1,6 +1,6 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { ptyIncarnationById } from '../provider/ownership-state'
-import { resolvePtyExecutionHost } from '../provider/registry'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
+import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
 import {
   interactiveOutputCharsByPty,
   lastInputAtByPty,
@@ -204,7 +204,7 @@ export function sendPtyExitToRenderer(
 }
 
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
-  // Debug-build guard for missed bindPty call sites (§5.6).
+  // Debug-build guard for missed bindPty call sites.
   if (
     session.runtime?.windowOwnership &&
     !getAppEnvironment().isPackaged() &&
