@@ -9,7 +9,7 @@ import {
   type Bot,
   type BotMember
 } from '../../../../../shared/bot-types'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { botSlackErrorMessage } from './bot-slack-copy'
 
 /**

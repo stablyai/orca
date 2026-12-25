@@ -24,7 +24,7 @@ import {
   claudeCliFlagSupport
 } from '../../claude/cli-capabilities/claude-cli-flag-support'
 import { isClaudeSideloadingRefused } from '../../claude/configuration/claude-sideload-policy'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { RELAY_AUTHORIZATION } from './codex-terminal-mcp-args'
 import {
   terminalMcpCliSupports,

@@ -4,7 +4,7 @@ import {
   acceptBrowserGuestMetadata,
   clearBrowserGuestMetadata
 } from '@/components/browser-pane/host-guest/metadata/browser-guest-metadata-cache'
-import { rememberLiveBrowserUrl } from '@/components/browser-pane/describe-page/live-browser-url-registry'
+import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { findVisibleBrowserLinkTarget } from '@/lib/browser/navigation/visible-browser-link-target'
 import { openUrlInTabBesideBrowserPage } from '@/lib/browser/palette/browser-page-tab-opening'
 import {
@@ -19,7 +19,7 @@ import { findPage } from '../../../store/slices/browser/pages/browser-page-recor
 import {
   acquireBrowserAutomationVisibility,
   releaseBrowserAutomationVisibility
-} from '@/components/browser-pane/host-guest/retention/browser-automation-visibility-store'
+} from '@/store/slices/browser/pages/browser-automation-visibility-store'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import { listenForBrowserLoadStalls } from '@/components/browser-pane/navigate/use-browser-load-stall-status'
 import { markBrowserPageOpenedByPage } from '@/components/browser-pane/host-guest/lifecycle/browser-page-window-close'

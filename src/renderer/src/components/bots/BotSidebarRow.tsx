@@ -16,7 +16,7 @@ import {
   BotAvatarStatusBadge,
   botAvatarBadgeCutout,
   useBotAvatarBadgeSleeping
-} from './bot-avatar-status-badge'
+} from './avatars/bot-avatar-status-badge'
 import { BotBatchContextMenuContent } from './BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
 import {

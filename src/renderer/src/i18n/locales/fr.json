@@ -1472,12 +1472,7 @@
         "modifierOnly": "Appuyez sur une touche, pas seulement sur un modificateur.",
         "invalidBindingValue": "Utilisez une chaîne, un tableau de chaînes, null ou false.",
         "stringArrayRequired": "Utilisez un tableau de chaînes.",
-        "fileNotObject": "Le fichier de raccourcis clavier doit contenir un objet JSON.",
-        "digitIndex": "Choisissez une touche de 1 à 9 avec un modificateur, comme Cmd+1 ou Ctrl+1.",
-        "exampleChord": "Utilisez un raccourci comme Ctrl+Shift+P ou Cmd+K.",
-        "modOrPlatform": "Utilisez soit Mod, soit un modificateur propre à la plateforme, pas les deux.",
-        "needModifier": "Incluez au moins une touche de modification.",
-        "needNonModifier": "Appuyez sur une touche, pas seulement sur un modificateur."
+        "fileNotObject": "Le fichier de raccourcis clavier doit contenir un objet JSON."
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} doit être un objet.",
@@ -1488,18 +1483,6 @@
         "conflictingOverrides": "Des raccourcis personnalisés en conflit ont été ignorés : {{actions}}.",
         "readFailed": "Impossible de lire le fichier de raccourcis clavier : {{reason}}"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "Nouvel onglet {{agent}}",
-          "newAgent": "Nouvel onglet d'agent (agent par défaut)"
-        }
-      },
-      "filters": {
-        "all": "Tous",
-        "modified": "Modifiés",
-        "conflicts": "Conflits"
-      },
-      "conflict": "{{binding}} est en conflit avec {{titles}}.",
       "dashboardOff": "Tableau de bord désactivé",
       "groups": {
         "agents": "Agents",
@@ -2012,14 +1995,12 @@
         "notInstalled": "Orca non installé"
       },
       "noGitHubBots": "Aucun bot sur GitHub pour l'instant",
-      "connectorPeopleCount": "{{count}} avec accès",
       "whoCanAsk": "Qui peut solliciter {{bot}}",
       "addConnector": "Ajouter un connecteur",
       "connectorRequests": "{{count}} demandes",
       "connectorRequests_one": "{{count}} demande",
       "connectorRequests_other": "{{count}} demandes",
       "connectorRequests_many": "{{count}} demandes",
-      "connectorOnlyYou": "Vous seul",
       "memorySource": "Depuis {{source}}",
       "teamDisabled": "Les bots sont désactivés par votre équipe.",
       "tools": {
@@ -2734,6 +2715,9 @@
         "remoteHostUnsupported": "Mettez à jour Orca sur cet hôte ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> pour configurer l’URL du serveur Gitea.",
         "loadFailed": "Impossible de charger l’URL du serveur Gitea enregistrée pour cet hôte.",
         "retryLoad": "Réessayer"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "Si vous auto-hébergez Azure DevOps Server, définissez aussi ORCA_AZURE_DEVOPS_API_BASE_URL."
       }
     },
     "shareSkills": {
@@ -3661,20 +3645,6 @@
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI n'est pas encore visible dans le PATH",
-              "e99d7dc36f": "L'enregistrement d'Orca CLI demande votre attention",
-              "2db0bd7515": "L'enregistrement d'Orca CLI est indisponible",
-              "8d6eedf97e": "Échec de l'enregistrement d'Orca CLI dans le PATH.",
-              "0f116999f1": "Redémarrez votre shell ou ajoutez le répertoire d'Orca CLI au PATH avant la configuration.",
-              "15cbedc3e3": "Installez Orca CLI avant de lancer la configuration des skills d'agent.",
-              "windowsPathUnknown": "Orca n'a pas pu vérifier votre PATH utilisateur Windows",
-              "refreshCliRegistration": "Actualisez le statut d'enregistrement du CLI et réessayez."
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -3768,9 +3738,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "Explorateur de fichiers",
-              "8247848395": "Gestionnaire de fichiers",
-              "85cc2c844c": "Ouvrir dans {{name}}",
-              "57b632c0bd": "Ouvrir dans "
+              "8247848395": "Gestionnaire de fichiers"
             }
           }
         }
@@ -4433,10 +4401,6 @@
       "updateCheckClickOptions": {
         "releaseHint": "{{rcKey}}+clic recherche la dernière version candidate (RC). {{perfKey}}+clic recherche le dernier build de test de performance.",
         "localMacBuildHint": "⌥+clic permet de choisir un build macOS local."
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "Approuvez l'invite système pour que la configuration de la skill puisse utiliser la commande CLI Orca.",
-        "registrationToastTitle": "Orca doit enregistrer son CLI dans le PATH."
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "Les onglets de navigateur géré sont indisponibles dans l'espace de travail flottant du client web.",
@@ -6491,8 +6455,6 @@
             "8c17d6786d": "Fermer le volet",
             "copyTerminalId": "Copier l'ID du terminal",
             "2cf85a6a55": "Copier l'ID du volet",
-            "39809d152f": "Définir le titre…",
-            "clearPaneTitle": "Effacer le titre du volet",
             "06c2b0f043": "Égaliser les tailles des volets",
             "98bccf4fa2": "Scinder le terminal vers le bas",
             "20e565d865": "Scinder le terminal vers la droite",
@@ -7581,7 +7543,6 @@
             "earlierReading": "Relevé antérieur du {{time}}",
             "modelWeeklyLimit": "Limite hebdomadaire {{model}} : {{usage}}",
             "resetsIn": "Réinitialisation dans {{duration}}",
-            "resetsNow": "Réinitialisation maintenant",
             "refreshProvider": "Actualiser l’utilisation de {{provider}}",
             "refreshing": "Actualisation…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -7768,8 +7729,6 @@
             "accounts": "Comptes"
           },
           "InlineUsageBars": {
-            "now": "maintenant",
-            "resetsNow": "réinitialisation maintenant",
             "resetsIn": "réinitialisation dans {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -8532,7 +8491,8 @@
           "deleteFailed": "Orca n'a pas pu supprimer cet élément du Cloud.",
           "deleted": "Supprimé du Cloud",
           "moreActions": "Autres actions pour {{name}}",
-          "deletePackage": "Supprimer du Cloud"
+          "deletePackage": "Supprimer du Cloud",
+          "deleteWithLinks": "Supprimer avec tous les liens"
         },
         "SkillSharedLinksView": {
           "loading": "Chargement des liens partagés…",
@@ -9860,7 +9820,6 @@
           "runtimeHostProject": "Projet sur {{hostName}}"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "Impossible de garder les worktrees externes masqués. Réessayez.",
           "b7e4d1a062": "Impossible d'importer les worktrees externes. Réessayez.",
           "c94f0b3a15": "Impossible de masquer définitivement les worktrees externes. Réessayez."
         },
@@ -10244,9 +10203,6 @@
           "inProgress": "En cours",
           "inReview": "En revue",
           "done": "Terminé"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "Nouvel espace de travail dans {{status}}"
         },
         "AddProjectMenu": {
           "changeProjectHost": "Hôte du projet : {{host}}",
@@ -11675,11 +11631,6 @@
           "d2e00809e4": "Basculer",
           "05e0fc3ebf": "Basculer vers",
           "b2290ed203": "Orca mettra cet hôte au premier plan et chargera ses projets. Les terminaux et onglets de navigateur existants sur les autres hôtes restent actifs.",
-          "9a91c4a0eb": "Compatible",
-          "86ed75bec8": "Mettre à jour le serveur",
-          "62ac182a27": "Mettre à jour le client",
-          "c8791efc45": "Statut indisponible",
-          "5120beaac6": "Vérification…",
           "b07070ed3c": "Aucun serveur connecté",
           "99ac81fb43": "Passé à {{value0}}.",
           "b5b5114cb0": "{{value0}} supprimé.",
@@ -14319,10 +14270,7 @@
           "modeTitle": "Empêcher la mise en veille de l'ordinateur",
           "modeDescriptionWindows": "Le mode Agent empêche la mise en veille pendant que les agents travaillent. Les réglages d’alimentation déterminent ce qui se passe à la fermeture du capot.",
           "modeDescriptionMac": "Le mode Agent empêche la mise en veille pour inactivité pendant que les agents travaillent. Gardez le capot ouvert.",
-          "modeDescriptionDefault": "Le mode Agent empêche la mise en veille pendant que les agents travaillent, même capot fermé si les réglages d’alimentation le permettent.",
-          "lidNoteMac": "Fermer le capot met toujours ce Mac en veille.",
-          "lidNoteWindows": "Le comportement de fermeture du couvercle suit les paramètres d'alimentation de cet appareil.",
-          "lidNoteDefault": "Orca demande à cet appareil de rester éveillé capot fermé si les réglages d’alimentation le permettent."
+          "modeDescriptionDefault": "Le mode Agent empêche la mise en veille pendant que les agents travaillent, même capot fermé si les réglages d’alimentation le permettent."
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Hooks de statut des agents",
@@ -15000,6 +14948,7 @@
           "gitRefInvalid": "La version après # n'est pas un nom de tag, de branche ou de commit valide.",
           "gitRefNotFound": "Ce dépôt n'a aucun tag ni aucune branche nommé {{value0}}.",
           "gitUnreachable": "Impossible de lire ce dépôt. Vérifiez l'URL et que votre compte Git y a accès.",
+          "gitConnectionFailed": "Connexion impossible. Vérifiez l'URL et votre connexion.",
           "resolvedLatestTag": "Installe {{value0}}, la version la plus récente, au commit {{value1}}.",
           "resolvedTag": "Installe {{value0}} au commit {{value1}}.",
           "resolvedBranch": "Installe la branche {{value0}} dans son état actuel, au commit {{value1}}.",
@@ -16618,8 +16567,10 @@
           "searchLanguages": "Rechercher des langues…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "La connexion Codex ne s'est pas terminée",
           "codexSignInTimedOut": "La connexion Codex a pris trop de temps. Réessayez.",
           "codexSignInUnavailable": "La connexion Codex est temporairement indisponible. Réessayez dans une minute.",
+          "claudeSignInClosedEarly": "La connexion Claude ne s'est pas terminée",
           "claudeSignInFailed": "Échec de la connexion Claude. Réessayez.",
           "claudeCliNotFound": "CLI Claude Code introuvable. Installez Claude Code et assurez-vous que `{{command}}` est dans votre {{pathVariable}} (redémarrez Orca si vous venez de l’installer), puis réessayez."
         },
@@ -17033,11 +16984,11 @@
             "a1f2c8d901": "Affichage"
           },
           "SourceControl": {
+            "1406954883": "Effacer toutes les notes...",
             "memberPushSkipped": "Le commit a été créé en local. Une autre opération est en cours. Faites un push une fois celle-ci terminée.",
             "memberReviewChanged": "Le dépôt a changé. Actualisez la vue et vérifiez les modifications avant de réessayer.",
             "incompleteTaskIndex": "Le contrôle de code source ne peut pas afficher toutes les modifications. Réduisez le nombre de modifications et actualisez la vue avant de créer le commit.",
             "createPrIntentReviewStaged": "Vérifiez les modifications indexées, puis réessayez « Créer une PR ».",
-            "1406954883": "Effacer toutes les notes...",
             "conflictsSection": "Conflits",
             "cc05b2d088": "Ouvrir dans l'explorateur de fichiers",
             "03194cfff4": "État de session local issu d'un conflit que vous avez ouvert ici.",
@@ -17056,7 +17007,6 @@
             "286dbda4d6": "Réessayer",
             "476b77745b": "Modifier la ref de base",
             "ed34038d0d": "Actualiser la comparaison de branches",
-            "493f963029": "Modifier la ref de base",
             "a9bf7c171a": "Échec du commit",
             "011f9713fc": "Commit bloqué",
             "cc199ccc5f": "Autres actions de commit et de remote",
@@ -17251,10 +17201,6 @@
             "noteCount_one": "{{count}} note",
             "noteCount_other": "{{count}} notes",
             "noteCount_many": "{{count}} notes",
-            "comparingAgainstRef": "Comparaison avec {{ref}}",
-            "commitsAheadShort_one": "{{count}} en avance",
-            "commitsAheadShort_other": "{{count}} en avance",
-            "commitsAheadShort_many": "{{count}} en avance",
             "unresolvedConflictOfKind": "Conflit non résolu ({{kind}})",
             "unresolvedConflict": "Conflit non résolu",
             "locallyResolvedConflictOfKind": "Conflit résolu localement ({{kind}})",
@@ -17960,13 +17906,6 @@
                   }
                 }
               },
-              "compare": {
-                "summary": {
-                  "commitsAhead_one": "{{count}} commit d'avance sur {{ref}}",
-                  "commitsAhead_other": "{{count}} commits d'avance sur {{ref}}",
-                  "commitsAhead_many": "{{count}} commits d'avance sur {{ref}}"
-                }
-              },
               "conflict": {
                 "status": {
                   "cards": {
@@ -18215,7 +18154,7 @@
             "resumeInNewNativeChat": "Reprendre dans un nouveau chat",
             "resumeInNewCli": "Reprendre dans un nouveau terminal",
             "resumeInNewCliTooltipFork": "Démarre une nouvelle session de l’agent de terminal avec une copie de cette conversation.",
-            "resumeInNewCliTooltipChat": "Ce chat reste inchangé."
+            "resumeInNewCliTooltipChat": "Ce chat conserve sa propre session et le travail en cours."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "« {{value0}} » sera supprimée. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
@@ -18986,6 +18925,7 @@
           "description": "Il sera déconnecté d’Orca et ne pourra plus ouvrir vos ordinateurs.",
           "remove": "Retirer",
           "removedHere": "Retiré de cet ordinateur",
+          "signOutUnsaved": "Orca n’a pas encore pu déconnecter le téléphone de votre compte, il peut donc toujours ouvrir vos autres ordinateurs. Orca continuera d’essayer, mais seulement jusqu’à ce que vous quittiez Orca.",
           "stillSignedIn": "Orca n’a pas encore pu déconnecter le téléphone de votre compte, il peut donc toujours ouvrir vos autres ordinateurs. Orca continuera d’essayer.",
           "pairedDescription": "Il ne pourra pas se connecter tant que vous ne l’aurez pas appairé à nouveau.",
           "removed": "Téléphone retiré",
@@ -21274,7 +21214,7 @@
           "newAutomation": "Nouvelle automatisation",
           "rowActions": "Actions d'automatisation",
           "tableLastRun": "Dernière exécution",
-          "moved": "L'automatisation a été déplacée vers {host}.",
+          "moved": "L'automatisation a été déplacée vers {{host}}.",
           "moveOriginalKept": "Créé sur {host}, mais l'original n'a pas pu être supprimé. Supprimez-le sur l'ancien hôte.",
           "moveOriginalUnverified": "Créé sur {host}, mais la suppression d'origine n'a pas pu être vérifiée. Vérifiez l'ancien hôte avant de réessayer.",
           "tableHost": "Hôte",
@@ -21521,8 +21461,8 @@
           "orphan": "Les automatisations sans hôte ne peuvent pas en accueillir de nouveaux. Choisissez un hôte sur lequel créer cette automatisation.",
           "unavailable": "Cet hôte ne peut pas encore contenir une nouvelle automatisation. Choisissez un autre hôte sur lequel créer celui-ci.",
           "projectUnavailable": "Choisissez un projet disponible sur cet hôte avant d'enregistrer.",
-          "stale": "{host} a changé pendant que ce formulaire était ouvert. Choisissez-le à nouveau avant de sauvegarder.",
-          "projectStale": "{host} a changé pendant que ce formulaire était ouvert. Choisissez à nouveau le projet avant d'enregistrer.",
+          "stale": "{{host}} a changé pendant que ce formulaire était ouvert. Choisissez-le à nouveau avant de sauvegarder.",
+          "projectStale": "{{host}} a changé pendant que ce formulaire était ouvert. Choisissez à nouveau le projet avant d'enregistrer.",
           "projectMismatch": "Ce projet n'est pas sur {host}. Choisissez un projet sur cet hôte ou sur un autre hôte.",
           "noProjects": "Aucun projet n'est configuré sur {host}. Ajoutez-en un ici ou choisissez un autre hôte.",
           "updateRequired": "Mettez à jour le serveur Orca sur {hosts} pour y stocker les automatisations.",
@@ -22164,7 +22104,6 @@
           "clearSearch": "Effacer la recherche",
           "notInstalled": "Non installé"
         },
-        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Officiel"
         }
@@ -22360,7 +22299,6 @@
         "activityMidReply": "Réponse en cours",
         "activitySubagentOne": "Sous-agent en cours : {{value0}}",
         "activityMonitorOne": "Surveillance : {{value0}}",
-        "workspaceSelectedCount": "{{value0}} sur {{value1}}",
         "collapseNode": "Réduire {{value0}}",
         "expandNode": "Développer {{value0}}",
         "activitySubagentCount_one": "{{count}} sous-agent en cours d’exécution",
@@ -23352,7 +23290,7 @@
         "permissionAgentSettingsUsedHint": "Utilise vos paramètres d’autorisation de {{agent}}.",
         "permissionAgentSettingsUnnamedHint": "Utilise vos paramètres d’autorisation de {{agent}}. Orca ne peut pas afficher ce mode.",
         "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
-        "permissionFullAccessDescription": "Ne demande jamais avant les modifications ou les commandes",
+        "permissionFullAccessDescription": "Ne demande jamais ; dans les chats, pas même pour vos règles ask et vos hooks",
         "permissionFullAccessCodexDescription": "Ne demande jamais ; peut modifier n’importe quel fichier et utiliser le réseau",
         "permissionFullAccessSharedDescription": "Ne demande jamais avant les modifications ou les commandes",
         "pasteFailed": "Échec du collage.",
@@ -23661,9 +23599,6 @@
         "openTerminal": "Répondre dans le terminal",
         "recommended": "Recommandé",
         "stepOf": "{{value0}} sur {{value1}}",
-        "answered": "Répondue",
-        "previous": "Question précédente",
-        "nextQuestion": "Question suivante",
         "back": "Retour",
         "skipAndSubmit": "Passer et envoyer",
         "questionStepLabel": "{{value0}}, {{value1}} sur {{value2}}",
@@ -23864,10 +23799,8 @@
         "byteCount_many": "{{count}} octets"
       },
       "backgroundTasks": {
-        "monitoring": "Surveillance des tâches en arrière-plan",
         "stop": "Arrêter",
         "stopTask": "Arrêter {{value0}}",
-        "stopAll": "Arrêter les tâches en arrière-plan",
         "agent": "Agent d'arrière-plan",
         "workflow": "Flux de travail en arrière-plan",
         "command": "Commande d'arrière-plan",
@@ -23875,7 +23808,6 @@
         "task": "Tâche en arrière-plan",
         "outputFile": "Sortie : {{value0}}",
         "detailsUnavailable": "Les détails des tâches ne sont pas disponibles pour cette session.",
-        "countShellCommandOne": "1 commande shell",
         "stateWorking": "fonctionnement",
         "stateMonitoring": "surveillance",
         "stateWaiting": "en attendant",
@@ -23890,53 +23822,6 @@
         "groupMonitors": "Moniteurs",
         "groupWorkflows": "Flux de travail",
         "groupTasks": "Tâches",
-        "countAgents_one": "{{count}} agent",
-        "countAgents_other": "{{count}} agents",
-        "countAgents_many": "{{count}} agents",
-        "countShell_one": "{{count}} shell",
-        "countShell_other": "{{count}} shells",
-        "countShell_many": "{{count}} shells",
-        "countMonitors_one": "{{count}} moniteur",
-        "countMonitors_other": "{{count}} moniteurs",
-        "countMonitors_many": "{{count}} moniteurs",
-        "countWorkflows_one": "{{count}} flux de travail",
-        "countWorkflows_other": "{{count}} flux de travail",
-        "countWorkflows_many": "{{count}} flux de travail",
-        "countTasks_one": "{{count}} tâche",
-        "countTasks_other": "{{count}} tâches",
-        "countTasks_many": "{{count}} tâches",
-        "headerTotal_one": "{{count}} tâche en arrière-plan",
-        "headerTotal_other": "{{count}} tâches en arrière-plan",
-        "headerTotal_many": "{{count}} tâches en arrière-plan",
-        "stateWorkingCount_one": "{{value0}} en cours",
-        "stateWorkingCount_other": "{{value0}} en cours",
-        "stateWorkingCount_many": "{{value0}} en cours",
-        "stateMonitoringCount_one": "{{value0}} en surveillance",
-        "stateMonitoringCount_other": "{{value0}} en surveillance",
-        "stateMonitoringCount_many": "{{value0}} en surveillance",
-        "stateWaitingCount_one": "{{value0}} en attente",
-        "stateWaitingCount_other": "{{value0}} en attente",
-        "stateWaitingCount_many": "{{value0}} en attente",
-        "stateBlockedCount_one": "{{value0}} à l'état bloqué",
-        "stateBlockedCount_other": "{{value0}} à l'état bloqué",
-        "stateBlockedCount_many": "{{value0}} à l'état bloqué",
-        "stateDoneCount_one": "{{value0}} à l'état terminé",
-        "stateDoneCount_other": "{{value0}} à l'état terminé",
-        "stateDoneCount_many": "{{value0}} à l'état terminé",
-        "stateIdleCount_one": "{{value0}} à l'état arrêté",
-        "stateIdleCount_other": "{{value0}} à l'état arrêté",
-        "stateIdleCount_many": "{{value0}} à l'état arrêté",
-        "stateUnverifiableCount_one": "{{value0}} au statut indisponible",
-        "stateUnverifiableCount_other": "{{value0}} au statut indisponible",
-        "stateUnverifiableCount_many": "{{value0}} au statut indisponible",
-        "headerTotal": "{{value0}} tâches en arrière-plan",
-        "stateBlockedCount": "{{value0}} à l'état bloqué",
-        "stateDoneCount": "{{value0}} à l'état terminé",
-        "stateIdleCount": "{{value0}} à l'état arrêté",
-        "stateMonitoringCount": "{{value0}} en surveillance",
-        "stateUnverifiableCount": "{{value0}} au statut indisponible",
-        "stateWaitingCount": "{{value0}} en attente",
-        "stateWorkingCount": "{{value0}} en cours",
         "openAgent": "Ouvrir {{value0}}"
       },
       "railLabel": "Vos messages",
@@ -24017,7 +23902,10 @@
         "show": "Afficher",
         "role": {
           "generalPurpose": "Usage général"
-        }
+        },
+        "loadingSteps": "Chargement de ses étapes…",
+        "earlierSteps": "Les étapes précédentes ne sont pas affichées",
+        "stepsUnread": "Impossible de lire ses étapes"
       },
       "drop": {
         "messageTitle": "Déposez pour joindre à ce message",
@@ -24548,7 +24436,7 @@
         "statusCanContinueNow": "{{agent}} peut reprendre maintenant.",
         "titleCanContinueNow": "{{agent}} peut reprendre maintenant",
         "turnOnAutoContinue": "Reprise automatique à la réinitialisation",
-        "titleLimitHit": "{{agent}} a atteint sa limite",
+        "titleLimitHit": "Limite du compte atteinte",
         "titleModelLimitHit": "Limite de {{model}} atteinte",
         "titleUnnamedModelLimitHit": "Limite du modèle atteinte",
         "titleIsBack": "{{agent}} est de nouveau disponible",
@@ -25156,7 +25044,14 @@
         "subagentsAndCommandsRegion": "Sous-agents et commandes en arrière-plan",
         "allMixedRegion": "Workers, sous-agents et commandes en arrière-plan",
         "subagentCount_many": "{{count}} sous-agents",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "workflowCount_one": "{{count}} workflow",
+        "workflowCount_other": "{{count}} workflows",
+        "workflowCount_many": "{{count}} workflows",
+        "workflowsRegion": "Workflows",
+        "tasksRegion": "Tâches en arrière-plan",
+        "doneCount": "Terminés : {{count}}",
+        "workflowAgentCount": "{{done}}/{{total}} agents"
       },
       "webhookSetup": {
         "heading": "Configurer un webhook",
@@ -25466,11 +25361,29 @@
       },
       "groupMember": {
         "sendInRoom": "Envoyez vos messages dans le chat de groupe."
+      },
+      "workflowRun": {
+        "failed": "Échec",
+        "running": "En cours",
+        "queued": "En file d’attente",
+        "stopped": "Arrêté",
+        "unknown": "État inconnu",
+        "notRun": "Non exécuté",
+        "done": "Terminé",
+        "failedCount": "{{count}} en échec",
+        "runFailed": "L’exécution a échoué",
+        "progress": "{{done}} agents terminés sur {{total}} affectés",
+        "unphased": "Agents",
+        "more": "+{{count}} de plus",
+        "phaseTitle": "Phase {{index}}",
+        "phasePosition": "Phase {{position}}/{{phases}}",
+        "notListed": "{{count}} de plus non répertorié(s)"
       }
     },
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Ouvrir une copie dans le terminal",
           "switchToTerminalView": "Continuer dans le terminal",
           "switchToChatView": "Continuer dans le chat",
           "allowAutoClose": "Autoriser la fermeture automatique",
@@ -25536,6 +25449,9 @@
           "noWorkspaces": "Aucun espace de travail trouvé.",
           "fallbackRepository": "un dépôt",
           "gitListFailed": "Git n'a pas pu lister les worktrees",
+          "sharedReasonWithMore_one": "Impossible de vérifier {{count}} dépôt ({{names}}, +{{moreCount}} de plus) : {{reason}}. Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
+          "sharedReasonWithMore_other": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus) : {{reason}}. Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
+          "sharedReasonWithMore_many": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus) : {{reason}}. Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "multipleErrorsWithMore_one": "Impossible de vérifier {{count}} dépôt ({{names}}, +{{moreCount}} de plus). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "multipleErrorsWithMore_other": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "multipleErrorsWithMore_many": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
@@ -26052,7 +25968,7 @@
         "claudeArtifactToolSearchPublish": "publier",
         "claudeArtifactToolSearchTokens": "jetons",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "Afficher le bouton « Continuer dans le terminal »",
+        "continueInTerminalButtonTitle": "Afficher le bouton « Ouvrir une copie dans le terminal »",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Activer ou désactiver la compaction en arrière-plan",
         "backgroundCompactionTitle": "Compaction en arrière-plan",
@@ -26631,6 +26547,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "Cet interrupteur ne concerne que cet ordinateur. Les serveurs qu'Orca configure via WSL ou SSH n'envoient pas eux-mêmes de données d'utilisation anonymes. Un autre ordinateur exécutant l'app Orca a son propre interrupteur.",
+        "diagnosticsThisComputer": "Le fichier concerne Orca sur cet ordinateur, pas sur {{host}}.",
         "loadFailed": "Impossible de charger les paramètres de cet hôte.",
         "updateHostToChange": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre.",
         "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
@@ -27157,6 +27075,24 @@
       "web": {
         "pairFromTerminal": "Pour appairer un téléphone avec ce serveur, ouvrez un terminal et exécutez `orca pair --mobile`."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} installé",
+        "addedToPhotos": "{{name}} ajouté à Photos",
+        "savedToDownloads": "{{name}} enregistré dans Téléchargements",
+        "adding": "Ajout à {{device}}…",
+        "addingFile": "Ajout de {{name}}…",
+        "addingFileOfMany": "Ajout de {{name}}… ({{position}} sur {{total}})",
+        "unknownSource": "Faites glisser ces fichiers depuis l'explorateur de fichiers pour les ajouter.",
+        "serverCannotReceive": "Impossible de copier les fichiers sur l'ordinateur qui exécute cet appareil. Les espaces de travail sur un hôte SSH ne sont pas pris en charge.",
+        "otherComputer": "Ces fichiers se trouvent sur un autre ordinateur que cet appareil et ne peuvent donc pas être ajoutés.",
+        "addedCount": "{{count}} fichiers ajoutés",
+        "addedCount_one": "{{count}} fichier ajouté",
+        "addedCount_other": "{{count}} fichiers ajoutés",
+        "moreFailures": "…et {{count}} de plus",
+        "addedCount_many": "{{count}} fichiers ajoutés"
+      }
     }
   },
   "dashboardPopout": {
@@ -27595,6 +27531,7 @@
         "alreadyAdded": "{{distro}} est déjà un hôte.",
         "distroStopped": "{{distro}} s'est arrêtée depuis la lecture de la liste. Choisissez « Démarrer et ajouter » pour la démarrer.",
         "distroUnverifiable": "WSL n’a pas répondu si {{distro}} est en cours d’exécution. Actualisez la liste, ou ajoutez-la depuis la boîte de dialogue, qui la démarre si nécessaire.",
+        "distroListUnavailable": "Windows n’a pas fourni à Orca la liste des distributions WSL installées. Réessayez dans un instant.",
         "wsl1": "{{distro}} utilise WSL 1, qu'Orca ne prend plus en charge. Convertissez-la en WSL 2 dans un terminal Windows avec : {{command}}",
         "notRegistered": "{{distro}} n'est pas une distro WSL installée. Exécutez {{command}} dans un terminal Windows pour voir celles qui sont installées, ou réinstallez-la et réessayez.",
         "sshManaged": "{{distro}} exécute déjà le serveur Orca de « {{server}} », auquel cet ordinateur accède via SSH. Supprimez d'abord ce serveur ; son déplacement vers un hôte WSL n'est pas encore pris en charge."
@@ -27617,7 +27554,28 @@
         "installLockWaitGivesUp_one": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca cesse d’attendre dans environ {{count}} minute.",
         "installLockWaitGivesUp_other": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca cesse d’attendre dans environ {{count}} minutes.",
         "installLockWaitGivesUp_many": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca cesse d’attendre dans environ {{count}} minutes.",
-        "installLockWaitHolderGone": "L’autre installation d’Orca dans cette distribution s’est arrêtée. Orca prend le relais dans quelques secondes."
+        "installLockWaitHolderGone": "L’autre installation d’Orca dans cette distribution s’est arrêtée. Orca prend le relais dans quelques secondes.",
+        "setAsideServerRunning": "Un serveur Orca est toujours en cours d’exécution dans {{distro}} (processus {{pid}}). Fermez Orca partout ailleurs où il est connecté à {{distro}}. Si le serveur continue de s’exécuter, arrêtez-le avec `kill {{pid}}` dans {{distro}}. Cela ferme aussi ses terminaux et agents ouverts. Réessayez ensuite.",
+        "setAsidePortHere": "Un programme dans {{distro}} utilise le port {{port}}. Fermez-le, puis réessayez.",
+        "setAsidePortOtherDistro": "Un programme dans une autre distribution WSL utilise le port {{port}}. Fermez-le, puis réessayez.",
+        "setAsidePortInUse": "Un programme dans {{distro}} ou dans une autre distribution WSL utilise le port {{port}}. Fermez-le, puis réessayez.",
+        "setAsideHolderUnproven": "Orca ne peut pas confirmer que le dernier serveur utilisant ces données s’est arrêté. Fermez Orca partout ailleurs où il est connecté à {{distro}}, puis réessayez.",
+        "setAsideOtherDisk": "Les données d’Orca pour {{distro}} se trouvent sur un disque distinct qu’une autre distribution utilise peut-être. Déplacez {{folder}} vers le disque de la distribution, puis réessayez.",
+        "setAsideNoNetworkList": "Orca n’a pas pu vérifier {{distro}} : ses connexions réseau n’ont pas pu être lues. Rien n’a été modifié. Si cela se reproduit, essayez `wsl --shutdown` dans Windows, puis reconnectez-vous. Cela arrête aussi toutes les autres distributions et Docker Desktop.",
+        "setAsideNoProcessList": "Orca n’a pas pu vérifier {{distro}} : ses programmes en cours d’exécution n’ont pas pu être lus. Rien n’a été modifié. Si cela se reproduit, essayez `wsl --shutdown` dans Windows, puis reconnectez-vous. Cela arrête aussi toutes les autres distributions et Docker Desktop.",
+        "setAsideContainer": "Orca n’a pas pu vérifier {{distro}} : Orca s’y exécute aussi dans un conteneur. Rien n’a été modifié. Fermez-le dans le conteneur, puis réessayez.",
+        "setAsideUnanswered": "Orca n’a pas pu vérifier {{distro}} : l’ancien serveur n’a pas donné de réponse claire. Rien n’a été modifié. Fermez Orca partout ailleurs où il est connecté à {{distro}}, puis réessayez. Si cela se reproduit, exécutez `wsl --shutdown` dans Windows, puis reconnectez-vous. Cela arrête aussi toutes les autres distributions et Docker Desktop.",
+        "setAsideMoveFailed": "Orca n’a pas pu vérifier {{distro}} : les anciens fichiers n’ont pas pu être déplacés. Rien n’a été modifié. Vérifiez que son disque n’est ni plein ni en lecture seule, puis réessayez.",
+        "setAsideUnfinished": "Orca n’a pas pu vérifier {{distro}} : quelque chose a changé pendant la vérification. Rien n’a été modifié. Réessayez."
+      },
+      "setAside": {
+        "button": "Mettre de côté les anciens fichiers du serveur…",
+        "accessibleLabel": "Mettre de côté les anciens fichiers du serveur dans {{distro}}…",
+        "needed": "Orca ne peut pas savoir si un ancien serveur dans {{distro}} s’est arrêté.",
+        "title": "Mettre de côté les anciens fichiers du serveur ?",
+        "description": "Orca ne peut pas savoir si un ancien serveur dans {{distro}} s’est arrêté. Si c’est le cas, Orca met de côté les fichiers laissés par ce serveur et se connecte. Rien n’est supprimé, et rien de ce qui est en cours d’exécution n’est arrêté.",
+        "cancel": "Annuler",
+        "action": "Mettre de côté et connecter"
       }
     },
     "agentSummary": {
@@ -27984,11 +27942,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} n'est pas authentifié. Étape suivante : exécutez {{command}} dans cet environnement.",
       "authRequiredVariable": "{{providerName}} n'est pas authentifié. Étape suivante : définissez {{variable}} dans cet environnement.",
-      "authRequiredGitea": "Gitea n’est pas authentifié. Étape suivante : définissez ORCA_GITEA_TOKEN et l’URL de votre serveur Gitea dans Paramètres > Intégrations (ou ORCA_GITEA_API_BASE_URL) dans cet environnement.",
+      "authRequiredGitea": "Gitea n’est pas authentifié. Étape suivante : définissez ORCA_GITEA_TOKEN dans cet environnement (sous macOS et Linux, dans le profil de votre shell) et redémarrez Orca. Dans Paramètres > Intégrations, saisissez uniquement l’URL de votre serveur Gitea (ou définissez ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Bitbucket n'est pas authentifié. Étape suivante : connectez Bitbucket dans Paramètres > Intégrations, ou définissez ORCA_BITBUCKET_* dans cet environnement.",
       "signInHintCommand": "Exécutez {{command}} dans cet environnement",
       "signInHintVariable": "Définissez {{variable}} dans cet environnement",
-      "signInHintGitea": "Définissez ORCA_GITEA_TOKEN et l’URL de votre serveur Gitea dans Paramètres > Intégrations",
+      "signInHintGitea": "Définissez ORCA_GITEA_TOKEN dans cet environnement et l’URL de votre serveur Gitea dans Paramètres > Intégrations",
       "signInHintBitbucket": "Connectez Bitbucket dans Paramètres > Intégrations",
       "dirty": "commitez ou abandonnez les modifications locales avant de créer une {{reviewLabel}}.",
       "detachedHead": "passez sur une branche avant de créer une {{reviewLabel}}.",
@@ -28033,7 +27991,9 @@
         "stackRegistrationFailed": "La pull request a été créée, mais GitHub n'a pas pu l'ajouter à la stack. Réessayez pour terminer l'enregistrement dans la stack."
       },
       "baseHeadTitleRequired": "la branche de base, la branche source et le titre sont requis.",
-      "baseAndTitleRequired": "la branche de base et le titre sont obligatoires."
+      "baseAndTitleRequired": "la branche de base et le titre sont obligatoires.",
+      "authRequiredAzureDevOps": "Azure DevOps n'est pas authentifié. Étape suivante : définissez ORCA_AZURE_DEVOPS_TOKEN dans cet environnement (et ORCA_AZURE_DEVOPS_API_BASE_URL pour les serveurs auto-hébergés).",
+      "signInHintAzureDevOps": "Définissez ORCA_AZURE_DEVOPS_TOKEN (et ORCA_AZURE_DEVOPS_API_BASE_URL pour les serveurs auto-hébergés)"
     },
     "thinking": {
       "off": "Désactivé",
@@ -28673,7 +28633,7 @@
       "chatBillingDetail": "paiement à l’usage",
       "chatBillingShort": "GCP",
       "loginNow": "Connexion agy actuelle",
-      "signedInUnread": "agy est connecté",
+      "signedInUnread": "Connecté",
       "unreadDetail": "Affichez le compte pour savoir lequel c’est. macOS peut vous demander d’autoriser l’accès au trousseau.",
       "showAccount": "Afficher le compte",
       "agyCli": "agy CLI",
@@ -29936,7 +29896,7 @@
     "wslMoveInstallHeld": "Un projet est en cours de déplacement vers son hôte WSL. Installez la mise à jour une fois le déplacement terminé.",
     "wslMoveUndoInstallHeld": "Un projet est en train de revenir de son hôte WSL. Installez la mise à jour une fois l'opération terminée.",
     "failure": {
-      "automaticInstallTerminalBusy": "Certains terminaux seraient fermés au redémarrage. Orca réessaiera lors d’une prochaine vérification des mises à jour.",
+      "automaticInstallTerminalBusy": "Un redémarrage interromprait le travail en cours. Orca réessaiera lors d’une prochaine recherche de mises à jour.",
       "macStagingTimeout": "macOS prépare toujours la mise à jour. Si cela persiste, quittez Orca et rouvrez-le.",
       "automaticInstallCheckpointFailed": "Orca n’a pas pu enregistrer la fenêtre actuelle avant le redémarrage. Réessayez d’installer la mise à jour.",
       "releaseNotReady": "Aucune version plus récente n'est encore disponible pour cet appareil. Vérifiez à nouveau plus tard.",
@@ -30395,7 +30355,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} a été ajouté à {{distro}}",
+    "addedNext": "Lancez les agents et les terminaux depuis la nouvelle entrée. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows.",
+    "back": "Retour",
     "choice": "Garder sur {{drive}}, exécuter les agents dans {{distro}}",
+    "confirm": "Confirmer",
+    "done": "Terminé",
     "updateHost": "Mettez à jour Orca dans {{distro}} pour y exécuter des agents dans un dossier d’un lecteur Windows.",
     "warning": "Pour les agents et les terminaux uniquement. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows. Les modifications faites depuis Windows apparaissent à l’actualisation. La recherche et l’ouverture rapide peuvent être lentes ou expirer sur les grands dossiers. Le Git que les agents exécutent eux-mêmes à cet endroit peut signaler de faux changements de fin de ligne et être lent."
   },
@@ -30946,7 +30911,9 @@
       "cancelled": "Déplacement annulé. Rien n'a été déplacé.",
       "finishedEarlierMove": "Orca a d'abord terminé un déplacement précédent vers {{distro}}. Rechargez la fenêtre, puis relancez ce déplacement.",
       "mappedDriveUnverifiable": "Orca n'a pas pu vérifier une lettre de lecteur sur laquelle certains projets sont enregistrés. Assurez-vous que le lecteur est connecté, puis réessayez.",
-      "nothingMovable": "Aucun de ces projets ne peut encore être déplacé vers l'hôte {{distro}}. Chacun indique pourquoi."
+      "nothingMovable": "Aucun de ces projets ne peut encore être déplacé vers l'hôte {{distro}}. Chacun indique pourquoi.",
+      "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver les modifications non enregistrées de ces fichiers. Enregistrez-les ou fermez-les, puis réessayez :",
+      "windowNotSaved": "Rien n'a été déplacé, car une fenêtre Orca n'a pas pu sauvegarder à temps son texte non enregistré. Réessayez."
     },
     "step": {
       "preparing": "Préparation",
@@ -31026,6 +30993,9 @@
       "distroReplacedRegistryUnreadable": "Impossible de lire la liste des distributions WSL de Windows, rien n’a donc été déplacé. Choisissez à nouveau Déplacer vers l’hôte.",
       "distroReplacedMoveRunning": "Un déplacement vers l’hôte de {{distro}} est déjà en cours. Choisissez à nouveau Déplacer vers l’hôte quand il sera terminé.",
       "deferred": "Finalisation de votre déplacement vers l'hôte {{distro}} : certains terminaux ou chats sont encore occupés.",
+      "waitingConnectFailed": "Votre déplacement vers l'hôte {{distro}} est en attente, car Orca n'a pas pu s'y connecter.",
+      "waitingConnectOnLaunchOff": "Votre déplacement vers l'hôte {{distro}} est en attente, car Connecter au lancement est désactivé. Choisissez Revérifier pour continuer.",
+      "waitingTryFailed": "La dernière tentative de déplacement vers l'hôte {{distro}} n'a pas abouti. Choisissez Revérifier pour réessayer.",
       "stuck": "Un déplacement précédent vers l'hôte {{distro}} n'est pas encore entièrement finalisé.",
       "declined": "Le déplacement est en pause, car vous avez ramené ces projets sur cet ordinateur.",
       "stateLost": "Orca a perdu votre choix précédent pour {{distro}} et ne déplacera donc pas ces projets de lui-même.",
@@ -31113,6 +31083,11 @@
       "openSettings": "Ouvrir les paramètres des hôtes WSL",
       "driveNoPathWhy": "Orca n’ouvre plus les projets situés sur un lecteur Windows via WSL, et celui-ci n’a aucun chemin de lecteur Windows qu’Orca puisse ouvrir. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
       "folderDriveNoPathWhy": "Orca n’ouvre plus les dossiers situés sur un lecteur Windows via WSL, et ceux-ci n’ont aucun chemin de lecteur Windows qu’Orca puisse ouvrir. Vous pouvez retirer ces espaces de travail de dossier d’Orca. Vos fichiers restent où ils sont."
+    },
+    "typingLock": {
+      "title": "Finalisation du déplacement du projet…",
+      "giveBackTitle": "Préparation de vos projets pour un nouveau déplacement…",
+      "description": "Votre texte non enregistré est conservé. Vous pourrez de nouveau écrire dans un instant. Les terminaux et les discussions continuent."
     }
   },
   "automations": {
@@ -31525,12 +31500,13 @@
       "noIosSimulators": "Aucun simulateur iOS trouvé. Ajoutez-en un dans Xcode Settings > Platforms.",
       "simctlUnavailable": "xcrun simctl n’est pas disponible.",
       "simulatorToolsUnavailable": "Les outils Xcode Simulator ne sont pas disponibles. Installez Xcode dans sa version complète, ouvrez-le une fois, puis sélectionnez-le avec `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.",
+      "requiresMacos14": "Le simulateur iOS nécessite macOS 14 ou une version ultérieure.",
       "requiresMacosXcode": "Le simulateur iOS nécessite macOS avec Xcode Command Line Tools.",
       "simulatorNotFound": "Simulateur {{udid}} introuvable. Créez-en un via Xcode > Window > Devices and Simulators.",
       "serveSimUnavailable": "serve-sim n’est pas disponible.",
       "serveSimNoEndpoints": "serve-sim n’a renvoyé aucun point de terminaison de diffusion.",
       "serveSimEndpointUnreachable": "serve-sim a démarré, mais son point de terminaison de diffusion est inaccessible.",
-      "deviceHubInputBlocked": "Device Hub de Xcode a pris le contrôle des entrées de ce simulateur : les touchers et la saisie ne lui parviendront pas. Quittez Device Hub, puis reconnectez le simulateur.",
+      "deviceHubInputBlocked": "Device Hub de Xcode ou un autre outil d’automatisation a pris le contrôle des entrées de ce simulateur : les touchers et la saisie risquent de ne pas lui parvenir. Quittez cet outil et reconnectez le simulateur, ou utilisez Réparer les entrées dans le panneau de l’émulateur.",
       "androidSdkMissing": "SDK Android introuvable. Installez Android Studio et définissez ANDROID_HOME.",
       "adbUnavailable": "adb n’est pas disponible.",
       "noAndroidDevices": "Aucun appareil Android ni AVD trouvé. Créez-en un dans Android Studio.",
@@ -31539,7 +31515,17 @@
       "avdBootTimeout": "L’AVD « {{avdName}} » n’a pas fini de démarrer à temps.",
       "avdExitedBeforeBoot": "L’AVD « {{avdName}} » s’est arrêté avant la fin du démarrage : {{detail}}",
       "scrcpyDownloadFailed": "Impossible de télécharger le serveur scrcpy : {{detail}}",
-      "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué."
+      "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué.",
+      "simulatorNotResponding": "Le simulateur ne répond plus (délai dépassé pour simctl {{command}}). Redémarrez le simulateur, puis réessayez.",
+      "simulatorChanged": "Cet espace de travail n’utilise plus ce simulateur, rien n’a donc été modifié. Réessayez sur le simulateur actuel.",
+      "noAppForUrl": "Aucune application de cet appareil ne peut ouvrir ce lien.",
+      "foldersUnsupported": "Les dossiers ne peuvent pas être ajoutés à un appareil.",
+      "uninstallableFile": "Les fichiers {{extension}} ne peuvent pas être installés ici.",
+      "androidAppOnIos": "Les applications Android ne peuvent pas s'exécuter sur un iOS Simulator.",
+      "iosAppOnAndroid": "Les applications iOS ne peuvent pas s'exécuter sur un émulateur Android.",
+      "droppedFileMissing": "Fichier introuvable.",
+      "noFilesStorage": "Ce simulateur n'a pas de stockage Fichiers.",
+      "mediaScanFailed": "{{name}} a été enregistré, mais Photos pourrait ne pas l'afficher : l'analyse des médias a échoué."
     },
     "pane": {
       "listDevicesFailed": "Impossible de lister les appareils d’émulation.",
@@ -31567,6 +31553,9 @@
       "missingOnServer": "L’appareil enregistré n’est plus sur {{host}}. Choisissez un autre appareil.",
       "firstUseOnServer": "Choisissez votre premier appareil. Orca mémorisera les sélections réussies sur {{host}}."
     },
+    "menu": {
+      "chooseDevice": "Choisir un appareil d’émulateur…"
+    },
     "picker": {
       "choose": "Choisir un émulateur",
       "search": "Rechercher des appareils…",
@@ -31587,6 +31576,75 @@
       "keywordClipboard": "presse-papiers",
       "keywordCopy": "copier",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Affichage graphique Android",
+      "androidGpuDescription": "Moteur de rendu des appareils virtuels Android démarrés par Orca. « Réglage de l'AVD » suit toujours le mode graphique de chaque appareil. « Automatique » aussi, sauf sous macOS, où il utilise le GPU de l'hôte pour les appareils dont le mode est automatique ou non défini.",
+      "gpuAuto": "Automatique",
+      "gpuHost": "GPU de l'hôte",
+      "gpuAvd": "Réglage de l'AVD",
+      "androidGpuSearch": "Choisissez si les appareils virtuels Android utilisent le GPU de l'hôte pour le rendu.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "rendu"
+    },
+    "iosClipboard": {
+      "label": "Copier de l'iOS Simulator vers cet ordinateur",
+      "description": "Synchronise avec cet ordinateur le texte copié dans les simulateurs ouverts à partir de maintenant.",
+      "searchDescription": "Place le texte copié sur un simulateur iOS dans le presse-papiers de cet ordinateur.",
+      "keywordIos": "simulateur ios"
+    },
+    "control": {
+      "updateServer": "Mettez à jour Orca sur {{host}} pour utiliser cette fonction.",
+      "updateOrca": "Redémarrez Orca pour utiliser cette fonction."
+    },
+    "actions": {
+      "more": "Plus d'actions",
+      "shake": "Secouer",
+      "screenshot": "Faire une capture d'écran",
+      "openUrl": "Ouvrir une URL…",
+      "shakeFailed": "Impossible de secouer l'appareil.",
+      "screenshotFailed": "Impossible de faire une capture d'écran.",
+      "openUrlFailed": "Impossible d'ouvrir le lien.",
+      "failed": "L'appareil n'a pas répondu. Réessayez.",
+      "back": "Retour",
+      "recentApps": "Applications récentes",
+      "rotateLeft": "Pivoter à gauche",
+      "rotateRight": "Pivoter à droite",
+      "volumeUp": "Augmenter le volume",
+      "volumeDown": "Baisser le volume",
+      "power": "Bouton d'alimentation (verrouiller ou réveiller)"
+    },
+    "openUrl": {
+      "label": "Lien web ou lien profond",
+      "submit": "Ouvrir",
+      "recent": "Liens récents",
+      "clearRecent": "Effacer",
+      "invalid": "Saisissez un lien complet sans espaces, comme https://example.com ou myapp://path."
+    },
+    "keyboard": {
+      "menu": "Clavier",
+      "failed": "Impossible de modifier le clavier du simulateur.",
+      "sendEscape": "Envoyer Échap",
+      "toggleSoftware": "Afficher ou masquer le clavier virtuel",
+      "simulateHardware": "Simuler un clavier physique",
+      "capture": "Capture du clavier"
+    },
+    "frame": {
+      "label": "Cadre de l'appareil",
+      "match": "Selon l'appareil",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Sans cadre"
+    },
+    "repair": {
+      "title": "Réparer les entrées sur {{device}} ?",
+      "description": "Cette action redémarre l’interface système du simulateur et ferme les apps en cours : les données non enregistrées peuvent être perdues. Le simulateur reste allumé.",
+      "action": "Réparer les entrées",
+      "shared": "D’autres espaces de travail utilisent aussi ce simulateur et seront déconnectés.",
+      "restarted": "Les services d’entrée du simulateur ont été redémarrés. Touchez l’écran pour vérifier que les entrées fonctionnent.",
+      "failed": "Impossible de réparer les entrées du simulateur.",
+      "working": "Réparation des entrées et reconnexion…",
+      "open": "Réparer les entrées…"
     }
   },
   "ephemeralVm": {
@@ -32446,6 +32504,7 @@
       "sortSmartDescription": "Les bots qui ont besoin de vous passent en premier, puis le tri se fait par activité récente.",
       "manualSortSwitchDescription": "Avec le tri « Manuel », les bots restent là où vous les déposez.",
       "hidePaused": "Masquer les bots en pause",
+      "workerDisplay": "Affichage des workers",
       "hideSleepingWorkers": "Masquer les workers en veille",
       "hideSleepingWorkersAria": "Masquer les espaces de travail de workers d’un bot dans lesquels rien ne s’exécute",
       "hideShared": "Masquer les agents partagés",
@@ -35048,7 +35107,8 @@
         "ask": "Demander à l’administrateur",
         "asked": "Votre administrateur Slack a été prévenu.",
         "check": "Revérifier",
-        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela."
+        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
+        "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
       }
     },
     "whoCanAsk": {
@@ -35641,6 +35701,7 @@
         "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application.",
         "manualGeneric": "Impossible de se connecter à {{service}}. Réessayez.",
         "apiRefused": "{{service}} a refusé la connexion : {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Corrigez ou supprimez cette variable d’environnement sur {{host}}, puis redémarrez Orca.",
         "platformPolicy": "{{service}} a bloqué cette application (politique de la plateforme).",
         "botFeatureDisabled": "Activez la fonctionnalité de bot pour cette application dans la console développeur {{service}}.",
         "network": "Impossible de joindre {{service}} (réseau ou proxy)."
@@ -36234,7 +36295,6 @@
     "updateAllCount_one": "Tout mettre à jour ({{count}})",
     "updateAllCount_many": "Tout mettre à jour ({{count}})",
     "updateAllCount_other": "Tout mettre à jour ({{count}})",
-    "updateFailedFallback": "Échec de la mise à jour.",
     "updateAvailable": "Mise à jour disponible"
   },
   "backgroundWorkerPaused": {
@@ -36300,6 +36360,7 @@
     "toolsLabel": "Outils de l'application",
     "workspaces": "Espaces de travail",
     "more": "Plus",
+    "resources": "Ressources",
     "customize": "Personnaliser",
     "pageRegion": "Page",
     "account": "Compte",
@@ -36934,5 +36995,13 @@
     "noticeSettingsLink": "Paramètres › Agents",
     "turnOff": "Désactiver",
     "gotIt": "Compris"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "Le clonage s’exécute sans interaction (BatchMode=yes) sur la machine qui hébergera le dépôt, avec les clés SSH et l’agent de la machine cible plutôt que ceux de cet ordinateur.",
+      "sshPassphrase": "Une clé protégée par une phrase secrète ne peut pas la demander sur la machine cible. Chargez-la donc dans un agent sur la machine cible (ssh-add), puis réessayez.",
+      "untrustedHostKey": "La machine cible ne fait pas encore confiance à cette clé d’hôte — connectez-vous une fois depuis un shell sur la machine cible pour l’enregistrer dans son fichier known_hosts.",
+      "httpsSignIn": "Ce clonage ne peut pas vous demander de vous connecter. Git a donc besoin d’identifiants de connexion enregistrés pour cet hôte sur la machine qui effectue le clonage (pour GitHub, connectez-vous avec gh auth login, puis exécutez gh auth setup-git). Si plusieurs comptes sont enregistrés, indiquez celui à utiliser dans l’URL : https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

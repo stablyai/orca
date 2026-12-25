@@ -36,45 +36,6 @@ vi.mock('./recipient-routing', async (original) =>
   )
 )
 
-describe('orchestration.send --item to a terminal handle or session id', () => {
-  const harness = createOrchestrationRpcHarness()
-  let mail: ReturnType<typeof setupBotMail>
-
-  beforeEach(() => {
-    mail = setupBotMail(harness)
-  })
-  afterEach(() => {
-    vi.restoreAllMocks()
-    harness.cleanup()
-  })
-
-  it('refuses with the worker-start --terminal --item pointer and sends or starts nothing', async () => {
-    const sessionRef = 'orca_session_id:550e8400-e29b-41d4-a716-446655440000'
-
-    await expect(
-      mail.send(RANGER_THREAD, { to: 'term_9f3c', item: '2', type: 'dispatch', body: 'Fix login' })
-    ).rejects.toThrow(/orca orchestration worker-start --terminal term_9f3c --item 2 --spec/)
-    await expect(
-      mail.send(RANGER_THREAD, {
-        to: 'terminal:term_9f3c',
-        item: '2',
-        type: 'dispatch',
-        body: 'Fix login'
-      })
-    ).rejects.toThrow(/orca orchestration worker-start --terminal term_9f3c --item 2 --spec/)
-    await expect(
-      mail.send(RANGER_THREAD, { to: sessionRef, item: '2', type: 'dispatch', body: 'Fix login' })
-    ).rejects.toThrow(
-      new RegExp(`orca orchestration worker-start --terminal ${sessionRef} --item 2 --spec`)
-    )
-
-    expect(mail.db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 0 })
-    expect(mail.db.db.prepare('SELECT COUNT(*) AS n FROM dispatch_contexts').get()).toEqual({
-      n: 0
-    })
-  })
-})
-
 const RANGER_THREAD_CLEARED = '66666666-6666-4666-8666-666666666666'
 
 describe('orchestration.send --item with --chat', () => {

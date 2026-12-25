@@ -13,7 +13,7 @@ import {
 import { soulSpecialty } from '../../shared/bot-roster'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { messageWords } from '../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import type { KnownPairedBotRoster } from './paired-bot-rosters'
+import type { KnownPairedBotRoster } from './hosts/paired-bot-rosters'
 
 /** A picked chat as the host's own list has it: `--chat` only for one of the bot's chats that takes
  *  mail; any doubt (an unread list included) says it can't, and never falls back to the Home Chat. */

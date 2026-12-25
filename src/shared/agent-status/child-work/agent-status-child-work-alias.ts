@@ -12,6 +12,7 @@ import {
   type AgentStatusSubject
 } from '../contracts/agent-status-subject'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 
 const CHILD_ALIAS_KEY_PREFIX = 'agent-child-work-alias-v1:'
 const MAX_ALIAS_PART_LENGTH = 512
@@ -44,18 +45,6 @@ export type AgentChildWorkAliasInput = {
 
 export type AgentChildWorkAliasRecord = AgentChildWorkAliasInput & {
   revision: number
-}
-
-function hasOnlyKeys(
-  record: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[] = []
-): boolean {
-  const keys = Object.keys(record)
-  return (
-    required.every((key) => Object.hasOwn(record, key)) &&
-    keys.every((key) => required.includes(key) || optional.includes(key))
-  )
 }
 
 function isRevision(value: unknown): value is number {

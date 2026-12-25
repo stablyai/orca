@@ -9,22 +9,11 @@ import { normalizeAgentStatusPayload } from '../contracts/agent-status-types'
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
 import { measureUtf8ByteLength } from '../../text/utf8-byte-limits'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 
 const MAX_STATUS_BYTES = 256 * 1024
 const MAX_ID_LENGTH = 4_096
 const STATUS_STRUCTURE_LIMITS = { structuralTokens: 16_384, nestingDepth: 24 } as const
-
-function hasOnlyKeys(
-  record: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[] = []
-): boolean {
-  const keys = Object.keys(record)
-  return (
-    required.every((key) => Object.hasOwn(record, key)) &&
-    keys.every((key) => required.includes(key) || optional.includes(key))
-  )
-}
 
 function isTimestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0

@@ -74,18 +74,22 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     [activeWorktreeId, createTab, openNewTerminalTabInActiveWorkspace, setActiveTabType]
   )
 
-  const handleNewSimulatorTab = useCallback(() => {
-    if (!activeWorktreeId) {
-      return
-    }
-    const targetGroupId =
-      useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
-      useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
-    void openMobileEmulatorTab(activeWorktreeId, {
-      placement: 'rightSplit',
-      targetGroupId: targetGroupId ?? undefined
-    }).catch(showClientCreationActionError)
-  }, [activeWorktreeId])
+  const handleNewSimulatorTab = useCallback(
+    (options?: { chooseDevice?: boolean }) => {
+      if (!activeWorktreeId) {
+        return
+      }
+      const targetGroupId =
+        useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
+        useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+      void openMobileEmulatorTab(activeWorktreeId, {
+        ...options,
+        placement: 'rightSplit',
+        targetGroupId: targetGroupId ?? undefined
+      }).catch(showClientCreationActionError)
+    },
+    [activeWorktreeId]
+  )
 
   const openNewBrowserTab = useCallback(
     (splitDirection?: TabSplitDirection) => {

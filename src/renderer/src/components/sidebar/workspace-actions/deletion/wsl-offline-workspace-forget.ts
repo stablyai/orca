@@ -16,7 +16,7 @@ import { toWorktreeDeleteIdentities } from './worktree-delete-request'
 /**
  * The distro an offline workspace sits in: its project's (a WSL or mapped-drive project), or its
  * own (a Windows-drive project's workspace inside WSL). Pure path checks against the shares drive
- * letters last mapped to, so deciding it never touches the distro (E9).
+ * letters last mapped to, so deciding it never touches the distro.
  */
 export function wslOfflineWorkspaceDistro(
   state: Pick<AppState, 'wslBridgeOffline' | 'repos'>,
