@@ -78,6 +78,7 @@ describe("the plugin's copy of Orca's Claude hook", () => {
   const settings = (command: string): string =>
     JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } })
 
+  // Runs the real hook script about 15 times, which is slow on Windows runners.
   it('reports only while the settings file Claude reads has no Orca hook', async () => {
     const file = join(home, '.claude', 'settings.json')
     const plugin = { CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT }
