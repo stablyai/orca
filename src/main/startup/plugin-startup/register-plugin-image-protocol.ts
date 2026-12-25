@@ -1,4 +1,4 @@
-import { protocol } from 'electron'
+import { app, protocol } from 'electron'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -18,6 +18,8 @@ import {
 } from '../../plugins/runtime/plugin-runtime-binding'
 import { setPluginHostRendererRequest } from '../../plugins/view/plugin-host-renderer-actions'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
+import { createDesktopPluginPairedRuntimeHosts } from '../../plugins/runtime/plugin-paired-runtime-desktop-hosts'
+import { setPluginPairedRuntimeHosts } from '../../plugins/workers/host-api/plugin-paired-runtime-hosts'
 import { mainWindow } from '../../window/app-window-registry'
 import { mainProcessState as state } from '../main-process-state'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
@@ -96,8 +98,13 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     setPluginFrameGuestLogSink(null)
     setPluginHostRendererRequest(null)
     setPluginViewForRpc(null)
+    setPluginPairedRuntimeHosts(null)
   })
   bindPluginDesktopViews(state.isServeMode, pluginService, mainWindow, runtime)
+  // Only the desktop sidebar shows paired servers' workspaces, so only it lists and opens them.
+  setPluginPairedRuntimeHosts(
+    state.isServeMode ? null : createDesktopPluginPairedRuntimeHosts(app.getPath('userData'))
+  )
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   registerRollback(

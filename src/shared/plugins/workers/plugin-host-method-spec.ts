@@ -15,6 +15,9 @@ export type PluginHostMethodSpec<
   /** Minor in which each optional param was added. Why: an added param is new surface a plugin
    *  must be able to require (`api.minor`, `engines.orca`), even though the method is older. */
   paramsSince?: Readonly<Record<string, number>>
+  /** Minor in which a result field appeared, or a param began taking more values, keyed by that
+   *  field or param. Why: like `paramsSince`, growth a plugin must be able to require. */
+  extendedSince?: Readonly<Record<string, number>>
   /** Minor that deprecated it; it keeps working until the next major. */
   deprecatedSince?: number
   /** Not frozen yet: only development plugins may call it, and no minor, method list or typings
@@ -59,7 +62,8 @@ export function pluginHostMethodNewestMinorFor(
 ): number {
   return Math.max(
     pluginHostMethodSinceFor(entry, surface),
-    ...Object.values(entry.paramsSince ?? {})
+    ...Object.values(entry.paramsSince ?? {}),
+    ...Object.values(entry.extendedSince ?? {})
   )
 }
 
