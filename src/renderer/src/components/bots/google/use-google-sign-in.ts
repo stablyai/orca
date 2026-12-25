@@ -11,6 +11,7 @@ import type {
 } from '../../../../../shared/google/google-connect-types'
 import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -103,7 +104,7 @@ export function useGoogleSignIn(
           setRun(null)
           setState({
             kind: 'failed',
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage(error),
             ...(error instanceof GoogleSignInFailedError && error.errorCode
               ? { errorCode: error.errorCode }
               : {})

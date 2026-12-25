@@ -1,5 +1,6 @@
 import type { BigIntStats } from 'node:fs'
 import { stat } from 'node:fs/promises'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const JOURNAL_LEGACY_SOURCE_RECEIPT = 'journal.legacy-source-copy.v1'
 export const JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION = {
@@ -127,7 +128,7 @@ export function sameJournalLegacySource(
   } catch {
     return false
   }
-  if (!isRecord(stored) || !isRecord(stored.wal)) {
+  if (!isPlainRecord(stored) || !isPlainRecord(stored.wal)) {
     return false
   }
   const { wal, ...file } = current
@@ -137,12 +138,8 @@ export function sameJournalLegacySource(
   return sameJson(storedFile, file) && sameJson(storedWal, walFields)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function sameJson(saved: unknown, current: unknown): boolean {
-  if (!isRecord(saved) || !isRecord(current)) {
+  if (!isPlainRecord(saved) || !isPlainRecord(current)) {
     return saved === current
   }
   const keys = Object.keys(current)

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { GOOGLE_OWNER_ONLY, hostGoogleBotState } from '../../../bots/bot-google-access'
+import { GOOGLE_OWNER_ONLY, hostGoogleBotState } from '../../../bots/connectors/bot-google-access'
 import { googleCallerAccount } from '../google-caller-api'
 import { GOOGLE_METHODS } from './google'
 

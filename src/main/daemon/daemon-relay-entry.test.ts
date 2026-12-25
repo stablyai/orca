@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const startDeadline = vi.fn()
-const cancelDeadline = vi.fn()
+const finishShutdown = vi.fn()
 const createDaemonShutdownDeadline = vi.fn((..._args: unknown[]) => ({
   start: startDeadline,
-  cancel: cancelDeadline
+  finish: finishShutdown,
+  exitIfStarted: () => {}
 }))
 const logEntries: { event: string; details?: Record<string, unknown> }[] = []
 const closeLog = vi.fn()
@@ -122,8 +123,8 @@ describe('daemon-relay-entry', () => {
     expect(onRpcShutdown).toBeDefined()
     onShutdownRequested?.()
     expect(startDeadline).toHaveBeenCalledTimes(1)
-    expect(() => onRpcShutdown?.()).toThrow('process.exit(0)')
-    expect(cancelDeadline).toHaveBeenCalledTimes(1)
+    onRpcShutdown?.()
+    expect(finishShutdown).toHaveBeenCalledTimes(1)
 
     const uncaught = process
       .listeners('uncaughtException')

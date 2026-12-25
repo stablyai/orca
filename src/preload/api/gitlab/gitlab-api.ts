@@ -52,7 +52,7 @@ export type GitLabApi = {
       perPage?: number
       query?: string
       involvement?: GitLabMRInvolvement
-      /** A user act (Refresh, a picker click) may start the repo's stopped WSL distro (E9). */
+      /** A user act (Refresh, a picker click) may start the repo's stopped WSL distro. */
       wakeWslDistro?: boolean
     }
   ) => Promise<ListMergeRequestsResult>
@@ -98,6 +98,7 @@ export type GitLabApi = {
     args: GitLabRepoSelectorArgs & {
       number: number
       body: string
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabCommentResult>
   listLabels: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) => Promise<string[]>
@@ -153,6 +154,7 @@ export type GitLabApi = {
     args: GitLabRepoSelectorArgs & {
       iid: number
       body: string
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabCommentResult>
   addMRInlineComment: (

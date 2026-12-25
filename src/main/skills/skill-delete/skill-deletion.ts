@@ -14,6 +14,7 @@ import {
   readSkillDeleteJournalOrSetAsideUnparsable,
   readSkillDeleteRecoveryJournal,
   recoverSkillDeleteTransaction,
+  removeDeletedSkillState,
   skillDeleteJournalPath,
   writeSkillDeleteJournal,
   type SkillDeleteJournalMove,
@@ -32,8 +33,9 @@ import {
   acquireSkillInstallLock,
   skillInstallLockPath
 } from '../transaction-state/skill-install-lock'
-import { removeSkillInstallReceipt } from '../transaction-state/skill-install-provenance'
+import { readSkillInstallReceipt } from '../transaction-state/skill-install-provenance'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { settleSkillInstallBeforeDelete } from '../install/skill-install-recovery'
 import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { recordSkillDeleteOperation } from '../observability/skill-operation-observability'
@@ -117,6 +119,7 @@ async function deleteOneSkill(
     if (!(await replayKeptSkillDeleteJournal(input, lockKeyPath))) {
       return { id: entry.id, name: entry.name, status: 'failed', removedPaths: [] }
     }
+    await settleSkillInstallBeforeDelete(input.stateDirectory, lockKeyPath, input.filesystem)
     return await runStagedDeletion(entry, resolved, input, lockKeyPath)
   } catch {
     await recoverSkillDeleteTransaction(input.stateDirectory, lockKeyPath, input.filesystem).catch(
@@ -129,7 +132,7 @@ async function deleteOneSkill(
 }
 
 /**
- * Finishes a delete journal startup kept for a stopped distro (E9) before this delete reuses its
+ * Finishes a delete journal startup kept for a stopped distro before this delete reuses its
  * slot, which would strand that delete's staged folders. False when it could not finish.
  */
 async function replayKeptSkillDeleteJournal(
@@ -158,6 +161,8 @@ async function runStagedDeletion(
   lockKeyPath: string
 ): Promise<SkillDeleteResultEntry> {
   const moves = planSkillDeleteMoves(entry.placements, resolved.toFilesystemPath)
+  const receiptInstalledAt =
+    (await readSkillInstallReceipt(input.stateDirectory, lockKeyPath))?.installedAt ?? null
   const journal = (
     phase: SkillDeleteJournalV1['phase'],
     movedCount: number
@@ -169,7 +174,8 @@ async function runStagedDeletion(
     wslDistro: input.wslDistro ?? null,
     allowedRoots: resolved.rootPaths.map(resolved.toFilesystemPath),
     movedCount,
-    moves
+    moves,
+    receiptInstalledAt
   })
   // Persist intent before rename so a crash cannot orphan staged directories.
   await writeSkillDeleteJournal(input.stateDirectory, journal('prepared', 0))
@@ -192,15 +198,16 @@ async function runStagedDeletion(
       : await failedStagingResult(input.stateDirectory, lockKeyPath, entry)
   }
 
-  await writeSkillDeleteJournal(input.stateDirectory, journal('staged', moves.length))
+  const staged = journal('staged', moves.length)
+  await writeSkillDeleteJournal(input.stateDirectory, staged)
   const removal = await removeStagedSkillDeleteMoves(moves, input.filesystem)
-  let receiptRemoved = true
+  let stateRemoved = true
   try {
-    await removeSkillInstallReceipt(input.stateDirectory, lockKeyPath)
+    await removeDeletedSkillState(input.stateDirectory, staged, input.filesystem)
   } catch {
-    receiptRemoved = false
+    stateRemoved = false
   }
-  if (removal.unremoved.length === 0 && receiptRemoved) {
+  if (removal.unremoved.length === 0 && stateRemoved) {
     await rm(skillDeleteJournalPath(input.stateDirectory, lockKeyPath), { force: true })
   }
   return {

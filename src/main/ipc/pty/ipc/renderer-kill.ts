@@ -10,14 +10,14 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { TerminalIntentionalStopKind } from '../../../runtime/terminal/stop/terminal-intentional-stops'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import {
   getProviderForPty,
   getPtySshConnectionId,
   resolvePtyExecutionHost,
   tryGetProviderForPty,
   type ResolvedPtyHost
-} from '../provider/registry'
+} from '../../../providers/pty/registry'
 import { ptyIdOfKillTarget } from '../../../memory/teammate-resource-usage'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
@@ -56,7 +56,7 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
             !resolvedArgs.id ||
             holders.isHoldingOrUnheldFullWindowEvent(event, resolvedArgs.id)))
       if (!mayStop()) {
-        return
+        return false
       }
       return stopRendererOwnedPty(deps, resolvedArgs, () => {
         if (!mayStop()) {
@@ -151,6 +151,7 @@ async function stopRendererOwnedPtyAs(
     : undefined
   let stopped = false
   try {
+    deps.runtime?.markPtyStopRequested?.(args.id, intentionalStop ? undefined : 'operator')
     await stopRendererOwnedPtyProcess(deps, args, validateOwner)
     stopped = true
   } finally {
@@ -167,8 +168,7 @@ async function stopRendererOwnedPtyProcess(
   args: { id: string; keepHistory?: boolean },
   validateOwner?: () => void
 ): Promise<void> {
-  const { store, runtime, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
-  runtime?.markPtyStopRequested?.(args.id)
+  const { store, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
   const connectionId = getPtySshConnectionId(args.id)
   const bridgedStop = stopLegacyRelayBridgedPty(args.id, connectionId, args.keepHistory === true)
   if (bridgedStop) {
@@ -252,7 +252,7 @@ async function stopFencedRendererPty(
       (result.outcome === 'ended' || result.outcome === 'already_exited') &&
       ptyIncarnationById.get(args.id) === args.expectedIncarnationId
     ) {
-      deps.runtime?.markPtyStopRequested?.(args.id)
+      deps.runtime?.markPtyStopRequested?.(args.id, 'operator')
       finishPtyShutdown(
         args.id,
         null,

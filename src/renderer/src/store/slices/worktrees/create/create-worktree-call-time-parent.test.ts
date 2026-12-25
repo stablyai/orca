@@ -4,9 +4,6 @@ import { expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { TEST_REPO } from '../../../repos/repo.test-fixture'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { AppState } from '../../../types'
-
-type CreateArgs = Parameters<AppState['createWorktree']>
 
 it('parents a cold-chunk create to the folder active at call time, not after the chunk loads', async () => {
   const create = vi.fn().mockRejectedValue(new Error('stop after capture'))
@@ -15,9 +12,11 @@ it('parents a cold-chunk create to the folder active at call time, not after the
   const store = createTestStore()
   seedStore(store, { activeWorkspaceKey: folderWorkspaceKey('folder-a') })
 
-  const args: CreateArgs = [TEST_REPO.id, 'feature']
-  args[25] = { branchIntent: 'create-exact' }
-  const created = store.getState().createWorktree(...args)
+  const created = store.getState().createWorktree({
+    repoId: TEST_REPO.id,
+    name: 'feature',
+    options: { branchIntent: 'create-exact' }
+  })
   // The user switches workspace while the createWorktree chunk is still loading.
   store.setState({ activeWorkspaceKey: folderWorkspaceKey('folder-b') })
 

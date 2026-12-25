@@ -20,6 +20,7 @@ import {
   type WorkspaceSnapshotPruneTombstone
 } from './workspace-snapshot-prune-index'
 import { withRefusedRepoRowsKept } from './workspace-cleanup-refused-repo-rows'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-scan.json'
 const SNAPSHOT_VERSION = 3
@@ -39,13 +40,9 @@ export function workspaceCleanupScanSnapshotFingerprint(): string {
   return `classifier:${WORKSPACE_CLEANUP_CLASSIFIER_VERSION}|includeAllWorkspaces`
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isPersistableCandidate(value: unknown): value is WorkspaceCleanupCandidate {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.worktreeId === 'string' &&
     typeof value.repoId === 'string' &&
     typeof value.fingerprint === 'string' &&
@@ -53,14 +50,14 @@ function isPersistableCandidate(value: unknown): value is WorkspaceCleanupCandid
     typeof value.executionHostId === 'string' &&
     Array.isArray(value.reasons) &&
     Array.isArray(value.blockers) &&
-    isRecord(value.git) &&
-    isRecord(value.localContext)
+    isPlainRecord(value.git) &&
+    isPlainRecord(value.localContext)
   )
 }
 
 function parseSnapshot(parsed: unknown): WorkspaceCleanupScanResult | null {
   if (
-    !isRecord(parsed) ||
+    !isPlainRecord(parsed) ||
     parsed.version !== SNAPSHOT_VERSION ||
     parsed.argsFingerprint !== workspaceCleanupScanSnapshotFingerprint()
   ) {
@@ -68,7 +65,7 @@ function parseSnapshot(parsed: unknown): WorkspaceCleanupScanResult | null {
   }
   const result = parsed.result
   if (
-    !isRecord(result) ||
+    !isPlainRecord(result) ||
     typeof result.scannedAt !== 'number' ||
     !Array.isArray(result.candidates) ||
     !Array.isArray(result.errors) ||

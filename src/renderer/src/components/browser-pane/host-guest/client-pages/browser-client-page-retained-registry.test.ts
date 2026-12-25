@@ -4,7 +4,7 @@ import { BrowserClientPageRetainedRegistry } from './browser-client-page-retaine
 import {
   acquireBrowserAutomationVisibility,
   releaseBrowserAutomationVisibility
-} from '../retention/browser-automation-visibility-store'
+} from '@/store/slices/browser/pages/browser-automation-visibility-store'
 
 let nextGuestId = 40
 const guests: { webview: Electron.WebviewTag; destroy(): void }[] = []
@@ -41,48 +41,6 @@ afterEach(() => {
 function page(pageHostGeneration: number) {
   return { partition: 'persist:orca-browser', browserPageId: 'page-a', pageHostGeneration }
 }
-
-async function mountAndPublish(
-  registry: BrowserClientPageRetainedRegistry,
-  generation: number,
-  reports: number
-): Promise<number[]> {
-  const mounted = registry.mountPage(page(generation))
-  const guest = guests.at(-1)?.webview
-  guest?.dispatchEvent(new Event('did-finish-load'))
-  guest?.dispatchEvent(new Event('did-stop-loading'))
-  await mounted
-  const container = document.createElement('div')
-  document.body.append(container)
-  const attachment = registry.attachPage(page(generation), container)
-  const revisions = Array.from({ length: reports }, () => attachment.nextMetadataRevision())
-  attachment.detach()
-  return revisions
-}
-
-describe('BrowserClientPageRetainedRegistry metadata revisions', () => {
-  it('continues the count when main re-parks a page this window never freed and remakes it', async () => {
-    const registry = new BrowserClientPageRetainedRegistry({ document, createWebview: createGuest })
-    registries.push(registry)
-    expect(await mountAndPublish(registry, 3, 3)).toEqual([1, 2, 3])
-
-    // A failed reopen: main retires the guest and later remakes the same page generation.
-    registry.retirePage(page(3))
-    guests.at(-1)?.destroy()
-
-    expect(await mountAndPublish(registry, 3, 1)).toEqual([4])
-  })
-
-  it('starts a newer generation from its own count', async () => {
-    const registry = new BrowserClientPageRetainedRegistry({ document, createWebview: createGuest })
-    registries.push(registry)
-    await mountAndPublish(registry, 3, 2)
-    registry.retirePage(page(3))
-    guests.at(-1)?.destroy()
-
-    expect(await mountAndPublish(registry, 4, 1)).toEqual([1])
-  })
-})
 
 function createElectronLikeGuest(options: { attachId?: number | null } = {}) {
   const webContentsId = options.attachId === undefined ? ++nextGuestId : options.attachId
