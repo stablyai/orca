@@ -7,8 +7,10 @@ import type {
   WslMoveUnsavedFile,
   WslMoveWindowSave
 } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { hasUnsavedCombinedDiffEdits } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { filesWithUnsavedEdits } from '@/components/editor/save/flush/edits-dropped-on-close'
 import {
   flushClosingEditorBuffers,
@@ -22,7 +24,11 @@ import {
   buildWorkspaceSessionPayload,
   shouldPersistWorkspaceSession
 } from '@/lib/workspace/persistence/workspace-session'
-import { persistWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import {
+  buildHostSessionRouting,
+  persistWorkspaceSessionByHost,
+  type HostSessionRouting
+} from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { useAppStore } from '@/store'
 
 /** Why the window takes no input: main is about to replace this page. Null when it does. */
@@ -54,17 +60,22 @@ function setLocked(reason: WslMoveTypingLockReason | null): void {
 /** `payload`: what the window saves; null when it saves nothing, as after a failed load of its session. */
 function unsavedFilesOf(
   payload: WorkspaceSessionState | null,
-  reason: WslMoveTypingLockReason = 'move'
+  giveBackRouting?: HostSessionRouting
 ): WslMoveUnsavedFile[] {
   return filesWithUnsavedEdits(useAppStore.getState()).flatMap((file) => {
     const fileKey = editorFileKey(file)
+    // Only local writes acknowledge skipped saves. Paired overlays can still be pending.
+    const local =
+      !giveBackRouting ||
+      (!file.runtimeEnvironmentId &&
+        giveBackRouting.hostIdByWorktreeId(file.worktreeId) === LOCAL_EXECUTION_HOST_ID)
     const inSession =
       file.mode === 'edit' &&
+      local &&
       (payload?.openFilesByWorktree?.[file.worktreeId] ?? []).some(
         (row) => row.dirtyDraftContent !== undefined && editorFileKey(row) === fileKey
       )
-    // Give-back reloads every host's tabs, including drafts another window may also have saved.
-    return reason === 'move' && inSession && file.runtimeEnvironmentId
+    return inSession && file.runtimeEnvironmentId
       ? []
       : [{ worktreeId: file.worktreeId, fileKey, path: file.relativePath, inSession }]
   })
@@ -73,7 +84,7 @@ function unsavedFilesOf(
 async function saveTypedText(reason: WslMoveTypingLockReason): Promise<WslMoveWindowSave> {
   const opened = useAppStore.getState()
   if (!shouldPersistWorkspaceSession(opened)) {
-    return { saved: true, unsavedFiles: unsavedFilesOf(null) }
+    return { saved: reason !== 'give-back', unsavedFiles: unsavedFilesOf(null) }
   }
   await new Promise((resolve) => setTimeout(resolve, 0))
   const fileIds = opened.openFiles.map((file) => file.id)
@@ -87,8 +98,15 @@ async function saveTypedText(reason: WslMoveTypingLockReason): Promise<WslMoveWi
   const payload = buildWorkspaceSessionPayload(state)
   const stored = await persistWorkspaceSessionByHost(window.api.session, payload, state)
   return {
-    saved: stored && chatsSaved && framesSaved.every(Boolean),
-    unsavedFiles: unsavedFilesOf(payload, reason)
+    saved:
+      stored &&
+      chatsSaved &&
+      framesSaved.every(Boolean) &&
+      (reason !== 'give-back' || !hasUnsavedCombinedDiffEdits()),
+    unsavedFiles: unsavedFilesOf(
+      payload,
+      reason === 'give-back' ? buildHostSessionRouting(state) : undefined
+    )
   }
 }
 

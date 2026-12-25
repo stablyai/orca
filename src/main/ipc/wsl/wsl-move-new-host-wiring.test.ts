@@ -16,6 +16,7 @@ import {
   setWslMoveReloadableWindows,
   type WslMoveReloadableWindow
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
 import { listWslMoveCutoverChain } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-stores'
@@ -110,8 +111,10 @@ function driverReading(
 }
 
 const row = repo('repo-1', wslMoverPaths('source').at('/home/dev/repo-1'))
+let session = getDefaultWorkspaceSession()
 let catalogs: Record<string, HostRepoCatalogSnapshot> = {}
 const store: Parameters<typeof releaseWslMovesForNewHostNow>[0] = {
+  getWorkspaceSession: () => session,
   getRepos: () => [row],
   getFolderWorkspaces: () => [],
   listAutomations: () => [],
@@ -137,6 +140,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
     wiring.service = null
     wiring.foldersAsked = []
     catalogs = {}
+    session = getDefaultWorkspaceSession()
     resetWslMoveDesktopRewriteStoresForTests()
     await removeTempDirs([userDataPath])
   })
@@ -173,7 +177,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
     })
   })
 
-  it.each(['edited diff', 'competing draft', 'failed save'])(
+  it.each(['edited diff', 'competing draft', 'failed save', 'overwritten draft'])(
     'keeps the move journal and both windows editable after a secondary %s',
     async (problem) => {
       const draft = {
@@ -181,6 +185,19 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
         fileKey: 'editor::local:a.md',
         path: 'a.md',
         inSession: true
+      }
+      if (problem !== 'overwritten draft') {
+        session.openFilesByWorktree = {
+          w: [
+            {
+              filePath: 'a.md',
+              relativePath: 'a.md',
+              worktreeId: 'w',
+              language: 'markdown',
+              dirtyDraftContent: 'first'
+            }
+          ]
+        }
       }
       const locked = new Set<string>()
       let reloadStarted = false
