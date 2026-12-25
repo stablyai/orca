@@ -40,11 +40,12 @@ guest_home=$1
 shift
 has "$guest_home" "$@" || answer ${NOTHING_TO_MOVE}
 root=$at
-! has "$root" home auth.json || answer ${DRAIN_NEEDED}
-! has "$root" active wsl home auth.json || answer ${DRAIN_NEEDED}
+# Leftovers first: a drain running meanwhile puts one back as the login.
 for leftover in source live-source destination destination-path session-links session-commit session-stage; do
   ! has "$root" "direct-home-auth-drain-v1.json.orca-drain-$leftover" || answer ${DRAIN_NEEDED}
 done
+! has "$root" home auth.json || answer ${DRAIN_NEEDED}
+! has "$root" active wsl home auth.json || answer ${DRAIN_NEEDED}
 answer ${NOTHING_TO_MOVE}
 `
 
@@ -100,12 +101,13 @@ export async function waitForSlowWslStart(args: {
         signal: left.signal
       })
       left.signal.throwIfAborted()
-      const said = result.code === 0 && !result.timedOut ? result.stdout.trim() : ''
-      if (said === NOTHING_TO_MOVE || said === DRAIN_NEEDED) {
-        return { drainNeeded: said === DRAIN_NEEDED }
+      if (result.code === 0 && !result.timedOut) {
+        return { drainNeeded: result.stdout.trim() !== NOTHING_TO_MOVE }
       }
       // A distro whose wsl.exe was killed while it booted refuses calls for some seconds.
-      await delay(1_000, undefined, { signal: left.signal }).catch(() => {})
+      await delay(Math.min(1_000, Math.max(0, deadline - performance.now())), undefined, {
+        signal: left.signal
+      }).catch(() => {})
       left.signal.throwIfAborted()
     }
   } finally {
