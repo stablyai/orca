@@ -212,7 +212,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.detachRelayHostsChanges = detachers.length
       ? () => detachers.forEach((detach) => detach())
       : null
-    this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
+    this.runtime.activeWorkspaceContext.setPairedSource(this.mobileRelayHostCatalog)
   }
 
   // Phones first, so the sync cap never drops a phone for a relayed desktop/web client.

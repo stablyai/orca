@@ -8,9 +8,9 @@ import {
   runtimeFederationLeases,
   stopRuntimeFederationLeases
 } from './lease/runtime-federation-leases'
-import { OrcaRuntimeWithHasExactPersistedTerminalSurfaceIdentity } from '../../workspaces/persisted-surfaces/has-exact-persisted-terminal-surface-identity'
+import { RuntimeRestartRecovery } from '../terminal-authority/runtime-restart-recovery'
 
-export abstract class RuntimeFederationOperations extends OrcaRuntimeWithHasExactPersistedTerminalSurfaceIdentity {
+export abstract class RuntimeFederationOperations extends RuntimeRestartRecovery {
   async resolveOrchestrationWorkerServer(selector: string): Promise<OrchestrationWorkerServer> {
     return await this.orchestrationFederation.resolveWorkerServer(selector)
   }

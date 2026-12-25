@@ -27,9 +27,9 @@ import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-ap
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
 import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
-import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
+import { OrcaRuntimeWithOrchestrationDatabaseBinding } from '../../workspaces/persisted-surfaces/orchestration-database-binding'
 
-export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
+export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithOrchestrationDatabaseBinding {
   protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
     ...this.workerTurnStopReportDeps,
     getDb: () => this.getExistingOrchestrationDb(),
@@ -102,7 +102,6 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   getOrchestrationDb(): OrchestrationDb {
     const db = this.openOrchestrationDbHandle()
     if (!this.orchestrationDbServicesStarted) {
-      const filename = this.orchestrationDbPath()
       const maintenance = new OrchestrationDbMaintenance(
         db,
         (dispatchId) => isReleasedChatReadable(db, dispatchId),
@@ -111,7 +110,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           isLivePane: (paneKey) => this.hasLiveTerminalForPaneKey(paneKey),
           waitedMailboxes: () => this.messageWaiters.map.keys()
         },
-        filename,
+        this.orchestrationDbPath(),
         this.orchestrationCheckpoints,
         () => this.botItemDispatchHolds
       )
@@ -125,7 +124,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       }
       this.orchestrationDbServicesStarted = true
       this.bindMailHandBack(db)
-      this.bindCrewChanges(db)
+      this.crewDatabaseWatch.bind(db)
       this.ensureOrchestrationFederationRelay()
       this.scheduleRestoredMessageRepoints()
       this.bindWorkerTerminalAutoRelease(db)
@@ -140,10 +139,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
 
   /** The database, opened only if it already exists; a receipt-only DB stays unpromoted until orchestration data exists. */
   getExistingOrchestrationDb(): OrchestrationDb | null {
-    if (this.orchestrationDbClosedForQuit) {
-      return null
-    }
-    if (!this.hasExistingOrchestrationDb()) {
+    if (this.orchestrationDbClosedForQuit || !this.hasExistingOrchestrationDb()) {
       return null
     }
     const db = this.openOrchestrationDbHandle()
@@ -154,8 +150,13 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   private hasExistingOrchestrationDb(): boolean {
-    const file = this.orchestrationDbPath()
-    return Boolean(this._orchestrationDb || (existsSync(file) && orchestrationDbClassLoaded()))
+    return Boolean(
+      this._orchestrationDb || (this.orchestrationDbFileExists() && orchestrationDbClassLoaded())
+    )
+  }
+
+  protected orchestrationDbFileExists(): boolean {
+    return existsSync(this.orchestrationDbPath())
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
@@ -283,7 +284,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.coordinatorBindRedrive.reset()
     this._orchestrationDb = db
     this.bindMailHandBack(db)
-    this.bindCrewChanges(db)
+    this.crewDatabaseWatch.bind(db)
     this.ensureOrchestrationFederationRelay()
     this.scheduleRestoredMessageRepoints()
     this.bindWorkerTerminalAutoRelease(db)
