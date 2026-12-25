@@ -1,5 +1,16 @@
-import { botItemQuestionLine, botItemQuestionShape, type BotItemDecision } from './bot-item-ask'
-import { botItemCommentImages, type BotItemCommentImage } from './bot-items'
+import {
+  botItemAskText,
+  botItemQuestionLine,
+  botItemQuestionShape,
+  type BotItemAsk,
+  type BotItemDecision
+} from './bot-item-ask'
+import {
+  botItemCommentImages,
+  type BotItem,
+  type BotItemCommentImage,
+  type BotItemEvent
+} from './bot-items'
 
 /** Needs you: the agent's comment asking the owner, carried on the item for list rows and hover cards. */
 export type BotItemQuestion = {
@@ -28,5 +39,43 @@ export function botItemQuestionView(
     ...(shape.decisions.length > 0 ? { decisions: shape.decisions } : {}),
     ...(images.length > 0 ? { images } : {}),
     ...(partiallyAnswered ? { partiallyAnswered: true as const } : {})
+  }
+}
+
+/** The question's own comment, rebuilt from the item, for a view that has not read its event yet. */
+export function botItemQuestionEvent(item: BotItem, question: BotItemQuestion): BotItemEvent {
+  const ask = question.decisions?.length ? askOfDecisions(question.decisions) : null
+  // `text` is the body followed by the decisions as text; only the body is its context.
+  const rest = ask ? botItemAskText(ask) : ''
+  const context = question.text.endsWith(rest)
+    ? question.text.slice(0, question.text.length - rest.length).trim()
+    : question.gist
+  return {
+    id: question.eventId,
+    kind: 'commented',
+    actor: { kind: 'bot', botId: item.owner.botId, chatId: item.chat.id },
+    data: {
+      text: question.text,
+      ...(ask ? { ask: { ...ask, ...(context ? { context } : {}) } } : {}),
+      ...(question.images ? { images: question.images } : {})
+    },
+    at: item.updatedAt
+  }
+}
+
+function askOfDecisions(decisions: readonly BotItemDecision[]): BotItemAsk {
+  return {
+    questions: decisions.map((decision) => {
+      const recommended = decision.replies.findIndex((reply) => reply.recommended)
+      return {
+        prompt: decision.question,
+        options: decision.replies.map(({ label, detail }) => ({
+          label,
+          ...(detail ? { detail } : {})
+        })),
+        ...(recommended !== -1 ? { recommended } : {}),
+        ...(decision.multi ? { multi: true as const } : {})
+      }
+    })
   }
 }

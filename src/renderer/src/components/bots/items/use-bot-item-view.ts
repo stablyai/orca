@@ -7,13 +7,19 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState
 } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import {
+  parseBotItemEventId,
+  type BotItem,
+  type BotItemEvent
+} from '../../../../../shared/bots/bot-items'
+import { botItemQuestionEvent } from '../../../../../shared/bots/bot-item-question-view'
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
 import {
   addBotItemViewReread,
@@ -109,9 +115,8 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     setDeleted(false)
     setRefreshed(false)
     if (loaded) {
-      const { description, doneMeans, closeNote } = loaded.item
       const item = listed
-        ? { ...loaded.item, ...listed, description, doneMeans, closeNote }
+        ? withListed(loaded.item, listed)
         : { ...loaded.item, owner: { botId: id, name: null } }
       setLoaded({ ...loaded, item })
     }
@@ -261,9 +266,10 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     void read(id)
   }, [hostId, id, uid])
 
+  const shownNow = useMemo(() => withListedQuestion(loaded, listed), [loaded, listed])
   return {
-    item: loaded?.item ?? null,
-    events: loaded?.events ?? [],
+    item: shownNow?.item ?? null,
+    events: shownNow?.events ?? NO_EVENTS,
     eventsRead: loaded?.eventsRead ?? false,
     refreshed,
     hasEarlier: Boolean(loaded?.earlierCursor),
@@ -272,6 +278,33 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     loadEarlier,
     retry: earlierFailed ? loadEarlier : () => setAttempt((value) => value + 1)
   }
+}
+
+const NO_EVENTS: BotItemEvent[] = []
+
+/** The item with its newer list row's facts; a row leaves the long texts out. */
+function withListed(item: BotItem, listed: BotItem): BotItem {
+  const { description, doneMeans, closeNote } = item
+  return { ...item, ...listed, description, doneMeans, closeNote }
+}
+
+/** What is read, plus the Needs you question a newer list row already holds: its card never waits
+ *  for the item's own read, which replaces it. */
+function withListedQuestion(loaded: Loaded | null, listed: BotItem | undefined): Loaded | null {
+  const question = listed?.status === 'needs_you' ? listed.question : null
+  if (!loaded || !listed || !question || question.partiallyAnswered) {
+    return loaded
+  }
+  const isNewer =
+    (parseBotItemEventId(listed.lastEventId) ?? 0) >
+    (parseBotItemEventId(loaded.item.lastEventId) ?? 0)
+  if (loaded.eventsRead && !isNewer) {
+    return loaded
+  }
+  const events = loaded.events.some((event) => event.id === question.eventId)
+    ? loaded.events
+    : [...loaded.events, botItemQuestionEvent(listed, question)]
+  return { ...loaded, item: { ...withListed(loaded.item, listed), waitingAsk: undefined }, events }
 }
 
 /** A re-read that changed nothing keeps the shown state, so the open item doesn't redraw. */

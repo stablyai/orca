@@ -116,3 +116,58 @@ it.each([
     expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2'])
   }
 )
+
+const comment = (id: string, kind: 'owner' | 'bot' = 'owner'): BotItemEvent => ({
+  id,
+  kind: 'commented',
+  actor: kind === 'owner' ? { kind } : { kind, botId: bot.id, chatId: 'chat-home' },
+  data: { text: id },
+  at: 0
+})
+const asking = (number: number, eventId: string, lastEventId: string): BotItem =>
+  makeTestBotItem(number, {
+    status: 'needs_you',
+    lastEventId,
+    question: {
+      eventId,
+      text: 'Which hall?\n   - North',
+      decisions: [{ question: 'Which hall?', replies: [{ label: 'North', recommended: false }] }]
+    }
+  })
+const ids = (events: readonly BotItemEvent[]): string[] => events.map((event) => event.id)
+
+it("shows the list row's question until the item's own read lands", async () => {
+  const first = Promise.withResolvers<Page>()
+  showBotItem.mockReset().mockReturnValue(first.promise)
+  const row = asking(20, 'e5', 'e6')
+  const { result } = renderHook(() => useBotItemView(bot, row.uid, row))
+  expect(ids(result.current.events)).toEqual(['e5'])
+  expect(result.current.eventsRead).toBe(false)
+  // Answered meanwhile: the read knows more than the row, so the old question is gone at once.
+  const item = { ...row, status: 'working' as const, question: null, lastEventId: 'e8' }
+  const events = [comment('e5', 'bot'), comment('e7')]
+  await act(async () => first.resolve({ item, events, earlierCursor: null }))
+  expect(result.current.item?.status).toBe('working')
+  expect(ids(result.current.events)).toEqual(['e5', 'e7'])
+})
+
+it('adds a newer question to a kept read without skipping what came between', async () => {
+  const before = makeTestBotItem(21, { lastEventId: 'e2' })
+  showBotItem
+    .mockReset()
+    .mockResolvedValueOnce({ item: before, events: [comment('e2')], earlierCursor: null })
+  const opened = renderHook(() => useBotItemView(bot, before.uid, before))
+  await act(async () => {})
+  opened.unmount()
+
+  const next = Promise.withResolvers<Page>()
+  showBotItem.mockReturnValueOnce(next.promise)
+  const row = asking(21, 'e5', 'e6')
+  const { result } = renderHook(() => useBotItemView(bot, row.uid, row))
+  expect(result.current.item?.status).toBe('needs_you')
+  expect(ids(result.current.events)).toEqual(['e2', 'e5'])
+  expect(showBotItem).toHaveBeenLastCalledWith(expect.anything(), row.uid, { after: 'e2' })
+  const events = [comment('e4'), comment('e5', 'bot')]
+  await act(async () => next.resolve({ item: row, events, earlierCursor: null }))
+  expect(ids(result.current.events)).toEqual(['e2', 'e4', 'e5'])
+})

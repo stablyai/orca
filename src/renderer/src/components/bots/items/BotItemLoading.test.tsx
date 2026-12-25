@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { botItemQuestionEvent } from '../../../../../shared/bots/bot-item-question-view'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { BotItemLoading } from './BotItemLoading'
 import { BotItemBody } from './BotItemView'
@@ -46,6 +47,31 @@ it('holds a skeleton in Activity until the read lands, then never both', async (
   expect(await screen.findByText('No comments yet.')).toBeTruthy()
   expect(skeleton()).toBeNull()
   expect(screen.queryByText('Loading item…')).toBeNull()
+})
+
+it('shows the question the list already knew at once, and keeps its card as the rest lands', async () => {
+  const asked = makeTestBotItem(7, {
+    status: 'needs_you',
+    question: {
+      eventId: 'e5',
+      text: 'Which hall?\n   - North',
+      decisions: [{ question: 'Which hall?', replies: [{ label: 'North', recommended: false }] }]
+    }
+  })
+  const events = [botItemQuestionEvent(asked, asked.question!)]
+  const view = { ...unread, item: asked, events }
+  const body = (read: BotItemViewRead): React.JSX.Element => (
+    <TooltipProvider>
+      <BotItemBody bot={fixtureCos} item={asked} view={read} />
+    </TooltipProvider>
+  )
+  const { rerender } = render(body(view))
+  const card = document.querySelector('[data-bot-item-question="waiting"]')
+  expect(card?.textContent).toContain('North')
+  expect(skeleton()).toBeTruthy()
+  await act(async () => rerender(body({ ...view, eventsRead: true, refreshed: true })))
+  expect(document.querySelector('[data-bot-item-question="waiting"]')).toBe(card)
+  expect(skeleton()).toBeNull()
 })
 
 it.each([{ failed: true }, { deleted: true }])(
