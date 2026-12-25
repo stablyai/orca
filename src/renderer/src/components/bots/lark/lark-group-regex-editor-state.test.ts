@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { makeTestBot } from '#shared/bots/bot.test-fixture'
+import type { Bot } from '#shared/bot-types'
 import { applyLarkGroupRegexTriggerUpdate } from '#shared/lark/lark-group-regex-rules'
 import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import { extractLarkGroupRegexErrorCode } from './lark-group-regex-copy'
@@ -124,11 +124,26 @@ describe('lark-group-regex-editor-state concurrent save lock and draft preservat
     // Reproduces r5056366496: when post-create bots.list refresh is skipped or fails,
     // optimistic renderer ruleId and host-persisted ruleId MUST match so follow-up edits succeed.
     const appId = 'cli_a1b2c3d4e5f60001'
-    const baseBot = makeTestBot({
+    const baseBot: Bot = {
       id: 'bot_1',
       name: 'Scout',
+      hostId: 'local',
+      folder: 'scout',
+      folderWorkspaceId: 'w1',
+      agent: 'codex',
+      avatar: null,
+      paused: false,
+      permissionMode: 'ask',
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      chatSessionId: null,
+      linear: null,
+      github: null,
+      createdAt: 1,
+      updatedAt: 1,
       larkApps: [{ appId, region: 'feishu' }]
-    })
+    }
     const optimisticBot = applyBotUpdates(baseBot, {
       setLarkGroupRegexTrigger: {
         appId,

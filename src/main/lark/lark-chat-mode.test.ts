@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Bot } from '#shared/bot-types'
-import { makeTestBot } from '../bots/bot.test-fixture'
 import { reserveThreadMuteSave } from '../connector-cloud/connector-thread-mute-saves'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { LarkBridge } from './lark-bridge'
@@ -32,25 +31,30 @@ function makeApp(overrides: Partial<LarkAppCredential> = {}): LarkAppCredential 
 }
 
 function makeBot(overrides: Partial<Bot> = {}): Bot {
-  return makeTestBot({
+  return {
     id: 'bot_1',
     name: 'Scout',
+    hostId: 'local',
+    folder: 'scout',
+    folderWorkspaceId: 'w1',
+    agent: 'codex',
+    avatar: null,
     paused: false,
+    permissionMode: 'ask',
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    slack: null,
+    chatSessionId: null,
+    linear: null,
+    github: null,
+    createdAt: 1,
+    updatedAt: 1,
     larkApps: [{ appId: APP_A, region: 'feishu' }],
-    members: [
-      {
-        id: 'oc_grp',
-        name: 'Ops',
-        source: 'lark',
-        workspaceId: APP_A,
-        kind: 'group'
-      }
-    ],
+    members: [{ id: 'oc_grp', name: 'Ops', source: 'lark', workspaceId: APP_A, kind: 'group' }],
     larkGroupRegexTriggers: [
       { appId: APP_A, chatId: 'oc_grp', chatName: 'Ops', enabled: true, pattern: '^告警' }
     ],
     ...overrides
-  })
+  }
 }
 
 function makeGroupMessage(messageId: string, text = '告警：主群异常'): LarkInboundMessageEvent {
@@ -130,6 +134,28 @@ function makeRestStub(ops: string[], overrides: RestStubOverrides = {}): LarkRes
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the LarkRestClient methods exercised by LarkBridge dispatch.
+  return stub as never
+}
+
+function makeSeamStub(onAccept: (id: string) => void): ExternalConversationSeam {
+  const stub = {
+    watch: () => () => {},
+    start: async (
+      _h: unknown,
+      _k: unknown,
+      id: string,
+      _i: unknown,
+      prepare: () => Promise<unknown>
+    ) => {
+      const prepared = await prepare()
+      if (typeof prepared === 'object' && prepared !== null && 'outcome' in prepared) {
+        return { initial: prepared }
+      }
+      onAccept(id)
+      return { initial: { outcome: 'accepted' as const, inTurn: false } }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only watch/start exercised by LarkBridge dispatch.
   return stub as never
 }
 
@@ -407,22 +433,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     let activeClient: LarkRestClient | null = client1
 
     const seamCalls: string[] = []
-    const seamStub = {
-      watch: () => () => {},
-      start: async (
-        _host: unknown,
-        _key: unknown,
-        _id: string,
-        _input: unknown,
-        prepare: () => Promise<unknown>
-      ) => {
-        seamCalls.push('start')
-        const prepared = await prepare()
-        return { initial: prepared }
-      }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only watch/start exercised by LarkBridge dispatch.
-    const seam: ExternalConversationSeam = seamStub as never
+    const seam = makeSeamStub((id) => void seamCalls.push(id))
 
     let releaseRecall!: (gone: boolean) => void
     let recallStarted = false
@@ -582,25 +593,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     const refreshedClient = makeRestStub(refreshedOps)
     let activeClient: LarkRestClient | null = oldClient
     const seamAccepted: string[] = []
-    const seamStub = {
-      watch: () => () => {},
-      start: async (
-        _host: unknown,
-        _key: unknown,
-        id: string,
-        _input: unknown,
-        prepare: () => Promise<unknown>
-      ) => {
-        const prepared = await prepare()
-        if (typeof prepared === 'object' && prepared !== null && 'outcome' in prepared) {
-          return { initial: prepared }
-        }
-        seamAccepted.push(id)
-        return { initial: { outcome: 'accepted' as const, inTurn: false } }
-      }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only watch/start exercised by LarkBridge dispatch.
-    const seam: ExternalConversationSeam = seamStub as never
+    const seam = makeSeamStub((id) => void seamAccepted.push(id))
 
     let router!: LarkRouter
     const sendOutcomes: string[] = []

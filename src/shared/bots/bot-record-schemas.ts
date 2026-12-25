@@ -1,3 +1,7 @@
+import {
+  LARK_GROUP_REGEX_MAX_RULES,
+  LarkGroupRegexTriggerRuleSchema
+} from '#shared/lark/lark-group-regex-rules'
 import * as z from 'zod'
 import { BotImportedFromSchema } from './create/bot-import'
 import { BotSharedFromSchema } from './sharing/bot-shared-from'
@@ -21,10 +25,6 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
-import {
-  LARK_GROUP_REGEX_MAX_RULES,
-  LarkGroupRegexTriggerRuleSchema
-} from '../lark/lark-group-regex-rules'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 

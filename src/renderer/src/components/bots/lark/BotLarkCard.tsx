@@ -382,6 +382,7 @@ export function BotLarkCard(p: {
             live={face.live}
             checkingApproval={checkingApproval}
             onCheckApproval={() => void checkApproval()}
+            formatError={botErrorMessage}
           />
         </>
       }

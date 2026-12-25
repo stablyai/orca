@@ -9,13 +9,13 @@ import { updateBot } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { larkMembersOf, type Bot, type BotLarkApp } from '#shared/bot-types'
 import type { ConnectorLarkAppStatus } from '#shared/connector-bot-lark-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   LARK_GROUP_REGEX_MAX_RULES,
   larkGroupRegexRulesForApp,
   type LarkGroupRegexTriggerRule,
   type LarkGroupRegexTriggerUpdate
 } from '#shared/lark/lark-group-regex-rules'
-import { botErrorMessage } from '../bot-presentation'
 import { useBotConnectorPaged } from '../connectors/bot-connector-page'
 import { BotConnectorCaption } from '../connectors/bot-connector-people'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
@@ -71,8 +71,9 @@ export function LarkGroupRegexTriggersSection(props: {
   live: ConnectorLarkAppStatus | null
   checkingApproval: boolean
   onCheckApproval: () => void
+  formatError?: (error: unknown) => string
 }): React.JSX.Element | null {
-  const { bot, app, service, live, checkingApproval, onCheckApproval } = props
+  const { bot, app, service, live, checkingApproval, onCheckApproval, formatError } = props
   const t = useTranslate()
   const paged = useBotConnectorPaged()
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -103,7 +104,7 @@ export function LarkGroupRegexTriggersSection(props: {
 
   const formatSaveError = (error: unknown): string => {
     const code = extractLarkGroupRegexErrorCode(error)
-    return code ? describeLarkGroupRegexError(code, t) : botErrorMessage(error)
+    return code ? describeLarkGroupRegexError(code, t) : (formatError ?? errorMessage)(error)
   }
 
   const persistRule = async (
