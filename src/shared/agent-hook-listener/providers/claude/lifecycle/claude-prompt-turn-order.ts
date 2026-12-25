@@ -107,6 +107,40 @@ function endClaudeSession(
   return interrupted ? switchClaudeSession(ended, interrupted.sessionId) : ended
 }
 
+/** Places an event of a turn this session already opened; null when the turn moved on without it. */
+function orderKnownClaudeTurnEvent(
+  turns: ClaudePromptTurns,
+  eventName: unknown,
+  promptId: string,
+  isLeadTurnEnd: boolean,
+  isReplay: boolean
+): ClaudeTurnOrder | null {
+  const isPrompt = eventName === 'UserPromptSubmit'
+  const current = turns.turnIds.at(-1)
+  if (isPrompt && promptId === current) {
+    turns.promptArrived = true
+  }
+  const superseded = current !== undefined && promptId !== current
+  if (isLeadTurnEnd && superseded) {
+    return null
+  }
+  if (isClaudePostToolEvent(eventName) && (superseded || turns.ended)) {
+    return eventName === 'PostToolUse'
+      ? { eventName: CLAUDE_LATE_TOOL_RESULT_EVENT, opensTurn: false, turnKey: current }
+      : null
+  }
+  // A replay after live events is older than what they already said.
+  if (!(isReplay && turns.live) && (isLeadTurnEnd || eventName === 'PreToolUse')) {
+    turns.ended = isLeadTurnEnd
+  }
+  if (isPrompt) {
+    return { eventName: CLAUDE_LATE_PROMPT_SUBMIT_EVENT, opensTurn: false, turnKey: current }
+  }
+  const opensTurn = turns.returned === true && !isReplay
+  turns.returned = false
+  return { eventName, opensTurn, turnKey: current }
+}
+
 /**
  * Claude does not wait for Orca's UserPromptSubmit hook, and a StopFailure (or async Stop) hook can land after a newer
  * turn or session has started. The turn is Claude's prompt_id instead: the first admitted main-agent event with an
@@ -178,33 +212,11 @@ function orderClaudeTurn(
     turns.live = true
   }
   const promptId = normalizeClaudePromptId(hookPayload.prompt_id)
-  const current = turns.turnIds.at(-1)
   if (promptId === undefined) {
     return passThrough
   }
   if (turns.turnIds.includes(promptId) || turns.replayedTurnIds.includes(promptId)) {
-    if (isPrompt && promptId === current) {
-      turns.promptArrived = true
-    }
-    const superseded = current !== undefined && promptId !== current
-    if (isLeadTurnEnd && superseded) {
-      return null
-    }
-    if (isToolResult && (superseded || turns.ended)) {
-      return eventName === 'PostToolUse'
-        ? { eventName: CLAUDE_LATE_TOOL_RESULT_EVENT, opensTurn: false, turnKey: current }
-        : null
-    }
-    // A replay after live events is older than what they already said.
-    if (!(isReplay && turns.live) && (isLeadTurnEnd || eventName === 'PreToolUse')) {
-      turns.ended = isLeadTurnEnd
-    }
-    if (isPrompt) {
-      return { eventName: CLAUDE_LATE_PROMPT_SUBMIT_EVENT, opensTurn: false, turnKey: current }
-    }
-    const opensTurn = turns.returned === true && !isReplay
-    turns.returned = false
-    return { eventName, opensTurn, turnKey: current }
+    return orderKnownClaudeTurnEvent(turns, eventName, promptId, isLeadTurnEnd, isReplay)
   }
   if (isReplay && turns.live) {
     // A replay after live events is older than them; it is recognized but never becomes the current turn.
