@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
+import { BUN_AOT_TYPED_SOURCE_ARGS } from './bun-aot-typed-source.mjs'
 import { packDaemonJitAsset } from './daemon-jit-release-asset.mjs'
 import { assertMacBunUuid, compileWithBun } from './mac-bun-compiler.mjs'
 
@@ -42,6 +43,7 @@ const compiled = compileWithBun(
     '--trim',
     '--bytecode',
     '--format=esm',
+    ...BUN_AOT_TYPED_SOURCE_ARGS,
     '--no-compile-autoload-dotenv',
     '--no-compile-autoload-bunfig',
     '--define',
