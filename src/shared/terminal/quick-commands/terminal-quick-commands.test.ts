@@ -22,6 +22,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['if a', 'b', 'else', 'if c', 'd', 'end', 'end'],
     'if a; b; else; if c; d; end; end'
   ],
+  [
+    'nested if in a fish else, with a quoted then',
+    'linux',
+    ['if a', 'b', 'else', 'if c', "echo 'x; then'", 'end', 'end'],
+    "if a; b; else; if c; echo 'x; then'; end; end"
+  ],
   ['continuation', 'darwin', ['echo a \\', '  b\\', '  c', 'ls'], 'echo a   b  c; ls'],
   ['continuation ended by a blank line', 'darwin', ['echo a \\', '', 'ls'], 'echo a; ls'],
   ['escaped backslash', 'darwin', ['echo a\\\\', 'ls'], 'echo a\\\\; ls'],
@@ -30,6 +36,7 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   ['operators', undefined, ['a &&', 'b |', 'c ||', 'd &', 'e;', 'f'], 'a && b | c || d & e; f'],
   ['escaped operator', 'linux', ['find . -exec rm {} \\;', 'ls'], 'find . -exec rm {} \\;; ls'],
   ['comments', undefined, ['# first', 'echo a', '  # second', 'echo b'], 'echo a; echo b'],
+  ['PowerShell block comment', 'win32', ['<#', 'note', '#>', 'dir'], '<#; note; #>; dir'],
   [
     'heading inside quotes',
     'linux',

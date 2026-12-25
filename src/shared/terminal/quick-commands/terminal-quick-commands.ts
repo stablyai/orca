@@ -232,10 +232,11 @@ export function buildTerminalQuickCommandInput(command: TerminalCommandQuickComm
 }
 
 const LINE_BREAK_RE = /\r\n|\r|\n/
-// Matches quoted text first, so that a `#` line inside a string is kept.
-const QUOTED_TEXT_OR_COMMENT_LINE_RE = /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#).*$/gm
+// Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
+const QUOTED_TEXT_OR_COMMENT_LINE_RE =
+  /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
-const THEN_KEYWORD_RE = /(?:^|[;&|(])\s*then\b/m
+const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
 const ENDS_WITH_BLOCK_OPENER_RE = /(?:^|[;&|(])\s*(?:then|do|[{(])$|\)\s*\{$/
@@ -252,7 +253,7 @@ function joinShellLines(rawLines: string[], hostPlatform: NodeJS.Platform | unde
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
-  const hasThen = THEN_KEYWORD_RE.test(script)
+  const hasThen = THEN_KEYWORD_RE.test(script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, ''))
   return lines
     .map((line, index) => {
       if (index === lines.length - 1) {
