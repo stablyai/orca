@@ -1,5 +1,5 @@
 import {
-  orchestrationMailNotice,
+  isOrchestrationMessage,
   type AgentMessageSource
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -121,9 +121,9 @@ export class StructuredSessionMail {
     await Promise.all(mailboxes.map((mailbox) => delivery.deliverRestoredForHandle(mailbox)))
   }
 
-  /** Read current mailbox custody without settling a card or its reservation. */
+  /** Read a mail or Task card's current custody without settling the card or its reservation. */
   owed(sessionId: string, from: AgentMessageSource, claimedDeliveryId?: string): QueuedMessageOwed {
-    if (!orchestrationMailNotice(from)) {
+    if (!isOrchestrationMessage(from)) {
       return 'owed'
     }
     let db: OrchestrationDb | null
