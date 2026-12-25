@@ -2,6 +2,11 @@ import { cancelScheduledHiddenOutputRestore } from './hidden-output-restore-sche
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  HiddenOutputRestore,
+  PaneSessionBase,
+  PaneStreamAdmission
+} from '../pane-session-field-groups'
 
 export type HiddenOutputRestoreAbandon = {
   deferHiddenOutputRestoreLossToReveal: () => boolean
@@ -16,7 +21,18 @@ export type HiddenOutputRestoreAbandon = {
   ) => void
 }
 
-export function bindAbandonHiddenOutputRestore(session: ConnectPanePtySession): void {
+type HiddenOutputRestoreAbandonSession = PaneSessionBase &
+  HiddenOutputRestore &
+  PaneStreamAdmission &
+  Pick<
+    ConnectPanePtySession,
+    | 'canUseHiddenOutputSnapshot'
+    | 'hiddenStartupRendererQueryPending'
+    | 'hiddenRendererStateDirty'
+    | 'setRestoredSnapshotBaseline'
+  >
+
+export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAbandonSession): void {
   // Background abandonment would swallow loss disclosure; retain recovery and spent counters so reveal tries once, then heals or banners visibly.
   session.deferHiddenOutputRestoreLossToReveal = function (): boolean {
     if (shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {

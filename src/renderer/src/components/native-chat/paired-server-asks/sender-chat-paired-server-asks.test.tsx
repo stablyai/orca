@@ -348,6 +348,17 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
     expect(container.textContent).toContain('dev-linux wants to message Design on this computer')
   })
 
+  it.each(['bots', '<server/> & {{server}}'])('bolds only the server name %s', (serverName) => {
+    sentByButton({ ...makeCard('msg-1'), serverName })
+    const group = container.querySelector('[role="group"]')!
+    expect(group.getAttribute('aria-label')).toBe(`Let ${serverName} message your bots?`)
+    expect(group.querySelector('p')!.textContent).toBe(`Let ${serverName} message your bots?`)
+    const bold = group.querySelectorAll('strong')
+    expect(bold).toHaveLength(1)
+    expect(bold[0]!.textContent).toBe(serverName)
+    expect(bold[0]!.previousSibling?.textContent).toBe('Let ')
+  })
+
   it('ignores a held Enter or Space on the allow buttons but takes a fresh press', () => {
     const onDecide = vi.fn()
     render(

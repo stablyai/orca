@@ -6,12 +6,14 @@ import {
   getRuntimeCommitMessageSettings,
   resolveLocalWorktreePath,
   type RuntimeGenerateCommitMessageOverrides,
-  type RuntimeGenerateCommitMessageResult,
   type RuntimeGeneratePullRequestFieldsOverrides,
-  type RuntimeGeneratePullRequestFieldsResult,
   type RuntimeGitContext,
   type RuntimePullRequestGenerationInput
 } from './runtime-git-client-context'
+import type {
+  RuntimeGenerateCommitMessageResult,
+  RuntimeGeneratePullRequestFieldsResult
+} from '../../../../../shared/rpc-contract/source-control/git-rpc-results'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -57,7 +59,9 @@ export async function generateRuntimeCommitMessage(
     target,
     'git.generateCommitMessage',
     rpcParams,
-    { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
+    {
+      timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS
+    }
   )
   return localizeTextGenerationResult(result)
 }
@@ -126,7 +130,9 @@ export async function generateRuntimePullRequestFields(
     target,
     'git.generatePullRequestFields',
     rpcParams,
-    { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
+    {
+      timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS
+    }
   )
   return localizeTextGenerationResult(result)
 }
