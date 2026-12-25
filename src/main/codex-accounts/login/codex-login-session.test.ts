@@ -200,7 +200,7 @@ describe('runCodexLoginSession Windows interactive login', () => {
     const managedHomePaths = new CodexManagedHomePath()
     const managedHomes = new CodexManagedHomeLifecycle(managedHomePaths)
     const assertHome = managedHomePaths.assert.bind(managedHomePaths)
-    const identity = new CodexAccountIdentity(assertHome)
+    const identity = new CodexAccountIdentity(managedHomePaths)
     const configMirror = new CodexConfigMirror(store, assertHome)
     vi.spyOn(configMirror, 'readForManagedHome').mockResolvedValue(null)
     vi.spyOn(configMirror, 'safeSyncIntoManagedHome').mockResolvedValue(undefined)
@@ -223,6 +223,7 @@ describe('runCodexLoginSession Windows interactive login', () => {
           managedHomePaths.assertHostOwnership(path, accountId),
           validate
         ),
+      removalHome: identity,
       removeManagedHome: managedHomes.safeRemove.bind(managedHomes),
       discardResetAttempts: vi.fn()
     })

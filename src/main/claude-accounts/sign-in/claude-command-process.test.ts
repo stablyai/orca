@@ -220,6 +220,7 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       removeAccountFolder: async (id: string) => {
         removedIds.push(id)
         rmSync(folderFor(id), { recursive: true, force: true })
+        return 'removed' as const
       },
       syncForCurrentSelection: vi.fn(async () => {}),
       publishAll: vi.fn(async () => {})
