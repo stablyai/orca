@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import { buildNativeChatToolRunRows } from './native-chat-tool-run-rows'
 
 const bashEditResult = {

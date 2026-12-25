@@ -39,7 +39,9 @@ export function claudeEditPatch(
     })
     if (files.length > 0) {
       const moreFiles =
-        typeof bashEdit?.moreFiles === 'number' && bashEdit.moreFiles > 0
+        typeof bashEdit?.moreFiles === 'number' &&
+        Number.isInteger(bashEdit.moreFiles) &&
+        bashEdit.moreFiles > 0
           ? bashEdit.moreFiles
           : undefined
       const patch = capEditPatchFiles(

@@ -99,7 +99,7 @@ export function buildNativeChatToolRunRows({
         const lineIdentity = nativeChatToolLineIdentity(block, seen)
         rows.push({
           kind: 'line',
-          key: `line:${lineIdentity}`,
+          key: lineIdentity,
           focusable: true,
           block,
           result: resultByCall.get(block),

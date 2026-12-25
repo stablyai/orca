@@ -346,8 +346,24 @@ function ToolRunMemberList({
     const edit = editCards.get(block)
     if (edit) {
       const id = memberIdentity(block)
+      const lineIdentity =
+        block.type === 'tool-call' && block.name === 'Bash'
+          ? nativeChatToolLineIdentity(block, seen, true)
+          : null
       return (
         <View key={`edit:${id}`} testID={mobileNativeChatMemberId(id)}>
+          {lineIdentity === null ? null : (
+            <MobileNativeChatToolLine
+              key={lineIdentity}
+              memberId={mobileNativeChatMemberId(`${id}:line`)}
+              block={block}
+              result={block.type === 'tool-call' ? resultByCall.get(block) : undefined}
+              disclosureKey={
+                disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
+              }
+              fontScale={fontScale}
+            />
+          )}
           {edit.files.map((file, fileIndex) => (
             <MobileNativeChatDiffCard
               key={`${id}:${fileIndex}`}

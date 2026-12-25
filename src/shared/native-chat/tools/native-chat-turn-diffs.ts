@@ -119,6 +119,9 @@ export function nativeChatTurnDiffs(
           entry.added += renamed.added
           entry.removed += renamed.removed
           entry.truncated ||= renamed.truncated
+          if (renamed.moreFiles) {
+            entry.moreFiles = Math.max(entry.moreFiles ?? 0, renamed.moreFiles)
+          }
           entry.edits.push(...renamed.edits)
           entry.edits.sort((left, right) => left.order - right.order)
         }
@@ -145,7 +148,8 @@ export function nativeChatTurnDiffs(
           files,
           added: files.reduce((sum, file) => sum + file.added, 0),
           removed: files.reduce((sum, file) => sum + file.removed, 0),
-          truncated: key === partialTurnKey || files.some((file) => file.truncated)
+          truncated:
+            key === partialTurnKey || files.some((file) => file.truncated || file.moreFiles)
         }
       ]
     })
@@ -185,6 +189,7 @@ export function sameNativeChatTurnDiff(
           file.added === other.added &&
           file.removed === other.removed &&
           file.truncated === other.truncated &&
+          file.moreFiles === other.moreFiles &&
           file.edits.length === other.edits.length &&
           file.edits.every((edit, editIndex) => {
             const candidate = other.edits[editIndex]!
