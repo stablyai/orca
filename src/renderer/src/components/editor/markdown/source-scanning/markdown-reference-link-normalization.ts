@@ -20,9 +20,19 @@ type ReferenceLinkDefinition = {
 const REFERENCE_DEFINITION_PATTERN =
   /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
 
-// Matches from a link text's closing bracket through its destination and title, or a whole autolink.
-const LINK_TARGET_PATTERN =
-  /\]\([ \t]*(?:<[^<>\n]*>|[^\s()<>]*(?:\([^\s()<>]*\)[^\s()<>]*)*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?|<[A-Za-z][A-Za-z\d+.-]+:[^\s<>]*>/y
+// Unrolled loops and the lookahead keep long whitespace runs and data URIs from backtracking.
+const LINK_DESTINATION =
+  /<[^<>\n]*>|(?=[^\s)])[^\s()<>\\]*(?:(?:\\\S|\([^\s()<>\\]*(?:\\\S[^\s()<>\\]*)*\))[^\s()<>\\]*)*/
+const LINK_TITLE_SEPARATOR = /[ \t]+(?:\r?\n[ \t]*)?|\r?\n[ \t]*/
+const LINK_TITLE =
+  /"[^"\\]*(?:\\[^][^"\\]*)*"|'[^'\\]*(?:\\[^][^'\\]*)*'|\([^()\\]*(?:\\[^][^()\\]*)*\)/
+const AUTOLINK = /<[A-Za-z][A-Za-z\d+.-]+:[^\s<>]*>/
+
+// Matches from a link text's closing bracket through its closing parenthesis, or a whole autolink.
+const LINK_TARGET_PATTERN = new RegExp(
+  `\\]\\([ \\t]*(?:(?:${LINK_DESTINATION.source})(?:(?:${LINK_TITLE_SEPARATOR.source})(?:${LINK_TITLE.source}))?[ \\t]*)?\\)|${AUTOLINK.source}`,
+  'y'
+)
 
 function normalizeReferenceLabel(label: string): string {
   let normalized = ''

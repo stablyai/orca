@@ -24,6 +24,8 @@ it.each([
   '[y](https://a.co/u`v) then [docs] and `x`.',
   '[y](https://a.co "it`s") then [docs] and `x`.',
   '[y](https://a.co/u_(v)`w) then [docs] and `x`.',
+  '[y](https://a.co (it`s)) then [docs] and `x`.',
+  'call [cmd](`npm run`) then [docs] and `x`.',
   '<https://a.co/`x> then [docs] and `y`.'
 ])('expands references after a literal backtick in %s', (source) => {
   expect(normalizeMarkdownReferenceLinks(`${source}\n\n[docs]: https://e.co`)).toBe(
