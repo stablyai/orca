@@ -9,7 +9,7 @@ import {
   clearPaneSpawnDeferral,
   getPaneSpawnDeferral,
   setPaneSpawnDeferral
-} from '@/components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
+} from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import {
   cancelDeferredRestoreRetry,
   queueDeferredRestoreRetry

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DOC_PREVIEW_PARTITION } from '../../../../../../shared/document-preview/doc-preview-scheme'
 import { webviewRegistry } from '../../host-guest/webview-registry'
 import { replacePersistentWebview } from '../../host-guest/browser-webview-disposal'
-import { admitBrowserPageMount } from '../../host-guest/retention/browser-page-mount-admission'
+import { admitBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import {
   useSshWorkspaceBrowserRoute,
   type SshWorkspaceBrowserRouteErrorKind
