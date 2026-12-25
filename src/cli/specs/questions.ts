@@ -54,7 +54,7 @@ export const QUESTION_COMMAND_SPECS: CommandSpec[] = [
       section: 'Agent Sessions',
       summary: 'Remove a question once you recorded its answer'
     },
-    usage: 'orca question remove <id> [--note <text>] [--json]',
+    usage: 'orca question remove <id> [--note <text> | --note-file <path>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'note', 'note-file'],
     positionalArgs: ['id'],
     notes: [
