@@ -6,6 +6,10 @@ import { readRecord, readString } from '../../codex/app-server/codex-item-field-
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
 import { codexSpawnEnoent, isSpawnEnoent } from '../../codex-cli/windows-only-agent-cli'
 import { buildWslCodexAppServerArgs } from '../../codex-cli/wsl-codex-command'
+import {
+  providerExecutableMissing,
+  providerLaunchFolderMissing
+} from '../../provider-process/provider-executable-missing'
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
 import type { LoginCancellation } from './codex-login-types'
 
@@ -72,9 +76,22 @@ export async function copyCodexLoginLink(options: {
     if (controller.signal.aborted) {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     }
-    if (error instanceof Error && isSpawnEnoent(error)) {
-      throw new Error(codexSpawnEnoent(wsl ? 'codex' : command).message)
+    if (providerExecutableMissing(error)) {
+      throw new Error(codexSpawnEnoent('codex').message)
+    }
+    if (error instanceof Error && isInterpreterMissing(error, command)) {
+      throw new Error(codexSpawnEnoent(command).message)
     }
     throw error
   }
+}
+
+/** The spawn named a CLI that exists. An ENOENT for any other path is not about the CLI. */
+function isInterpreterMissing(error: Error, command: string): boolean {
+  return (
+    isSpawnEnoent(error) &&
+    'path' in error &&
+    error.path === command &&
+    !providerLaunchFolderMissing(error)
+  )
 }
