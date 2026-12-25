@@ -11,6 +11,7 @@ import type { QuietForegroundLane, TuiIdleVerdict } from './tui-idle-evidence'
 import { outputClockOf } from './tui-idle-evidence-source'
 import { PaneMoment, type PaneMomentSource, type PaneMomentVerdict } from './tui-idle-pane-moment'
 
+import { IdlePaneSweep } from './idle-pane-sweep'
 import { isQuietForQuiescence } from './quiet-foreground-quiescence'
 import { ReattachedRestTitleReads } from './reattached-rest-title'
 
@@ -67,6 +68,9 @@ export class RuntimeTerminalIdlePolls {
   private readonly quietForegroundByPtyId = new Map<string, QuietForegroundRead>()
   /** Pending waits per pane: pane-shared read state lives until the last of them ends. */
   private readonly entriesByPtyId = new Map<string, Set<IdlePollEntry>>()
+  private readonly paneSweep = new IdlePaneSweep(this.entriesByPtyId, (ptyId) =>
+    this.tickPane(ptyId)
+  )
   private readonly recheckTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly restTitleReads: ReattachedRestTitleReads<RuntimePtyWorktreeRecord>
   /** The evidence source the polls evaluate with: the shared one plus this poll's own foreground reads. */
@@ -102,7 +106,7 @@ export class RuntimeTerminalIdlePolls {
     entry.waiter.cancelIdlePoll = () => this.stop(entry)
     // Share one sweep timer so idle main wakeups do not scale with waiter count.
     if (!this.sweepTimer) {
-      this.sweepTimer = setInterval(() => this.sweep(), this.deps.intervalMs)
+      this.sweepTimer = setInterval(() => void this.paneSweep.run(), this.deps.intervalMs)
     }
     // Why now, not at the sweep: a reattached pane counts only once it repaints, and a short wait
     // can expire before the first sweep asks (#62190).
@@ -130,12 +134,6 @@ export class RuntimeTerminalIdlePolls {
       this.tickPane(ptyId)
     }
     this.recheckTimers.set(ptyId, setTimeout(recheck, Math.max(recheckAt - Date.now(), 0)))
-  }
-
-  private sweep(): void {
-    for (const ptyId of Array.from(this.entriesByPtyId.keys())) {
-      this.tickPane(ptyId)
-    }
   }
 
   private tickPane(ptyId: string): void {

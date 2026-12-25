@@ -257,6 +257,10 @@ export class WebSocketTransport implements RpcTransport {
       server: httpServer,
       maxPayload: WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES
     })
+    // ws re-emits server errors here; without a listener, a failed accept (EMFILE) would crash the runtime.
+    wss.on('error', (error) => {
+      console.warn('[ws-transport] accept failed:', error)
+    })
 
     wss.on('connection', (ws, request) => {
       const { localAddress, remoteAddress } = request.socket
