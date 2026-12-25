@@ -1,4 +1,4 @@
-import { clientTabFavicon } from '../../../../../../shared/browser/browser-favicon-url'
+import { clientTabFavicon } from '#shared/browser/browser-favicon-url'
 
 export type ReportedGuestFavicons = { favicons: string[]; documentUrl: string }
 

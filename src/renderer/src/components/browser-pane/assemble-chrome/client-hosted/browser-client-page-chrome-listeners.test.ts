@@ -270,6 +270,21 @@ it('clears an icon the old page showed again while the next site was still loadi
   pane.unbind()
 })
 
+it('clears a missed icon when a navigation that began before the pane opened reaches another site', () => {
+  const guest = loopbackGuest()
+  guest.emitIcon(['https://cdn.example.com/icon.png'])
+  guest.startNavigation('https://example.com/')
+  const pane = guest.bind()
+  pane.showMissedFavicon()
+  expect(pane.shown).toEqual(['https://cdn.example.com/icon.png'])
+  guest.setUrl('https://example.com/')
+  guest.commit('https://example.com/')
+  guest.finishLoad()
+  expect(pane.shown).toEqual(['https://cdn.example.com/icon.png', null])
+  expect(pane.published).toEqual(['https://cdn.example.com/icon.png', null])
+  pane.unbind()
+})
+
 it('forgets an icon that came before the site was known', () => {
   const guest = loopbackGuest({ committed: false })
   guest.emitIcon(['https://cdn.example.com/icon.png'])

@@ -129,7 +129,7 @@ export function bindBrowserClientPageChromeListeners(
     }
   }
   const onDidNavigate = (event: { url?: string }): void => {
-    // The old page can finish loading, and show its icon again, after this navigation started.
+    // This navigation may have started before the pane listened, or the old page showed its icon again since.
     const source = faviconSourceByGuest.get(webview)
     if (
       source &&
