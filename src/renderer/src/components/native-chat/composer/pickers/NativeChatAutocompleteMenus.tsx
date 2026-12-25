@@ -261,7 +261,6 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   )
   const memberOf = (value: string) =>
     members.find((mention) => nativeChatMentionValue(mention) === value)
-  const matchOf = (value: string) => room?.matches?.find((match) => match.value === value)
   const [hovered, setHovered] = useState<string | null>(null)
   const highlighted = memberOf(files[selectedIndex] ?? '')?.id ?? null
   const prefetch = chats?.picker.prefetch
@@ -316,11 +315,9 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   // The room's bots lead, then the host's chats and terminals, then files.
   const { bots, groups, listed } = groupNativeChatMentionValues(files, room?.mentions, {
     agents: room?.agents,
-    chats: room?.host?.chats,
-    terminals: room?.host?.terminals
+    ...room?.host
   })
   const recent = Math.min(room?.recentCount ?? 0, bots)
-  const fileCount = files.length - listed
   const grouped = room?.withFiles === true && bots + room.unavailable.length > 0
   const botsHeaded = grouped || listed > bots || recent > 0
   // Paused bots are listed in the Bots group too, so they keep its heading when no other bot matches.
@@ -346,7 +343,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         <NativeChatMentionOption
           value={path}
           member={member}
-          match={room ? matchOf(path) : undefined}
+          match={room?.matches?.find((match) => match.value === path)}
         />
         {opens ? (
           <span className="sr-only">
@@ -411,7 +408,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         {nativeChatMentionAnnouncement(
           botRoom ? room?.withFiles : undefined,
           bots,
-          fileCount,
+          files.length - listed,
           statusText,
           mention.loading || mention.failed
         )}

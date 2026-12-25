@@ -8,6 +8,7 @@ import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import type { AgentListResult } from '../../../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { RuntimeTerminalListResult } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { NativeChatMentionFiles } from './use-native-chat-mention-files'
 import {
   hostSessionMentions,
   NO_HOST_SESSION_MENTIONS,
@@ -98,6 +99,20 @@ export function useNativeChatHostSessions(
     }),
     [lists, mentions, query]
   )
+}
+
+/** The host's chats and terminals before the files; still loading while either list is. */
+export function withHostSessions(
+  files: NativeChatMentionFiles,
+  host: { loading: boolean; values: readonly string[] }
+): NativeChatMentionFiles {
+  return host.loading || host.values.length > 0
+    ? {
+        ...files,
+        loading: files.loading || host.loading,
+        files: [...host.values, ...files.files]
+      }
+    : files
 }
 
 /** A chat composer's `@` scope: its terminal tab, its structured chat, and its own pane and terminal. */

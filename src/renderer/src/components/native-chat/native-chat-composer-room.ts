@@ -36,7 +36,10 @@ import {
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
-import { useNativeChatHostSessions } from './composer/pickers/use-native-chat-host-sessions'
+import {
+  useNativeChatHostSessions,
+  withHostSessions
+} from './composer/pickers/use-native-chat-host-sessions'
 import type { HostSessionSelf } from './composer/pickers/native-chat-host-session-mentions'
 import { useNativeChatKeptMentionHighlight } from './composer/pickers/use-native-chat-kept-mention-highlight'
 
@@ -138,21 +141,16 @@ export function useNativeChatComposerMentions(
     [ranked]
   )
   // Enter waits for the host's chats and terminals as it waits for files.
-  const listing = useMemo(
-    () => (host.loading ? { ...workspaceFiles, loading: true } : workspaceFiles),
-    [host.loading, workspaceFiles]
-  )
+  const listing = useMemo(() => withHostSessions(workspaceFiles, host), [workspaceFiles, host])
   const mentionFiles = useMemo<NativeChatMentionFiles>(() => {
     // The room's bots lead the list, then the host's chats and terminals, then files.
     if (!room) {
-      return host.values.length > 0
-        ? { ...listing, files: [...host.values, ...listing.files] }
-        : listing
+      return listing
     }
     if (room.withFiles) {
       return fileQuery === null
         ? { files: [...pickable, ...host.values], loading: host.loading, failed: false }
-        : { ...listing, files: [...pickable, ...host.values, ...listing.files] }
+        : { ...listing, files: [...pickable, ...listing.files] }
     }
     return query === null
       ? NO_MATCHES
@@ -180,11 +178,7 @@ export function useNativeChatComposerMentions(
       }
       // Back from a bot's chats, the pick replaces the `@` and the filter typed after it.
       const picked = member ? (token ?? `@${member.name}`) : undefined
-      if (drill.parent) {
-        completeMention(value, picked, drill.parent.from)
-      } else {
-        completeMention(value, picked)
-      }
+      completeMention(value, picked, drill.parent?.from)
     },
     [botIdOf, drillPicker, drill, completeMention, room, ownRoom, botChatRoom, host]
   )
