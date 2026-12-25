@@ -51,8 +51,10 @@ export type WorkerAttentionInput = {
   observations: ReturnType<typeof exposeAttemptObservationFact>[]
 }
 
-// A paired server's leftovers are recorded there, so its failed starts never qualify.
+// Only a creation step that threw proves nothing was left: a restart cut keeps its in-flight stage, and
+// may hide a workspace or terminal not yet recorded. A paired server records its leftovers itself.
 const NEVER_ATTACHED_SQL = `(w.state = 'failed'
+                AND w.stage IN ('worktree_create', 'terminal_create', 'released')
                 AND w.agent_terminal_handle IS NULL AND d.assignee_handle IS NULL
                 AND r.id IS NULL AND w.residual_resources = '[]'
                 AND NOT EXISTS (SELECT 1 FROM federated_dispatches f WHERE f.dispatch_id = d.id))`

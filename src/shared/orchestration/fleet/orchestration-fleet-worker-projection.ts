@@ -271,6 +271,7 @@ export function projectOrchestrationFleetWorker(
         worker.workerState === 'abandoned' ||
         worker.terminationReason === 'operator_close' ||
         worker.terminationReason === 'signaled',
+      neverAttached: worker.neverAttached,
       liveness
     })
   }

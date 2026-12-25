@@ -26,6 +26,7 @@ export type OrchestrationFleetAttentionFacts = {
   pendingGuidance?: boolean
   pendingApproval?: boolean
   interrupted?: boolean
+  neverAttached?: boolean
   liveness: {
     verdict: 'live' | 'unverifiable' | 'exited'
     reason?: string
@@ -48,7 +49,6 @@ export function isActionableOrchestrationFleetAttention(category: string): boole
 export function projectOrchestrationFleetAttention(
   facts: OrchestrationFleetAttentionFacts
 ): OrchestrationFleetAttention {
-  const neverAttached = facts.liveness.reason === 'never_attached'
   const categories: OrchestrationFleetAttentionCategory[] = []
   if (facts.pendingGuidance) {
     categories.push('guidance')
@@ -70,7 +70,7 @@ export function projectOrchestrationFleetAttention(
     facts.liveness.verdict === 'unverifiable' &&
     facts.liveness.reason !== 'unsupervised_settled' &&
     facts.liveness.reason !== 'handed_on' &&
-    !neverAttached
+    facts.liveness.reason !== 'never_attached'
   ) {
     categories.push(facts.liveness.reason === 'stale_status' ? 'stale' : 'unverifiable')
   }
@@ -87,9 +87,10 @@ export function projectOrchestrationFleetAttention(
   }
   return {
     categories,
-    // A start that never attached left nothing to act on; its failure stays listed.
+    // Read from the durable fact, since a release changes the liveness reason; the failure stays listed.
     requiresAction: categories.some(
-      (category) => ACTION_CATEGORIES.has(category) && !(neverAttached && category === 'failure')
+      (category) =>
+        ACTION_CATEGORIES.has(category) && !(facts.neverAttached && category === 'failure')
     )
   }
 }

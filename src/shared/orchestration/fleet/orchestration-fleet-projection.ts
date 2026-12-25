@@ -34,7 +34,7 @@ export type FleetDurableWorker = {
   pendingInput?: boolean
   pendingApproval?: boolean
   terminationReason?: 'operator_close' | 'signaled' | 'exited' | 'unknown' | null
-  /** Its start failed before it had a terminal, and left no resource behind. */
+  /** Its start failed while creating its workspace or terminal, with no leftover recorded. */
   neverAttached?: boolean
   outcome?: FleetWorkerOutcome
   resource: {
