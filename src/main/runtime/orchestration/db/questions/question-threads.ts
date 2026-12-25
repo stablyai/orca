@@ -228,13 +228,23 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
   return row?.pending === 1
 }
 
+export function listPendingQuestionIdsForDispatch(
+  this: OrchestrationDb,
+  dispatchId: string
+): string[] {
+  return this.db
+    .prepare(
+      "SELECT message_id FROM question_threads WHERE dispatch_id = ? AND status = 'pending' ORDER BY rowid"
+    )
+    .all(dispatchId)
+    .flatMap((row) => (typeof row.message_id === 'string' ? [row.message_id] : []))
+}
+
 export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
   // Every settlement passes here, so transfer helper mail to the Run here too.
   handHelperMailToRun(this, dispatchId)
-  const rows = this.db
-    .prepare("SELECT message_id FROM question_threads WHERE dispatch_id = ? AND status = 'pending'")
-    .all(dispatchId) as { message_id: string }[]
-  if (rows.length === 0) {
+  const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
+  if (questionIds.length === 0) {
     return []
   }
   this.db
@@ -242,13 +252,14 @@ export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: str
       "UPDATE question_threads SET status = 'closed', closed_at = datetime('now'), awaiting = NULL WHERE dispatch_id = ? AND status = 'pending'"
     )
     .run(dispatchId)
-  return rows.map((row) => row.message_id)
+  return questionIds
 }
 
 export type QuestionThreadsMethods = {
   createQuestion: typeof createQuestion
   getQuestion: typeof getQuestion
   getQuestionRaw: typeof getQuestionRaw
+  listPendingQuestionIdsForDispatch: typeof listPendingQuestionIdsForDispatch
   answerQuestion: typeof answerQuestion
   awaitsAnswerToLatestQuestion: typeof awaitsAnswerToLatestQuestion
   closeQuestionsForDispatch: typeof closeQuestionsForDispatch
@@ -259,6 +270,7 @@ export function attachQuestionThreads(ctor: { prototype: object }): void {
     createQuestion,
     getQuestion,
     getQuestionRaw,
+    listPendingQuestionIdsForDispatch,
     answerQuestion,
     awaitsAnswerToLatestQuestion,
     closeQuestionsForDispatch

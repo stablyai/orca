@@ -716,7 +716,9 @@ it('keeps ask_question/ask_permission waiting across unrelated background tool P
     })
   ).toMatchObject({ state: 'waiting' })
   expect(send('Stop', { fullyIdle: true, terminationReason: 'USER_CANCELED' })).toMatchObject({
-    state: 'done'
+    state: 'done',
+    interrupted: true,
+    mainAgent: { state: 'done', outcome: 'cancellation' }
   })
   expect(
     send('PreToolUse', {
@@ -724,4 +726,96 @@ it('keeps ask_question/ask_permission waiting across unrelated background tool P
       toolCall: { id: 'call-read', name: 'read_file', args: { Path: 'a.ts' } }
     })
   ).toMatchObject({ state: 'working' })
+})
+
+it('tracks live root Antigravity modelName on providerSession, rejects invalid values, and clears on conversation switch', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-agy-model-'))
+  try {
+    const rootTranscript = join(dir, 'root.jsonl')
+    const childTranscript = join(dir, 'child.jsonl')
+    writeFileSync(
+      rootTranscript,
+      `${JSON.stringify({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'Use low effort' })}\n`
+    )
+    writeFileSync(
+      childTranscript,
+      `${JSON.stringify({ source: 'SYSTEM', type: 'SYSTEM_MESSAGE', content: 'Subagent brief' })}\n`
+    )
+    const paneKey = 'tab-model:11111111-1111-4111-8111-111111111111'
+    const convA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const convChild = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const convB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const state = createHookListenerState()
+    const ingest = (event: string, payload: Record<string, unknown>) => {
+      const res = normalizeHookPayload(
+        state,
+        'antigravity',
+        { paneKey, env: 'production', hook_event_name: event, payload },
+        'production'
+      )
+      if (res) {
+        admitLegacyAgentStatus(
+          state,
+          'main-status-hydration',
+          res,
+          AGENT_STATUS_PERSISTED_HYDRATION_MODE
+        )
+      }
+      return res
+    }
+
+    expect(
+      ingest('PreInvocation', {
+        conversationId: convA,
+        transcriptPath: rootTranscript,
+        lastUserInput: 'Use low effort',
+        modelName: 'gemini-helium-low'
+      })?.providerSession
+    ).toMatchObject({ key: 'conversation_id', id: convA, model: 'gemini-helium-low' })
+
+    // Placeholders, flag-like values, and subagents do not overwrite the tracked root model.
+    expect(
+      ingest('PostToolUse', {
+        conversationId: convA,
+        transcriptPath: rootTranscript,
+        modelName: 'MODEL_PLACEHOLDER_M37',
+        toolCall: { name: 'read_file', args: {} }
+      })?.providerSession?.model
+    ).toBe('gemini-helium-low')
+    expect(
+      ingest('PostToolUse', {
+        conversationId: convA,
+        transcriptPath: rootTranscript,
+        modelName: '--dangerously-skip-permissions',
+        toolCall: { name: 'read_file', args: {} }
+      })?.providerSession?.model
+    ).toBe('gemini-helium-low')
+    expect(
+      ingest('PreInvocation', {
+        conversationId: convChild,
+        transcriptPath: childTranscript,
+        modelName: 'gemini-4-neon-high'
+      })
+    ).toBeNull()
+    expect(state.lastStatusByPaneKey.get(paneKey)?.providerSession?.model).toBe('gemini-helium-low')
+
+    // Mid-session effort/model change updates providerSession.model even if Stop omits transcriptPath.
+    expect(
+      ingest('Stop', {
+        conversationId: convA,
+        fullyIdle: true,
+        modelName: 'gemini-helium-medium',
+        terminationReason: 'NO_TOOL_CALL'
+      })?.providerSession?.model
+    ).toBe('gemini-helium-medium')
+
+    // Switching to another TUI conversation resets model instead of leaking convA's model.
+    const switched = ingest(ANTIGRAVITY_TUI_CONVERSATION_EVENT, {
+      conversation_id: convB,
+      agent_state: 'idle'
+    })
+    expect(switched?.providerSession).toEqual({ key: 'conversation_id', id: convB })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

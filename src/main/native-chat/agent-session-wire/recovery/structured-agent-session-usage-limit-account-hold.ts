@@ -1,3 +1,4 @@
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import {
   isSignedOutReSignInMove,
   signedOutCutFence
@@ -24,10 +25,7 @@ import {
   usageLimitAttributionBindingHolds,
   type UsageLimitAttributionBinding
 } from './structured-agent-session-usage-limit-relaunch'
-import {
-  UsageLimitSavedAccountResets,
-  type UsageLimitSavedAccountMove
-} from './structured-agent-session-usage-limit-saved-accounts'
+import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
 import {
   isFreeMove,
   isMoveSchedulable,
@@ -40,8 +38,8 @@ import {
   type UsageLimitAccountMove
 } from './structured-agent-session-usage-limit-account-cache'
 import {
+  accountHoldReadiness,
   accountHoldVerdict,
-  isAccountHoldReady,
   recordQuotaDemand,
   type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
@@ -91,7 +89,7 @@ export class UsageLimitAccountHolds {
   ): Promise<void> {
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
-      record?.launchedAccount,
+      record,
       signedOutCutFence(record?.launchedAccount?.fence, limited),
       limited.signedOut ? undefined : limited.launchAccount
     )
@@ -104,7 +102,7 @@ export class UsageLimitAccountHolds {
     let scope: UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
-    let savedMove: UsageLimitSavedAccountMove | null = null
+    let savedMove: ReturnType<UsageLimitSavedAccountResets['move']> = null
     let relaunchedOn: AgentSessionAccountHome | null = null
     const hitAccountId =
       record && hit.accountId !== undefined
@@ -113,7 +111,7 @@ export class UsageLimitAccountHolds {
     const group = this.savedAccounts.groupFor(id, record)
     const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
     const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
-    if (record && quota && attributable) {
+    if (record && quota && attributable && !isUnnamedAgyLogin(record.provider, hitAccountId)) {
       const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
       this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
     }
@@ -151,7 +149,8 @@ export class UsageLimitAccountHolds {
           movedTo = null
           savedMove = null
         }
-        relaunchedOn = hit.relaunched ? home : null
+        // A saved-account move off a relaunched cut already names its new destination.
+        relaunchedOn = hit.relaunched && !savedMove ? home : null
         const path = agentSessionAccountHomePath(home)
         if (auto?.accountUsage && home && path) {
           const key = JSON.stringify([binding.witness, record.provider, path])
@@ -234,7 +233,8 @@ export class UsageLimitAccountHolds {
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
   verdict(
     id: string,
-    limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
+    limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
+      Pick<HostUsageLimitCut, 'window'>,
     now: number
   ): UsageLimitAccountVerdict {
     const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
@@ -293,15 +293,15 @@ export class UsageLimitAccountHolds {
     return Boolean(hold && !hold.unknownReset && !hold.awaitingRoom && hold.resetsAt <= now)
   }
 
-  ready(
+  readiness(
     id: string,
-    cut: Pick<HostUsageLimitCut, 'turnItemId' | 'turnEndedAt' | 'signedOut'> & {
+    cut: Pick<HostUsageLimitCut, 'turnItemId' | 'turnEndedAt' | 'signedOut' | 'window'> & {
       resetsAt: number
     } & SwitchReset,
     now: number,
     notBefore = 0
-  ): boolean {
-    return isAccountHoldReady({
+  ) {
+    return accountHoldReadiness({
       hold: this.verdict(id, cut, now),
       record: this.holds.get(id),
       scope: this.scopes.get(id),
@@ -312,4 +312,6 @@ export class UsageLimitAccountHolds {
         isFreeMove(this.movedSince.get(id), cut)
     })
   }
+  ready = (...args: Parameters<UsageLimitAccountHolds['readiness']>) =>
+    this.readiness(...args) === 'ready'
 }

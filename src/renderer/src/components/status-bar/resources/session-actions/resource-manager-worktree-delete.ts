@@ -1,22 +1,16 @@
-import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import type * as DeleteWorktreeFlowModule from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
+import {
+  createWorktreeContextMenuDeleteIntent,
+  deferWorktreeContextMenuDeleteIntent
+} from '../../../sidebar/workspace-actions/context-menu/worktree-context-menu-delete-intent'
+import type { ResourceManagerWorktreeTarget } from './resource-manager-worktree-target'
 
-type ExpectedHostId = NonNullable<
-  Parameters<typeof DeleteWorktreeFlowModule.runWorktreeDelete>[1]
->['expectedHostId']
-
-/** The delete funnel loads on first use, so the Resource Manager shows without it. */
-export function deleteResourceManagerWorktree(
-  worktreeId: string,
-  expectedHostId: ExpectedHostId
-): void {
-  loadChunkWithRetry(
-    () => import('../../../sidebar/workspace-actions/deletion/delete-worktree-flow'),
-    {
-      reloadKey: 'delete-worktree-flow'
-    }
-  ).then(
-    (flow) => flow.runWorktreeDelete(worktreeId, { expectedHostId }),
-    (error: unknown) => console.error('[worktree-delete] failed to start delete:', error)
+/** Pins the clicked instance, so a workspace that takes over its path before the funnel runs is refused. */
+export function deleteResourceManagerWorktree(target: ResourceManagerWorktreeTarget): void {
+  deferWorktreeContextMenuDeleteIntent(
+    createWorktreeContextMenuDeleteIntent({
+      worktree: target,
+      batchDeleteWorktrees: [],
+      isMultiContext: false
+    })
   )
 }

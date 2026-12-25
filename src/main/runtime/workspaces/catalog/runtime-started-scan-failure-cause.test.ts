@@ -57,6 +57,7 @@ function freshRepo(): Repo {
 
 function setup(repo: Repo) {
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined)
   })

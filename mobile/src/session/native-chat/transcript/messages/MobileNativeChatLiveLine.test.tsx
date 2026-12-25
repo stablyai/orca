@@ -17,8 +17,8 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
   Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
 }))
-vi.mock('../../../../components/feedback/LoadingSpinner', () => ({
-  LoadingSpinner: 'LoadingSpinner'
+vi.mock('./MobileNativeChatBreathing', () => ({
+  MobileNativeChatBreathing: 'MobileNativeChatBreathing'
 }))
 vi.mock('../MobileNativeChatDivider', () => ({
   MobileNativeChatDivider: 'MobileNativeChatDivider'
@@ -46,7 +46,8 @@ const base: LiveLine = {
   reasoning: null,
   awaitsAgent: true,
   reasoningExpanded: false,
-  hidden: false
+  hidden: false,
+  waitingOnTasks: null
 }
 
 function element(line: LiveLine) {

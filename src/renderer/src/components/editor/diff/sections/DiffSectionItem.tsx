@@ -339,8 +339,8 @@ export const DiffSectionItem = memo(function DiffSectionItem({
         path={section.path}
         dirty={section.dirty}
         collapsed={section.collapsed}
-        added={lineStats?.added ?? section.added ?? 0}
-        removed={lineStats?.removed ?? section.removed ?? 0}
+        added={lineStats?.added ?? 0}
+        removed={lineStats?.removed ?? 0}
         onToggle={() => toggleSection(index)}
         onOpenSection={(event) => {
           event.stopPropagation()

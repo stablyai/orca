@@ -72,7 +72,7 @@ function isFoldedAway(disclosure: Disclosure, message: NativeChatMessage): boole
 }
 
 describe('settled turn finished-work report visibility on mobile', () => {
-  it('folds completed background reports when collapsed and shows them when expanded so outcome and output path are reachable', () => {
+  it('folds completed background reports when collapsed and tells them by their step when expanded', () => {
     const ask = userRow('u-bg', 'Run the build in background')
     const launch = assistantRow('a-launch', [
       {
@@ -104,12 +104,13 @@ describe('settled turn finished-work report visibility on mobile', () => {
     const { read, expand } = discloseSettled([ask, launch, report, answer], ask.id)
     expect(isFoldedAway(read(), report)).toBe(true)
 
+    // One command, one row: the step shows and its sheet carries the outcome and output path.
     expand()
     expect(isFoldedAway(read(), launch)).toBe(false)
-    expect(isFoldedAway(read(), report)).toBe(false)
+    expect(isFoldedAway(read(), report)).toBe(true)
   })
 
-  it('keeps a silent finished background command visible when expanded so its completion state and duration are reachable', () => {
+  it('tells a silent finished background command by its step when expanded', () => {
     const ask = userRow('u-bg-silent', 'Run background job')
     const launch = assistantRow('a-bg-silent-launch', [
       {
@@ -143,8 +144,10 @@ describe('settled turn finished-work report visibility on mobile', () => {
     const { read, expand } = discloseSettled([ask, launch, report, answer], ask.id)
     expect(isFoldedAway(read(), report)).toBe(true)
 
+    // The step's row carries the task's state and duration.
     expand()
-    expect(isFoldedAway(read(), report)).toBe(false)
+    expect(isFoldedAway(read(), launch)).toBe(false)
+    expect(isFoldedAway(read(), report)).toBe(true)
   })
 
   it('folds a subagent-only group when collapsed and shows it when expanded so role, model, tokens, and saved result are reachable', () => {

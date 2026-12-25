@@ -18,7 +18,11 @@ import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
 import { QueuedMessageAdmissionUnavailableError } from '../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
-import { assertGroupQueuedMessageAllowed, isGroupTurnReadFailure } from './bot-group-stopped-turn'
+import {
+  assertGroupQueuedMessageAllowed,
+  isGroupTurnReadFailure,
+  settleWithdrawnGroupTurns
+} from './bot-group-stopped-turn'
 import { retryBotGroupRecovery } from './bot-group-recovery'
 import {
   createBotGroup,
@@ -27,6 +31,7 @@ import {
   removeBotFromGroups,
   updateBotGroup
 } from './bot-group-membership'
+import { openGroupRoomTabs, type BotGroupRoomTabOptions } from './bot-group-room-tabs'
 import {
   readBotGroup,
   deliverTurn,
@@ -236,14 +241,26 @@ export class BotGroupRuntime {
     return group
   }
 
-  create = (input: z.infer<typeof BotGroupCreate>) => createBotGroup(this, input).then(this.named)
+  create = async (input: z.infer<typeof BotGroupCreate>, options?: BotGroupRoomTabOptions) => {
+    const group = this.named(await createBotGroup(this, input))
+    if (options?.openTab) {
+      await openGroupRoomTabs(this, group)
+    }
+    return group
+  }
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)
-  newThread = (groupId: string) =>
-    createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
+  newThread = async (groupId: string, options?: BotGroupRoomTabOptions) => {
+    const made = await createBotGroupThread(this, groupId)
+    const group = this.named(made.group)
+    if (options?.openTab) {
+      await openGroupRoomTabs(this, group, made.threadId)
+    }
+    return { ...made, group }
+  }
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
   read = (params: z.infer<typeof BotGroupRead>): BotGroupTranscript => {
@@ -280,6 +297,8 @@ export class BotGroupRuntime {
 
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
+  settleWithdrawnTurns = (sessionId: string, operationIds: readonly string[]) =>
+    settleWithdrawnGroupTurns(this, sessionId, operationIds)
   peerScope = (
     sessionId: string,
     targetBotId: string,

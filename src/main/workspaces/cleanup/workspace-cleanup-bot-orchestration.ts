@@ -6,7 +6,10 @@ import {
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { readWorkerTerminalHostScope } from '../../../shared/orchestration/workers/worker-terminal-host-scope'
-import { WORKER_SETTLED_STATES } from '../../runtime/orchestration/terminal-authority/release/worker-terminal-ownership'
+import {
+  SETTLED_DISPATCH_CONTEXT_STATUSES,
+  WORKER_SETTLED_STATE_SET
+} from '../../runtime/orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { dispatchCompletionEpoch } from '../../runtime/orchestration/db/dispatch-context/dispatch-completion-epoch'
 import { parseWorkerTerminalPriorOwnerIds } from '../../runtime/orchestration/db/pane-key-match'
@@ -20,6 +23,7 @@ import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { releasedChatPanesOf } from './workspace-cleanup-bot-open-agents'
 import {
   queryBotOrchestrationRows,
   type BotOrchestrationRawRows
@@ -49,7 +53,12 @@ export type BotOrchestrationWorktreeEvidence = {
 export type BotOrchestrationSnapshot =
   | { status: 'absent' }
   | { status: 'unverified' }
-  | { status: 'ok'; byWorktreeId: ReadonlyMap<string, BotOrchestrationWorktreeEvidence> }
+  | {
+      status: 'ok'
+      byWorktreeId: ReadonlyMap<string, BotOrchestrationWorktreeEvidence>
+      /** Release time by chat pane: a released chat worker's chat stays open but is finished. */
+      releasedChatPanes?: ReadonlyMap<string, number>
+    }
 
 export function hasBotOrchestrationHold(
   evidence: BotOrchestrationWorktreeEvidence | undefined
@@ -60,15 +69,6 @@ export function hasBotOrchestrationHold(
     evidence?.hasUnreadReport
   )
 }
-
-const SETTLED_STATE_SET = new Set<string>(WORKER_SETTLED_STATES)
-const SETTLED_DISPATCH_CONTEXT_STATUSES = new Set([
-  'completed',
-  'failed',
-  'cancelled',
-  'abandoned',
-  'circuit_broken'
-])
 
 type BotOrchestrationSnapshotArgs = {
   getOrchestrationDb: () => OrchestrationDb | null
@@ -145,20 +145,15 @@ function botOrchestrationSnapshotOf(
 ): BotOrchestrationSnapshot {
   return {
     status: 'ok',
-    byWorktreeId: raw
-      ? aggregateBotOrchestrationRows(
-          raw,
-          args.bots,
-          args.records === undefined ? readAgentSessionRecordStore() : args.records
-        )
-      : new Map()
+    byWorktreeId: raw ? aggregateBotOrchestrationRows(raw, args.bots, args.records) : new Map(),
+    ...(raw ? { releasedChatPanes: releasedChatPanesOf(raw) } : {})
   }
 }
 
 function aggregateBotOrchestrationRows(
   raw: BotOrchestrationRawRows,
   bots: BotOrchestrationSnapshotArgs['bots'],
-  records: AgentSessionRecordReader | null
+  records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
 ): Map<string, BotOrchestrationWorktreeEvidence> {
   const terminalOrigins = new Set<string>()
   const startedAtByOrigin = new Map<string, number>()
@@ -183,9 +178,11 @@ function aggregateBotOrchestrationRows(
       handedOffDispatches.add(prior)
     }
     if (row.release_state !== 'released') {
-      heldDispatches.add(row.owner_dispatch_id)
-      if (row.worktree_id !== null) {
-        heldWorktrees.add(row.worktree_id)
+      if (!raw.unheldExternalTerminalIds.has(row.id)) {
+        heldDispatches.add(row.owner_dispatch_id)
+        if (row.worktree_id !== null) {
+          heldWorktrees.add(row.worktree_id)
+        }
       }
     } else if (row.worktree_id !== null) {
       releasedWorktrees.add(row.worktree_id)
@@ -277,7 +274,7 @@ function aggregateBotOrchestrationRows(
     const handedOff = handedOffDispatches.has(row.dispatch_id)
     const dispatchHeld =
       heldDispatches.has(row.dispatch_id) ||
-      !SETTLED_STATE_SET.has(row.state) ||
+      !WORKER_SETTLED_STATE_SET.has(row.state) ||
       (!terminalOwners.has(row.dispatch_id) &&
         !handedOff &&
         (row.terminal_handle !== null || (createdEffect !== null && row.stage !== 'released'))) ||

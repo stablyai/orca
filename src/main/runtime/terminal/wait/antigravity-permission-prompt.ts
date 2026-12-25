@@ -1,10 +1,10 @@
 /** Parses Antigravity CLI's interactive tool confirmation dialog from a caught-up terminal screen. */
 import { createHash } from 'node:crypto'
+import { isAntigravityComposerRule } from '../../../../shared/terminal/input/antigravity-composer'
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { replaceWrappedDispatchCapabilities } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
 import {
   extractAntigravityPromptContext,
-  HORIZONTAL_RULE_RE,
   nonBlankPromptRows
 } from './antigravity-permission-prompt-context'
 
@@ -116,7 +116,7 @@ function parseOptionBlock(
     }
     if (
       entries.length === 0 ||
-      HORIZONTAL_RULE_RE.test(row) ||
+      isAntigravityComposerRule(row) ||
       wrapCount >= MAX_WRAP_LINES_PER_OPTION
     ) {
       return null
@@ -187,7 +187,7 @@ function parseAntigravityNumberedDialog(
     tail.length === 0 ||
     footerOffset === -1 ||
     footerOffset > MAX_WRAP_LINES_PER_OPTION ||
-    tail.some((line) => IDLE_COMPOSER_HINT_RE.test(line) || HORIZONTAL_RULE_RE.test(line))
+    tail.some((line) => IDLE_COMPOSER_HINT_RE.test(line) || isAntigravityComposerRule(line))
   ) {
     return null
   }
@@ -197,7 +197,7 @@ function parseAntigravityNumberedDialog(
   }
   const questionIndex = parsed.firstOptionIndex - 1
   const rawTitle = rows[questionIndex]
-  if (!rawTitle || HORIZONTAL_RULE_RE.test(rawTitle)) {
+  if (!rawTitle || isAntigravityComposerRule(rawTitle)) {
     return null
   }
   const title = rawTitle.replace(LEADING_NON_ASCII_RE, '').trim()
@@ -256,11 +256,6 @@ export function parseAntigravityPermissionPrompt(
     allow,
     deny
   }
-}
-
-/** True for any active agy permission confirmation dialog, including standing-only or elevation prompts. */
-export function hasAntigravityPermissionDialog(lines: readonly string[]): boolean {
-  return parseAntigravityPermissionDialog(lines) !== null
 }
 
 /** True for any active agy numbered interactive dialog (permission confirmation or ask_question picker). */

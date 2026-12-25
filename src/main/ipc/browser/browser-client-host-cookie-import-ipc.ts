@@ -8,6 +8,7 @@ import {
 } from '../../browser/cookies/client-route/browser-client-route-cookie-import'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
+import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 type ClientHostCookieImportTargetArgs = {
@@ -54,6 +55,9 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
       }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
+      }
       const sites = parseCookieImportSites(args.sites)
       if (!sites.ok) {
         return { ok: false, reason: sites.reason }
@@ -76,6 +80,9 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
     ): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
       }
       const parent = BrowserWindow.fromWebContents(event.sender)
       return importCookieFileIntoClientRoutePartition(clientHostCookieImportTarget(args), () =>

@@ -26,56 +26,44 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     request: Promise<DaemonIdleRetirementResult>
   } | null = null
 
-  onData(callback: (payload: DaemonPtyRouterDataEvent) => void): () => void {
-    this.dataListeners.push(callback)
-    return () => removeDaemonListener(this.dataListeners, callback)
+  private addListener<T>(list: T[], cb: T): () => void {
+    list.push(cb)
+    return () => removeDaemonListener(list, cb)
   }
+  onData = (cb: (payload: DaemonPtyRouterDataEvent) => void): (() => void) =>
+    this.addListener(this.dataListeners, cb)
+  onBackgroundStreamEvent = (cb: (payload: PtyBackgroundStreamEvent) => void): (() => void) =>
+    this.addListener(this.backgroundStreamListeners, cb)
+  onReplay =
+    (_cb: (payload: { id: string; data: string }) => void): (() => void) =>
+    () => {}
+  onExit = (
+    cb: (payload: { id: string; code: number; incarnationId?: PtyIncarnationId }) => void
+  ): (() => void) => this.addListener(this.exitListeners, cb)
+  onWriteUnavailable = (cb: (payload: PtyWriteUnavailableEvent) => void): (() => void) =>
+    this.addListener(this.writeUnavailableListeners, cb)
 
-  onBackgroundStreamEvent(callback: (payload: PtyBackgroundStreamEvent) => void): () => void {
-    this.backgroundStreamListeners.push(callback)
-    return () => removeDaemonListener(this.backgroundStreamListeners, callback)
-  }
-
-  onReplay(_callback: (payload: { id: string; data: string }) => void): () => void {
-    return () => {}
-  }
-
-  onExit(
-    callback: (payload: { id: string; code: number; incarnationId?: PtyIncarnationId }) => void
-  ): () => void {
-    this.exitListeners.push(callback)
-    return () => removeDaemonListener(this.exitListeners, callback)
-  }
-
-  onWriteUnavailable(callback: (payload: PtyWriteUnavailableEvent) => void): () => void {
-    this.writeUnavailableListeners.push(callback)
-    return () => removeDaemonListener(this.writeUnavailableListeners, callback)
-  }
-
-  protected emitWriteUnavailable(id: string, lostConnection?: number): void {
-    const event: PtyWriteUnavailableEvent =
-      lostConnection === undefined ? { id } : { id, lostConnection }
+  protected emitWriteUnavailable(event: PtyWriteUnavailableEvent): void {
     emitPtyListeners(this.writeUnavailableListeners, (listener) => {
       try {
         listener(event)
       } catch (error) {
-        // Renderer notification failure must not cancel recovery or erase write evidence.
         console.warn('[daemon] Write unavailable listener failed:', error)
       }
     })
   }
-
   isRetainedForChats = (): boolean => this.client.getDaemonIdentity()?.retainedForChats === true
   protected removeRecoveryListener?: () => void
-  onLegacyReleased(listener: (retained: boolean) => void): () => void {
-    this.client.legacyReleaseListeners.add(listener)
-    return () => this.client.legacyReleaseListeners.delete(listener)
-  }
+  onLegacyReleased = (listener: (retained: boolean) => void): (() => void) => (
+    this.client.legacyReleaseListeners.add(listener),
+    () => this.client.legacyReleaseListeners.delete(listener)
+  )
   /** Detach PTY listeners and timers while keeping the authenticated client alive for chat relays. */
   detachForRetainedRelays = (): DaemonClient => (this.dispose(false), this.client)
   // Restart leaves history recoverable while permanently closing this adapter's spawn path.
   retireForRestart(): void {
     this.dispose(false)
+    this.clientDisconnectedForTeardown = true
     this.client.disconnect()
   }
 
@@ -85,38 +73,27 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.removeRecoveryListener?.()
     this.removeRecoveryListener = undefined
     this.staleBundleRecheck.cancel()
-    this.respawnAdoptionClosed = true
+    this.permanentlyClosed = this.respawnAdoptionClosed = true
     this.activeSessionIds.clear()
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false
     this.releasePendingRespawnAdoptionLease()
     this.stopCheckpointTimer()
-    this.dirtySessionVersions.clear()
-    this.lastFullCheckpointAt.clear()
     this.sessionsNeedingFullCheckpoint.clear()
     this.sessionsNeedingLiveCheckpoint.clear()
     this.sessionsNeedingContinuityCheckpoint.clear()
     this.overlayDeadlineWarnedSessionIds.clear()
     this.periodicDeadlineWarnedSessionIds.clear()
     this.nonFinalAdmissionDeniedSessionIds.clear()
-    this.coldRestoreCache.clear()
-    this.wslDistrosBySessionId.clear()
-    this.wslPaneKeysBySessionId.clear()
-    this.pausedProducerSessionIds.clear()
-    this.producerResumesOwedOnReconnect.clear()
-    this.auditObservationListeners.length = 0
-    this.identityChangeListeners.length = 0
+    this.clearSharedSessionCaches()
+    this.auditObservationListeners.length = this.identityChangeListeners.length = 0
     this.removeEventListener?.()
     this.removeEventListener = null
     if (!disconnectClient) {
       return
     }
-    // Daemon-side teardown writes final checkpoints; adapter disposal marks history ended to prevent false restores.
-    if (this.historyManager) {
-      void this.historyManager
-        .dispose()
-        .catch((err) => console.warn('[history] dispose failed:', err))
-    }
+    this.clientDisconnectedForTeardown = true
+    this.historyManager?.dispose().catch((err) => console.warn('[history] dispose failed:', err))
     this.client.disconnect()
   }
 
@@ -162,16 +139,14 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     ) {
       return { state: 'unverifiable' }
     }
-    this.idleRetirementAdmissionClosed = true
-    this.respawnAdoptionClosed = true
+    this.idleRetirementAdmissionClosed = this.respawnAdoptionClosed = true
     this.idleRetirementState = 'checking'
     const request = this.finishIdleRetirementRequest(expectedInstance, canDispatch).finally(() => {
       if (this.idleRetirement?.request === request) {
         this.idleRetirement = null
       }
     })
-    this.idleRetirement = { expectedInstance, canDispatch, request }
-    return request
+    return (this.idleRetirement = { expectedInstance, canDispatch, request }).request
   }
 
   private async finishIdleRetirementRequest(
@@ -185,8 +160,10 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       this.reopenAfterRefusedIdleRetirement()
       return { state: 'unverifiable' }
     }
-    const instance = this.client.getDaemonIdentity()?.launchNonce
+    const liveIdentity = this.client.getDaemonIdentity()
+    const instance = liveIdentity?.launchNonce
     if (
+      !liveIdentity ||
       (expectedInstance !== undefined && instance !== expectedInstance) ||
       (canDispatch && !canDispatch())
     ) {
@@ -195,6 +172,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     }
     const result = await requestClientIdleRetirement(this.client)
     if (result.state === 'retiring') {
+      this.onIdleRetirementAccepted?.(liveIdentity)
       this.retiredInstance = instance
       if (instance) {
         settleRetiredProviderRelayStart(instance)
@@ -203,29 +181,25 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       return this.hasRetiredForIdle() ? { state: 'retiring' } : { state: 'unverifiable' }
     }
     if (result.state === 'busy') {
-      this.reopenAfterRefusedIdleRetirement()
-      return {
-        ...result,
-        admissionReopened: true
-      }
+      return this.reopenAfterRefusedIdleRetirement()
+        ? { ...result, admissionReopened: true }
+        : result
     }
     // The daemon may have accepted before contact was lost; keep admission and respawn fenced.
     this.idleRetirementState = 'unverifiable'
     return result
   }
 
-  /** True once this daemon accepted idle retirement: it is leaving and never serves again. */
+  isIdleRetirementAdmissionClosed = (): boolean => this.idleRetirementAdmissionClosed
   hasRetiredForIdle(): boolean {
     if (this.idleRetirementState !== 'retiring') {
       return false
     }
-    const latest = this.client.getDaemonIdentity() ?? this.getLastAuthenticatedDaemonIdentity()
+    const latest =
+      this.client.getDaemonIdentity() ??
+      this.client.getLastHelloDaemonIdentity() ??
+      this.getLastAuthenticatedDaemonIdentity()
     return latest === null || latest.launchNonce === this.retiredInstance
-  }
-
-  /** Whether an idle-retirement attempt still refuses new terminals here. */
-  isIdleRetirementAdmissionClosed(): boolean {
-    return this.idleRetirementAdmissionClosed
   }
 
   /** Reopens admission an idle-retirement attempt fenced without retiring the daemon. */
@@ -239,17 +213,17 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
 
   private reconcileRetiredAdmission(): void {
+    const launchNonce = this.client.getDaemonIdentity()?.launchNonce
     if (
       !this.releaseRetiredFenceOnSuccessor ||
       this.retiredInstance === undefined ||
-      this.disconnectOnlyPromise
+      this.disconnectOnlyPromise ||
+      launchNonce === undefined ||
+      launchNonce === this.retiredInstance
     ) {
       return
     }
-    const launchNonce = this.client.getDaemonIdentity()?.launchNonce
-    if (launchNonce !== undefined && launchNonce !== this.retiredInstance) {
-      this.reopenAfterRefusedIdleRetirement()
-    }
+    this.reopenAfterRefusedIdleRetirement()
   }
 
   private wslBridgePanesForQuit(): { sessionId: string; paneKey: string; wslDistro: string }[] {
@@ -260,12 +234,17 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     })
   }
 
-  private reopenAfterRefusedIdleRetirement(): void {
+  private reopenAfterRefusedIdleRetirement(): boolean {
+    if (this.permanentlyClosed) {
+      return false
+    }
     this.idleRetirementState = 'open'
     this.retiredInstance = undefined
-    this.releaseRetiredFenceOnSuccessor = false
-    this.idleRetirementAdmissionClosed = false
-    this.respawnAdoptionClosed = false
+    this.releaseRetiredFenceOnSuccessor =
+      this.idleRetirementAdmissionClosed =
+      this.respawnAdoptionClosed =
+        false
+    return true
   }
 
   // Checkpoint without marking history ended so a daemon crash after app quit remains recoverable.
@@ -273,7 +252,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     if (!this.disconnectOnlyPromise) {
       this.removeRetirementReconnectListener()
       this.staleBundleRecheck.cancel()
-      this.respawnAdoptionClosed = true
+      this.permanentlyClosed = this.respawnAdoptionClosed = true
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false
       this.releasePendingRespawnAdoptionLease()
@@ -286,52 +265,60 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     // Let admitted sleep shutdowns finish recovery and kill RPCs before disconnecting their client.
     await Promise.allSettled(keepHistoryShutdowns)
     this.respawnAdoptionClosed = true
-    // Bridge bash reports no folder and the daemon outlives quit; a distro stopped before relaunch leaves only this read.
     const shellCwds = await readDaemonWslQuitCwds(
       this.wslBridgePanesForQuit(),
       this.quitWslCwdBudgetMs
     )
-    // Await final checkpoints, including new sessions, before disconnect can reject their snapshot RPCs.
     await this.runExclusiveCheckpoint(
       async () => {
-        for (const [id, cwd] of shellCwds) {
-          this.probedShellCwds.set(id, cwd)
-        }
+        shellCwds.forEach((cwd, id) => this.probedShellCwds.set(id, cwd))
         try {
           await this.checkpointAllSessions()
         } finally {
-          for (const id of shellCwds.keys()) {
-            this.probedShellCwds.delete(id)
-          }
+          shellCwds.forEach((_, id) => this.probedShellCwds.delete(id))
         }
       },
       { rescheduleDirty: false }
     )
+    // Daemon PTYs survive disconnect; resume producers so warm reattach does not wait for a pause failsafe.
+    for (const id of this.pausedProducerSessionIds) {
+      this.client.notify('resumePty', { sessionId: id })
+    }
+    this.clearSharedSessionCaches()
+    this.removeEventListener?.()
+    this.removeEventListener = null
+    if (this.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
+      try {
+        const deadlineMs = Date.now() + 250
+        const left = () => Math.max(1, deadlineMs - Date.now())
+        if (!this.client.isConnected()) {
+          await this.client.ensureConnectedWithin(left())
+        }
+        // Capture live identity BEFORE dispatching shutdownIfIdle: disconnect can clear client identity before reply resolves.
+        const targetIdentity = this.client.getDaemonIdentity()
+        const reply = await this.client.request<{ retiring?: boolean }>(
+          'shutdownIfIdle',
+          undefined,
+          left()
+        )
+        if (reply?.retiring === true && targetIdentity) {
+          this.onIdleRetirementAccepted?.(targetIdentity)
+        }
+      } catch {
+        // Closing auth sockets still permits the daemon to retire itself once empty.
+      }
+    }
+    this.clientDisconnectedForTeardown = true
+    this.client.disconnect()
+  }
+
+  private clearSharedSessionCaches(): void {
     this.dirtySessionVersions.clear()
     this.lastFullCheckpointAt.clear()
     this.coldRestoreCache.clear()
     this.wslDistrosBySessionId.clear()
     this.wslPaneKeysBySessionId.clear()
-    // Daemon PTYs survive disconnect; resume producers so warm reattach does not wait for a pause failsafe.
-    for (const id of this.pausedProducerSessionIds) {
-      this.client.notify('resumePty', { sessionId: id })
-    }
     this.pausedProducerSessionIds.clear()
     this.producerResumesOwedOnReconnect.clear()
-    this.removeEventListener?.()
-    this.removeEventListener = null
-    if (this.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
-      try {
-        // Only the authenticated daemon can prove emptiness atomically; share a short quit-time budget.
-        const deadlineMs = Date.now() + 250
-        if (!this.client.isConnected()) {
-          await this.client.ensureConnectedWithin(Math.max(1, deadlineMs - Date.now()))
-        }
-        await this.client.request('shutdownIfIdle', undefined, Math.max(1, deadlineMs - Date.now()))
-      } catch {
-        // Closing auth sockets still permits the daemon to retire itself once empty.
-      }
-    }
-    this.client.disconnect()
   }
 }

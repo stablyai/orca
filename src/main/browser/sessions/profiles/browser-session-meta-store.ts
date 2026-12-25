@@ -6,6 +6,7 @@ import {
   writeFileDurableIfCurrent
 } from '../../../filesystem/durable-file-write'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type PendingBrowserCookieImport =
   | string
@@ -18,6 +19,7 @@ export type PendingBrowserCookieImport =
 // Retain per-profile userAgentMode for rollback.
 export type BrowserSessionMeta = {
   defaultSource: BrowserSessionProfile['source']
+  defaultProfileId: string | null
   pendingCookieDbPath: string | null
   pendingCookieImports: Record<string, PendingBrowserCookieImport>
   profiles: BrowserSessionProfile[]
@@ -74,16 +76,13 @@ function copyIdLists(byProfileId: Record<string, string[]>): Record<string, stri
 function emptyBrowserSessionMeta(): BrowserSessionMeta {
   return {
     defaultSource: null,
+    defaultProfileId: null,
     pendingCookieDbPath: null,
     pendingCookieImports: {},
     profiles: [],
     enabledExtensionIdsByProfileId: {},
     pinnedExtensionIdsByProfileId: {}
   }
-}
-
-function isMissingMetaError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 function isPendingBrowserCookieImport(entry: unknown): entry is PendingBrowserCookieImport {
@@ -137,8 +136,15 @@ function parseBrowserSessionMeta(
   if (legacyPendingCookieDbPath && !pendingCookieImports[defaultPartition]) {
     pendingCookieImports[defaultPartition] = legacyPendingCookieDbPath
   }
+  const defaultProfileId =
+    typeof data?.defaultProfileId === 'string' &&
+    data.defaultProfileId.length > 0 &&
+    data.defaultProfileId !== 'default'
+      ? data.defaultProfileId
+      : null
   const meta: BrowserSessionMeta = {
     defaultSource: data?.defaultSource ?? null,
+    defaultProfileId,
     pendingCookieDbPath: legacyPendingCookieDbPath,
     pendingCookieImports,
     profiles: Array.isArray(data?.profiles) ? data.profiles : [],
@@ -171,7 +177,7 @@ export async function readBrowserSessionSnapshot(
   } catch (error) {
     snapshot = { meta: emptyBrowserSessionMeta(), profilesRead: false }
     // A lock or a corrupt file should still allow a later read to recover the extension lists.
-    if (!isMissingMetaError(error)) {
+    if (!isFileMissing(error)) {
       return snapshot
     }
   }
@@ -217,7 +223,7 @@ export async function updatePendingCookieImports(
           return
         }
       } catch (error) {
-        if (!isMissingMetaError(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
       } finally {
@@ -245,7 +251,7 @@ export function loadBrowserSessionMeta(
     cacheExtensionIds(path, meta)
     return meta
   } catch (error) {
-    if (options?.strict && (path === null || !isMissingMetaError(error))) {
+    if (options?.strict && (path === null || !isFileMissing(error))) {
       throw error
     }
     return emptyBrowserSessionMeta()
@@ -317,6 +323,7 @@ export function forgetBrowserSessionProfileMeta(
   delete pinnedExtensionIdsByProfileId[profile.id]
   return {
     profiles: meta.profiles.filter((entry) => entry?.id !== profile.id),
+    ...(meta.defaultProfileId === profile.id ? { defaultProfileId: null } : {}),
     ...forgetPendingBrowserCookieImport(meta, profile.partition, defaultPartition),
     enabledExtensionIdsByProfileId,
     pinnedExtensionIdsByProfileId

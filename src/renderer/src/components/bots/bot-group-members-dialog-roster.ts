@@ -1,10 +1,9 @@
 import { translate } from '@/i18n/i18n'
-import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup, BotGroupRemoteMember } from '../../../../shared/bots/bot-group'
+import { savedRemoteMemberBot } from '../../../../shared/bots/bot-group-roster'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -62,31 +61,8 @@ export function isRelayedWslBotHost(hostId: ExecutionHostId): boolean {
  *  no longer paired), drawn from what the room saved when it joined. */
 export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | undefined): Bot[] {
   const listed = new Set(bots.map(botRefKey))
-  const unlisted = (group?.remoteMembers ?? []).flatMap((member): Bot[] =>
-    listed.has(remoteMemberRefKey(member))
-      ? []
-      : [
-          stampBotHost(toRuntimeExecutionHostId(member.environmentId), {
-            id: member.botId,
-            name: member.name,
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            folder: member.botId,
-            folderWorkspaceId: '',
-            agent: member.agent,
-            avatar: member.avatar,
-            ...(member.avatarColor ? { avatarColor: member.avatarColor } : {}),
-            ...(member.avatarOutfit ? { avatarOutfit: member.avatarOutfit } : {}),
-            paused: false,
-            notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
-            members: [],
-            slack: null,
-            linear: null,
-            github: null,
-            chatSessionId: member.chatSessionId,
-            createdAt: 0,
-            updatedAt: 0
-          })
-        ]
+  const unlisted = (group?.remoteMembers ?? []).flatMap((member) =>
+    listed.has(remoteMemberRefKey(member)) ? [] : [savedRemoteMemberBot(member)]
   )
   return unlisted.length === 0 ? [...bots] : [...bots, ...unlisted]
 }

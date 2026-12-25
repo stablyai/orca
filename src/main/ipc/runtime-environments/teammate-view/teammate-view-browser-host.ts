@@ -130,7 +130,7 @@ export async function prepareTeammateViewBrowserPlacement(
 ): Promise<BrowserPageCreationPlacement> {
   const status = await answerTeammateViewStatus(args.selector, fromWindow)
   if (!status.ok) {
-    throw new Error(status.error.message)
+    throw new RemoteRuntimeClientError(status.error.code, status.error.message)
   }
   const environment = linkTeammateView(args.selector, status.result.machineName ?? 'Orca')
   return prepareBrowserClientHostPlacement({
@@ -142,7 +142,7 @@ export async function prepareTeammateViewBrowserPlacement(
     getStatus: async () => {
       const probe = await answerTeammateViewStatus(args.selector, fromWindow)
       if (args.requireStatus && !probe.ok) {
-        throw new Error(probe.error.message)
+        throw new RemoteRuntimeClientError(probe.error.code, probe.error.message)
       }
       return probe
     },

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 // QA: after an empty replacement the record is done, and the row showed no status line, so the
 // "weren't found" line and its Remove never appeared.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { buildSidebarHostOptions } from '../../../sidebar/worktree-list/controls/sidebar-host-options'
 import { TooltipProvider } from '../../../ui/tooltip'
 import { useWslMoveOrchestratorStatus } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { WslHostRow, type WslHostRowProps } from './WslHostRow'
@@ -70,6 +71,85 @@ function renderRow(
     </TooltipProvider>
   )
 }
+
+describe("a WSL host row while the user's own move waits for its host", () => {
+  const waiting = (state: WslMoveOrchestratorRecord['state']): WslMoveOrchestratorRecord => ({
+    distro: 'Ubuntu',
+    state,
+    attempts: 0,
+    appVersion: '1.0.0',
+    updatedAt: 0,
+    answer: null,
+    userAsked: true,
+    userAskedAt: 0
+  })
+  const refused = {
+    kind: 'backoff',
+    nextAttemptAt: 1,
+    reason: 'wsl_move_host_unavailable',
+    error: 'no server'
+  } as const
+
+  it('keeps the move, why its host did not connect, and Check again in view', () => {
+    renderRow(waiting(refused), { connectOnLaunch: true })
+    expect(screen.getByText('no server')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
+  })
+
+  const hostIn = (state: 'connecting' | 'failed', detail: string | null = null) => ({
+    status: { environmentId: 'wsl:ubuntu', distro: 'Ubuntu', state, detail }
+  })
+
+  it('asks for no Check again while the host connects', () => {
+    for (const state of [{ kind: 'pending' } as const, refused]) {
+      renderRow(waiting(state), hostIn('connecting'))
+      expect(screen.queryByTestId('wsl-move-orchestrator-status')).toBeNull()
+      cleanup()
+    }
+  })
+
+  it("gives the reason once when the host's own status has it too", () => {
+    renderRow(waiting(refused), hostIn('failed', 'no server'))
+    expect(document.body.textContent?.split('no server')).toHaveLength(2)
+    expect(screen.getByTestId('wsl-move-orchestrator-status').textContent).toContain('no server')
+  })
+
+  it('leaves the failed command out of the reason', () => {
+    const raw = 'Command "mkdir -p "$HOME/.orca"" failed (exit 1): mkdir: Permission denied'
+    for (const record of [waiting(refused), null]) {
+      renderRow(record, hostIn('failed', raw))
+      expect(document.body.textContent).toContain('mkdir: Permission denied')
+      expect(document.body.textContent).not.toContain('Command "')
+      cleanup()
+    }
+  })
+
+  it('does not blame Connect on launch for a try that failed on a connected host', () => {
+    renderRow(
+      waiting({ kind: 'backoff', nextAttemptAt: 1, reason: 'wsl_move_pause_failed', retries: 1 })
+    )
+    const line = screen.getByTestId('wsl-move-orchestrator-status').textContent
+    expect(line).toContain("didn't work")
+    expect(line).not.toContain('Connect on launch')
+  })
+
+  it('names Connect on launch, not work that was busy before, until the host connects', () => {
+    const busy = waiting({
+      kind: 'deferred',
+      rechecks: 0,
+      blockers: [{ kind: 'process-running', ids: ['p'], actions: ['wait'] }]
+    })
+    renderRow(busy)
+    const line = () => screen.getByTestId('wsl-move-orchestrator-status').textContent
+    expect(line()).toContain('Connect on launch is off')
+    expect(screen.queryByRole('button', { name: 'Show terminal' })).toBeNull()
+    cleanup()
+    renderRow(busy, {
+      status: { environmentId: 'wsl:ubuntu', distro: 'Ubuntu', state: 'ready', detail: null }
+    })
+    expect(line()).toContain('still busy')
+  })
+})
 
 describe('a WSL host row after Move to host on a replaced distro', () => {
   it('shows the projects its host could not re-take on a done record', () => {
@@ -185,5 +265,86 @@ describe('a WSL host row with projects still opened from Windows', () => {
     })
     expect(screen.getByTestId('wsl-move-orchestrator-status')).toBeTruthy()
     expect(screen.queryByTestId('wsl-move-host-offer')).toBeNull()
+  })
+})
+
+// A frozen orcad keeps its process, so liveness keeps the host ready while nothing answers.
+describe('a ready WSL host whose server stopped answering', () => {
+  const ready = {
+    environmentId: 'wsl:ubuntu',
+    distro: 'Ubuntu',
+    state: 'ready',
+    detail: null
+  } as const
+  const setUnanswered = (unanswered: boolean) =>
+    act(() =>
+      useAppStore.getState().setRuntimeEnvironmentStatus('wsl:ubuntu', {
+        status: null,
+        checkedAt: 1,
+        snapshot: {
+          environmentId: 'wsl:ubuntu',
+          pairingRevision: 1,
+          sequence: 1,
+          checkedAt: 1,
+          status: null,
+          verification: 'unavailable',
+          transport: 'disconnected',
+          ...(unanswered ? { unanswered: true } : {})
+        }
+      })
+    )
+
+  it('stops saying Connected until it answers, even with an update waiting', () => {
+    renderRow(null, {
+      status: {
+        ...ready,
+        deferredUpdate: {
+          candidateVersion: '2.0.0',
+          code: 'orcad_update_terminal_census_unavailable',
+          reason: 'no session count',
+          forceable: false
+        }
+      }
+    })
+    expect(screen.getByText('Connected')).toBeTruthy()
+    setUnanswered(true)
+    expect(screen.queryByText('Connected')).toBeNull()
+    expect(screen.getByText(/didn’t answer/)).toBeTruthy()
+    setUnanswered(false)
+    expect(screen.getByText('Connected')).toBeTruthy()
+  })
+
+  it('offers no Connect, which would only find the same process running', () => {
+    renderRow(null, { status: ready })
+    setUnanswered(true)
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull()
+  })
+
+  it('keeps what a stopped distro or an unfinished Remove says', () => {
+    renderRow(null, { status: { ...ready, state: 'distro-stopped' } })
+    setUnanswered(true)
+    expect(screen.getByText('Distro stopped')).toBeTruthy()
+    cleanup()
+    renderRow(null, { status: { ...ready, removalPending: true } })
+    expect(screen.queryByText(/didn’t answer/)).toBeNull()
+  })
+
+  it('reads the same in the sidebar', () => {
+    setUnanswered(true)
+    const [, host] = buildSidebarHostOptions({
+      repos: [],
+      sshTargetLabels: new Map(),
+      settings: null,
+      runtimeEnvironments: [
+        {
+          id: 'wsl:ubuntu',
+          name: 'Ubuntu',
+          orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 2 }
+        }
+      ],
+      runtimeStatusByEnvironmentId: useAppStore.getState().runtimeStatusByEnvironmentId,
+      wslHostStatuses: { 'wsl:ubuntu': ready }
+    })
+    expect(host).toMatchObject({ health: 'error', detail: 'WSL distro · Can’t verify' })
   })
 })

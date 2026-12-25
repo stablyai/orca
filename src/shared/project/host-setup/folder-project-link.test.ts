@@ -51,6 +51,20 @@ it('rebuilds an explicit folder link across hosts without merging unrelated fold
   ).toThrow()
 })
 
+it('re-running setup for a project’s own folder registration does not pin it', () => {
+  const folder: Repo = {
+    id: 'docs',
+    path: '/docs',
+    displayName: 'docs',
+    kind: 'folder',
+    badgeColor: '#000000',
+    addedAt: 1
+  }
+  const args = { projectId: 'repo:docs', hostId: 'local', path: '/docs', kind: 'folder' } as const
+  expect(resolveExplicitFolderLink(folder, args, undefined)).toBeUndefined()
+  expect(resolveExplicitFolderLink({ ...folder, kind: 'git' }, args, undefined)).toBeUndefined()
+})
+
 it('repairs a stale linked setup without overwriting a same-ID Git checkout on another host', () => {
   const local: Repo = {
     id: 'twin',

@@ -12,7 +12,6 @@ const {
   browserWindows,
   webContentsById,
   trashItem,
-  broadcastWhenWslDistroRunning,
   sendToAllFullWindows,
   ipcRendererListeners,
   ipcRendererInvoke
@@ -29,7 +28,6 @@ const {
       { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
     >(),
     trashItem: vi.fn(async (_path: string) => {}),
-    broadcastWhenWslDistroRunning: vi.fn(),
     sendToAllFullWindows: vi.fn(),
     ipcRendererListeners: new Map<string, (...args: unknown[]) => void>(),
     ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
@@ -40,10 +38,6 @@ vi.mock('../../../shared/backend/desktop-core-owner-switch', async (importOrigin
   ...(await importOriginal<typeof Owner>()),
   ORCA_DESKTOP_CORE_OWNER: 'backend',
   ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
-}))
-
-vi.mock('../preflight/preflight-wsl-refusal-retry', () => ({
-  broadcastWhenWslDistroRunning
 }))
 
 vi.mock('../../window/app-window-routing', async (importOriginal) => ({
@@ -100,6 +94,7 @@ import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
 import { registerGitHubPRRefreshHandlers } from '../source-control/github-pr-refresh-handlers'
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
 import { registerBackendRepoPickers } from '../repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
@@ -131,11 +126,49 @@ describe('backend core IPC forwarding and host', () => {
     webContentsById.clear()
     trashItem.mockReset()
     trashItem.mockResolvedValue(undefined)
-    broadcastWhenWslDistroRunning.mockReset()
   })
 
   afterEach(() => {
+    resetAppWindowRegistryForTests()
     vi.restoreAllMocks()
+  })
+
+  it('forwards senderWindow for non-worktree channels from registered full windows', async () => {
+    const callRuntimeControl = vi.fn(async () => ({ totalSessions: 1 }))
+    const coreForwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    coreForwarder.register()
+
+    const sender = createFakeSender(88)
+    registerAppWindow(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry only reads webContents.id and window lifecycle hooks.
+      {
+        webContents: sender,
+        isDestroyed: () => false,
+        on: vi.fn(),
+        once: vi.fn(),
+        off: vi.fn()
+      } as unknown as Electron.BrowserWindow,
+      { kind: 'workspace', windowKey: 'ws-win-2', restore: 'window-list' }
+    )
+
+    try {
+      await ipcHandles.get('stats:summary')!({ sender, senderFrame: sender.mainFrame })
+      expect(callRuntimeControl).toHaveBeenCalledWith(
+        BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+        {
+          channel: 'stats:summary',
+          args: [],
+          senderId: 88,
+          senderWindow: { kind: 'workspace', windowKey: 'ws-win-2' }
+        },
+        expect.any(AbortSignal)
+      )
+    } finally {
+      coreForwarder.dispose()
+    }
   })
 
   it('refreshes full windows on catalog changes while progress stays with its sender', async () => {
@@ -394,10 +427,9 @@ describe('backend core IPC forwarding and host', () => {
     host.dispose()
   })
 
-  it('registers WSL issue-command retry in main and clears active AI Vault scan progress on backend disconnect', async () => {
+  it('clears active AI Vault scan progress on backend disconnect', async () => {
     const callRuntimeControl = vi.fn<() => Promise<unknown>>(async () => ({
-      status: 'ok',
-      refusedWslDistro: 'Ubuntu'
+      phase: 'scanning'
     }))
     const runtimeForwarder = createBackendRuntimeForwarder({ callRuntimeControl })
     const coreForwarder = createBackendCoreIpcForwarder(
@@ -412,23 +444,7 @@ describe('backend core IPC forwarding and host', () => {
     coreForwarder.register()
 
     const sender = createFakeSender(31)
-    const readHandler = ipcHandles.get('hooks:readIssueCommand')!
-    await expect(
-      readHandler({ sender, senderFrame: sender.mainFrame }, { repoId: 'repo-123' })
-    ).resolves.toEqual({ status: 'ok', refusedWslDistro: 'Ubuntu' })
-    expect(broadcastWhenWslDistroRunning).toHaveBeenCalledWith('Ubuntu', 'issue-command:repo-123')
-
-    await ipcHandles.get('repos:getBaseRefDefault')!(
-      { sender, senderFrame: sender.mainFrame },
-      { repoId: 'repo-123' }
-    )
-    expect(broadcastWhenWslDistroRunning).toHaveBeenCalledWith(
-      'Ubuntu',
-      'base-ref-default:repo-123'
-    )
-
     // Query-loaded progress (without a prior push) is also cleared on backend disconnect.
-    callRuntimeControl.mockResolvedValueOnce({ phase: 'scanning' })
     const queryProgress = ipcHandles.get('aiVault:getScanProgress')!
     await expect(
       queryProgress({ sender, senderFrame: sender.mainFrame }, 'local-queried')

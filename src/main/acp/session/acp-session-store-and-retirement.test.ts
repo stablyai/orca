@@ -231,7 +231,16 @@ describe('ACP per-chat session store hooks and unpooled login retirement', () =>
     // Account-scoped retire marks acct-a (live + mid-spawn) and leaves acct-b, direct, and API key.
     retire({ accountKey: 'acct-a' })
     expect(acpChildLaunchAccountKey(a.child, { target: () => 'acct-a' })).toBe('acct-a\0retired')
+    expect(acpChildLaunchAccountKey(a.child, { target: () => null, current: () => null })).toBe(
+      '\0retired'
+    )
+    expect(
+      acpChildLaunchAccountKey(a.child, { target: () => null, current: () => 'acct-b' })
+    ).toBeNull()
     expect(acpChildLaunchAccountKey(b.child, { target: () => 'acct-b' })).toBe('acct-b')
+    expect(
+      acpChildLaunchAccountKey(b.child, { target: () => null, current: () => null })
+    ).toBeNull()
     expect(acpChildLaunchAccountKey(direct.child, { target: () => '' })).toBe('')
     expect(acpChildLaunchAccountKey(apiKey.child, { target: () => 'acct-a' })).toBe('acct-a')
 

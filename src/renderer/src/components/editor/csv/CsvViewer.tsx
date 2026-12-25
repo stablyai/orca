@@ -155,6 +155,7 @@ export default function CsvViewer({
     <div ref={editor.setRootRef} className="flex h-full min-h-0 flex-col">
       {onContentChange && (
         <CsvTableToolbar
+          header={header}
           selection={editor.selection}
           getSelectedRows={editor.selectedRows}
           sourceRow={csvSourceRow(editor.selection?.focus.row ?? 0, inspectionRows)}

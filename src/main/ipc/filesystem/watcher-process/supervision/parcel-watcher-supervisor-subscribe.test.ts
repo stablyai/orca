@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { watchDirectoryEntries } from '../../../../filesystem/directory-entry-watch'
 import { WatcherProcessSupervisor } from './parcel-watcher-process-supervisor'
 
 // Speaks the child protocol: acks every watch except `pending`, and, like the real child mid-setup,
@@ -39,35 +38,39 @@ function isAlive(pid: number): boolean {
   }
 }
 
-it('closing a pending shallow watch unsubscribes it without restarting the shared child', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'watcher-shallow-abort-'))
-  roots.push(root)
-  const entryPath = join(root, 'child.cjs')
-  writeFileSync(entryPath, CHILD)
-  for (const dir of ['held', 'pending']) {
-    mkdirSync(join(root, dir))
+it.each(['shallow', 'file'] as const)(
+  'closing a pending %s watch unsubscribes it without restarting the shared child',
+  async (mode) => {
+    const root = mkdtempSync(join(tmpdir(), 'watcher-setup-abort-'))
+    roots.push(root)
+    const entryPath = join(root, 'child.cjs')
+    writeFileSync(entryPath, CHILD)
+    for (const dir of ['held', 'pending']) {
+      mkdirSync(join(root, dir))
+    }
+    const log = (): string[] => readFileSync(join(root, 'log'), 'utf8').trim().split('\n')
+    const supervisor = new WatcherProcessSupervisor({
+      entryPath,
+      useInProcessVitestFallback: false
+    })
+    try {
+      const held = await supervisor.subscribe(join(root, 'held'), () => {}, { mode })
+      const controller = new AbortController()
+      const pending = supervisor
+        .subscribe(join(root, 'pending'), () => {}, { mode }, { signal: controller.signal })
+        .catch(() => undefined)
+      await vi.waitFor(() => expect(log().filter((op) => op === 'subscribe')).toHaveLength(2))
+      controller.abort()
+      await pending
+      await vi.waitFor(() => expect(log()).toContain('unsubscribe'))
+      // With no record left, releasing the other watch leaves the child idle, so it is stopped.
+      const pid = Number(readFileSync(join(root, 'pid'), 'utf8'))
+      await held.unsubscribe()
+      await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 5_000 })
+      expect(log().filter((op) => op === 'start')).toHaveLength(1)
+      expect(log()).not.toContain('cancel-subscribe')
+    } finally {
+      await supervisor.disposeAndWait()
+    }
   }
-  const log = (): string[] => readFileSync(join(root, 'log'), 'utf8').trim().split('\n')
-  const supervisor = new WatcherProcessSupervisor({ entryPath, useInProcessVitestFallback: false })
-  try {
-    const held = await supervisor.subscribe(join(root, 'held'), () => {}, { mode: 'shallow' })
-    const pending = watchDirectoryEntries(
-      join(root, 'pending'),
-      ['a'],
-      vi.fn(),
-      vi.fn(),
-      (...args) => supervisor.subscribe(...args)
-    )
-    await vi.waitFor(() => expect(log().filter((op) => op === 'subscribe')).toHaveLength(2))
-    pending.close()
-    await vi.waitFor(() => expect(log()).toContain('unsubscribe'))
-    // With no record left, releasing the other watch leaves the child idle, so it is stopped.
-    const pid = Number(readFileSync(join(root, 'pid'), 'utf8'))
-    await held.unsubscribe()
-    await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 5_000 })
-    expect(log().filter((op) => op === 'start')).toHaveLength(1)
-    expect(log()).not.toContain('cancel-subscribe')
-  } finally {
-    await supervisor.disposeAndWait()
-  }
-})
+)

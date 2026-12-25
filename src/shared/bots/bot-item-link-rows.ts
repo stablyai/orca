@@ -166,7 +166,7 @@ export function botItemLinkPage(
   // Stable: a worker and its PR, from one link, keep the grouped order.
   const newest = rows.toSorted((a, b) => at(b) - at(a))
   const page = visibleWithOverflow(newest, shown)
-  return { rows: page.visible, more: Math.min(page.hiddenCount, BOT_ITEM_LINK_ROWS) }
+  return { rows: page.visible, more: shownRowCount(page.hiddenCount, BOT_ITEM_LINK_ROWS) }
 }
 
 export function botItemLinkRows(links: readonly BotItemLinkView[]): BotItemLinkRow[] {
@@ -300,6 +300,11 @@ function markOtherRepos(rows: BotItemLinkRow[]): void {
   for (const row of github) {
     row.showRepo = row.repo.toLowerCase() !== home
   }
+}
+
+/** The link's `#N`, named `owner/repo#N` when it is in another repo than the item's. */
+export function botItemGitHubRef(row: BotItemGitHubRow): string {
+  return `${row.showRepo ? row.repo : ''}#${row.number}`
 }
 
 const WORKER_STATES = {

@@ -22,7 +22,7 @@ export const LONE_LINE_BREAK_RE = /\r(?!\n)|(?<!\r)\n/g
 
 /** `content` as a model with ending `eol` holds it: Monaco breaks lines at CR, LF and CRLF alike. */
 export function toModelLineEnding(content: string, eol: EditorLineEnding): string {
-  return content.replace(eol === '\r\n' ? LONE_LINE_BREAK_RE : /\r\n|\r|\n/g, eol)
+  return content.replace(eol === '\r\n' ? LONE_LINE_BREAK_RE : /\r\n?/g, eol)
 }
 
 export function normalizeToModelEol(

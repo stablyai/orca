@@ -23,9 +23,11 @@ export type MainChunkGraphSets = {
   agentSessionStartupRpcIds: Set<string>
   orchestrationDbIds: Set<string>
   workspaceCleanupRunnerIds: Set<string>
+  pluginHostStaticIds: Set<string>
   terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
+  pageMetadataParserIds: Set<string>
   watchdogWorkerIds: Set<string>
   sttWorkerIds: Set<string>
   sessionScannerIds: Set<string>
@@ -34,6 +36,7 @@ export type MainChunkGraphSets = {
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
   daemonIds: Set<string>
+  nonDaemonIds: Set<string>
   cliIds: Set<string>
   profileIndexIds: Set<string>
   unpackedWorkerIds: Set<string>
@@ -97,6 +100,10 @@ export function classifyMainBuildModule(
       sets.zodIsolatedWorkerIds.has(id))
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
+  }
+  // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
+  if (sets.pageMetadataParserIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-page-parser`
   }
   if (
     sets.lightweightWorkerIds.has(id) &&
@@ -166,9 +173,18 @@ export function classifyMainBuildModule(
     if (isMainStatic) {
       return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
     }
-    return isDesktopStatic
+    // Only the two daemon entries may reach the bootstrap chunk. Shared helpers include the Firefox LZ4 decoder.
+    return sets.nonDaemonIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
       : `${UNPACKED_CHUNK_PREFIX}daemon`
+  }
+  if (sets.pluginHostStaticIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}plugin-host-zod`
+  }
+  if (sets.pluginHostStaticIds.has(id)) {
+    return isMainStatic
+      ? `${UNPACKED_CHUNK_PREFIX}plugin-host-startup`
+      : `${UNPACKED_CHUNK_PREFIX}plugin-host`
   }
   if (sets.cliIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`

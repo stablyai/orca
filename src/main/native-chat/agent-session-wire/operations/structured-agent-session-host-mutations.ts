@@ -17,7 +17,7 @@ import type {
   AgentSessionThreadGoalResult
 } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { AgentSessionPromptRequest } from './structured-agent-session-turns-prompt'
-import { refuseThreadGoalUnsupported, threadGoalPlan } from './structured-agent-session-thread-goal'
+import { prepareThreadGoalAgent, threadGoalPlan } from './structured-agent-session-thread-goal'
 import {
   mutateStructuredAgentSession,
   runStructuredAgentSessionMutation,
@@ -45,7 +45,7 @@ import {
   type StructuredSendHostParams
 } from '../delivery/structured-agent-session-send-admission'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
-import { mutateWithChatStop } from './structured-agent-session-chat-stop'
+import { mutateWithChatStop, type ChatStopSurface } from './structured-agent-session-chat-stop'
 import {
   runWithReadyStructuredAgentSessionOperation,
   runAfterRewindStart
@@ -53,6 +53,7 @@ import {
 
 import { openWithReadyStructuredAgentSessionChild } from './structured-agent-session-operation-child'
 
+import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import '../options/structured-agent-session-options-read'
 import { recordStructuredAgentSessionOptionIntent } from '../options/structured-agent-session-option-intent'
@@ -75,6 +76,7 @@ export function sendStructuredAgentSessionTurn(
     userSend?: true
     /** Host-origin personal text, including launch prompts; other agents carry from instead. */
     personsMessage?: true
+    restartAccount?: RestartAccountCheck
     beforeRun?: () => void | Promise<void>
     /** The journal has the message: called as soon as its admission commits. */
     admitted?: () => void | Promise<void>
@@ -105,11 +107,12 @@ export function sendStructuredAgentSessionTurn(
               caller.telemetryOwnerKey
             )
           }
+          const admission = { ...params, readsAgent: caller.readsAgent }
           try {
             const sent = await sendTellingAdmitted(context.deps, record, params, ctx, () =>
               params.body.command
-                ? admitStructuredAgentSessionCommandSend(context, ctx, params)
-                : admitStructuredAgentSessionSend(context, ctx, params)
+                ? admitStructuredAgentSessionCommandSend(context, ctx, admission)
+                : admitStructuredAgentSessionSend(context, ctx, admission)
             )
             if (sent.ok) {
               await params.admitted?.()
@@ -142,11 +145,14 @@ export function cancelStructuredAgentSessionTurn(
     scope?: 'background-tasks'
     taskId?: string
     prompt?: { itemId: string; expectedRevision: number }
-  }
+  },
+  surface: ChatStopSurface = {}
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
     const { sessionId } = params.envelope
     noteBackgroundStopRequested(sessionId)
+    const stopAll = () =>
+      context.stopAgent(sessionId, { cause: 'evict', evictedBy: 'stop-all', resting: true })
     return mutateStructuredAgentSession(
       context,
       caller,
@@ -163,10 +169,7 @@ export function cancelStructuredAgentSessionTurn(
         // At rest, Stop all can end unlisted work with its agent.
         ...(params.taskId === undefined
           ? {
-              unlisted: {
-                present: () => context.childWorkIncomplete(sessionId),
-                stop: () => context.stopAgent(sessionId, { cause: 'evict', resting: true })
-              }
+              unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
             }
           : {})
       }),
@@ -187,7 +190,7 @@ export function cancelStructuredAgentSessionTurn(
         stoppedPrePrompt: stoppedPrePrompt?.reached === true,
         stoppedSend: stoppedPrePrompt?.handedOver === true
       }
-  return mutateWithChatStop(context, caller, stopped, plan, (ctx, stop) =>
+  return mutateWithChatStop(context, caller, { ...stopped, surface }, plan, (ctx, stop) =>
     prompt
       ? cancelStructuredAgentSessionPrompt(
           ctx,
@@ -307,8 +310,7 @@ export async function changeStructuredAgentSessionThreadGoal(
       ),
     {
       goal: true,
-      beforeAgent: (record) =>
-        refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, record?.provider)
+      beforeAgent: (record) => prepareThreadGoalAgent(context, params, record?.provider)
     }
   )
 }

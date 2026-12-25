@@ -10,7 +10,7 @@ import { attributeAgentSessionRuntime } from './agent-session-runtime-attributio
 import {
   agentSessionStoreRowChanges,
   type AgentSessionStoreRowWrites
-} from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+} from '../../../native-chat/agent-session-journal/writing/journal-writer-store-row-changes'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 import { changesAgentSenderIdentity } from './agent-session-sender-identity-revision'
 import {

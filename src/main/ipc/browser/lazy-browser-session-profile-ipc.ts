@@ -8,6 +8,7 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
   'browser:identity:get',
   'browser:identity:set',
   'browser:session:deleteProfile',
+  'browser:session:setDefaultProfile',
   'browser:session:importCookies',
   'browser:session:resolvePartition',
   'browser:sitePermissions:list',
@@ -31,6 +32,9 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
 export function registerLazyBrowserSessionProfileHandlers(registrar: IpcHandleRegistrar): void {
   registrar.handle('browser:session:listProfiles', (event) =>
     isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.listProfiles() : []
+  )
+  registrar.handle('browser:session:getDefaultProfile', (event) =>
+    isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.getDefaultProfileId() : null
   )
   registerLazyIpcHandleGroup(
     BROWSER_SESSION_PROFILE_IPC_CHANNELS,

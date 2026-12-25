@@ -44,6 +44,7 @@ import { ListGroup, SectionHeader, ListRow } from '../components/list/ListGroup'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
 import { ProviderAccountSections } from './provider-account-sections'
+import { requestProviderAccountSelect } from './provider-account-select'
 import {
   getManagedAccountInlineLabel,
   getManagedAccountPrimaryLabel
@@ -52,6 +53,7 @@ import {
   getCodexAccountDisplayDetail,
   getCodexAccountDisplayLabel
 } from '../../../src/shared/agent-accounts/codex-account-display-label'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { useThemedStyles } from '../theme/themed-styles'
 import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-accounts-screen-sign-in'
 import { triggerError } from '../platform/haptics/haptics'
@@ -67,7 +69,7 @@ export function MobileAccountsScreen() {
   const insets = useSafeAreaInsets()
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
 
-  // Why: shared client per host. See docs/mobile-shared-client-per-host.md.
+  // Why: shared client per host.
   const { client, state: connState } = useHostClient(hostId)
   const forceReconnect = useForceReconnect()
   const connectionInputs = useHostConnectionInputs(hostId)
@@ -176,28 +178,14 @@ export function MobileAccountsScreen() {
         return
       }
       setBusyAccountId(accountId ?? `${provider}:default`)
-      const method =
-        provider === 'claude'
-          ? 'accounts.selectClaude'
-          : codexTarget?.runtime === 'wsl'
-            ? 'accounts.selectCodexForTarget'
-            : 'accounts.selectCodex'
       const title = t('accounts.screen.switchFailed', 'Could not switch account')
       try {
-        // Use distinct WSL-targeted RPC: older hosts silently strip unknown fields, so version skew must fail before mutation.
-        const params =
-          codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
-        const res = await client.sendRequest(method, params)
-        if (!res.ok) {
-          triggerError()
-          setNotice({ title, message: res.error.message })
-        } else {
-          // Refresh optimistically so disconnected subscription cannot delay feedback.
-          await refresh()
-        }
+        await requestProviderAccountSelect(client, snapshot, provider, accountId)
+        // Refresh optimistically so disconnected subscription cannot delay feedback.
+        await refresh()
       } catch (e) {
         triggerError()
-        setNotice({ title, message: e instanceof Error ? e.message : String(e) })
+        setNotice({ title, message: errorMessage(e) })
       } finally {
         setBusyAccountId(null)
       }

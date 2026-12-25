@@ -25,7 +25,7 @@ describe('probeAgentProcessPresence on Windows', () => {
   })
 
   it('proves the hook-reported agent live only while that same process runs', async () => {
-    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
       stdio: 'ignore'
     })
     const pid = child.pid!

@@ -16,6 +16,8 @@ import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platfo
  *   shows its processes here, so a live holder in a container started inside this instance is
  *   still seen.
  * Off WSL a foreign namespace may be one this cannot see (a container's host), so it never counts.
+ * The second argument names the file whose device must be /'s (default: the orcad.lock).
+ * `orcad_owner_ns_ended <file> <boot line> <machine id>` applies the same rule to a launch-mutex owner file.
  */
 export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): string[] {
   if (host.os === 'darwin') {
@@ -25,7 +27,7 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
     'orcad_ns_top() { orcad_nsv=$(sed -n "s/^NSpid:[[:space:]]*//p" "$1/status" 2>/dev/null); case "$orcad_nsv" in "" | *[!0-9]*) return 1 ;; esac; }; ' +
       'orcad_pns_ended() { orcad_lkns=$1; { [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || [ -n "$WSL_DISTRO_NAME" ] || [ -n "$WSL_INTEROP" ]; } || return 1; ' +
       // Same device as /: a home shared on a `wsl --mount` disk can be another distro's too.
-      'orcad_ldev=$(stat -c %d "$orcad_inst_lock" 2>/dev/null); [ -n "$orcad_ldev" ] && [ "$orcad_ldev" = "$(stat -c %d / 2>/dev/null)" ] || return 1; ' +
+      'orcad_ldev=$(stat -c %d "${2:-$orcad_inst_lock}" 2>/dev/null); [ -n "$orcad_ldev" ] && [ "$orcad_ldev" = "$(stat -c %d / 2>/dev/null)" ] || return 1; ' +
       'orcad_ns_top /proc/self || return 1; orcad_ninit=0; set --; ' +
       'for orcad_np in /proc/[0-9]*; do ' +
       'if [ "$orcad_ninit" = 0 ] && read -r orcad_nc 2>/dev/null < "$orcad_np/comm"; then case "$orcad_nc" in SessionLeader | "Relay("*")") ' +
@@ -40,6 +42,9 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
       'orcad_nsl=$(ls -l "$@" 2>/dev/null); ' +
       'for orcad_nl in "$@"; do case "$orcad_nsl" in *" $orcad_nl -> "*) ;; *) orcad_nd=${orcad_nl%/ns/pid}; orcad_ns_top "$orcad_nd" || { [ -e "$orcad_nd" ] && return 1; } ;; esac; done; ' +
       'case "$orcad_nsl" in *"pid:$orcad_pns"*) ;; *) return 1 ;; esac; ' +
-      'case "$orcad_nsl" in *"pid:$orcad_lkns"*) return 1 ;; esac; return 0; };'
+      'case "$orcad_nsl" in *"pid:$orcad_lkns"*) return 1 ;; esac; return 0; }; ' +
+      // A launch-mutex owner file from a restarted instance on this kernel: line 1 is its boot/namespace identity, line 3 its machine id.
+      'orcad_owner_ns_ended() { [ -n "$orcad_pns" ] && [ -n "$orcad_lboot" ] && [ -n "$orcad_lmid" ] && [ "$3" = "$orcad_lmid" ] && [ "${2%:*}" = "${orcad_lboot%:*}" ] || return 1; ' +
+      'case "$2" in */?*) ;; *) return 1 ;; esac; [ "${2##*/}" != "$orcad_pns" ] && orcad_path_is_local "$1" && orcad_pns_ended "${2##*/}" "$1"; };'
   ]
 }

@@ -84,6 +84,7 @@ export function applyBotWorkspaceEvidence(args: {
   hostInput: WorkspaceCleanupEvaluationInput
   botCtx: BotCleanupPostGitContext
   isSharedFolderMember: boolean
+  hasSavedAgent: boolean
 }): WorkspaceCleanupEvaluationInput {
   const { summary, repo, store, runtime, now, hostInput, botCtx, isSharedFolderMember } = args
   const botEvidence = evaluateBotWorkspaceEvidence({
@@ -98,6 +99,7 @@ export function applyBotWorkspaceEvidence(args: {
     botItemsHolds: botCtx.botItemsHolds,
     heldFileWorktreeIds: botCtx.heldFileWorktreeIds,
     isSharedFolderMember,
+    hasSavedAgent: args.hasSavedAgent,
     ownInstallationId: botCtx.ownInstallationId,
     now,
     readPrVerifiedAt: (targetRepo, branch, prNumber) =>

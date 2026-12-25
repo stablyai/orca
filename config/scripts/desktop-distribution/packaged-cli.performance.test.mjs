@@ -61,6 +61,7 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       mkdirSync(runtime, { recursive: true })
       writeFileSync(join(runtime, '.cli-enabled'), '1\n')
       writeFileSync(join(runtime, 'orca-runtime'), `#!/bin/sh\necho "${output}"\n`, { mode: 0o755 })
+      writeFileSync(join(runtime, 'orca-runtime.libsqlite3.dylib'), '')
     }
 
     it('reads the version once and falls back to the capital-Orca runtime', () => {
@@ -96,6 +97,25 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       }
       install(join(config, 'Orca'), 'upper')
       expect(run().stdout.trim()).toBe(platform === 'darwin' ? 'upper' : 'lower')
+    })
+
+    it('prefers the bundled runtime over a downloaded copy when .cli-enabled is present', () => {
+      const { resources, custom, run } = fixture()
+      const bundled = join(resources, 'runtime/bun-aot/orca-runtime')
+      mkdirSync(dirname(bundled), { recursive: true })
+      writeFileSync(bundled, '#!/bin/sh\necho "bundled"\n', { mode: 0o755 })
+      writeFileSync(`${bundled}.libsqlite3.dylib`, '')
+      // Without .cli-enabled, bundled runtime must stay dormant on Electron.
+      expect(run().stdout.trim()).toBe('electron')
+      const markerDir = join(custom, 'runtime/bun-aot/1.2.3')
+      mkdirSync(markerDir, { recursive: true })
+      writeFileSync(join(markerDir, '.cli-enabled'), '1\n')
+      expect(run().stdout.trim()).toBe('bundled')
+      // Even when a downloaded binary also exists, prefer the bundled signed copy.
+      writeFileSync(join(markerDir, 'orca-runtime'), '#!/bin/sh\necho "downloaded"\n', {
+        mode: 0o755
+      })
+      expect(run().stdout.trim()).toBe('bundled')
     })
   }
 )

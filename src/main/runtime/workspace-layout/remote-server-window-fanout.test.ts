@@ -389,4 +389,87 @@ describe('RemoteServerWindowFanout (ipc#8 and ipc#10)', () => {
     cache.applyFrame({ type: 'snapshot', epoch: 'ep-3', seq: 1, workspaces: [] })
     expect(check()('br-1')).toBe(false)
   })
+
+  it('attaches overlay pages on same-epoch records fanout when a desktopOnly browser tab arrives', () => {
+    const cache = new RemoteServerLayoutCache(ENV)
+    const overlayPage = {
+      id: 'page-backed',
+      workspaceId: 'br-backed',
+      worktreeId: WS_A,
+      url: 'https://example.com/backed',
+      title: 'Backed Docs',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 2,
+      browserRuntimeEnvironmentId: null
+    }
+    const fanout = new RemoteServerWindowFanout(
+      cache,
+      () => ({ kind: 'all' }),
+      () => {},
+      () => ({
+        openFilesWithDrafts: {},
+        browserPagesByWorkspace: { 'br-backed': [overlayPage] }
+      })
+    )
+    const base = makeLayout(WS_A)
+    const snap1 = cache.applyFrame({
+      type: 'snapshot',
+      epoch: 'ep-1',
+      seq: 1,
+      workspaces: [{ key: WS_A, layout: base }]
+    })
+    if (snap1.kind !== 'resync') {
+      fanout.fanout(snap1)
+    }
+    const frames: WorkspaceLayoutStreamFrame[] = []
+    const sub = fanout.subscribe({
+      subscriptionId: 'sub-records',
+      windowKey: MAIN_WINDOW_KEY,
+      emit: (f) => frames.push(f)
+    })
+    const layout: PublishedWorkspaceLayout = {
+      ...base,
+      groups: [{ id: 'g-1', tabIds: ['tab-1', 'tab-backed'] }],
+      tabs: [
+        ...base.tabs,
+        {
+          id: 'tab-backed',
+          kind: 'browser',
+          entityId: 'br-backed',
+          executionHostId: 'local',
+          createdAt: 2,
+          customTitle: null,
+          color: null
+        }
+      ],
+      browserTabs: [
+        {
+          id: 'br-backed',
+          pageIds: ['page-backed'],
+          createdAt: 2,
+          clientHost: { browserHostClientId: 'host-a', desktopOnly: true, savedAt: 2 }
+        }
+      ]
+    }
+    const snap2 = cache.applyFrame({
+      type: 'snapshot',
+      epoch: 'ep-1',
+      seq: 2,
+      workspaces: [{ key: WS_A, layout }]
+    })
+    expect(snap2.kind).toBe('records')
+    if (snap2.kind !== 'resync') {
+      fanout.fanout(snap2)
+    }
+    const last = frames.at(-1)
+    const change = last?.type === 'records' ? last.workspaces[0] : undefined
+    expect(
+      change?.change === 'layout' ? change.layout.browserPagesByWorkspace?.['br-backed'] : undefined
+    ).toEqual([overlayPage])
+    sub.unsubscribe()
+  })
 })

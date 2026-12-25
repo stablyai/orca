@@ -201,7 +201,8 @@ export class AutomationRunCompletionWatcher {
       outputSnapshot: observation.outputSnapshot ?? null,
       error: observation.error ?? null,
       errorCode: observation.errorCode ?? null,
-      errorParams: observation.errorParams ?? null
+      errorParams: observation.errorParams ?? null,
+      providerDetail: observation.providerDetail ?? null
     }
     await this.markDispatchResult(result, (accepted) => {
       if (

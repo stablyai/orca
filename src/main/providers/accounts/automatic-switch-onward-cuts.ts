@@ -41,8 +41,7 @@ export function buildOnwardSwitchCut(
     return undefined
   }
   const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
-  const { launchedAccount } = record
-  const { accountId: failed, home } = usageLimitCutLaunch(launchedAccount, cut.signedOut.fence)
+  const { accountId: failed, home } = usageLimitCutLaunch(record, cut.signedOut.fence)
   if (quota && failed === undefined) {
     return undefined
   }
@@ -51,7 +50,7 @@ export function buildOnwardSwitchCut(
     (quota && failed && adapter.followHostMove?.(cutId, failed, cut.turnEndedAt, true, false)
       ? failed
       : undefined)
-  const original = usageLimitCutLaunch(launchedAccount, cut.fence, cut.launchAccount).accountId
+  const original = usageLimitCutLaunch(record, cut.fence, cut.launchAccount).accountId
   if (!onwardAccountId || onwardAccountId === original) {
     return undefined
   }

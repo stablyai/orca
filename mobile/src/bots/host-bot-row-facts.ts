@@ -3,7 +3,12 @@ import type { Bot } from '../../../src/shared/bot-types'
 import { wornBotOutfit, type BotAvatarOutfit } from '../../../src/shared/bots/bot-avatar-outfit'
 import { botFallback } from '../../../src/shared/bots/bot-avatar-fallback'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { botGroupMemberBots } from '../../../src/shared/bots/bot-group-roster'
+import { botHostKey } from '../../../src/shared/bots/bot-host-key'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type {
   BotChatTranslate as Translate,
@@ -19,7 +24,7 @@ import type {
 } from '../../../src/shared/bots/bot-sidebar-tree'
 import type { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
 import type { botFoldLiveStatus } from '../../../src/shared/bots/bot-sidebar-workspaces'
-import { hostKeyOfBot } from './host-bot-store'
+import { hostKeyOfBot } from './core/host-bot-store'
 
 export type MobileBotAvatarSource =
   /** `color` is its tile's, drawn behind the transparent picture; absent, the mascots' own sky blue. */
@@ -123,6 +128,31 @@ export function mobileBotAvatarSource(
     }
   }
   return { kind: 'text', text: botFallback(bot) }
+}
+
+/** A bot a room's face is drawn from: one this host lists, or a paired computer's member as saved. */
+type MobileBotFaceSource = Pick<Bot, 'id' | 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & {
+  hostId?: string
+}
+
+/** A room's faces, every member in the room's order. A paired computer's member is on a computer this
+ *  phone doesn't reach through `hostKey`, so its uploaded picture shows as letters. */
+export function mobileBotGroupFaces(
+  group: Pick<BotGroup, 'members' | 'remoteMembers'>,
+  bots: readonly MobileBotFaceSource[],
+  hostKey?: string
+): { id: string; name: string; avatar: MobileBotAvatarSource }[] {
+  return botGroupMemberBots(group, bots).map((bot) => {
+    if ((bot.hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID) {
+      return { id: bot.id, name: bot.name, avatar: mobileBotAvatarSource(bot, hostKey) }
+    }
+    const letters: MobileBotAvatarSource = { kind: 'text', text: botFallback(bot) }
+    return {
+      id: botHostKey(bot.hostId, bot.id),
+      name: bot.name,
+      avatar: parseBotAvatar(bot.avatar)?.kind === 'upload' ? letters : mobileBotAvatarSource(bot)
+    }
+  })
 }
 
 // The desktop's words for a bot's state (its row's details card).

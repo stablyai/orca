@@ -70,6 +70,11 @@ function glyphTileStyle(color: string): React.CSSProperties {
   }
 }
 
+// Why: a hueless tile behind a hueless glyph reads as a muddy box; draw it bare in the text color.
+export function isBareRepoMark(appearance: RepoMarkAppearance): boolean {
+  return appearance.icon.type === 'lucide' && appearance.color === DEFAULT_REPO_BADGE_COLOR
+}
+
 const MARK_SIZES = {
   // Why: emoji glyphs scale with font size (0.9em), so the text size pins them to the icon box.
   sm: { box: 'size-4 rounded-[4px] text-xs', icon: 'size-3.5' },
@@ -89,6 +94,7 @@ export function RepoMarkView({
   const repoIcon = appearance.icon
   // Letters and pictures fill the mark; icons and emoji sit inset on a tile.
   const fills = repoIcon.type === 'letters' || repoIcon.type === 'image'
+  const bare = isBareRepoMark(appearance)
   const glyphSize = fills ? 'size-full' : sizes.icon
   return (
     <span
@@ -98,11 +104,11 @@ export function RepoMarkView({
         sizes.box,
         className
       )}
-      style={fills ? undefined : glyphTileStyle(appearance.color)}
+      style={fills || bare ? undefined : glyphTileStyle(appearance.color)}
     >
       <RepoIconGlyph
         repoIcon={repoIcon}
-        color={appearance.color}
+        color={bare ? undefined : appearance.color}
         className={glyphSize}
         iconClassName={glyphSize}
       />

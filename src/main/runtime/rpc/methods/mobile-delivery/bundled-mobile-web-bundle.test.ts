@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,92 +26,50 @@ afterEach(() => {
 })
 
 describe('hasValidBundledMobileWebBundle', () => {
-  it('returns false when out/mobile-web/manifest.json does not exist', () => {
+  it.each([
+    ['truncated JSON', '{"schemaVersion":1,'],
+    ['an unsupported schema', '{"schemaVersion":999}']
+  ])('only advertises an async validation and revokes it on %s', async (_, invalid) => {
+    const root = join(scratch, 'out', 'mobile-web')
+    writeSyntheticMobileWebBundle(root, 1)
     expect(hasValidBundledMobileWebBundle()).toBe(false)
-  })
-
-  it('returns false when manifest.json is truncated or invalid JSON', () => {
-    const bundleRoot = join(scratch, 'out', 'mobile-web')
-    mkdirSync(bundleRoot, { recursive: true })
-    writeFileSync(join(bundleRoot, 'manifest.json'), '{"schemaVersion":1,', 'utf8')
-
-    expect(hasValidBundledMobileWebBundle()).toBe(false)
-  })
-
-  it('returns false when manifest.json does not match the manifest contract', () => {
-    const bundleRoot = join(scratch, 'out', 'mobile-web')
-    mkdirSync(bundleRoot, { recursive: true })
-    writeFileSync(join(bundleRoot, 'manifest.json'), JSON.stringify({ schemaVersion: 999 }), 'utf8')
-
-    expect(hasValidBundledMobileWebBundle()).toBe(false)
-  })
-
-  it('caches a validated manifest to avoid repeated sync reads and clears cache when async load sees it gone', async () => {
-    const bundleRoot = join(scratch, 'out', 'mobile-web')
-    mkdirSync(bundleRoot, { recursive: true })
-    writeFileSync(join(bundleRoot, 'manifest.json'), 'not-json', 'utf8')
-    expect(hasValidBundledMobileWebBundle()).toBe(false)
-
-    writeSyntheticMobileWebBundle(bundleRoot, 1)
+    await ensureBundledMobileWebBundleCheckedAsync()
     expect(hasValidBundledMobileWebBundle()).toBe(true)
 
-    // Removing the file does not trigger a repeated sync read while the validated root is cached.
-    rmSync(join(bundleRoot, 'manifest.json'))
+    writeFileSync(join(root, 'manifest.json'), invalid)
     expect(hasValidBundledMobileWebBundle()).toBe(true)
-
-    // An async load observes the missing file and invalidates the cached verdict.
     expect(await loadBundledMobileWebBundle()).toBeNull()
     expect(hasValidBundledMobileWebBundle()).toBe(false)
   })
 
-  it('caches absent bundle probes for the reprobe window and picks up a newly built bundle after expiry or async load', async () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
-      expect(hasValidBundledMobileWebBundle()).toBe(false)
+  it('leaves an expired miss to the next async status check', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0)
+    await ensureBundledMobileWebBundleCheckedAsync()
 
-      // Bundle written during the negative-cache window is not re-probed synchronously.
-      const bundleRoot = join(scratch, 'out', 'mobile-web')
-      mkdirSync(bundleRoot, { recursive: true })
-      writeSyntheticMobileWebBundle(bundleRoot, 1)
-      expect(hasValidBundledMobileWebBundle()).toBe(false)
+    const root = join(scratch, 'out', 'mobile-web')
+    writeSyntheticMobileWebBundle(root, 2)
+    now.mockReturnValue(4_999)
+    await ensureBundledMobileWebBundleCheckedAsync()
+    now.mockReturnValue(5_000)
+    expect(hasValidBundledMobileWebBundle()).toBe(false)
 
-      // Advancing past the reprobe TTL picks up the new bundle.
-      vi.advanceTimersByTime(5_000)
-      expect(hasValidBundledMobileWebBundle()).toBe(true)
-
-      // Removing and resetting via async load re-arms the negative cache, which a subsequent async load clears.
-      rmSync(join(bundleRoot, 'manifest.json'))
-      expect(await loadBundledMobileWebBundle()).toBeNull()
-      writeSyntheticMobileWebBundle(bundleRoot, 2)
-      expect(hasValidBundledMobileWebBundle()).toBe(false)
-      expect(await loadBundledMobileWebBundle()).not.toBeNull()
-      expect(hasValidBundledMobileWebBundle()).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
+    await ensureBundledMobileWebBundleCheckedAsync()
+    expect(hasValidBundledMobileWebBundle()).toBe(true)
   })
 
-  it('async status precheck validates cold and post-TTL bundles before sync status reads them', async () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
-      await ensureBundledMobileWebBundleCheckedAsync()
-      expect(hasValidBundledMobileWebBundle()).toBe(false)
+  it('advertises a replaced install on the first status check after its manifest returns', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(0)
+    const root = join(scratch, 'out', 'mobile-web')
+    writeSyntheticMobileWebBundle(root, 1)
+    await ensureBundledMobileWebBundleCheckedAsync()
 
-      const bundleRoot = join(scratch, 'out', 'mobile-web')
-      mkdirSync(bundleRoot, { recursive: true })
-      writeSyntheticMobileWebBundle(bundleRoot, 3)
-      // Inside TTL: skips reprobing.
-      await ensureBundledMobileWebBundleCheckedAsync()
-      expect(hasValidBundledMobileWebBundle()).toBe(false)
+    rmSync(join(root, 'manifest.json'))
+    expect(await loadBundledMobileWebBundle()).toBeNull()
+    await ensureBundledMobileWebBundleCheckedAsync()
+    expect(hasValidBundledMobileWebBundle()).toBe(false)
 
-      // Past TTL: awaits async validation so getStatus() immediately advertises the valid bundle.
-      vi.advanceTimersByTime(5_000)
-      await ensureBundledMobileWebBundleCheckedAsync()
-      expect(hasValidBundledMobileWebBundle()).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
+    writeSyntheticMobileWebBundle(root, 2)
+    await ensureBundledMobileWebBundleCheckedAsync()
+    expect(hasValidBundledMobileWebBundle()).toBe(true)
   })
 })

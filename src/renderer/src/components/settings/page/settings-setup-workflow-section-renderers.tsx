@@ -15,7 +15,12 @@ import { ShareSkillsSettingsPane } from '../skills/sharing/ShareSkillsSettingsPa
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
+import {
+  getAdvancedSettingsDescription,
+  getSettingsHostServerName,
+  type SettingsRenderContext
+} from './settings-render-context'
+import { isNestedSettingsSection } from '../navigation/settings-pages'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -106,6 +111,15 @@ export function renderGeneralSettingsSection(
       {view.isSectionMounted('general') ? (
         <GeneralPane
           subPage={model.generalSubPage}
+          nestedSections={navigation.navSections
+            .filter((section) => isNestedSettingsSection(section.id))
+            .map(({ id, title, description }) => ({
+              id,
+              title,
+              description:
+                id === 'advanced' ? getAdvancedSettingsDescription(model, t) : description
+            }))}
+          onOpenSection={(id) => void actions.scrollToSection(id)}
           onSelectSubPage={(page, sectionId) => {
             if (sectionId) {
               useAppStore
@@ -241,8 +255,11 @@ export function renderArtifactsSettingsSection(
 export function renderShareSkillsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
-): React.JSX.Element {
+): React.JSX.Element | null {
   const { navigation, view } = context
+  if (!navigation.navSections.some((section) => section.id === 'share-skills')) {
+    return null
+  }
   return (
     <SettingsSection
       id="share-skills"

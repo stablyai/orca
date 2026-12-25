@@ -20,7 +20,8 @@ export async function completedGroupReplies(
   messages: readonly BotGroupMessage[],
   /** Its room, whose person posts take over turns they join; absent, none does. */
   room?: Pick<BotGroupMessage, 'groupId' | 'threadId'>,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean = () => true,
+  neverReached?: Set<string>
 ): Promise<Map<string, string>> {
   const turns = messages.flatMap((message) => message.turns)
   const unsaved = Map.groupBy(
@@ -31,7 +32,7 @@ export async function completedGroupReplies(
   const takesOver = room ? botGroupRoomTakesOver(groups, room) : undefined
   const read = new Map<string, BotGroupTurnStretch>()
   for (const [sessionId, sessionTurns] of unsaved) {
-    const items = await reads.turnItems(sessionId, sessionTurns, undefined, takesOver)
+    const items = await reads.turnItems(sessionId, sessionTurns, undefined, takesOver, neverReached)
     if (!isCurrent()) {
       return new Map()
     }
@@ -39,8 +40,8 @@ export async function completedGroupReplies(
       read.set(operationId, stretch)
     }
   }
-  // Each message as it stands now: the reads above may have let an answer, error or reply land on it.
-  const current = messages.map(({ id }) => groups.store.message(id))
+  // Only awaiting a chat read lets an answer, error or reply land since the page was read.
+  const current = unsaved.size === 0 ? messages : messages.map(({ id }) => groups.store.message(id))
   const answers = new Map(
     current
       .flatMap((message) => message?.turns ?? [])

@@ -331,10 +331,10 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     )
     const detach = manager.attachTransport(transport)
 
-    // M1: upstream opens eagerly as soon as pure-client capability is verified, before any window subscribes.
+    // Upstream opens eagerly as soon as pure-client capability is verified, before any window subscribes.
     expect(upstreamOpens).toHaveLength(1)
 
-    // M1: splitWorkspaceLayoutPort NEVER falls back to runtime:* disk partitions for pure-client hosts,
+    // splitWorkspaceLayoutPort NEVER falls back to runtime:* disk partitions for pure-client hosts,
     // even before the first live snapshot arrives (when readPartition would return stale disk state).
     const staleDiskWorkspace = workspaceLayoutFromPublished(
       makeLayout(
@@ -462,7 +462,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     ])
     expect(readPartition).not.toHaveBeenCalled()
 
-    // applyInCommit holds workspace fanout until commit() updates shares so source window NEVER sees g-pop (M2).
+    // applyInCommit holds workspace fanout until commit() updates shares so source window NEVER sees g-pop.
     const tabWinFrames: WorkspaceLayoutStreamFrame[] = []
     const subTabWin = manager.subscribeForWindow({
       environmentId: ENV,
@@ -487,7 +487,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
         expect(written?.groups.map((g) => g.id)).toEqual(['g-1', 'g-pop'])
         // Upstream seq 2 already arrived, yet fanout was held so main window saw zero intermediate frames.
         expect(mainFrames).toHaveLength(mainCountBeforeCommit)
-        // R2-1: a window resubscribing while the transfer is held must NOT receive g-pop under the old share.
+        // A window resubscribing while the transfer is held must NOT receive g-pop under the old share.
         resubSubs.push(
           manager.subscribeForWindow({
             environmentId: ENV,
@@ -522,7 +522,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       expect(lastMainFrame.sourceSeq).toBe(2)
     }
     expect(mainHistory.at(-1)?.groups).toEqual([{ id: 'g-1', tabIds: ['tab-1'] }])
-    // R2-1: resubscribed main window never saw g-pop in its initial snapshot and ended on g-1 only.
+    // Resubscribed main window never saw g-pop in its initial snapshot and ended on g-1 only.
     const resubHistory = foldFramesFor(resubFrames, WS_A)
     for (const layout of resubHistory) {
       expect(layout?.groups.map((g) => g.id) ?? []).not.toContain('g-pop')
@@ -564,7 +564,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     manager.dispose()
   })
 
-  it('holds fanout when frameSeq arrives after applyLayout resolves (M2) and fails commit on disconnect without calling commit() (S1)', async () => {
+  it('holds fanout when frameSeq arrives after applyLayout resolves and fails commit on disconnect without calling commit()', async () => {
     const status = statusSnapshot()
     const upstreamOpens: RemoteLayoutUpstreamCallbacks[] = []
     const transport: RemoteServerLayoutTransport = {
@@ -625,7 +625,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       _meta: { runtimeId: 'rt-1' }
     })
 
-    // M2 second wire ordering: applyLayout resolves FIRST, then records frame seq 2 arrives while awaiting waitForSeq.
+    // Second wire ordering: applyLayout resolves FIRST, then records frame seq 2 arrives while awaiting waitForSeq.
     const commitPromise = manager.applyInCommit(
       wsAId,
       {
@@ -681,7 +681,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
       { id: 'g-pop', tabIds: ['tab-2'] }
     ])
 
-    // S1: disconnect while awaiting seq 3 must fail with group_set_changed and NEVER invoke commit() on stale layout.
+    // Disconnect while awaiting seq 3 must fail with group_set_changed and NEVER invoke commit() on stale layout.
     const commitSpy = vi.fn(() => true)
     const disconnectedTransport: RemoteServerLayoutTransport = {
       ...transport,
@@ -727,7 +727,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     manager2.dispose()
   })
 
-  it('remembers layout.subscribe refusal per (pairingRevision, runtimeId) and fires onLayoutCommitted only for structural changes (S2, S6)', async () => {
+  it('remembers layout.subscribe refusal per (pairingRevision, runtimeId) and fires onLayoutCommitted only for structural changes', async () => {
     const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
     let currentStatus = statusSnapshot()
     const upstreamOpens: RemoteLayoutUpstreamCallbacks[] = []
@@ -763,7 +763,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     })
     expect(upstreamOpens).toHaveLength(1)
 
-    // S2: upstream refuses layout.subscribe -> window gets onRefused, not silent retry loop.
+    // Upstream refuses layout.subscribe -> window gets onRefused, not silent retry loop.
     upstreamOpens[0]!.onResponse({
       id: 'sub',
       ok: false,
@@ -800,7 +800,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     notify()
     expect(upstreamOpens).toHaveLength(2)
 
-    // S6: onLayoutCommitted fires on snapshot and structural records, NOT on title-only or binding-only records.
+    // onLayoutCommitted fires on snapshot and structural records, NOT on title-only or binding-only records.
     const sendRt2 = (result: unknown) =>
       upstreamOpens[1]!.onResponse({ id: 'sub', ok: true, result, _meta: { runtimeId: 'rt-2' } })
     const ws1 = makeLayout(
@@ -839,7 +839,7 @@ describe('RemoteServerLayoutManager multi-window fanout and ownership port', () 
     sendRt2({ type: 'records', epoch: 'ep-2', seq: 3, workspaces: [diff(ws2, ws3)] })
     expect(commits).toHaveLength(2)
 
-    // S4: applyDirect translates desktop tab IDs -> server tab IDs for main-window group commands on split workspaces.
+    // applyDirect translates desktop tab IDs -> server tab IDs for main-window group commands on split workspaces.
     const directReply = await manager.applyDirect(workspaceIdentityOf(HOST_ID, WS_A), {
       type: 'splitGroup',
       workspace: WS_A,

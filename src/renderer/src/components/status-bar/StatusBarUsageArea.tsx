@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import React, { useId, useMemo, useRef } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -13,8 +13,7 @@ import { cn } from '@/lib/class-names'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
-import { isUsageDialogTarget } from './usage/status-bar-menu-handoff'
-import { isUsageOptionsMenuTarget } from './usage/UsageOptionsMenu'
+import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './usage/status-bar-menu-handoff'
 import {
   ClippedRowProviderSegment,
   ProviderSegment,
@@ -30,6 +29,10 @@ import {
 } from './composition/status-bar-usage-collapse'
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
+import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import { useResetExpiryClock } from './usage/useResetCountdownClock'
+import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
@@ -60,7 +63,7 @@ export function StatusBarUsageArea({
     isEmptyUsageState,
     isRefreshing,
     remoteOwner,
-    rosterProviders,
+    rosterProviders: readings,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageSurface,
@@ -68,6 +71,12 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
+  // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
+  const rosterProviders = useMemo(
+    () => sortUsageRosterProviders(readings.map((p) => usageAfterReset(p, now))),
+    [readings, now]
+  )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
@@ -95,6 +104,8 @@ export function StatusBarUsageArea({
     .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
+  const usageTriggerRef = useRef<HTMLButtonElement>(null)
+  const lastMenuInputWasPointerRef = useRef(false)
 
   // Why: usage gives way first, but keeps enough width to stay clickable; its popover holds
   // every provider. Its form is chosen from widths measured off-layout (see useUsageRowWidths).
@@ -121,6 +132,7 @@ export function StatusBarUsageArea({
             >
               <DropdownMenuTrigger asChild>
                 <button
+                  ref={usageTriggerRef}
                   type="button"
                   data-usage-trigger=""
                   onPointerEnter={StatusBarUsageMenuPanel.preload}
@@ -187,7 +199,23 @@ export function StatusBarUsageArea({
                   }
                   usageMenuFocusHandoff.onPointerDownOutside()
                 }}
-                onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
+                onPointerDown={() => {
+                  lastMenuInputWasPointerRef.current = true
+                }}
+                onKeyDown={() => {
+                  lastMenuInputWasPointerRef.current = false
+                }}
+                onCloseAutoFocus={(event) => {
+                  usageMenuFocusHandoff.onCloseAutoFocus(event)
+                  const closedByPointer = lastMenuInputWasPointerRef.current
+                  lastMenuInputWasPointerRef.current = false
+                  if (event.defaultPrevented || !closedByPointer) {
+                    return
+                  }
+                  // Why: Radix's restore makes Chromium draw a focus ring after a mouse pick; keep it for keyboard closes only.
+                  event.preventDefault()
+                  usageTriggerRef.current?.focus({ preventScroll: true, focusVisible: false })
+                }}
               >
                 <RecoverableRenderErrorBoundary
                   boundaryId="status-bar.usage-menu"

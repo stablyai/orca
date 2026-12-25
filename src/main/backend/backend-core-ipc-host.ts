@@ -1,13 +1,15 @@
 import { EventEmitter } from 'node:events'
 import {
-  BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  BACKEND_CONTROL_IPC_INVOKE_CHANNELS,
   BACKEND_CORE_IPC_NOTIFY_CHANNELS,
   type BackendRuntimeCoreIpcInvokeParams,
   type BackendRuntimeCoreIpcNotifyParams
 } from '../../shared/backend/backend-runtime-contract'
-import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { AgentStatusNotifyListener } from '../ipc/agent-hooks/agent-pane-authority-ipc'
+
+export { registerLazyIpcGroup as registerLazyBackendIpcGroup } from '../ipc/lazy-ipc-group'
 
 type CoreIpcInvokeEvent = Parameters<IpcHandleListener>[0]
 type SyntheticSender = CoreIpcInvokeEvent['sender']
@@ -107,51 +109,7 @@ export function createBackendSyntheticSenderRegistry(options?: {
   }
 }
 
-/** Registers lazy IPC handlers onto an arbitrary registrar without importing Electron runtime APIs. */
-export function registerLazyBackendIpcGroup(
-  registrar: IpcHandleRegistrar,
-  channels: readonly string[],
-  load: (ipc: IpcHandleRegistrar) => Promise<void>
-): void {
-  let loaded: Map<string, IpcHandleListener> | null = null
-  let pending: Promise<Map<string, IpcHandleListener>> | null = null
-  const ensureLoaded = (): Promise<Map<string, IpcHandleListener>> => {
-    if (loaded) {
-      return Promise.resolve(loaded)
-    }
-    pending ??= (async () => {
-      const handlers = new Map<string, IpcHandleListener>()
-      await load({ handle: (ch, fn) => handlers.set(ch, fn) })
-      loaded = handlers
-      return handlers
-    })().catch((error: unknown) => {
-      pending = null
-      throw error
-    })
-    return pending
-  }
-  const run = (
-    handlers: Map<string, IpcHandleListener>,
-    channel: string,
-    event: CoreIpcInvokeEvent,
-    args: unknown[]
-  ): unknown => {
-    const fn = handlers.get(channel)
-    if (!fn) {
-      throw new Error(`No lazy IPC handler registered for ${channel}`)
-    }
-    return fn(event, ...args)
-  }
-  for (const channel of channels) {
-    registrar.handle(channel, (event, ...args) =>
-      loaded
-        ? run(loaded, channel, event, args)
-        : ensureLoaded().then((handlers) => run(handlers, channel, event, args))
-    )
-  }
-}
-
-const ALLOWED_CORE_IPC_CHANNELS = new Set<string>(BACKEND_CORE_IPC_INVOKE_CHANNELS)
+const ALLOWED_CORE_IPC_CHANNELS = new Set<string>(BACKEND_CONTROL_IPC_INVOKE_CHANNELS)
 const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY_CHANNELS)
 
 export type BackendCoreIpcHost = {
@@ -190,6 +148,18 @@ export function createBackendCoreIpcHost(options?: {
       on: (channel, listener) => {
         if (!disposed) {
           onListeners.set(channel, [...(onListeners.get(channel) ?? []), listener])
+        }
+      },
+      removeListener: (channel, listener) => {
+        const current = onListeners.get(channel)
+        if (!current) {
+          return
+        }
+        const next = current.filter((fn) => fn !== listener)
+        if (next.length === 0) {
+          onListeners.delete(channel)
+        } else {
+          onListeners.set(channel, next)
         }
       },
       removeAllListeners: (channel) => {
@@ -239,7 +209,8 @@ export function createBackendCoreIpcHost(options?: {
         signal.addEventListener('abort', onAbort, { once: true })
       }
       try {
-        const sender = senders.get(params.senderId)
+        const sender =
+          params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId)
         if (params.senderWindow) {
           senderWindows.set(sender, params.senderWindow)
         }

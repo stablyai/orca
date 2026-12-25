@@ -5,13 +5,19 @@ import {
   sharedBotHostsAnswered
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { PendingClientHostedBrowserClose } from './client-hosted-browser-close-intents'
+import { replayClientHostedBrowserCloseIntents } from './client-hosted-browser-close-intent-replay'
 import { closeBrowserWorkspaceTabOnHosts } from './browser-workspace-tab-close'
+import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
 const KNOWN = 'env-known-1'
 const UNKNOWN = 'env-gone-1'
 
 vi.mock('../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle', () => ({
   closeWebRuntimeSessionTab: vi.fn(async () => 'applied')
+}))
+vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: vi.fn()
 }))
 
 function page(id: string): BrowserPage {
@@ -98,5 +104,34 @@ describe('closeBrowserWorkspaceTabOnHosts', () => {
     expect(recorded).toEqual([
       { environmentId: UNKNOWN, browserPageId: 'remote-gone', worktreeId: 'wt-1' }
     ])
+  })
+
+  it('replay settles browser_unavailable only when reason is unconfigured and retains transient transport errors', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const cleared: string[] = []
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_target, _method, params) => {
+      const page =
+        typeof params === 'object' && params !== null && 'page' in params ? params.page : undefined
+      const reason = page === 'page-unconfigured' ? 'unconfigured' : 'transport'
+      throw new RuntimeRpcCallError({
+        id: '1',
+        ok: false,
+        error: { code: 'browser_unavailable', message: 'Unavailable', data: { reason } }
+      })
+    })
+    try {
+      await replayClientHostedBrowserCloseIntents(KNOWN, {
+        clientHostedBrowserCloseIntentsByEnvironment: {
+          [KNOWN]: [
+            { browserPageId: 'page-unconfigured', worktreeId: 'wt-1', closedAt: 1 },
+            { browserPageId: 'page-transport', worktreeId: 'wt-1', closedAt: 1 }
+          ]
+        },
+        clearClientHostedBrowserCloseIntents: (_envId, ids) => cleared.push(...ids)
+      })
+      expect(cleared).toEqual(['page-unconfigured'])
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

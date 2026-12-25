@@ -75,13 +75,6 @@ export function canEditComment(
   return Boolean(prRepo) && isMutablePRConversationComment(comment)
 }
 
-export function canDeleteComment(
-  comment: Pick<PRComment, 'id' | 'threadId' | 'path' | 'url'>,
-  prRepo: GitHubOwnerRepo | null | undefined
-): boolean {
-  return Boolean(prRepo) && isMutablePRConversationComment(comment)
-}
-
 export type EditCommentParams = GitHubOwnerRepo & { commentId: number; body: string }
 
 export function buildEditCommentParams(

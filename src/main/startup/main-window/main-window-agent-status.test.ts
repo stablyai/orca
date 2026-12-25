@@ -65,7 +65,7 @@ function open(kind: AppWindowKind, windowKey?: string): FakeWindow {
   return window
 }
 
-describe('closed-main agent status effect delegation (D10 / F4)', () => {
+describe('closed-main agent status effect delegation', () => {
   beforeEach(() => {
     electron.focused = null
     resetAppWindowRegistryForTests()
@@ -125,7 +125,7 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
     ])
   })
 
-  it('seeds a newly pinned delegate with active main working baseline when main closes mid-turn (F4)', () => {
+  it('seeds a newly pinned delegate with active main working baseline when main closes mid-turn', () => {
     const main = open('main', 'main')
     const popout = open('workspace', 'win-a')
 

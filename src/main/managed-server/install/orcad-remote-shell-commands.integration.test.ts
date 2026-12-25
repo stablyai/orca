@@ -32,7 +32,7 @@ import {
 } from './remote-install-gc-listing-command'
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
-import { ORCAD_MACHINE_BOOT_COMMAND } from '../lifecycle/orcad-managed-crash-loop'
+import { ORCAD_MACHINE_BOOT_COMMAND } from '../lifecycle/orcad-machine-boot'
 import { remoteOrcadBuildHashCommand } from './orcad-remote-build-hash'
 import { ORCAD_LAUNCHER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_BUILD_HASH_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-build-identity'

@@ -11,8 +11,8 @@ import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
-import { LarkRestClient } from './lark-rest-client'
-import { recordLarkSendOutcome } from './lark-send-permission'
+import { LarkApiError, LarkRestClient } from './lark-rest-client'
+import { checkLarkHearsApps, recordLarkSendOutcome } from './lark-send-permission'
 import { saveAndConnectLarkApp } from './lark-setup-service'
 import { LarkStateStore } from './lark-state-store'
 
@@ -228,6 +228,43 @@ describe('Feishu/Lark send-as-bot permission detection and recovery', () => {
       expect((await service.credentialStore.getApp(APP_SCOUT))?.canSendReplies).toBe(true)
     } finally {
       warnSpy.mockRestore()
+    }
+  })
+})
+
+describe('whether an app may hear other apps in groups', () => {
+  const HEAR = 'im:message.group_at_msg.include_bot:readonly'
+  const hears = (scopes: unknown): Promise<boolean | undefined> =>
+    checkLarkHearsApps({ authedGet: async () => ({ code: 0, data: { scopes } }) })
+
+  it('says no only when Feishu/Lark lists the permissions without it', async () => {
+    expect(await hears([{ scope_name: HEAR, grant_status: 1 }])).toBe(true)
+    expect(
+      await hears([{ scope_name: 'im:message.group_msg.include_bot:read', grant_status: 1 }])
+    ).toBe(true)
+
+    expect(await hears([{ scope_name: 'im:message.group_at_msg:readonly', grant_status: 1 }])).toBe(
+      false
+    )
+    expect(await hears([{ scope_name: HEAR, grant_status: 2 }])).toBe(false)
+
+    expect(await hears(undefined)).toBeUndefined()
+    for (const refusal of [
+      new Error('offline'),
+      new LarkApiError({
+        httpStatus: 401,
+        code: 99991663,
+        apiMessage: 'invalid token',
+        path: '/scopes'
+      })
+    ]) {
+      expect(
+        await checkLarkHearsApps({
+          authedGet: async () => {
+            throw refusal
+          }
+        })
+      ).toBeUndefined()
     }
   })
 })

@@ -71,7 +71,7 @@ export function useTabBarCreateMenuController({
   onNewTerminalTab: () => void
   onNewTerminalWithShell?: (shell: string) => void
   onNewBrowserTab: () => void
-  onNewSimulatorTab?: () => void
+  onNewSimulatorTab?: (options?: { chooseDevice?: boolean }) => void
   onNewFileTab?: () => void
   onOpenFileTab?: () => void
 } & Pick<
@@ -107,7 +107,8 @@ export function useTabBarCreateMenuController({
     worktreeId,
     agentMenu,
     newTabMenuOpen && showAgentLaunchItems,
-    selectedPickerAgent
+    selectedPickerAgent,
+    'chat'
   )
   const windowsShellEntries = useMemo(() => {
     if (hostShells) {
@@ -192,6 +193,9 @@ export function useTabBarCreateMenuController({
       case 'new-simulator':
       case 'go-to-simulator':
         onNewSimulatorTab?.()
+        break
+      case 'choose-simulator-device':
+        onNewSimulatorTab?.({ chooseDevice: true })
         break
       case 'new-plugin-file': // usePluginNewFileMenuOptions handles these first.
     }

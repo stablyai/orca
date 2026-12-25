@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import {
   TEAMMATE_ACCOUNT_WIDE,
   TEAMMATE_SHARED_AGENT_ONLY,
@@ -15,6 +15,8 @@ import { TEAMMATE_HANDLER_FILTERED, TEAMMATE_LISTED_METHODS } from './teammate-w
 import { TEAMMATE_CLIENT_EVENT_DECISIONS } from './teammate-client-events'
 import { TEAMMATE_BROWSER_METHODS, teammateBrowserBucket } from './teammate-browser-methods'
 import { OWN_LIST_ANSWERED } from '../../runtime/browser/tabs/teammate-own-tab-list'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 const classified = TEAMMATE_METHOD_CLASSES.flatMap((kind) =>
   TEAMMATE_METHOD_CLASS_TABLE[kind].map((name: string) => ({ name, kind }))
@@ -37,7 +39,6 @@ describe('the workspace tier’s method table', () => {
       'agentSession.restartResumable',
       'agentSession.restartResumableDismiss',
       'agentSession.restartResume',
-      'agentSession.subscribeTurnCompletions',
       'agentSession.toolCaller'
     ])
     const refusedChat = ALL_RPC_METHODS.filter(
@@ -118,6 +119,7 @@ describe('the workspace tier’s method table', () => {
         'agentCliUpdateFinished',
         'automationsChanged',
         'browserProfilesChanged',
+        'codexHistorySizeChanged',
         'mcpServersChanged',
         'nativeChatLaunchDraftResolved',
         'notificationAttentionAcknowledged',
@@ -155,15 +157,23 @@ describe('the workspace tier’s method table', () => {
     expect(combined.filter((name, index) => combined.indexOf(name) !== index)).toEqual([])
     for (const name of combined) {
       expect(byName.has(name), `unregistered viewOwnerWindow method: ${name}`).toBe(true)
-      expect(classOf.get(name), `viewOwnerWindow must only classify refused methods: ${name}`).toBe(
-        'refused'
-      )
     }
     for (const name of ownFacts) {
+      expect(
+        classOf.get(name),
+        `viewOwnerWindow.ownFacts must only classify refused methods: ${name}`
+      ).toBe('refused')
       expect(
         byName.get(name)?.permission,
         `viewOwnerWindow.ownFacts must stay workspace-read permission: ${name}`
       ).toBe('workspace')
+    }
+    for (const name of quietStreams) {
+      const method = byName.get(name)
+      expect(
+        method !== undefined && 'stream' in method && method.stream === true,
+        `viewOwnerWindow.quietStreams must name streaming methods: ${name}`
+      ).toBe(true)
     }
   })
 })
@@ -243,7 +253,7 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
       /\b(publishStructuredAgentSessionTab|activateMobileSessionTab|closeMobileSessionTab|refuseUnattributedMobileSessionTabClose|closeChatTabs|commitStructuredAgentSessionCreate|createStructuredAgentSessionForWorktree(?:Lazily)?|createStructuredWorkerSession(ForWorktree)?|createMobileSessionTerminal|openPersonFile)\(/g
     // Sources: the caller's scope at a handler, a chat's stamp, the host's own state, the list a
     // session-tab call names (`resolveSessionTabTarget`, which reads one of those), the teammate the
-    // list resolved from the caller's scope at admission names (`listHolder`, `browserTabListOf`);
+    // list resolved from the caller's scope at admission names (`listHolder`, `browserListOf`);
     // or the field of a function that took one of those (its own callers are in this census too).
     // A create names its person from its creator before the chat exists (whom a bot chat acts for,
     // a worker's Run), never the new chat's own stamp, and no one when the creator cannot say.

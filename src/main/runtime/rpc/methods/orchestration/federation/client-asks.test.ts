@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/bot-request-pending-view'
+import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/requests/bot-request-pending-view'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,6 +20,7 @@ import {
   settleRemovedPairedClient,
   withdrawClientAsksOf
 } from '../../../../orchestration/federation/client-asks/client-ask-queue'
+import { readInboxReply } from '../../../../orchestration/db/messages/inbox-reply-read'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 
@@ -486,7 +487,7 @@ describe('agents here messaging agents on a paired computer', () => {
     const sent = await ask({ onClient: '' })
 
     expect(sent).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-    expect(db.getInbox(10)).toEqual([])
+    expect(readInboxReply(db, { limit: 10 }).messages).toEqual([])
   })
 
   it("withdraws a deleted chat's asks: drops the one not taken yet, withdraws the one taken", async () => {

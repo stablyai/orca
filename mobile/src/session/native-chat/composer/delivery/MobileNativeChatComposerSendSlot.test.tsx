@@ -1,9 +1,8 @@
-import { createElement, createRef, type ReactNode } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { TextInputInstance } from 'react-native'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
-import { createMobileDictationMeter } from '../../../../hooks/mobile-dictation-meter'
+import { createMobileDictationMeter } from '../../../../dictation/recording/mobile-dictation-meter'
 import { captureMobileNativeChatTextDestination } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   closeMobileNativeChatTabDraft,
@@ -102,16 +101,12 @@ function buildSlotProps(
   overrides: SlotOverrides = {}
 ): Parameters<typeof MobileNativeChatComposerSendSlot>[0] {
   return {
-    fieldRef: createRef<TextInputInstance | null>(),
     value: '',
     draftScopeKey: 'host\0wt\0tab',
     attachmentCount: 0,
-    structured: null,
-    agent: 'claude',
-    snapshot: undefined,
     followUp: null,
     steerHead: undefined,
-    pickerOpen: false,
+    steerChord: { preview: null, runPreview: () => undefined },
     canSend: false,
     sending: false,
     sendDisabled: false,

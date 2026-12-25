@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   closeTestStores,
   createStore,
@@ -90,6 +91,7 @@ async function loadedCohort(): Promise<[boolean | undefined, boolean]> {
 describe('floating workspace default cohort', () => {
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-floating-cohort-'))
+    installFakeAppEnvironment({ getPath: () => testState.dir })
   })
 
   afterEach(async () => {
@@ -102,7 +104,7 @@ describe('floating workspace default cohort', () => {
     await store.flushAsync()
     await closeTestStores()
     expect(await loadedCohort()).toEqual([false, false])
-    initializeNewOrcaProfileState('created', undefined, testState.dir)
+    await initializeNewOrcaProfileState('created', undefined, testState.dir)
     const created = readPersistedState(getOrcaProfileDataFile('created', testState.dir), 'created')
     expect(created.settings.floatingWorkspaceInSettings).toBe(false)
     expect(created.settings.floatingTerminalEnabled).toBe(false)
@@ -226,14 +228,14 @@ describe('floating workspace default cohort', () => {
     expect(store.getUI().projectOrderManualDefaultNoticeDismissed).toBe(true)
   })
 
-  it('seeds new worktree cards and suppresses card notices when creating a new profile', () => {
-    initializeNewOrcaProfileState('created', undefined, testState.dir)
+  it('seeds new worktree cards and suppresses card notices when creating a new profile', async () => {
+    await initializeNewOrcaProfileState('created', undefined, testState.dir)
     const created = readPersistedState(getOrcaProfileDataFile('created', testState.dir), 'created')
     expect(created.settings.experimentalNewWorktreeCardStyle).toBe(true)
     expect(created.ui.worktreeCardsIntroNoticeSeen).toBe(true)
     expect(created.ui.worktreeCardsUpdateNoticeSeen).toBe(true)
 
-    initializeNewOrcaProfileState(
+    await initializeNewOrcaProfileState(
       'created-with-telemetry',
       TELEMETRY_ONLY.settings.telemetry,
       testState.dir

@@ -1,18 +1,28 @@
+import { mkdtempSync, rmSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { evaluatePayerDemand } from '../../../shared/agent-accounts/next-account-in-order'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
+import {
+  createCodexAccountRecord,
+  createManagedAuth,
+  encodeJwtPart
+} from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
   activeCooldownKeys,
-  clearFallbackCooldownsAfterReadings
+  clearFallbackCooldownsAfterReadings,
+  createProviderRecoveryCheck,
+  roomReadingAt
 } from '../../../shared/settings/account-fallback-cooldowns'
 import {
   hostCooldownAccountKey,
@@ -228,7 +238,7 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
       settings.accountCooldowns = settings.accountFallbackCooldowns = { claude: { c: until } }
       expect([
         activeCooldownKeys(settings, 'claude', room, NOW),
-        clearFallbackCooldownsAfterReadings(settings, 'claude', room)?.accountCooldowns
+        clearFallbackCooldownsAfterReadings(settings, 'claude', room, NOW)?.accountCooldowns
       ]).toEqual([[], { claude: {} }])
     }
   )
@@ -542,3 +552,273 @@ it.each(skipCases)(
     })
   }
 )
+
+it('skips a Codex login whose access token lapsed months ago, but still admits one that lapsed recently', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-resolver-codex-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  const DAY = 24 * HOUR
+  const jwt = (payload: Record<string, unknown>) =>
+    [encodeJwtPart({ alg: 'none' }), encodeJwtPart(payload), ''].join('.')
+  const account = (id: string, accessExpiresAt?: number) =>
+    createCodexAccountRecord(
+      id,
+      `${id}@example.test`,
+      id,
+      createManagedAuth(
+        root,
+        id,
+        JSON.stringify({
+          auth_mode: 'chatgpt',
+          tokens: {
+            account_id: id,
+            access_token: accessExpiresAt ? jwt({ exp: accessExpiresAt / 1000 }) : 'opaque',
+            refresh_token: 'fixture-refresh',
+            id_token: jwt({
+              email: `${id}@example.test`,
+              'https://api.openai.com/auth': { chatgpt_account_id: id, workspace_account_id: id }
+            })
+          }
+        })
+      )
+    )
+  const accounts = [
+    account('a'),
+    account('dead', NOW - 180 * DAY),
+    account('recent', NOW - DAY),
+    account('live', NOW + DAY)
+  ]
+  const resolve = (activeId: string, order: string[]) =>
+    resolveNextHostAccount({
+      provider: 'codex',
+      settings: {
+        codexManagedAccounts: accounts.filter((entry) => order.includes(entry.id)),
+        providerAccountOrder: { codex: order }
+      },
+      observations: undefined,
+      cooldowns: undefined,
+      launchEnv: {},
+      activeAccount: { id: activeId, home: join(root, 'codex-accounts', activeId, 'home') },
+      affectedChats: [],
+      skipHistoryCheck: true,
+      now: NOW
+    })
+  try {
+    await expect(resolve('a', ['a', 'dead', 'recent', 'live'])).resolves.toEqual({
+      candidate: { id: 'recent', label: 'recent@example.test' }
+    })
+    await expect(resolve('recent', ['a', 'recent', 'live', 'dead'])).resolves.toEqual({
+      candidate: { id: 'live', label: 'live@example.test' }
+    })
+    await expect(resolve('live', ['live', 'a'])).resolves.toEqual({
+      candidate: { id: 'a', label: 'a@example.test' }
+    })
+    await expect(resolve('a', ['a', 'dead'])).resolves.toEqual({
+      reason: 'not-signed-in',
+      skipped: [{ id: 'dead', reason: 'notSignedIn' }]
+    })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it.each(['claude', 'codex'] as const)(
+  'switches from C to A at reset when A has current weekly room, and to B before reset or without current room (%s)',
+  async (provider) => {
+    const DAY = 24 * HOUR
+    const FRESH_AT = NOW - 5 * 60_000
+    const WEEKLY_RESET = NOW + 5 * DAY
+    const reading = (
+      accountId: string,
+      session: ProviderRateLimits['session'],
+      weekly: ProviderRateLimits['weekly']
+    ): ProviderRateLimits => ({
+      provider,
+      updatedAt: FRESH_AT,
+      status: 'ok',
+      error: null,
+      session,
+      weekly,
+      usageMetadata: { readingAccount: { accountId, runtime: 'host', wslDistro: null } }
+    })
+    const win = (usedPercent: number, windowMinutes: number, resetsAt: number | null) => ({
+      usedPercent,
+      windowMinutes,
+      resetsAt,
+      resetDescription: null
+    })
+    const bRoom = reading('b', win(10, 300, NOW + 4 * HOUR), win(10, 10_080, WEEKLY_RESET))
+    const aResetting = reading('a', win(100, 300, NOW), win(35, 10_080, WEEKLY_RESET))
+    const aElapsedSpentOnly = reading('a', win(100, 300, NOW), null)
+    const aElapsedRoomOnly = reading('a', win(20, 300, NOW), null)
+    const aStillSpentWeekly = reading('a', win(100, 300, NOW), win(100, 10_080, WEEKLY_RESET))
+    const aResetlessSpentWeekly = reading('a', win(100, 300, NOW), win(100, 10_080, null))
+    const demand = {
+      provider,
+      scope: provider === 'claude' ? ('ordinary' as const) : ('all' as const)
+    }
+    const evalOpts = { staleMs: 30 * 60_000 }
+    const runAssertions = async (
+      pick: (aReading: ProviderRateLimits, now: number) => ReturnType<typeof selectNextHostAccount>
+    ) => {
+      await expect(pick(aResetting, NOW)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(aResetting, NOW - 1)).resolves.toMatchObject({ id: 'b' })
+      await expect(pick(aElapsedSpentOnly, NOW)).resolves.toMatchObject({ id: 'b' })
+      await expect(pick(aElapsedRoomOnly, NOW)).resolves.toMatchObject({ id: 'b' })
+      await expect(pick(aStillSpentWeekly, NOW)).resolves.toMatchObject({ id: 'b' })
+      await expect(pick(aResetlessSpentWeekly, NOW)).resolves.toMatchObject({ id: 'b' })
+      expect(evaluatePayerDemand(demand, aResetting, NOW, evalOpts).status).toBe('room')
+      expect(evaluatePayerDemand(demand, aResetting, NOW - 1, evalOpts)).toMatchObject({
+        status: 'spent',
+        freesAt: NOW
+      })
+      expect(evaluatePayerDemand(demand, aElapsedSpentOnly, NOW, evalOpts).status).toBe('unknown')
+      expect(evaluatePayerDemand(demand, aElapsedRoomOnly, NOW, evalOpts).status).toBe('unknown')
+      expect(evaluatePayerDemand(demand, aStillSpentWeekly, NOW, evalOpts)).toMatchObject({
+        status: 'spent',
+        freesAt: WEEKLY_RESET
+      })
+      expect(evaluatePayerDemand(demand, aResetlessSpentWeekly, NOW, evalOpts)).toMatchObject({
+        status: 'spent',
+        freesAt: null
+      })
+    }
+
+    if (provider === 'claude') {
+      await withClaudeAccounts(
+        ['a', 'b', 'c'],
+        ['a', 'b', 'c'],
+        async ({ homeOf, transcriptPath, settings }) => {
+          const affectedChats = [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-c',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('c') }
+              }),
+              transcriptPath
+            }
+          ]
+          await runAssertions((aReading, now) =>
+            selectNextHostAccount({
+              provider: 'claude',
+              settings,
+              observations: indexAccountUsageObservations(null, [
+                { accountId: 'a', rateLimits: aReading },
+                { accountId: 'b', rateLimits: bRoom }
+              ]),
+              cooldowns: undefined,
+              launchEnv: {},
+              activeAccount: { id: 'c', home: homeOf('c') },
+              affectedChats,
+              now
+            })
+          )
+        }
+      )
+      return
+    }
+
+    const root = mkdtempSync(join(tmpdir(), 'orca-resolver-codex-abc-'))
+    installFakeAppEnvironment({ getPath: () => root })
+    const jwt = (payload: Record<string, unknown>) =>
+      [encodeJwtPart({ alg: 'none' }), encodeJwtPart(payload), ''].join('.')
+    const mkCodex = (id: string) =>
+      createCodexAccountRecord(
+        id,
+        `${id}@example.test`,
+        id,
+        createManagedAuth(
+          root,
+          id,
+          JSON.stringify({
+            auth_mode: 'chatgpt',
+            tokens: {
+              account_id: id,
+              access_token: jwt({ exp: (NOW + DAY) / 1000 }),
+              refresh_token: 'fixture-refresh',
+              id_token: jwt({
+                email: `${id}@example.test`,
+                'https://api.openai.com/auth': { chatgpt_account_id: id, workspace_account_id: id }
+              })
+            }
+          })
+        )
+      )
+    const accounts = ['a', 'b', 'c'].map(mkCodex)
+    try {
+      await runAssertions((aReading, now) =>
+        selectNextHostAccount({
+          provider: 'codex',
+          settings: {
+            codexManagedAccounts: accounts,
+            providerAccountOrder: { codex: ['a', 'b', 'c'] }
+          },
+          observations: indexAccountUsageObservations(null, [
+            { accountId: 'a', rateLimits: aReading },
+            { accountId: 'b', rateLimits: bRoom }
+          ]),
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'c', home: join(root, 'codex-accounts', 'c', 'home') },
+          affectedChats: [],
+          skipHistoryCheck: true,
+          now
+        })
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it('never clears a fallback cooldown from expired-only usage evidence', () => {
+  const until = NOW + 4 * HOUR
+  const kAll = 'v1:m:a:all'
+  const k5h = 'v1:m:a:c.5h'
+  const kFable = 'v1:m:a:c.fableWeekly'
+  const settings = {
+    accountCooldowns: { claude: { [kAll]: until, [k5h]: until, [kFable]: until } },
+    accountFallbackCooldowns: { claude: { [kAll]: until, [k5h]: until, [kFable]: until } }
+  }
+  const expiredReading: ProviderRateLimits = {
+    provider: 'claude',
+    updatedAt: NOW,
+    status: 'ok',
+    error: null,
+    session: { usedPercent: 20, windowMinutes: 300, resetsAt: NOW, resetDescription: null },
+    weekly: null,
+    fableWeekly: { usedPercent: 20, windowMinutes: 10_080, resetsAt: NOW, resetDescription: null },
+    usageMetadata: { readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null } }
+  }
+  const expiredOnly = indexAccountUsageObservations(null, [
+    { accountId: 'a', rateLimits: expiredReading }
+  ])
+  expect(activeCooldownKeys(settings, 'claude', expiredOnly, NOW)).toEqual([kAll, k5h, kFable])
+  expect(clearFallbackCooldownsAfterReadings(settings, 'claude', expiredOnly, NOW)).toBeNull()
+  expect(roomReadingAt(expiredOnly, 'claude', kAll, NOW - HOUR, NOW)).toBeUndefined()
+  expect(roomReadingAt(expiredOnly, 'claude', k5h, NOW - HOUR, NOW)).toBeUndefined()
+  expect(createProviderRecoveryCheck('claude', expiredOnly, NOW)(kAll, NOW - HOUR)).toBe(false)
+
+  // Current Fable room clears only the Fable fallback; an elapsed 5h window never notifies 'all'.
+  const fableReading: ProviderRateLimits = {
+    ...expiredReading,
+    fableWeekly: {
+      usedPercent: 20,
+      windowMinutes: 10_080,
+      resetsAt: NOW + HOUR,
+      resetDescription: null
+    }
+  }
+  const fableOnlyCurrent = indexAccountUsageObservations(null, [
+    { accountId: 'a', rateLimits: fableReading }
+  ])
+  const cleared: string[] = []
+  const patch = clearFallbackCooldownsAfterReadings(
+    settings,
+    'claude',
+    fableOnlyCurrent,
+    NOW,
+    (key) => cleared.push(key)
+  )
+  expect(patch?.accountCooldowns?.claude).toEqual({ [kAll]: until, [k5h]: until })
+  expect(cleared).toEqual([kFable])
+})

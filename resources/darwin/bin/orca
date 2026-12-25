@@ -78,11 +78,12 @@ function plist_version() {
 }
 
 function supports_packaged_node() {
-	local minimum current index required actual
+	# Split without here-strings: bash 3.2 backs them with a temp file, which read-only sandboxes deny.
+	local minimum current index required actual IFS=.
 	plist_version "$NODE_CONTENTS/Info.plist" LSMinimumSystemVersion || return 1
-	IFS=. read -r -a minimum <<< "$REPLY"
+	minimum=($REPLY)
 	plist_version /System/Library/CoreServices/SystemVersion.plist ProductVersion || return 1
-	IFS=. read -r -a current <<< "$REPLY"
+	current=($REPLY)
 	for index in 0 1 2; do
 		required=$((10#${minimum[$index]:-0}))
 		actual=$((10#${current[$index]:-0}))
@@ -123,14 +124,23 @@ if [ "${ORCA_DISABLE_BUN_AOT_RUNTIME:-}" != "1" ]; then
 	done
 	if [ "${#AOT_ROOTS[@]}" -gt 0 ] &&
 		read_packaged_version "$CONTENTS/Resources/app.asar.unpacked/out/package.json"; then
+		BUNDLED_AOT="$CONTENTS/Resources/runtime/bun-aot/orca-runtime"
 		for AOT_ROOT in "${AOT_ROOTS[@]}"; do
 			AOT_DIR="$AOT_ROOT/$REPLY"
-			if [ -f "$AOT_DIR/.cli-enabled" ] && [ -x "$AOT_DIR/orca-runtime" ]; then
-				export ORCA_CLI_ELECTRON_EXECUTABLE="$ELECTRON"
-				export ORCA_CLI_APP_ROOT="$CONTENTS/Resources/app.asar.unpacked"
-				export ORCA_APP_RESOURCES_PATH="$CONTENTS/Resources"
-				unset ELECTRON_RUN_AS_NODE BUN_BE_BUN BUN_OPTIONS
-				exec "$AOT_DIR/orca-runtime" --orca-internal-child cli "$@"
+			if [ -f "$AOT_DIR/.cli-enabled" ]; then
+				AOT_EXEC=""
+				if [ -f "$BUNDLED_AOT" ] && [ -x "$BUNDLED_AOT" ] && [ -f "$BUNDLED_AOT.libsqlite3.dylib" ]; then
+					AOT_EXEC="$BUNDLED_AOT"
+				elif [ -f "$AOT_DIR/orca-runtime" ] && [ -x "$AOT_DIR/orca-runtime" ] && [ -f "$AOT_DIR/orca-runtime.libsqlite3.dylib" ]; then
+					AOT_EXEC="$AOT_DIR/orca-runtime"
+				fi
+				if [ -n "$AOT_EXEC" ]; then
+					export ORCA_CLI_ELECTRON_EXECUTABLE="$ELECTRON"
+					export ORCA_CLI_APP_ROOT="$CONTENTS/Resources/app.asar.unpacked"
+					export ORCA_APP_RESOURCES_PATH="$CONTENTS/Resources"
+					unset ELECTRON_RUN_AS_NODE BUN_BE_BUN BUN_OPTIONS
+					exec "$AOT_EXEC" --orca-internal-child cli "$@"
+				fi
 			fi
 		done
 	fi

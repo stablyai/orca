@@ -2,8 +2,25 @@ import { describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { redactWorkerTerminalView } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
+import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 
 describe('screen row provenance boundaries', () => {
+  it('reconstructs wrapped filenames without adding the empty cell before a wide glyph', async () => {
+    const emulator = new HeadlessEmulator({ cols: 32, rows: 10 })
+    try {
+      await emulator.write(
+        'docs/user-guide/日本語/問い合わせ窓口.md\r\ndocs/user-guide/日本語/問い合わ せ窓口.md\r\n'
+      )
+      const projection = projectTerminalVisibleLines(emulator)
+      expect(unwrapTerminalLines(projection.lines, projection.tailRows)).toEqual([
+        'docs/user-guide/日本語/問い合わせ窓口.md',
+        'docs/user-guide/日本語/問い合わ せ窓口.md'
+      ])
+    } finally {
+      emulator.dispose()
+    }
+  })
+
   it.each([5, 30, 100])(
     'retains actual wrap provenance through ANSI snapshot replay (%i)',
     async (cols) => {

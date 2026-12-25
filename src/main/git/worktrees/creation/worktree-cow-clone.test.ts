@@ -15,6 +15,16 @@ import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { supportsGitHookRun } from './git-hook-run-support'
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment
+} from '../../../../shared/app-lifecycle/app-environment'
+import {
+  orcadArtifactFilenames,
+  orcadTargetShipsWorktreeCowClone
+} from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneTargetNativeArtifacts } from '../../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import { addWorktree } from './worktree-add'
 import {
   _setWorktreeCowHelperPathForTests,
@@ -314,6 +324,67 @@ describeCow('worktree CoW clone helper and template engine', () => {
     expect(await readFile(join(cfgWt, 'README.md'), 'utf8')).toBe('v2\r\n')
     if (await supportsGitHookRun(cfgRepo)) {
       expect(getReadyCowTemplate(cfgRepo, cfgWts)).toBeNull()
+    }
+  })
+
+  it('checks out under the target branch config and retires the template', async () => {
+    if ((await probeCowSupport(root, root)) === null) {
+      return
+    }
+    const repoDir = join(root, 'onbranch-repo')
+    const wtsDir = join(root, 'onbranch-wts')
+    await mkdir(wtsDir, { recursive: true })
+    await initRepo(repoDir)
+    expect(await ensureCowTemplateForRepo(repoDir, wtsDir, 'main')).toBe(true)
+
+    await writeFile(join(repoDir, '.git', 'feature.conf'), '[core]\n\tautocrlf = true\n')
+    await git(repoDir, 'config', 'includeIf.onbranch:feature-*.path', 'feature.conf')
+    const featureWt = join(wtsDir, 'wt-feature')
+    await addWorktree(repoDir, featureWt, 'feature-crlf', 'main')
+    expect(await readFile(join(featureWt, 'README.md'), 'utf8')).toBe('v2\r\n')
+    if (await supportsGitHookRun(repoDir)) {
+      expect(getReadyCowTemplate(repoDir, wtsDir)).toBeNull()
+    }
+  })
+})
+
+// A server without the helper still creates worktrees, just by a full checkout each time.
+describeCow('worktree CoW clone helper on a packaged server', () => {
+  it('is found at the path Linux glibc servers ship it', async () => {
+    const shipped = 'bin/orca-worktree-cow-clone'
+    for (const target of ['linux-x64-glibc', 'linux-arm64-glibc']) {
+      expect(orcadTargetShipsWorktreeCowClone(target)).toBe(true)
+      expect(orcadArtifactFilenames(target, [])).toContain(shipped)
+      expect(orcadStandaloneTargetNativeArtifacts(target)).toContain(shipped)
+    }
+    const installRoot = await mkdtemp(join(tmpdir(), 'orca-cow-server-'))
+    const previous = hasAppEnvironment() ? getAppEnvironment() : null
+    try {
+      setAppEnvironment({
+        getPath: () => installRoot,
+        getAppPath: () => installRoot,
+        getVersion: () => '0.0.0',
+        isPackaged: () => true,
+        onWillQuit: () => {},
+        exit: () => {},
+        getAppMetrics: () => []
+      })
+      _setWorktreeCowHelperPathForTests(null)
+      expect(await resolveWorktreeCowHelperPath()).toBeNull()
+
+      await mkdir(join(installRoot, 'bin'))
+      await writeFile(join(installRoot, shipped), '')
+      await chmod(join(installRoot, shipped), 0o755)
+      _setWorktreeCowHelperPathForTests(null)
+      expect(await resolveWorktreeCowHelperPath()).toBe(join(installRoot, shipped))
+    } finally {
+      if (previous) {
+        setAppEnvironment(previous)
+      } else {
+        Reflect.deleteProperty(globalThis, Symbol.for('orca.host.appEnvironment'))
+      }
+      _setWorktreeCowHelperPathForTests(null)
+      await rm(installRoot, { recursive: true, force: true })
     }
   })
 })

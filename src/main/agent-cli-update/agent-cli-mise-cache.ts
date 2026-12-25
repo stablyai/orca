@@ -5,6 +5,7 @@ import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
 
 const TOOL_VERSIONS_DIR = /^(.*[/\\](?:installs[/\\][^/\\]+|http-tarballs))[/\\]/
@@ -70,12 +71,16 @@ export function refreshStampedLookup<T, Extra>(
   return entry.refreshing
 }
 
-export function miseEnvKey(env: Record<string, string>): string {
+export function miseEnvKey(
+  env: Record<string, string>,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const misePrefix = platform === 'win32' ? /^MISE_/i : /^MISE_/
   const miseKeys = Object.keys(env)
-    .filter((key) => key.startsWith('MISE_'))
+    .filter((key) => misePrefix.test(key))
     .sort()
   return [
-    ...EXTRA_ENV_KEYS.map((key) => `${key}=${env[key] ?? ''}`),
+    ...EXTRA_ENV_KEYS.map((key) => `${key}=${readEnvironmentVariable(env, key, platform) ?? ''}`),
     ...miseKeys.map((key) => `${key}=${env[key] ?? ''}`)
   ].join('\0')
 }
@@ -225,15 +230,16 @@ async function confDirStamp(dir: string): Promise<string> {
 }
 
 async function computeMiseConfigStamp(env: Record<string, string>): Promise<string> {
-  const home = env.HOME || env.USERPROFILE || homedir()
+  const read = (key: string) => readEnvironmentVariable(env, key)
+  const home = read('HOME') || read('USERPROFILE') || homedir()
   const configDir =
-    env.MISE_CONFIG_DIR || join(env.XDG_CONFIG_HOME || join(home, '.config'), 'mise')
-  const envNames = (env.MISE_ENV ?? '')
+    read('MISE_CONFIG_DIR') || join(read('XDG_CONFIG_HOME') || join(home, '.config'), 'mise')
+  const envNames = (read('MISE_ENV') ?? '')
     .split(',')
     .map((name) => name.trim())
     .filter(Boolean)
   const paths = [
-    env.MISE_GLOBAL_CONFIG_FILE,
+    read('MISE_GLOBAL_CONFIG_FILE'),
     join(configDir, 'config.toml'),
     join(configDir, 'config.local.toml'),
     ...envNames.map((name) => join(configDir, `config.${name}.toml`)),
@@ -263,10 +269,7 @@ async function computeMiseConfigStamp(env: Record<string, string>): Promise<stri
   return [...fileStamps, ...confDStamps].join('\0')
 }
 
-export function miseConfigStamp(
-  env: Record<string, string>,
-  envKey = miseEnvKey(env)
-): Promise<string> {
+export function miseConfigStamp(env: Record<string, string>, envKey: string): Promise<string> {
   const existing = inFlightConfigStamps.get(envKey)
   if (existing) {
     return existing
