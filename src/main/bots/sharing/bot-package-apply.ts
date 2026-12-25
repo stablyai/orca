@@ -73,7 +73,7 @@ export async function applyBotPackage(
   } catch (error) {
     await deps.bots.discardUnfinished(bot.id).catch((cleanup: unknown) => {
       throw new Error(
-        `${errorMessage(error)} Orca couldn't remove the partly made bot "${bot.name}" (${errorMessage(cleanup)}). Delete it from Bots to try again; if it's protected from deletion, clear that first with bots.update ({ protected: false }).`,
+        `${errorMessage(error)} Orca couldn't remove the partly made bot "${bot.name}" (${errorMessage(cleanup)}), and its tools may be signed out. Delete it from Bots to try again; if it's protected from deletion, clear that first with bots.update ({ protected: false }).`,
         { cause: error }
       )
     })
