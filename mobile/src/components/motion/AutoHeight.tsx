@@ -52,7 +52,7 @@ export function AutoHeight({
     setContentMounted(true)
   }
   const height = useSharedValue(0)
-  const layout = useRef({ open, height: 0, measured: startCollapsed })
+  const layout = useRef({ open, reducedMotion, height: 0, measured: startCollapsed })
   // The page bundle has no worklet plugin, so web mappers read only the dependency list.
   const frameStyle = useAnimatedStyle(
     () => (measured ? { height: height.value } : {}),
@@ -62,6 +62,7 @@ export function AutoHeight({
   useEffect(() => {
     // A layout callback queued while open can arrive after the collapse.
     layout.current.open = open
+    layout.current.reducedMotion = reducedMotion
     if (!measured) {
       return
     }
@@ -92,7 +93,7 @@ export function AutoHeight({
             return
           }
           if (layout.current.open) {
-            easeHeight(height, next, reducedMotion)
+            easeHeight(height, next, layout.current.reducedMotion)
           }
         }}
       >
