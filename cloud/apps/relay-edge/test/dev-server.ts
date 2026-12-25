@@ -11,10 +11,15 @@ export function writeDevVars(lines: string[]): () => void {
   const before = existsSync(DEV_VARS) ? readFileSync(DEV_VARS) : null
   let undone = false
   const undo = () => {
-    if (undone) { return }
+    if (undone) {
+      return
+    }
     undone = true
-    if (before) { writeFileSync(DEV_VARS, before) }
-    else { rmSync(DEV_VARS, { force: true }) }
+    if (before) {
+      writeFileSync(DEV_VARS, before)
+    } else {
+      rmSync(DEV_VARS, { force: true })
+    }
   }
   process.once('exit', undo)
   process.once('SIGINT', () => process.exit(130))
