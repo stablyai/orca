@@ -3,8 +3,20 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as statusIndexLockWait from '../../git/source-control/status/status-index-lock-wait'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { AutomationService } from '../automation-service'
+
+const waitHook = vi.hoisted(() => ({ current: undefined as (() => Promise<void>) | undefined }))
+
+vi.mock('../../git/source-control/status/status-index-lock-wait', async (importOriginal) => {
+  const actual = await importOriginal<typeof statusIndexLockWait>()
+  return {
+    ...actual,
+    waitForIndexLockRelease: (...args: Parameters<typeof actual.waitForIndexLockRelease>) =>
+      waitHook.current ? waitHook.current() : actual.waitForIndexLockRelease(...args)
+  }
+})
 
 vi.mock('electron', () => ({
   app: {
@@ -156,5 +168,51 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
       'dispatched'
     )
     expect(launch).toHaveBeenCalledTimes(3)
+  })
+
+  it('cancels instead of recording gitIndexLocked when the automation changes during the lock wait', async () => {
+    const store = await createStore()
+    store.addRepo({
+      id: 'r1',
+      path: repoPath,
+      displayName: 'repo',
+      badgeColor: '#fff',
+      addedAt: 1
+    })
+    const auto = store.createAutomation({
+      name: 'Main repo',
+      prompt: 'Check',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: `r1::${repoPath}`,
+      ...SCHEDULE
+    })
+    const launch = vi.fn(async (req: { automation: { workspaceId: string | null } }) => ({
+      workspaceId: req.automation.workspaceId ?? `r1::${repoPath}`,
+      terminalSessionId: 'tab-1'
+    }))
+    const service = new AutomationService(store, {
+      terminalLauncher: { launch, available: () => true }
+    })
+
+    const mainLock = join(repoPath, '.git', 'index.lock')
+    writeFileSync(mainLock, '')
+    let waitCalls = 0
+    waitHook.current = async () => {
+      waitCalls += 1
+      store.updateAutomation(auto.id, { enabled: false })
+    }
+    try {
+      const settled = await waitForSettledRun(store, await service.runNow(auto.id))
+      expect(waitCalls).toBe(1)
+      expect(settled?.status).toBe('dispatch_failed')
+      expect(settled?.errorCode).toBeUndefined()
+      expect(settled?.error).toBe('The automation changed before this run could launch.')
+      expect(existsSync(mainLock)).toBe(true)
+      expect(launch).not.toHaveBeenCalled()
+    } finally {
+      waitHook.current = undefined
+    }
   })
 })
