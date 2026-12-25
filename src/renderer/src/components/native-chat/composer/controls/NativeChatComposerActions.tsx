@@ -31,6 +31,9 @@ import type { NativeChatContextUsageSummary } from '../../../../../../shared/nat
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
+import { NativeChatPluginComposerItem } from './NativeChatPluginComposerItem'
+import { NativeChatPluginComposerItems } from './use-native-chat-plugin-composer-items'
+
 export type NativeChatComposerActionsProps = {
   editSession?: { cancel: () => void; saveBlockedReason?: string }
   attachDisabled: boolean
@@ -119,6 +122,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
+  const pluginItems = useContext(NativeChatPluginComposerItems)
   const room = useContext(NativeChatRoomContext)
   const roomReplies = room?.replies
   const mode = useNativeChatPlanMode({
@@ -303,6 +307,16 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
+    ...pluginItems
+      .filter((item) => item.placement !== 'footer')
+      .map((item) => ({
+        id: `plugin:${item.key}`,
+        priority: -1,
+        content: <NativeChatPluginComposerItem item={item} />,
+        overflow: (close: () => void) => (
+          <NativeChatPluginComposerItem item={item} onInvoke={close} />
+        )
+      })),
     ...(contextUsage || room?.holdsContextUsage
       ? [
           {
