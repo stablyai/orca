@@ -139,11 +139,9 @@ function codeMarkdown(code: string): string {
   }
   const body = code.slice(3, -3)
   const ownLines = /^([\w+#.-]*\n(?:[^]*\n)?)[ \t]*$/.exec(body)
-  let fence = '```'
   // Labels can put backticks side by side in the body, which must not close the block.
-  while (body.includes(fence)) {
-    fence += '`'
-  }
+  const longestRun = (body.match(/`{3,}/g) ?? []).reduce((max, run) => Math.max(max, run.length), 2)
+  const fence = '`'.repeat(longestRun + 1)
   return `\n${fence}${ownLines ? ownLines[1] : `\n${body}\n`}${fence}\n`
 }
 
@@ -227,11 +225,17 @@ function escapeStrayCodeSyntax(text: string): string {
 
 type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] }
 
+// Slack's escapes, and those `escapeStrayCodeSyntax` writes in text that markdown then reads as code.
+const DRAWN_CODE_ESCAPE = /&(?:lt|gt|amp|#(96|92));/g
+
 /** Draws the escapes in a Slack message's code as the characters typed. Runs on its parsed drawn form:
  *  decoded any earlier, a message could get out of its code and write HTML. */
 export function showSlackCodeEscapes(node: MarkdownNode): void {
   if ((node.type === 'code' || node.type === 'inlineCode') && node.value) {
-    node.value = decodeEntities(node.value)
+    // One pass, so a typed `&#96;` (sent as `&amp;#96;`) stays as typed.
+    node.value = node.value.replace(DRAWN_CODE_ESCAPE, (entity, charCode?: string) =>
+      charCode ? String.fromCharCode(Number(charCode)) : decodeEntities(entity)
+    )
   }
   node.children?.forEach(showSlackCodeEscapes)
 }
