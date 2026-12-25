@@ -1,4 +1,3 @@
-// Rejected splits need only a quick teardown verdict before fallback kill; unreachable hosts must not stall rejection.
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { randomUUID } from 'node:crypto'
@@ -26,6 +25,7 @@ import type { PairedRendererTerminals } from '../../session-tabs/restoration/pai
 import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
+// Rejected splits need only a quick teardown verdict before fallback kill; unreachable hosts must not stall rejection.
 const REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS = 2_000
 
 export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
@@ -59,7 +59,7 @@ type PtyTerminalSplitsParts = TerminalStartParts & {
   pairedRendererTerminals: PairedRendererTerminals
 }
 
-/** Splits a terminal main runs in a tab it does not own, and undoes the split when its source moved meanwhile. */
+/** Splits a running terminal named by its handle, whoever owns its tab; undoes the split if its source moved meanwhile. */
 export class PtyTerminalSplits {
   constructor(
     private readonly host: PtyTerminalSplitsHost,

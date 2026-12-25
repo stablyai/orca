@@ -1,4 +1,3 @@
-// Allow lost-response reconnect retries for one minute; later intentional resumes fork fresh.
 import { personTabListOf, windowOwns } from '../../session-tabs/person/person-workspace-target'
 import {
   navigationTargetsHost,
@@ -23,6 +22,7 @@ import type { PtyPane } from '../surface/pty-pane-query'
 import type { MobileTerminalCreateRuns } from './mobile-terminal-create-runs'
 import type { ClientTabNavigation } from '../../client/navigation/client-tab-navigation'
 
+// Allow lost-response reconnect retries for one minute; later intentional resumes fork fresh.
 const MOBILE_TERMINAL_CREATE_RESULT_TTL_MS = 60_000
 
 export type MobileSessionTerminalCreateRequest = {

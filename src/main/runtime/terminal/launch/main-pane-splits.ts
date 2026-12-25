@@ -1,5 +1,4 @@
 // Main writes and starts its owned splits under the proposed pane id; every view attaches to that terminal.
-// Allows a cold macOS lsof; past it the split starts in its fallback cwd.
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -27,6 +26,7 @@ import type { TerminalStartParts } from './terminal-start-parts'
 import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
+// Allows a cold macOS lsof; past it the split starts in its fallback cwd.
 const SPLIT_CWD_LOOKUP_MS = 1000
 
 export type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
