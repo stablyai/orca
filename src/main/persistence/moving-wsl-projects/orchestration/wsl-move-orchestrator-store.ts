@@ -69,7 +69,8 @@ const stateSchema = lazyZodSchema(() =>
       nextAttemptAt: z.number(),
       reason: z.string(),
       waits: z.number().int().nonnegative().optional(),
-      retries: z.number().int().nonnegative().optional().catch(undefined)
+      retries: z.number().int().nonnegative().optional().catch(undefined),
+      error: z.string().max(2_000).optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('parked'),
