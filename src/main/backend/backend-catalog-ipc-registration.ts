@@ -104,7 +104,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     void hostSend(null, channel, args)
     return hasLiveDesktopRenderer() ? 1 : 0
   })
-  runtime.setCatalogDesktopSink({
+  runtime.workspaceChanges.setDesktopSink({
     reposChanged: () => void hostSend(null, 'repos:changed', []),
     worktreesChanged(repoId, renamed, opts) {
       if (opts?.invalidateGitScans !== false) {
@@ -118,7 +118,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     codexHistorySizeChanged: () =>
       void hostSend(null, 'workspaceCleanup:codexHistorySizeChanged', [])
   })
-  setWorktreeCatalogRemoteClientNotifier(runtime)
+  setWorktreeCatalogRemoteClientNotifier(runtime.workspaceChanges)
   const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)
   registerWorktreeIpc(
     {
@@ -183,7 +183,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     setWslStoppedWorktreeRescanNotifier(null)
     installFirstWorkAttemptNotifier(() => {})
     setWorktreeCatalogRemoteClientNotifier(null)
-    runtime.setCatalogDesktopSink(null)
+    runtime.workspaceChanges.setDesktopSink(null)
     setFullWindowBroadcaster(null)
     setFullWindowLiveChecker(null)
     setFullWindowVisibilityChecker(null)
