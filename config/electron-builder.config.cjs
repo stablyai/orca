@@ -380,6 +380,7 @@ module.exports = {
     '!src{,/**/*}',
     '!out/desktop-bun-aot{,/**/*}',
     '!out/desktop-bun-aot-core{,/**/*}',
+    '!out/desktop-daemon-jit{,/**/*}',
     '!out/orcad{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
     '!out/orcad-*{,/**/*}',

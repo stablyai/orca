@@ -202,7 +202,7 @@ describe('SourceControlScopeProvider retained view invariants', () => {
       }
     }
     const { rerender, unmount, getByTestId } = render(
-      <ConditionalHostReader enabled={true} fallback={{ tag: 'off-1' }} onSelect={captureOnce} />
+      <ConditionalHostReader enabled fallback={{ tag: 'off-1' }} onSelect={captureOnce} />
     )
     expect(getByTestId('conditional').textContent).toBe('repos:0')
     expect(selectedRef).not.toBeNull()

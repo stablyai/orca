@@ -1,4 +1,4 @@
-// Worker threads keep their own module state, so they never see the offline bridge (slice 10).
+// Worker threads keep their own module state, so they never see the offline bridge.
 // Each path that hands a bridge project to a worker refuses in the parent, before dispatch.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'

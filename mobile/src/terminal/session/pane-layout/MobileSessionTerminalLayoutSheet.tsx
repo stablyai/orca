@@ -6,12 +6,21 @@ import { windowFitsSideBySide } from './mobile-terminal-pane-layout'
 import type { TerminalSplitLayout } from '../../../storage/preferences'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 
+export type MobileSessionTerminalLayoutSheetController = Pick<
+  MobileSessionController,
+  | 'canSplitTerminals'
+  | 'terminalSplitActive'
+  | 'toggleTerminalSplit'
+  | 'terminalSplitLayout'
+  | 'setTerminalSplitLayout'
+>
+
 export function MobileSessionTerminalLayoutSheet({
   controller,
   visible,
   onClose
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionTerminalLayoutSheetController
   visible: boolean
   onClose: () => void
 }) {

@@ -13,6 +13,7 @@ import {
 import { OrchestrationStructuredMailboxPointerDelivery } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import {
   RESTORED_MAIL_BATCH,
+  RESTORED_MAIL_MAX_CHECKS,
   RESTORED_MAIL_MAX_IN_FLIGHT,
   RESTORED_MAIL_TICK_MS,
   RestoredMailRedrive,
@@ -77,6 +78,41 @@ it('offers restored mail a few mailboxes per tick from one timer, at 100 and 1,0
     expect(vi.getTimerCount()).toBe(0)
   }
   expect(RESTORED_MAIL_TICK_MS).toBeGreaterThan(0)
+})
+
+// Perf contract (#81273): a database opened after the chat host queues every Run and Dispatch mailbox, so
+// ones a terminal owns, ahead of a running chat's, held that chat's mail back 0.5 s per eight.
+it('does not make a running chat wait behind mailboxes no chat owns, and bounds the checks per tick', () => {
+  vi.useFakeTimers()
+  for (const [terminalOwned, ticks] of [
+    [99, 1],
+    [1_000, 4]
+  ] as const) {
+    const deliveredAtTick: number[] = []
+    let tick = 0
+    let checks = 0
+    let busiestTick = 0
+    const redrive = new RestoredMailRedrive({
+      agent: (handle) => {
+        busiestTick = Math.max(busiestTick, ++checks)
+        return handle === 'run:chat' ? 'running' : 'none'
+      },
+      deliver: () => {
+        deliveredAtTick.push(tick)
+      },
+      stopped: () => false,
+      now: () => Date.now()
+    })
+    redrive.start([...Array.from({ length: terminalOwned }, (_, i) => `run:${i}`), 'run:chat'])
+    while (vi.getTimerCount() > 0) {
+      tick++
+      checks = 0
+      vi.advanceTimersToNextTimer()
+    }
+    expect(deliveredAtTick).toEqual([ticks])
+    expect(busiestTick).toBeLessThanOrEqual(RESTORED_MAIL_MAX_CHECKS)
+    expect(redrive.pending).toBe(0)
+  }
 })
 
 it('asks an unreconciled chat a few times, then drops it without delivering; a chat with no agent gets none', () => {

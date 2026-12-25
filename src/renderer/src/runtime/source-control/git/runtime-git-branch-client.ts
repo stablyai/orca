@@ -21,10 +21,10 @@ export async function switchRuntimeGitBranch(
   try {
     const params = { worktree: toRuntimeWorktreeSelector(context.worktreeId ?? ''), target }
     return await (beforeSend
-      ? callRuntimeRpc<RuntimeGitSwitchResult>(context.target, 'git.switchBranch', params, {
+      ? callRuntimeRpc(context.target, 'git.switchBranch', params, {
           beforeSend
         })
-      : callRuntimeRpc<RuntimeGitSwitchResult>(context.target, 'git.switchBranch', params))
+      : callRuntimeRpc(context.target, 'git.switchBranch', params))
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
       throw new Error(
@@ -52,7 +52,7 @@ export function searchRuntimeRemoteBranches(
   repoId: string,
   query: string
 ): Promise<RuntimeRepoSearchRefs> {
-  return callRuntimeRpc(context.target, 'repo.searchRefs', {
+  return callRuntimeRpc<RuntimeRepoSearchRefs>(context.target, 'repo.searchRefs', {
     repo: repoId,
     query,
     limit: 50,

@@ -1,4 +1,4 @@
-import { SqlJournalAppends } from '../../native-chat/agent-session-journal/journal-sql-appends'
+import { SqlJournalAppends } from '../../native-chat/agent-session-journal/store/journal-sql-appends'
 import { EventEmitter } from 'node:events'
 import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -31,8 +31,8 @@ import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing
 import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'
-import { ReaderSlot } from '../../native-chat/agent-session-journal/journal-sql-reader-slot'
-import * as readerSpawn from '../../native-chat/agent-session-journal/journal-sql-reader-spawn'
+import { ReaderSlot } from '../../native-chat/agent-session-journal/sql-reader/journal-sql-reader-slot'
+import * as readerSpawn from '../../native-chat/agent-session-journal/sql-reader/journal-sql-reader-spawn'
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 

@@ -127,7 +127,7 @@ export function useBotSlackSetup(
     async (
       teamId: string,
       mount: SetupMount | null,
-      { sharedAccountId, only, unasked, orca, ask }: SlackSetUpOptions = {}
+      { sharedAccountId, only, unasked, orca, press }: SlackSetUpOptions = {}
     ) => {
       if (mount === null || mounted.current !== mount) {
         return
@@ -139,7 +139,7 @@ export function useBotSlackSetup(
         setStep(orca ? { ...orca, busy: true } : { kind: 'setting-up' })
       }
       const host = botSlackCalls(bot.hostId)
-      const viaOrca = { viaOrca: true, adminRequest: ask ? 'send' : 'offer' } as const
+      const viaOrca = { viaOrca: true, adminRequest: press === 'ask' ? 'send' : 'offer' } as const
       const args = { botId: bot.id, teamId, ...(only ? {} : viaOrca) }
       const result = await settleSlackSetup(
         teamId,
@@ -147,7 +147,7 @@ export function useBotSlackSetup(
           sharedAccountId
             ? host.setUpAppForAccount({ ...args, expectedAccountId: sharedAccountId })
             : host.setUpApp(args),
-        { current: () => mounted.current === mount, onAdding: adding, unasked }
+        { current: () => mounted.current === mount, onAdding: adding, unasked, press }
       )
       if (result === null) {
         return
@@ -318,8 +318,8 @@ export function useBotSlackSetup(
     desktopTeamNames,
     view,
     retry: start,
-    setUp: (setupTeam: string, sharedAccountId?: string, ask?: true) =>
-      setUp(setupTeam, mounted.current, { sharedAccountId, ask }),
+    setUp: (setupTeam: string, sharedAccountId?: string, press?: SlackSetUpOptions['press']) =>
+      setUp(setupTeam, mounted.current, { sharedAccountId, press }),
     connectOnly: (setupTeam: string, sharedAccountId?: string) =>
       setUp(setupTeam, mounted.current, { sharedAccountId, only: true }),
     continueInSlack,
