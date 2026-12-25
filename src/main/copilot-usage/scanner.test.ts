@@ -207,3 +207,103 @@ it('dates shutdown-only usage per run, counting only the growth of cumulative to
   ])
   expect(sessions).toEqual([{ sessionId: 'session-legacy', events: 3, total: 3990 }])
 })
+
+it('keeps an older-CLI run when the session is resumed on a CLI that writes per-call records', async () => {
+  const dir = join(sessionStateDir, 'session-upgraded')
+  await mkdir(dir)
+  await writeFile(
+    join(dir, 'events.jsonl'),
+    [
+      shutdown('2026-03-07T12:00:00.000Z', { 'model-a': [900, 60] }, false),
+      line('session.resume', '2026-03-08T11:00:00.000Z', {}),
+      usageRecord('2026-03-08T12:00:00.000Z', 'call-1', {
+        model: 'model-b',
+        inputTokens: 300,
+        outputTokens: 30
+      }),
+      // The newer CLI's own shutdown restores the earlier run's totals; its calls are already counted.
+      shutdown('2026-03-08T12:30:00.000Z', { 'model-a': [900, 60], 'model-b': [300, 30] }, true),
+      ''
+    ].join('\n')
+  )
+
+  const { daily, sessions } = await scanDaily()
+
+  const unscoped = { projectKey: 'unscoped', projectLabel: expect.any(String) }
+  expect(daily).toEqual([
+    {
+      day: '2026-03-07',
+      model: 'model-a',
+      ...unscoped,
+      events: 1,
+      input: 900,
+      cached: 0,
+      output: 60,
+      reasoning: 0,
+      total: 960
+    },
+    {
+      day: '2026-03-08',
+      model: 'model-b',
+      ...unscoped,
+      events: 1,
+      input: 300,
+      cached: 0,
+      output: 30,
+      reasoning: 0,
+      total: 330
+    }
+  ])
+  expect(sessions).toEqual([{ sessionId: 'session-upgraded', events: 2, total: 1290 }])
+})
+
+it('keeps each model cumulative baseline when one snapshot leaves it out', async () => {
+  await writeFile(
+    join(sessionStateDir, 'session-gap.jsonl'),
+    [
+      shutdown('2026-03-09T12:00:00.000Z', { 'model-a': [1000, 10] }, true),
+      shutdown('2026-03-10T12:00:00.000Z', { 'model-b': [500, 5] }, true),
+      shutdown('2026-03-11T12:00:00.000Z', { 'model-a': [1500, 15], 'model-b': [500, 5] }, true),
+      ''
+    ].join('\n')
+  )
+
+  const { daily } = await scanDaily()
+
+  const unscoped = { projectKey: 'unscoped', projectLabel: expect.any(String) }
+  expect(daily).toEqual([
+    {
+      day: '2026-03-09',
+      model: 'model-a',
+      ...unscoped,
+      events: 1,
+      input: 1000,
+      cached: 0,
+      output: 10,
+      reasoning: 0,
+      total: 1010
+    },
+    {
+      day: '2026-03-10',
+      model: 'model-b',
+      ...unscoped,
+      events: 1,
+      input: 500,
+      cached: 0,
+      output: 5,
+      reasoning: 0,
+      total: 505
+    },
+    {
+      day: '2026-03-11',
+      model: 'model-a',
+      ...unscoped,
+      events: 1,
+      input: 500,
+      cached: 0,
+      output: 5,
+      reasoning: 0,
+      total: 505
+    }
+  ])
+})

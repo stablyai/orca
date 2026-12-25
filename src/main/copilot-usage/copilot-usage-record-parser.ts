@@ -58,7 +58,9 @@ export function createCopilotUsageLogParser(fallbackSessionId: string): {
   const usageRecords: Omit<CopilotUsageParsedEvent, 'sessionId' | 'cwd'>[] = []
   const seenUsageIds = new Set<string>()
   const shutdownEvents: Omit<CopilotUsageParsedEvent, 'sessionId' | 'cwd'>[] = []
-  // Last cumulative shutdown per model; a later cumulative shutdown repeats it.
+  // A session resumed on a newer CLI keeps its older runs' shutdown totals; later runs have records.
+  let sawUsageRecord = false
+  // Latest cumulative total per model; a later cumulative shutdown repeats it.
   let cumulativeBaseline: Map<string, TokenCounts> | undefined
 
   const consumeShutdown = (timestamp: string, data: Record<string, unknown>): void => {
@@ -79,12 +81,13 @@ export function createCopilotUsageLogParser(fallbackSessionId: string): {
           ? subtractCounts(totals, cumulativeBaseline.get(model))
           : totals
       runTokens += totals.totalTokens
-      if (counts.totalTokens > 0) {
+      if (counts.totalTokens > 0 && !sawUsageRecord) {
         shutdownEvents.push({ timestamp, model, ...counts })
       }
     }
     if (cumulative) {
-      cumulativeBaseline = runTotals
+      // A model missing from one snapshot keeps its baseline for when it reappears.
+      cumulativeBaseline = new Map([...(cumulativeBaseline ?? []), ...runTotals])
     } else if (runTokens > 0) {
       cumulativeBaseline = undefined
     }
@@ -111,6 +114,7 @@ export function createCopilotUsageLogParser(fallbackSessionId: string): {
         currentModel = extractString(data.newModel) ?? currentModel
         return
       case 'session.usage_record': {
+        sawUsageRecord = true
         const usage = asRecord(data.usage)
         const counts = tokenCounts(usage)
         const usageId = extractString(asRecord(usage?.accounting)?.usageId)
@@ -140,9 +144,9 @@ export function createCopilotUsageLogParser(fallbackSessionId: string): {
 
   return {
     consumeLine,
-    // Per-call records are exact; shutdown totals only stand in for CLIs that write none.
+    // Shutdown totals count only runs before the first per-call record; records cover the rest.
     finish: () =>
-      (usageRecords.length > 0 ? usageRecords : shutdownEvents).map((event) => ({
+      [...shutdownEvents, ...usageRecords].map((event) => ({
         ...event,
         sessionId,
         cwd
