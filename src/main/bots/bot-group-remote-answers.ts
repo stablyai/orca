@@ -1,5 +1,6 @@
 import { ZodError } from 'zod'
 import type { BotGroupMessage, BotGroupRemoteAsk } from '../../shared/bots/bot-group'
+import type { BotAnswerRow } from '../runtime/orchestration/db/bot-groups/bot-group-messages-db'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -65,7 +66,7 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
 
 /** The ask with `rows`, its mail in the order it came: each answer follows the text already saved, up
  *  to the saved limit. An answer replaces a notice, never the reverse. Unchanged: the same ask. */
-function askWithMail(ask: BotGroupRemoteAsk, rows: readonly MessageRow[]): BotGroupRemoteAsk {
+function askWithMail(ask: BotGroupRemoteAsk, rows: readonly BotAnswerRow[]): BotGroupRemoteAsk {
   let reply = ask.reply
   for (const row of rows) {
     if (reply?.kind === 'answer' && reply.truncated) {

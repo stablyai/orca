@@ -25,6 +25,7 @@ export function runBotGroupTransaction(this: OrchestrationDbConnection, work: ()
 }
 
 export type PendingGroupTurn = { message: BotGroupMessage; turn: BotGroupTurn }
+export type BotAnswerRow = Pick<MessageRow, 'id' | 'sequence' | 'read' | 'payload' | 'body'>
 export type UnreadBotGroupRoomMailRow = { id: string; thread_id: string | null }
 
 function messageRowFromDb(
@@ -277,19 +278,19 @@ export function listUnreadBotGroupRemoteAnswerMessages(
   address: string,
   environmentId: string,
   ids: readonly string[]
-): MessageRow[] {
-  const rows: MessageRow[] = []
+): BotAnswerRow[] {
+  const rows: BotAnswerRow[] = []
   for (let offset = 0; offset < ids.length; offset += MESSAGE_ID_UPDATE_BATCH_SIZE) {
     const batch = ids.slice(offset, offset + MESSAGE_ID_UPDATE_BATCH_SIZE)
     const statement = this.db.prepare(
-      `SELECT ${ALIASED_MESSAGE_COLUMNS} FROM messages m INDEXED BY idx_messages_id
+      `SELECT m.id, m.sequence, m.read, m.payload, m.body FROM messages m INDEXED BY idx_messages_id
        CROSS JOIN peer_mail_messages p ON p.message_id = m.id
        CROSS JOIN peer_mail_conversations c ON c.conversation_id = p.conversation_id
        WHERE m.id IN (${batch.map(() => '?').join(',')}) AND m.to_handle = ? AND m.read = 0
          AND c.environment_id = ? AND c.role = 'home' AND c.local_party = ?`
     )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects MessageRow's columns.
-    rows.push(...(statement.all(...batch, address, environmentId, address) as MessageRow[]))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects exactly BotAnswerRow.
+    rows.push(...(statement.all(...batch, address, environmentId, address) as BotAnswerRow[]))
   }
   return rows.sort((a, b) => a.sequence - b.sequence)
 }
