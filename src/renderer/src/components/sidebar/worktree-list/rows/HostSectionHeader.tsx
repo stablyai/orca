@@ -45,7 +45,11 @@ function HostHeaderHealthIcon({
 }): React.JSX.Element | null {
   // Why: only surface states needing attention; healthy is the silent default.
   if (health === 'connecting') {
-    return <LoadingSpinner className="size-3 shrink-0 text-muted-foreground" />
+    return (
+      <span className="inline-flex shrink-0 text-muted-foreground">
+        <LoadingSpinner className="size-3" />
+      </span>
+    )
   }
   if (health === 'blocked' || health === 'error') {
     return <AlertTriangle className="size-3 shrink-0 text-destructive" />
