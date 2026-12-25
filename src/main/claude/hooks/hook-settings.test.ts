@@ -200,4 +200,50 @@ describe('Windows Claude-compatible hook ownership', () => {
       }
     }
   )
+
+  it.each([
+    { launcher: 'exec form', exe: true, execForm: true, waits: ['claude', 'permission-request'] },
+    { launcher: 'exe string', exe: true, execForm: false, waits: ['claude permission-request'] },
+    { launcher: '.cmd', exe: false, execForm: true, waits: ['claude-hook.cmd permission-request'] }
+  ])(
+    'waits for an answer only from a PermissionRequest entry Claude waits on: $launcher',
+    ({ exe, execForm, waits }) => {
+      const scriptPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\claude-hook.cmd'
+      const exePath = 'C:\\Users\\dev\\.orca\\agent-hooks\\orca-agent-hook.exe'
+      const install = (config: HooksConfig): HooksConfig =>
+        applyManagedHooks(
+          config,
+          (eventName) =>
+            getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exe ? exePath : null, {
+              execForm
+            }),
+          'claude-hook.cmd',
+          plan,
+          false
+        )
+      const entries = (config: HooksConfig, eventName: string): HookCommandConfig[] =>
+        config.hooks?.[eventName]?.flatMap((definition) => definition.hooks ?? []) ?? []
+
+      const installed = install({})
+      const [waiting] = entries(installed, 'PermissionRequest')
+      const [plain] = entries(installed, 'PreToolUse')
+      expect(waiting.timeout).toBe(130)
+      for (const part of waits) {
+        expect(JSON.stringify(waiting)).toContain(part)
+      }
+      expect(JSON.stringify(plain)).not.toContain('permission-request')
+
+      const madeAsync = install({
+        hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ ...waiting, async: true }] }] }
+      })
+      // The same invocation and timeout every other event uses, so it answers `{}` first.
+      expect(entries(madeAsync, 'PermissionRequest')).toEqual([{ ...plain, async: true }])
+      const status = findManagedEventHookForms(madeAsync, ['PermissionRequest'], (eventName) =>
+        getInstalledManagedEventHookForms(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath)
+      )
+      expect(status.missing).toEqual([])
+      expect(status.matchedForms[0] > 0).toBe(exe)
+      expect(removeManagedHooks(installed, 'claude-hook.cmd').config.hooks).toEqual({})
+    }
+  )
 })

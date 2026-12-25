@@ -4,7 +4,7 @@ import { AGENT_TOOL_DECISION_HEADER } from '../tool-events/agent-tool-plugin-hoo
 
 /** Sent by hook scripts that wait for, and print, Orca's answer to a Claude Code PermissionRequest. */
 export const CLAUDE_PERMISSION_REQUEST_DECISION = 'claude-permission-request-v1'
-// Why 122 s: past Claude's 2:00 auto-block, inside the script's 126 s curl and the entry's 130 s timeout.
+// Why 122 s: past Claude's 2:00 auto-block, inside the hook's 126 s wait and the entry's 130 s timeout.
 export const CLAUDE_PERMISSION_HOLD_BUDGET_MS = 122_000
 
 export type ClaudePermissionVerdict = { behavior: 'allow' } | { behavior: 'deny'; message: string }
@@ -66,8 +66,13 @@ export function openClaudePermissionHookChannel(
     return new Promise((resolve) => {
       res.once('finish', () => resolve(true))
       res.once('close', () => resolve(res.writableFinished))
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(claudePermissionReply(verdict))
+      const reply = claudePermissionReply(verdict)
+      // The Windows hook reads no chunked reply, and checks the length to drop a cut-off one.
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(reply)
+      })
+      res.end(reply)
     })
   }
   // The body is read; the budget, not the 5 s slowloris cap, bounds the rest.

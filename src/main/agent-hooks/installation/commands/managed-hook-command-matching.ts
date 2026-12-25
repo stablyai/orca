@@ -1,5 +1,6 @@
 import {
   getWindowsNativeHookAgent,
+  WINDOWS_HOOK_PERMISSION_ANSWER_ARGUMENT,
   WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
 } from './windows-native-hook-executable'
 import { parseWindowsNativeHookGuard } from './windows-native-hook-guard-command'
@@ -44,7 +45,10 @@ export function createManagedCommandMatcher(scriptFileName: string): ManagedComm
   // Kept off the call signature so point-free `.filter(matcher)` never passes an index as argv.
   const execForm = ([agent, scriptPath, ...extra]: readonly string[]): boolean =>
     agent === agentName &&
-    extra.length === 0 &&
+    (extra.length === 0 ||
+      (agent === 'claude' &&
+        extra.length === 1 &&
+        extra[0] === WINDOWS_HOOK_PERMISSION_ANSWER_ARGUMENT)) &&
     (scriptPath === undefined || isManagedScriptPathValue(scriptPath, scriptNames))
   return Object.assign(matches, { execForm })
 }

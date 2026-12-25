@@ -1,5 +1,10 @@
 import { CLAUDE_PRE_TOOL_USE_DECISION } from '../../agent-hooks/tool-events/agent-tool-plugin-hooks'
 import { CLAUDE_PERMISSION_REQUEST_DECISION } from '../../agent-hooks/server/claude-permission-hook-hold'
+import { buildWindowsAgentHookCurlPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { WINDOWS_HOOK_PERMISSION_ANSWER_ARGUMENT } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
+
+// Why 126 s: Orca answers within its 122 s hold; the managed entry's 130 s timeout outlasts both.
+const CLAUDE_PERMISSION_ANSWER_WAIT_SECONDS = 126
 
 /** How long the POSIX script's PreToolUse curl waits for Orca's answer. */
 export const CLAUDE_PRE_TOOL_USE_ANSWER_WAIT_SECONDS = 8
@@ -38,9 +43,8 @@ export function buildPosixClaudeDecisionModeLines(): string[] {
     '  $orca_hook_tool_glob) orca_hook_tool_event=$orca_hook_reuses',
     '    case "$payload" in',
     `      *'"hook_event_name":"PreToolUse"'*|*'"hook_event_name": "PreToolUse"'*) orca_hook_decides=${CLAUDE_PRE_TOOL_USE_DECISION}; max_time=${CLAUDE_PRE_TOOL_USE_ANSWER_WAIT_SECONDS} ;;`,
-    // Why 126 s: Orca answers within its 122 s hold; the managed entry's 130 s timeout outlasts both.
     // An async entry's output is ignored, so it answers `{}` first like any other event.
-    `      *'"hook_event_name":"PermissionRequest"'*|*'"hook_event_name": "PermissionRequest"'*) if [ -n "\${ORCA_HOOK_ASYNC:-}" ]; then printf '{}\\n'; orca_hook_printed=1; else orca_hook_decides=${CLAUDE_PERMISSION_REQUEST_DECISION}; max_time=126; fi ;;`,
+    `      *'"hook_event_name":"PermissionRequest"'*|*'"hook_event_name": "PermissionRequest"'*) if [ -n "\${ORCA_HOOK_ASYNC:-}" ]; then printf '{}\\n'; orca_hook_printed=1; else orca_hook_decides=${CLAUDE_PERMISSION_REQUEST_DECISION}; max_time=${CLAUDE_PERMISSION_ANSWER_WAIT_SECONDS}; fi ;;`,
     "      *) printf '{}\\n'; orca_hook_printed=1 ;;",
     '    esac ;;',
     "  *) printf '{}\\n'; orca_hook_printed=1 ;;",
@@ -73,3 +77,31 @@ export function wrapPosixClaudeDecisionPost(postLines: readonly string[]): strin
     'esac'
   ]
 }
+
+/** The .cmd's PermissionRequest branch: posts, then prints one line, Orca's decision or `{}`. The
+ *  guards run in a subroutine, so each of their `exit /b 0` skips still reaches the print. */
+export function buildWindowsClaudePermissionAnswerLines(guardLines: readonly string[]): string[] {
+  const replyFile = '%ORCA_HOOK_REPLY_FILE%'
+  // An even number of quotes: cmd counts escaped ones too, and must see the redirections after them.
+  const decisionStart =
+    '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":'
+  return [
+    ':orca_permission_answer',
+    'set "ORCA_HOOK_REPLY_FILE=%TEMP%\\orca-claude-hook-%RANDOM%%RANDOM%%RANDOM%.json"',
+    // A file keeps the reply's UTF-8 bytes; curl creates it only once a reply arrives.
+    `call :orca_permission_post && "%SystemRoot%\\System32\\findstr.exe" /b /l /c:"${decisionStart.replaceAll('"', '\\"')}" "${replyFile}" >nul 2>nul && type "${replyFile}" 2>nul || echo {}`,
+    `del "${replyFile}" >nul 2>nul`,
+    'exit /b 0',
+    ':orca_permission_post',
+    ...guardLines,
+    buildWindowsAgentHookCurlPostCommand('claude', {
+      header: CLAUDE_PERMISSION_REQUEST_DECISION,
+      maxTimeSeconds: CLAUDE_PERMISSION_ANSWER_WAIT_SECONDS,
+      replyFile
+    }),
+    // A failed curl may leave part of a reply behind.
+    'exit /b %ERRORLEVEL%'
+  ]
+}
+
+export const WINDOWS_CLAUDE_PERMISSION_ANSWER_BRANCH = `if "%~1"=="${WINDOWS_HOOK_PERMISSION_ANSWER_ARGUMENT}" goto :orca_permission_answer`

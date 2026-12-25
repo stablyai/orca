@@ -23,7 +23,7 @@ export type TerminalWorkerApprovalHoldsDeps = WorkerTurnStopReportDeps & {
   resolveWorker: (
     paneKey: string
   ) => { db: OrchestrationDb; handle: string; dispatch: DispatchContextRow } | null
-  /** False where a hook's answer cannot reach Claude: Windows, WSL and SSH panes. */
+  /** False where a hook's answer cannot reach Claude: WSL and SSH panes. */
   canAnswerPane: (paneKey: string) => boolean
   /** The pane's process run; a restarted agent is a different prompt. */
   processIncarnation: (handle: string) => string | null

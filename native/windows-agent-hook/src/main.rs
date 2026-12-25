@@ -1,6 +1,7 @@
 //! Orca's native Windows agent hook, registered as `orca-agent-hook.exe <agent>`: answers
 //! the agent's reply, then posts the hook payload to Orca's loopback listener and waits for
-//! the reply, so status events arrive in the order the agent emitted them.
+//! the reply, so status events arrive in the order the agent emitted them. A `claude` entry
+//! with `permission-request` waits for Orca's decision instead, and prints that or `{}`.
 //!
 //! Why native: the `.cmd` form costs a cmd.exe start (plus the user's AutoRun) and
 //! a curl.exe start on every event, and only an executable runs the same way under
@@ -23,6 +24,12 @@ use std::time::{Duration, Instant};
 // Same caps as the curl form's `--connect-timeout 0.5 --max-time 1.5`.
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
 const TOTAL_TIMEOUT: Duration = Duration::from_millis(1500);
+// Orca answers within its 122 s hold; the managed entry's 130 s timeout outlasts both.
+const PERMISSION_ANSWER_TIMEOUT: Duration = Duration::from_secs(126);
+// Matches WINDOWS_HOOK_PERMISSION_ANSWER_ARGUMENT in windows-native-hook-executable.ts.
+const PERMISSION_ANSWER_ARGUMENT: &str = "permission-request";
+const PERMISSION_DECISION_START: &[u8] =
+    br#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":""#;
 const ENDPOINT_FILE_BYTE_LIMIT: u64 = 64 * 1024;
 // Same cap as src/shared/agent-hook-listener/request-body.ts HOOK_REQUEST_MAX_BYTES.
 const REQUEST_BYTE_LIMIT: usize = 1280 * 1024;
@@ -32,6 +39,13 @@ const ANTIGRAVITY_STDIN_LIMITS: Limits = Limits {
     first_byte: Duration::from_millis(2000),
     idle: Duration::from_millis(1000),
     total: Duration::from_millis(3000),
+    max_bytes: REQUEST_BYTE_LIMIT,
+};
+// Nothing is printed until Orca answers, so an abandoned stdin must not hold the reply back.
+const PERMISSION_STDIN_LIMITS: Limits = Limits {
+    first_byte: Duration::from_secs(10),
+    idle: Duration::from_secs(10),
+    total: Duration::from_secs(10),
     max_bytes: REQUEST_BYTE_LIMIT,
 };
 
@@ -111,38 +125,47 @@ fn agent(name: &str) -> Option<Agent> {
 
 fn main() {
     let agent = env::args_os().nth(1).and_then(|arg| agent(arg.to_str()?));
+    // Last, after the script path an exec-form entry also passes.
+    let answers = env::args_os().skip(2).last().is_some_and(|arg| arg == PERMISSION_ANSWER_ARGUMENT);
+    if let Some(agent) = agent.as_ref().filter(|agent| answers && agent.source == "claude") {
+        let decision = run(agent, Some(Instant::now() + PERMISSION_ANSWER_TIMEOUT));
+        print(decision.as_deref().unwrap_or(CLAUDE_REPLY));
+        std::process::exit(0);
+    }
     let reply = agent.as_ref().map_or(CLAUDE_REPLY, |agent| agent.reply);
     if !reply.is_empty() {
-        let mut stdout = io::stdout();
-        let _ = stdout.write_all(reply);
-        let _ = stdout.flush();
+        print(reply);
     }
     // Why no stdin for an unknown agent: a newer Orca may register one this copy predates.
     let exit_code = agent.as_ref().map_or(0, |agent| agent.exit_code);
     if let Some(agent) = agent {
-        run(&agent);
+        run(&agent, None);
     }
     // Why never a failure code: a hook failure must never block or fail the agent's tool call.
     std::process::exit(exit_code);
 }
 
-fn run(agent: &Agent) {
-    let Some((pane_key, endpoint, port, token)) =
-        admit_and_load_coordinates(agent, var, read_endpoint_file)
-    else {
-        return;
-    };
+fn print(reply: &[u8]) {
+    let mut stdout = io::stdout();
+    let _ = stdout.write_all(reply);
+    let _ = stdout.flush();
+}
+
+/// Posts the event. With `answer_by`, waits until then for Orca's permission decision and returns it.
+fn run(agent: &Agent, answer_by: Option<Instant>) -> Option<Vec<u8>> {
+    let (pane_key, endpoint, port, token) =
+        admit_and_load_coordinates(agent, var, read_endpoint_file)?;
     let coordinate = |key: &str| endpoint_value(&endpoint, key).unwrap_or_else(|| var(key));
     let identity_var = |names| identity_value(names, agent.restores_scrubbed_identity, var);
     if vetoes_reporting(agent, var) {
-        return;
+        return None;
     }
-    let payload = match agent.stdin_limits {
+    let payload = match answer_by.map(|_| &PERMISSION_STDIN_LIMITS).or(agent.stdin_limits) {
         Some(limits) => match read_json_payload(limits) {
             // Events without stdin still report their status.
             Some(payload) if payload.iter().all(u8::is_ascii_whitespace) => b"{}".to_vec(),
             Some(payload) => payload,
-            None => return,
+            None => return None,
         },
         None => {
             let mut payload = Vec::new();
@@ -163,7 +186,7 @@ fn run(agent: &Agent) {
     }
     // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
     let identity = agent_process::capture(&agent.images);
-    post(agent.source, &port, &token, &form, &payload, identity.as_deref());
+    post(agent.source, &port, &token, &form, &payload, identity.as_deref(), answer_by)
 }
 
 /// Admits only events with pane identity before opening any endpoint file or reading stdin.
@@ -245,13 +268,12 @@ fn post(
     form: &[(&str, String)],
     payload: &[u8],
     identity: Option<&str>,
-) {
-    let Ok(port) = port.parse::<u16>() else {
-        return;
-    };
+    answer_by: Option<Instant>,
+) -> Option<Vec<u8>> {
+    let port = port.parse::<u16>().ok()?;
     // A header value cannot carry control characters; such a token never authenticates anyway.
     if port == 0 || token.bytes().any(|byte| byte < 0x20 || byte == 0x7f) {
-        return;
+        return None;
     }
     let mut body = Vec::with_capacity(payload.len() * 3 / 2 + 512);
     for (name, value) in form {
@@ -271,27 +293,62 @@ fn post(
     }
     // The listener rejects a larger body, so skip the connection and the wait.
     if body.len() > REQUEST_BYTE_LIMIT {
-        return;
+        return None;
     }
+    let decision_header = match answer_by {
+        Some(_) => "X-Orca-Hook-Decision: claude-permission-request-v1\r\n",
+        None => "",
+    };
     let mut request = format!(
         "POST /hook/{source} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
          Content-Type: application/x-www-form-urlencoded\r\n\
-         X-Orca-Agent-Hook-Token: {token}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+         X-Orca-Agent-Hook-Token: {token}\r\n{decision_header}Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     )
     .into_bytes();
     request.extend_from_slice(&body);
 
-    let deadline = Instant::now() + TOTAL_TIMEOUT;
+    let deadline = answer_by.unwrap_or_else(|| Instant::now() + TOTAL_TIMEOUT);
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT) else {
-        return;
-    };
+    let mut stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT).ok()?;
     // Why wait for the reply: the listener applies the event before answering, and an exit
     // before that would let the agent's next event overtake this one.
     if arm(&stream, deadline) && stream.write_all(&request).is_ok() && arm(&stream, deadline) {
+        if answer_by.is_some() {
+            return read_permission_decision(&mut stream, deadline);
+        }
         let _ = io::copy(&mut stream, &mut io::sink());
     }
+    None
+}
+
+fn read_permission_decision(stream: &mut TcpStream, deadline: Instant) -> Option<Vec<u8>> {
+    let mut response = Vec::new();
+    let mut chunk = [0u8; 4096];
+    while response.len() <= REQUEST_BYTE_LIMIT && arm(stream, deadline) {
+        let count = stream.read(&mut chunk).ok().filter(|count| *count > 0)?;
+        response.extend_from_slice(&chunk[..count]);
+        if let Some(decision) = permission_decision(&response) {
+            return Some([decision, b"\r\n"].concat());
+        }
+    }
+    None
+}
+
+/// The body of a complete 200 response, only when it is a PermissionRequest decision.
+fn permission_decision(response: &[u8]) -> Option<&[u8]> {
+    let head_end = response.windows(4).position(|window| window == b"\r\n\r\n")?;
+    let mut head = std::str::from_utf8(&response[..head_end]).ok()?.lines();
+    if head.next()?.split(' ').nth(1) != Some("200") {
+        return None;
+    }
+    let length = head.find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.eq_ignore_ascii_case("content-length").then(|| value.trim().parse::<usize>().ok())?
+    })?;
+    let body = &response[head_end + 4..];
+    let is_decision = body.starts_with(PERMISSION_DECISION_START) && body.ends_with(b"}}}");
+    (body.len() == length && is_decision).then_some(body)
 }
 
 /// Bounds the next socket calls by what is left of the deadline; false once it has passed.
@@ -325,8 +382,8 @@ fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::{
-        admit_and_load_coordinates, agent, append_form_field, identity_value, vetoes_reporting,
-        ANTIGRAVITY_HANDLED_EXIT_CODE, CLAUDE_REPLY, PANE_KEY, REQUEST_BYTE_LIMIT,
+        admit_and_load_coordinates, agent, append_form_field, identity_value, permission_decision,
+        vetoes_reporting, ANTIGRAVITY_HANDLED_EXIT_CODE, CLAUDE_REPLY, PANE_KEY, REQUEST_BYTE_LIMIT,
     };
     use std::cell::Cell;
 
@@ -407,6 +464,24 @@ mod tests {
         assert!(!vetoes_reporting(&agent("antigravity").unwrap(), entrypoint("claude-vscode")));
         let job = |name: &str| if name == "CLAUDE_JOB_DIR" { "job" } else { "" }.into();
         assert!(vetoes_reporting(&claude, job));
+    }
+
+    #[test]
+    fn only_a_complete_permission_decision_is_printed() {
+        let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
+        let response = |status: &str, length: usize, body: &str| {
+            format!("HTTP/1.1 {status}\r\nContent-Length: {length}\r\n\r\n{body}").into_bytes()
+        };
+        let complete = response("200 OK", allow.len(), allow);
+        assert_eq!(permission_decision(&complete), Some(allow.as_bytes()));
+        for end in 0..complete.len() {
+            assert_eq!(permission_decision(&complete[..end]), None);
+        }
+        assert_eq!(permission_decision(&response("403 Forbidden", allow.len(), allow)), None);
+        assert_eq!(permission_decision(&response("200 OK", 2, "{}")), None);
+        let other = allow.replace("PermissionRequest", "PreToolUse");
+        assert_eq!(permission_decision(&response("200 OK", other.len(), &other)), None);
+        assert_eq!(permission_decision(b"HTTP/1.1 204 No Content\r\n\r\n"), None);
     }
 
     #[test]

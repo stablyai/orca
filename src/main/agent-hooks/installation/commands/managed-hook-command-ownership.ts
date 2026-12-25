@@ -1,5 +1,8 @@
 import { COPILOT_EVENTS } from '../../../copilot/copilot-managed-hook-definitions'
-import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
+import {
+  WINDOWS_HOOK_PERMISSION_ANSWER_ARGUMENT,
+  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
+} from './windows-native-hook-executable'
 import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
 import { POSIX_HOOK_ASYNC_FLAG } from './posix-hook-command'
 import { parseWindowsGuardedCmdHookCommandDetails } from './windows-guarded-cmd-hook-command'
@@ -35,6 +38,9 @@ const WINDOWS_CMD_DIRECT_LAUNCHER =
 
 export const NATIVE_EXE_SUFFIX = new RegExp(
   `(?:^|/)agent-hooks/${escapeRegExp(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME)}$`
+)
+const CLAUDE_PERMISSION_ANSWER_CMD = new RegExp(
+  `\\.cmd ${WINDOWS_HOOK_PERMISSION_ANSWER_ARGUMENT}$`
 )
 const STRICT_ORCA_NATIVE_EXE = new RegExp(
   `^(?:[A-Za-z]:\\/+|\\/+)(?:[^/\\r\\n]+\\/+)*\\.orca\\/agent-hooks\\/${escapeRegExp(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME)}$`,
@@ -269,7 +275,10 @@ export function isOwnedManagedHookCommand(
     isAllowedBatchArg
   }
   return (
-    isManagedDirectShellCommand(command, scriptNames) ||
+    isManagedDirectShellCommand(
+      agentName === 'claude' ? command.replace(CLAUDE_PERMISSION_ANSWER_CMD, '.cmd') : command,
+      scriptNames
+    ) ||
     isManagedNativeExecutableCommand(command, agentName) ||
     isManagedWindowsCmdCommand(command, scriptNames, agentName) ||
     isManagedPowerShellEncodedCommand(command, deps) ||
