@@ -261,14 +261,19 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
           // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
           // has no tab here; it opens the way Session History opens one.
           void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
-            .then(async ({ activateAiVaultStructuredSession }) => {
+            .then(({ activateAiVaultStructuredSession }) => {
               const session = {
                 structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
               }
-              // Only a notification click names the pane.
-              if ((await activateAiVaultStructuredSession(session)) && paneKey) {
-                showLatestInFrontRoom(session)
+              // Only a notification click names the pane. Retry repeats a room's request too.
+              const forRoom = Boolean(paneKey) && isBotGroupMemberSession(chatSessionId)
+              const open = async (): Promise<void> => {
+                const options = forRoom ? { retry: open } : undefined
+                if ((await activateAiVaultStructuredSession(session, options)) && forRoom) {
+                  showLatestInFrontRoom(session)
+                }
               }
+              return open()
             })
             .catch(() => {})
           return
