@@ -1,7 +1,7 @@
 import type Database from '../../../sqlite/sync-database'
 import { recordSystemMailWithdrawal } from '../writing/mail-withdrawal-receipts'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem as JournalMessage } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
   AgentSessionQueuedMessageMoveResult,
@@ -93,11 +93,7 @@ export function applyJournalDomainQueueCommand(
   }
   const cursor = { epoch: target.epoch, sequence: Number(head.last_sequence) }
   const current = (messageId: string) => journalDomainQueueRow(db, target, messageId)
-  const claim = (
-    body: AgentJournalMessageItem,
-    required: boolean,
-    previous?: AgentJournalMessageItem
-  ) => [
+  const claim = (body: JournalMessage, required: boolean, previous?: JournalMessage) => [
     ...claimAgentSessionAttachmentsInTransaction(db, {
       stateDirectory,
       sessionId: target.sessionId,
@@ -142,6 +138,7 @@ export function applyJournalDomainQueueCommand(
         ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
         ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
+        ...(input.codexTierTarget ? { codexTierTarget: input.codexTierTarget } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }

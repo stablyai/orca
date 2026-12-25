@@ -109,6 +109,7 @@ export function selectJournalEligibleQueueCard(
 ): JournalDomainQueuePick & {
   steer: boolean
   command: boolean
+  activeTurnId?: string
   /** The chat's record, read in the same transaction as the card. */
   chat?: ReturnType<typeof journalDomainInputRecord>
 } {
@@ -143,6 +144,7 @@ export function selectJournalEligibleQueueCard(
       state.context.inputHead
     ),
     steer,
+    activeTurnId: state.activeTurnId,
     chat: state.record,
     command: state.activeTurnId?.startsWith('compact:') === true
   }

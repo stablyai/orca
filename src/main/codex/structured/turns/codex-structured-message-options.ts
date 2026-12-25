@@ -1,9 +1,9 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
@@ -32,6 +32,25 @@ export async function resolvedCodexMessageOptions(
   return compileCodexMessageOptions(captureCodexMessageCompilerInputs(session), choices)
 }
 
+export { updateCodexTurnServiceTier } from './codex-structured-turn-service-tier'
+
+function tierUnconfirmed(session: CodexSession): boolean {
+  const tier = session.runningTier
+  return tier?.serviceTier === null && session.activeTurnIds?.has(tier.turnId) === true
+}
+
+function withRunningTier(session: CodexSession, options: AgentSessionExecutionOptions | undefined) {
+  const tier = session.runningTier
+  return tier && tier.serviceTier !== null && session.activeTurnIds?.has(tier.turnId)
+    ? { ...options, serviceTier: tier.serviceTier }
+    : { ...options }
+}
+
+function runningFastTier(session: CodexSession): string | undefined {
+  const tier = session.runningTier
+  return tier && session.activeTurnIds?.has(tier.turnId) ? tier.fastServiceTier : undefined
+}
+
 /** An exact child-bound observation, with candidate-independent compiler inputs. */
 export function readCodexMessageSteeringInputs(
   session: CodexSession | undefined,
@@ -47,6 +66,9 @@ export function readCodexMessageSteeringInputs(
   ) {
     return { kind: 'codex-unavailable' }
   }
+  if (tierUnconfirmed(session)) {
+    return { kind: 'codex-tier-unknown' }
+  }
   const defaults: Record<string, string> = {}
   for (const key of [...CODEX_MESSAGE_CONTROL_KEYS, 'fastMode']) {
     const value = session.options.get(key)
@@ -58,8 +80,9 @@ export function readCodexMessageSteeringInputs(
     kind: 'codex',
     compiler: {
       defaults,
-      active: { ...session.appliedTurnOptions },
-      activeInput: { ...session.appliedTurnInputOptions }
+      fastServiceTier: runningFastTier(session),
+      active: withRunningTier(session, session.appliedTurnOptions),
+      activeInput: withRunningTier(session, session.appliedTurnInputOptions)
     },
     ...(session.writingAnswer ? { writingAnswer: true as const } : {})
   }

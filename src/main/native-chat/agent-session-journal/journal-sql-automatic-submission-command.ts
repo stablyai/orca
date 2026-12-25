@@ -86,8 +86,32 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   ) {
     return empty({ kind: 'waiting' })
   }
-  // Kept a steer, it would be drawn as sent and hold later steers; its queue change wakes the drain.
-  if (steer && structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)) {
+  const tier = card.deliveryMode === 'steer' ? card.codexTierTarget : undefined
+  const sameTarget =
+    tier &&
+    tier.turnId === selected.activeTurnId &&
+    tier.fence === selection.child?.fence &&
+    tier.acquisitionGeneration === selection.child.acquisitionGeneration
+  const attempt = selection.tierAttempt
+  if (
+    attempt &&
+    (!steer ||
+      attempt.messageId !== card.messageId ||
+      attempt.fingerprint !== card.fingerprint ||
+      !sameTarget)
+  ) {
+    return empty({ kind: 'waiting' })
+  }
+  // A pending request says nothing about another card's compatibility. Keep its steer intent.
+  if (steer && selection.steering.kind === 'codex-tier-unknown' && !attempt?.refused) {
+    return empty({ kind: 'waiting' })
+  }
+  const differs =
+    steer && structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)
+  const stale = steer && tier && (!sameTarget || selection.steering.kind !== 'codex')
+  const changeTier = differs && !attempt && sameTarget && effectiveCardOptions !== undefined
+  // An expired target or a failed change sends only this card back to ordinary queue delivery.
+  if (stale || attempt?.refused || (differs && !changeTier)) {
     return card.deliveryMode === 'steer'
       ? queueChange({ kind: 'queue-unsteer', messageId: card.messageId }, { kind: 'waiting' })
       : empty({ kind: 'waiting' })
@@ -104,6 +128,16 @@ export function applyJournalSqlAutomaticSubmissionCommand(
       fingerprint: card.fingerprint,
       body: card.body,
       ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
+    })
+  }
+  // Leave the writer lane before contacting Codex. Re-select and guard the same card afterwards.
+  if (changeTier) {
+    return empty({
+      kind: 'needs-codex-tier',
+      messageId: card.messageId,
+      fingerprint: card.fingerprint,
+      target: tier,
+      options: effectiveCardOptions
     })
   }
   const restoreRequestEvents = checkpointJournalRequestEvents(db)

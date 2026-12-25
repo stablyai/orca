@@ -301,5 +301,14 @@ export async function dispatchCodexTurn(
       answeredAt ?? session.dispatchEchoes.tick()
     )
   }
-  return { state: 'admitted', ranOptions: { ...session.appliedTurnOptions } }
+  const tier = session.runningTier
+  const ranOptions = { ...session.appliedTurnOptions }
+  if (answer.via === 'steer' && tier && tier.turnId === answer.turnId) {
+    if (tier.serviceTier === null) {
+      delete ranOptions.serviceTier
+    } else {
+      ranOptions.serviceTier = tier.serviceTier
+    }
+  }
+  return { state: 'admitted', ranOptions }
 }

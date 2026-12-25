@@ -230,10 +230,11 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(input.sessionId)?.canSetOptionWhileIdle?.(input) === true
   noteModelPick: Adapter['noteModelPick'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.noteModelPick?.(input)
-  captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
-      kind: 'codex-unavailable'
-    }
+  captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (i) =>
+    this.live(i.sessionId)?.captureMessageSteeringInputs?.(i) ?? { kind: 'codex-unavailable' }
+
+  updateTurnServiceTier: Adapter['updateTurnServiceTier'] = async (input) =>
+    this.liveOwnerOrNull(input.sessionId)?.updateTurnServiceTier?.(input) ?? false
 
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)

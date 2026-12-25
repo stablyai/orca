@@ -2,8 +2,8 @@
 // Published cards own rendered text; mutation answers carry none.
 
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
+import { trackCodexTierChange } from './structured-agent-session-tier-rollback'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
@@ -57,18 +57,11 @@ function queuedReceipt(card: QueuedMessageRow): AgentSessionQueuedSendReceipt {
   return { messageId: card.messageId, position: card.position, state: card.state }
 }
 
-function submissionRowReceipt(
-  ctx: AgentSessionTurnContext,
-  submission: AgentJournalSubmission | undefined
-): CommandReceiptResult {
-  if (submission?.submittedSequence === undefined) {
+function submissionReceipt(ctx: AgentSessionTurnContext, sequence?: number): CommandReceiptResult {
+  if (sequence === undefined) {
     throw new Error('an acknowledged hand-off requires its submission row')
   }
-  return {
-    kind: 'journal-row',
-    epoch: ctx.journal.cursor().epoch,
-    sequence: submission.submittedSequence
-  }
+  return { kind: 'journal-row', epoch: ctx.journal.cursor().epoch, sequence }
 }
 
 export function mutateQueued<TValue>(
@@ -108,7 +101,7 @@ export async function sendQueuedStructuredAgentMessage(
       unwritten: (value, ctx) =>
         'queued' in value
           ? { kind: 'queued-draft', messageId }
-          : submissionRowReceipt(ctx, value.submission)
+          : submissionReceipt(ctx, value.submission?.submittedSequence)
     },
     run: async (ctx): Promise<TurnOutcome<AgentSessionSendResult>> => {
       // Send-now overrides working/FIFO/stored holds, preserving stronger gates.
@@ -154,6 +147,9 @@ export async function sendQueuedStructuredAgentMessage(
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
       }
+      const rollback =
+        prepared.kind === 'send' &&
+        trackCodexTierChange(ctx.journal, envelope.clientOperationId, prepared.rollback)
       if (prepared.kind === 'wait') {
         interruptTurnId = prepared.interruptTurnId
         return {
@@ -180,6 +176,9 @@ export async function sendQueuedStructuredAgentMessage(
           () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
         )
       } catch (error) {
+        if (rollback && !ctx.operationReceipt?.isCommitted()) {
+          await rollback()
+        }
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }

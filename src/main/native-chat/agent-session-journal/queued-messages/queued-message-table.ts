@@ -38,6 +38,13 @@ export function queuedByPersonInOrca(card: QueuedMessageAuthor): boolean {
   return journalDomainAdmittedPersonal(card) && card.body?.origin === undefined
 }
 
+/** A personal composer speed change applies only to the turn and child seen at Send. */
+export type CodexTierTarget = {
+  turnId: string
+  fence: number
+  acquisitionGeneration: string | null
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number
@@ -60,6 +67,7 @@ export type QueuedMessageRow = {
   optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection
   steerIntoTurnItemId?: string
+  codexTierTarget?: CodexTierTarget
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean

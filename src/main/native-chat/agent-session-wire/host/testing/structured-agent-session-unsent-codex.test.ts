@@ -96,6 +96,9 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
       if (type === 'relayList') {
         return { relays: [], daemonInstance: 'same-start' }
       }
+      if (type === 'probeProviderCwd') {
+        return { outcome: 'ok' }
+      }
       if (type !== 'relaySpawn') {
         return {}
       }

@@ -314,11 +314,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     if (!isCodexTurnOptionKey(input.key) && input.key !== 'fastMode') {
       throw new Error(`codex app-server has no thread option named ${input.key}`)
     }
-    return opt.applyCodexStructuredSessionOption(
-      this.session(input.sessionId),
-      input.key,
-      input.value
-    )
+    const session = this.session(input.sessionId)
+    return opt.applyCodexStructuredSessionOption(session, input.key, input.value)
   }
 
   readOptions = (input: { sessionId: string; fence: number }) =>
@@ -327,6 +324,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   captureMessageSteeringInputs: NonNullable<SessionAdapter['captureMessageSteeringInputs']> = (
     input
   ) => messageOptions.readCodexMessageSteeringInputs(this.sessions.get(input.sessionId), input)
+
+  updateTurnServiceTier: NonNullable<SessionAdapter['updateTurnServiceTier']> = (input) =>
+    messageOptions.updateCodexTurnServiceTier(this.sessions, input)
 
   projectOptions = (sessionId: string, options: Readonly<Record<string, string>>) =>
     projectCodexSessionOptions(this.sessions.get(sessionId), options)

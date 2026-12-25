@@ -27,7 +27,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { codexSteerNeedsNewTurn } from '../options/structured-agent-session-message-options'
+import { planCodexSteer } from '../options/structured-agent-session-message-options'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
@@ -196,23 +196,22 @@ export async function admitStructuredAgentSessionSend(
     currentAgent: record?.provider
   })
   const host = { store: context.deps.store, sessions: context.sessions }
+  const direct = params.userSend === true && !queueOnly && !params.continuation
   // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
-  const deliveryMode =
-    requested === 'steer' &&
-    record?.provider === 'codex' &&
-    (await codexSteerNeedsNewTurn(
-      record,
-      queuedCardTurnOptions(
-        { options: captured.options, optionsAgent: record.provider, targetSelection },
-        true,
-        record
-      ),
-      context.sessions.get(ctx.sessionId)?.child,
-      () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
-      context.deps.adapter
-    ))
-      ? 'queue'
-      : requested
+  const card = { options: captured.options, optionsAgent: record?.provider, targetSelection }
+  const steering =
+    requested === 'steer' && record?.provider === 'codex'
+      ? await planCodexSteer(
+          record,
+          queuedCardTurnOptions(card, true, record),
+          context.sessions.get(ctx.sessionId)?.child,
+          () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
+          context,
+          direct && !params.body.from && !params.body.command,
+          params.steerIntoTurnItemId
+        )
+      : undefined
+  const deliveryMode = steering?.needsNewTurn ? 'queue' : requested
   // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
   assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
   let refused: { error: unknown } | undefined
@@ -237,6 +236,7 @@ export async function admitStructuredAgentSessionSend(
         fromPerson,
         fromAgent,
         deliveryMode,
+        ...(steering?.target ? { codexTierTarget: steering.target } : {}),
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
