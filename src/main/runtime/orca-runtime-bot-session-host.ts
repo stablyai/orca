@@ -1,10 +1,12 @@
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { SessionEnvLaunch } from './agent-session/launch/structured-session-env-resolver'
 import { botBudgetSessionSources } from './bot-budget-session-sources'
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentJournalBotUsageOwner } from '../../shared/agent-session/journal/agent-journal-bot-usage-owner'
-import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionExecutionLocation,
+  AgentSessionRecord
+} from '../../shared/agent-session/lifecycle/agent-session-record'
 import { resolveStructuredWorkerIdentityForSession } from './orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
 import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'

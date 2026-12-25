@@ -1,4 +1,5 @@
 import { remoteStartRefusedWithoutEffects } from './federated-worker-start-receipts'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
@@ -15,7 +16,7 @@ export async function failFederatedStart(
   sent: boolean,
   cleanup?: () => Promise<void>
 ) {
-  const reason = error instanceof Error ? error.message : String(error)
+  const reason = errorMessage(error)
   const neverStarted = !sent || remoteStartRefusedWithoutEffects(error)
   const worker = db.failWorkerStart(
     dispatchId,
