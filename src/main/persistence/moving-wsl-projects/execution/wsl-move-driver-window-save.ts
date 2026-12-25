@@ -5,7 +5,8 @@ import {
   wslMoveWindowUnsavedFiles
 } from '../quiescence/wsl-move-window-write-hold'
 import { WslMoveStop } from './wsl-move-driver-exit-recheck'
-import { refusal, type WslMovePrepared } from './wsl-move-driver-plan'
+import type { WslMovePrepared } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 
 const NOT_KEPT = 'unsaved-text-not-kept'

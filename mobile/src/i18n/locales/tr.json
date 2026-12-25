@@ -2252,7 +2252,6 @@
         "ranTimes": "{{count}} çalıştırma",
         "didNotFinish": "{{count}} tamamlanamadı",
         "messages": "{{count}} mesaj",
-        "since": "Başlangıç: {{time}}",
         "count": "{{count}} güncelleme",
         "memoryUpdated": "Bellek güncellendi",
         "toolAdded": "Araç eklendi",
