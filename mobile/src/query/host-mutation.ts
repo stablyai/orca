@@ -3,7 +3,6 @@ import { useQueryClient, type Query, type QueryClient, type QueryKey } from '@ta
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
-import '../transport/connection/stable-logical-rpc-client'
 import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { CUTOVER_RETRY_DELAY_MS, isHostNotConnectedError } from './host-query-errors'
@@ -198,7 +197,7 @@ export type HostMutationHandle<TVars, TResult> = {
   mutate: (vars: TVars, options?: HostMutationCallOptions) => Promise<TResult>
 }
 
-type Waiter = { resolve: () => void; reject: (reason: Error) => void }
+type Waiter = { hostId: string; resolve: () => void; reject: (reason: Error) => void }
 
 // Lives as long as the screen that owns the write, so a lost reply is still settled after its sheet closes.
 export function useHostMutation<TVars, TResult>(
@@ -216,16 +215,18 @@ export function useHostMutation<TVars, TResult>(
   }
   // A reconnect (Retry, re-pair) can swap the client under a write waiting for its answer.
   const clientRef = useRef(client)
+  const hostIdRef = useRef(hostId)
   const waitersRef = useRef(new Set<Waiter>())
   const mountedRef = useRef(true)
   useEffect(() => {
     clientRef.current = client
+    hostIdRef.current = hostId
     if (state === 'connected' && client) {
-      const waiters = [...waitersRef.current]
-      waitersRef.current.clear()
+      const waiters = [...waitersRef.current].filter((waiter) => waiter.hostId === hostId)
+      waiters.forEach((waiter) => waitersRef.current.delete(waiter))
       waiters.forEach((waiter) => waiter.resolve())
     }
-  }, [client, state])
+  }, [client, hostId, state])
   useEffect(() => {
     mountedRef.current = true
     const waiters = waitersRef.current
@@ -243,19 +244,27 @@ export function useHostMutation<TVars, TResult>(
   const mutate = useCallback(
     async (vars: TVars, options?: HostMutationCallOptions): Promise<TResult> => {
       const onPhase = options?.onPhase
+      // Settled only with its own host: after a host switch it waits until that host is shown again.
+      const shownClient = () => (hostIdRef.current === hostId ? clientRef.current : null)
       try {
         return await runHostMutation(
           mutation,
           {
             hostId,
             queryClient,
-            client: () => clientRef.current,
-            connected: () =>
-              clientRef.current?.getState() === 'connected'
-                ? Promise.resolve()
-                : new Promise<void>((resolve, reject) =>
-                    waitersRef.current.add({ resolve, reject })
-                  ),
+            client: shownClient,
+            connected: () => {
+              if (shownClient()?.getState() === 'connected') {
+                return Promise.resolve()
+              }
+              // A wait that starts after the screen closed would never be released.
+              if (!mountedRef.current) {
+                return Promise.reject(new Error('Screen closed'))
+              }
+              return new Promise<void>((resolve, reject) =>
+                waitersRef.current.add({ hostId, resolve, reject })
+              )
+            },
             route: options?.route,
             onPhase:
               onPhase &&

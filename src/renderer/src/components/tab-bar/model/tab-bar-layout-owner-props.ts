@@ -9,7 +9,7 @@ type PinnableItem = {
 }
 
 type TabPinActions<Item extends PinnableItem> = {
-  togglePinned: (item: Item) => void
+  togglePinned: (item: Item, opts?: { layoutOwnerHandled?: boolean }) => void
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
 }
 
@@ -20,7 +20,13 @@ export function withLayoutOwnerTabProps<Item extends PinnableItem>(
 ): Pick<TabPinActions<Item>, 'togglePinned'> {
   return {
     togglePinned: (item) => {
-      const today = (): void => actions.togglePinned(item)
+      // Main answered as today: this window pins its own copy, without asking main again.
+      const today = (): void => {
+        if (!item.isPinned && item.type === 'editor' && item.data) {
+          actions.makePreviewFilePermanent(item.data.id, item.unifiedTabId)
+        }
+        actions.togglePinned(item, { layoutOwnerHandled: true })
+      }
       const command = {
         type: 'setTabProps' as const,
         tabId: item.unifiedTabId,

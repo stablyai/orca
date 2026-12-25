@@ -1,6 +1,7 @@
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import type { ActivateWorktreeContext } from '../../client/events/runtime-notifier-contract'
 import type { createRuntimeFolderWorktree } from '../creation/runtime-folder-worktree-create'
 import type { startRuntimeLocalWorktreeTerminals } from './runtime-local-worktree-terminal-startup'
 
@@ -14,15 +15,27 @@ type NotifyActivation = (
   startup?: WorktreeStartupLaunch,
   defaultTabs?: CreateWorktreeResult['defaultTabs'],
   navigation?: RuntimeNavigationTarget,
-  providesInitialSurface?: boolean
+  providesInitialSurface?: boolean,
+  context?: ActivateWorktreeContext
 ) => void
 
 export function createdWorkspaceActivationCallbacks(
   notify: NotifyActivation,
-  navigation?: RuntimeNavigationTarget
+  navigation?: RuntimeNavigationTarget,
+  context?: ActivateWorktreeContext
 ): { folder: FolderActivation; local: LocalActivation } {
+  const createContext: ActivateWorktreeContext = { ...context, fromCreate: true }
   const folder: FolderActivation = (repoId, worktreeId, setup, startup, providesInitialSurface) =>
-    notify(repoId, worktreeId, setup, startup, undefined, navigation, providesInitialSurface)
+    notify(
+      repoId,
+      worktreeId,
+      setup,
+      startup,
+      undefined,
+      navigation,
+      providesInitialSurface,
+      createContext
+    )
   const local: LocalActivation = (
     repoId,
     worktreeId,
@@ -38,7 +51,8 @@ export function createdWorkspaceActivationCallbacks(
       startup,
       failedDefaultTabs,
       navigation,
-      providesInitialSurface
+      providesInitialSurface,
+      createContext
     )
   return { folder, local }
 }

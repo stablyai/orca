@@ -10,6 +10,7 @@ import type {
   StructuredAgentSessionItemAppendOptions,
   StructuredAgentSessionSinkAdmission
 } from './structured-agent-session-event-sink'
+import { notifyCompactedSteps } from './structured-agent-session-dispatch'
 import type { StructuredAgentSessionSinkQueue } from './structured-agent-session-event-sink-queue'
 import { structuredAgentSessionJournalAppendOptions } from './structured-agent-session-journal-append-options'
 // Admit each event’s writes whole so producer state cannot advance after partial admission.
@@ -67,27 +68,26 @@ function transitionAppend(
         (transition.publish ? 1 : 0),
       run: async (bound) => {
         const { journal, fence } = bound
-        const result = await journal.appendSteps(
-          transition.steps.map((step): JournalWriterStep =>
-            step.kind === 'item'
-              ? {
-                  kind: 'resolved-item',
-                  reservedBytes: step.reservedBytes,
-                  resolution: step.resolution,
-                  options: structuredAgentSessionJournalAppendOptions(fence, step.options)
-                }
-              : {
-                  kind: 'settlement',
-                  settlementId: step.settlementId,
-                  reservedBytes: step.reservedBytes,
-                  fence,
-                  ownerFence: fence,
-                  recovered: step.recovered,
-                  resolution: step.resolution
-                }
-          ),
-          transition.beforeRun
+        const steps = transition.steps.map((step): JournalWriterStep =>
+          step.kind === 'item'
+            ? {
+                kind: 'resolved-item',
+                reservedBytes: step.reservedBytes,
+                resolution: step.resolution,
+                options: structuredAgentSessionJournalAppendOptions(fence, step.options)
+              }
+            : {
+                kind: 'settlement',
+                settlementId: step.settlementId,
+                reservedBytes: step.reservedBytes,
+                fence,
+                ownerFence: fence,
+                recovered: step.recovered,
+                resolution: step.resolution
+              }
         )
+        const result = await journal.appendSteps(steps, transition.beforeRun)
+        notifyCompactedSteps(bound, steps, result.outcomes)
         transition.onResolved?.(result.outcomes, result)
         if (
           transition.publish &&

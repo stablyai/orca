@@ -7,6 +7,7 @@ import { normalizeMobileDiffComments } from '../review-notes/mobile-diff-comment
 import { reviewWorktreeMetadataRead } from './mobile-diff-review-operations'
 import { canOpenMobileBranchCompareDiff } from '../../branches/mobile-branch-compare'
 import type { MobileBranchCompareTarget } from '../../branches/mobile-branch-base-ref'
+import type { SourceControlReviewBase } from '../../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
 import type { GitStatusRead } from '../../changes/mobile-git-status-query'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -25,6 +26,7 @@ export type MobileDiffReviewSnapshotInput = {
   status: Promise<GitStatusRead>
   // Compare against the same base the Changes list just showed.
   compareAgainstUpstream: boolean
+  review?: SourceControlReviewBase | null
   cacheBranchCompare?: MobileBranchCompareCache
 }
 
@@ -43,11 +45,12 @@ export function startMobileDiffReviewSnapshot(
         read.kind === 'ready'
           ? {
               compareAgainstUpstream: true,
+              review: input.review,
               upstreamName: read.status.upstreamStatus?.upstreamName
             }
           : null
       )
-    : Promise.resolve({ compareAgainstUpstream: false })
+    : Promise.resolve({ compareAgainstUpstream: false, review: input.review })
   const branch = compareTarget.then(
     (compare): Promise<BranchCompareLoadResult> | BranchCompareLoadResult =>
       compare
@@ -77,9 +80,10 @@ async function buildWorktreeSnapshot(
   if (read.kind === 'unavailable') {
     return {
       kind: 'unavailable',
+      hostUpdate: true,
       message: translate(
-        'session.diffReviewLoaders.desktopUpdateRequired',
-        'Update Orca on this host to review changes on mobile.'
+        'session.diffReviewLoaders.needsNewerOrca',
+        'Review needs a newer version.'
       )
     }
   }
@@ -118,6 +122,13 @@ export function withMobileDiffReviewBranch(
   if (state.kind !== 'ready') {
     return state
   }
+  const summary = branch.result?.summary
+  const branchError =
+    branch.error ??
+    (summary && summary.status !== 'ready'
+      ? summary.errorMessage ||
+        translate('sourceControl.fileRows.committedUnavailable', 'Committed changes unavailable.')
+      : undefined)
   const branchEntries =
     branch.result && canOpenMobileBranchCompareDiff(branch.result.summary)
       ? (branch.result.entries ?? [])
@@ -134,7 +145,7 @@ export function withMobileDiffReviewBranch(
   return {
     ...state,
     branchCompare: branch.result,
-    branchError: branch.error,
+    branchError,
     reviewState: mergeMobileDiffReviewState(
       state.reviewState,
       queue.flatMap((item) => reviewDescriptorFromItem(item) ?? []),

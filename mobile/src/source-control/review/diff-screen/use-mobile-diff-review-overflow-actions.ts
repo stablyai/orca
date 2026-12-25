@@ -9,6 +9,7 @@ import {
   Undo2
 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { triggerSelection } from '../../../platform/haptics/haptics'
 import { useWorkspaceOnPairedHost } from '../../../navigation/workspace-execution-host'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
@@ -16,11 +17,11 @@ import type { ActionSheetAction } from '../../../components/sheets/ActionSheetMo
 // The review screen's ⋯ menu: rarer file actions, the notes, and Discard last.
 export function useMobileDiffReviewOverflowActions(
   controller: ReturnType<typeof useMobileDiffReviewController>,
-  options: { showPullRequest: boolean }
+  options: { showPullRequest: boolean; isGitLab?: boolean }
 ) {
   const t = useMobileTranslation()
   const sessionTabsAvailable = useWorkspaceOnPairedHost()
-  const { showPullRequest } = options
+  const { showPullRequest, isGitLab = false } = options
   return useMemo<ActionSheetAction[]>(() => {
     const item = controller.currentItem
     const busy = controller.busyAction !== null
@@ -47,7 +48,7 @@ export function useMobileDiffReviewOverflowActions(
       },
       {
         id: 'copyNotes',
-        label: t('components.diffReviewDrawers.copyNotes', 'Copy Notes'),
+        label: t('components.diffReviewDrawers.copyNotes', 'Copy notes'),
         icon: Copy,
         disabled:
           controller.screenState.kind !== 'ready' || controller.screenState.comments.length === 0,
@@ -69,13 +70,19 @@ export function useMobileDiffReviewOverflowActions(
         disabled:
           controller.screenState.kind !== 'ready' ||
           controller.screenState.comments.every((comment) => comment.sentAt === undefined),
-        onPress: () => void controller.clearSentNotes()
+        // The menu disables this unless there are sent notes, so the press is the send.
+        onPress: () => {
+          triggerSelection()
+          void controller.clearSentNotes()
+        }
       },
       ...(showPullRequest
         ? [
             {
               id: 'pullRequest',
-              label: t('components.diffReviewDrawers.pullRequest', 'Pull Request'),
+              label: isGitLab
+                ? t('components.diffReviewDrawers.mergeRequest', 'Merge Request')
+                : t('components.diffReviewDrawers.pullRequest', 'Pull Request'),
               icon: ListChecks,
               closeBeforePress: true,
               onPress: () => controller.openPRSidebar()
@@ -97,7 +104,7 @@ export function useMobileDiffReviewOverflowActions(
         ? [
             {
               id: 'discard',
-              label: t('components.diffReviewDrawers.discardChanges', 'Discard Changes'),
+              label: t('components.diffReviewDrawers.discardChanges', 'Discard changes'),
               icon: Trash2,
               destructive: true,
               disabled: busy,
@@ -108,5 +115,5 @@ export function useMobileDiffReviewOverflowActions(
           ]
         : [])
     ]
-  }, [controller, sessionTabsAvailable, showPullRequest, t])
+  }, [controller, isGitLab, sessionTabsAvailable, showPullRequest, t])
 }

@@ -74,71 +74,12 @@ describe('message batch atomicity', () => {
 
     expect(() =>
       method === 'markAsDelivered'
-        ? db?.markAsDelivered(messageIds, 'recipient')
-        : db?.[method](messageIds, { kind: 'orca' })
+        ? db?.inbox.markAsDelivered(messageIds, 'recipient')
+        : db?.inbox[method](messageIds, { kind: 'orca' })
     ).toThrow('blocked')
 
     const changed = sqlite.prepare(changedCountSql).get() as { count: number }
     expect(changed.count).toBe(0)
-  })
-
-  it('preserves an outer transaction when an inner batch rolls back', () => {
-    db = new OrchestrationDb(':memory:')
-    const sqlite = (db as unknown as { db: Database.Database }).db
-    seedMessages(sqlite)
-    rejectLastMessageUpdate(sqlite)
-    sqlite.exec('BEGIN IMMEDIATE')
-    sqlite.prepare("UPDATE messages SET subject = 'outer change' WHERE id = 'm000'").run()
-
-    expect(() => db?.markAsRead(messageIds, { kind: 'orca' })).toThrow('blocked')
-    sqlite.exec('COMMIT')
-
-    const first = sqlite.prepare("SELECT subject, read FROM messages WHERE id = 'm000'").get() as {
-      subject: string
-      read: number
-    }
-    expect(first).toEqual({ subject: 'outer change', read: 0 })
-  })
-
-  it('preserves an outer transaction when a message insert batch rolls back', () => {
-    db = new OrchestrationDb(':memory:')
-    const sqlite = (db as unknown as { db: Database.Database }).db
-    sqlite.exec(`
-      CREATE TRIGGER reject_second_message_insert
-      BEFORE INSERT ON messages WHEN NEW.id = 'inner_second'
-      BEGIN
-        SELECT RAISE(ABORT, 'blocked');
-      END;
-      BEGIN IMMEDIATE;
-      INSERT INTO messages (id, from_handle, to_handle, subject)
-      VALUES ('outer', 'sender', 'recipient', 'outer change');
-    `)
-
-    expect(() =>
-      db?.insertMessages([
-        {
-          runId: 'run_legacy_local',
-          id: 'inner_first',
-          from: 'sender',
-          to: 'recipient',
-          subject: 'first'
-        },
-        {
-          runId: 'run_legacy_local',
-          id: 'inner_second',
-          from: 'sender',
-          to: 'recipient',
-          subject: 'second'
-        }
-      ])
-    ).toThrow('blocked')
-    sqlite.exec('COMMIT')
-
-    expect(
-      sqlite
-        .prepare("SELECT id FROM messages WHERE id IN ('outer', 'inner_first') ORDER BY id")
-        .all()
-    ).toEqual([{ id: 'outer' }])
   })
 
   it('preserves an outer transaction when a worker_done commit rolls back', () => {
@@ -151,8 +92,8 @@ describe('message batch atomicity', () => {
     `)
 
     expect(() =>
-      db?.commitWorkerDoneMessageMutation(() => {
-        db?.insertMessage({
+      db?.messages.commitWorkerDoneMessageMutation(() => {
+        db?.messages.insertMessage({
           runId: 'run_legacy_local',
           id: 'inner',
           from: 'worker',

@@ -18,13 +18,13 @@ import {
   isAgentStatusForRecentlyClosedTab,
   isInheritedFromActivePane,
   isSeenHostReplay,
+  resolveFallbackAgentStatusOwnership,
   resolveHookPayloadAgentType,
   shouldApplyResolvedAgentTerminalTitleToTab
 } from './agent-status-routing'
 import {
   createAgentStatusPaneRoutingIndex,
-  resolvePaneKeyFromRoutingIndex,
-  resolveWorktreeConnectionFromRoutingIndex
+  resolvePaneKeyFromRoutingIndex
 } from './agent-status-pane-routing-index'
 import {
   normalizeAgentStatusEvent,
@@ -45,7 +45,8 @@ export function createAgentStatusEventApplicator(
   const {
     pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
-    enqueuePendingAgentStatus
+    enqueuePendingAgentStatus,
+    missedPanes
   } = args
   const attributionDiagnostics = new AgentHookAttributionDiagnostics()
   return (
@@ -57,7 +58,9 @@ export function createAgentStatusEventApplicator(
       return 'dropped'
     }
     const authorityRestartId =
-      options?.replay !== true && data.agentType === 'omp' ? data.authorityRestartId : undefined
+      (options?.replay !== true || options.retry === true) && data.agentType === 'omp'
+        ? data.authorityRestartId
+        : undefined
     if (isAgentStatusForRecentlyClosedTab(store, data.paneKey, authorityRestartId)) {
       return 'dropped'
     }
@@ -89,20 +92,12 @@ export function createAgentStatusEventApplicator(
       identityTitle = projectedTitles.identityTitle
     }
     tabTitle = options?.batch?.tabTitlesByTabId.get(ownerTabId ?? '') ?? tabTitle
-    if (
-      !exists &&
-      !authorityRestartId &&
-      data.worktreeId &&
-      hasRuntimeBackedWorktreeAttribution(data)
-    ) {
-      const fallbackOwnership = resolveWorktreeConnectionFromRoutingIndex(
-        routingIndex,
-        data.worktreeId
-      )
-      if (fallbackOwnership.worktreeExists) {
-        owningWorktreeId = data.worktreeId
-        repoConnectionId = fallbackOwnership.repoConnectionId
-        repoConnectionResolved = fallbackOwnership.repoConnectionResolved
+    if (!exists) {
+      const fallback = resolveFallbackAgentStatusOwnership(data, authorityRestartId, routingIndex)
+      if (fallback) {
+        owningWorktreeId = fallback.owningWorktreeId
+        repoConnectionId = fallback.repoConnectionId
+        repoConnectionResolved = fallback.repoConnectionResolved
         exists = true
       }
     }
@@ -119,6 +114,7 @@ export function createAgentStatusEventApplicator(
           }
           return 'pending'
         }
+        missedPanes.note([{ data }])
         return 'dropped'
       }
       if (options?.retry !== true) {
@@ -202,19 +198,12 @@ export function createAgentStatusEventApplicator(
     const statusPayload = data.orchestration
       ? { ...resolvedPayload, orchestration: data.orchestration }
       : resolvedPayload
-    const statusPayloadWithTurnBoundary = data.promptInteractionKey
-      ? { ...statusPayload, promptInteractionKey: data.promptInteractionKey }
-      : statusPayload
-    const statusPayloadWithProvenance =
-      data.restoredUnconfirmed === true
-        ? { ...statusPayloadWithTurnBoundary, restoredUnconfirmed: true }
-        : statusPayloadWithTurnBoundary
-    const statusPayloadWithObservation = data.observation
-      ? { ...statusPayloadWithProvenance, observation: data.observation }
-      : statusPayloadWithProvenance
-    // Why null: main stitches the pane's current facet onto every publish, so absence means cleared.
     const statusPayloadWithProgramStatus = {
-      ...statusPayloadWithObservation,
+      ...statusPayload,
+      ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
+      ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
+      ...(data.observation ? { observation: data.observation } : {}),
+      // Why null: main stitches the pane's current facet onto every publish, so absence means cleared.
       programStatus,
       ...(data.paneSleep ? { paneSleep: data.paneSleep } : {})
     }
@@ -256,37 +245,43 @@ export function createAgentStatusEventApplicator(
       options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
     const applyPostCommitNotification = (): void => {
       if (statusWorktreeId && (!replayed || resolvedPayload.state === 'working')) {
-        const notificationPayload = {
-          ...resolvedPayload,
-          stateStartedAt: data.stateStartedAt,
-          ...pickHostTurnEnd(data)
-        }
         observeAgentHookCompletionForNotification({
           paneKey,
           worktreeId: statusWorktreeId,
-          payload: notificationPayload,
-          ...(replayed ? { seedOnly: true } : {})
+          payload: {
+            ...resolvedPayload,
+            ...(programStatus ? { programStatus } : {}),
+            stateStartedAt: data.stateStartedAt,
+            ...pickHostTurnEnd(data)
+          },
+          ...(replayed ? { seedOnly: true } : {}),
+          ...(data.observeOnly === true ? { observeOnly: true } : {}),
+          ...(data.ownerWindowClosed === true ? { ownerWindowClosed: true } : {})
         })
       }
     }
     if (options?.batch) {
       if (!options.batch.transaction.apply(update)) {
+        // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator.
+        if (data.ownerWindowClosed === true && resolvedPayload.state === 'working') {
+          options.batch.notificationEffects.push(applyPostCommitNotification)
+          return 'applied'
+        }
         return 'dropped'
       }
       options.batch.notificationEffects.push(applyPostCommitNotification)
       if (
         terminalTitle &&
-        shouldApplyResolvedAgentTerminalTitleToTab(store, paneKey, tabTitle, terminalTitle)
+        shouldApplyResolvedAgentTerminalTitleToTab(store, paneKey, tabTitle, terminalTitle) &&
+        ownerTabId
       ) {
-        if (ownerTabId) {
-          options.batch.tabTitlesByTabId.set(ownerTabId, terminalTitle)
-          if (titleUsesTabTitle) {
-            const titleChanges = !title || !isDecorativeAgentTitleFrameChange(title, terminalTitle)
-            options.batch.projectedTitlesByTabId.set(ownerTabId, {
-              title: titleChanges ? terminalTitle : title,
-              identityTitle: titleChanges ? terminalTitle : identityTitle
-            })
-          }
+        options.batch.tabTitlesByTabId.set(ownerTabId, terminalTitle)
+        if (titleUsesTabTitle) {
+          const titleChanges = !title || !isDecorativeAgentTitleFrameChange(title, terminalTitle)
+          options.batch.projectedTitlesByTabId.set(ownerTabId, {
+            title: titleChanges ? terminalTitle : title,
+            identityTitle: titleChanges ? terminalTitle : identityTitle
+          })
         }
       }
     } else {
@@ -301,6 +296,7 @@ export function createAgentStatusEventApplicator(
       applyResolvedAgentTerminalTitleToTab(useAppStore.getState(), paneKey, tabTitle, terminalTitle)
       applyPostCommitNotification()
     }
+    missedPanes.settled(data.paneKey)
     return 'applied'
   }
 }

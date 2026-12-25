@@ -2,7 +2,6 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useAppStore } from '@/store/index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
-import { toWorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import {
   showNoDeletableWorkspacesToast,
@@ -22,8 +21,12 @@ import {
   type WorktreeDeleteOptions
 } from './worktree-delete-request'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
-import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
+import {
+  openWslOfflineWorkspaceForget,
+  wslOfflineWorkspaceDistro
+} from './wsl-offline-workspace-forget'
 import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { runUnlessUnsavedInOtherWindow } from './other-window-unsaved-files'
 
 /** Standard Git-worktree deletion funnel; stale record/instance guards precede confirmation preferences. */
 export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOptions = {}): void {
@@ -66,6 +69,12 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     : matchingRepos.length === 1
       ? matchingRepos[0]
       : null
+  // An offline workspace's files can't be reached from Windows; Orca can only forget it.
+  const offlineDistro = isPairedWebClientWindow() ? null : wslOfflineWorkspaceDistro(state, target)
+  if (offlineDistro) {
+    openWslOfflineWorkspaceForget(state, target, offlineDistro)
+    return
+  }
   const sshResolution = isPairedWebClientWindow()
     ? { kind: 'not-ssh' as const }
     : resolveSshWorkspaceForget({
@@ -96,10 +105,15 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
   const hasLineageChildren = deleteLineage.descendants.length > 0
   // Skip-confirm preferences never authorize discarding unsaved editor text.
   const skipConfirm =
+    !target.taskFolderRoot &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, [target]).length === 0
   if (skipConfirm && !hasLineageChildren) {
-    void runWorktreeDeleteWithToast(toWorktreeRemovalTarget(target), target.displayName)
+    runUnlessUnsavedInOtherWindow(
+      [target],
+      () => void runWorktreeDeletesInParallel([target]),
+      () => runWorktreeBatchDelete(toWorktreeDeleteIdentities([target]), { forceConfirm: true })
+    )
     return
   }
   state.openModal('delete-worktree', {
@@ -144,6 +158,14 @@ export function runWorktreeBatchDelete(
     }
   }
 
+  if (targets.length === 1 && !isPairedWebClientWindow()) {
+    const offlineDistro = wslOfflineWorkspaceDistro(state, targets[0])
+    if (offlineDistro) {
+      openWslOfflineWorkspaceForget(state, targets[0], offlineDistro)
+      return true
+    }
+  }
+
   // Bulk removal can destroy multiple directories; retain explicit confirmation.
   const singleTargetLineage =
     targets.length === 1
@@ -157,17 +179,22 @@ export function runWorktreeBatchDelete(
   const skipConfirm =
     !options.forceConfirm &&
     targets.length === 1 &&
+    !targets[0].taskFolderRoot &&
     !singleTargetHasLineageChildren &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, targets).length === 0
   if (skipConfirm) {
-    void runWorktreeDeletesInParallel(targets, {
-      onForceDeleted: (deletedTarget) => options.onDeleted?.([deletedTarget])
-    }).then((deletedTargets) => {
-      if (deletedTargets.length > 0) {
-        options.onDeleted?.(deletedTargets)
-      }
-    })
+    const deleteNow = (): void =>
+      void runWorktreeDeletesInParallel(targets, {
+        onForceDeleted: (deletedTarget) => options.onDeleted?.([deletedTarget])
+      }).then((deletedTargets) => {
+        if (deletedTargets.length > 0) {
+          options.onDeleted?.(deletedTargets)
+        }
+      })
+    runUnlessUnsavedInOtherWindow(targets, deleteNow, () =>
+      runWorktreeBatchDelete(requestedWorktrees, { ...options, forceConfirm: true })
+    )
     return true
   }
 

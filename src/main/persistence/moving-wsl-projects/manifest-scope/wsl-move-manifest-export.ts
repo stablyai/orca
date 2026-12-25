@@ -6,6 +6,7 @@
  * refuses instead of dropping a row. Deterministic for one store state and request, so the driver can
  * re-export under the fence and compare digests.
  */
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -24,8 +25,6 @@ import {
 import { withoutOrcadRetainedMarker } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId, getRepoMainWorktreeId } from '../../../../shared/worktree/id'
 import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import { hasDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-migration-dormant-state'
 import {
@@ -33,14 +32,29 @@ import {
   rewriteOrcadMigrationWorktreeId
 } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import type { Store } from '../../loading-store/store'
+import type { OrcadMigrationScrollbackDigests } from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
 import { compareKeys } from '../../migrating-orcad-catalog/source/catalog/orcad-source-key-order'
 import {
   wslMoveSourcePathToLinux,
-  type WslMappedDrive
+  type WslMappedDrive,
+  type WslMoveDriveFolder
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { differingPaths } from './wsl-move-manifest-difference'
+import { withOneEntryPerOpenFile } from './wsl-move-open-file-entries'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
+import { withoutWindowsWorktreeLocation } from '../../../../shared/wsl-move/wsl-move-worktree-location'
+import { foldWslMoveWorktreeSpellings } from './wsl-move-worktree-spellings'
+import { scopedWslMoveWorktreeIds } from './wsl-move-scoped-worktree-ids'
+import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
-import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
+import {
+  withoutChatTabs,
+  withoutDesktopFocus,
+  withoutPtyBindings
+} from '../terminal-state/wsl-move-session-rewrite'
+import { wslMoveChatCount } from './wsl-move-scope-counts'
+import type { WslMoveStayingFolder } from './wsl-move-drive-workspaces'
+import { withWslMoveWorktreeVisibility } from './wsl-move-worktree-visibility'
 
 export type WslMoveManifestExportRequest = {
   migrationId: string
@@ -57,8 +71,15 @@ export type WslMoveManifestExportRequest = {
   folderWorkspaceIds: readonly string[]
   /** Slept panes' daemon history: their only copy of the scrollback. */
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+  /** Only for the exports of one check, never one that is journaled or sent. */
+  scrollbackDigests?: OrcadMigrationScrollbackDigests
   /** The plan's drives mapped into the distro; their paths export as the share's. */
   mappedDrives?: readonly WslMappedDrive[]
+  /** The moving workspaces on a Windows drive. */
+  driveFolders?: readonly WslMoveDriveFolder[]
+  /** Workspace folders the host doesn't list; their rows stay here. */
+  unmovedPaths?: readonly string[]
+  stayingFolders?: readonly WslMoveStayingFolder[]
 }
 
 export type WslMoveManifestExport = {
@@ -66,6 +87,10 @@ export type WslMoveManifestExport = {
   manifest: OrcadMigrationManifest
   /** User-facing reasons for state the manifest cannot carry. Non-empty: the driver refuses. */
   blockers: string[]
+  /** Unfinished runs whose automations move once they end: the move waits on them, never parks. */
+  inFlightAutomationRunIds: string[]
+  /** Native chats of the scope, whose records stay on this computer. */
+  chatCount: number
   /** What the Sleep relay takes: every worktree id and `folder:<id>` key in scope (UNC form). */
   workspaceIds: string[]
   /** The same workspaces as pty session ids mint them: worktree ids and `folder:<id>` keys. */
@@ -90,11 +115,9 @@ const UNSIGNED_DIGEST = '0'.repeat(64)
 
 export type WslMoveManifestExportStore = Pick<
   Store,
-  | 'getRepos'
-  | 'getFolderWorkspaces'
-  | 'getProjectGroups'
-  | 'inspectOrcadMigrationSourceDormantState'
->
+  'getRepos' | 'getSettings' | 'getFolderWorkspaces' | 'getProjectGroups'
+> &
+  StorePartsPick<{ orcadSourceExport: 'inspectOrcadMigrationSourceDormantState' }>
 
 const DORMANT_KIND_WORDS: Record<string, string> = {
   'worktree-metadata': 'saved workspace details',
@@ -119,7 +142,13 @@ export function exportWslMoveManifest(
   // The retained mark is this desktop's record; the host must never receive it.
   const repos = pickLocalRows(store.getRepos(), request.repoIds, isLocalRepo, (id) =>
     missing.push(id)
-  ).map(withoutOrcadRetainedMarker)
+  ).map((repo) =>
+    withoutWindowsWorktreeLocation(
+      withoutOrcadRetainedMarker(repo),
+      request.distro,
+      request.mappedDrives
+    )
+  )
   const allGroups = store.getProjectGroups()
   const allFolders = store.getFolderWorkspaces()
   const folderWorkspaces = pickLocalRows(
@@ -149,36 +178,67 @@ export function exportWslMoveManifest(
     scopeFolderWorkspaceIds: [...request.folderWorkspaceIds],
     generation: request.generation
   }
-  const inspection = store.inspectOrcadMigrationSourceDormantState(
+  let foldedIds: string[] = []
+  const usedLetters = new Set<string>()
+  const onMappedDrive = (letter: string): void => void usedLetters.add(letter)
+  const inspection = store.parts.orcadSourceExport.inspectOrcadMigrationSourceDormantState(
     source,
     catalog,
     request.destinationEnvironmentId,
-    request.daemonHistoryLeaf
+    { daemonHistoryLeaf: request.daemonHistoryLeaf, digests: request.scrollbackDigests },
+    (state) => {
+      const view = foldWslMoveWorktreeSpellings(state, request, onMappedDrive)
+      foldedIds = view.folded
+      return view
+    }
   )
   blockers.push(...inspection.blockedSessionItems, ...inspection.leftBehindItems)
-  for (const [kind, count] of Object.entries(inspection.blockedCounts)) {
+  const inFlight = inspection.inFlightAutomations
+  const counts = {
+    ...inspection.blockedCounts,
+    automation: inspection.blockedCounts.automation - inFlight.automations,
+    'automation-run': inspection.blockedCounts['automation-run'] - inFlight.runs
+  }
+  for (const [kind, count] of Object.entries(counts)) {
     if (count > 0 && kind !== 'workspace-session') {
       blockers.push(
         `${count} ${DORMANT_KIND_WORDS[kind] ?? kind} can't move with this project yet.`
       )
     }
   }
+  const unmoved = new Set(request.unmovedPaths)
+  catalog.repositories = withWslMoveWorktreeVisibility(
+    repos,
+    store.getSettings(),
+    {
+      worktreeMeta: inspection.payload.worktreeMeta,
+      workspaceSession: withoutWslMoveWorkspacesAt(inspection.payload, unmoved).workspaceSession
+    },
+    request.stayingFolders
+  )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
+  // Chats stay here with their records, so a tab for one on the host could never open.
   const workspaceSession =
     inspection.payload.workspaceSession &&
     withoutDesktopFocus(
-      withoutWindowsShellChoices(withoutPtyBindings(inspection.payload.workspaceSession))
+      withoutWindowsShellChoices(
+        withoutChatTabs(withoutPtyBindings(inspection.payload.workspaceSession))
+      )
     )
   const dormantState = workspaceSession
     ? { ...inspection.payload, workspaceSession }
     : inspection.payload
-  const usedLetters = new Set<string>()
-  const rewriter = createUncToLinuxPathRewriter(request.distro, request.mappedDrives, {
-    onMappedDrive: (letter) => usedLetters.add(letter)
-  })
-  const payload = rewriteOrcadMigrationPayloadPaths(
-    { ...catalog, ...(hasDormantState(dormantState) ? { dormantState } : {}) },
-    rewriter
+  const movingState = withoutWslMoveWorkspacesAt(dormantState, unmoved)
+  const rewriter = createUncToLinuxPathRewriter(
+    request.distro,
+    [...(request.mappedDrives ?? []), ...(request.driveFolders ?? [])],
+    { onMappedDrive, unmovedPaths: request.unmovedPaths }
+  )
+  const payload = withOneEntryPerOpenFile(
+    rewriteOrcadMigrationPayloadPaths(
+      { ...catalog, ...(hasDormantState(movingState) ? { dormantState: movingState } : {}) },
+      rewriter
+    )
   )
   // Sign what the journal and the host read back: the parsed form (the parser keeps only the fields
   // it knows, so a session field it drops would break the digest) of the JSON (an in-memory value
@@ -206,7 +266,11 @@ export function exportWslMoveManifest(
     )
   }
   const manifest: OrcadMigrationManifest = { ...normalized, manifestSha256 }
-  const worktreeIds = scopedWorktreeIds(repos, { ...catalog, dormantState })
+  const worktreeIds = scopedWslMoveWorktreeIds(
+    repos,
+    { ...catalog, dormantState: inspection.payload },
+    foldedIds
+  )
   const workspaceKeys = [
     ...worktreeIds,
     ...folderWorkspaces.map((workspace) => `folder:${workspace.id}`).sort(compareKeys)
@@ -214,12 +278,16 @@ export function exportWslMoveManifest(
   return {
     manifest,
     blockers,
+    inFlightAutomationRunIds: inFlight.runIds,
+    chatCount: wslMoveChatCount(inspection.payload.workspaceSession),
     workspaceIds: workspaceKeys,
     workspaceKeys,
-    worktrees: worktreeIds.map((sourceWorktreeId) => ({
-      sourceWorktreeId,
-      destinationWorktreeId: rewriteOrcadMigrationWorktreeId(sourceWorktreeId, rewriter)
-    })),
+    worktrees: worktreeIds
+      .filter((id) => !isWslMoveWorktreeAt(id, unmoved))
+      .map((sourceWorktreeId) => ({
+        sourceWorktreeId,
+        destinationWorktreeId: rewriteOrcadMigrationWorktreeId(sourceWorktreeId, rewriter)
+      })),
     automationsToReenable: inspection.automationsEnabledAtSource,
     mappedDriveLetters: [...usedLetters].sort()
   }
@@ -265,57 +333,4 @@ function referencedGroups(
     }
   }
   return groups.filter((group) => taken.has(group.id)).map((group) => structuredClone(group))
-}
-
-/** Every worktree id in scope the store names: each repo's main worktree and any saved for it. */
-function scopedWorktreeIds(
-  repos: readonly Repo[],
-  payload: OrcadMigrationCatalogPayload
-): string[] {
-  const repoIds = new Set(repos.map((repo) => repo.id))
-  const ids = new Set(repos.map((repo) => getRepoMainWorktreeId(repo)))
-  const dormant = payload.dormantState
-  const named = [
-    ...(dormant?.worktreeMeta.map((row) => row.worktreeId) ?? []),
-    ...(dormant?.worktreeLineage.map((row) => row.worktreeId) ?? []),
-    ...Object.keys(dormant?.workspaceSession?.tabsByWorktree ?? {}),
-    ...Object.keys(dormant?.workspaceSession?.openFilesByWorktree ?? {})
-  ]
-  for (const key of named) {
-    const workspace = parseWorkspaceKey(key)
-    const worktreeId = workspace?.type === 'worktree' ? workspace.worktreeId : key
-    if (workspace?.type !== 'folder' && repoIds.has(getRepoIdFromWorktreeId(worktreeId))) {
-      ids.add(worktreeId)
-    }
-  }
-  return [...ids].sort(compareKeys)
-}
-
-/** The first few JSON paths where the parsed manifest differs from the export, for the log. */
-function differingPaths(left: unknown, right: unknown, path = '$', found: string[] = []): string[] {
-  if (found.length >= 8) {
-    return found
-  }
-  if (!isJsonRecord(left) || !isJsonRecord(right)) {
-    if (JSON.stringify(left) !== JSON.stringify(right)) {
-      found.push(path)
-    }
-    return found
-  }
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-  for (const key of keys) {
-    // Array indexes are folded so one dropped field names its shape, not every row.
-    const step = Array.isArray(left) ? `${path}[]` : `${path}.${key}`
-    const before = found.length
-    differingPaths(left[key], right[key], step, found)
-    if (Array.isArray(left) && found.length > before) {
-      return found
-    }
-  }
-  return found
-}
-
-// Arrays included: their indexes are keys like any record's.
-function isJsonRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

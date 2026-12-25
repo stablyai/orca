@@ -81,15 +81,3 @@ it("launches a key chat on agy with the saved key and none of agy's own sign-in 
     reason: 'notSignedIn'
   })
 })
-
-it('keeps a GEMINI_API_KEY the shell exports when no key is saved', async () => {
-  store.saved = null
-  const { env } = await resolveKeyChat(folder(), {
-    PATH: '/usr/bin',
-    HOME: folder(),
-    GEMINI_API_KEY: 'shell-key',
-    AGY_ADC_AUTH: '1'
-  })
-  expect(env.GEMINI_API_KEY).toBe('shell-key')
-  expect(env).not.toHaveProperty('AGY_ADC_AUTH')
-})

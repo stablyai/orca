@@ -8,9 +8,15 @@ type StreamedPagePromptRequest = BrowserPagePromptRequest<BrowserStreamedPagePro
 /** A device streaming a server page; only a device shown a prompt may answer it. */
 export type BrowserPagePromptViewer = {
   pairedDeviceId: string
+  /** Teammates on a shared agent never receive or answer owner-only prompts like cookie imports. */
+  ownerOnlyAllowed?: boolean
   show: (request: StreamedPagePromptRequest) => void
   close: (requestId: string) => void
 }
+
+const isOwnerOnlyPrompt = (kind: BrowserStreamedPagePromptKind): boolean => kind === 'cookie-import'
+const canSeePrompt = (v: BrowserPagePromptViewer, k: BrowserStreamedPagePromptKind): boolean =>
+  !isOwnerOnlyPrompt(k) || v.ownerOnlyAllowed !== false
 
 const viewersByGuestId = new Map<number, Set<BrowserPagePromptViewer>>()
 const openPrompts = new Map<
@@ -19,23 +25,27 @@ const openPrompts = new Map<
 >()
 
 /** A server page has no window; the devices streaming it, if any, ask instead. */
-export function browserPagePromptStreamTarget(guestWebContentsId: number): 'stream-viewers' | null {
-  return viewersByGuestId.has(guestWebContentsId) ? 'stream-viewers' : null
-}
+export const browserPagePromptStreamTarget = (
+  guestWebContentsId: number
+): 'stream-viewers' | null => (viewersByGuestId.has(guestWebContentsId) ? 'stream-viewers' : null)
 
-/** False when no device streams the page, so nobody was asked. */
+/** True when at least one owner-scope viewer streams this page. */
+export const hasOwnerBrowserPagePromptViewer = (guestWebContentsId: number): boolean =>
+  [...(viewersByGuestId.get(guestWebContentsId) ?? [])].some((v) => v.ownerOnlyAllowed !== false)
+
+/** False when no eligible device streams the page, so nobody was asked. */
 export function showStreamedBrowserPagePrompt(
   guestWebContentsId: number,
   request: StreamedPagePromptRequest
 ): boolean {
-  const viewers = viewersByGuestId.get(guestWebContentsId)
-  if (!viewers) {
+  const eligible = [...(viewersByGuestId.get(guestWebContentsId) ?? [])].filter((v) =>
+    canSeePrompt(v, request.kind)
+  )
+  if (eligible.length === 0) {
     return false
   }
   openPrompts.set(request.requestId, { guestWebContentsId, request })
-  for (const viewer of viewers) {
-    viewer.show(request)
-  }
+  eligible.forEach((viewer) => viewer.show(request))
   return true
 }
 
@@ -47,19 +57,27 @@ export function closeStreamedBrowserPagePrompt(requestId: string): void {
   }
   openPrompts.delete(requestId)
   for (const viewer of viewersByGuestId.get(prompt.guestWebContentsId) ?? []) {
-    viewer.close(requestId)
+    if (canSeePrompt(viewer, prompt.request.kind)) {
+      viewer.close(requestId)
+    }
   }
 }
 
 export function mayAnswerStreamedBrowserPagePrompt(
   requestId: string,
-  pairedDeviceId: string | undefined
+  pairedDeviceId: string | undefined,
+  options?: { isBotShare?: boolean }
 ): boolean {
   const prompt = openPrompts.get(requestId)
-  const viewers = prompt ? (viewersByGuestId.get(prompt.guestWebContentsId) ?? []) : []
-  return (
-    pairedDeviceId !== undefined &&
-    [...viewers].some((viewer) => viewer.pairedDeviceId === pairedDeviceId)
+  if (
+    !prompt ||
+    !pairedDeviceId ||
+    (options?.isBotShare && isOwnerOnlyPrompt(prompt.request.kind))
+  ) {
+    return false
+  }
+  return [...(viewersByGuestId.get(prompt.guestWebContentsId) ?? [])].some(
+    (v) => v.pairedDeviceId === pairedDeviceId && canSeePrompt(v, prompt.request.kind)
   )
 }
 
@@ -75,7 +93,10 @@ export function addBrowserPagePromptViewer(
   }
   viewers.add(viewer)
   for (const prompt of openPrompts.values()) {
-    if (prompt.guestWebContentsId === guestWebContentsId) {
+    if (
+      prompt.guestWebContentsId === guestWebContentsId &&
+      canSeePrompt(viewer, prompt.request.kind)
+    ) {
       viewer.show(prompt.request)
     }
   }

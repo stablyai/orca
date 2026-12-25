@@ -2,6 +2,11 @@ import { withForkMarker, type ForkMarker } from './agent-session-fork-marker'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+import {
+  trimAgentChildWorkWorkflowAgents,
+  withoutAgentChildWorkWorkflows
+} from '../../../../../shared/agent-status/child-work/agent-status-child-work-workflow'
+import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { boundedFrameItem } from './agent-session-bounded-frame-item'
 import { boundedQueuePublication } from '../subscribers/agent-session-bounded-queue'
 import { emptyAgentSessionBatch } from '../subscribers/agent-session-empty-batch'
@@ -15,7 +20,7 @@ import type { QueuePublication } from '../../delivery/structured-agent-session-q
 // Fit phone bridge limits by splitting queue/roster lists into side batches.
 // Omit slash commands because phones read them through agentSession.options.
 
-const BOUNDED_FRAME_READER: HistoryReader = {
+export const BOUNDED_FRAME_READER: HistoryReader = {
   wireForm: 'bounded',
   form: (item) => boundedFrameItem(agentJournalItemForWire(item)),
   budgetBytes: BOUNDED_FRAME_CONTENT_BUDGET_BYTES
@@ -109,16 +114,43 @@ function isEmptyBatch(frame: HistoryFrame): frame is BatchFrame {
   )
 }
 
-/** Discard older rows from the least informative lists first; incomplete signals omissions. */
+/** A run tree gives way before any row does: to its failed agents, its phase counts, then entirely. */
+const SMALLER_RUN_TREES = [
+  (views: AgentChildWorkView[]) => trimAgentChildWorkWorkflowAgents(views, { perPhase: 0 }),
+  // Phase counts alone still say what failed.
+  (views: AgentChildWorkView[]) =>
+    views.map((view) =>
+      view.workflow ? { ...view, workflow: { ...view.workflow, agents: [] } } : view
+    ),
+  withoutAgentChildWorkWorkflows<AgentChildWorkView>
+]
+
+function withSmallerRunTrees(
+  state: AgentSessionBackgroundTaskState,
+  smaller: (views: AgentChildWorkView[]) => AgentChildWorkView[]
+): AgentSessionBackgroundTaskState {
+  return {
+    ...state,
+    ...(state.children ? { children: smaller(state.children) } : {}),
+    ...(state.finishedRuns ? { finishedRuns: smaller(state.finishedRuns) } : {})
+  }
+}
+
+/** Discard older rows from the least informative lists first; incomplete signals omitted running
+ *  work, so dropping ended runs never sets it. */
 function withoutOlderRows(state: AgentSessionBackgroundTaskState): AgentSessionBackgroundTaskState {
   let fitted = state
-  for (const list of ['settledTasks', 'children', 'tasks'] as const) {
+  for (const list of ['finishedRuns', 'settledTasks', 'children', 'tasks'] as const) {
     while (
       (fitted[list]?.length ?? 0) > 0 &&
       jsonBytes(fitted) > BOUNDED_FRAME_CONTENT_BUDGET_BYTES
     ) {
       const rows = fitted[list] ?? []
-      fitted = { ...fitted, [list]: rows.slice(Math.ceil(rows.length / 2)), incomplete: true }
+      fitted = {
+        ...fitted,
+        [list]: rows.slice(Math.ceil(rows.length / 2)),
+        ...(list === 'finishedRuns' ? {} : { incomplete: true as const })
+      }
     }
   }
   return fitted
@@ -130,9 +162,16 @@ function boundedBackgroundTasks(
   if (state === null) {
     return null
   }
+  let smallest = state
+  for (const smaller of [undefined, ...SMALLER_RUN_TREES]) {
+    smallest = smaller ? withSmallerRunTrees(state, smaller) : state
+    const fitted = shortenJsonStringsToFit(smallest, BOUNDED_FRAME_CONTENT_BUDGET_BYTES)
+    if (fitted) {
+      return fitted
+    }
+  }
   return (
-    shortenJsonStringsToFit(state, BOUNDED_FRAME_CONTENT_BUDGET_BYTES) ??
-    shortenJsonStringsToFit(withoutOlderRows(state), BOUNDED_FRAME_CONTENT_BUDGET_BYTES) ?? {
+    shortenJsonStringsToFit(withoutOlderRows(smallest), BOUNDED_FRAME_CONTENT_BUDGET_BYTES) ?? {
       state: state.state,
       incomplete: true
     }

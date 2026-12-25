@@ -1,5 +1,5 @@
 export type NestedWorkerDepthSettings = {
-  /** Maximum worker nesting; 1 forbids sub-workers. Renderer-only: omit from SettingsUpdate RPC so workers cannot raise their cap. */
+  /** Maximum worker nesting; 1 forbids sub-workers. Only the desktop app may write it (PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS), so workers cannot raise their cap. */
   nestedWorkerMaxDepth?: number
   /** One-shot guard: a stored 1 from the old default moves to 4 once; later choices stick. */
   nestedWorkerMaxDepthDefaultedToFour?: boolean

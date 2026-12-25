@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorInfo,
@@ -19,7 +22,7 @@ import {
   type CodexJournalTranslationAdmission
 } from './codex-structured-journal-contracts'
 import { MAX_CODEX_GENERIC_TURN_BUCKETS } from './codex-structured-journal-limits'
-import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { CodexFrameRow } from './codex-frame-row-write'
 
 type ErrorInfo = { error: string; status?: number }
 type TerminalSignature = { code?: string; message?: string; status?: number }
@@ -49,6 +52,16 @@ function failureText(payload: unknown): string | undefined {
       : undefined
 }
 
+/** OpenAI's wordings: "The 'gpt-6' model is not supported…", "The model `gpt-6` does not exist…". */
+const REJECTED_MODEL =
+  /(['"`])(?<named>[\w.:/-]{1,128})\1 model is not supported\b|\bmodel (['"`])(?<missing>[\w.:/-]{1,128})\3 does not exist\b/i
+
+function rejectedModel(payload: unknown): string | undefined {
+  const message = readRecord(readRecord(payload).error).message
+  const names = typeof message === 'string' ? REJECTED_MODEL.exec(message)?.groups : undefined
+  return names?.named ?? names?.missing
+}
+
 function terminalSignature(payload: unknown): TerminalSignature {
   const info = readCodexErrorInfo(payload)
   const message = readRecord(readRecord(payload).error).message
@@ -67,13 +80,17 @@ export class CodexTurnFailures {
   constructor(
     private readonly deps: {
       account?: () => AgentSessionAccountKind | undefined
+      model?: (threadId: string) => string | undefined
       localClock?: boolean
       activeTurn: (threadId: string) => string | null
+      /** When the frame being handled was received. */
+      receivedAt?: () => number
       append: (
         threadId: string,
         payload: unknown,
-        frame: Omit<UnhandledProviderFrameJournalItem, 'body'> & { body: AgentJournalStatusItem }
+        frame: Omit<UnhandledProviderFrameJournalItem, 'body'> & CodexFrameRow
       ) => CodexJournalTranslationAdmission
+      onAuthFailure?: () => void
     }
   ) {
     this.usageLimits = new CodexUsageLimits(Date.now, deps.localClock === true)
@@ -83,7 +100,8 @@ export class CodexTurnFailures {
     kind: string,
     payload: unknown,
     errorPayload: unknown,
-    threadId: string
+    threadId: string,
+    ifAbsent?: true
   ): CodexJournalTranslationAdmission {
     const translated = unhandledProviderFrameJournalItem('codex', kind, payload, undefined, {
       reportsFailure: true
@@ -91,7 +109,11 @@ export class CodexTurnFailures {
     if (!translated) {
       return CODEX_JOURNAL_ADMITTED
     }
-    const failure = this.failure(errorPayload, threadId, this.deps.account?.())
+    const receipt = this.receipt()
+    const failure = this.failure(errorPayload, threadId, receipt.observedAt)
+    if (failure.kind === 'notSignedIn') {
+      this.deps.onAuthFailure?.()
+    }
     const admission = this.deps.append(threadId, payload, {
       ...translated,
       body: {
@@ -102,7 +124,9 @@ export class CodexTurnFailures {
           agentName: 'Codex',
           surface: 'row'
         })
-      }
+      },
+      ...receipt,
+      ...(ifAbsent ? { ifAbsent } : {})
     })
     if (admission.accepted) {
       this.admittedTerminal(
@@ -126,9 +150,15 @@ export class CodexTurnFailures {
       return CODEX_JOURNAL_ADMITTED
     }
     const errorPayload = { turnId, error: turn.error, willRetry: false }
-    const admission = this.repeatsTerminal(errorPayload, threadId, turnId)
-      ? CODEX_JOURNAL_ADMITTED
-      : this.appendTerminal('notification:turn/completed', payload, errorPayload, threadId)
+    // A repeat of the error an earlier row of this turn reported adds no row, except where a
+    // person's Stop dropped that row: the writer decides, at this end's own receipt time.
+    const admission = this.appendTerminal(
+      'notification:turn/completed',
+      payload,
+      errorPayload,
+      threadId,
+      this.repeatsTerminal(errorPayload, threadId, turnId) ? true : undefined
+    )
     if (admission.accepted) {
       onShown(turnId)
     }
@@ -156,7 +186,7 @@ export class CodexTurnFailures {
     })
   }
 
-  private failure(payload: unknown, threadId: string, account?: AgentSessionAccountKind) {
+  private failure(payload: unknown, threadId: string, failureAt: number | undefined) {
     let info = readCodexErrorInfo(payload)
     const key = scopeKey(threadId, readCodexTurnId(payload))
     const previous = key ? this.evidence.get(key) : undefined
@@ -177,14 +207,20 @@ export class CodexTurnFailures {
       }
     }
     const existing =
-      this.usageLimits.failure(effective) ?? codexAuthenticationFailure(effective, account)
+      this.usageLimits.failure(effective, failureAt) ??
+      codexAuthenticationFailure(effective, this.deps.account?.())
     if (existing) {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
     switch (info?.error ?? 'other') {
-      case 'modelNotFound':
-        return agentSessionFailureFact('modelUnavailable')
+      case 'modelNotFound': {
+        const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''
+        return agentSessionFailureFact('modelUnavailable', {
+          detail: providerDiagnostic(model, 'log'),
+          modelConfirmedGone: true
+        })
+      }
       case 'serverOverloaded':
       case 'flexUnavailable':
       case 'policyCapacityUnavailable':
@@ -201,6 +237,11 @@ export class CodexTurnFailures {
       default:
         return agentSessionFailureFact('providerResponseFailed')
     }
+  }
+
+  private receipt(): { observedAt?: number } {
+    const observedAt = this.deps.receivedAt?.()
+    return observedAt === undefined ? {} : { observedAt }
   }
 
   private repeatsTerminal(payload: unknown, threadId: string, turnId: string): boolean {

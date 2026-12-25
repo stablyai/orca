@@ -1,17 +1,28 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { detectConflictOperation } from '../../source-control/mutations/git-conflict-operation'
+import {
+  detectConflictOperation,
+  isSequencerStepUnapplied,
+  pathExists,
+  readOperationInProgress
+} from '../../source-control/mutations/git-conflict-operation'
+import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
+import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
 import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../../shared/git/commands/git-commit-action'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import {
+  readGitCommandFailureStderr,
+  readGitCommandFailureText
+} from '../../../../shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
@@ -28,7 +39,7 @@ async function commitActionDiffRefs(
   execution: ReturnType<typeof gitOptionsForWorktree>
 ): Promise<string[]> {
   const { stdout } = await gitExecFileAsync(
-    ['show', '--no-patch', '--format=%P', operationHead, '--'],
+    ['show', '--no-show-signature', '--no-patch', '--format=%P', operationHead, '--'],
     execution
   )
   const parents = stdout.trim().split(/\s+/).filter(Boolean)
@@ -50,17 +61,55 @@ async function commitActionDiffRefs(
   return [operationHead]
 }
 
+// git commit's status trailer for an empty commit; Orca pins Git output to English.
+const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
+
+// `git ls-files -u` records contain `<mode> <oid> <stage>\t`; unanchored matching ignores WSL login-shell noise even without a trailing newline.
+const UNMERGED_STAGE_RECORD = /[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
+
+async function hasUnmergedEntries(
+  execution: ReturnType<typeof gitOptionsForWorktree>
+): Promise<boolean> {
+  let found = false
+  let tail = ''
+  await gitStreamStdout(['ls-files', '-u', '--', ':/'], {
+    cwd: execution.cwd,
+    ...(execution.wslDistro ? { wslDistro: execution.wslDistro } : {}),
+    ...(execution.signal ? { signal: execution.signal } : {}),
+    ...(execution.admissionTier ? { admissionTier: execution.admissionTier } : {}),
+    onStdout: (chunk) => {
+      const window = tail + chunk
+      if (UNMERGED_STAGE_RECORD.test(window)) {
+        found = true
+        return true
+      }
+      tail = window.length > 80 ? window.slice(-80) : window
+      return undefined
+    }
+  })
+  return found
+}
+
 async function finishEmptyCommitAction(
   operation: GitCommitAction,
   execution: ReturnType<typeof gitOptionsForWorktree>,
-  action: 'apply' | 'continue'
+  action: 'apply' | 'continue',
+  failure?: unknown
 ): Promise<GitCommitActionResult | undefined> {
+  let emptyWithoutOperationState = false
   try {
-    if ((await detectConflictOperation(execution.cwd, execution)) !== operation) {
+    const inProgress = await readOperationInProgress(execution.cwd, execution)
+    // git revert writes REVERT_HEAD only on conflict, so an empty single revert fails in `git commit`
+    // with no state to skip. A sequencer directory means a paused multi-commit run, which stays refused.
+    emptyWithoutOperationState =
+      inProgress === null &&
+      failure !== undefined &&
+      NOTHING_TO_COMMIT.test(readGitCommandFailureText(failure)) &&
+      !(await pathExists(join(await resolveGitDir(execution.cwd, execution), 'sequencer')))
+    if (inProgress !== operation && !emptyWithoutOperationState) {
       return undefined
     }
-    const { stdout: unmerged } = await gitExecFileAsync(['ls-files', '-u'], execution)
-    if (unmerged.trim()) {
+    if (await hasUnmergedEntries(execution)) {
       return undefined
     }
     await gitExecFileAsync(
@@ -101,12 +150,14 @@ async function finishEmptyCommitAction(
   } catch {
     return undefined
   }
-  await runWithGitReadCacheInvalidation(() =>
-    gitExecFileAsync([operation, '--skip'], {
-      ...execution,
-      env: { ...process.env, GIT_EDITOR: 'true' }
-    })
-  )
+  if (!emptyWithoutOperationState) {
+    await runWithGitReadCacheInvalidation(() =>
+      gitExecFileAsync([operation, '--skip'], {
+        ...execution,
+        env: { ...process.env, GIT_EDITOR: 'true' }
+      })
+    )
+  }
   return {
     outcome: 'empty',
     message:
@@ -127,19 +178,31 @@ export async function applyCommit(
   }
   return withCheckoutLock(worktreePath, async () => {
     const execution = gitOptionsForWorktree(worktreePath, options)
-    const inProgress = await detectConflictOperation(worktreePath, options)
-    if (inProgress !== 'unknown') {
+    const inProgress = await readOperationInProgress(worktreePath, options)
+    if (inProgress) {
       return {
         outcome: 'refused',
         message: `Finish or abort the ${inProgress} in progress before trying again.`
       }
     }
     const { stdout: parents } = await gitExecFileAsync(
-      ['show', '--no-patch', '--format=%P', commitId, '--'],
+      ['show', '--no-show-signature', '--no-patch', '--format=%P', commitId, '--'],
       execution
     )
-    if (parents.trim().split(/\s+/).filter(Boolean).length > 1) {
+    const parentIds = parents.trim().split(/\s+/).filter(Boolean)
+    if (parentIds.length > 1) {
       return { outcome: 'refused', message: `Can't ${operation} a merge commit from here` }
+    }
+    if (operation === 'revert' && parentIds.length === 0) {
+      const { stdout: rawCommit } = await gitExecFileAsync(['cat-file', '-p', commitId], execution)
+      const header = rawCommit.split(/\r?\n\r?\n/, 1)[0] ?? ''
+      if (/^parent /m.test(header)) {
+        return {
+          outcome: 'refused',
+          message:
+            "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
+        }
+      }
     }
     const readHead = async () =>
       gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], execution)
@@ -172,16 +235,17 @@ export async function applyCommit(
     }
     const stderr = readGitCommandFailureStderr(failure) ?? ''
     const empty = failure
-      ? await finishEmptyCommitAction(operation, execution, 'apply').catch(throwSequencerFailure)
+      ? await finishEmptyCommitAction(operation, execution, 'apply', failure).catch(
+          throwSequencerFailure
+        )
       : undefined
     if (empty) {
       return empty
     }
-    const { stdout: conflicts } = await gitExecFileAsync(
-      ['diff', '--name-only', '--diff-filter=U'],
-      execution
-    )
-    if (conflicts.trim() && (await detectConflictOperation(worktreePath, options)) === operation) {
+    if (
+      (await hasUnmergedEntries(execution)) &&
+      (await detectConflictOperation(worktreePath, options)) === operation
+    ) {
       return { outcome: 'conflicted' }
     }
     return {
@@ -199,7 +263,8 @@ export async function recoverSequencer(
   worktreePath: string,
   operation: GitCommitAction,
   action: 'abort' | 'continue',
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  request: GitAbortOperationRequest = {}
 ): Promise<GitCommitActionResult | void> {
   if (operation !== 'cherry-pick' && operation !== 'revert') {
     throw new Error('Expected cherry-pick or revert')
@@ -210,6 +275,22 @@ export async function recoverSequencer(
     )
     if (inProgress !== operation) {
       throw new Error(`There is no ${operation} in progress. Refresh Source Control and try again.`)
+    }
+    if (
+      action === 'continue' &&
+      (await isSequencerStepUnapplied(worktreePath, operation, options))
+    ) {
+      throw new Error(
+        `Git stopped this ${operation} before applying its next step (for example, local changes were in the way), so continuing would skip it. Abort, or finish it in a terminal.`
+      )
+    }
+    if (action === 'abort') {
+      await assertOperationRunIdentity(
+        worktreePath,
+        operation,
+        request.expectedRunIdentity,
+        options
+      )
     }
     const execution = gitOptionsForWorktree(worktreePath, options)
     return runWithGitReadCacheInvalidation(() =>

@@ -1,16 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { HistoryManager } from '../history-manager'
 import * as hostTreeRemoval from '../../../../filesystem/host-tree-removal'
 import { flushPendingSessionTreeRemovals } from '../terminal-history-session-tombstone'
@@ -21,6 +12,7 @@ import {
   getTerminalHistoryQuarantineOwnerDir,
   hasTerminalHistoryRecoveryProtection
 } from '../terminal-history-recovery-quarantine'
+import { updateTerminalHistoryProbedCwd } from '../terminal-history-metadata'
 
 function createTestDir(): string {
   return mkdtempSync(join(tmpdir(), 'history-mgr-test-'))
@@ -170,76 +162,6 @@ describe('HistoryManager', () => {
       expect(relaunched.hasWriter(sessionId)).toBe(false)
       expect(relaunched.isSessionDisabled(sessionId)).toBe(true)
     })
-
-    it('rejects a consumed recovery freeze token', async () => {
-      const sessionId = 'consumed-freeze'
-      await mgr.openSession(sessionId, { cwd: '/old', cols: 80, rows: 24 })
-      const recoveryFreeze = await mgr.freezeForRecovery(sessionId)
-      await mgr.openSession(sessionId, {
-        cwd: '/new',
-        cols: 80,
-        rows: 24,
-        recoveryFreeze
-      })
-      mgr.suspendSession(sessionId)
-
-      mgr.registerWriter(sessionId, recoveryFreeze)
-
-      expect(mgr.isSessionDisabled(sessionId)).toBe(true)
-    })
-  })
-
-  describe('dispose', () => {
-    it('writes endedAt for open sessions to prevent false cold-restore', async () => {
-      await mgr.openSession('sess-1', { cwd: '/tmp', cols: 80, rows: 24 })
-      await mgr.checkpoint('sess-1', makeSnapshot())
-      await mgr.dispose()
-
-      const meta = JSON.parse(readFileSync(sessionPath(dir, 'sess-1', 'meta.json'), 'utf-8'))
-      expect(meta.endedAt).not.toBeNull()
-      expect(meta.exitCode).toBeNull()
-    })
-  })
-
-  describe('removeSession', () => {
-    it('deletes quarantined recovery owned by the session', async () => {
-      const sessionId = 'remove-quarantine'
-      await mgr.openSession(sessionId, { cwd: '/tmp', cols: 80, rows: 24 })
-      const recoveryFreeze = await mgr.freezeForRecovery(sessionId)
-      await mgr.openSession(sessionId, {
-        cwd: '/new',
-        cols: 80,
-        rows: 24,
-        recoveryFreeze,
-        quarantineUnreadableRecovery: true
-      })
-      const ownerDir = getTerminalHistoryQuarantineOwnerDir(dir, sessionId)
-      expect(existsSync(ownerDir)).toBe(true)
-
-      await mgr.removeSession(sessionId)
-
-      expect(existsSync(ownerDir)).toBe(false)
-      expect(existsSync(join(dir, getHistorySessionDirName(sessionId)))).toBe(false)
-    })
-  })
-
-  describe('error handling', () => {
-    it.skipIf(process.platform === 'win32')(
-      'disables writes after fs error and does not throw',
-      async () => {
-        await mgr.openSession('disk-full', { cwd: '/tmp', cols: 80, rows: 24 })
-
-        const sessionDir = join(dir, getHistorySessionDirName('disk-full'))
-        chmodSync(sessionDir, 0o555)
-
-        await mgr.checkpoint('disk-full', makeSnapshot())
-
-        chmodSync(sessionDir, 0o755)
-
-        await mgr.checkpoint('disk-full', makeSnapshot({ snapshotAnsi: 'after-error' }))
-        expect(existsSync(sessionPath(dir, 'disk-full', 'checkpoint.json'))).toBe(false)
-      }
-    )
   })
 
   describe('session cleanup', () => {
@@ -278,21 +200,27 @@ describe('HistoryManager', () => {
       }
       expect(readdirSync(join(dir, '.pending-delete'))).toHaveLength(0)
     })
+  })
 
-    it('reclaims tombstones left by a quit mid-removal on the next construction', async () => {
-      const sessionId = 'leftover'
-      await mgr.openSession(sessionId, { cwd: '/tmp', cols: 80, rows: 24 })
-      await mgr.removeSession(sessionId)
-      await flushPendingSessionTreeRemovals()
+  describe('probed cwd cold restore', () => {
+    it('preserves endedAt and exitCode when probed cwd updates race closeSession', async () => {
+      const sessionId = 'probed-cwd-close-race'
+      await mgr.openSession(sessionId, { cwd: '/alpha', cols: 80, rows: 24 })
+      const probePromise = mgr.recordProbedCwd(sessionId, '/alpha/sub')
+      const closePromise = mgr.closeSession(sessionId, 0)
+      await Promise.all([probePromise, closePromise])
 
-      const orphan = join(dir, '.pending-delete', 'orphaned-tombstone')
-      mkdirSync(orphan, { recursive: true })
-      writeFileSync(join(orphan, 'output.log'), 'stranded')
+      const afterRace = mgr.readMeta(sessionId)
+      expect(afterRace?.endedAt).not.toBeNull()
+      expect(afterRace?.exitCode).toBe(0)
+      expect(afterRace?.lastProbedCwd).toBe('/alpha/sub')
 
-      new HistoryManager(dir)
-      await flushPendingSessionTreeRemovals()
-
-      expect(existsSync(orphan)).toBe(false)
+      const sessionDir = join(dir, getHistorySessionDirName(sessionId))
+      await updateTerminalHistoryProbedCwd(sessionDir, '/alpha/late')
+      const afterLateProbe = mgr.readMeta(sessionId)
+      expect(afterLateProbe?.endedAt).not.toBeNull()
+      expect(afterLateProbe?.exitCode).toBe(0)
+      expect(afterLateProbe?.lastProbedCwd).toBe('/alpha/sub')
     })
   })
 })

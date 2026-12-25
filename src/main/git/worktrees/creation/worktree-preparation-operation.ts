@@ -12,17 +12,15 @@ import {
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
 
-export { WORKTREE_CREATE_PREPARATION_TTL_MS } from '../worktree-operation-options'
-
 export class WorktreePreparationOperation extends WorktreePreparationDisposal {
   readonly controller = new AbortController()
   readonly signal: AbortSignal
   private readonly transferred = Promise.withResolvers<void>()
-  private readonly availableUntil = Date.now() + WORKTREE_CREATE_PREPARATION_TTL_MS
   private readonly writers = new Set<Promise<unknown>>()
   private raw: Promise<void> = Promise.resolve()
   private timer?: NodeJS.Timeout
-  private workUntil?: number
+  private workUntil = Infinity
+  private readyUntil = Infinity
   private claimed = false
   private retirement?: Promise<void>
   private revoked: PreparationRemovalOutcome = 'revoked'
@@ -39,7 +37,6 @@ export class WorktreePreparationOperation extends WorktreePreparationDisposal {
       ? AbortSignal.any([options.signal, this.controller.signal])
       : this.controller.signal
     this.signal.addEventListener('abort', this.onAbort, { once: true })
-    this.schedule()
   }
 
   private readonly onAbort = (): void => {
@@ -48,12 +45,17 @@ export class WorktreePreparationOperation extends WorktreePreparationDisposal {
     this.expired()
   }
 
-  claim(supersedeMaterialization = true): void {
+  claim(supersedeMaterialization = true): boolean {
+    if (this.checkDeadline() <= 0) {
+      return false
+    }
     this.claimed = true
+    this.readyUntil = Infinity
     if (supersedeMaterialization) {
       this.transferred.resolve()
     }
     this.schedule()
+    return true
   }
 
   complete(): void {
@@ -166,12 +168,17 @@ export class WorktreePreparationOperation extends WorktreePreparationDisposal {
       if (refresh && this.claimed) {
         return
       }
-      this.workUntil = Date.now() + preparationWorkBudget(this.options, refresh)
-      this.schedule()
+      this.workUntil = performance.now() + preparationWorkBudget(this.options, refresh)
       try {
+        this.schedule()
+        this.signal.throwIfAborted()
         await work()
         await Promise.allSettled(this.writers)
+        this.checkDeadline()
         this.signal.throwIfAborted()
+        if (!refresh && !this.claimed) {
+          this.readyUntil = performance.now() + WORKTREE_CREATE_PREPARATION_TTL_MS
+        }
       } catch (error) {
         if (error instanceof WorktreePreparationLockOwnershipError) {
           this.authorityRevoked = true
@@ -181,31 +188,28 @@ export class WorktreePreparationOperation extends WorktreePreparationDisposal {
         this.controller.abort(error)
         throw error
       } finally {
-        this.workUntil = undefined
+        this.workUntil = Infinity
         this.schedule()
       }
     })
     return waitForPromiseWithSignal(this.raw, this.signal)
   }
 
+  /** Aborts once a deadline passes; returns the time left, or 0 once aborted. */
+  private checkDeadline(): number {
+    const remaining = Math.min(this.readyUntil, this.workUntil) - performance.now()
+    if (remaining <= 0 && !this.signal.aborted) {
+      this.controller.abort(new Error('The prepared checkout expired.'))
+    }
+    return this.signal.aborted ? 0 : remaining
+  }
+
   private schedule(): void {
     clearTimeout(this.timer)
-    if (this.signal.aborted) {
-      return
+    const remaining = this.checkDeadline()
+    if (remaining > 0 && remaining !== Infinity) {
+      this.timer = setTimeout(() => this.schedule(), remaining).unref()
     }
-    const until = this.claimed
-      ? this.workUntil
-      : Math.min(this.availableUntil, this.workUntil ?? this.availableUntil)
-    if (until === undefined) {
-      return
-    }
-    this.timer = setTimeout(
-      () => {
-        this.controller.abort(new Error('The prepared checkout expired.'))
-      },
-      Math.max(1, until - Date.now())
-    )
-    this.timer.unref()
   }
 
   supervise<T>(

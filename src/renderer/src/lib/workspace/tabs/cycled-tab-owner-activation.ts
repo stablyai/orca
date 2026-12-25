@@ -26,7 +26,9 @@ export function activateCycledTabOnOwner(worktreeId: string | null, next: TypeCy
     // A chat names its own host; local chats stay local so paired phones don't follow every stop.
     const target = tab ? structuredAgentSessionTargetForTab(state, tab) : null
     if (target?.kind === 'environment' && isWebRuntimeSessionActive(target.environmentId)) {
-      activateStructuredAgentSessionTabOnOwner(worktreeId, next.id, target, { callerOnly: true })
+      void activateStructuredAgentSessionTabOnOwner(worktreeId, next.id, target, {
+        callerOnly: true
+      }).catch(() => undefined)
     }
   }
 }

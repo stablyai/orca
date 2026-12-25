@@ -4,9 +4,10 @@ import { jiraListIssueTypes, jiraListCreateFields } from '@/runtime/jira/runtime
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { useAppStore } from '@/store'
 export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationStateModel) {
   const {
-    settings,
+    providerRuntimeContextKey,
     jiraConnected,
     jiraTaskSourceContext,
     newJiraIssueOpen,
@@ -20,6 +21,8 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
     newJiraIssueTargetProject,
     newJiraIssueTargetType
   } = model
+  // Why: the lists depend on the default host, not on every setting. Keying the effects on the
+  // whole settings object reset the chosen issue type and the typed fields on any setting change.
   useEffect(() => {
     if (!newJiraIssueOpen || !jiraConnected || !newJiraIssueTargetProject) {
       setAvailableJiraIssueTypes([])
@@ -30,7 +33,7 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
     setAvailableJiraIssueTypes([])
     setJiraIssueTypesLoading(true)
     void jiraListIssueTypes(
-      jiraTaskSourceContext ?? defaultScopeSource(settings),
+      jiraTaskSourceContext ?? defaultScopeSource(useAppStore.getState().settings),
       newJiraIssueTargetProject.id,
       newJiraIssueTargetProject.siteId
     )
@@ -57,7 +60,7 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
       cancelled = true
     }
   }, [
-    settings,
+    providerRuntimeContextKey,
     jiraConnected,
     newJiraIssueOpen,
     newJiraIssueTargetProject,
@@ -85,7 +88,7 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
     setJiraCreateFieldsError(null)
     setNewJiraIssueCustomFieldValues({})
     void jiraListCreateFields(
-      jiraTaskSourceContext ?? defaultScopeSource(settings),
+      jiraTaskSourceContext ?? defaultScopeSource(useAppStore.getState().settings),
       newJiraIssueTargetProject.id,
       newJiraIssueTargetType.id,
       newJiraIssueTargetProject.siteId
@@ -115,7 +118,7 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
       cancelled = true
     }
   }, [
-    settings,
+    providerRuntimeContextKey,
     jiraConnected,
     newJiraIssueOpen,
     newJiraIssueTargetProject,

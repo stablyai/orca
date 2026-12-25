@@ -56,11 +56,18 @@ export async function base64ToBlobInSlices(
  *  before any decoding: a photo it cannot keep would only cost a long decode) or the read is stale. */
 export function decodeLocalImageForCache(
   cacheKey: string,
-  read: { content: string; mimeType?: string },
+  read: { content: string; binaryBytes?: Uint8Array<ArrayBuffer>; mimeType?: string },
   superseded: () => boolean
 ): Promise<Blob | null> {
+  const mimeType = read.mimeType ?? 'image/png'
+  if (read.binaryBytes && read.binaryBytes.byteLength > 0) {
+    if (!localImageBlobFits(cacheKey, read.binaryBytes.byteLength)) {
+      return Promise.resolve(null)
+    }
+    return Promise.resolve(superseded() ? null : new Blob([read.binaryBytes], { type: mimeType }))
+  }
   if (!localImageBlobFits(cacheKey, decodedBase64Length(read.content))) {
     return Promise.resolve(null)
   }
-  return base64ToBlobInSlices(read.content, read.mimeType ?? 'image/png', superseded)
+  return base64ToBlobInSlices(read.content, mimeType, superseded)
 }

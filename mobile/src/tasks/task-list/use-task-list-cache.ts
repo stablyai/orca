@@ -2,7 +2,16 @@ import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-qu
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type HostQueryKey, type HostQueryParams, hostScopeKey } from '../../query/host-query-key'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
-import { taskListQuery, type TaskListSnapshot } from '../screen-state/task-queries'
+import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
+import {
+  hostedReposSignature,
+  parseTaskRepoKey,
+  taskStreamSourceSignature
+} from '../repositories/hosted-repo-selection'
+import { readTaskList, taskListQuery, type TaskListSnapshot } from '../screen-state/task-queries'
+import { beginStreamInFlightSource, recordStreamSnapshotSource } from './stream-snapshot-sources'
 import {
   taskLastListKey,
   taskLastListStorage,
@@ -15,12 +24,10 @@ type TaskListView = Pick<
   ProviderLoadActionsModel,
   | 'hostId'
   | 'items'
-  | 'jiraConnection'
   | 'provider'
   | 'setError'
   | 'setItems'
   | 'setGithubPages'
-  | 'setGithubCurrentPage'
   | 'setGithubRepoSources'
   | 'setGithubSourceErrors'
   | 'setGithubSourceFallbacks'
@@ -36,8 +43,16 @@ const LAST_LIST_META = { streamBacked: true, persist: taskLastListStorage.persis
 /** The lists each filter read last, and which of them a read in flight is standing on. */
 export function useTaskListCache(view: TaskListView) {
   const queryClient = useQueryClient()
-  const { hostId, provider, taskUiReady } = view
-  const jiraSelection = view.jiraConnection.selection
+  const {
+    hostId,
+    provider,
+    setError,
+    setGithubPages,
+    setGithubRepoSources,
+    setGithubSourceErrors,
+    setGithubSourceFallbacks,
+    taskUiReady
+  } = view
   // Set while kept rows stand in for a read in flight; drives the header's refresh line, not the list spinner.
   const [revalidating, setRevalidating] = useState(false)
   // When the rows on screen were read from the host, possibly at an earlier launch.
@@ -72,7 +87,6 @@ export function useTaskListCache(view: TaskListView) {
         const { sources } = kept.github
         view.setGithubRepoSources((current) => ({ ...current, ...sources }))
         view.setGithubPages([kept.items])
-        view.setGithubCurrentPage(0)
         view.setGithubSourceErrors(kept.github.sourceErrors)
         view.setGithubSourceFallbacks(kept.github.sourceFallbacks)
         view.setGithubCountedTotalPages(kept.github.countedTotalPages)
@@ -107,9 +121,7 @@ export function useTaskListCache(view: TaskListView) {
 
   // Until Tasks is ready (connecting, offline, or waiting on its first read), the screen shows the list it showed last.
   useEffect(() => {
-    // A Jira list is one site's; the site chip comes from the Jira status, which a pick on the phone doesn't change.
-    const jiraSiteShown = lastList?.provider !== 'jira' || lastList.site === (jiraSelection ?? null)
-    if (taskUiReady || !lastList || !jiraSiteShown) {
+    if (taskUiReady || !lastList) {
       return
     }
     const key = taskListKey(hostId, lastList)
@@ -125,7 +137,7 @@ export function useTaskListCache(view: TaskListView) {
         awaitingStoredRef.current = null
       }
     }
-  }, [hostId, jiraSelection, lastList, paintRows, provider, taskUiReady, whenStored])
+  }, [hostId, lastList, paintRows, provider, taskUiReady, whenStored])
 
   // Stops a replaced or abandoned read before its next repo; the kept rows stay as they were.
   const cancelRead = useCallback((): void => {
@@ -147,6 +159,7 @@ export function useTaskListCache(view: TaskListView) {
       }
       const kept = key ? queryClient.getQueryData<TaskListSnapshot>(key) : undefined
       if (kept && key) {
+        view.setLoading(false)
         paintRows(key, kept, provider, true)
         return
       }
@@ -155,8 +168,10 @@ export function useTaskListCache(view: TaskListView) {
         shownProviderRef.current === provider &&
         (!key || shownListRef.current === hashKey(key))
       ) {
+        view.setLoading(false)
         setRevalidating(true)
       } else {
+        setRevalidating(false)
         view.setLoading(true)
       }
       if (key) {
@@ -170,17 +185,53 @@ export function useTaskListCache(view: TaskListView) {
   )
   // A read landed and its rows are on screen.
   const shown = useCallback(
-    (provider: string, params: HostQueryParams): void => {
+    (
+      provider: string,
+      params: HostQueryParams,
+      hostedRepos?: readonly RepoSummary[],
+      snapshot?: TaskListSnapshot,
+      keepPages = false
+    ): void => {
       awaitingStoredRef.current = null
       shownProviderRef.current = provider
+      queryClient.setQueryData(taskLastListKey(hostId, provider), params)
       const key = taskListKey(hostId, params)
-      shownListRef.current = hashKey(key)
+      const queryHash = hashKey(key)
+      shownListRef.current = queryHash
+      if (hostedRepos !== undefined) {
+        recordStreamSnapshotSource(queryClient, queryHash, hostedReposSignature(hostedRepos))
+      }
+      if (snapshot) {
+        setError(snapshot.notice ?? '')
+      }
+      if (snapshot?.github) {
+        const { github } = snapshot
+        setGithubRepoSources((current) => ({ ...current, ...github.sources }))
+        setGithubSourceErrors(github.sourceErrors)
+        setGithubSourceFallbacks(github.sourceFallbacks)
+        setGithubPages((pages) => [snapshot.items, ...(keepPages ? pages.slice(1) : [])])
+      }
       setRowsReadAt(queryClient.getQueryState(key)?.dataUpdatedAt || null)
     },
-    [hostId, queryClient]
+    [
+      hostId,
+      queryClient,
+      setError,
+      setGithubPages,
+      setGithubRepoSources,
+      setGithubSourceErrors,
+      setGithubSourceFallbacks
+    ]
   )
   const settle = useCallback((): void => {
     awaitingStoredRef.current = null
+    setRevalidating(false)
+  }, [])
+  // Drops the remembered list identity when a late-arriving server narrows away unrelated local rows.
+  const clearShown = useCallback((): void => {
+    awaitingStoredRef.current = null
+    shownProviderRef.current = null
+    shownListRef.current = null
     setRevalidating(false)
   }, [])
   // The GitHub page count lands after the rows; keep it with them.
@@ -196,5 +247,53 @@ export function useTaskListCache(view: TaskListView) {
     },
     [queryClient]
   )
-  return { revalidating, rowsReadAt, begin, shown, settle, cancelRead, rememberPageCount }
+  const beginInFlight = useCallback(
+    (params: HostQueryParams | null, savedRepoKey: string, currentRepos?: readonly TaskRepo[]) => {
+      if (!params) {
+        return null
+      }
+      const initialSignature =
+        currentRepos && currentRepos.length > 0
+          ? taskStreamSourceSignature(currentRepos, parseTaskRepoKey(savedRepoKey), null, false)
+          : undefined
+      const queryHash = hashKey(taskListKey(hostId, params))
+      const handle = beginStreamInFlightSource(queryClient, queryHash, initialSignature)
+      return {
+        setRepos: (repos: readonly TaskRepo[]) => handle.setSource(hostedReposSignature(repos)),
+        read: (
+          requestClient: RpcClient,
+          repos: readonly TaskRepo[],
+          isCurrent: () => boolean,
+          run: (signal: AbortSignal) => Promise<TaskListSnapshot>
+        ) =>
+          readTaskList(queryClient, { hostId, client: requestClient }, params, async (signal) => {
+            const next = await run(signal)
+            if (signal.aborted || !isCurrent()) {
+              throw new Error('Aborted')
+            }
+            recordStreamSnapshotSource(queryClient, queryHash, hostedReposSignature(repos))
+            return next
+          }),
+        clear: handle.clear
+      }
+    },
+    [hostId, queryClient]
+  )
+  const isListShown = useCallback(
+    (params: HostQueryParams | null): boolean =>
+      params !== null && shownListRef.current === hashKey(taskListKey(hostId, params)),
+    [hostId]
+  )
+  return {
+    revalidating,
+    rowsReadAt,
+    begin,
+    beginInFlight,
+    shown,
+    settle,
+    clearShown,
+    cancelRead,
+    rememberPageCount,
+    isListShown
+  }
 }

@@ -5,7 +5,7 @@ import type {
   OpenCodeUsageRange,
   OpenCodeUsageScope
 } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { OpenCodeUsageDetails } from './OpenCodeUsageDetails'
 import { StatCard } from './StatCard'
@@ -13,6 +13,7 @@ import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPa
 import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const RANGE_OPTIONS: OpenCodeUsageRange[] = ['7d', '30d', '90d', 'all']
 const SCOPE_OPTIONS: { value: OpenCodeUsageScope; label: string }[] = [
@@ -50,22 +51,22 @@ const RANGE_LABELS: Record<OpenCodeUsageRange, string> = {
 export function OpenCodeUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const scanState = useAppStore((state) => state.openCodeUsageScanState)
-  const failure = useAppStore((state) => state.openCodeUsageFailure)
+  const scanState = useAppStoreKey('openCodeUsageScanState')
+  const failure = useAppStoreKey('openCodeUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStore((state) => state.openCodeUsageSummary)
-  const daily = useAppStore((state) => state.openCodeUsageDaily)
-  const modelBreakdown = useAppStore((state) => state.openCodeUsageModelBreakdown)
-  const projectBreakdown = useAppStore((state) => state.openCodeUsageProjectBreakdown)
-  const recentSessions = useAppStore((state) => state.openCodeUsageRecentSessions)
-  const scope = useAppStore((state) => state.openCodeUsageScope)
-  const range = useAppStore((state) => state.openCodeUsageRange)
-  const observeOpenCodeUsage = useAppStore((state) => state.observeOpenCodeUsage)
-  const setOpenCodeUsageEnabled = useAppStore((state) => state.setOpenCodeUsageEnabled)
-  const refreshOpenCodeUsage = useAppStore((state) => state.refreshOpenCodeUsage)
-  const setOpenCodeUsageScope = useAppStore((state) => state.setOpenCodeUsageScope)
-  const setOpenCodeUsageRange = useAppStore((state) => state.setOpenCodeUsageRange)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const summary = useAppStoreKey('openCodeUsageSummary')
+  const daily = useAppStoreKey('openCodeUsageDaily')
+  const modelBreakdown = useAppStoreKey('openCodeUsageModelBreakdown')
+  const projectBreakdown = useAppStoreKey('openCodeUsageProjectBreakdown')
+  const recentSessions = useAppStoreKey('openCodeUsageRecentSessions')
+  const scope = useAppStoreKey('openCodeUsageScope')
+  const range = useAppStoreKey('openCodeUsageRange')
+  const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
+  const setOpenCodeUsageEnabled = appStoreActions.setOpenCodeUsageEnabled
+  const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
+  const setOpenCodeUsageScope = appStoreActions.setOpenCodeUsageScope
+  const setOpenCodeUsageRange = appStoreActions.setOpenCodeUsageRange
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeOpenCodeUsage)
 

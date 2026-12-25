@@ -1,3 +1,8 @@
+import {
+  applyLiveAgentSessionEvent,
+  createStructuredAgentSessionFrameHandler,
+  createStructuredAgentSessionFrameState
+} from './structured-agent-session-frame-handler'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
 import type { AgentSessionSubscribeEvent } from '../../agent-session-wire'
 import * as coalescing from './structured-agent-session-coalescer'
@@ -21,19 +26,10 @@ import type {
 import type { StructuredAgentSessionAction } from './structured-agent-session-reducer'
 import { createReconnectScheduler } from './structured-agent-session-reconnect'
 import { createStructuredAgentSessionSubscribeAsks } from './structured-agent-session-subscribe-asks'
-import type { StructuredAgentSessionSubscribeCapabilities } from './structured-agent-session-subscribe-asks'
+import type { StructuredAgentSessionLiveReadCredit } from './command-detail-authority'
+import type { StructuredAgentSessionLiveSubscribe } from './structured-agent-session-live-subscribe'
 
-/** One `agentSession.subscribe` stream, opened by whichever transport the client has. */
-export type StructuredAgentSessionLiveSubscribe = (
-  params: {
-    sessionId: string
-    cursor?: AgentJournalCursor
-    capabilities?: StructuredAgentSessionSubscribeCapabilities
-  },
-  onEvent: (event: AgentSessionSubscribeEvent) => void,
-  onError: (error: unknown) => void,
-  onClose: () => void
-) => Promise<{ unsubscribe: () => void }>
+export type { StructuredAgentSessionLiveSubscribe } from './structured-agent-session-live-subscribe'
 
 /** Resume from the last applied cursor after stream end/failure with capped exponential backoff. */
 export function startStructuredAgentSessionLiveRead(args: {
@@ -62,8 +58,11 @@ export function startStructuredAgentSessionLiveRead(args: {
   ) => Promise<AgentSessionCurrentRequestsPiece>
   /** Calls `retryNow` when the host is likely reachable again; returns what stops listening. */
   subscribeRetryNow: (retryNow: () => void) => () => void
+  /** The exact-command credit latch's view of each open and frame. */
+  credit?: StructuredAgentSessionLiveReadCredit
 }): {
   captureHistoryReadGuard: () => () => boolean
+  flush: () => void
   dispose: () => void
 } {
   let stopped = false
@@ -73,26 +72,18 @@ export function startStructuredAgentSessionLiveRead(args: {
   let unattachedSince: number | null = null
   let opening = false
   let openGeneration = 0
-  /** The open generation whose first frame has not arrived yet. */
-  let openingFrameGeneration = 0
-  let stateGeneration = 0
   let unsubscribe = (): void => {}
-  let readTextAppends: ReturnType<typeof createAgentSessionTextAppendReader> | null = null
-  /** An open whose stream must not be applied further; the next open replaces it. */
-  let replacedOpenGeneration = 0
+  const frame = createStructuredAgentSessionFrameState()
   const asks = createStructuredAgentSessionSubscribeAsks(args)
-  let shouldStopCoalescedEvent = (): boolean => true
   const coalescer = coalescing.createStructuredAgentSessionEventCoalescer((event) => {
-    if (!shouldStopCoalescedEvent()) {
-      args.applyEvent(event)
+    if (!frame.shouldStopCoalescedEvent()) {
+      applyLiveEvent(event)
     }
   }, args.coalesce)
   const reconnectScheduler = createReconnectScheduler({
     shouldStop: () => stopped || connected || failedFinally,
     reconnect: () => void open()
   })
-  // A reachable-again host should bypass outage-expanded retry delay.
-  const stopHostContactWatch = args.subscribeRetryNow(() => reconnectScheduler.retryNow())
   const loseContact = (): void => {
     connected = false
     // Flush before marking contact lost or buffered frames would appear to restore contact.
@@ -103,9 +94,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   }
   const isCurrentOpenGeneration = (candidate: number): boolean =>
     !stopped && candidate === openGeneration
-  const clearUnattachedReadGrace = (): void => {
-    unattachedSince = null
-  }
+  const clearUnattachedReadGrace = (): null => (unattachedSince = null)
   /** Older hosts can transiently refuse reads during attach/close. Reconnect through the grace window;
    * report persistent refusal afterwards instead of leaving an endless spinner. */
   const applyReadFailure = (error: unknown): void => {
@@ -127,19 +116,36 @@ export function startStructuredAgentSessionLiveRead(args: {
   }
   const captureHistoryReadGuard = (): (() => boolean) => {
     const readOpenGeneration = openGeneration
-    const readStateGeneration = stateGeneration
+    const readStateGeneration = frame.stateGeneration
     return () =>
-      !isCurrentOpenGeneration(readOpenGeneration) || readStateGeneration !== stateGeneration
+      !isCurrentOpenGeneration(readOpenGeneration) || readStateGeneration !== frame.stateGeneration
   }
   const requestReader = createAgentSessionCurrentRequestsReader({
     read: args.readCurrentRequests,
     complete: (marker, items) => args.applyRequests?.({ type: 'requests-complete', marker, items }),
     replaceMarker: (marker) => args.applyRequests?.({ type: 'requests-marker', marker }),
+    fail: (marker) => args.applyRequests?.({ type: 'requests-failed', marker }),
     error: reportReadFailure
   })
+  // A reachable-again host should bypass outage-expanded retry delay for both stream and requests.
+  const stopHostContactWatch = args.subscribeRetryNow(() => {
+    reconnectScheduler.retryNow()
+    requestReader.retryNow()
+  })
+  const applyLiveEvent = (
+    event: AgentSessionSubscribeEvent,
+    options?: { opensSubscription: true }
+  ): void =>
+    applyLiveAgentSessionEvent(
+      frame,
+      { applyEvent: args.applyEvent, getCursor: args.getCursor, isStopped: () => stopped },
+      requestReader,
+      event,
+      options
+    )
   /** Resume from the last applied cursor on a new stream, which starts with whole items. */
   const replaceStream = (eventOpenGeneration: number): void => {
-    replacedOpenGeneration = eventOpenGeneration
+    frame.replacedOpenGeneration = eventOpenGeneration
     asks.refuseAppends()
     if (!connected) {
       // Still opening: retry later; the open drops its handle when it lands.
@@ -151,57 +157,21 @@ export function startStructuredAgentSessionLiveRead(args: {
     connected = false
     void open()
   }
-  const handleEvent = (received: AgentSessionSubscribeEvent, eventOpenGeneration: number): void => {
-    if (
-      !isCurrentOpenGeneration(eventOpenGeneration) ||
-      eventOpenGeneration === replacedOpenGeneration
-    ) {
-      return
+  const handleEvent = createStructuredAgentSessionFrameHandler(
+    { ...args, applyEvent: applyLiveEvent },
+    frame,
+    {
+      asks,
+      coalescer,
+      reconnectScheduler,
+      requestReader,
+      captureHistoryReadGuard,
+      clearUnattachedReadGrace,
+      isCurrentOpenGeneration,
+      loseContact,
+      replaceStream
     }
-    const event = readTextAppends ? readTextAppends(received) : received
-    if (!event) {
-      replaceStream(eventOpenGeneration)
-      return
-    }
-    clearUnattachedReadGrace()
-    // Note delivered frames; local subscribe can resolve before the host refuses opening.
-    if (event.type !== 'end') {
-      reconnectScheduler.noteDelivered()
-    }
-    if (event.type === 'snapshot' || event.type === 'reset') {
-      requestReader.invalidate()
-      coalescer.flush()
-      if (!isCurrentOpenGeneration(eventOpenGeneration)) {
-        return
-      }
-      stateGeneration += 1
-      args.onHistoryReadInvalidated()
-      if (!isCurrentOpenGeneration(eventOpenGeneration)) {
-        return
-      }
-    } else if (event.type === 'end') {
-      loseContact()
-    }
-    const opensSubscription = event.type !== 'end' && openingFrameGeneration === eventOpenGeneration
-    if (opensSubscription) {
-      openingFrameGeneration = 0
-      asks.registered()
-    }
-    // First resumed batch replaces detached state; apply alone so coalescing cannot turn it into unchanged state.
-    if (opensSubscription) {
-      coalescer.flush()
-      if (isCurrentOpenGeneration(eventOpenGeneration)) {
-        args.applyEvent(event, { opensSubscription: true })
-        requestReader.observe(event.currentRequests)
-      }
-      return
-    }
-    shouldStopCoalescedEvent = captureHistoryReadGuard()
-    coalescer.push(event)
-    if (event.type !== 'end' && event.currentRequests?.sessionId === args.sessionId) {
-      requestReader.observe(event.currentRequests)
-    }
-  }
+  )
   async function open(): Promise<void> {
     if (stopped || connected) {
       return
@@ -217,7 +187,8 @@ export function startStructuredAgentSessionLiveRead(args: {
       return
     }
     const currentOpenGeneration = ++openGeneration
-    openingFrameGeneration = currentOpenGeneration
+    args.credit?.openGenerationAdvanced(currentOpenGeneration)
+    frame.openingFrameGeneration = currentOpenGeneration
     requestReader.invalidate()
     args.onHistoryReadInvalidated()
     unsubscribe()
@@ -231,16 +202,17 @@ export function startStructuredAgentSessionLiveRead(args: {
       }
       let closedDuringOpen = false
       const cursor = args.getCursor()
-      readTextAppends = textAppend ? createAgentSessionTextAppendReader(textAppend) : null
+      args.credit?.subscribeCursor(currentOpenGeneration, cursor)
+      frame.readTextAppends = textAppend ? createAgentSessionTextAppendReader(textAppend) : null
       const handle = await args.subscribe(
         {
           sessionId: args.sessionId,
           ...(cursor ? { cursor } : {}),
           ...(capabilities ? { capabilities } : {})
         },
-        (event) => {
+        (event, runtimeId) => {
           closedDuringOpen ||= event.type === 'end'
-          handleEvent(event, currentOpenGeneration)
+          handleEvent(event, currentOpenGeneration, runtimeId)
         },
         (error) => {
           if (!isCurrentOpenGeneration(currentOpenGeneration)) {
@@ -262,7 +234,7 @@ export function startStructuredAgentSessionLiveRead(args: {
       if (
         !isCurrentOpenGeneration(currentOpenGeneration) ||
         closedDuringOpen ||
-        replacedOpenGeneration === currentOpenGeneration
+        frame.replacedOpenGeneration === currentOpenGeneration
       ) {
         handle.unsubscribe()
         if (isCurrentOpenGeneration(currentOpenGeneration)) {
@@ -307,6 +279,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   }
   return {
     captureHistoryReadGuard,
+    flush: () => coalescer.flush(),
     dispose: () => {
       stopped = true
       requestReader.invalidate()

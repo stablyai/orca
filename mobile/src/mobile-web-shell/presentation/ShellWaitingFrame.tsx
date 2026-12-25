@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Animated, Easing, StyleSheet, Text, View } from 'react-native'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import type { Translate } from '../../i18n/mobile-i18n'
+import { ITEM_ONLY_PARAM } from '../../navigation/host-stack-navigation'
+import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
+import { spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 // Ease in to hold opacity while the compositor catches up with the reported renderer paint; linear fade exposed two bare-surface frames.
 export const SHELL_PAGE_COVER_FADE_MS = 100
+
+export function shellOpeningLabel(route: BridgeInitRoute, t: Translate): string {
+  return route.params?.[ITEM_ONLY_PARAM] === '1'
+    ? t('session.routeScreen.openingItem', 'Opening item')
+    : t('webShell.shellStateScreen.openingWorkspace', 'Opening workspace')
+}
 
 // Keep indicator and caption layout fixed so waiting screens share the same label height.
 export function ShellWaitingFrame({
@@ -18,7 +26,8 @@ export function ShellWaitingFrame({
   indicator?: ReactNode
   caption?: string
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       <View style={styles.indicatorSlot}>
@@ -33,9 +42,8 @@ export function ShellWaitingFrame({
 }
 
 // Cover the mounted view until first paint, not ready; keep it noninteractive so a missing report cannot block an otherwise usable page.
-export function ShellPageCover({ visible }: { visible: boolean }) {
-  const t = useMobileTranslation()
-  useMobileColorScheme()
+export function ShellPageCover({ visible, label }: { visible: boolean; label: string }) {
+  const styles = useThemedStyles(stylesSheet)
   const opacity = useRef(new Animated.Value(1)).current
   const [mounted, setMounted] = useState(visible)
 
@@ -71,14 +79,12 @@ export function ShellPageCover({ visible }: { visible: boolean }) {
       testID="mobile-web-shell-cover"
       pointerEvents="none"
     >
-      <ShellWaitingFrame
-        label={t('webShell.shellStateScreen.openingWorkspace', 'Opening workspace')}
-      />
+      <ShellWaitingFrame label={label} />
     </Animated.View>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   cover: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

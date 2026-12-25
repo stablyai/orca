@@ -16,13 +16,15 @@ import { readOpenCodeDatabase } from './session-scanner-opencode-sqlite-open'
 import { readPartDataRow, readSessionRow } from './session-scanner-opencode-sqlite-rows'
 import {
   canCountOpenCodeMessages,
-  canReadOpenCodeMessageParts
+  canReadOpenCodeMessageParts,
+  openCodeVisiblePartFilter
 } from './session-scanner-opencode-sqlite-schema'
 import { normalizeTitleText } from '../../../parsing/session-scanner-text-normalization'
 import { zcodeVisibleMessageFilter } from '../../zcode/session-scanner-zcode-visibility'
 import { zcodeTranscriptOrder } from '../../zcode/session-scanner-zcode-order'
 import type SyncDatabase from '../../../../sqlite/sync-database'
 import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
+import { sessionTokenTotal } from '../../../../opencode-usage/opencode-usage-row-queries'
 
 const OPENCODE_SQLITE_PREVIEW_LIMIT = 5
 // Bound previews to recent messages to avoid scanning large historical tool blobs; worker timeout caps residual work.
@@ -77,6 +79,7 @@ function buildSessionQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): strin
                  ${sessionNumberColumnSelect(db, 'tokens_output')} AS tokens_output,
                  ${sessionNumberColumnSelect(db, 'tokens_reasoning')} AS tokens_reasoning,
                  ${sessionNumberColumnSelect(db, 'tokens_cache_read')} AS tokens_cache_read,
+                 ${sessionNumberColumnSelect(db, 'tokens_cache_write')} AS tokens_cache_write,
                  ${sessionNumberColumnSelect(db, 'cost')} AS cost,
                  ${messageCountSubquery} AS message_count
           FROM session s
@@ -174,10 +177,12 @@ function readFirstUserPromptFromOpenCodeDb(
                    ${zcodeVisibleMessageFilter(agent)}
                    AND json_extract(m.data, '$.role') = 'user'
                    AND json_extract(fp.data, '$.type') = 'text'
+                   ${openCodeVisiblePartFilter('fp')}
                  ORDER BY ${zcodeTranscriptOrder(db, agent, 'message', 'm', 'ASC')}
                  LIMIT 1
                )
            AND json_extract(p.data, '$.type') = 'text'
+           ${openCodeVisiblePartFilter()}
          ORDER BY ${zcodeTranscriptOrder(db, agent, 'part', 'p', 'ASC')}
          LIMIT ${FIRST_USER_PROMPT_PART_LIMIT}`
       )
@@ -220,6 +225,7 @@ function buildPreviewQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): strin
           JOIN part p ON p.message_id = m.id
           WHERE json_extract(m.data, '$.role') IN ('user','assistant')
             AND json_extract(p.data, '$.type') = 'text'
+            ${openCodeVisiblePartFilter()}
           ORDER BY ${
             agent === 'zcode'
               ? `${zcodeTranscriptOrder(db, agent, 'message', 'm', 'DESC')}, ${zcodeTranscriptOrder(db, agent, 'part', 'p', 'DESC')}`
@@ -275,8 +281,7 @@ export function readOpenCodeSqliteSession(args: {
   accumulator.title = normalizeTitleText(row.title ?? '')
   accumulator.cwd = row.directory
   accumulator.model = extractModelId(row.model_json)
-  accumulator.totalTokens =
-    (row.tokens_input ?? 0) + (row.tokens_output ?? 0) + (row.tokens_reasoning ?? 0)
+  accumulator.totalTokens = sessionTokenTotal(row)
   accumulator.messageCount = row.message_count ?? 0
   updateTimeline(accumulator, row.time_created)
   updateTimeline(accumulator, row.time_updated)

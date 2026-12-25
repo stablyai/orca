@@ -1,5 +1,6 @@
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
+import { isOrcaJournalSessionPath } from './orca-journal-session-path'
 
 export function clineMessagesPathForMetadata(filePath: string): string {
   return filePath.endsWith('.json') ? `${filePath.slice(0, -'.json'.length)}.messages.json` : ''
@@ -7,6 +8,17 @@ export function clineMessagesPathForMetadata(filePath: string): string {
 
 export function kiroTranscriptPathForMetadata(filePath: string): string {
   return filePath.endsWith('.json') ? `${filePath}l` : ''
+}
+
+export function kiroV3TranscriptPathForManifest(filePath: string): string {
+  return getRuntimePathBasename(filePath) === 'session.json'
+    ? replaceSessionFileName(filePath, 'messages.jsonl')
+    : ''
+}
+
+/** Legacy Grok rows are sessions/<group>/<id>/summary.json; agent-host rows are their own .jsonl. */
+export function isGrokLegacySummaryPath(filePath: string): boolean {
+  return getRuntimePathBasename(filePath) === 'summary.json'
 }
 
 export function grokTranscriptPathForMetadata(filePath: string): string {
@@ -38,6 +50,7 @@ const logFileResolvers = {
   omp: jsonlLog,
   'prime-agent': jsonlLog,
   cursor: jsonlLog,
+  gemini: (filePath) => jsonLog(filePath) ?? jsonlLog(filePath),
   antigravity: jsonlLog,
   rovo: (filePath) =>
     getRuntimePathBasename(filePath) === 'metadata.json'
@@ -48,9 +61,9 @@ const logFileResolvers = {
   opencode2: () => null,
   zcode: () => null,
   grok: (filePath) =>
-    getRuntimePathBasename(filePath) === 'summary.json'
+    isGrokLegacySummaryPath(filePath)
       ? grokTranscriptPathForMetadata(filePath)
-      : null,
+      : jsonlLog(filePath),
   openclaw: jsonlLog,
   devin: jsonLog,
   droid: jsonlLog,
@@ -59,12 +72,18 @@ const logFileResolvers = {
   kimi: () => null,
   muse: jsonlLog,
   jcode: jsonLog,
-  kiro: (filePath) => kiroTranscriptPathForMetadata(filePath) || null
+  kiro: (filePath) =>
+    kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null,
+  // Compressed .jsonl.zstd DSH logs cannot open as plain text in Monaco; match Codex's .jsonl-only policy.
+  dsh: jsonlLog
 } satisfies Record<AiVaultAgent, LogFileResolver>
 
 export function aiVaultSessionLogFilePath(
   session: Pick<AiVaultSession, 'agent' | 'filePath'>
 ): string | null {
   const filePath = session.filePath.trim()
-  return filePath ? logFileResolvers[session.agent](filePath) : null
+  if (!filePath || isOrcaJournalSessionPath(filePath)) {
+    return null
+  }
+  return logFileResolvers[session.agent](filePath)
 }

@@ -98,13 +98,17 @@ export function NativeChatPaneFileDropSurface({
       return Boolean(claim && !claim.disabled)
     },
     captureDestination: (event) => claimForTarget(event.target)?.captureExternalDrop(),
+    // An accepted drop belongs to the composer captured at drop time, which settles or reports it even if this pane is gone.
+    isDestinationLive: ({ destination }) => destination !== undefined,
     onDrop: async (prepared, { destination }) => {
       setIsDragActive(false)
       for (const failure of prepared.failures) {
         const message = getNativeFileDropRejectionMessage(failure)
         toast.error(message.title, { description: message.description })
       }
-      await destination?.(prepared.paths)
+      await (prepared.storedChatImagePaths?.length
+        ? destination?.(prepared.paths, { storedChatImagePaths: prepared.storedChatImagePaths })
+        : destination?.(prepared.paths))
     }
   })
   const register = useMemo<RegisterPaneDropClaim>(

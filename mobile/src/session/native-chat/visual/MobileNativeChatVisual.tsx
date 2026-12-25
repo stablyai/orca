@@ -3,9 +3,9 @@ import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'rea
 import { Maximize2, X } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
-import { colors, radii, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { radii, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
@@ -14,7 +14,8 @@ import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-c
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 
 function MobileNativeChatVisualPlaceholder() {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <View style={[styles.frame, styles.placeholder]}>
       <ActivityIndicator size="small" color={colors.textMuted} />
@@ -41,7 +42,8 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   directive: NativeChatVisualDirective
   source: MobileNativeChatVisualSource
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { state, retry } = useMobileNativeChatVisual(source, directive.file)
   const [frameFailed, setFrameFailed] = useState(false)
@@ -79,6 +81,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
     <View style={styles.frame}>
       <MobileNativeChatVisualFrame
         html={state.html}
+        hasLocalImages={state.hasLocalImages}
         title={title}
         mode="inline"
         onFailed={onFrameFailed}
@@ -101,6 +104,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
       {fullscreen ? (
         <MobileNativeChatVisualFullscreen
           html={state.html}
+          hasLocalImages={state.hasLocalImages}
           title={title}
           onClose={closeFullscreen}
           onFailed={onFrameFailed}
@@ -112,16 +116,19 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
 
 function MobileNativeChatVisualFullscreen({
   html,
+  hasLocalImages,
   title,
   onClose,
   onFailed
 }: {
   html: string
+  hasLocalImages: boolean
   title: string
   onClose: () => void
   onFailed: () => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
   return (
@@ -151,24 +158,30 @@ function MobileNativeChatVisualFullscreen({
             <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
           </Pressable>
         </View>
-        <MobileNativeChatVisualFrame
-          html={html}
-          title={title}
-          mode="fullscreen"
-          onFailed={onFailed}
-        />
+        <View style={styles.sheetBody}>
+          <MobileNativeChatVisualFrame
+            html={html}
+            hasLocalImages={hasLocalImages}
+            title={title}
+            mode="fullscreen"
+            onFailed={onFailed}
+          />
+        </View>
       </View>
     </Modal>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   frame: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     borderRadius: radii.surface,
     marginBottom: spacing.sm,
-    overflow: 'hidden'
+    overflow: 'hidden',
+    // The page sets body{margin:0}; this inset keeps its content off the border, in the page's own colour.
+    padding: spacing.md,
+    backgroundColor: colors.bgBase
   },
   placeholder: {
     height: MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT,
@@ -186,11 +199,12 @@ const styles = themedStyleSheet(() => ({
     borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bgPanel,
+    backgroundColor: colors.chatPanel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
   },
   sheet: { flex: 1, backgroundColor: colors.bgBase },
+  sheetBody: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',

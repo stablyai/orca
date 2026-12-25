@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { normalizeToolInput } from '../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { ownApprovalRecord } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-record'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
 
 /** Which shield the line shows: an answer either way, or a prompt that closed with none. */
 export type NativeChatApprovalRecordTone = 'allowed' | 'denied' | 'open' | 'closed'
@@ -16,6 +17,8 @@ export type NativeChatApprovalRecordLine = {
   values: { tool: string; task?: string; answer?: string }
   detail: string | null
   reason?: { label: string; text: string }
+  /** The person's words sent with the answer, shown under the line. */
+  said?: string
   at: number | null
   opensWorker?: true
 }
@@ -36,12 +39,13 @@ export function ownApprovalRecordLine(
   body: AgentJournalApprovalItem,
   t: Translate
 ): NativeChatApprovalRecordLine {
-  const record = ownApprovalRecord(body)
+  const record = ownApprovalRecord(body, sayNativeChatApprovalTranslated)
   const { tool } = record
   const line = {
     tone: record.tone,
     detail: approvalRecordDetail(body.detail),
-    at: body.resolution.resolvedAt
+    at: body.resolution.resolvedAt,
+    ...(body.resolution.feedback ? { said: body.resolution.feedback } : {})
   }
   switch (record.sentence) {
     case 'cancelled':

@@ -5,7 +5,11 @@ import type { AppState } from '../types'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ProjectHostSetupProjection } from '../../../../shared/project/host-setup/project-host-setup-projection'
+import type { DeferredCatalogIcons } from '../../../../shared/repository/appearance/deferred-catalog-icons'
+import {
+  projectHostSetupProjectionFromRepos,
+  type ProjectHostSetupProjection
+} from '../../../../shared/project/host-setup/project-host-setup-projection'
 import {
   reconcileReadoptedSshRepoRows,
   type SshRepoReconciliation
@@ -17,15 +21,18 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
-import { fetchProjectHostSetupCompatibility } from '../projects/project-host-routing'
+import {
+  CATALOG_READ_TIMEOUTS,
+  fetchProjectHostSetupCompatibility
+} from '../projects/project-host-routing'
 import { mergeFetchedReposForHost } from './repo-catalog-identity'
 import { dropWorktreeRowsOfDroppedRepos } from './dropped-repo-worktree-rows'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
 import { withoutPendingRuntimeRepoRemovals } from './pending-runtime-repo-removals'
 
-export type FetchedRepoCatalog = {
+export type FetchedRepoCatalog = DeferredCatalogIcons & {
   repos: readonly Repo[]
-  projectHostSetupCompatibility: ProjectHostSetupProjection
+  projectHostSetupCompatibility: ProjectHostSetupProjection & DeferredCatalogIcons
   hostId: ReturnType<typeof getRuntimeTargetHostId>
   /** This store's repo rows when the request went out; a registration added since is not its to drop. */
   reposAtRequest: readonly Repo[]
@@ -36,22 +43,26 @@ export type FetchedRepoCatalog = {
 export async function fetchRepoCatalogForTarget(
   target: RuntimeClientTarget,
   reposAtRequest: readonly Repo[],
-  sourceOwner?: AppState['githubSourceCollections']
+  sourceOwner?: AppState['githubSourceCollections'],
+  params?: { deferInlineIcons: true }
 ): Promise<FetchedRepoCatalog> {
   const sourceWrites = sourceOwner?.catalogSnapshot()
-  const fetchedRepos =
+  const repoList =
     target.kind === 'local'
-      ? await window.api.repos.list()
-      : (
-          await callRuntimeRpc<{ repos: Repo[] }>(target, 'repo.list', undefined, {
-            timeoutMs: 15_000,
-            reuseRecentCompatibilityFailure: true
-          })
-        ).repos
-  const repos = fetchedRepos.map((repo) => adoptFromEndpoint(target, { kind: 'repo', row: repo }))
+      ? { repos: await window.api.repos.list(), deferredIcons: undefined }
+      : callRuntimeRpc<{ repos: Repo[] } & DeferredCatalogIcons>(target, 'repo.list', params, {
+          ...CATALOG_READ_TIMEOUTS,
+          reuseRecentCompatibilityFailure: true
+        })
+  const [listing, projects] = await Promise.all([
+    repoList,
+    fetchProjectHostSetupCompatibility(target, params)
+  ])
+  const repos = listing.repos.map((row) => adoptFromEndpoint(target, { kind: 'repo', row }))
   return {
     repos,
-    projectHostSetupCompatibility: await fetchProjectHostSetupCompatibility(target, repos),
+    deferredIcons: listing.deferredIcons,
+    projectHostSetupCompatibility: projects ?? projectHostSetupProjectionFromRepos(repos),
     hostId: getRuntimeTargetHostId(target),
     reposAtRequest,
     sourceOwner,

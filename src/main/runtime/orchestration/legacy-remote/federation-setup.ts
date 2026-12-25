@@ -1,9 +1,11 @@
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   applyWaitForSetupOutcome,
   type WorkerSetupReceipt
 } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
+import { recordCreatedFederatedTerminalCustody } from './federation-attachment-authority'
 import { isFederationResidualEffect, type FederationEffect } from './federation-effects'
 
 type FederationSetupStageArgs = {
@@ -11,12 +13,13 @@ type FederationSetupStageArgs = {
   dispatchId: string
   worktreeId: string
   terminalHandle: string
+  terminalCreation?: Pick<RuntimeTerminalCreate, 'ptyId' | 'incarnationId'>
   setup: WorkerSetupReceipt
   effects: FederationEffect[]
 }
 
 function recordStage(args: FederationSetupStageArgs, stage: string): void {
-  args.db.recordRemoteAttachmentStage({
+  args.db.remoteAttachments.recordRemoteAttachmentStage({
     dispatchId: args.dispatchId,
     stage,
     worktreeId: args.worktreeId,
@@ -25,6 +28,24 @@ function recordStage(args: FederationSetupStageArgs, stage: string): void {
     effects: args.effects,
     residualResources: args.effects.filter(isFederationResidualEffect)
   })
+}
+
+export function beginFederatedReadinessStage(
+  runtime: OrcaRuntimeService,
+  args: FederationSetupStageArgs,
+  created: boolean
+): boolean {
+  if (persistFederatedSetupSpawnFailure(args)) {
+    try {
+      recordCreatedFederatedTerminalCustody(runtime, args, created)
+    } catch {
+      // Setup spawn failure already persisted residuals; preserve that failure reason.
+    }
+    return false
+  }
+  persistFederatedReadinessStage(args)
+  recordCreatedFederatedTerminalCustody(runtime, args, created)
+  return true
 }
 
 export function persistFederatedReadinessStage(args: FederationSetupStageArgs): void {
@@ -68,24 +89,25 @@ export function monitorFederatedSetup(
       const effects = args.effects.map((effect) =>
         effect.kind === 'setup' ? { ...effect, state: setupState } : effect
       )
-      const evidence = args.db.updateRemoteAttachmentSetupEvidence({
+      const evidence = args.db.remoteAttachments.updateRemoteAttachmentSetupEvidence({
         dispatchId: args.dispatchId,
         setupState,
         effects
       })
-      if (!evidence.changed) {
+      // Why: home reads setup_state through worker-show; a relayed success mail only wakes its coordinator.
+      if (!evidence.changed || setupState === 'succeeded') {
         return
       }
-      args.db.enqueueFederationRelay({
+      args.db.relayQueue.enqueueFederationRelay({
         dispatchId: args.dispatchId,
         direction: 'to_home',
         kind: 'status',
         payload: JSON.stringify({
           from: `dispatch:${args.dispatchId}`,
-          subject: `Setup ${setupState} for worker ${args.dispatchId}`,
+          subject: `Setup failed for worker ${args.dispatchId}`,
           body: '',
           type: 'status',
-          priority: setupState === 'failed' ? 'high' : 'normal',
+          priority: 'high',
           threadId: null,
           payload: JSON.stringify({
             dispatchId: args.dispatchId,

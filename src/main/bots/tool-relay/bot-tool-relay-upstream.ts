@@ -2,7 +2,18 @@
 // a deadline for the server's response headers, and the response streamed back at the agent's pace.
 import { once } from 'node:events'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
+import { defaultProxySession } from '../../network/electron-default-proxy-session'
+import { getMainHttpClient } from '../../network/http-client'
+import {
+  isProxySessionApplicationReady,
+  proxySessionPolicyGeneration
+} from '../../network/proxy-settings'
 import type { BotToolCredentialAnswer } from '../tool-oauth/bot-tool-credential-source'
+import { fetchOverNodeHttp } from './bot-tool-relay-loopback-fetch'
 import { header, RelayRefusal } from './bot-tool-relay-requests'
 
 export type RelayFetch = (url: string, init: RequestInit) => Promise<Response>
@@ -12,6 +23,7 @@ export type ReadyAnswer = Extract<BotToolCredentialAnswer, { kind: 'ready' }>
 const POST_HEADERS_DEADLINE_MS = 5 * 60_000
 const OTHER_HEADERS_DEADLINE_MS = 30_000
 const HEADERS_LATE = Symbol('headers late')
+const MAX_REDIRECTS = 5
 // Belong to one connection, not the request; RFC 9110 §7.6.1.
 const HOP_BY_HOP_HEADERS = [
   'connection',
@@ -39,6 +51,51 @@ const DROPPED_RESPONSE_HEADERS = new Set([
   'www-authenticate'
 ])
 
+/**
+ * Follows Orca's proxy settings, except plain-http loopback that Chromium would send direct (only a
+ * `<-loopback>` rule proxies it): its 6 sockets per host let 6 sessions' open event streams stall
+ * every call. Not isLoopbackHttpUrl, which also takes https and 0.0.0.0.
+ */
+export async function fetchRelayUpstream(url: string, init: RequestInit): Promise<Response> {
+  return isPlainHttpLoopback(url) && (await chromiumSendsDirect(url, init.signal ?? undefined))
+    ? fetchOverNodeHttp(url, init)
+    : getMainHttpClient().fetch(url, init)
+}
+
+/** Without a Chromium session the main client is Node's fetch, which has no per-host cap. */
+async function chromiumSendsDirect(url: string, signal: AbortSignal | undefined): Promise<boolean> {
+  const proxySession = defaultProxySession()
+  // Until the newest proxy policy applies, the main client waits for it (or fails closed).
+  if (!proxySession || !isProxySessionApplicationReady(proxySession)) {
+    return false
+  }
+  const generation = proxySessionPolicyGeneration(proxySession)
+  let route: string
+  try {
+    route = await waitForPromiseWithSignal(proxySession.resolveProxy(url), signal)
+  } catch (error) {
+    // A caller that gave up (the 504 deadline) must not start a second attempt through the client.
+    if (isAbortSignalReason(signal, error)) {
+      throw error
+    }
+    return false
+  }
+  // A policy that started or finished applying mid-check can answer for the rules it replaced.
+  return route === 'DIRECT' && generation === proxySessionPolicyGeneration(proxySession)
+}
+
+function isPlainHttpLoopback(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url)
+    return (
+      protocol === 'http:' &&
+      (hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname))
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Sends the call with the credential's headers; the 504 deadline covers only the wait for headers. */
 export async function sendUpstream(
   fetchUpstream: RelayFetch,
@@ -57,6 +114,8 @@ export async function sendUpstream(
       value !== undefined &&
       !DROPPED_REQUEST_HEADERS.has(name) &&
       !name.startsWith('proxy-') &&
+      // Browser fetch metadata; Electron's fetch fails a forwarded Sec-Fetch-Mode: cors that has no origin.
+      !name.startsWith('sec-fetch-') &&
       !named.has(name) &&
       !saved.has(name)
     ) {
@@ -69,15 +128,31 @@ export async function sendUpstream(
     req.method === 'POST' ? POST_HEADERS_DEADLINE_MS : OTHER_HEADERS_DEADLINE_MS
   )
   try {
-    // Bounds the wait for headers only; the timer is cleared before any of the body is read.
-    return await fetchUpstream(answer.url, {
-      method: req.method,
-      headers: { ...headers, ...answer.headers },
-      ...(body ? { body: new Uint8Array(body) } : {}),
-      // fetch keeps custom headers across a redirect to another host, so none is followed.
-      redirect: 'manual',
-      signal: AbortSignal.any([signal, deadline.signal])
-    })
+    let url = answer.url
+    for (let hop = 0; ; hop += 1) {
+      // Bounds the wait for headers only; the timer is cleared before any of the body is read.
+      const response = await fetchUpstream(url, {
+        method: req.method,
+        headers: { ...headers, ...answer.headers },
+        ...(body
+          ? {
+              body:
+                body.buffer instanceof ArrayBuffer
+                  ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+                  : new Uint8Array(body)
+            }
+          : {}),
+        // fetch keeps custom headers across a redirect to another host, so each hop is checked here.
+        redirect: 'manual',
+        signal: AbortSignal.any([signal, deadline.signal])
+      })
+      const next = hop < MAX_REDIRECTS ? sameOriginRedirect(response, url) : null
+      if (next === null) {
+        return response
+      }
+      await response.body?.cancel()
+      url = next
+    }
   } catch (error) {
     if (deadline.signal.aborted && !signal.aborted) {
       throw new RelayRefusal(504, 'The tool’s server didn’t answer in time.')
@@ -88,12 +163,18 @@ export async function sendUpstream(
   }
 }
 
-/** Sends the response's headers at once, then its body as fast as the agent takes it. */
-export async function streamUpstreamResponse(
-  res: ServerResponse,
-  upstream: Response,
-  signal: AbortSignal
-): Promise<void> {
+/** Where a 307 or 308, which keep the method and body, stays on `url`'s exact origin; else null. */
+function sameOriginRedirect(response: Response, url: string): string | null {
+  const location = response.headers.get('location')
+  if ((response.status !== 307 && response.status !== 308) || location === null) {
+    return null
+  }
+  const next = URL.parse(location, url)
+  return next !== null && next.origin === new URL(url).origin ? next.href : null
+}
+
+/** Writes upstream response headers (scrubbing hop-by-hop and auth challenge headers) and flushes. */
+export function writeUpstreamHeaders(res: ServerResponse, upstream: Response): void {
   const out: Record<string, string | string[]> = {}
   const named = connectionHeaders(upstream.headers.get('connection') ?? undefined)
   upstream.headers.forEach((value, name) => {
@@ -105,6 +186,15 @@ export async function streamUpstreamResponse(
   res.writeHead(upstream.status === 401 ? 403 : upstream.status, out)
   // Sent now, so an event stream that stays quiet still reaches the agent as open.
   res.flushHeaders()
+}
+
+/** Sends the response's headers at once, then its body as fast as the agent takes it. */
+export async function streamUpstreamResponse(
+  res: ServerResponse,
+  upstream: Response,
+  signal: AbortSignal
+): Promise<void> {
+  writeUpstreamHeaders(res, upstream)
   if (!upstream.body) {
     res.end()
     return

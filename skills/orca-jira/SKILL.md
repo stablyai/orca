@@ -30,11 +30,11 @@ running anything; do not create a shell variable or run `ORCA` literally. This w
 same way in POSIX shells, PowerShell, and cmd.exe.
 
 If the selected executable cannot run, report its exact error and stop. Do not fall through
-to another executable, which could silently target a different Orca build. Exception: on
-Windows, when `ORCA_CLI_COMMAND` or `ORCA_TERMINAL_HANDLE` is set (Orca supplied the
-executable), a sandboxed shell that reports it as not recognized or access denied before
-Orca itself runs cannot read Orca's install. Re-run that command, and later Orca commands,
-with escalated permissions before giving up.
+to another executable, which could silently target a different Orca build. Exception: when
+`ORCA_CLI_COMMAND` or `ORCA_TERMINAL_HANDLE` is set (Orca supplied the executable), a
+sandboxed shell that reports it as not found (`No such file or directory`, exit 127), not
+recognized or access denied before Orca itself runs cannot read Orca's install. Re-run that
+command, and later Orca commands, with escalated permissions before giving up.
 
 ## Load the version-matched guide before running Orca commands
 
@@ -51,7 +51,7 @@ few seconds and retry the command. Before retrying a command that changes someth
 whether it already took effect, and reuse any request ID the error names. `ORCA open` can
 bring Orca's window to the front over the user's work, so never run it to retry a failed
 command. Run it only when the user asks, or when Orca is really not running:
-`ORCA status --json` reports `result.app.running: false`, or every command, `ORCA status`
+`ORCA status --json` reports `result.app.running: false` and no `result.app.restarting`, or every command, `ORCA status`
 included, still cannot connect after about 30 seconds of retries. If a command fails with
 `runtime_access_denied`, your sandbox blocked the connection: re-run it with escalated
 permissions, and do not run `ORCA open` or restart Orca. If `skills get` is unknown, explain

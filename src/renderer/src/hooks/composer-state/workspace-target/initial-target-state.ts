@@ -4,8 +4,9 @@ import type { ComposerInitialTargetModel } from './initial-target-model'
 type ComposerInitialTargetStateInput = Pick<
   ComposerModel,
   | 'actionableHostIds'
+  | 'activeWorkspaceExecutionHostId'
+  | 'defaultWorktreeHostId'
   | 'eligibleRepos'
-  | 'decisions'
   | 'initialProjectGroupId'
   | 'initialRepoId'
   | 'initialTaskSourceContext'
@@ -27,11 +28,13 @@ import { isWorkspaceStatusId } from '../../../../../shared/workspace/status/work
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import { findActionableFolderProjectGroup } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import { resolveInitialWorkspaceRunSeed } from '../composer-decisions'
 
 export function useComposerInitialTargetState(input: ComposerInitialTargetStateInput) {
   const {
     actionableHostIds,
-    decisions,
+    activeWorkspaceExecutionHostId,
+    defaultWorktreeHostId,
     eligibleRepos,
     initialProjectGroupId,
     initialRepoId,
@@ -48,7 +51,6 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     workspaceHostScope,
     workspaceStatuses
   } = input
-  const { resolveInitialWorkspaceRunSeed } = decisions
 
   const draftRepoId = persistDraft ? (newWorkspaceDraft?.repoId ?? null) : null
 
@@ -90,6 +92,8 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     projectHostSetupId: initialRunSeed.projectHostSetupId,
     projectHostSetupHostId: initialWorkspaceTarget ? initialRunSeed.hostId : null,
     focusedHostScope: workspaceHostScope,
+    preferredHostId: defaultWorktreeHostId,
+    activeHostId: activeWorkspaceExecutionHostId,
     actionableHostIds
   })
 
@@ -138,6 +142,10 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
   )
 
   const initialProjectGroupAppliedRef = useRef(Boolean(initialFolderProjectGroup))
+
+  const userSelectedHostRef = useRef(
+    Boolean(initialWorkspaceTarget?.hostId || initialWorkspaceTarget?.projectHostSetupId)
+  )
 
   const [projectError, setProjectError] = useState<string | null>(null)
 
@@ -199,6 +207,7 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     selectedProjectGroupId,
     setSelectedProjectGroupId,
     initialProjectGroupAppliedRef,
+    userSelectedHostRef,
     projectError,
     setProjectError,
     repoId,

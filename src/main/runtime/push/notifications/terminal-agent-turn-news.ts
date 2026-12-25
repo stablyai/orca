@@ -3,7 +3,11 @@ import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-tr
 import { mainAgentTurnInterrupted } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { agentTurnEndedOnPurpose } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { AGENT_DONE_QUIET_MS } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import {
+  AGENT_DONE_QUIET_MS,
+  createAuthBlockQuietGate,
+  isTransientAuthBlockStatus
+} from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { isPiCompatibleAgentType } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 
 export type TerminalAgentTurnNewsItem = {
@@ -38,6 +42,10 @@ type PendingFinish = {
 export class TerminalAgentTurnNews<Prepared> {
   // A pane's pending finish, until it is sent or the pane moves on.
   private readonly pendingByPane = new Map<string, PendingFinish>()
+  private readonly authQuietByPane = new Map<
+    string,
+    ReturnType<typeof createAuthBlockQuietGate<AgentStatusIpcPayload>>
+  >()
   // Per pane, the `turnCompletedAt` of the turn last announced (or restored), until the next turn.
   private readonly finishedTurnByPane = new Map<string, number>()
   // Panes that reported live work since their last finish: as the window's, only those wait out
@@ -49,6 +57,7 @@ export class TerminalAgentTurnNews<Prepared> {
   observe(change: AgentPaneChange): void {
     const { paneKey } = change
     if (change.kind === 'seeded') {
+      this.clearAuthQuiet(paneKey)
       if (change.phase !== 'rest') {
         this.seed(paneKey)
       }
@@ -57,9 +66,12 @@ export class TerminalAgentTurnNews<Prepared> {
     if (change.kind === 'observed') {
       if (change.phase === 'working') {
         this.observeWorking(paneKey, change.workspace?.worktreeId)
+      } else if (change.phase === 'needs-you') {
+        this.authQuietByPane.get(paneKey)?.sync()
       }
       return
     }
+    this.clearAuthQuiet(paneKey)
     const { transition } = change
     this.tellOptIn(change)
     const finished = transition === 'turn-finished' || transition === 'errored'
@@ -87,7 +99,11 @@ export class TerminalAgentTurnNews<Prepared> {
       return
     }
     if (transition === 'needs-input') {
-      this.announce(paneKey, change.workspace.worktreeId, row, false)
+      if (isTransientAuthBlockStatus(row)) {
+        this.deferAuthBlock(paneKey, change.workspace.worktreeId, row)
+      } else {
+        this.announce(paneKey, change.workspace.worktreeId, row, false)
+      }
       return
     }
     // Goal and Pi agents report a milestone done mid-run; work resuming within the window cancels it.
@@ -105,6 +121,10 @@ export class TerminalAgentTurnNews<Prepared> {
     for (const paneKey of this.pendingByPane.keys()) {
       this.cancelPending(paneKey)
     }
+    for (const gate of this.authQuietByPane.values()) {
+      gate.clear()
+    }
+    this.authQuietByPane.clear()
     this.finishedTurnByPane.clear()
     this.workingSeen.clear()
   }
@@ -197,6 +217,29 @@ export class TerminalAgentTurnNews<Prepared> {
       const sameTurn = latest?.state === row.state && latest.stateStartedAt === row.stateStartedAt
       this.deps.deliver(prepared, sameTurn ? latest : row)
     }, AGENT_DONE_QUIET_MS)
+  }
+
+  private deferAuthBlock(paneKey: string, worktreeId: string, row: AgentStatusIpcPayload): void {
+    if (row.structuredHost) {
+      return
+    }
+    const gate = createAuthBlockQuietGate<AgentStatusIpcPayload>({
+      readCurrent: () => this.deps.readHookRow(paneKey),
+      setTimer: this.deps.setTimer,
+      deliver: (latest) => this.announce(paneKey, worktreeId, latest, false),
+      onClear: () => {
+        if (this.authQuietByPane.get(paneKey) === gate) {
+          this.authQuietByPane.delete(paneKey)
+        }
+      }
+    })
+    this.authQuietByPane.set(paneKey, gate)
+    gate.submit(row)
+  }
+
+  private clearAuthQuiet(paneKey: string): void {
+    this.authQuietByPane.get(paneKey)?.clear()
+    this.authQuietByPane.delete(paneKey)
   }
 
   private cancelPending(paneKey: string): void {

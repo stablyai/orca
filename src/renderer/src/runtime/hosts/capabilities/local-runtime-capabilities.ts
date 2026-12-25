@@ -1,27 +1,26 @@
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 type LocalRuntimeCapabilityObservation =
   | { state: 'unlearned' | 'pending' | 'unavailable' }
   | { state: 'known'; capabilities: readonly RuntimeCapability[] }
 let observation: LocalRuntimeCapabilityObservation = { state: 'unlearned' }
+let localGitBashAvailable: boolean | undefined
+let localGitBashAvailableObservedAt: number | null = null
+let localGitBashRefreshCount = 0
 let refreshPromise: Promise<readonly RuntimeCapability[]> | null = null
 const knownListeners = new Set<(capabilities: readonly RuntimeCapability[]) => void>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function readLocalRuntimeCapabilityObservation(): LocalRuntimeCapabilityObservation {
   return observation
 }
 
-export function subscribeLocalRuntimeCapabilityObservation(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeLocalRuntimeCapabilityObservation = listeners.subscribe
 
 function publish(next: LocalRuntimeCapabilityObservation): void {
   observation = next
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 /** Called each time a probe lands an answer, so work that needs the capabilities runs when they
@@ -90,8 +89,16 @@ function startLocalRuntimeCapabilityProbe(): ReturnType<typeof window.api.runtim
 }
 
 export function refreshLocalRuntimeCapabilities(): Promise<readonly RuntimeCapability[]> {
+  const gitBashRefreshCountAtStart = localGitBashRefreshCount
   refreshPromise ??= startLocalRuntimeCapabilityProbe()
     .then((status) => {
+      if (
+        typeof status.gitBashAvailable === 'boolean' &&
+        // A disk search that landed since this probe started is newer than the host cache it read.
+        gitBashRefreshCountAtStart === localGitBashRefreshCount
+      ) {
+        recordLocalGitBash(status.gitBashAvailable)
+      }
       const capabilities = [...(status.capabilities ?? [])]
       publish({ state: 'known', capabilities })
       knownListeners.forEach((listener) => listener(capabilities))
@@ -113,12 +120,40 @@ export function refreshLocalRuntimeCapabilities(): Promise<readonly RuntimeCapab
   return refreshPromise
 }
 
+function recordLocalGitBash(available: boolean): void {
+  localGitBashAvailable = available
+  localGitBashAvailableObservedAt = Date.now()
+}
+
+/** The host searches the disk and updates its own cache too, so both sides give the same answer. */
+export async function refreshLocalGitBash(): Promise<void> {
+  try {
+    const available = await window.api.gitBash.isAvailable()
+    localGitBashRefreshCount += 1
+    recordLocalGitBash(available)
+  } catch {
+    // Keep the last answer; launches fall back as before.
+  }
+}
+
+export function readLocalRuntimeGitBashObservation(): {
+  available: boolean | undefined
+  observedAt: number | null
+} {
+  return { available: localGitBashAvailable, observedAt: localGitBashAvailableObservedAt }
+}
+
 export function setLocalRuntimeCapabilitiesForTests(
-  capabilities: readonly RuntimeCapability[] | null
+  capabilities: readonly RuntimeCapability[] | null,
+  gitBashAvailable?: boolean,
+  gitBashObservedAt?: number
 ): void {
   observation =
     capabilities === null
       ? { state: 'unlearned' }
       : { state: 'known', capabilities: [...capabilities] }
+  localGitBashAvailable = gitBashAvailable
+  localGitBashAvailableObservedAt =
+    typeof gitBashAvailable === 'boolean' ? (gitBashObservedAt ?? Date.now()) : null
   refreshPromise = null
 }

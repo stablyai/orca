@@ -12,10 +12,14 @@ describe('toolCallHasSideEffects', () => {
       ['Bash', { command: 'git log --oneline -5 && rg -n foo src | head' }],
       ['Bash', { command: 'gh pr view 12 --json state 2>&1' }],
       ['Bash', { command: '"${ORCA_CLI_COMMAND:-orca}" bot item show 4' }],
+      ['Bash', { command: '/Applications/Orca.app/Contents/Resources/bin/orca bot list' }],
+      ['shell', { command: "/bin/zsh -lc '/d/cli/bin/orca-dev bot item list 2>&1 | head'" }],
       ['shell', { command: "/bin/zsh -lc 'cat a.txt'" }],
       ['read', { command: "bash -lc 'sed -n 1,20p a.ts'" }],
       ['read_file', { path: 'a.ts' }],
-      ['Bash', { command: 'git -C /repo --no-pager status && cat "a b" && ls *.ts' }]
+      ['Bash', { command: 'git -C /repo --no-pager status && cat "a b" && ls *.ts' }],
+      ['Bash', { command: 'cat docs/план.md && rg -n привет 計画.md | head' }],
+      ['Bash', { command: 'cat cafe\u0301.md' }]
     ]
     const acts: [string, unknown][] = [
       ['Edit', { file_path: 'a.ts' }],
@@ -30,6 +34,13 @@ describe('toolCallHasSideEffects', () => {
       ['Bash', { command: 'git -c core.pager=x log' }],
       ['Bash', { command: 'git push' }],
       ['Bash', { command: '"${ORCA_CLI_COMMAND:-orca}" bot reply --text hi' }],
+      [
+        'Bash',
+        { command: '/Applications/Orca.app/Contents/Resources/bin/orca bot reply --text hi' }
+      ],
+      ['shell', { command: "/bin/zsh -lc '/opt/Orca/bin/orca bot list; rm -rf b'" }],
+      ['Bash', { command: '/opt/Orca/bin/orca-evil bot list' }],
+      ['Bash', { command: '/opt/Orca/bin/orca slack read --download f' }],
       ['read', { command: "bash -lc 'cat a; npm install'" }],
       ['Bash', { command: 'cat $(make)' }],
       ['Bash', {}],
@@ -56,10 +67,20 @@ describe('toolCallHasSideEffects', () => {
       ['Bash', { command: 'sed -n 1p *' }],
       ['Bash', { command: 'gh pr view -w 12' }],
       ['Bash', { command: 'tree -H . -L 1 -R' }],
-      ['Bash', { command: 'date 010100002027' }]
+      ['Bash', { command: 'date 010100002027' }],
+      ['Bash', { command: 'cat план.md; rm план.md' }],
+      ['Bash', { command: 'find папка -delete' }],
+      ['Bash', { command: 'git -C папка\u00a0status commit' }],
+      ['Bash', { command: 'git -C \u00a0 commit status план.md' }]
     ]
     expect(reads.filter(([name, input]) => toolCallHasSideEffects(name, input))).toEqual([])
     expect(acts.filter(([name, input]) => !toolCallHasSideEffects(name, input))).toEqual([])
-    expect(journalItemHasSideEffects({ kind: 'diff' })).toBe(true)
+    expect(
+      journalItemHasSideEffects({
+        kind: 'diff',
+        path: 'a.ts',
+        patch: { head: '+a', byteLength: 2, digest: 'a', truncated: false }
+      })
+    ).toBe(true)
   })
 })

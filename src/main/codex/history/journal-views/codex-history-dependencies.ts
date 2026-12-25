@@ -1,7 +1,8 @@
-import type {
-  CodexHistoryObservedTurn,
-  CodexHistoryObservation,
-  HistoryAnchor
+import {
+  HISTORY_TOOL_CALL_TYPES,
+  type CodexHistoryObservedTurn,
+  type CodexHistoryObservation,
+  type HistoryAnchor
 } from './codex-history-source-facts'
 import { retainedSize } from './codex-history-workspace'
 
@@ -17,13 +18,6 @@ export function resolveHistoryDependencies(input: {
   const { target, parents, prior, source, refusedInvocations, charge, savedParent } = input
   const missing: string[] = []
   const children = new Map<string, string[]>()
-  const calls = new Set([
-    'commandExecution',
-    'fileChange',
-    'mcpToolCall',
-    'webSearch',
-    'collabAgentToolCall'
-  ])
   for (const [key, parent] of parents) {
     const observation = target.items.get(key)
     if (!observation || parent === null) {
@@ -35,7 +29,7 @@ export function resolveHistoryDependencies(input: {
     if (
       refusedInvocations.has(parent) ||
       (acceptedParent
-        ? !calls.has(acceptedParent.item.type)
+        ? !HISTORY_TOOL_CALL_TYPES.includes(acceptedParent.item.type)
         : !anchor || !['tool-call', 'diff'].includes(anchor.saved.body.kind))
     ) {
       missing.push(key)

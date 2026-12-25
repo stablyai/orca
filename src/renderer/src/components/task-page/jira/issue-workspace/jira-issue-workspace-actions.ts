@@ -10,6 +10,7 @@ import type {
 } from '../../../../../../shared/jira/jira-types'
 import { applyJiraIssueKeyCasing } from '../../../../../../shared/workspace/naming/workspace-name'
 import type { WorkspaceSeedNameOptions } from '../../../../../../shared/workspace/naming/workspace-name'
+import { foldLatinAccents } from '../../../../../../shared/text/latin-accent-folding'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import { buildJiraIssuePrompt } from '../creation/jira-prompt-templates'
 import {
@@ -20,23 +21,38 @@ import {
 import type { JiraIssueWorkspaceAction } from './jira-issue-workspace-content'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
+function parseJiraLabels(text: string): Set<string> {
+  const labels = text.split(',').map((label) => label.trim())
+  return new Set(labels.filter(Boolean))
+}
+
 export function useJiraIssueWorkspaceActions({
   displayed,
   titleDraft,
   labelsDraft,
+  labelsSource,
   setTitleDraft,
+  setLabelsDraft,
+  setLabelsSource,
   mutateIssue
 }: {
   displayed: JiraIssue | null
   titleDraft: string
   labelsDraft: string
+  labelsSource: string
   setTitleDraft: (value: string) => void
+  setLabelsDraft: (value: string) => void
+  setLabelsSource: (value: string) => void
   mutateIssue: (
     field: string,
     updates: JiraIssueUpdate,
     optimistic?: Partial<JiraIssue>
   ) => Promise<JiraMutationResult>
 }) {
+  if (labelsSource !== labelsDraft && labelsDraft === displayed?.labels.join(', ')) {
+    setLabelsSource(labelsDraft)
+  }
+
   const handleSaveTitle = useCallback(() => {
     if (!displayed) {
       return
@@ -53,12 +69,21 @@ export function useJiraIssueWorkspaceActions({
     if (!displayed) {
       return
     }
-    const labels = labelsDraft
-      .split(',')
-      .map((label) => label.trim())
-      .filter(Boolean)
-    void mutateIssue('labels', { labels }, { labels })
-  }, [displayed, labelsDraft, mutateIssue])
+    const typed = parseJiraLabels(labelsDraft)
+    const filled = parseJiraLabels(labelsSource)
+    const add = [...typed].filter((label) => !filled.has(label))
+    const remove = [...filled].filter((label) => !typed.has(label))
+    const removed = new Set(remove)
+    const kept = displayed.labels.filter((label) => !removed.has(label))
+    const labels = [...new Set([...kept, ...add])]
+    setLabelsDraft(labels.join(', '))
+    setLabelsSource(displayed.labels.join(', '))
+    if (add.length === 0 && remove.length === 0) {
+      return
+    }
+    const updates = { labels, labelOperations: { add, remove } }
+    void mutateIssue('labels', updates, { labels })
+  }, [displayed, labelsDraft, labelsSource, mutateIssue, setLabelsDraft, setLabelsSource])
 
   const actionItems = useMemo(
     () => (displayed ? getJiraIssueWorkspaceActions(displayed) : []),
@@ -72,11 +97,12 @@ export function buildJiraBranchName(
   issue: Pick<JiraIssue, 'key' | 'title'>,
   options: WorkspaceSeedNameOptions = {}
 ): string {
-  const slug = issue.title
+  const slug = foldLatinAccents(issue.title)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 52)
+    .replace(/-+$/, '')
   return applyJiraIssueKeyCasing(
     `${issue.key.toLowerCase()}${slug ? `-${slug}` : ''}`,
     issue.key,

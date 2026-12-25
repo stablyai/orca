@@ -5,6 +5,9 @@ import {
   withSidecarSnapshotQueue,
   writeSidecarSnapshot
 } from '../../filesystem/sidecar-snapshot-file'
+import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
+import { isWorktreeTrashPath } from './worktree-trash-rename'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
 const RECORDS_VERSION = 1
@@ -15,6 +18,8 @@ export type WorktreeRemovalRecord = {
   repoId: string
   repoPath: string
   worktreePath: string
+  /** Unique sibling `.orca-trash-<uuid>` path already moved aside; retries delete only this path. */
+  trashPath?: string
   /** Short branch name the checkout had; empty when detached. */
   branch: string
   /** Branch head when the removal was accepted; empty when unknown. */
@@ -38,28 +43,28 @@ type PersistedWorktreeRemovalRecords = {
   removals: WorktreeRemovalRecord[]
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parseFailure(value: unknown): WorktreeRemovalFailure | null | undefined {
   if (value === undefined) {
     return undefined
   }
-  return isRecord(value) && typeof value.message === 'string' && typeof value.failedAt === 'number'
+  return isPlainRecord(value) &&
+    typeof value.message === 'string' &&
+    typeof value.failedAt === 'number'
     ? { message: value.message, failedAt: value.failedAt }
     : null
 }
 
 function parseRecord(value: unknown): WorktreeRemovalRecord | null {
-  const failure = isRecord(value) ? parseFailure(value.failure) : null
+  const failure = isPlainRecord(value) ? parseFailure(value.failure) : null
   if (
     failure === null ||
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.worktreeId !== 'string' ||
     typeof value.repoId !== 'string' ||
     typeof value.repoPath !== 'string' ||
     typeof value.worktreePath !== 'string' ||
+    (value.trashPath !== undefined &&
+      (typeof value.trashPath !== 'string' || !isWorktreeTrashPath(value.trashPath))) ||
     typeof value.branch !== 'string' ||
     typeof value.head !== 'string' ||
     typeof value.deleteBranch !== 'boolean' ||
@@ -68,11 +73,14 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
   ) {
     return null
   }
+  const { worktreePath, trashPath } = value
   return {
     worktreeId: value.worktreeId,
     repoId: value.repoId,
     repoPath: value.repoPath,
-    worktreePath: value.worktreePath,
+    worktreePath,
+    // Older builds recorded a checkout as its own trash. Recheck its identity on resume.
+    ...(trashPath && !areWorktreePathsEqual(worktreePath, trashPath) ? { trashPath } : {}),
     branch: value.branch,
     head: value.head,
     deleteBranch: value.deleteBranch,
@@ -91,23 +99,31 @@ export async function readWorktreeRemovalRecords(
   directory: string
 ): Promise<WorktreeRemovalRecord[]> {
   const parsed = await readSidecarSnapshot(worktreeRemovalRecordsFile(directory))
-  if (!isRecord(parsed) || parsed.version !== RECORDS_VERSION || !Array.isArray(parsed.removals)) {
+  if (
+    !isPlainRecord(parsed) ||
+    parsed.version !== RECORDS_VERSION ||
+    !Array.isArray(parsed.removals)
+  ) {
     return []
   }
   return parsed.removals.flatMap((entry) => parseRecord(entry) ?? [])
 }
 
-/** Read current records when the queued write runs so newer state wins. */
+/** Read current records when the queued write runs so newer state wins; returning null skips a redundant write. */
 export function writeWorktreeRemovalRecords(
   directory: string,
-  current: () => WorktreeRemovalRecord[],
+  current: () => WorktreeRemovalRecord[] | null,
   committed?: () => void
 ): Promise<void> {
   const file = worktreeRemovalRecordsFile(directory)
   return withSidecarSnapshotQueue(file, async () => {
+    const removals = current()
+    if (removals === null) {
+      return
+    }
     await writeSidecarSnapshot(file, {
       version: RECORDS_VERSION,
-      removals: current()
+      removals
     } satisfies PersistedWorktreeRemovalRecords)
     committed?.()
   })

@@ -8,6 +8,10 @@ import type {
   SharedControlReadyWaiter
 } from './remote-runtime-shared-control-types'
 import { getSubscriptionId, isEndResult } from './remote-runtime-shared-control-protocol'
+import {
+  isTerminalStreamEnd,
+  markTerminalStreamEndClosedChannel
+} from '../../terminal/stream/terminal-stream-end-verdict'
 import { tagRuntimeSubscriptionReplayResponse } from '../rpc/runtime-subscription-replay'
 
 export function rejectSharedControlPendingRequest(
@@ -131,9 +135,21 @@ export function handleSharedControlSubscriptionResponse(
       delivered = tagRuntimeSubscriptionReplayResponse(response)
     }
   }
+  let othersCut = false
+  if (
+    subscription.binaryChannel !== undefined &&
+    delivered.ok &&
+    isTerminalStreamEnd(delivered.result)
+  ) {
+    othersCut = true
+    delivered = { ...delivered, result: markTerminalStreamEndClosedChannel(delivered.result) }
+  }
   subscription.callbacks.onResponse(delivered)
+  // A channel stream's error ended it on the host, which released its channel.
   if (response.ok && isEndResult(response.result)) {
-    finishSharedControlSubscription(subscriptions, subscription, false)
+    finishSharedControlSubscription(subscriptions, subscription, othersCut)
+  } else if (!response.ok && subscription.binaryChannel !== undefined) {
+    finishSharedControlSubscription(subscriptions, subscription, true)
   }
 }
 
@@ -141,8 +157,7 @@ export function closeSharedControlSocketState(args: {
   readyWaiters: SharedControlReadyWaiter[]
   pendingRequests: Map<string, SharedControlPendingRequest<unknown>>
   subscriptions: Map<string, SharedControlLogicalSubscription<unknown>>
-  socketCleanup: (() => void) | null
-  ws: { close: () => void } | null
+  channel: { close: () => void } | null
   error?: Error
   preserveReadyWaitersAndPendingRequests?: boolean
 }): void {
@@ -155,8 +170,7 @@ export function closeSharedControlSocketState(args: {
   }
   markSharedControlSubscriptionsUnsent(args.subscriptions)
   try {
-    args.socketCleanup?.()
-    args.ws?.close()
+    args.channel?.close()
   } catch {
     // Best-effort cleanup of remote runtime control socket.
   }

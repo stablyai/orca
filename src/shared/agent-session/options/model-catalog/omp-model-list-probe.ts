@@ -4,6 +4,9 @@ import { labelFromModelId } from './model-id-label'
 // Use OMP’s only machine-readable listing; provider-grouped tables require brittle parsing.
 export const OMP_MODEL_LIST_ARGS = ['models', '--json']
 
+/** Effective enabledModels patterns after OMP resolves config layers and path scopes. */
+export const OMP_ENABLED_MODELS_ARGS = ['config', 'get', 'enabledModels', '--json']
+
 /** The outermost JSON value on stdout, or null when none parses. */
 function parseJsonObject(stdout: string): unknown {
   const trimmed = stdout.trim()
@@ -73,4 +76,20 @@ export function parseOmpModelList(stdout: string): CommitMessageModel[] {
     })
   }
   return [...byId.values()]
+}
+
+/** The effective enabledModels patterns, or null when the probe output is unusable. */
+export function parseOmpEnabledModels(stdout: string): string[] | null {
+  const parsed = parseJsonObject(stdout)
+  if (!parsed || typeof parsed !== 'object' || !('value' in parsed)) {
+    return null
+  }
+  const value: unknown = parsed.value
+  if (
+    !Array.isArray(value) ||
+    !value.every((entry): entry is string => typeof entry === 'string')
+  ) {
+    return null
+  }
+  return value
 }

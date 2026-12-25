@@ -1,7 +1,12 @@
 import { useRef, useCallback, useEffect, useMemo } from 'react'
 import { sessionTerminalListRead } from '../mobile-session-terminal-operations'
 import type { TerminalRecord as Terminal } from './mobile-terminal-records'
-import { mergeTerminalListWithKnownRecords, terminalRecordsEqual } from './mobile-terminal-records'
+import {
+  getTerminalRecordsFromSessionTabs,
+  mergeTerminalListWithKnownRecords,
+  terminalRecordsEqual
+} from './mobile-terminal-records'
+import { unlistedCreatedTab } from '../../../session/tabs/unlisted-created-tab'
 import {
   createTerminalPrunePredicate,
   pruneTerminalHandleMap
@@ -9,8 +14,35 @@ import {
 import type { MobileSessionTerminalStreamDisplayModel } from '../streaming/use-mobile-session-terminal-stream-display'
 import { MobileTerminalInventoryRequest } from './mobile-terminal-inventory-request'
 import type { MobileTerminalInventoryRefreshOptions } from './use-mobile-terminal-inventory-recovery'
+import { recomputeOn } from '../../../hooks/recompute-on'
 
-export function useMobileSessionTerminalList(scope: MobileSessionTerminalStreamDisplayModel) {
+type MobileSessionTerminalListScope = Pick<
+  MobileSessionTerminalStreamDisplayModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'client'
+  | 'setTerminals'
+  | 'terminalsRef'
+  | 'sessionTabsRef'
+  | 'setTerminalKeyboardMetrics'
+  | 'setTerminalModes'
+  | 'ptyModesRef'
+  | 'terminalCwdRef'
+  | 'subscribeSeqRef'
+  | 'initialModesSeenRef'
+  | 'webReadyHandlesRef'
+  | 'terminalResume'
+  | 'terminalRefs'
+  | 'terminalUnsubsRef'
+  | 'viewportResubscribeBudgetRef'
+  | 'activeHandleRef'
+  | 'pendingSelectionRef'
+  | 'showNativeChatRef'
+  | 'unsubscribeTerminal'
+  | 'nativeChatStream'
+>
+
+export function useMobileSessionTerminalList(scope: MobileSessionTerminalListScope) {
   const {
     hostId,
     worktreeId,
@@ -30,13 +62,14 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalStreamD
     terminalUnsubsRef,
     viewportResubscribeBudgetRef,
     activeHandleRef,
+    pendingSelectionRef,
     showNativeChatRef,
     unsubscribeTerminal,
     nativeChatStream
   } = scope
   const lastKnownTerminalCountRef = useRef(0)
   const terminalInventoryRequest = useMemo(
-    () => new MobileTerminalInventoryRequest(),
+    () => recomputeOn([client, hostId, worktreeId], () => new MobileTerminalInventoryRequest()),
     [client, hostId, worktreeId]
   )
 
@@ -76,7 +109,11 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalStreamD
               return true
             }
 
-            const liveHandles = new Set(result.terminals.map((terminal) => terminal.handle))
+            const created = unlistedCreatedTab(pendingSelectionRef.current)
+            const terminals = created
+              ? [...result.terminals, ...getTerminalRecordsFromSessionTabs([created])]
+              : result.terminals
+            const liveHandles = new Set(terminals.map((terminal) => terminal.handle))
             const pruneContext = {
               liveHandles,
               showNativeChat: showNativeChatRef.current,
@@ -124,7 +161,7 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalStreamD
             lastKnownTerminalCountRef.current = result.terminals.length
             // Dedupe handles from rename/split races before React sees duplicate keys; preserve first-seen strip order.
             const seen = new Set<string>()
-            const deduped = result.terminals.filter((t) => {
+            const deduped = terminals.filter((t) => {
               if (seen.has(t.handle)) {
                 return false
               }

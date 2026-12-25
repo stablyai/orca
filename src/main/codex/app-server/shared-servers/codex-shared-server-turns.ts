@@ -1,4 +1,3 @@
-import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import { codexFrameThreadId, codexTurnId } from './codex-shared-server-frames'
 
 const MAX_RECENT_COMPLETED_TURNS = 1_024
@@ -11,10 +10,9 @@ export class CodexSharedServerTurns {
   /** Re-checked on every change; each leaves at its deadline, so retries on a turn that never
    *  ends hold nothing. */
   private readonly waiters = new Set<() => void>()
+  /** Per-thread waiters woken only when that thread changes (or the server exits). */
+  private readonly waitersByThread = new Map<string, Set<() => void>>()
   private readonly pendingStarts = new Map<string, Set<Promise<unknown>>>()
-  /** Threads whose turn/start timed out unanswered: Codex may still run it, so a Stop stays
-   *  unproven until that turn is seen starting or the server exits. */
-  private readonly unansweredStarts = new Set<string>()
 
   trackStart(threadId: string, request: Promise<unknown>): void {
     const pending = this.pendingStarts.get(threadId) ?? new Set()
@@ -25,22 +23,28 @@ export class CodexSharedServerTurns {
       if (pending.size === 0 && this.pendingStarts.get(threadId) === pending) {
         this.pendingStarts.delete(threadId)
       }
-      this.changed()
+      this.changed(threadId)
     }
-    request.then(settle, (error: unknown) => {
-      if (error instanceof CodexAppServerTimeoutError) {
-        this.unansweredStarts.add(threadId)
-      }
-      settle()
-    })
+    request.then(settle, settle)
   }
 
-  noteStarted(threadId: string, turnId: string): void {
-    this.unansweredStarts.delete(threadId)
-    if (!this.recentlyCompleted.has(turnId)) {
-      this.running.set(threadId, turnId)
-      this.changed()
+  noteStarted(threadId: string, turnId: string, fromNotification = false): void {
+    if (this.running.get(threadId) === turnId || this.recentlyCompleted.has(turnId)) {
+      return
     }
+    if (fromNotification) {
+      // One turn/started proves at most the oldest in-flight start; newer retries stay pending.
+      const pending = this.pendingStarts.get(threadId)
+      const oldest = pending?.values().next()
+      if (pending && oldest && !oldest.done) {
+        pending.delete(oldest.value)
+        if (pending.size === 0) {
+          this.pendingStarts.delete(threadId)
+        }
+      }
+    }
+    this.running.set(threadId, turnId)
+    this.changed(threadId)
   }
 
   observe(method: string, params: unknown): void {
@@ -50,7 +54,7 @@ export class CodexSharedServerTurns {
       return
     }
     if (method === 'turn/started') {
-      this.noteStarted(threadId, turnId)
+      this.noteStarted(threadId, turnId, true)
     } else if (method === 'turn/completed') {
       this.complete(threadId, turnId)
     }
@@ -61,21 +65,29 @@ export class CodexSharedServerTurns {
   }
 
   anyStartPending(threads: readonly string[]): boolean {
-    return threads.some(
-      (threadId) => this.pendingStarts.has(threadId) || this.unansweredStarts.has(threadId)
-    )
+    return threads.some((threadId) => this.pendingStarts.has(threadId))
   }
 
-  /** true once `done()` holds, false at the deadline (none when null); re-checked whenever a turn,
-   *  start or open ends, or a chat leaves. */
-  waitUntil(done: () => boolean, ms: number | null): Promise<boolean> {
+  /** true once `done()` holds, false at the deadline (none when null); when `threadId` is given,
+   *  only changes on that thread (or server exit) re-check this waiter. */
+  waitUntil(done: () => boolean, ms: number | null, threadId?: string): Promise<boolean> {
     if (done()) {
       return Promise.resolve(true)
     }
     return new Promise((resolve) => {
       const finish = (value: boolean): void => {
         clearTimeout(timer)
-        this.waiters.delete(check)
+        if (threadId === undefined) {
+          this.waiters.delete(check)
+        } else {
+          const bucket = this.waitersByThread.get(threadId)
+          if (bucket) {
+            bucket.delete(check)
+            if (bucket.size === 0) {
+              this.waitersByThread.delete(threadId)
+            }
+          }
+        }
         resolve(value)
       }
       const check = (): void => {
@@ -84,13 +96,36 @@ export class CodexSharedServerTurns {
         }
       }
       const timer = ms === null ? undefined : setTimeout(() => finish(done()), ms)
-      this.waiters.add(check)
+      if (threadId === undefined) {
+        this.waiters.add(check)
+      } else {
+        let bucket = this.waitersByThread.get(threadId)
+        if (!bucket) {
+          bucket = new Set()
+          this.waitersByThread.set(threadId, bucket)
+        }
+        bucket.add(check)
+      }
     })
   }
 
-  changed(): void {
+  changed(threadId?: string): void {
     for (const check of this.waiters) {
       check()
+    }
+    if (threadId !== undefined) {
+      const bucket = this.waitersByThread.get(threadId)
+      if (bucket) {
+        for (const check of bucket) {
+          check()
+        }
+      }
+      return
+    }
+    for (const bucket of this.waitersByThread.values()) {
+      for (const check of bucket) {
+        check()
+      }
     }
   }
 
@@ -98,7 +133,6 @@ export class CodexSharedServerTurns {
   endAll(): void {
     this.running.clear()
     this.pendingStarts.clear()
-    this.unansweredStarts.clear()
     this.changed()
   }
 
@@ -113,6 +147,6 @@ export class CodexSharedServerTurns {
         this.recentlyCompleted.delete(oldest.value)
       }
     }
-    this.changed()
+    this.changed(threadId)
   }
 }

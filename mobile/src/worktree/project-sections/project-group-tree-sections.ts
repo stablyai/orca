@@ -1,12 +1,13 @@
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import type { ProjectSectionEntry } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
+import { fullyHiddenProjectGroupIds } from '../../../../src/shared/project/catalog/hidden-projects'
 import { getProjectGroupHeaderKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
 import { withRepoSectionDisplayLabels } from '../../../../src/shared/sidebar-list/sections/project-section-order'
 import { getFolderBoundGroupingRoots } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import { walkProjectGroupTree } from '../../../../src/shared/sidebar-list/sections/project-group-tree'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
-import type { ProjectSectionCatalog } from '../workspace-list/workspace-list-sections'
+import type { ProjectSectionCatalog } from './project-section-catalog'
 import type {
   Section,
   SectionRepo,
@@ -32,7 +33,7 @@ export type GroupFolderRows = {
   /** The row a project section files a row under. */
   groupingRootOf: (row: Worktree) => Worktree
   /** The rows that count in their own projects: not the folder workspaces, which belong to none,
-   * nor a hidden project's rows, which show only under their folder workspace (#43083). */
+   * nor a hidden project's rows in a folder lane, which show only there (#43083). */
   projectRows: Worktree[]
 }
 
@@ -78,16 +79,18 @@ export function bindGroupFolderRows(
     folderRowsByGroupId,
     bound,
     groupingRootOf: (row) => groupingRoots.get(getWorktreeRowIdentity(row)) ?? displayRootOf(row),
-    projectRows: rows.filter((row) => !folders.has(row) && !isInHiddenProject(row))
+    projectRows: rows.filter(
+      (row) => !folders.has(row) && !(bound.has(row) && isInHiddenProject(row))
+    )
   }
 }
 
 // The desktop sidebar's group tree, as sections in list order; without groups, its plain project list.
 export function planProjectGroupTree<S extends object>(args: {
   entries: readonly ProjectEntry[]
-  catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder'>
+  catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder' | 'repos'>
   folderRowsByGroupId: ReadonlyMap<string, Worktree[]>
-  /** While searching, a group with nothing matching is left out, as projects are. */
+  /** Whether search or the project filter has narrowed the list. */
   narrowed: boolean
   projectSection: (entry: ProjectEntry) => S
   groupSection: (key: string, title: string, folderRows: readonly Worktree[]) => S
@@ -119,14 +122,13 @@ export function planProjectGroupTree<S extends object>(args: {
           rows.filter((row) => row.workspaceKind === 'folder-workspace').length
         ])
       ),
+      hideEmptyGroups: args.narrowed,
+      hiddenGroupIds: fullyHiddenProjectGroupIds(args.catalog.projectGroups, args.catalog.repos),
       projectOrderBy: args.catalog.projectOrderBy,
       repoOrder: args.catalog.repoOrder
     },
     {
       group: (group, depth, count) => {
-        if (args.narrowed && count === 0) {
-          return false
-        }
         groupPath.length = depth
         const key = getProjectGroupHeaderKey(group.id)
         placements.set(key, {

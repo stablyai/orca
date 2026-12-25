@@ -1,12 +1,12 @@
 import { vi, type Mock } from 'vitest'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { sendStructuredAgentSessionMessage } from './structured-agent-session-message-sender'
-import { getStructuredAgentSessionPendingSends } from './structured-agent-session-pending-sends'
+import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 type MessageSenderFixtureMocks = {
   call: Mock
   compatible: Mock<() => Promise<void>>
-  handBack: Mock<() => boolean>
+  handBack: Mock<(...args: unknown[]) => boolean>
 }
 
 const mocks: MessageSenderFixtureMocks = vi.hoisted(() => ({

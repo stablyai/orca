@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
-import { reportedLiveInputComposing } from '../../platform/text-input/live-input-composing-range'
+import {
+  isAndroidUserAgent,
+  reportedLiveInputComposing
+} from '../../platform/text-input/live-input-composing-range'
 import { getTerminalLiveSpecialKeyDecision } from './terminal-live-text-commit'
+import {
+  applyHiddenLiveInputOrder,
+  createHiddenFieldOrderState,
+  EMPTY_HIDDEN_FIELD_ORDER_STATE,
+  type HiddenFieldOrderState
+} from './terminal-live-hidden-field-order'
+import {
+  consumeTerminalLiveEndedSessionEcho,
+  type TerminalLiveEndedSessionEcho,
+  type TerminalLiveInputChangeEvent,
+  type TerminalLiveInputKeyPressEvent
+} from './terminal-live-input'
 import type { TerminalLiveAccessoryInput } from './terminal-live-accessory-input'
 import type { TerminalLiveInputSender } from './terminal-live-input-sender'
 import { writeTerminalLiveInputText } from './terminal-live-input-text-write'
@@ -14,24 +29,6 @@ import {
   type TerminalLiveAccessoryInputCommitResult
 } from './use-terminal-live-accessory-input-commit'
 
-// Native text changes queued before a reset can arrive after it.
-const ENDED_SESSION_ECHO_MS = 500
-
-type TerminalLiveInputKeyPressEvent = {
-  readonly nativeEvent: {
-    readonly key: string
-  }
-}
-
-// Preserve the patched iOS marked-text payload; absence means unreported composition, not not-composing.
-type TerminalLiveInputChangeEvent = {
-  readonly nativeEvent: {
-    readonly text: string
-    readonly isComposing?: boolean
-    readonly inputType?: string
-  }
-}
-
 type TerminalLiveInputCommitOptions<TTabType extends string> = {
   readonly activeHandle: string | null
   readonly activeHandleRef: RefObject<string | null>
@@ -40,6 +37,7 @@ type TerminalLiveInputCommitOptions<TTabType extends string> = {
   readonly framesLivePaste?: (handle: string) => boolean
   readonly onSendFailure?: (failure: TerminalLiveInputFailure) => void
   readonly connected: boolean
+  readonly fieldHiddenRef?: RefObject<boolean>
   readonly liveInputRef: RefObject<TextInputInstance | null>
   readonly sendLiveTerminalInputRef: RefObject<TerminalLiveInputSender>
   readonly setLiveInputCapture: (text: string) => void
@@ -67,6 +65,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
   framesLivePaste,
   onSendFailure,
   connected,
+  fieldHiddenRef,
   liveInputRef,
   sendLiveTerminalInputRef,
   setLiveInputCapture
@@ -74,14 +73,12 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
   const liveInputInteractionGenerationRef = useRef(0)
   // Click guards compare against the field text cleared before the cursor moved.
   const liveInputTextRef = useRef('')
-  const endedSessionTextRef = useRef<{
-    readonly handle: string
-    readonly text: string
-    readonly at: number
-  } | null>(null)
+  const hiddenFieldOrderRef = useRef<HiddenFieldOrderState>(EMPTY_HIDDEN_FIELD_ORDER_STATE)
+  const endedSessionTextRef = useRef<TerminalLiveEndedSessionEcho | null>(null)
   const updateLiveInputCapture = useCallback(
     (text: string) => {
       liveInputTextRef.current = text
+      hiddenFieldOrderRef.current = createHiddenFieldOrderState(text)
       setLiveInputCapture(text)
     },
     [setLiveInputCapture]
@@ -177,31 +174,6 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
     [endFieldSessionThenSend]
   )
 
-  // Ignore the cleared field’s native echo or it would retype old text at the new cursor.
-  const dropEndedSessionEcho = useCallback(
-    (text: string): boolean => {
-      const endedSession = endedSessionTextRef.current
-      if (
-        !endedSession ||
-        endedSession.handle !== activeHandleRef.current ||
-        Date.now() - endedSession.at > ENDED_SESSION_ECHO_MS
-      ) {
-        endedSessionTextRef.current = null
-        return false
-      }
-      if (text === endedSession.text) {
-        writeTerminalLiveInputText(liveInputRef, '')
-        return true
-      }
-      // Ignore the clear’s empty echo until actual new input arrives.
-      if (text.length > 0) {
-        endedSessionTextRef.current = null
-      }
-      return false
-    },
-    [activeHandleRef, liveInputRef]
-  )
-
   const handleLiveInputChange = useCallback(
     ({ nativeEvent }: TerminalLiveInputChangeEvent) => {
       if (!activeHandle) {
@@ -213,22 +185,37 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       // DOM input signals fresh edits even when mobile keyboards omit key events.
       if (nativeEvent.inputType) {
         endedSessionTextRef.current = null
-      } else if (dropEndedSessionEcho(nativeEvent.text)) {
+      } else if (
+        consumeTerminalLiveEndedSessionEcho(
+          endedSessionTextRef,
+          activeHandleRef.current,
+          nativeEvent.text,
+          () => writeTerminalLiveInputText(liveInputRef, '')
+        )
+      ) {
         return
       }
-      updateLiveInputCapture(nativeEvent.text)
+      const mirrorText = applyHiddenLiveInputOrder({
+        fieldHidden: fieldHiddenRef?.current === true,
+        orderRef: hiddenFieldOrderRef,
+        liveInputRef,
+        nativeEvent,
+        updateLiveInputCapture
+      })
       void applyLiveInputMirror(
         activeHandle,
-        normalizeTerminalTextInput(nativeEvent.text),
+        normalizeTerminalTextInput(mirrorText),
         reportedLiveInputComposing(nativeEvent.isComposing)
       )
     },
     [
       activeHandle,
+      activeHandleRef,
       advanceLiveInputInteractionGeneration,
       applyLiveInputMirror,
       clearPendingLiveInputCommit,
-      dropEndedSessionEcho,
+      fieldHiddenRef,
+      liveInputRef,
       updateLiveInputCapture
     ]
   )
@@ -263,7 +250,14 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
         heldText: ownsPendingState ? heldLiveInputTextRef.current : '',
         sentText: ownsPendingState ? sentLiveInputTextRef.current : '',
         caretAtFieldEnd:
-          !selection || (selection.start === fieldText.length && selection.end === fieldText.length)
+          !selection ||
+          (selection.start === fieldText.length && selection.end === fieldText.length),
+        // Limit hidden-field cursor forwarding to non-composing Android so iOS stays unchanged.
+        fieldHidden:
+          fieldHiddenRef?.current === true &&
+          isAndroidUserAgent() &&
+          !event.nativeEvent.isComposing &&
+          liveInputComposingRef.current !== true
       })
       switch (decision.kind) {
         case 'ignore':
@@ -284,6 +278,8 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       advanceLiveInputInteractionGeneration,
       clearPendingLiveInputCommit,
       endFieldSessionThenSend,
+      fieldHiddenRef,
+      liveInputComposingRef,
       liveInputRef,
       queueLiveInputControl
     ]
@@ -295,6 +291,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
     clearPendingLiveInputCommit,
     endLiveInputSessionThenSend: endFieldSessionThenSend,
     heldLiveInputTextRef,
+    hiddenFieldOrderRef,
     liveInputComposingRef,
     liveInputRef,
     liveInputTextRef,

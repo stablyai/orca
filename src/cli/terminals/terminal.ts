@@ -1,4 +1,6 @@
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
+import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import type {
   RuntimeTerminalFocus,
   RuntimeTerminalListResult,
@@ -26,6 +28,7 @@ import { printResult } from '../output/command-result-output'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
@@ -34,19 +37,18 @@ import {
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   isSupportedWindowsShellOverride,
   listSupportedWindowsShellOverrides
 } from '../../shared/shell/launch/windows-terminal-shell'
-import '../../shared/remote-runtime/protocol/protocol-version'
 import {
   TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
   TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY
 } from '../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import {
   getBrowserWorktreeSelector,
-  getOptionalWorktreeSelector,
-  getRequiredWorktreeSelector
+  getOptionalWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 import { getTerminalHandle } from './terminal-selector'
 import { revealPairedTerminalOnLocalDesktop } from './paired-terminal-desktop-reveal'
@@ -79,7 +81,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         includeVisualLayouts: !json || flags.has('include-visual-layouts')
       }
     )
-    await annotateOmittedHostScope(result.result)
+    await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatTerminalList)
   },
   'terminal show': async ({ flags, client, cwd, json }) => {
@@ -89,13 +91,14 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatTerminalShow)
   },
   'terminal read': async ({ flags, client, cwd, json }) => {
-    const cursorFlag = getOptionalStringFlag(flags, 'cursor')
+    const cursorFlag = getPresentStringFlag(flags, 'cursor')
     const cursor =
-      cursorFlag !== undefined && /^\d+$/.test(cursorFlag)
-        ? Number.parseInt(cursorFlag, 10)
-        : undefined
-    if (cursorFlag !== undefined && cursor === undefined) {
-      throw new RuntimeClientError('invalid_argument', '--cursor must be a non-negative integer')
+      cursorFlag !== undefined && /^\d+$/.test(cursorFlag) ? Number(cursorFlag) : undefined
+    if (cursorFlag !== undefined && !Number.isSafeInteger(cursor)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--cursor must be a non-negative safe integer'
+      )
     }
     const screen = flags.get('screen') === true
     // A screen is one current frame; a cursor would falsely imply pageable history.
@@ -105,11 +108,12 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         '--screen reads the current rendered screen, which has no cursor to page from. Use --cursor without --screen to page through accumulated output.'
       )
     }
+    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
     const result = await client.call<{ terminal: RuntimeTerminalRead }>('terminal.read', {
       terminal: await getTerminalHandle(flags, cwd, client),
       ...(cursor !== undefined ? { cursor } : {}),
       ...(screen ? { screen: true } : {}),
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+      limit
     })
     // Older hosts ignore screen and return a stream without source; never present that as a screen.
     if (screen && result.result.terminal.source === undefined) {
@@ -118,7 +122,12 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         'This Orca host does not support --screen reads, so it answered with accumulated output instead of the rendered screen. Update Orca on the host, or drop --screen to read accumulated output deliberately.'
       )
     }
-    printResult(result, json, formatTerminalRead)
+    const invocation = {
+      terminal: getPresentStringFlag(flags, 'terminal'),
+      limit,
+      serverFlag: followUpServerFlag(flags)
+    }
+    printResult(result, json, (value) => formatTerminalRead(value, invocation))
   },
   'terminal send': terminalSendHandler,
   'terminal wait': async ({ flags, client, cwd, json }) => {
@@ -140,12 +149,6 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       process.exitCode = 1
     }
   },
-  'terminal stop': async ({ flags, client, cwd, json }) => {
-    const result = await client.call<{ stopped: number }>('terminal.stop', {
-      worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-    })
-    printResult(result, json, (value) => `Stopped ${value.stopped} terminals.`)
-  },
   'terminal rename': async ({ flags, client, cwd, json }) => {
     const result = await client.call<{ rename: RuntimeTerminalRename }>('terminal.rename', {
       terminal: await getTerminalHandle(flags, cwd, client),
@@ -165,14 +168,16 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     if (client.isRemote && !flags.has('worktree')) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree.'
+        'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree. Run `orca worktree ps --environment <host> --json` and pass --worktree id:<worktreeId>.'
       )
     }
-    const command = getOptionalStringFlag(flags, 'command')
+    // An empty --command/--shell from an unset variable must fail: the host would run nothing or its default shell.
+    const command = getPresentStringFlag(flags, 'command')
     const useRendererBackedInteractiveTerminal =
       !client.isRemote && shouldUseRendererBackedInteractiveTerminal(command)
     const focus = flags.get('focus') === true
-    const shell = getOptionalStringFlag(flags, 'shell')
+    const shell = getPresentStringFlag(flags, 'shell')
+    let preflightRuntimeId: string | null | undefined
     if (shell !== undefined) {
       if (!isSupportedWindowsShellOverride(shell)) {
         throw new RuntimeClientError(
@@ -181,7 +186,8 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         )
       }
       // Older hosts ignore shell and successfully create the wrong default shell; check support first.
-      const status = await client.getCliStatus()
+      const status = await readReachableCliStatus(client)
+      preflightRuntimeId = status.result.runtime.runtimeId
       // An unreachable host reports no capabilities at all; that is not evidence it lacks --shell.
       if (!status.result.runtime.reachable) {
         throw new RuntimeClientError(
@@ -200,17 +206,31 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         )
       }
     }
-    const result = await client.call<{ terminal: RuntimeTerminalCreate }>('terminal.create', {
-      worktree: await getBrowserWorktreeSelector(flags, cwd, client),
-      command,
-      ...(shell !== undefined ? { shell } : {}),
-      title: getOptionalStringFlag(flags, 'title'),
-      focus,
-      ...(focus ? { presentation: 'focused' } : {}),
-      ...(flags.has('keep-open') ? { keepOpen: true } : {}),
-      // Compat: hosts before v1.4.211 (#22384) need renderer startup replies; remove once unsupported.
-      ...(useRendererBackedInteractiveTerminal ? { rendererBacked: true, activate: focus } : {})
-    })
+    // The pane key, not ORCA_TAB_ID: a pane dragged to another tab keeps only its leaf id.
+    const callerPaneKey = readCallerPaneKey(process.env)
+    const result = await client.call<{ terminal: RuntimeTerminalCreate }>(
+      'terminal.create',
+      {
+        worktree: await getBrowserWorktreeSelector(flags, cwd, client),
+        command,
+        ...(shell !== undefined ? { shell } : {}),
+        title: getOptionalStringFlag(flags, 'title'),
+        focus,
+        ...(focus ? { presentation: 'focused' } : {}),
+        ...(callerPaneKey ? { callerPaneKey } : {}),
+        ...(flags.has('keep-open') ? { keepOpen: true } : {}),
+        // Compat: hosts before v1.4.211 (#22384) need renderer startup replies; remove once unsupported.
+        ...(useRendererBackedInteractiveTerminal ? { rendererBacked: true, activate: focus } : {})
+      },
+      { preflightRuntimeId }
+    )
+    const handle = result.result?.terminal?.handle
+    if (typeof handle !== 'string' || !handle.trim()) {
+      throw new RuntimeClientError(
+        'invalid_runtime_response',
+        'The host returned no usable terminal handle. The terminal may exist. Check `orca terminal list` on the same host before retrying.'
+      )
+    }
     printResult(result, json, formatTerminalCreate)
   },
   'terminal switch': terminalFocusHandler,
@@ -224,14 +244,18 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     ) {
       throw new RuntimeClientError('invalid_argument', '--direction must be horizontal or vertical')
     }
+    // An empty --command must fail: the split would open a bare pane instead of running it.
+    const command = getPresentStringFlag(flags, 'command')
     // A blank id (an unset variable) must not fall through to a fresh split of the same command.
     const retrySplit = flags.has('retry-split')
       ? getRequiredStringFlag(flags, 'retry-split')
       : undefined
     // Why refused rather than sent: an older host strips the unknown param and splits again,
     // starting a second copy of the command the retry exists to avoid.
+    let preflightRuntimeId: string | null | undefined
     if (retrySplit !== undefined) {
-      const status = await client.getCliStatus()
+      const status = await readReachableCliStatus(client)
+      preflightRuntimeId = status.result.runtime.runtimeId
       if (!status.result.runtime.reachable) {
         throw new RuntimeClientError(
           'runtime_unavailable',
@@ -242,19 +266,24 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         status.result.runtime.capabilities?.includes(TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY) !==
         true
       ) {
+        const serverFlag = followUpServerFlag(flags)
         throw new RuntimeClientError(
           'incompatible_runtime',
-          'This Orca host does not support --retry-split and would split again. Nothing was split; check `orca terminal list --json` for the pane instead.'
+          `This Orca host does not support --retry-split and would split again. Nothing was split; check \`orca terminal list --json${serverFlag ? ` ${serverFlag}` : ''}\` for the pane instead.`
         )
       }
     }
-    const result = await client.call<{ split: RuntimeTerminalSplit }>('terminal.split', {
-      terminal: await getTerminalHandle(flags, cwd, client),
-      direction: directionFlag,
-      command: getOptionalStringFlag(flags, 'command'),
-      ...(retrySplit !== undefined ? { retrySplit } : {}),
-      ...(flags.has('keep-open') ? { keepOpen: true } : {})
-    })
+    const result = await client.call<{ split: RuntimeTerminalSplit }>(
+      'terminal.split',
+      {
+        terminal: await getTerminalHandle(flags, cwd, client),
+        direction: directionFlag,
+        command,
+        ...(retrySplit !== undefined ? { retrySplit } : {}),
+        ...(flags.has('keep-open') ? { keepOpen: true } : {})
+      },
+      { preflightRuntimeId }
+    )
     printResult(result, json, formatTerminalSplit)
   }
 }

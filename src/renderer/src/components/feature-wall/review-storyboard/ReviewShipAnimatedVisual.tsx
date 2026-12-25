@@ -8,7 +8,7 @@ import {
   CursorIcon,
   FileIcon
 } from '../storyboard-interaction/storyboard-glyphs'
-import { COMMIT_MSG, PR_BODY, PR_TITLE, SHIP_FILES } from './review-migration-scenario'
+import { getCommitMsg, getPrBody, getPrTitle, SHIP_FILES } from './review-migration-scenario'
 import { ReviewShipVisualStyles } from './review-animated-visual-ship-styles'
 import { useTranslate } from '@/i18n/use-translate'
 import { forceLayoutReflow } from '@/lib/overlay-interaction/force-layout-reflow'
@@ -155,7 +155,7 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
           return
         }
 
-        for (const ch of COMMIT_MSG) {
+        for (const ch of getCommitMsg()) {
           if (cancelled) {
             return
           }
@@ -198,7 +198,7 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
         if (prTitlePh) {
           prTitlePh.style.display = 'none'
         }
-        for (const ch of PR_TITLE) {
+        for (const ch of getPrTitle()) {
           if (cancelled) {
             return
           }
@@ -208,7 +208,7 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
         if (prBodyPh) {
           prBodyPh.style.display = 'none'
         }
-        for (const ch of PR_BODY) {
+        for (const ch of getPrBody()) {
           if (cancelled) {
             return
           }
@@ -236,7 +236,7 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
       cancelled = true
       timers.forEach((timer) => window.clearTimeout(timer))
     }
-  }, [reducedMotion])
+  }, [reducedMotion, t])
 
   return (
     <div ref={rootRef} className="ravs-ship-root" data-page="ship">

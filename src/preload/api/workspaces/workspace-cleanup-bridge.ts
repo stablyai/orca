@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { WorkspaceCleanupScanProgress } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { PreloadApi } from '../../api-types'
@@ -37,7 +38,8 @@ export const workspaceCleanupApi = {
       _event: Electron.IpcRendererEvent,
       run: WorkspaceCleanupRunFinishedEvent['run']
     ): void => callback(run)
-    ipcRenderer.on('workspaceCleanup:runFinished', listener)
-    return () => ipcRenderer.removeListener('workspaceCleanup:runFinished', listener)
-  }
+    return subscribeToIpc('workspaceCleanup:runFinished', listener)
+  },
+  onCodexHistorySizeChanged: (callback) =>
+    subscribeToIpc('workspaceCleanup:codexHistorySizeChanged', () => callback())
 } satisfies PreloadApi['workspaceCleanup']

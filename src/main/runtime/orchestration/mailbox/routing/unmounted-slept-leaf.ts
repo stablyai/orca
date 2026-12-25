@@ -1,4 +1,8 @@
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import {
+  EMPTY_TAIL_LINE_RING,
+  EMPTY_TRANSCRIPT_LINE_RING
+} from '../../../terminal/output/tail/terminal-line-ring'
 import type { RuntimeLeafRecord } from '../../../terminal/records/runtime-terminal-state-records'
 
 const leavesByRecord = new WeakMap<SleepingAgentSessionRecord, RuntimeLeafRecord>()
@@ -35,15 +39,15 @@ export function unmountedSleptLeaf(
       lastOscTitle: null,
       lastOscTitleAt: null,
       paneTitleUpdatedAt: null,
-      tailBuffer: [],
-      tailTranscriptBuffer: [],
+      tailBuffer: EMPTY_TAIL_LINE_RING,
+      tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
       tailTranscriptChars: 0,
       tailPartialLine: '',
       tailPendingAnsi: '',
       tailRedrawCursor: null,
       tailTruncated: false,
       tailLinesTotal: 0,
-      preview: '',
+      tailPreview: '',
       waitBlockedAt: null
     }
     leavesByRecord.set(record, leaf)

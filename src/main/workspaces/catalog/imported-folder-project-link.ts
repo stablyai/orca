@@ -1,6 +1,8 @@
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   assertImportedFolderRemoteMatchesProject,
+  importedFolderOriginNamesProject,
+  resolveExplicitFolderLink,
   resolveImportedFolderProjectLink
 } from '../../../shared/project/host-setup/imported-folder-project-identity'
 import {
@@ -17,6 +19,23 @@ import { readCurrentGitRemoteIdentity } from './repo-git-remote-identity'
 export type RepositoryMetadataOwner = {
   enqueueRepositoryMetadata: (repos: readonly Repo[]) => void
   resolveRepositoryMetadata: (repo: Repo) => Promise<boolean>
+  proveOriginIsNotFork: (repo: Repo, projectId: string) => Promise<boolean>
+}
+
+/** A concurrent import can claim a new registration while its creator is awaiting metadata. */
+export function rollbackUnclaimedRegistration(store: RuntimeStore | null, repo: Repo): void {
+  const host = getRepoExecutionHostId(repo)
+  const current = store
+    ?.getRepos()
+    .find((entry) => entry.id === repo.id && getRepoExecutionHostId(entry) === host)
+  if (
+    current &&
+    current.path === repo.path &&
+    !current.linkedFolderProjectId &&
+    current.projectHostSetupMethod === repo.projectHostSetupMethod
+  ) {
+    store?.removeProjectForHost?.(current)
+  }
 }
 
 export async function linkImportedFolderToProject(
@@ -53,11 +72,12 @@ export async function linkImportedFolderToProject(
     })
     return repo
   }
-  const project = store.getProjects?.().find((entry) => entry.id === args.projectId)
+  const project = store.getProjects().find((entry) => entry.id === args.projectId)
   const provider = project?.providerIdentity ?? args.projectProviderIdentity
   const selectedProvider =
     provider && getProjectIdForProviderIdentity(provider) === args.projectId ? provider : undefined
   let repo = currentRow()
+  const linkedFolderProjectId = resolveExplicitFolderLink(repo, args, project)
   // Legacy icon-only matches keep their existing acceptance without a new probe or stamp.
   const legacyMatch =
     getProjectIdentityKey(repo) === args.projectId &&
@@ -73,7 +93,8 @@ export async function linkImportedFolderToProject(
     repo = currentRow()
   }
   const updates: Partial<Repo> = {
-    projectHostSetupMethod: args.setupMethod ?? 'imported-existing-folder'
+    projectHostSetupMethod: args.setupMethod ?? 'imported-existing-folder',
+    ...(linkedFolderProjectId ? { linkedFolderProjectId } : {})
   }
   const keepsCurrentIdentity =
     repo.upstream !== undefined && getProjectIdentityKey(repo) === args.projectId
@@ -91,12 +112,20 @@ export async function linkImportedFolderToProject(
     assertImportedFolderRemoteMatchesProject(folderRemote, selectedProvider)
   }
   if (projectedId !== args.projectId) {
+    // The saved null may describe an older origin, so only fresh evidence rules out a fork.
+    const originIsProvenNonFork =
+      repo.upstream === null &&
+      selectedProvider !== undefined &&
+      importedFolderOriginNamesProject(folderRemote, args.projectId) &&
+      (await metadata.proveOriginIsNotFork(repo, args.projectId))
+    repo = currentRow()
     Object.assign(
       updates,
       resolveImportedFolderProjectLink(
-        { ...candidate, ...folderRemote },
+        { ...repo, ...updates, ...folderRemote },
         args.projectId,
-        selectedProvider
+        selectedProvider,
+        originIsProvenNonFork && repo.upstream === null
       )
     )
   } else if (needsEvidence && repo.upstream === undefined) {
@@ -113,7 +142,7 @@ export async function linkImportedFolderToProject(
   if (getProjectIdentityKey(updated) !== args.projectId) {
     throw new Error('Imported folder does not match the selected project identity.')
   }
-  if (!needsEvidence || !metadataFinished) {
+  if (!linkedFolderProjectId && (!needsEvidence || !metadataFinished)) {
     metadata.enqueueRepositoryMetadata([updated])
   }
   return updated

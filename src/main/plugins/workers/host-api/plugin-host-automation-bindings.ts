@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
   PLUGIN_WORKSPACE_LIST_LIMIT,
@@ -17,6 +18,7 @@ import {
 import { resolvePluginProject } from './plugin-host-project-target'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { buildWorkspaceRunContext } from '../../../../shared/work-items/task-source-context'
+import { botGroupRoomSeatOfTarget } from '../../../../shared/bots/bot-group'
 import {
   automationAnswer,
   automationRunsElevated,
@@ -27,25 +29,33 @@ import { pluginAutomationRefusal } from './plugin-automation-confirmation'
 
 const api = PLUGIN_HOST_API
 
-const automationListAnswer = z.object({ automations: z.array(automationAnswer) })
-const automationCreateAnswer = z.object({ automation: z.object({ id: z.string() }) })
-const projectHostSetupAnswer = z.object({
-  setups: z.array(
-    z.object({
-      id: z.string(),
-      projectId: z.string(),
-      hostId: z.string(),
-      repoId: z.string(),
-      path: z.string(),
-      setupState: z.string()
-    })
-  )
-})
-const worktreeListAnswer = z.object({
-  worktrees: z.array(
-    z.object({ id: z.string(), identity: z.object({ key: z.string() }).optional() })
-  )
-})
+const automationListAnswer = lazyZodSchema(() =>
+  z.object({ automations: z.array(automationAnswer) })
+)
+const automationCreateAnswer = lazyZodSchema(() =>
+  z.object({ automation: z.object({ id: z.string() }) })
+)
+const projectHostSetupAnswer = lazyZodSchema(() =>
+  z.object({
+    setups: z.array(
+      z.object({
+        id: z.string(),
+        projectId: z.string(),
+        hostId: z.string(),
+        repoId: z.string(),
+        path: z.string(),
+        setupState: z.string()
+      })
+    )
+  })
+)
+const worktreeListAnswer = lazyZodSchema(() =>
+  z.object({
+    worktrees: z.array(
+      z.object({ id: z.string(), identity: z.object({ key: z.string() }).optional() })
+    )
+  })
+)
 
 /** The ids `workspace.list` gives the workspaces automations run in. */
 async function listedWorkspaceIds(
@@ -142,6 +152,12 @@ export const PLUGIN_AUTOMATION_HANDLERS = {
     const startsNewRun =
       prompt !== undefined || schedule !== undefined || timezone !== undefined || enabled === true
     const refused = await pluginAutomationRefusal(ctx, automationId, (current, own) => {
+      if (botGroupRoomSeatOfTarget(current.bot)) {
+        throw new PluginHostCallError(
+          'not_permitted',
+          'plugins cannot edit an automation that runs in a group room seat'
+        )
+      }
       const elevated = automationRunsElevated(current) && startsNewRun
       return own && !elevated
         ? null
