@@ -9,6 +9,11 @@ export type ProjectMovePauseRequest = { requestId: string; protocol: 1 } & (
   | { phase: 'release' }
 )
 
+/** To every window: the move ended here, so these paused workspaces may be shown again. */
+export type ProjectMovePauseMessage =
+  | ProjectMovePauseRequest
+  | { phase: 'resume'; worktreeIds: string[] }
+
 const host = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('self') }),

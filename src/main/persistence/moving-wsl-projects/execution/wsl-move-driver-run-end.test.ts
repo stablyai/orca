@@ -24,9 +24,11 @@ const FOCUS: WslMoveFocusBeforePause = {
 
 async function lastEvent(result: WslMoveResult, focus: WslMoveFocusBeforePause | null = FOCUS) {
   const events: WslMoveProgressEvent[] = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run end reads only progress.
+  let resumed = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run end reads only these.
   const deps = {
-    progress: (event: WslMoveProgressEvent) => events.push(event)
+    progress: (event: WslMoveProgressEvent) => events.push(event),
+    resumePausedWorkspaces: () => (resumed = true)
   } as unknown as WslMoveDriverDeps
   await reportWslMoveRunEnd(
     deps,
@@ -34,7 +36,7 @@ async function lastEvent(result: WslMoveResult, focus: WslMoveFocusBeforePause |
     async () => result,
     () => focus
   )
-  return events.at(-1)
+  return { ...events.at(-1), resumed }
 }
 
 describe("a move's end after its pause", () => {
@@ -46,7 +48,7 @@ describe("a move's end after its pause", () => {
   it('gives nothing back when the distro stopped mid-move, so nothing wakes it (E9)', async () => {
     isWslDistroRunningForBackgroundWork.mockResolvedValue(false)
     const event = await lastEvent({ outcome: 'refused', code: 'wsl_move_pause_failed' })
-    expect(event).toMatchObject({ result: { outcome: 'refused' } })
+    expect(event).toMatchObject({ result: { outcome: 'refused' }, resumed: false })
     expect(event).not.toHaveProperty('focusBeforePause')
     expect(isWslDistroRunningForBackgroundWork).toHaveBeenCalledWith('Ubuntu')
   })
@@ -55,7 +57,11 @@ describe("a move's end after its pause", () => {
     { outcome: 'refused', code: 'wsl_move_pause_failed' },
     { outcome: 'reset', migrationId: 'move-1', detail: 'put back' }
   ])('gives back the focus the pause cleared when nothing moved ($outcome)', async (result) => {
-    expect(await lastEvent(result)).toMatchObject({ result, focusBeforePause: FOCUS })
+    expect(await lastEvent(result)).toMatchObject({
+      result,
+      focusBeforePause: FOCUS,
+      resumed: true
+    })
   })
 
   it('gives nothing back when the move may have reached the host', async () => {

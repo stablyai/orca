@@ -53,6 +53,8 @@ export function registerWslDriveUncConversionHandlers(
       const request = parseWslDriveUncConversionRequest(args)
       const userDataPath = app.getPath('userData')
       const { activeProfileId } = getOrcaProfileListState()
+      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
+      let restarting = false
       return startWslDriveUncConversion(
         {
           userDataPath,
@@ -62,12 +64,12 @@ export function registerWslDriveUncConversionHandlers(
             await store.flushPendingOrThrowAsync()
             return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
           },
-          pause: (scope) =>
-            pauseWslMoveScope(createWslMoveDriverDeps(store, runtime, 'user', 'pause-only'), scope),
+          pause: (scope) => pauseWslMoveScope(pauseDeps, scope),
           // Host Git on purpose: Git for Windows must be able to own the converted project.
           runWindowsGit: async (gitArgs, cwd) =>
             (await gitExecFileAsync(gitArgs, { cwd, hostGit: true })).stdout,
           restart: () => {
+            restarting = true
             if (!event.sender.isDestroyed()) {
               event.sender.send('app:restart-committed')
             }
@@ -81,7 +83,11 @@ export function registerWslDriveUncConversionHandlers(
           now: () => new Date()
         },
         request
-      )
+      ).finally(() => {
+        if (!restarting) {
+          pauseDeps.resumePausedWorkspaces()
+        }
+      })
     }
   )
   // The rest follow the journal, which only Windows writes, so they answer on any platform.

@@ -13,6 +13,7 @@ import { withSleptSessionPanes } from '../terminal-state/wsl-move-slept-scrollba
 import { pauseUnlessChatsWork } from '../quiescence/wsl-move-quiesce'
 import {
   wslMovePauseErrorReason,
+  wslMovePauseErrorWindow,
   wslMovePauseFailedReasons
 } from '../quiescence/wsl-move-pause-refusal'
 
@@ -72,9 +73,11 @@ export async function pauseWslMoveScope(
         }
   } catch (error) {
     const detail = errorMessage(error)
+    const windowTitle = wslMovePauseErrorWindow(error)
     return refusal('wsl_move_pause_failed', {
       detail,
-      pauseReason: wslMovePauseErrorReason(detail)
+      pauseReason: wslMovePauseErrorReason(detail),
+      ...(windowTitle ? { windowTitle } : {})
     })
   }
 }

@@ -138,7 +138,12 @@ export type WslMoveDriverDeps = {
   holdsUnsavedText?: (file: WslMoveUnsavedFile) => boolean
   quiesce: Pick<
     WslMoveQuiesceDeps,
-    'sleepWorkspaces' | 'livePtyIds' | 'captureRestoreHints' | 'proveExited' | 'wait'
+    | 'sleepWorkspaces'
+    | 'livePtyIds'
+    | 'terminalName'
+    | 'captureRestoreHints'
+    | 'proveExited'
+    | 'wait'
   >
   snapshots: OrcadMigrationSnapshotSource
   /**
@@ -168,6 +173,8 @@ export type WslMoveDriverDeps = {
   /** After commit: rewrite this desktop's main-process stores; the renderer then reloads. */
   finishOnDesktop: () => Promise<void>
   progress: (event: WslMoveProgressEvent) => void
+  /** The run ended without a commit: every window may show, and so wake, what the pause slept. */
+  resumePausedWorkspaces: () => void
   newMigrationId: () => string
   now: () => Date
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */

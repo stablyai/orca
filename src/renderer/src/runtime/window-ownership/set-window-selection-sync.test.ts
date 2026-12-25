@@ -22,6 +22,7 @@ import { keepBotHostList } from '@/lib/bot-host-kept-lists'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { useAppStore } from '@/store/index'
 import { installSetWindowSelectionSync } from './set-window-selection-sync'
+import { createProjectMovePauseFollower } from '@/components/sidebar/workspace-actions/sleep/project-move-pause-follower'
 import { installWindowOwnershipSelectionSync } from './window-ownership-selection-sync'
 
 const initialStoreState = useAppStore.getState()
@@ -381,6 +382,47 @@ describe('window selection preservation across local workspace migration', () =>
 
     expect(useAppStore.getState().activeWorktreeId).toBe(NEW_WORKTREE_KEY)
     expect(useAppStore.getState().activeWorkspaceKey).toBe(worktreeWorkspaceKey(NEW_WORKTREE_KEY))
+  })
+
+  it('leaves the workspace a project move paused unselected until the move ends here', async () => {
+    const winKey = 'win-workspace'
+    stubWindowIdentity(winKey, 'workspace')
+    const claim = {
+      kind: 'workspace' as const,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      workspaceKey: SIBLING_WORKTREE_KEY
+    } satisfies WindowClaim
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeView: 'terminal',
+      activeWorktreeId: SIBLING_WORKTREE_KEY,
+      activeWorkspaceKey: worktreeWorkspaceKey(SIBLING_WORKTREE_KEY),
+      activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+      worktreesByRepo: { 'repo-sibling': [makeWorktree(SIBLING_WORKTREE_KEY, 'repo-sibling')] }
+    })
+    setWindowOwnershipSnapshot(
+      {
+        claims: [{ windowKey: winKey, claims: [claim] }],
+        ownerByWorkspace: {
+          [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, SIBLING_WORKTREE_KEY)]: winKey
+        }
+      },
+      { hydrated: true }
+    )
+    installSetWindowSelectionSync(unsubs)
+    const pause = createProjectMovePauseFollower(() => {})
+
+    await pause.request({
+      requestId: 'move-1',
+      protocol: 1,
+      phase: 'prepare',
+      worktreeIds: [SIBLING_WORKTREE_KEY]
+    })
+    useAppStore.getState().setActiveWorktree(null)
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+
+    await pause.request({ phase: 'resume', worktreeIds: [SIBLING_WORKTREE_KEY] })
+    expect(useAppStore.getState().activeWorktreeId).toBe(SIBLING_WORKTREE_KEY)
   })
 
   it('releases only the missing remote bot claim in a mixed window and falls back to the surviving workspace', () => {

@@ -78,6 +78,7 @@ describe('a move of an offline bridge project', () => {
       newMigrationId: () => 'move-1',
       now: () => new Date(0),
       progress: (event: WslMoveProgressEvent) => events.push(event),
+      resumePausedWorkspaces: () => {},
       sessionFocus: () => ({
         activeWorktreeId: null,
         activeWorkspaceKey: null,

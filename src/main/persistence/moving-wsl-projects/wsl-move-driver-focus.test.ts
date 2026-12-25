@@ -50,6 +50,7 @@ async function runRefusedMove(focus: typeof FOCUS): Promise<WslMoveProgressEvent
     newMigrationId: () => 'move-1',
     now: () => new Date(0),
     progress: (event: WslMoveProgressEvent) => events.push(event),
+    resumePausedWorkspaces: () => {},
     sessionFocus: () => {
       calls.push('focus')
       return focus
