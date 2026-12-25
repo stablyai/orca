@@ -28921,6 +28921,11 @@
       "newName": "새 브랜치 이름",
       "automaticName": "자동 이름"
     },
+    "prWorkspaceChoice": {
+      "title": "이 PR의 워크스페이스",
+      "existing": "기존 워크스페이스",
+      "newHint": "이 PR을 위한 워크트리를 하나 더 만듭니다."
+    },
     "links": {
       "foreignReview": "이 리뷰는 다른 저장소에 속합니다. 이 워크스페이스의 저장소에서 리뷰를 추가하세요.",
       "repositoryLoading": "저장소 정보를 아직 불러오는 중입니다. 사용할 수 있게 되면 다시 시도하세요.",

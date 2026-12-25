@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { shouldShowComposerBaseRefPicker } from '../branch-selection/base-ref-picker-visibility'
 import { ComposerBaseRefPicker } from '../branch-selection/ComposerBaseRefPicker'
 import { ComposerBranchChoice } from '../branch-selection/ComposerBranchChoice'
+import { ComposerPrWorkspaceChoice } from './ComposerPrWorkspaceChoice'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 type NewWorkspaceComposerNameSectionProps = Pick<
@@ -45,6 +46,7 @@ type NewWorkspaceComposerNameSectionProps = Pick<
   | 'onBranchNameOverrideChange'
   | 'onReuseSelectedBranchChange'
   | 'onOpenSelectedBranchWorkspace'
+  | 'prWorkspaceChoice'
   | 'baseBranch'
   | 'onBaseBranchChange'
   | 'startFromResetHint'
@@ -89,6 +91,7 @@ export function NewWorkspaceComposerNameSection({
   onBranchNameOverrideChange,
   onReuseSelectedBranchChange,
   onOpenSelectedBranchWorkspace,
+  prWorkspaceChoice,
   baseBranch,
   onBaseBranchChange,
   startFromResetHint
@@ -166,6 +169,11 @@ export function NewWorkspaceComposerNameSection({
           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
           <span>{forkPushWarning}</span>
         </p>
+      ) : null}
+      {prWorkspaceChoice ? (
+        <div className="mb-0 pt-3">
+          <ComposerPrWorkspaceChoice {...prWorkspaceChoice} />
+        </div>
       ) : null}
       <div
         className={cn(

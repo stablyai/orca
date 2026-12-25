@@ -1,4 +1,5 @@
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
+import type { ComposerPrWorkspaceChoiceProps } from './ComposerPrWorkspaceChoice'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -120,6 +121,7 @@ export type NewWorkspaceComposerCardProps = {
   reuseSelectedBranch: boolean
   onReuseSelectedBranchChange: (next: boolean) => void
   onOpenSelectedBranchWorkspace?: () => void
+  prWorkspaceChoice?: ComposerPrWorkspaceChoiceProps
   showCreateMultiple?: boolean
   createMultiple?: boolean
   onCreateMultipleChange?: (next: boolean) => void

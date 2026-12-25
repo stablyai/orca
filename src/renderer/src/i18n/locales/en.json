@@ -29145,6 +29145,11 @@
       "newName": "New branch name",
       "automaticName": "Automatic name"
     },
+    "prWorkspaceChoice": {
+      "title": "Workspace for this pull request",
+      "existing": "Existing workspace",
+      "newHint": "Create another worktree for this pull request."
+    },
     "links": {
       "foreignReview": "This review belongs to another repository. Add reviews from this workspace’s repository.",
       "repositoryLoading": "Repository identity is still loading. Try again once it is available.",

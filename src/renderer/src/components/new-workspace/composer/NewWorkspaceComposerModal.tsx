@@ -1,6 +1,7 @@
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { reopenedBaseBranch } from './reopened-base-branch'
 import { useComposerSubmitShortcut } from './use-composer-submit-shortcut'
+import { useComposerPrWorkspaces } from './use-composer-pr-workspaces'
 import { useCreateAfterEmojiShortcodes } from './use-create-after-emoji-shortcodes'
 import { toast } from 'sonner'
 import {
@@ -211,7 +212,9 @@ function QuickTabBody({
       : undefined
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
-  const createDisabled = formDisabled || !launchSelection.ready
+  const prWorkspaces = useComposerPrWorkspaces(cardProps, onClose)
+  // A create waiting for emoji shortcodes must not run once an existing workspace is chosen.
+  const createDisabled = Boolean(prWorkspaces.open) || formDisabled || !launchSelection.ready
 
   const handleQuickAgentChange = useCallback(
     (
@@ -285,12 +288,15 @@ function QuickTabBody({
     cardProps,
     parentBranchPrefill
   ])
-  const { createBlocked, handleCreate, pendingEmojiShortcodes } = useCreateAfterEmojiShortcodes(
+  const createNew = useCreateAfterEmojiShortcodes(
     cardProps,
     createDisabled,
     createNow,
     modalData.prefilledNameShortcodes
   )
+  const { createBlocked, handleCreate } = prWorkspaces.open
+    ? { createBlocked: cardProps.creating, handleCreate: prWorkspaces.open }
+    : createNew
   const addProject = useComposerHostedAddProject({
     nameInputRef,
     selectAddedProjectRepo,
@@ -357,7 +363,9 @@ function QuickTabBody({
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
-        pendingEmojiShortcodes={pendingEmojiShortcodes}
+        onSmartGitHubItemSelect={prWorkspaces.pick}
+        prWorkspaceChoice={prWorkspaces.choice}
+        pendingEmojiShortcodes={createNew.pendingEmojiShortcodes}
         projectLocked={modalData.lockProject === true}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}
