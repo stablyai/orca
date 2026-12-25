@@ -168,6 +168,15 @@ export function pruneMissingGroupClaims(
   })
 }
 
+const skippedGroupReconcile = new WeakMap<WindowOwnershipState, Set<WorkspaceIdentity>>()
+
+export function consumeSkippedGroupReconcile(
+  state: WindowOwnershipState,
+  ws: WorkspaceIdentity
+): boolean {
+  return skippedGroupReconcile.get(state)?.delete(ws) ?? false
+}
+
 /** Split workspaces' layouts, skipping any mid-transfer (its steps briefly leave groups in between). */
 export function settledGroupLayouts(
   state: WindowOwnershipState,
@@ -176,6 +185,12 @@ export function settledGroupLayouts(
   const layouts = new Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>()
   for (const ws of state.appliedGroups.keys()) {
     if (state.isTransferring(ws)) {
+      let skipped = skippedGroupReconcile.get(state)
+      if (!skipped) {
+        skipped = new Set()
+        skippedGroupReconcile.set(state, skipped)
+      }
+      skipped.add(ws)
       continue
     }
     const layout = state.readWorkspace(ws)

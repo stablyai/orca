@@ -17,6 +17,7 @@ export type GroupTransferContext = {
   readonly ports: WindowOwnershipPorts
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
+  readonly onUnlocked?: (ws: WorkspaceIdentity) => void
 }
 
 export type HeldInput = {

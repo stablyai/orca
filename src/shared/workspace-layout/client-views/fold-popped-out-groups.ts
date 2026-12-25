@@ -147,6 +147,11 @@ export function rewriteFoldedRemoteMoveTab(
 ): {
   readonly command: CommandOf<'moveTab'>
   readonly returnToUpdates: ReadonlyMap<string, string | null>
+  readonly expected: {
+    readonly groupId: string
+    readonly tabOrder: readonly string[]
+    readonly foldedGroupTabs: ReadonlyMap<string, readonly string[]>
+  }
 } | null {
   if (folds.length === 0) {
     return null
@@ -197,8 +202,10 @@ export function rewriteFoldedRemoteMoveTab(
   const canonicalIndex = nextCanonical.indexOf(command.tabId)
   const canonicalAfterTabId = canonicalIndex > 0 ? nextCanonical[canonicalIndex - 1]! : null
   const returnToUpdates = new Map<string, string | null>()
+  const foldedGroupTabs = new Map<string, readonly string[]>()
   for (const group of targetingOrigin) {
     const fold = foldById.get(group.id)!
+    foldedGroupTabs.set(group.id, [...group.tabOrder])
     const tabSet = new Set(group.tabOrder)
     const firstIdx = nextFoldedOrder.findIndex((id) => tabSet.has(id))
     if (firstIdx !== -1) {
@@ -210,6 +217,7 @@ export function rewriteFoldedRemoteMoveTab(
   }
   return {
     command: { ...command, index: canonicalIndex, afterTabId: canonicalAfterTabId },
-    returnToUpdates
+    returnToUpdates,
+    expected: { groupId: origin.id, tabOrder: nextCanonical, foldedGroupTabs }
   }
 }

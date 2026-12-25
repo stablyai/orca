@@ -70,6 +70,11 @@ function newGroupIdOf(
   return splitAnchorOf(command) !== undefined && 'groupId' in command ? command.groupId : undefined
 }
 
+type FoldedRemoteMove = NonNullable<ReturnType<typeof rewriteFoldedRemoteMoveTab>>
+
+const sameTabOrder = (left: readonly string[] | undefined, right: readonly string[]): boolean =>
+  left !== undefined && left.length === right.length && left.every((id, i) => id === right[i])
+
 /** Route a remote same-group moveTab across folded popped-out tabs to canonical order + updated returnTo anchors. */
 export function routeFoldedRemoteMoveTab(
   ctx: GroupTransferContext,
@@ -90,14 +95,7 @@ export function routeFoldedRemoteMoveTab(
   )
   // Pass undefined visibility so canonical coordinates are not re-translated as visible gaps.
   return foldedMove
-    ? executeSplitWorkspaceCommand(
-        ctx,
-        ws,
-        foldedMove.command,
-        undefined,
-        false,
-        foldedMove.returnToUpdates
-      )
+    ? executeSplitWorkspaceCommand(ctx, ws, foldedMove.command, undefined, false, foldedMove)
     : null
 }
 
@@ -114,7 +112,7 @@ export async function executeSplitWorkspaceCommand(
   command: GroupLayoutCommand,
   visibility: LayoutClientVisibility | undefined,
   crossesOwners: boolean,
-  returnToUpdates?: ReadonlyMap<string, string | null>
+  foldedMove?: FoldedRemoteMove
 ): Promise<LayoutApplyReply> {
   if (crossesOwners && command.type === 'movePaneToTab') {
     return { ok: false, code: 'window_not_owned' }
@@ -149,6 +147,30 @@ export async function executeSplitWorkspaceCommand(
     let committed: Committed & { reply?: LayoutApplyReply } = { ok: false, code: 'commit_failed' }
     let clearedReturnTo = false
     let updatedReturnTo = false
+    const expectedFold = foldedMove?.expected
+    const returnToUpdates = foldedMove?.returnToUpdates
+    const matchesExpectedFold = (): boolean => {
+      if (!expectedFold) {
+        return true
+      }
+      const current = state.readWorkspace(ws)
+      if (
+        !sameTabOrder(
+          current?.groups.find((entry) => entry.id === expectedFold.groupId)?.tabOrder,
+          expectedFold.tabOrder
+        )
+      ) {
+        return false
+      }
+      for (const [groupId, tabOrder] of expectedFold.foldedGroupTabs) {
+        if (
+          !sameTabOrder(current?.groups.find((entry) => entry.id === groupId)?.tabOrder, tabOrder)
+        ) {
+          return false
+        }
+      }
+      return true
+    }
     try {
       // Re-validated after quiesce: a destination that closed or changed hands meanwhile refuses.
       if (destination === destinationOf() && (!destination || ports.windows.isLive(destination))) {
@@ -167,7 +189,12 @@ export async function executeSplitWorkspaceCommand(
             if (anchor && made && made !== anchor.groupId) {
               return joinAnchorGroupClaim(windows, anchor, made)
             }
-            if (!anchor && command.type === 'splitGroup' && made) {
+            if (
+              !anchor &&
+              command.type === 'splitGroup' &&
+              made &&
+              (visibility?.group === undefined || visibility.group(made))
+            ) {
               const cleared = clearGroupReturnTo(windows, ws, made)
               clearedReturnTo = cleared.affectedWindowKeys.length > 0
               return cleared
@@ -178,7 +205,8 @@ export async function executeSplitWorkspaceCommand(
           'claim',
           {
             ...(visibility ? { visibility } : {}),
-            ...(destination ? { liveTarget: destination } : {})
+            ...(destination ? { liveTarget: destination } : {}),
+            ...(expectedFold ? { beforeCommit: matchesExpectedFold } : {})
           }
         )
       }
@@ -195,5 +223,6 @@ export async function executeSplitWorkspaceCommand(
     return committed.reply ?? BUSY
   } finally {
     state.unlockWorkspaces([ws])
+    ctx.onUnlocked?.(ws)
   }
 }

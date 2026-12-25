@@ -345,7 +345,15 @@ export class WindowGroupOwnership {
       state: this.state,
       ports: this.ports(),
       quiesceTimeoutMs: this.deps.quiesceTimeoutMs,
-      targetReadyTimeoutMs: this.deps.targetReadyTimeoutMs
+      targetReadyTimeoutMs: this.deps.targetReadyTimeoutMs,
+      onUnlocked: (ws) => {
+        if (
+          !this.state.isTransferring(ws) &&
+          groupOwnership.consumeSkippedGroupReconcile(this.state, ws)
+        ) {
+          this.noteLayoutCommitted()
+        }
+      }
     }
   }
 }
