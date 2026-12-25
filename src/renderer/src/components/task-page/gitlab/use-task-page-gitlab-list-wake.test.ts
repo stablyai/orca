@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The user's entry into a one-repo GitLab list may start a stopped WSL distro; a launch restore, a
-// stale preflight's flip into GitLab or a resolved source context must not (E9).
+// stale preflight's flip into GitLab or a resolved source context must not.
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -53,7 +53,7 @@ const model = (
   setGitlabItems: vi.fn(),
   setGitlabLoading,
   setGitlabError: vi.fn(),
-  gitlabRefreshNonce: 0,
+  gitlabReloads: { user: 0, itemsChanged: 0 },
   gitlabView,
   setGitlabTodos: vi.fn(),
   setGitlabTodosLoading: vi.fn(),

@@ -13,7 +13,7 @@ export type HiddenOutputSnapshotResult =
 
 /** Why 'host': on a modern remote transport the only reject is the request timeout — the frame went out and the host stayed silent. Elsewhere local main answered nothing. */
 export function classifyHiddenOutputSnapshotReject(
-  session: ConnectPanePtySession,
+  session: Pick<ConnectPanePtySession, 'hiddenOutputRestoreLegacyPtyId' | 'transport'>,
   ptyId: string
 ): HiddenOutputSnapshotResult {
   return !isRemoteRuntimePtyId(ptyId) ||
@@ -23,7 +23,22 @@ export function classifyHiddenOutputSnapshotReject(
     : { kind: 'retry-worthy', source: 'host' }
 }
 
-export function bindSerializeHiddenOutputSnapshot(session: ConnectPanePtySession): void {
+export type HiddenOutputSnapshotSerialize = {
+  serializeHiddenOutputSnapshot: (
+    ptyId: string,
+    opts: { scrollbackRows?: number }
+  ) => Promise<HiddenOutputSnapshotResult>
+}
+
+type HiddenOutputSnapshotSerializeSession = HiddenOutputSnapshotSerialize &
+  Pick<
+    ConnectPanePtySession,
+    'canUseMainBufferSnapshot' | 'transport' | 'hiddenOutputRestoreLegacyPtyId'
+  >
+
+export function bindSerializeHiddenOutputSnapshot(
+  session: HiddenOutputSnapshotSerializeSession
+): void {
   session.serializeHiddenOutputSnapshot = async function (
     ptyId: string,
     opts: { scrollbackRows?: number }

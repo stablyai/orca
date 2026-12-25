@@ -110,7 +110,7 @@ function TabStripToolbarHarness({
               <TabGroupStripActions
                 worktreeId={WORKTREE_ID}
                 groupId={GROUP_ID}
-                isFocused={true}
+                isFocused
                 hasSplitGroups={hasSplitGroups}
                 onCloseGroup={hasSplitGroups ? () => {} : undefined}
               />
@@ -216,6 +216,6 @@ export const narrowWithCommands = defineFixture({
 export const splitPaneWithCommands = defineFixture({
   width: 560,
   store: storeWithCommands(ONE_COMMAND),
-  render: () => <TabStripToolbarHarness hasSplitGroups={true} />,
+  render: () => <TabStripToolbarHarness hasSplitGroups />,
   interact: (frame) => openDropdownTrigger(frame, '[data-pane-actions-menu-trigger]')
 })

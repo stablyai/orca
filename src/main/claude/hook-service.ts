@@ -7,9 +7,10 @@ import {
 import type { AgentHookSource } from '../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { SFTPWrapper } from 'ssh2'
 import type {
-  AgentHookInstallState,
+  AgentHookTarget,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
@@ -70,7 +71,7 @@ import {
 } from './hooks/claude-managed-hook-events'
 
 type ClaudeHookServiceOptions = {
-  agent: AgentHookInstallStatus['agent']
+  agent: AgentHookTarget
   displayName: string
   settings: ClaudeCompatibleHookSettings
   source?: AgentHookSource
@@ -82,9 +83,7 @@ type ClaudeHookInstallOptions = {
   spoolClaudeToolEvents?: boolean
 }
 
-type ClaudeHookTargetOptions = ClaudeHookInstallOptions & {
-  configDir?: string
-}
+type ClaudeHookTargetOptions = ClaudeHookInstallOptions & { configDir?: string }
 
 const DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS: ClaudeHookServiceOptions = {
   agent: 'claude',
@@ -148,7 +147,7 @@ export class ClaudeHookService {
       getInstalledManagedEventHookForms(eventName, scriptPath, this.options.settings, exePath)
     )
     const presentCount = matchedForms.length
-    const state: AgentHookInstallState =
+    const state: AgentHookInstallStatus['state'] =
       missing.length === 0 ? 'installed' : presentCount === 0 ? 'not_installed' : 'partial'
     const detail =
       state === 'partial' ? `Managed hook missing for events: ${missing.join(', ')}` : null
@@ -218,13 +217,7 @@ export class ClaudeHookService {
       writeManagedScript(scriptPath, payload)
     }
     if (options.configDir === undefined) {
-      const merged = nextConfig.hooks ?? {}
-      // applyManagedHooks appends Orca's entry last per event; reuse it so a user's async choice carries over.
-      publishClaudeHookPlugin(this.options.agent, () =>
-        Object.fromEntries(
-          plan.install.map(({ eventName }) => [eventName, merged[eventName].slice(-1)])
-        )
-      )
+      publishClaudeHookPlugin(this.options, nextConfig.hooks ?? {}, plan, scriptPath, exePath)
     }
     // Profiles inherit statusLine from the default-home settings copy.
     if (options.configDir === undefined && plan.statusLine === 'install') {
@@ -290,7 +283,7 @@ export class ClaudeHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }

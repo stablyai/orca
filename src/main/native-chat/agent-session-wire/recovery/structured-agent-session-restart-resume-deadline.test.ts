@@ -6,7 +6,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/jou
 import { MAX_TIMER_DELAY_MS } from '../../../../shared/concurrency/timer-delay'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { openTestAgentSessionDatabase } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { SendSettlementJournal } from '../delivery/structured-agent-session-send-settlement'
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { settledVerdict } from './structured-agent-session-continuation-verdict'

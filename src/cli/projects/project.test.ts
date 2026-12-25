@@ -8,6 +8,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { wslHostWindowsDriveRefusalMessage } from '../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { PROJECT_HANDLERS } from './project'
 import { REPO_HANDLERS } from './repo'
+import { isRecord } from '#shared/validation/record'
 
 const CWD = join(tmpdir(), 'orca-project-cli-cwd')
 const REFUSAL = 'requires --path to be an absolute path on the remote server'
@@ -22,10 +23,6 @@ const COMMANDS: SetupCommand[] = [
   'project setup-create',
   'project setup-update'
 ]
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function createClient({
   setupHostId = 'local',
@@ -260,6 +257,50 @@ describe('empty --kind', () => {
     await expect(
       PROJECT_HANDLERS[command]!({ flags, client, cwd: CWD, json: true })
     ).rejects.toThrow('--kind must be git or folder')
+    expect(client.call).not.toHaveBeenCalled()
+  })
+})
+
+describe('repo set --upstream', () => {
+  it('clears the GitHub project link through repo.update', async () => {
+    const client = createClient()
+    vi.mocked(client.call).mockResolvedValue({
+      id: 'req-1',
+      ok: true,
+      _meta: { runtimeId: 'mock-host' },
+      result: { repo: { id: 'r1' } }
+    })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await REPO_HANDLERS['repo set']!({
+      flags: new Map<string, string | boolean>([
+        ['repo', 'id:r1'],
+        ['upstream', 'none']
+      ]),
+      client,
+      cwd: CWD,
+      json: true
+    })
+
+    expect(vi.mocked(client.call).mock.calls).toEqual([
+      ['repo.update', { repo: 'id:r1', updates: { upstream: null } }]
+    ])
+  })
+
+  it('refuses any other value before calling the runtime', async () => {
+    const client = createClient()
+    await expect(
+      REPO_HANDLERS['repo set']!({
+        flags: new Map<string, string | boolean>([
+          ['repo', 'id:r1'],
+          ['upstream', 'acme/widgets'],
+          ['browser-profile', 'work']
+        ]),
+        client,
+        cwd: CWD,
+        json: true
+      })
+    ).rejects.toThrow('--upstream must be none.')
     expect(client.call).not.toHaveBeenCalled()
   })
 })

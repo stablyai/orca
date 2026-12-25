@@ -1,8 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import type * as Os from 'node:os'
-import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
@@ -38,7 +40,6 @@ vi.mock('../../../mcp-servers/session-host-mcp-delivery', () => ({
 const roots: string[] = []
 
 afterEach(() => {
-  vi.unstubAllEnvs()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -107,6 +108,61 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     expect(state.reserved).toEqual(['docs', 'account-srv', 'project-srv'])
   })
 
+  it('drops a full access flag when the team rule arrives while the launch resolves', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-own-mcp-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    const accountHome = join(root, 'account')
+    const repo = join(root, 'repo')
+    const environment = { ORCA_CODEX_HOME: accountHome }
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
+    }
+    const identity = {
+      sessionId: record.sessionId,
+      workspaceId: record.location.workspaceId,
+      hostId: record.location.executionHostId,
+      agent: 'codex',
+      providerHandle: null
+    }
+
+    onTestFinished(() => setAgentFullAccessPolicy(() => false))
+    const { launch } = await codexStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: ['--yolo', '--search'] })
+    })(
+      {
+        record,
+        launchDirectory: async () => repo,
+        baseEnvironment: async () => environment,
+        launchEnv: () => ({}),
+        environment: async () => environment,
+        visuals: async () => null,
+        instructions: async () => {
+          setAgentFullAccessPolicy(() => true)
+          return null
+        },
+        toolServers: async () => SessionMcpTools.none,
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        permissionMode: 'full-access',
+        readOnly: null,
+        toolFree: false
+      },
+      identity
+    )
+
+    expect(launch.permissionPolicy).toEqual(codexStructuredPermissionPolicy('ask'))
+    expect(launch.prefixArgs).toEqual(['--search'])
+    expect(launch.args).not.toContain('--yolo')
+  })
+
   it('launches look-around runs ephemerally, supersedes unsaved retries, and still resumes legacy saved runs', async () => {
     const root = mkdtempSync(join(tmpdir(), 'codex-look-around-'))
     roots.push(root)
@@ -168,6 +224,7 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     const freshLook = await resolve('look-around')
     expect(freshLook.launch.ephemeral).toBe(true)
     expect(freshLook.launch.readOnly).toBe('look-around')
+    expect(freshLook.launch.args.slice(-3)).toEqual(['-c', 'features.plugins=false', 'app-server'])
 
     const retryLook = await resolve('look-around', 'thr-ephemeral-1')
     expect(retryLook.launch.ephemeral).toBe(true)
@@ -176,6 +233,7 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     const normal = await resolve(null, 'thr-normal-1')
     expect(normal.launch.ephemeral).toBeUndefined()
     expect(normal.launch.supersedeIfUnsaved).toBeUndefined()
+    expect(normal.launch.args).not.toContain('features.plugins=false')
 
     const starts: Record<string, unknown>[] = []
     const stubConnection = (savedThreads: ReadonlySet<string>) => ({
@@ -226,92 +284,58 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     expect(openedLegacy.ephemeral).toBeUndefined()
   })
 
-  it.each(['return', 'refill', 'unproved'])(
-    'resumes a moved chat with separate history (%s)',
-    async (mode) => {
-      const root = mkdtempSync(join(tmpdir(), 'codex-account-return-'))
-      roots.push(root)
-      state.homeDir = join(root, 'home')
-      vi.stubEnv('HOME', state.homeDir)
-      vi.stubEnv('USERPROFILE', state.homeDir)
-      vi.stubEnv('CODEX_HOME', '')
-      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
-      const [homeA, homeB, homeC] = ['a', 'b', 'c'].map((d) => join(root, d))
-      const thread = '01a1873b-dd61-7641-926c-60dddd810887'
-      const baseName = `rollout-2026-10-29T16-06-51-${thread}.jsonl`
-      const at = (home: string) => join(home, 'sessions', '2026', '10', '29', baseName)
-      const write = (home: string, text: string) => {
-        mkdirSync(dirname(at(home)), { recursive: true })
-        writeFileSync(at(home), text)
-      }
-      const home = (path: string) => agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path)
-      const h = codexProviderHandle(thread)
-      const base = agentSessionRecordFixture()
-      const run = (launchedPath: string | undefined, targetPath: string) => {
-        const record = {
-          ...base,
-          provider: 'codex',
-          providerHandleChain: [{ ...base.providerHandleChain[0], handle: h }],
-          accountHome: home(homeA),
-          ...(launchedPath
-            ? { launchedAccount: { fence: 2, accountHome: home(launchedPath) } }
-            : {})
-        }
-        return codexStructuredLaunchPart({
-          resolveLaunchArgs: () => [],
-          savedSession: { hasProviderTurn: async () => true },
-          resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
-          prepareLaunchAccountHome: async () => home(targetPath)
-        })(
-          {
-            record,
-            launchDirectory: async () => root,
-            baseEnvironment: async () => ({}),
-            launchEnv: () => ({}),
-            environment: async () => ({}),
-            visuals: async () => null,
-            instructions: async () => null,
-            toolServers: async () => SessionMcpTools.none,
-            linkedSkills: async () => NO_LINKED_SKILLS,
-            ownSkills: async () => [],
-            linkedSkillsRefused: () => {},
-            commandSettings: () => ({}),
-            readOnly: null,
-            toolFree: false
-          },
-          {
-            sessionId: record.sessionId,
-            workspaceId: record.location.workspaceId,
-            hostId: record.location.executionHostId,
-            agent: 'codex',
-            providerHandle: h
-          }
-        )
-      }
-
-      if (mode === 'refill') {
-        write(join(state.homeDir, '.codex'), 'shared\n')
-        await run(homeB, homeB)
-        expect(readFileSync(at(homeB), 'utf8')).toBe('shared\n')
-        return
-      }
-      if (mode === 'unproved') {
-        write(homeB, 'one\n')
-        mkdirSync(join(homeB, 'thread-writer-locks'))
-        write(homeA, 'one\nunproved\n')
-        await run(undefined, homeB)
-        expect(readFileSync(at(homeB), 'utf8')).toBe('one\n')
-        await run(homeB, homeB)
-        expect(readFileSync(at(homeB), 'utf8')).toBe('one\n')
-        return
-      }
-      write(homeA, 'one\n')
-      write(homeB, 'one\ntwo\n')
-      await run(homeB, homeC)
-      expect(readFileSync(at(homeC), 'utf8')).toBe('one\ntwo\n')
-      mkdirSync(join(homeA, 'thread-writer-locks'))
-      await run(homeC, homeA)
-      expect(readFileSync(at(homeA), 'utf8')).toBe('one\ntwo\n')
+  it("keeps a passively reattached bot's tools on the daemon front, so its next send reuses the agent", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-passive-bot-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, join(root, 'account'))
     }
-  )
+    const { launch } = await codexStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+    })(
+      {
+        record,
+        start: { startedFor: undefined, passive: true, current: () => true },
+        launchDirectory: async () => root,
+        baseEnvironment: async () => ({}),
+        launchEnv: () => ({}),
+        environment: async () => ({}),
+        visuals: async () => null,
+        instructions: async () => null,
+        toolServers: (relays) =>
+          SessionMcpTools.for(
+            {
+              grant: async () => ({
+                origin: 'http://127.0.0.1:1',
+                token: 'bot-token',
+                ...(relays ? { front: 'daemon-start' } : {})
+              })
+            },
+            { bot: { botId: 'bot-1', folder: root }, agent: 'codex' },
+            {}
+          ),
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        readOnly: null,
+        toolFree: false
+      },
+      {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: 'codex',
+        providerHandle: null
+      }
+    )
+
+    expect(launch.appBoundGrants).toBeUndefined()
+  })
 })

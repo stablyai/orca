@@ -200,41 +200,63 @@ it('keeps the expired-sign-in guidance when an xAI entry sits beside the Cursor 
   expect(result.usageMetadata?.failureKind).toBe('delegated-refresh-required')
 })
 
-it('silently refreshes an expired xAI session via grok sessions list before falling back to expired guidance (#36679)', async () => {
-  writeAuth({
-    'https://auth.x.ai::client': { key: 'expired-xai', expires_at: expiry(-60_000) }
-  })
-  const runCommand = vi.fn(async ({ args }: { args?: readonly string[] }) => {
-    if (args?.[0] === '--help') {
-      return {
-        code: 0,
-        signal: null,
-        stdout: GROK_HELP_WITH_USAGE_AND_SESSIONS,
-        stderr: '',
-        timedOut: false
-      }
-    }
+const GROK_HELP_WITH_MODELS = `${GROK_HELP_WITH_USAGE_AND_SESSIONS}  models    List available models
+`
+
+it.each([
+  ['models', GROK_HELP_WITH_MODELS, ['models']],
+  ['sessions list', GROK_HELP_WITH_USAGE_AND_SESSIONS, ['sessions', 'list']]
+])(
+  'silently refreshes an expired xAI session via grok %s depending on help capabilities (#36679)',
+  async (_label, help, expectedArgs) => {
     writeAuth({
-      'https://auth.x.ai::client': { key: 'fresh-xai', expires_at: expiry(3_600_000) }
+      'https://auth.x.ai::client': { key: 'expired-xai', expires_at: expiry(-60_000) }
     })
-    return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
-  })
-  fetchMock.mockResolvedValueOnce(
-    new Response(JSON.stringify({ creditUsagePercent: 48, subscriptionTier: 'SUPERGROK' }), {
-      status: 200
+    const events: string[] = []
+    const spawned: (readonly string[] | undefined)[] = []
+    const runCommand = vi.fn(async ({ args }: { args?: readonly string[] }) => {
+      if (args?.[0] === '--help') {
+        return {
+          code: 0,
+          signal: null,
+          stdout: help,
+          stderr: '',
+          timedOut: false
+        }
+      }
+      spawned.push(args)
+      writeAuth({
+        'https://auth.x.ai::client': { key: 'fresh-xai', expires_at: expiry(3_600_000) }
+      })
+      events.push('cli-refreshed')
+      return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
     })
-  )
+    fetchMock.mockImplementationOnce(async () => {
+      events.push('billing')
+      return new Response(
+        JSON.stringify({ creditUsagePercent: 48, subscriptionTier: 'SUPERGROK' }),
+        {
+          status: 200
+        }
+      )
+    })
 
-  const result = await fetchGrokRateLimits({
-    resolveEnvironment: async () => ({}),
-    resolveCommand: async () => '/usr/local/bin/grok',
-    resolveCwd: () => grokHome,
-    runCommand
-  })
+    const result = await fetchGrokRateLimits({
+      resolveEnvironment: async () => ({}),
+      resolveCommand: async () => '/usr/local/bin/grok',
+      resolveCwd: () => grokHome,
+      runCommand,
+      onBeforeAuthReread: async () => {
+        events.push('baseline')
+      }
+    })
 
-  expect(result.status).toBe('ok')
-  expect(result.weekly?.usedPercent).toBe(48)
-})
+    expect(spawned).toEqual([expectedArgs])
+    expect(events).toEqual(['cli-refreshed', 'baseline', 'billing'])
+    expect(result.status).toBe('ok')
+    expect(result.weekly?.usedPercent).toBe(48)
+  }
+)
 
 it('does not synthesize 0% weekly usage for free Grok accounts while preserving paid omitted 0% (#42145)', async () => {
   writeAuth({

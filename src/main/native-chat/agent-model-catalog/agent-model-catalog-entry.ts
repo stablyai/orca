@@ -1,6 +1,7 @@
 import {
   configuredDeclarationModels,
   mergedAgentModelCatalogModels,
+  relistedLiveListing,
   withoutDefaultModelFlags
 } from './agent-model-catalog-models'
 import {
@@ -27,6 +28,9 @@ import type { AgentSessionModelOption } from '../../../shared/agent-session/opti
 /** Discovery owns configured defaults/freshness; live listings supply membership and effort menus. */
 export type AgentModelCatalogSource = 'discovery' | 'live'
 
+/** A process listing models again: the IDs it last listed, or whatever it holds after a reattach. */
+export type AgentModelCatalogRelisting = 'same-models' | 'reattached'
+
 export type AgentModelCatalogSuccess = {
   models: AgentSessionModelOption[]
   /** Transient probe progress; unvisited demands remain eligible for the next batch. */
@@ -41,6 +45,8 @@ export type AgentModelCatalogSuccess = {
   configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
+  relisted?: AgentModelCatalogRelisting
+  listsEveryModel?: true
   /** Successful model listings can still report that chats cannot start. */
   unavailable?: AgentSessionUnavailable
 }
@@ -50,6 +56,10 @@ export type AgentModelCatalogListing = {
   fastModeSupport?: AgentSessionFastModeSupport
   origin: 'live-session' | 'probe'
   at: number
+  /** When its model IDs were news, if before `at`. */
+  listedAt?: number
+  /** Discovery left out no model a chat in its folder can offer, so a chat's repeats add none. */
+  listsEveryModel?: true
   complete?: boolean
 }
 
@@ -59,6 +69,7 @@ export type AgentModelCatalogLiveListing = {
   fastModeSupport?: AgentSessionFastModeSupport
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
+  relisted?: AgentModelCatalogRelisting
   /** null invalidates a stale default; absent means the session cannot resolve one. */
   configuredDefault?: AgentModelCatalogConfiguredChoice | null
 }
@@ -251,6 +262,7 @@ function buildEntryWithSuccess(
     ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {}),
     origin: success.origin,
     at,
+    ...(success.listsEveryModel ? { listsEveryModel: true } : {}),
     ...(typeof success.complete === 'boolean' ? { complete: success.complete } : {})
   }
   let configured = previous?.configured ?? null
@@ -266,7 +278,15 @@ function buildEntryWithSuccess(
   }
   return source === 'discovery'
     ? agentModelCatalogEntry(agent, fingerprint, listing, previous?.live ?? null, configured)
-    : agentModelCatalogEntry(agent, fingerprint, previous?.discovered ?? null, listing, configured)
+    : agentModelCatalogEntry(
+        agent,
+        fingerprint,
+        previous?.discovered ?? null,
+        previous?.discovered?.listsEveryModel
+          ? relistedLiveListing(listing, previous.live, success.relisted)
+          : listing,
+        configured
+      )
 }
 
 export function entryWithConfiguredDefault(
@@ -298,32 +318,4 @@ export function entryWithConfiguredDefault(
     entry.verifiedAt
   )
   return withSeenRows(rebuilt, entry.seen)
-}
-
-/** Display observations share listing lifetime but are never durable facts. */
-export function serializedAgentModelCatalogListing(
-  listing: AgentModelCatalogListing | null
-): AgentModelCatalogListing | null {
-  return (
-    listing && {
-      ...listing,
-      models: listing.models.map(({ declaredDefaultEffort: _declaration, ...model }) => model)
-    }
-  )
-}
-
-/** Exclude clocks so unchanged catalog facts do not trigger disk writes. */
-export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): string {
-  const facts = (listing: AgentModelCatalogListing | null): unknown =>
-    listing && [
-      listing.origin,
-      serializedAgentModelCatalogListing(listing)?.models,
-      listing.fastModeSupport ?? null,
-      listing.complete ?? null
-    ]
-  return JSON.stringify([
-    facts(entry.discovered),
-    facts(entry.live),
-    configuredDefaultFacts(entry.configured)
-  ])
 }

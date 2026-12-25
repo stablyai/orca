@@ -1,4 +1,4 @@
-// E9: an automatic call's compatibility probe is the first request to reach a host, so it carries
+// An automatic call's compatibility probe is the first request to reach a host, so it carries
 // the call's background tag; its machine then never wakes an idle-stopped host for it. A person's
 // call probes untagged and is never handed an automatic probe's refusal.
 import { afterEach, expect, it, vi } from 'vitest'
@@ -70,7 +70,7 @@ it('tags an automatic call’s compatibility probe, so it never wakes an idle ho
 it('tags the probe of a call whose own params say it is a background read', async () => {
   const sent = stubIdleHost()
   await expect(
-    callRuntimeRpc(target, 'git.status', { admissionTier: 'background' })
+    callRuntimeRpc<unknown>(target, 'git.status', { admissionTier: 'background' })
   ).rejects.toThrow()
   expect(sent).toEqual([{ method: 'status.get', background: true }])
 })

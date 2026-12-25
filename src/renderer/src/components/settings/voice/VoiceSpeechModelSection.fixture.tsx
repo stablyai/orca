@@ -92,17 +92,19 @@ function render(
   sttModel: string,
   modelStates: SpeechModelState[],
   ratingLanguage: string,
-  setUpModelId?: string
+  setUpModelId?: string,
+  cloudBlocked = false
 ): React.JSX.Element {
   const voiceSettings = { ...getDefaultVoiceSettings(), enabled: true, sttModel }
   return (
     <VoiceSpeechModelSection
       voiceSettings={voiceSettings}
-      catalog={catalog}
+      catalog={catalog.filter((model) => !cloudBlocked || model.provider === 'local')}
       modelStates={modelStates}
       ratingLanguage={ratingLanguage}
       setUpModelId={setUpModelId}
       setUpPending={false}
+      cloudBlocked={cloudBlocked}
       onSetUp={() => {}}
       onUpdateVoiceSettings={() => {}}
       onOpenCloudSetup={() => {}}
@@ -123,6 +125,18 @@ export const english = defineFixture({
         { id: 'sense-voice-zh-en-ja-ko-yue', status: 'downloading', progress: 0.42 }
       ],
       'en'
+    )
+})
+
+export const teamLocalOnly = defineFixture({
+  width: 760,
+  render: () =>
+    render(
+      'parakeet-tdt-0.6b-v3-int8',
+      [{ id: 'parakeet-tdt-0.6b-v3-int8', status: 'ready' }],
+      'en',
+      undefined,
+      true
     )
 })
 

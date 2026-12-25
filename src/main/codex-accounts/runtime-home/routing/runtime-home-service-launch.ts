@@ -29,6 +29,7 @@ import {
   prepareHostManagedAccountLaunch,
   type VerifiedStableHostLaunchHome
 } from './runtime-home-launch-fencing'
+import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
@@ -42,7 +43,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       normalizeCodexRuntimeSelection(settings).host
     )
     // WSL selection must not make cold-start reconciliation treat host auth as previously managed.
-    this.lastSyncedAccountId = this.getWslManagedHomePath(activeAccount)
+    this.lastSyncedAccountId = getWslManagedHomePath(activeAccount)
       ? null
       : normalizeCodexRuntimeSelection(settings).host
   }
@@ -132,7 +133,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     syncSystemCodexResourcesIntoManagedHome()
     if (options?.reusePreparedLaunch) {
-      return this.getRuntimeHomePath()
+      return this.homeLayout.getRuntimeHomePath()
     }
     if (options?.deferConfigSync) {
       options.deferConfigSync({
@@ -152,7 +153,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         resolveHostCodexSessionSourceHome(this.store.getSettings())
       )
     }
-    return this.getRuntimeHomePath()
+    return this.homeLayout.getRuntimeHomePath()
   }
 
   private resolveUntrustedManagedFallbackHomeReadOnly(env?: NodeJS.ProcessEnv): string | null {
@@ -239,7 +240,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge
-    // below would each start a stopped distro (E9). A user act passes and does them all.
+    // below would each start a stopped distro. A user act passes and does them all.
     if (await blockedWslDistroForExec(wslTarget.wslDistro)) {
       return this.getWslCodexHomePathForSelection(wslTarget, { probeHome: false })
     }
@@ -269,7 +270,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       (!codexHomePath && !options.reattached) ||
       (codexHomePath &&
         normalizeRuntimePathForComparison(codexHomePath) !==
-          normalizeRuntimePathForComparison(this.getRuntimeHomePath()))
+          normalizeRuntimePathForComparison(this.homeLayout.getRuntimeHomePath()))
     ) {
       return null
     }

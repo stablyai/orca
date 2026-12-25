@@ -47,6 +47,7 @@ export function workerAskNotices(
     | 'hasMessageWaiterFor'
     | 'ensureOrchestrationFederationRelay'
     | 'readTerminalMailHold'
+    | 'waitForMailHoldVerdict'
     | 'getTerminalOrchestrationCliTarget'
   >,
   taker: string
