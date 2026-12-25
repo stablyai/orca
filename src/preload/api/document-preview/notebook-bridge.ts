@@ -3,7 +3,10 @@ import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import type { KernelFrameEvent } from '../../../shared/editor/notebooks/notebook-kernel-types'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
-import { backendUsageTransport } from '../../usage/backend-port-client'
+import {
+  BACKEND_CONNECTION_CHANGED,
+  type BackendConnectionStatus
+} from '../../../shared/backend/backend-service-constants'
 
 export const notebookApi = {
   listPythonEnvironments: (args) => ipcRenderer.invoke('notebook:listPythonEnvironments', args),
@@ -21,12 +24,14 @@ export const notebookApi = {
   },
   ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
     ? {
-        onBackendDisconnected: (callback: () => void) =>
-          backendUsageTransport.onConnectionChanged((connected, detail) => {
-            if (!connected && (!detail?.initial || detail.unavailable)) {
+        onBackendDisconnected: (callback: () => void) => {
+          const listener = (_event: Electron.IpcRendererEvent, state: BackendConnectionStatus) => {
+            if (!state.connected) {
               callback()
             }
-          })
+          }
+          return subscribeToIpc(BACKEND_CONNECTION_CHANGED, listener)
+        }
       }
     : {})
 } satisfies PreloadApi['notebook']
