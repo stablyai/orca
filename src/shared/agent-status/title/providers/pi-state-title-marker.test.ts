@@ -13,7 +13,8 @@ describe('Pi and OMP state-marker terminal titles', () => {
     ['\u{1F535} OMP ! approve edit', 'OMP', 'omp'],
     ['tmux | OMP : fix codex auth', 'OMP', 'omp'],
     ['ssh | Pi > claude-repo', 'Pi', 'pi'],
-    ['\u{1F535} \u03C0 : codex-app', 'Pi', 'pi']
+    ['\u{1F535} \u03C0 : codex-app', 'Pi', 'pi'],
+    ['tmux | \u{1F535} OMP > claude-repo', 'OMP', 'omp']
   ] as const)(
     'classifies prefixed state-marker title %s as %s in both title readers',
     (title, label, agent) => {
@@ -23,6 +24,18 @@ describe('Pi and OMP state-marker terminal titles', () => {
       expect(resolveTerminalTitlePolicyAgentType(title)).toBe(agent)
     }
   )
+
+  it.each([
+    ['\u280b Compare OMP > Pi : speed', 'claude', null],
+    ['\u280b check Pi : docs', 'claude', null],
+    ['\u280b OMP : docs', 'claude', null],
+    ['\u25d0 OMP : docs', 'claude', null],
+    ['\u280b compare tools | Pi : docs', 'claude', null],
+    ['codex fix OMP : parser', 'codex', 'codex']
+  ] as const)('keeps task text %s with its own agent', (title, agent, policyAgent) => {
+    expect(resolveTerminalTitleAgentType(title)).toBe(agent)
+    expect(resolveTerminalTitlePolicyAgentType(title)).toBe(policyAgent)
+  })
 
   it.each(['\u2733', '.', '*'])('keeps Claude %s titles mentioning OMP state text', (prefix) => {
     const title = `${prefix} Check OMP : parser`
