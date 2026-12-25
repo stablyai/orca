@@ -30190,6 +30190,7 @@
       "unknownTerminalService": "Orca, terminal hizmetinin başka bir sürümünün hâlâ çalışıp çalışmadığını belirleyemediği için hiçbir şey taşınmadı. Bir dakika sonra yeniden deneyin. Sorun devam ederse bilgisayarınızı yeniden başlatın.",
       "scopeChanged": "Taşıma hazırlanırken bir proje değiştiği için hiçbir şey taşınmadı. Projeleri kontrol edip tekrar deneyin.",
       "cancelled": "Taşıma iptal edildi. Hiçbir şey taşınmadı.",
+      "cancelledAfterPause": "Taşıma iptal edildi. Hiçbir şey taşınmadı. Duraklatılan terminaller onları açtığınızda yeniden başlar.",
       "finishedEarlierMove": "Orca önce {{distro}} içine yapılan önceki bir taşımayı tamamladı. Pencereyi yeniden yükleyin, ardından bu taşımayı yeniden başlatın.",
       "hostLaunchUnproven": "{{distro}} içindeki Orca sunucusu uygulamayla aynı sürümde ancak bu projeleri devralamıyor; güncelleme sorunu çözmez. Sunucuyu WSL dışında bir ana bilgisayar, örneğin bir SSH ana bilgisayarı başlatmış olabilir. Ayarlar’dan {{distro}} ana bilgisayarını kaldırıp yeniden ekleyin.",
       "hostNotWslLaunched": "{{distro}} içindeki Orca sunucusu WSL ana bilgisayarı olarak başlatılmadığı için bu projeleri devralamıyor. Genellikle sunucuyu bu dağıtıma ait bir SSH ana bilgisayarı başlatmıştır. Güncelleme sorunu çözmez. Ayarlar’da {{distro}} için “WSL ana bilgisayarı olarak yeniden başlat”ı seçip yeniden deneyin.",
