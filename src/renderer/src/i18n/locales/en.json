@@ -1427,7 +1427,11 @@
           "editor": "editor",
           "code": "code",
           "monaco": "monaco",
-          "syntax": "syntax"
+          "syntax": "syntax",
+          "motion": "motion",
+          "animation": "animation",
+          "transition": "transition",
+          "indicator": "indicator"
         }
       },
       "tilingWindowMode": {
@@ -16528,7 +16532,8 @@
           "accessFailed": "Couldn’t read its access",
           "retry": "Retry",
           "noAccessReach": "Nothing outside its own files",
-          "customEditor": "Editor"
+          "customEditor": "Editor",
+          "typeMotionPreset": "Button motion"
         },
         "PluginManagerRows": {
           "requiredByTeam": "Required by your team",
@@ -17062,6 +17067,15 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "PluginMotionPresetSetting": {
+          "title": "Button motion",
+          "description": "Motion presets come from enabled plugins. If a plugin is disabled, removed, or its preset fails validation, Orca falls back to its default look.",
+          "activityBar": "Right sidebar activity bar",
+          "chatSegments": "Chat sidebar segments",
+          "officialDefault": "Official Orca (no motion)",
+          "unavailable": "The selected preset is unavailable; using the official Orca default.",
+          "search": "Search motion presets…"
         }
       },
       "right": {

@@ -41,7 +41,8 @@ function BotPageBar({
   activeTab: initialTab,
   items = BOT_PAGE_ITEMS,
   checksStatus = null,
-  windowChrome = false
+  windowChrome = false,
+  isBotPage = false
 }: {
   width: number
   activeTab: ActiveRightSidebarTab
@@ -49,6 +50,8 @@ function BotPageBar({
   checksStatus?: CheckStatus | null
   /** Windows/Linux custom titlebar: the tabs open the panel card instead of sharing the titlebar. */
   windowChrome?: boolean
+  /** Bot page labeled tabs use the chat.rightSidebarSegments motion target. */
+  isBotPage?: boolean
 }): React.JSX.Element {
   const [activeTab, setActiveTab] = useState(initialTab)
   const [stripWidth, setStripWidth] = useState<number | null>(null)
@@ -67,6 +70,7 @@ function BotPageBar({
     effectiveTab: activeTab,
     onSelectTab: setActiveTab,
     checksStatus,
+    isBotPage,
     closeButton: (
       <button type="button" className="sidebar-toggle mr-1" aria-label="Toggle right sidebar">
         <SidebarToggleIcon side="right" size={16} />
@@ -89,6 +93,17 @@ function BotPageBar({
 export const connectorsOpen = defineFixture({
   width: 440,
   render: () => <BotPageBar width={400} activeTab="bot-connectors" />
+})
+
+async function clickActivityItem(frame: HTMLElement, id: string): Promise<void> {
+  frame.querySelector<HTMLButtonElement>(`[data-activity-item-id="${id}"]`)?.click()
+}
+
+// Default Orca behavior: no shared indicator or new motion; each button paints its own active pill.
+export const chatSegmentsDefaultSwitch = defineFixture({
+  width: 440,
+  render: () => <BotPageBar width={400} activeTab="bot-activity" isBotPage />,
+  interact: (frame) => clickActivityItem(frame, 'bot-connectors')
 })
 
 export const activityOpenWithCount = defineFixture({
@@ -316,4 +331,10 @@ export const repoTabsChecksFailing = defineFixture({
       checksStatus="failure"
     />
   )
+})
+
+export const repoActivityBarDefaultSwitch = defineFixture({
+  width: 440,
+  render: () => <BotPageBar width={400} activeTab="explorer" items={REPO_OVERFLOW_ITEMS} />,
+  interact: (frame) => clickActivityItem(frame, 'source-control')
 })

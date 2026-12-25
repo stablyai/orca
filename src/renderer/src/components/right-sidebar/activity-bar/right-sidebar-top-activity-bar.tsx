@@ -4,6 +4,7 @@ import type {
   ActivityBarPosition
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { CheckStatus as CoarseCheckStatus } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { MotionTargetId } from '../../../../../shared/motion/motion-presets'
 type CheckStatus = CoarseCheckStatus | 'cancelled'
 import { cn } from '@/lib/class-names'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -11,6 +12,8 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { TopActivityOverflowMenu, type ActivityBarItem } from './activity-bar-buttons'
 import type { TopActivityBarLayout } from './activity-bar-overflow'
 import { SortableActivityButton } from './sortable-activity-button'
+import { MotionSwitchIndicator } from '../../motion/motion-switch-indicator'
+import { useMotionPresetForTarget } from '../../motion/use-motion-preset'
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
 
 import { ActivityBarPositionMenuHost } from './lazy-activity-bar-position-menu'
@@ -53,11 +56,26 @@ export function RightSidebarTopActivityBar({
 }): React.JSX.Element {
   const contextPlugin = useActivityBarContextPlugin()
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
+  const motionTargetId: MotionTargetId = isBotPage
+    ? 'chat.rightSidebarSegments'
+    : 'rightSidebar.activityBar'
+  const motionPreset = useMotionPresetForTarget(motionTargetId)
+  const showMotionIndicator = motionPreset !== null
+  const motionEffects = useMemo(
+    () => motionPreset?.registration?.events,
+    [motionPreset?.registration?.events]
+  )
   const pillGap = topActivityLayout.visibleItems.some((item) => item.labeledTab) && 'gap-0.5'
   const visibleItemIds = useMemo(
     () => topActivityLayout.visibleItems.map((item) => item.id),
     [topActivityLayout.visibleItems]
   )
+  const indicatorLayoutKey = topActivityLayout.visibleItems
+    .map(
+      (item) =>
+        `${item.id}:${item.labeledTab ? item.title : ''}:${item.count ?? ''}:${topActivityLayout.compactIds.has(item.id) ? 'c' : 'f'}`
+    )
+    .join('|')
   const tabs = (
     <SortableContext items={visibleItemIds} strategy={horizontalListSortingStrategy}>
       {topActivityLayout.visibleItems.map((item) => (
@@ -69,10 +87,20 @@ export function RightSidebarTopActivityBar({
           layout="top"
           statusIndicator={item.id === 'checks' ? checksStatus : null}
           compact={topActivityLayout.compactIds.has(item.id)}
+          showIndicator={showMotionIndicator}
+          motionEffects={motionEffects}
         />
       ))}
     </SortableContext>
   )
+  const motionIndicator = motionPreset ? (
+    <MotionSwitchIndicator
+      targetId={motionTargetId}
+      activeKey={effectiveTab}
+      layoutKey={indicatorLayoutKey}
+      preset={motionPreset.preset}
+    />
+  ) : null
   const overflowItems = hiddenActiveItem
     ? [...topActivityLayout.overflowItems, hiddenActiveItem]
     : topActivityLayout.overflowItems
@@ -120,7 +148,13 @@ export function RightSidebarTopActivityBar({
               className={RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_CLASS_NAME}
             >
               {/* Keep navigation in the body so custom desktop titlebars remain visually native and uncrowded. */}
-              <div className={cn('flex min-w-0 flex-1 shrink items-center', pillGap)}>{tabs}</div>
+              <div
+                data-motion-target={motionTargetId}
+                className={cn('relative flex min-w-0 flex-1 shrink items-center', pillGap)}
+              >
+                {motionIndicator}
+                {tabs}
+              </div>
               {overflowMenu}
             </div>
           </ContextMenuTrigger>
@@ -139,7 +173,13 @@ export function RightSidebarTopActivityBar({
               >
                 <div className={cn('flex min-w-0 shrink', RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME)}>
                   {/* Use More for overflow because this narrow titlebar also holds close/window controls. */}
-                  <div className={cn('flex min-w-0 shrink items-center', pillGap)}>{tabs}</div>
+                  <div
+                    data-motion-target={motionTargetId}
+                    className={cn('relative flex min-w-0 shrink items-center', pillGap)}
+                  >
+                    {motionIndicator}
+                    {tabs}
+                  </div>
                   {overflowMenu}
                 </div>
               </div>

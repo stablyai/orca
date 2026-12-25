@@ -37,6 +37,7 @@ import {
 } from './appearance-sidebar-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import {
+  getMotionPresetSearchEntry,
   getPluginIconThemeSearchEntry,
   getThemeSlotSearchEntries
 } from './appearance-theme-slot-search'
@@ -56,6 +57,7 @@ import {
 } from '../host-scope/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
+import { usePluginMotionPresetStore } from '@/store/plugins/appearance/plugin-motion-presets'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -104,6 +106,10 @@ export function AppearancePane({
     ? getLeftSidebarAppearanceEntry()
     : undefined
   const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
+  const hasMotionPresets = usePluginMotionPresetStore((state) => state.entries.length > 0)
+  const hasMotionSelection = Object.values(settings.motionPresetByTarget ?? {}).some(
+    (selection) => selection !== undefined && selection !== 'none'
+  )
 
   useLayoutEffect(() => {
     if (!appearanceAccordionDeepLink) {
@@ -135,6 +141,7 @@ export function AppearancePane({
     ...getThemeEntries(),
     ...Object.values(getThemeSlotSearchEntries()),
     ...(hasPluginIconThemes ? [getPluginIconThemeSearchEntry()] : []),
+    ...(hasMotionPresets || hasMotionSelection ? [getMotionPresetSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...getZoomEntries(),
     ...getTypographyEntries(),
