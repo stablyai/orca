@@ -69,12 +69,19 @@ export async function rewriteWindowStateLate(
     warn('[wsl-move] Desktop rewrite waits: reloading the windows now could lose text')
     return
   }
-  try {
-    for (const { migrationId, store } of written) {
+  const paused = new Set<string>()
+  for (const { migrationId, store } of written) {
+    if (paused.has(migrationId)) {
+      continue
+    }
+    try {
       await withStoreTimeout(() => store.flush(), storeTimeoutOf(options), `${store.id} flush`)
       recordStoreRewritten(userDataPath, migrationId, store.id)
+    } catch (error) {
+      // Its other steps wait for the next pass; the other moves still finish.
+      paused.add(migrationId)
+      warn(`[wsl-move] Desktop rewrite of move ${migrationId} paused: ${errorMessage(error)}`)
     }
-  } finally {
-    reloadWslMoveWindowsAfterLateRewrite()
   }
+  reloadWslMoveWindowsAfterLateRewrite()
 }
