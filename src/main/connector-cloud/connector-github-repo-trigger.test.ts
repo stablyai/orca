@@ -1,11 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { triggerRunEvent } from './connector-triggers'
 import { manualRunOccurrence } from '../automations/automation-rerun'
-import { botTakesSavedEvent, savedEventRefusal } from '../automations/bot-automation-github-repos'
-import { sendRunAgain } from '../runtime/rpc/methods/bots-run-send-again'
+import { botTakesSavedEvent } from '../automations/bot-automation-github-repos'
 import { botConversations } from '../bots/bot-conversations'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 import { botChatFor } from '../external-conversations/external-conversation-bots'
@@ -85,44 +84,6 @@ describe('GitHub work for a bot limited to some repositories', () => {
       event: { ...delivery.event, webhook: undefined, pr }
     })
     expect(event && botTakesSavedEvent(renamed, event)).toBe(true)
-  })
-
-  it("never sends a run's saved event again from its card, nor spends its one try, once refused", async () => {
-    const claim = vi.fn(() => true)
-    const card = {
-      kind: 'automation-run-not-started' as const,
-      run: {
-        runId: 'run-1',
-        automation: { id: 'auto-1', name: 'Watch', bot: AUTOMATION.bot },
-        trigger: 'event' as const,
-        event: { source: 'github' as const, event: 'comment', occurredAt: 1, place: 'acme/api#5' },
-        instructionsLength: 0
-      },
-      actsFor: [],
-      error: 'unreachable',
-      text: 'Look',
-      at: 1
-    }
-    const journal = {
-      reads: { runMentions: async () => ({ items: [{ body: card }], sent: [] }) },
-      queuedMessages: { list: async () => [] }
-    }
-    const again = (bot: typeof limited) =>
-      sendRunAgain(
-        {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these journal reads are used.
-          host: { conversation: async () => ({ journal }) } as unknown as Parameters<
-            typeof sendRunAgain
-          >[0]['host'],
-          refusal: (run) => savedEventRefusal(bot, run.event),
-          claim,
-          send: async () => ({ sessionId: 'chat' })
-        },
-        { botId: 'bot-1', sessionId: 'chat', runId: 'run-1' }
-      )
-    await expect(again(limited)).rejects.toThrow('acme/api')
-    expect(claim).not.toHaveBeenCalled()
-    await expect(again(makeTestBot({ github: {} }))).resolves.toEqual({ sessionId: 'chat' })
   })
 
   it("refuses a mention or reply in another repository's thread", () => {

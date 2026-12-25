@@ -121,9 +121,8 @@ export const BOT_RUN_SEND_AGAIN_METHOD = defineMethod({
         refusal: (run) => {
           const current = runtime.bots.list().find((entry) => entry.id === botId)
           // The run's own row says more of where the event happened than the card, while it is kept.
-          const saved = runtime
-            .listAutomationRuns(run.automation.id)
-            .find((entry) => entry.id === run.runId)
+          // Read without the automation's id: an ended wait is gone, and naming it would throw.
+          const saved = runtime.listAutomationRuns().find((entry) => entry.id === run.runId)
           return current ? savedEventRefusal(current, saved?.event ?? run.event) : 'bot_not_found'
         },
         claim: (id, chat) => runtime.getOrchestrationDb().botRunResends.claimBotRunResend(id, chat),

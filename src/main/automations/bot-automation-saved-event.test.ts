@@ -6,6 +6,11 @@ import { tmpdir } from 'node:os'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import type { Bot } from '../../shared/bot-types'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { installRuntimeAutomations } from '../runtime/integrations/automations/runtime-automation-command-surface'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { BOT_RUN_SEND_AGAIN_METHOD } from '../runtime/rpc/methods/bots-run-send-again'
 import { AGENT_HOME, bot, storeWith } from './automation-launch.test-fixture'
 import { AutomationService } from './automation-service'
 import {
@@ -80,7 +85,54 @@ async function waitWithFailedStarts(tries: number) {
       await new Promise((resolve) => setImmediate(resolve))
     }
   }
-  return { automation, service, started, failures, saveBot, pass }
+  return { store, automation, service, started, failures, saveBot, pass }
+}
+
+/** The owner's Send again on a wait's first run, from its Couldn't start card, up to spending its one try. */
+function sendAgainFrom({
+  store,
+  automation
+}: Pick<Awaited<ReturnType<typeof waitWithFailedStarts>>, 'store' | 'automation'>) {
+  const runId = store.listAutomationRuns(automation.id)[0]!.id
+  const card = {
+    kind: 'automation-run-not-started',
+    run: {
+      runId,
+      automation: { id: automation.id, name: automation.name, bot: automation.bot },
+      trigger: 'event',
+      event: { source: 'github', event: 'comment', occurredAt: START, place: 'acme/api#5' },
+      instructionsLength: 0
+    },
+    actsFor: [],
+    error: 'unreachable',
+    text: 'Look',
+    at: START
+  }
+  const journal = {
+    reads: { runMentions: async () => ({ items: [{ body: card }], sent: [] }) },
+    queuedMessages: { list: async () => [] }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these journal reads are used.
+  setStructuredAgentSessionHost({
+    conversation: async () => ({ journal })
+  } as unknown as StructuredAgentSessionHost)
+  // Already spent, so an allowed one stops there and sends nothing.
+  const claimBotRunResend = vi.fn(() => false)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only these members before it sends.
+  const runtime = {
+    bots: { assertEnabled: () => {}, list: () => store.getBots() },
+    ensureStructuredAgentSessionHost: async () => {},
+    getOrchestrationDb: () => ({ botRunResends: { claimBotRunResend } }),
+    notifyAutomationsChanged: () => {},
+    servesWithoutWindow: () => false
+  } as unknown as OrcaRuntimeService
+  installRuntimeAutomations(runtime, store)
+  const sendAgain = () =>
+    BOT_RUN_SEND_AGAIN_METHOD.handler(
+      { botId: bot.id, sessionId: 'home-chat', runId },
+      { caller: { kind: 'desktop' }, runtime }
+    )
+  return { runtime, claimBotRunResend, sendAgain }
 }
 
 describe('a saved GitHub event of a bot limited to some repositories', () => {
@@ -94,6 +146,7 @@ describe('a saved GitHub event of a bot limited to some repositories', () => {
 
   afterEach(async () => {
     service?.stop()
+    setStructuredAgentSessionHost(null)
     await closeTestStores()
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -132,5 +185,21 @@ describe('a saved GitHub event of a bot limited to some repositories', () => {
     expect(run?.status).toBe('skipped_unavailable')
     await service.runForEvent(wait.automation.id, commentIn('acme/web'))
     expect(wait.started).toEqual(['acme/web#5'])
+  })
+
+  it("sends an ended wait's run again from its card, and spends no try on a repository taken off", async () => {
+    const wait = await waitWithFailedStarts(1)
+    const { runtime, claimBotRunResend, sendAgain } = sendAgainFrom(wait)
+    wait.saveBot(limitedTo('acme/web'))
+    await expect(sendAgain()).rejects.toThrow('acme/api')
+    await runtime.removeEndedWait(wait.automation.id)
+    expect(wait.store.listAutomationRuns()).toEqual([])
+    await expect(sendAgain()).rejects.toThrow('acme/api')
+    expect(claimBotRunResend).not.toHaveBeenCalled()
+    for (const saved of [bot, limitedTo('acme/api')]) {
+      wait.saveBot(saved)
+      await expect(sendAgain()).rejects.toThrow('already sent again')
+    }
+    expect(claimBotRunResend).toHaveBeenCalledTimes(2)
   })
 })
