@@ -68,4 +68,29 @@ describe('planOrphanedChatRekeys', () => {
     )
     expect(moves).toEqual([[`${OLD}::/work/app-feature`, `${NEW}::/work/app-feature`]])
   })
+
+  it('a renamed folder: chats at the removed root path move to the new root id (#79529)', () => {
+    const renamed = tombstone({ path: '/work/old-name' })
+    const moves = planOrphanedChatRekeys(
+      [chat(`${OLD}::/work/old-name`), chat(`${OLD}::/work/old-name::workspace:${INSTANCE}`)],
+      [renamed],
+      { id: NEW, path: '/work/new-name', kind: 'git' as const },
+      '1:10:1700'
+    )
+    expect(moves).toEqual([
+      [`${OLD}::/work/old-name`, `${NEW}::/work/new-name`],
+      [`${OLD}::/work/old-name::workspace:${INSTANCE}`, `${NEW}::/work/new-name`]
+    ])
+  })
+
+  it('a renamed folder: worktree chats keep their own path; a different identity inherits nothing', () => {
+    const renamed = tombstone({ path: '/work/old-name' })
+    const repo = { id: NEW, path: '/work/new-name', kind: 'git' as const }
+    expect(
+      planOrphanedChatRekeys([chat(`${OLD}::/work/old-name-feature`)], [renamed], repo, '1:10:1700')
+    ).toEqual([[`${OLD}::/work/old-name-feature`, `${NEW}::/work/old-name-feature`]])
+    expect(
+      planOrphanedChatRekeys([chat(`${OLD}::/work/old-name`)], [renamed], repo, '9:9:9')
+    ).toEqual([])
+  })
 })

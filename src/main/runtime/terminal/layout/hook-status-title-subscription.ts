@@ -7,10 +7,10 @@ export function subscribeHookStatusTitles(
   server: {
     subscribeEnrichedStatus(listener: (row: EnrichedAgentHookEventPayload) => void): () => void
   },
-  runtime: { recordHookStatusTitle(row: AgentStatusIpcPayload): void }
+  titles: { noteStatus(row: AgentStatusIpcPayload): void }
 ): () => void {
   // Main derives pane titles from hook status updates.
   return server.subscribeEnrichedStatus((enriched) =>
-    runtime.recordHookStatusTitle(toAgentStatusIpcPayload(enriched))
+    titles.noteStatus(toAgentStatusIpcPayload(enriched))
   )
 }

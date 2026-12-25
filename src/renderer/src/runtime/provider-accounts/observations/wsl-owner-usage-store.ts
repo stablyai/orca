@@ -1,9 +1,8 @@
 import type {
-  AttributedProviderUsage,
   ProviderRateLimits,
   TargetUsageReadProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { manualLoginsHeld, manualUsageAfterSkip } from './wsl-manual-usage-reading'
+import { manualLoginsHeld, usageAfterRead, type ManualUsageLogin } from './wsl-manual-usage-reading'
 
 /** One provider's distro reading, or why this desktop has none for it. */
 export type WslProviderUsage =
@@ -20,9 +19,9 @@ export type WslProviderUsageEntry = {
   attempts: number
   /** Consecutive transient errors (Copilot backoff); doubles wait up to MAX_COPILOT_ERROR_BACKOFF_MS. */
   errorStreak?: number
-  /** Set on an explicit reading taken while automatic usage was off: its login. Automatic skips keep
-   *  the reading only while the distro still holds that login; null once another replaced it. */
-  manualLogin?: string | null
+  /** Set on an explicit reading taken while automatic usage was off: automatic skips keep the
+   *  reading only while the distro still holds this login. */
+  manualLogin?: ManualUsageLogin
 }
 
 /** The account each wanted provider currently has selected for the distro. */
@@ -144,30 +143,12 @@ function copilotEntryForStore(
   }
 }
 
-function storeAttributed(
-  provider: TargetUsageReadProvider,
-  key: string,
-  { reading, automaticUsageOff, login }: AttributedProviderUsage,
-  loginChanged: boolean,
-  force: boolean,
-  touched: Set<string>
-): number {
-  const kept =
-    automaticUsageOff && !force && reading === null
-      ? manualUsageAfterSkip(provider, entries.get(key), loginChanged, Date.now())
-      : null
-  const forcedLogin = automaticUsageOff && force ? login : undefined
-  const manualLogin = kept ? kept.login : forcedLogin
-  const usage = { kind: 'read', reading: kept?.reading ?? reading } as const
-  return store(provider, key, usage, touched, manualLogin)
-}
-
 function store(
   provider: TargetUsageReadProvider,
   key: string,
   usage: WslProviderUsage,
   touched: Set<string>,
-  manualLogin?: string | null
+  manualLogin?: ManualUsageLogin
 ): number {
   const now = Date.now()
   const retryAt = boundedRetryAt(usage, now)
@@ -301,8 +282,15 @@ function readWslUsageBatch(
           } else if (attributed) {
             const key = wslProviderUsageKey(distro, provider, attributed.accountId)
             // Why requested: the held login was sent for that key, so it says nothing about another.
-            const loginChanged = attributed.heldLoginChanged === true && key === requested
-            const retryAt = storeAttributed(provider, key, attributed, loginChanged, force, touched)
+            const heldLoginChecked = key === requested
+            const { reading, manualLogin } = usageAfterRead(
+              provider,
+              entries.get(key),
+              attributed,
+              { force, heldLoginChecked },
+              Date.now()
+            )
+            const retryAt = store(provider, key, { kind: 'read', reading }, touched, manualLogin)
             if (key !== requested) {
               // Why carry retryAt: a 429 for that account still applies to the next read.
               markUnattributed(requested, touched, retryAt)
