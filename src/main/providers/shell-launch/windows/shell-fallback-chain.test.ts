@@ -46,19 +46,31 @@ describe('Windows PowerShell agent prompt quotes', () => {
     [
       'gemini',
       'gemini --prompt-interactive \'say "hi" now\'',
-      `gemini --prompt-interactive '"say ""hi"" now"'`
+      `gemini --prompt-interactive 'say \\"hi\\" now'`
+    ],
+    [
+      'antigravity',
+      `agy --prompt-interactive 'rename "foo" to C:\\"bar"\\'`,
+      `agy --prompt-interactive 'rename \\"foo\\" to C:\\\\\\"bar\\"\\\\'`
+    ],
+    [
+      'gemini',
+      `& 'C:\\a b\\gemini.cmd' --prompt-interactive 'say "a & b" now'`,
+      `& 'C:\\a b\\gemini.cmd' --prompt-interactive '"say ""a & b"" now"'`
     ],
     [
       'codex',
       "& 'C:\\a b\\codex.exe' '--' 'in C:\\my dir\\'",
-      `& 'C:\\a b\\codex.exe' '--' '"in C:\\my dir\\\\"'`
+      `& 'C:\\a b\\codex.exe' '--' 'in C:\\my dir\\\\'`
     ],
-    ['opencode', `opencode run '--' 'say "hi"'`, `opencode run '--' '"say ""hi"""'`],
-    ['droid', `droid 'say "hi"'`, `droid '"say ""hi"""'`],
+    ['opencode', `opencode run '--' 'say "hi"'`, `opencode run '--' 'say \\"hi\\"'`],
+    ['droid', `droid 'say "hi"'`, `droid 'say \\"hi\\"'`],
+    ['pi', `pi '"hello there"'`, `pi ' \\"hello there\\"'`],
+    ['pi', `pi '"a&b"\\'`, `pi '\\"a&b\\"\\'`],
     [
       'omp',
       withFreshOmpLaunch('omp', 'powershell', ` '--' 'say "hi"'`),
-      withFreshOmpLaunch('omp', 'powershell', ` '--' '"say ""hi"""'`)
+      withFreshOmpLaunch('omp', 'powershell', ` '--' 'say \\"hi\\"'`)
     ]
   ])('escapes the %s prompt only for Windows PowerShell 5.1', (agent, command, escaped) => {
     const lines = Object.fromEntries(powershellLines(command, agent))
@@ -74,6 +86,7 @@ describe('Windows PowerShell agent prompt quotes', () => {
     ['an agent whose prompt is typed after start', 'aider --read \'a "b"\'', 'aider'],
     ['a hand-escaped argument without a prompt', `copilot --cfg '{\\"a\\":1}'`, 'copilot'],
     ['an agent whose prompt is in the environment', `hermes --cfg '{\\"a\\":1}'`, 'hermes'],
+    ['operators that outer quotes would expose to cmd.exe', `pi '"a & b"'`, 'pi'],
     ['a line the user wrote', 'gemini --prompt-interactive \'say \\"hi\\"\'', undefined]
   ])('keeps %s', (_label, command, launchAgent) => {
     expect(powershellLines(command, launchAgent).map(([, line]) => line)).toEqual([

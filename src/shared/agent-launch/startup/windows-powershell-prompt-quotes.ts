@@ -1,4 +1,7 @@
-import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+import {
+  quotePowerShellLiteral,
+  quotePowerShellNativeArgument
+} from '../../shell/launch/powershell-native-argument'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { AGENT_PROMPT_FLAGS } from '../catalog/agent-prompt-flags'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
@@ -38,6 +41,26 @@ function endsWithPrompt(tokens: readonly string[], launchAgent: TuiAgent): boole
   )
 }
 
+/** Null when no quoting is safe; the unescaped literal then arrives whole but without its quotes. */
+function quotePromptLiteral(prompt: string, batchProgram: boolean): string | null {
+  if (batchProgram) {
+    // `""` keeps cmd.exe's quote parity, so `&` and `|` in the prompt stay quoted.
+    const doubled = prompt.replace(/(?<!\\)(\\*)("|$)/g, '$1$1$2$2')
+    return quotePowerShellLiteral(`"${doubled}"`)
+  }
+  if (!/\s/.test(prompt)) {
+    return quotePowerShellNativeArgument(prompt)
+  }
+  // 5.1 adds outer quotes only for whitespace after an even number of `"`, so `"a b"` needs a leading space.
+  const quotedBy51 = prompt.split('"').some((part, index) => index % 2 === 0 && /\s/.test(part))
+  if (!quotedBy51 && /[&|<>()^]/.test(prompt)) {
+    // Those outer quotes would flip cmd.exe's parity and expose these operators to a `.cmd` shim.
+    return null
+  }
+  const trailingBackslashes = /(?<!\\)\\+$/.exec(prompt)?.[0] ?? ''
+  return quotePowerShellNativeArgument(`${quotedBy51 ? '' : ' '}${prompt}${trailingBackslashes}`)
+}
+
 /** Windows PowerShell 5.1 passes `"` to native programs unescaped, which splits an agent's prompt (#61481).
  * Quote the prompt, which Orca puts last on the line, the way the program will parse it. */
 export function escapeWindowsPowerShellPrompt(
@@ -72,11 +95,8 @@ export function escapeWindowsPowerShellPrompt(
   if (command.slice(promptStart, promptEnd) !== quotePowerShellLiteral(prompt)) {
     return command
   }
-  // Why the second branch: it consumes a run that needs no doubling, so a long one is scanned once.
-  const quoted = prompt.replace(/(\\*)("|$)|\\+/g, (run, slashes, quote) =>
-    quote === undefined ? run : slashes + slashes + quote + quote
-  )
-  return (
-    command.slice(0, promptStart) + quotePowerShellLiteral(`"${quoted}"`) + command.slice(promptEnd)
-  )
+  const literal = quotePromptLiteral(prompt, /\.(?:cmd|bat)$/i.test(parsed.tokens[0]))
+  return literal === null
+    ? command
+    : command.slice(0, promptStart) + literal + command.slice(promptEnd)
 }
