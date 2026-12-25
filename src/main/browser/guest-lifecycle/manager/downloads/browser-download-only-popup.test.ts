@@ -95,7 +95,7 @@ function startDownload(
     browserTabId: 'page-opener',
     rootGuestWebContentsId: tab.id
   })
-  manager.claimNextDownload(tab.id, '/tmp/out.pdf')
+  manager.downloadClaims.claimNext(tab.id, '/tmp/out.pdf')
   const downloaderContents = downloader === 'tab' ? tab : popup
   const initiator =
     startedBy === 'disposed-frame'

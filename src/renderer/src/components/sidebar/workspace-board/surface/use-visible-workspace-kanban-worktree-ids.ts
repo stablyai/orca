@@ -3,7 +3,6 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import '../../worktree-list/listing/visible-worktrees'
 import { computeVisibleWorktrees } from '../../worktree-list/listing/compute-visible-worktrees'
 import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/worktree-activity-state'
 import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -25,6 +24,7 @@ import {
   canHidePoppedOut,
   currentWindowKey
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
@@ -45,6 +45,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
   const rawHidePoppedOutWorkspaces = useAppStoreKey('hidePoppedOutWorkspaces')
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces && canHidePoppedOut()
+  const relayedWslCopies = useRelayedWslCopies()
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
   const needsWindowOwnership = !showSleepingWorkspaces || hidePoppedOutWorkspaces
@@ -114,6 +115,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
         windowOwnership: windowOwnershipForBoard,
         thisWindowKey: thisWindowKeyForBoard,
         hidePoppedOutWorkspaces,
+        relayedWslCopies,
         hideDefaultBranchWorkspace,
         hideAutomationGeneratedWorkspaces,
         hideCliCreatedWorkspaces,
@@ -157,6 +159,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     windowOwnershipForBoard,
     thisWindowKeyForBoard,
     hidePoppedOutWorkspaces,
+    relayedWslCopies,
     worktreesByRepo
   ])
 }

@@ -9,7 +9,8 @@ export function renderMermaidFence(
   children: React.ReactNode,
   className?: string,
   pendingContent?: React.ReactNode,
-  renderEnabled = true
+  renderEnabled = true,
+  drawnSource?: React.ReactNode
 ): React.JSX.Element {
   return (
     <CommentMermaidBlock
@@ -17,6 +18,7 @@ export function renderMermaidFence(
       className={className}
       pendingContent={pendingContent}
       renderEnabled={renderEnabled}
+      drawnSource={drawnSource}
     />
   )
 }

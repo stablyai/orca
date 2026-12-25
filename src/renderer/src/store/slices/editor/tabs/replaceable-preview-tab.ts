@@ -3,10 +3,19 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { editorTabNeedsSavePrompt } from './editor-tab-close-target'
 import { isEditorTabContentType } from './editor-tab-content-type'
 
+/** A preview whose close would need a save prompt: an edit whose promotion main has yet to apply. */
+export function previewHoldsDraft(state: AppState, tab: Tab): boolean {
+  return (
+    tab.isPreview === true &&
+    isEditorTabContentType(tab.contentType) &&
+    editorTabNeedsSavePrompt(state, tab)
+  )
+}
+
 /**
- * The preview tab a new preview may replace in `groupId`, picked as main's placeContentTab picks
- * it: never a pinned one (its promotion is still on its way), and none when that one's close would
- * need a save prompt (an edit whose tab has not yet lost its preview flag).
+ * The preview a new preview replaces in `groupId`, picked as main's placeContentTab picks it: never
+ * a pinned one (its promotion is still on its way), and one holding an unsaved draft is skipped for
+ * the next.
  */
 export function replaceablePreviewTab(
   state: AppState,
@@ -14,12 +23,12 @@ export function replaceablePreviewTab(
   groupId: string | undefined,
   replaces: (tab: Tab) => boolean
 ): Tab | undefined {
-  const preview = tabs.find(
+  return tabs.find(
     (tab) =>
-      (!groupId || tab.groupId === groupId) && tab.isPreview && !tab.isPinned && replaces(tab)
+      (!groupId || tab.groupId === groupId) &&
+      tab.isPreview &&
+      !tab.isPinned &&
+      replaces(tab) &&
+      !previewHoldsDraft(state, tab)
   )
-  return preview &&
-    !(isEditorTabContentType(preview.contentType) && editorTabNeedsSavePrompt(state, preview))
-    ? preview
-    : undefined
 }

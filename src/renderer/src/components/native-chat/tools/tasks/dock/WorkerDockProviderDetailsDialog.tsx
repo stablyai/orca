@@ -5,7 +5,6 @@ import {
 } from './worker-dock-focus-return'
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   Dialog,
   DialogContent,
@@ -19,6 +18,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionHistoryResult } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../../shared/native-chat/native-chat-types'
+import { matchesBackgroundTaskProviderId } from '../../../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockCommandBlock } from './WorkerDockCommandBlock'
 import { useWorkerDockCommandDetail } from './use-worker-dock-command-detail'
@@ -49,7 +49,8 @@ export function WorkerDockProviderDetailsDialog({
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      if (held.settlement) {
+      const providerId = held.providerId
+      if (held.settlement || !providerId) {
         return
       }
       let cursor: AgentJournalCursor | undefined
@@ -73,7 +74,8 @@ export function WorkerDockProviderDetailsDialog({
           }
           const found = item.body.blocks.find(
             (candidate): candidate is NativeChatBackgroundTaskBlock =>
-              candidate.type === 'background-task' && candidate.taskId === held.providerId
+              candidate.type === 'background-task' &&
+              matchesBackgroundTaskProviderId(candidate.taskId, providerId)
           )
           if (found) {
             setBlock(found)
@@ -102,11 +104,10 @@ export function WorkerDockProviderDetailsDialog({
     >
       <DialogContent
         scrollable
-        onCloseAutoFocus={(event) =>
-          restoreFocusOnClose(event, () =>
-            returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
-          )
-        }
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
+        }}
       >
         <DialogHeader>
           <DialogTitle>{row.name}</DialogTitle>

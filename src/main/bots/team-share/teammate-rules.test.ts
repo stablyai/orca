@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import {
   TEAMMATE_ACCOUNT_WIDE,
   TEAMMATE_SHARED_AGENT_ONLY,
@@ -15,6 +15,8 @@ import { TEAMMATE_HANDLER_FILTERED, TEAMMATE_LISTED_METHODS } from './teammate-w
 import { TEAMMATE_CLIENT_EVENT_DECISIONS } from './teammate-client-events'
 import { TEAMMATE_BROWSER_METHODS, teammateBrowserBucket } from './teammate-browser-methods'
 import { OWN_LIST_ANSWERED } from '../../runtime/browser/tabs/teammate-own-tab-list'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 const classified = TEAMMATE_METHOD_CLASSES.flatMap((kind) =>
   TEAMMATE_METHOD_CLASS_TABLE[kind].map((name: string) => ({ name, kind }))
@@ -117,6 +119,7 @@ describe('the workspace tier’s method table', () => {
         'agentCliUpdateFinished',
         'automationsChanged',
         'browserProfilesChanged',
+        'codexHistorySizeChanged',
         'mcpServersChanged',
         'nativeChatLaunchDraftResolved',
         'notificationAttentionAcknowledged',

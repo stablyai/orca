@@ -7,6 +7,7 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remot
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   assertRuntimeManagedBrowserCreationAvailable,
   getWorkspaceClientCreationActionPolicy,
@@ -22,7 +23,11 @@ import {
   makeState,
   resetWebSessionTabsSyncTestState
 } from '../testing/web-session-tabs-sync.test-fixture'
-import { resetSessionTabsFrameOwnerLogForTests } from './session-tabs-frame-owner'
+import {
+  resetSessionTabsFrameOwnerLogForTests,
+  resolveSessionTabsFrameOwnerConflict
+} from './session-tabs-frame-owner'
+import { environment } from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
 import type { WebSessionTabsSyncState } from '../state'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
@@ -86,9 +91,11 @@ describe('session tab frames from a workspace’s non-owner', () => {
   })
   afterEach(() => {
     vi.restoreAllMocks()
+    setRelayedWslHosts([])
     useAppStore.setState({
       repos: [],
       worktreesByRepo: {},
+      runtimeEnvironments: [],
       activeWorktreeId: null,
       activeWorkspaceExecutionHostId: null
     })
@@ -287,5 +294,108 @@ describe('session tab frames from a workspace’s non-owner', () => {
       state: 'hidden',
       reason: expect.stringMatching(/owned by another runtime/i)
     })
+  })
+
+  it('allows verified same-process direct/relayed WSL pairs while still blocking extra or mismatched hosts', () => {
+    const INSTALLATION = '11111111-2222-4333-8444-555555555555'
+    const DIRECT = 'direct-wsl'
+    const OTHER = 'other-host'
+    const dualWt = `${WSL_REPO}::/home/qa/src/dual`
+    const baseDirectStatus = createCompatibleRuntimeStatusResponse(DIRECT).result
+    const makeStatuses = (installationId: string, runtimeId: string) => {
+      const nextStatus = {
+        ...baseDirectStatus,
+        runtimeId,
+        hostDescriptor: { ...baseDirectStatus.hostDescriptor!, installationId }
+      }
+      return new Map<string, RuntimeEnvironmentStatus>([
+        [
+          DIRECT,
+          {
+            checkedAt: NOW,
+            status: nextStatus,
+            snapshot: {
+              environmentId: DIRECT,
+              pairingRevision: 1,
+              sequence: 1,
+              checkedAt: NOW,
+              status: nextStatus,
+              verification: 'verified',
+              transport: 'ready'
+            }
+          }
+        ]
+      ])
+    }
+    const setDualOwners = (extraRows: ReturnType<typeof makeWorktree>[] = []) => {
+      useAppStore.setState({
+        repos: [],
+        runtimeEnvironments: [environment(MACHINE), environment(DIRECT)],
+        worktreesByRepo: {
+          [WSL_REPO]: [
+            ownedBy(WSL_REPO, dualWt, RELAYED),
+            ownedBy(WSL_REPO, dualWt, DIRECT),
+            ...extraRows
+          ]
+        }
+      })
+    }
+
+    setRelayedWslHosts([
+      {
+        environmentId: RELAYED,
+        pairedEnvironmentId: MACHINE,
+        pairedName: 'Windows PC',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'ready',
+        installationId: INSTALLATION,
+        runtimeId: 'rt-wsl'
+      }
+    ])
+    const matchedStatuses = makeStatuses(INSTALLATION, 'rt-wsl')
+
+    // Verified same-process direct + relayed pair: both routes pass, unrelated host still blocked.
+    setDualOwners()
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), DIRECT, dualWt, matchedStatuses)
+    ).toBeNull()
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), RELAYED, dualWt, matchedStatuses)
+    ).toBeNull()
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), OTHER, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+
+    // Same-process WSL pair + extra distinct runtime host: still blocked.
+    setDualOwners([ownedBy(WSL_REPO, dualWt, OTHER)])
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), DIRECT, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), RELAYED, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+
+    // Same-process WSL pair + local claim: still blocked.
+    setDualOwners([makeWorktree({ id: dualWt, repoId: WSL_REPO, hostId: 'local' })])
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), DIRECT, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), RELAYED, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+
+    // Mismatched installationId or runtimeId twin pair: still blocked.
+    setDualOwners()
+    const wrongInstallation = makeStatuses('99999999-2222-4333-8444-555555555555', 'rt-wsl')
+    const wrongRuntime = makeStatuses(INSTALLATION, 'rt-other')
+    for (const badStatuses of [wrongInstallation, wrongRuntime]) {
+      expect(
+        resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), DIRECT, dualWt, badStatuses)
+      ).toEqual({ kind: 'ambiguous' })
+      expect(
+        resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), RELAYED, dualWt, badStatuses)
+      ).toEqual({ kind: 'ambiguous' })
+    }
   })
 })

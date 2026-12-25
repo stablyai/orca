@@ -103,7 +103,7 @@ describe('Stage 2 automatic moves', () => {
     ['decline', { kind: 'parked', reason: 'declined', cause: 'not-asked' }],
     ['not-now', { kind: 'parked', reason: 'not-now' }]
   ] as const)(
-    'keeps the answer %s across the distro going and coming back (R38)',
+    'keeps the answer %s across the distro going and coming back',
     async (action, kept) => {
       let verdict: 'gone' | 'present' = 'gone'
       ports.finishedMove = () => ({ migrationId: 'm0' })

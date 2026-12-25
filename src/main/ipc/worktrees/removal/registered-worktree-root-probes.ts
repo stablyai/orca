@@ -47,7 +47,7 @@ export async function listWorktreeRootsWithConcurrency(
           const wslDistro = getWorktreeMirrorDistroForRuntime(runtimes.get(repo.id))
           const repoPath = repo.path
           const roots = new Set([resolve(repoPath)])
-          // Any authorization miss rebuilds; listing a stopped distro's repo would boot it (E9).
+          // Any authorization miss rebuilds; listing a stopped distro's repo would boot it.
           if (
             wslDistroForPath(repoPath, wslDistro) &&
             (await blockedWslDistroForPath(repoPath, wslDistro))
