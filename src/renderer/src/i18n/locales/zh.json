@@ -5944,12 +5944,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "关闭固定的标签页？",
-            "0d1963f4a6": "此标签页已固定，确定要关闭它吗？",
-            "dont_ask_again": "固定标签页不再询问",
             "0b38ee2f86": "取消",
             "c337c9d75c": "关闭",
             "unsent_notes_title": "放弃未发送的注释？",
-            "unsent_notes_description": "此标签页有尚未发送的注释，关闭后这些注释将被丢弃"
+            "unsent_notes_discard": "放弃"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 身份验证失败，请重新连接以继续此终端会话",
@@ -36613,6 +36611,8 @@
       "runsOnTargetHost": "克隆在存放仓库的目标机器上以非交互模式（BatchMode=yes）运行，使用目标机器上的 SSH 密钥和代理，而非本机的密钥和代理。",
       "sshPassphrase": "受口令保护的密钥无法在目标机器上提示输入口令。请在目标机器上将密钥加载到代理中（ssh-add），然后重试。",
       "untrustedHostKey": "目标机器尚未信任此主机密钥。请从目标机器的 shell 连接一次，将密钥记录到该机器的 known_hosts 中。",
+      "destinationNotEmpty": "目标文件夹已存在，且不为空。请克隆到其他名称的文件夹、删除现有文件夹，或改为添加现有仓库。",
+      "destinationNotEmptyAtPath": "目标文件夹已存在，且不为空：{{path}}。请克隆到其他名称的文件夹、删除现有文件夹，或改为添加现有仓库。",
       "httpsSignIn": "此克隆无法提示你登录，因此 Git 需要在执行克隆的机器上保存此主机的凭据（对于 GitHub，请先用 gh auth login 登录，再运行 gh auth setup-git）。若已保存多个账户，请在 URL 中指定要使用的账户：https://<username>@<host>/<owner>/<repo>.git"
     }
   },

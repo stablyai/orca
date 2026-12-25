@@ -6726,12 +6726,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Fermer l'onglet épinglé ?",
-            "0d1963f4a6": "Cet onglet est épinglé. Voulez-vous vraiment le fermer ?",
-            "dont_ask_again": "Ne plus demander pour les onglets épinglés",
             "0b38ee2f86": "Annuler",
             "c337c9d75c": "Fermer",
             "unsent_notes_title": "Abandonner les notes non envoyées ?",
-            "unsent_notes_description": "Cet onglet contient des notes que vous n'avez pas envoyées. Le fermer les supprime."
+            "unsent_notes_discard": "Abandonner"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Échec de l'authentification pour {{value0}}. Reconnectez-vous pour poursuivre cette session de terminal.",
@@ -24581,6 +24579,8 @@
         "tooltip": "Créer une branche à partir de cette réponse. La nouvelle conversation contient toute cette réponse, jusqu’à la fin de son tour.",
         "unconfirmed": "{{agent}} n’a pas pu confirmer la création de la branche",
         "unconfirmedDetail": "La conversation s’est peut-être ouverte malgré tout. Consultez l’historique des sessions avant de réessayer.",
+        "sourceRuns": "Les workers rendent toujours compte au chat d’origine",
+        "sourceRunsDetail": "Les questions et rapports des workers pour {{runs}} y restent. Pour coordonner plutôt depuis la branche, demandez-lui d’exécuter {{command}}. La branche libère alors toute autre exécution qu’elle coordonne.",
         "failed": "{{agent}} n’a pas pu créer de branche de cette conversation",
         "hostUnsupported": "Cet hôte utilise une ancienne version d’Orca. Mettez Orca à jour sur l’hôte, puis réessayez.",
         "failedDetail": "Votre conversation est inchangée. Réessayez.",
@@ -25874,6 +25874,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "Copier l'ID",
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",
         "copySessionIdError": "Impossible de copier l'ID de session",
@@ -37149,6 +37150,8 @@
       "runsOnTargetHost": "Le clonage s’exécute sans interaction (BatchMode=yes) sur la machine qui hébergera le dépôt, avec les clés SSH et l’agent de la machine cible plutôt que ceux de cet ordinateur.",
       "sshPassphrase": "Une clé protégée par une phrase secrète ne peut pas la demander sur la machine cible. Chargez-la donc dans un agent sur la machine cible (ssh-add), puis réessayez.",
       "untrustedHostKey": "La machine cible ne fait pas encore confiance à cette clé d’hôte — connectez-vous une fois depuis un shell sur la machine cible pour l’enregistrer dans son fichier known_hosts.",
+      "destinationNotEmpty": "La destination existe déjà et n’est pas vide. Clonez sous un autre nom de dossier, supprimez le dossier existant ou ajoutez plutôt le dépôt existant.",
+      "destinationNotEmptyAtPath": "La destination existe déjà et n’est pas vide : {{path}}. Clonez sous un autre nom de dossier, supprimez le dossier existant ou ajoutez plutôt le dépôt existant.",
       "httpsSignIn": "Ce clonage ne peut pas vous demander de vous connecter. Git a donc besoin d’identifiants de connexion enregistrés pour cet hôte sur la machine qui effectue le clonage (pour GitHub, connectez-vous avec gh auth login, puis exécutez gh auth setup-git). Si plusieurs comptes sont enregistrés, indiquez celui à utiliser dans l’URL : https://<username>@<host>/<owner>/<repo>.git"
     }
   }
