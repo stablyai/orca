@@ -183,10 +183,8 @@ function escapeMarkerEnd(marker: string): string {
 }
 
 function textBelowBlock(indent: string, text: string, last: boolean): string {
-  if (!indent && INDENTED_LINE_BELOW.test(text)) {
-    return text.replace(INDENTED_LINE_BELOW, '\n')
-  }
-  const words = text.replace(/^[ \t]+/, '')
+  const lineBelow = indent ? null : INDENTED_LINE_BELOW.exec(text)
+  const words = lineBelow ? text.slice(lineBelow[0].length) : text.replace(/^[ \t]+/, '')
   if (words.startsWith('\n') || (!words && last)) {
     return words
   }
@@ -226,7 +224,7 @@ function fencesOnOwnLines(markdown: string): string {
       closesAtLineStart && (/^[ \t]*\n/.test(below) || (last && !below.trim()))
     const languageLine = (closesOnOwnLine ? LANGUAGE_LINE : /^\n/).exec(code)?.[0] ?? ''
     drawn.push(text.slice(0, lineStart), blockOnOwnLines(before, code, languageLine))
-    text = textBelowBlock(before, below, last)
+    text = closesOnOwnLine ? below : textBelowBlock(before, below, last)
   }
   return drawn.join('') + text
 }

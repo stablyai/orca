@@ -147,6 +147,14 @@ describe('slackMarkupShownText', () => {
       ['text', 'then ask '],
       ['text', '@Ann']
     ])
+    expect(leavesOf('```\nx\n```\n    a_b &amp; __c__')).toEqual([
+      ['code', 'x'],
+      ['code', 'a_b & __c__']
+    ])
+    expect(leavesOf('```a\nx```\n    # b\n    y')).toEqual([
+      ['code', 'a\nx'],
+      ['text', '# b\ny']
+    ])
     const longIndent = `x\n${' '.repeat(400)}\`\`\`a${'\nb'.repeat(200)}\`\`\``
     expect(slackMarkupShownText(longIndent)).toBeNull()
     expect(slackMarkupShownText('```a\nb```\n[x](orca-mention:)')?.markdown).toBe(
