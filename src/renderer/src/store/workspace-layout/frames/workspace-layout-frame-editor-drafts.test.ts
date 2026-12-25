@@ -29,6 +29,7 @@ import {
   markEditsDropped,
   unmarkDroppedEdits
 } from '@/components/editor/save/flush/edits-dropped-on-close'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { noteUnsavedTextShown } from '../../slices/editor/hydration/moved-project-edits'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
@@ -511,7 +512,8 @@ describe('layout-frame editor draft hydration across window moves', () => {
   it.each([
     ['nobody has seen', null, ['moved']],
     ['a tab here has shown', 'here', []],
-    ['another window may show', 'elsewhere', []]
+    ['another window may show', 'elsewhere', []],
+    ['a pending tab will show', 'opening', []]
   ] as const)('recovers moved unsaved text %s once its tab is gone', (_name, seen, recovered) => {
     const win = createWindow('main')
     const id = `moved-${_name}`
@@ -540,14 +542,23 @@ describe('layout-frame editor draft hydration across window moves', () => {
     if (seen === 'here') {
       noteUnsavedTextShown(id)
     }
-    deliverRecordsUpdate(
-      win,
-      buildMainSession([
-        { filePath: FILE_B, relativePath: 'config.ts' },
-        { filePath: '/ws/alpha/new.ts', relativePath: 'new.ts' }
-      ]),
-      { ...NO_HOLDS, isSplitAcrossWindows: () => seen === 'elsewhere' }
-    )
+    const settle =
+      seen === 'opening' ? beginPendingTab('opening', WS_KEY, id, { kind: 'open' }) : undefined
+    try {
+      const holds = { ...NO_HOLDS, isSplitAcrossWindows: () => seen === 'elsewhere' }
+      for (const name of ['new.ts', 'another.ts']) {
+        deliverRecordsUpdate(
+          win,
+          buildMainSession([
+            { filePath: FILE_B, relativePath: 'config.ts' },
+            { filePath: `/ws/alpha/${name}`, relativePath: name }
+          ]),
+          holds
+        )
+      }
+    } finally {
+      settle?.(null)
+    }
     const state = win.store.getState()
     expect((state.strandedEditorDrafts[WS_KEY] ?? []).map((f) => f.dirtyDraftContent)).toEqual(
       recovered
