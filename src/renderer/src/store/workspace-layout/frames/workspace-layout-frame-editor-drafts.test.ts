@@ -31,7 +31,7 @@ import {
 import {
   markEditsDropped,
   unmarkDroppedEdits
-} from '@/components/editor/save/flush/edits-dropped-on-close'
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import {
   holdsMovedEdit,
   noteUnsavedTextShown

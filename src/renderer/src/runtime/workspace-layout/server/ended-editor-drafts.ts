@@ -1,4 +1,4 @@
-import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { AppState } from '@/store/types'
 import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 
