@@ -62,8 +62,6 @@ export type WslUsageSnapshotInput = {
   wslPackageVersion: string | null
   wslAvailableCached: boolean | null
   projects: readonly WslUsageProject[]
-  /** Unmoved local projects on a drive letter Windows never said the target of. */
-  projectsOnUnknownDrives: number
   /** Bridge projects no move can take. */
   unmovableBridgeProjects: WslUnmovableBridgeProjects
   /** Of the Windows-drive WSL git repos, those with a linked worktree WSL Git made. */
@@ -208,11 +206,12 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
       new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),
       input.moveRecords ?? null
     ),
-    bridge_projects_unknown_drive: bucketWslUsageCount(input.projectsOnUnknownDrives),
+    bridge_projects_unknown_drive: bucketWslUsageCount(input.unmovableBridgeProjects.unknownDrive),
     bridge_projects_windows_drive: bucketWslUsageCount(input.unmovableBridgeProjects.windowsDrive),
     bridge_projects_distro_worktrees: bucketWslUsageCount(
       input.unmovableBridgeProjects.distroWorktrees
     ),
+    bridge_projects_missing_drive: bucketWslUsageCount(input.unmovableBridgeProjects.missingDrive),
     ...input.moveState,
     ...(input.codexAuthDrain
       ? {

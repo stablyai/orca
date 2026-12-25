@@ -1,26 +1,40 @@
-import { expect, it } from 'vitest'
-import { seedWslMappedDriveAnswers } from '../wsl/filesystem/wsl-mapped-drive-last-known'
+import { beforeEach, expect, it, vi } from 'vitest'
+import {
+  rememberWslMappedDriveAbsent,
+  seedWslMappedDriveAnswers
+} from '../wsl/filesystem/wsl-mapped-drive-last-known'
+import { lastKnownWslMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import type { WslUsageStore } from './wsl-usage-projects'
 import { countUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
+
+vi.mock('../wsl/filesystem/wsl-mapped-drive-verification', () => ({
+  noWslForMappedDrives: () => false
+}))
 
 const count = (
   repos: Record<string, object>,
   worktrees: string[] = [],
-  folders: string[] = []
+  folders: string[] = [],
+  workspaceDir = 'C:\\orca'
 ): object => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the counts read only these rows.
   const store = {
     getRepos: () => Object.entries(repos).map(([id, repo]) => ({ id, ...repo })),
     getFolderWorkspaces: () => folders.map((folderPath) => ({ id: folderPath, folderPath })),
     getProjectGroups: () => [],
-    getAllWorktreeMeta: () => Object.fromEntries(worktrees.map((id) => [id, {}]))
+    getAllWorktreeMeta: () => Object.fromEntries(worktrees.map((id) => [id, {}])),
+    getSettings: () => ({ workspaceDir })
   } as unknown as WslUsageStore
   return countUnmovableBridgeProjects(store)
 }
 
-seedWslMappedDriveAnswers([
-  { letter: 'Z', share: '\\\\wsl.localhost\\Ubuntu', at: 1, lookup: 'read' }
-])
+beforeEach(() => {
+  lastKnownWslMappedDrives.clear()
+  seedWslMappedDriveAnswers([
+    { letter: 'Z', share: '\\\\wsl.localhost\\Ubuntu', at: 1, lookup: 'read' },
+    { letter: 'D', share: null, at: 1, lookup: 'read' }
+  ])
+})
 
 it('counts Windows drives opened through a distro, also on a mapped drive', () => {
   expect(
@@ -35,7 +49,7 @@ it('counts Windows drives opened through a distro, also on a mapped drive', () =
       [],
       ['\\\\wsl$\\Ubuntu\\mnt\\c\\notes']
     )
-  ).toEqual({ windowsDrive: 3, distroWorktrees: 0 })
+  ).toMatchObject({ windowsDrive: 3, distroWorktrees: 0 })
 })
 
 it('counts a Windows repo once when its worktrees, or the place for new ones, are reached through a distro', () => {
@@ -57,5 +71,33 @@ it('counts a Windows repo once when its worktrees, or the place for new ones, ar
         'inDistro::\\\\wsl.localhost\\Ubuntu\\home\\me\\e2'
       ]
     )
-  ).toEqual({ windowsDrive: 0, distroWorktrees: 4 })
+  ).toMatchObject({ windowsDrive: 0, distroWorktrees: 4 })
+})
+
+it('takes the shared workspace folder for Git repos without a location of their own', () => {
+  const shared = '\\\\wsl.localhost\\Ubuntu\\home\\me\\trees'
+  const repos = {
+    git: { path: 'C:\\a' },
+    ownLocation: { path: 'C:\\b', worktreeBasePath: 'C:\\trees' },
+    folder: { path: 'C:\\c', kind: 'folder' }
+  }
+  expect(count(repos, [], ['C:\\notes'], shared)).toMatchObject({ distroWorktrees: 1 })
+})
+
+it('names projects with any folder on an unknown or missing drive, each once', () => {
+  rememberWslMappedDriveAbsent('M', 1)
+  expect(
+    count(
+      {
+        location: { path: 'C:\\a', worktreeBasePath: 'Y:\\trees' },
+        worktree: { path: 'D:\\b' },
+        missing: { path: 'M:\\c' },
+        missingWorktree: { path: 'C:\\d' },
+        known: { path: 'D:\\e', worktreeBasePath: 'D:\\trees' },
+        inDistro: { path: 'Z:\\home\\me\\f', worktreeBasePath: 'Y:\\trees' }
+      },
+      ['location::Y:\\trees\\one', 'worktree::Y:\\trees\\two', 'missingWorktree::M:\\trees\\d'],
+      ['Y:\\notes', 'M:\\notes', 'D:\\notes']
+    )
+  ).toEqual({ windowsDrive: 0, distroWorktrees: 0, unknownDrive: 3, missingDrive: 3 })
 })
