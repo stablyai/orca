@@ -29,6 +29,7 @@ import { findLinksForSession } from '../../../external-conversations/external-co
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
 import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../../../../shared/bots/connector-offer-directions'
 import { parseGitHubRepoNames } from '../../../../shared/bots/bot-github-repos'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** The bot whose own chat on this host asks; never one a paired device or a Look around names. */
 function offeringBot(
@@ -178,7 +179,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
       try {
         names = parseGitHubRepoNames(repos)
       } catch (error) {
-        throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
+        throw new InvalidArgumentError(errorMessage(error))
       }
       answer = gitHubReposOfferReply(bot, names)
     } else {

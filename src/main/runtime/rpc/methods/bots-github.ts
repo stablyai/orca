@@ -13,6 +13,7 @@ import { gitHubReposForBot } from '../../../bots/connectors/bot-github-repo-choi
 import { defineMethod, InvalidArgumentError } from '../core'
 import { GITHUB_CHOICE_OWNER_ONLY, ownerDevicesOnly } from './bots-caller-gates'
 import { botGitHubRepos, withGitHubRepos } from '../../../../shared/bots/bot-github-repos'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { withHostCloudClient } from './bots-slack'
 
 export const GITHUB_REPOS_CHANGED =
@@ -89,7 +90,7 @@ export const BOT_GITHUB_METHODS = [
               runtime.getConnectorCloud()?.refResolver() ?? null,
               botGitHubRepos(bot) ?? []
             ).catch((error: unknown) => {
-              throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
+              throw new InvalidArgumentError(errorMessage(error))
             })
       // Added to the choice as saved when the write runs, so a concurrent change is kept.
       const updated = await runtime.bots.update(botId, (saved) => {

@@ -1,5 +1,6 @@
 // `orca bot connectors --offer github --repos`: the repository names a bot asks its owner to choose.
 import { RuntimeClientError } from '../runtime/connection/types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   GITHUB_REPOS_WITH_WORKSPACE,
   parseGitHubRepoNames
@@ -23,9 +24,6 @@ export function offeredGitHubRepos(
   try {
     return parseGitHubRepoNames([reposFlag])
   } catch (error) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new RuntimeClientError('invalid_argument', errorMessage(error))
   }
 }
