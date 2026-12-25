@@ -97,8 +97,8 @@ function detectLinuxHostLibc() {
   return 'host-musl'
 }
 
-function detectRustHostTriple() {
-  const probe = spawnSync('rustc', ['-vV'], { encoding: 'utf8' })
+function detectRustHostTriple(cwd) {
+  const probe = spawnSync('rustc', ['-vV'], { cwd, encoding: 'utf8' })
   if (probe.status !== 0) {
     return null
   }
@@ -337,7 +337,7 @@ export function buildRustBinary(
     rmSync(stamp, { force: true })
   }
 
-  const cargoCheck = spawnSync('cargo', ['--version'], { stdio: 'ignore' })
+  const cargoCheck = spawnSync('cargo', ['--version'], { cwd: crateRoot, stdio: 'ignore' })
   if (cargoCheck.status !== 0) {
     if (optional) {
       removeOwnedOutput()
@@ -351,7 +351,7 @@ export function buildRustBinary(
   // On Alpine (host-musl without rustup), pass explicit --target <host triple> so RUSTFLAGS
   // +crt-static applies only to target binaries and never breaks host proc-macros (serde_derive).
   const isHostMuslFallback = !target && hostLibc === 'host-musl'
-  const buildTarget = target ?? (isHostMuslFallback ? detectRustHostTriple() : null)
+  const buildTarget = target ?? (isHostMuslFallback ? detectRustHostTriple(crateRoot) : null)
   // Why: rustup installs only the host std, so x64 packaging on arm64 Mac runners fails with E0463.
   if (buildTarget && platform === 'darwin') {
     ensureRustupTarget(buildTarget, { cwd: crateRoot })
