@@ -35,6 +35,9 @@ export function assertPrefetchHost(
   }
 }
 
+const isRefused = (answer: unknown): answer is GitHubPreviewRefused =>
+  answer === GITHUB_PREVIEW_REFUSED
+
 export async function readPreviewAnswer<T>(
   prefetch: AbortSignal | undefined,
   request: Promise<T | GitHubPreviewRefused>
@@ -43,8 +46,8 @@ export async function readPreviewAnswer<T>(
     // A prefetch never wakes an idle-stopped host; the opened card may.
     throw prefetch && isIdleStopRefusal(error) ? GITHUB_PREFETCH_NOT_STARTED : error
   })
-  if (answer === GITHUB_PREVIEW_REFUSED) {
+  if (isRefused(answer)) {
     throw GITHUB_PREFETCH_NOT_STARTED
   }
-  return answer as T
+  return answer
 }
