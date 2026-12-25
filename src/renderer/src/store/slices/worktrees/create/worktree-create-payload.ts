@@ -24,6 +24,12 @@ import type {
 } from '../../../../../../shared/worktree/lineage-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/types'
+import type { AppState } from '../../../types'
+
+export type ActiveWorkspaceSelection = Pick<
+  AppState,
+  'activeWorkspaceKey' | 'activeWorkspaceExecutionHostId'
+>
 
 /** Create choices that steer the call itself or are packed differently for each transport. */
 export type CreateWorktreeCallOptions = {
@@ -54,6 +60,8 @@ export type CreateWorktreeCallOptions = {
   displayNameKind?: CreateWorktreeArgs['displayNameKind']
   /** Parent picked in the composer. Sets sidebar nesting only; ignored if it no longer exists. */
   parentWorktreeId?: string
+  /** Active workspace at submit, for the implicit folder parent; absent reads the live one. */
+  submittedActiveWorkspace?: ActiveWorkspaceSelection
   /** Saved with the workspace, so a task id in it nests the workspace at creation. */
   note?: string
   provisionedRoot?: {
