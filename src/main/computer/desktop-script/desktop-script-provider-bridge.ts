@@ -268,7 +268,10 @@ export function mapBridgeError(message: string): RuntimeClientError {
         : 'Linux Computer Use requires python3-gi and AT-SPI packages. Install python3-gi gir1.2-atspi-2.0 at-spi2-core, then retry.'
     )
   }
-  if (/spawn python3 ENOENT/.test(text)) {
+  // Why: Node spawn reports ENOENT inline; Bun says Executable not found in $PATH (#82631).
+  if (
+    /spawn python3 ENOENT|Executable not found in \$PATH: "(?:\/usr\/bin\/)?python3"/.test(text)
+  ) {
     return new RuntimeClientError(
       'unsupported_capability',
       "Computer use isn't available on this host: Linux Computer Use runs python3, and none is on PATH. Install python3 with python3-gi gir1.2-atspi-2.0 at-spi2-core, then retry."
