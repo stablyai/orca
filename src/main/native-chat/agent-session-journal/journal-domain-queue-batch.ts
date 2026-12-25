@@ -1,7 +1,7 @@
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
 import type Database from '../../sqlite/sync-database'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard as showsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'

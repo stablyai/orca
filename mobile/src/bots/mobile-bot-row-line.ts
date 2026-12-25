@@ -12,13 +12,13 @@ import {
 } from '../../../src/shared/bots/sidebar/bot-row-line'
 import { compactAgentStatusLine } from '../../../src/shared/agent-status/presentation/agent-compact-status'
 import { resolveProgramStatusPresentation } from '../../../src/shared/program-status/presentation'
-import { botNeedsYouCount } from '../../../src/shared/bots/bot-now'
-import type { BotGroup } from '../../../src/shared/bots/bot-group-schema'
+import { botNeedsYouCount } from '../../../src/shared/bots/needs-you/bot-now'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group-schema'
 import { botGroupRowLine } from '../../../src/shared/bots/sidebar/bot-sidebar-entries'
 import {
   botRowLimit,
   type NamedUsageLimitStop
-} from '../../../src/shared/bots/bot-usage-limit-stop'
+} from '../../../src/shared/bots/core/bot-usage-limit-stop'
 import type { BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
 import type { Translate } from '../i18n/mobile-i18n'
 import { agentDotState, agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'

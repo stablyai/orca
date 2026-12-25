@@ -16,7 +16,7 @@ import {
   chatFoldSummary,
   type BotChatTreeChat,
   type BotChatTreeWorker
-} from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   BOT_CHAT_TREE_FIRST_SHOWN,
   botChatIsOpen,
@@ -28,7 +28,7 @@ import {
   nextFinishedStep,
   type BotChatSearchHit,
   type BotChatTreeShown
-} from '../../../../src/shared/bots/bot-chat-tree-view'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-view'
 import { setBotChatFold, useBotChatFold } from './bot-chat-fold-store'
 import {
   createBotChatSearchHook,

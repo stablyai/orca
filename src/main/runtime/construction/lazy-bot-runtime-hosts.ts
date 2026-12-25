@@ -1,4 +1,4 @@
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   holdUnverifiedGroupMail,
   loadedBotGroups,

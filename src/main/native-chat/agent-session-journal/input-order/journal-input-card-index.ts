@@ -13,8 +13,6 @@ import type { JournalInputIndexStorage, JournalQueuedRowStorage } from './journa
 import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
 import type { JournalInputOrderResolver } from './journal-input-order-registry'
 
-export { compareQueuedRows } from './journal-queued-row-index'
-
 /** Current rows are the entire runtime order; dispatched slots stay reserved until withdrawal. */
 export class JournalInputCardIndex {
   private readonly facts: JournalInputCardFacts
