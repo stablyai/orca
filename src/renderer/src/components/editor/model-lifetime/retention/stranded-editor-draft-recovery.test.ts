@@ -366,3 +366,18 @@ it('leaves the text to the window that took the workspace, and once it is back o
   expect(recovered()).toMatchObject({ 'still saved': ws })
   expect(created).toEqual(['/srv'])
 })
+
+it('opens no copy of a text that the tab of its file shows by now', async () => {
+  // Set aside at start; then the server's layout brought the tab with the same stored text.
+  const text = draft('server', 'server')
+  connect()
+  useAppStore.setState({
+    openFiles: [{ ...text, id: 'tab', worktreeId: 'there::/srv', mode: 'edit', isDirty: true }],
+    editorDrafts: { tab: 'server' },
+    strandedEditorDrafts: { 'there::/srv': [text, draft('another', 'server')] }
+  })
+  recoverStrandedEditorDrafts()
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  const { openFiles, editorDrafts } = useAppStore.getState()
+  expect(openFiles.map((file) => editorDrafts[file.id])).toEqual(['server', 'another'])
+})

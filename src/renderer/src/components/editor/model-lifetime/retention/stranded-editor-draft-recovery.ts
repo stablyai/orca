@@ -2,6 +2,7 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { sameEditorFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { recoveredDraftPatches } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-diff'
 import {
   selectDetectedWorktreesByRepo,
@@ -91,13 +92,29 @@ function draftWorkspaces(state: AppState): string {
   )
 }
 
-/** Opens each text as a dirty untitled tab; the ones not returned failed or still wait for their workspace. */
+/** The server's layout can bring a file's tab, with its stored text, after that text was set aside. */
+function isTextInOwnTab(state: AppState, worktreeId: string, draft: PersistedOpenFile): boolean {
+  return state.openFiles.some(
+    (file) =>
+      file.isDirty &&
+      file.worktreeId === worktreeId &&
+      sameEditorFile(file, draft) &&
+      state.editorDrafts[file.id] === draft.dirtyDraftContent
+  )
+}
+
+/** Opens each text no tab of its file holds as a dirty untitled tab; the ones not returned failed or still wait for their workspace. */
 export async function reopenDraftsInTheirWorkspaces(
   drafts: readonly { worktreeId: string; draft: PersistedOpenFile }[]
 ): Promise<PersistedOpenFile[]> {
   const state = useAppStore.getState()
   const drafted = new Map<ClosedUnsavedFile, PersistedOpenFile>()
+  const inOwnTab: PersistedOpenFile[] = []
   for (const { worktreeId, draft } of drafts) {
+    if (draft.dirtyDraftContent !== undefined && isTextInOwnTab(state, worktreeId, draft)) {
+      inOwnTab.push(draft)
+      continue
+    }
     const workspace = strandedDraftWorkspace(state, worktreeId, draft)
     if (draft.dirtyDraftContent !== undefined && workspace !== 'wait') {
       const file: ClosedUnsavedFile = {
@@ -112,7 +129,10 @@ export async function reopenDraftsInTheirWorkspaces(
   const failed = new Set(
     await reopenClosedUnsavedFiles([...drafted.keys()], { asDirtyDrafts: true })
   )
-  return [...drafted].flatMap(([file, draft]) => (failed.has(file) ? [] : [draft]))
+  return [
+    ...inOwnTab,
+    ...[...drafted].flatMap(([file, draft]) => (failed.has(file) ? [] : [draft]))
+  ]
 }
 
 async function moveStrandedDrafts(): Promise<void> {
