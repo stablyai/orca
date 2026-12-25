@@ -195,9 +195,7 @@ export function BotFolderRow({
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
   const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
   const dragMembers =
-    elsewhere.size > 0 || separate.length
-      ? asking.filter(({ id }) => !elsewhere.has(id))
-      : undefined
+    elsewhere.size > 0 ? members.filter(({ id }) => !elsewhere.has(id)) : undefined
   const unread = folder.folded && members.some((e) => e.home.isUnread)
   const tree = useContext(BotSidebarTreeContext)
   const headerPress = useBotTreeFolderHeaderPress(tree !== null, onPointerDown)
