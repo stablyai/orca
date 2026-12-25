@@ -99,6 +99,10 @@ export const NATIVE_CHAT_METHODS = [
           ),
           limit,
           beforeOffset: params.beforeOffset,
+          beforeSource: params.beforeSource,
+          followCodexContinuation:
+            params.capabilities?.transcriptContinuation === 1 &&
+            params.capabilities.transcriptSourceOrder === 1,
           sourceOrder: params.capabilities?.transcriptSourceOrder === 1
         },
         signal
@@ -181,6 +185,9 @@ export const NATIVE_CHAT_METHODS = [
           params.transcriptPath
         ),
         initialLimit: limit,
+        followCodexContinuation:
+          params.capabilities?.transcriptContinuation === 1 &&
+          params.capabilities.transcriptSourceOrder === 1,
         sourceOrder,
         onInitialSnapshot: (messages, hasMore, beforeOffset, error, lifecycle) => {
           if (closed) {

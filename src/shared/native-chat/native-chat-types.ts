@@ -272,6 +272,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   /** Canonical display position; siblings in one record share it and number by transcriptOrderIndex. */
   transcriptOrder?: number
   transcriptOrderIndex?: number
+  /** Names the Codex read `transcriptOrder` belongs to; echoed back so a cursor never pages another file. */
+  transcriptSource?: string
   /** Model id that produced an assistant response, as the provider API names it. */
   model?: string
   /** The agent's provider that served `model`, where the agent records one. */

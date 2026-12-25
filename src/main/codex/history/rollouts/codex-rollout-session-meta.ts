@@ -9,6 +9,7 @@ import {
   readZstdTranscriptSlice,
   zstdTranscriptStream
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
+import { splitTranscriptStreamLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import type { WslTranscriptFsTaskPriority } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-gate'
 
 const ROLLOUT_READ_LIMIT = 64 * 1024
@@ -20,6 +21,21 @@ async function readCodexRolloutFirstLine(
 ): Promise<string | null> {
   let head: Buffer
   try {
+    // Indexed continuations may put the thread ID after long instructions. Keep bulk probes small.
+    if (priority === 'exact') {
+      const raw = openTranscriptReadStream(filePath, {}, priority, signal)
+      const stream = isZstdTranscriptPath(filePath) ? zstdTranscriptStream(raw) : raw
+      try {
+        for await (const { line } of splitTranscriptStreamLines(stream, 16 * 1024 * 1024)) {
+          signal?.throwIfAborted()
+          return line.trim() || null
+        }
+        return null
+      } finally {
+        stream.destroy()
+        raw.destroy()
+      }
+    }
     // The transcript gate bounds stalled WSL reads; missing or pruned rollouts cannot abort a scan (#15453).
     head = isZstdTranscriptPath(filePath)
       ? await readZstdTranscriptSlice(
@@ -44,7 +60,32 @@ export async function readCodexRolloutSessionMetaId(
   signal?: AbortSignal,
   priority: WslTranscriptFsTaskPriority = 'exact'
 ): Promise<string | null> {
-  const firstLine = await readCodexRolloutFirstLine(filePath, signal, priority)
+  return sessionMetaId(await readCodexRolloutFirstLine(filePath, signal, priority))
+}
+
+/** The thread a rollout belongs to and, for a continuation, where the file before it was cut. */
+export async function readCodexRolloutLineage(
+  filePath: string,
+  signal?: AbortSignal
+): Promise<{ threadId: string; base?: { rolloutId: string; endOffset: number } } | null> {
+  const firstLine = await readCodexRolloutFirstLine(filePath, signal)
+  const threadId = sessionMetaId(firstLine)?.toLowerCase()
+  if (!firstLine || !threadId) {
+    return null
+  }
+  const parsed: unknown = JSON.parse(firstLine)
+  const base = asRecord(asRecord(asRecord(parsed)?.payload)?.history_base)
+  const rolloutId = base?.thread_id
+  const endOffset = base?.end_byte_offset
+  return typeof rolloutId === 'string' &&
+    typeof endOffset === 'number' &&
+    Number.isSafeInteger(endOffset) &&
+    endOffset > 0
+    ? { threadId, base: { rolloutId: rolloutId.toLowerCase(), endOffset } }
+    : { threadId }
+}
+
+function sessionMetaId(firstLine: string | null): string | null {
   if (!firstLine) {
     return null
   }

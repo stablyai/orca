@@ -31,10 +31,12 @@ export type NativeChatReadSessionArgs = {
   wakeWslDistro?: boolean
   /** Provider row cursor for an older page; absent reads the newest window. */
   beforeOffset?: number
+  beforeSource?: string
 }
 
+// Negative cursors name rows from the files a Codex continuation took over from.
 const isTranscriptCursor = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  typeof value === 'number' && Number.isSafeInteger(value)
 
 async function readSession(args: NativeChatReadSessionArgs) {
   const { agent, sessionId } = args
@@ -48,6 +50,8 @@ async function readSession(args: NativeChatReadSessionArgs) {
     transcriptPath,
     limit,
     beforeOffset: isTranscriptCursor(args.beforeOffset) ? args.beforeOffset : undefined,
+    beforeSource: args.beforeSource,
+    followCodexContinuation: true,
     sourceOrder: true
   })
 }
@@ -210,6 +214,7 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
     sessionId,
     transcriptPath: opened.transcriptPath,
     initialLimit: limit,
+    followCodexContinuation: true,
     sourceOrder: true,
     // Legacy clients ignore pending but still stop spinning on the empty snapshot.
     onTranscriptPending: () =>

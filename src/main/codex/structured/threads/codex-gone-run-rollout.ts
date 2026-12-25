@@ -123,24 +123,34 @@ export async function physicalLocalCodexGoneRunPath(
   return physical
 }
 
+export async function resolveLocalCodexRolloutFile(
+  home: string,
+  suffix: string,
+  signal?: AbortSignal
+) {
+  const root = await physicalLocalCodexGoneRunPath(join(home, 'sessions'), signal)
+  const file = await physicalLocalCodexGoneRunPath(join(root, ...suffix.split('/')), signal, root)
+  const actual = relative(root, file).split(sep).join('/')
+  const windows = process.platform === 'win32'
+  if (windows ? actual.toLowerCase() !== suffix.toLowerCase() : actual !== suffix) {
+    throw new UnsupportedCodexGoneRunPath()
+  }
+  throwIfSignalAborted(signal)
+  if (!(await stat(file)).isFile()) {
+    throw new UnsupportedCodexGoneRunPath()
+  }
+  throwIfSignalAborted(signal)
+  return file
+}
+
 export async function readCodexGoneRunRolloutTail(
   home: string,
   suffix: string,
   signal: AbortSignal
 ): Promise<string | null> {
   try {
-    const root = await physicalLocalCodexGoneRunPath(join(home, 'sessions'), signal)
-    const file = await physicalLocalCodexGoneRunPath(join(root, ...suffix.split('/')), signal, root)
-    const actual = relative(root, file).split(sep).join('/')
+    const file = await resolveLocalCodexRolloutFile(home, suffix, signal)
     const windows = process.platform === 'win32'
-    if (windows ? actual.toLowerCase() !== suffix.toLowerCase() : actual !== suffix) {
-      throw new UnsupportedCodexGoneRunPath()
-    }
-    throwIfSignalAborted(signal)
-    if (!(await stat(file)).isFile()) {
-      throw new UnsupportedCodexGoneRunPath()
-    }
-    throwIfSignalAborted(signal)
     const handle = await open(
       file,
       constants.O_RDONLY | (windows ? 0 : constants.O_NONBLOCK | constants.O_NOFOLLOW)

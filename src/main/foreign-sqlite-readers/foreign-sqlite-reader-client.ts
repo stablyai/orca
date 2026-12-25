@@ -1,3 +1,4 @@
+import { createCodexRolloutReaders } from './codex-rollout-readers'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import * as presence from './foreign-sqlite-presence'
 import { ForeignSqliteReaderLane, whenAbsent } from './foreign-sqlite-reader-lane'
@@ -32,9 +33,6 @@ import {
   type OpenCodeSessionCursor
 } from './opencode-binder-sessions-result'
 import {
-  parseCodexGoneRunRolloutRead,
-  type CodexGoneRunRolloutRead,
-  type CodexGoneRunRolloutQuery,
   parseCodexStateThreadInfo,
   parseCodexThreadGoalStatus,
   type CodexStateThreadInfo,
@@ -60,7 +58,8 @@ export class ForeignSqliteReaderClient {
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
   private readonly openCodeGoCredential: ForeignSqliteReaderLane<OpenCodeGoStoredCredentialRead>
   private readonly codexStateThreadInfo: ForeignSqliteReaderLane<CodexStateThreadInfo>
-  private readonly codexGoneRunRollout: ForeignSqliteReaderLane<CodexGoneRunRolloutRead>
+  readonly readCodexGoneRunRollout: ReturnType<typeof createCodexRolloutReaders>['read']
+  private readonly disposeRollouts: () => void
   private readonly codexThreadGoalStatus: ForeignSqliteReaderLane<CodexThreadGoalStatusRead>
   // Separate lanes (and workers): one hung 9P read must not queue host-home reads behind it.
   private readonly codexStateDbBackfillWsl: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
@@ -110,12 +109,9 @@ export class ForeignSqliteReaderClient {
       () => ({ status: null }),
       { ...settings('codexThreadGoalStatus'), deadlineIncludesQueue: true }
     )
-    this.codexGoneRunRollout = new ForeignSqliteReaderLane(
-      'codexGoneRunRollout',
-      parseCodexGoneRunRolloutRead,
-      () => ({ status: 'unavailable' }),
-      { ...settings('codexGoneRunRollout'), deadlineIncludesQueue: true }
-    )
+    const rollouts = createCodexRolloutReaders(settings('codexGoneRunRollout'))
+    this.readCodexGoneRunRollout = rollouts.read
+    this.disposeRollouts = rollouts.dispose
     const backfillLane = () =>
       new ForeignSqliteReaderLane(
         'codexStateDbBackfill',
@@ -182,7 +178,7 @@ export class ForeignSqliteReaderClient {
     this.openCodeGoCredential.dispose()
     this.codexStateThreadInfo.dispose()
     this.codexThreadGoalStatus.dispose()
-    this.codexGoneRunRollout.dispose()
+    this.disposeRollouts()
     this.codexStateDbBackfillWsl.dispose()
     this.codexStateDbBackfillHost.dispose()
     this.codexStateDbIndexedThreadsWsl.dispose()
@@ -201,15 +197,6 @@ export class ForeignSqliteReaderClient {
         children: []
       })
     )
-  }
-
-  readCodexGoneRunRollout(query: CodexGoneRunRolloutQuery): Promise<CodexGoneRunRolloutRead> {
-    const key = JSON.stringify([query.codexHomePath, query.sqliteHomeEnv, query.threadId])
-    return this.codexGoneRunRollout.read(key, (id) => ({
-      id,
-      kind: 'codexGoneRunRollout',
-      ...query
-    }))
   }
 
   readCodexThreadGoalStatus(
