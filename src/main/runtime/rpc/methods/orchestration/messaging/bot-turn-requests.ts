@@ -1,7 +1,7 @@
 /** The bot requests a chat's turn worked on, whatever mail brought it to them. */
 
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-requests'
+import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-answered-requests'
 import { botRequestRecord, requestIdsOfMail } from './bot-request-record'
 import { chatHandles } from './bot-status-waiting-ask'
 

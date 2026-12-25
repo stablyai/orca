@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
-import type { BotActingTurn } from '../../../../../bots/bot-request-asker'
+import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker'
 import { ownerChatCard } from './bot-request-owner-card'
 import type { ActingSender, ReceivingBot } from './bot-recipient'
 

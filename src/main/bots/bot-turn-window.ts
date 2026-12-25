@@ -10,11 +10,15 @@ import {
   type BotRequestAsker
 } from '../../shared/bots/bot-acts-for'
 import { runActsFor } from '../../shared/bots/bot-home-of'
-import type { BotActingTurn, BotActingTurnLookups, BotWakingPlace } from './bot-request-asker'
-import { requestTurnAskedBy } from './bot-request-askers-of'
-import { originOf, requestsOriginPlace } from './bot-request-origin-place'
-import { requestTextOf } from './bot-request-text'
-import { carriedAskersOf, stampedPerson } from './bot-stamped-askers'
+import type {
+  BotActingTurn,
+  BotActingTurnLookups,
+  BotWakingPlace
+} from './access/bot-request-asker'
+import { requestTurnAskedBy } from './access/bot-request-askers-of'
+import { originOf, requestsOriginPlace } from './requests/bot-request-origin-place'
+import { requestTextOf } from './requests/bot-request-text'
+import { carriedAskersOf, stampedPerson } from './access/bot-stamped-askers'
 import {
   botMessageTypist,
   typedInOrcaByOwner,
