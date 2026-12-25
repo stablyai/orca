@@ -40,7 +40,7 @@ import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-te
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'removeProject' | 'listSavedStructuredSessions'>,
+  runtime: Pick<OrcaRuntimeService, 'removeProject' | 'workspaceChatRecords'>,
   ipc: IpcHandleRegistrar
 ): void {
   // Enrichment deduplicates by callback identity; per-call closures accumulate broadcasts during slow sweeps.
@@ -69,7 +69,7 @@ export function registerRepoCatalogHandlers(
     }
     const { withoutRemovedWslMovedProjects } = await import('../wsl/wsl-move-new-host-wiring')
     return withLocalWslMovedChatIds(await withoutRemovedWslMovedProjects(moved, userDataPath), () =>
-      runtime.listSavedStructuredSessions()
+      runtime.workspaceChatRecords.listSaved()
     )
   })
 

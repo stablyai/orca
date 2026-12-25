@@ -142,6 +142,11 @@ it('relays a paired worker status as progress at home and still wakes for action
       [`run:${home.id}`, 'escalation', escalation.message.id],
       [`run:${home.id}`, 'worker_done']
     ])
+    await expect(
+      harness.call('orchestration.dispatchShow', { task: task.id }, { runtime: computer.runtime })
+    ).resolves.toMatchObject({
+      dispatch: { id: dispatch.id, task_id: task.id, status: 'completed' }
+    })
     // An older build stores the terminal transition without clearing the new columns.
     computer.db.db
       .prepare('UPDATE remote_dispatches SET progress_note = ? WHERE dispatch_id = ?')

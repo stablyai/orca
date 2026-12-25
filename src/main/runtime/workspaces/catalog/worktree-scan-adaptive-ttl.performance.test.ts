@@ -73,7 +73,7 @@ describe('adaptive worktree scan TTL performance contract', () => {
 
   class CatalogRuntime extends OrcaRuntimeService {
     read(repo: Repo, claimsHygiene = false) {
-      return this.readRepoWorktreeCatalog(repo, undefined, 'local:default', claimsHygiene)
+      return this.repoScans.readCatalog(repo, undefined, 'local:default', claimsHygiene)
     }
   }
 
