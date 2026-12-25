@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(timed_out.bytes, b"{\"rate_limits\":");
         assert!(!timed_out.complete);
 
-        held_open.send(b"{}".to_vec()).unwrap();
+        held_open.send(b"{\"rate_limits\":".to_vec()).unwrap();
         drop(held_open);
         assert!(collect_json_payload(&receiver, &limits).unwrap().complete);
     }
