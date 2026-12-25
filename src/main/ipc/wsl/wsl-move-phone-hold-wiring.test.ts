@@ -1,5 +1,5 @@
 // The two places a phone hold reaches: Orca's own moves, and the line in the preview.
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import type { WslMoveOrchestratorPorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import type { DeviceEntry } from '../../runtime/rpc/server/pairing/device-entry'
@@ -41,8 +41,11 @@ vi.mock('./wsl-move-handlers', () => ({
 
 import { registerWslMoveWiring } from './wsl-move-driver-wiring'
 
+afterEach(() => void vi.useRealTimers())
+
 it("holds Orca's own moves for a relayed phone, and warns in the dialog's preview", () => {
-  const paired = { name: '', pairedAt: 0, lastSeenAt: Date.now() }
+  vi.useFakeTimers({ toFake: ['Date'], now: 0 })
+  const paired = { name: '', pairedAt: 0, lastSeenAt: 0 }
   const devices: DeviceEntry[] = [{ ...paired, deviceId: 'computer', scope: 'runtime' }]
   registerWslMoveWiring(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the driver's ports read only this up front.
