@@ -35,10 +35,7 @@ import { createMobileSessionTabsNotifyCoalescer } from '../session-lifecycle/pub
 
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { createMobileSessionTabsAgentStatusHeartbeat } from '../session-lifecycle/publication/mobile-session-tabs-agent-status-heartbeat'
-import type {
-  PtyControllerInventory,
-  RuntimePtyController
-} from '../terminal/lifecycle/runtime-pty-controller-contract'
+import type { RuntimePtyController } from '../terminal/lifecycle/runtime-pty-controller-contract'
 import type {
   RuntimeLeafRecord,
   PtyRegistrationClaim,
@@ -247,9 +244,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
       // Agent status is shown in the host's list alone (`scheduleSessionTabListAgentStatusHeartbeat`).
       (worktreeId) => this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
     )
-
-  protected pendingMobileSessionPtyAggregateInventoryRefresh: Promise<PtyControllerInventory | null> | null =
-    null
 
   /** Rank launch authority first, then foreground evidence for agents Orca did not launch. */
   getPaneTerminalAgent(ptyId: string | null | undefined): TerminalAgent | null {

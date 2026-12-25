@@ -1,3 +1,8 @@
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { SessionPtyOwnership } from '../../session-lifecycle/projection/session-pty-ownership'
+import type { ExpiredSshPaneLeases } from '../../session-lifecycle/projection/expired-ssh-pane-leases'
+import type { HeadlessBrowserTabRows } from '../../session-lifecycle/projection/headless-browser-tab-rows'
+import type { HeadlessBrowserTabReconciliation } from '../../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
 import { liveRepoIdsWithRowlessWslMoved } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import {
   normalizeMobileSessionTabSelection,
@@ -5,18 +10,13 @@ import {
 } from '../layout/mobile-session-tab-selection'
 import { basePublicationEpoch } from './mobile-session-publication-epoch'
 import { hasServeOrSshOwnedBinding } from '../../session-lifecycle/projection/runtime-owned-pty-id'
-import { OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees } from '../inventory/session-tabs-inventory'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
-import {
-  hasRuntimeBrowserEngineSessionTab,
-  withRuntimeBrowserEngineSessionTabsPass
-} from '../../browser/installation/runtime-browser-commands-factory'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { withRuntimeBrowserEngineSessionTabsPass } from '../../browser/installation/runtime-browser-commands-factory'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { buildHeadlessMobileSessionTerminalTabs } from '../../terminal/surface/mobile-session-terminal-projection'
 import { buildHeadlessMobileSessionEditorTabs } from './headless-editor-tabs'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   collectHeadlessParentTabOrder,
   getHeadlessMobileSessionGroupId,
@@ -34,65 +34,68 @@ import {
 } from '../publication/mobile-session-snapshot-equality'
 import { windowOwns } from '../person/person-workspace-target'
 
-export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession extends OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees {
-  protected abstract hasAuthoritativeWindow(): boolean
+export type HeadlessTabHydrationOptions = {
+  force?: boolean
+  allowAttachedWindow?: boolean
+  onlyRuntimeOwnedTerminals?: boolean
+  runtimeOwnedTerminalCandidateKnown?: boolean
+  workspaceSession?: WorkspaceSessionState
+}
 
-  /** A stored snapshot, or undefined when it is one this host built and left empty. */
-  private readRebuildableMobileSessionSnapshot(
-    worktreeId: string
-  ): RuntimeMobileSessionTabsSnapshot | undefined {
-    const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
-    // Empty headless-built snapshots cannot seed refreshes or browser-only rebuilds hide every terminal.
-    return stored && stored.tabs.length === 0 && isHeadlessBuiltPublication(stored.publicationEpoch)
-      ? undefined
-      : stored
-  }
+export type HeadlessTabHydrationHost = {
+  getStore(): RuntimeStore | null
+  getSession(worktreeId: string): WorkspaceSessionState | null
+  hasAuthoritativeWindow(): boolean
+  /** Whether any browser of this host runs pages, of the workspace when one is named. */
+  runsBrowserPages(worktreeId: string | undefined): boolean
+  mainWritesRows(worktreeId: string): boolean
+  refreshMainWrittenPages(worktreeId: string): boolean
+  getRows(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
+  storeRows(worktreeId: string, rows: RuntimeMobileSessionTabsSnapshot): void
+}
 
-  hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
-    worktreeId?: string,
-    options: {
-      force?: boolean
-      allowAttachedWindow?: boolean
-      onlyRuntimeOwnedTerminals?: boolean
-      runtimeOwnedTerminalCandidateKnown?: boolean
-      workspaceSession?: WorkspaceSessionState
-    } = {}
-  ): Set<string> {
+/** Rebuilds session tab rows from the saved workspace session, for the workspaces no window lists. */
+export class HeadlessTabHydration {
+  constructor(
+    private readonly host: HeadlessTabHydrationHost,
+    private readonly rows: {
+      ptyOwnership: SessionPtyOwnership
+      expiredSshPanes: ExpiredSshPaneLeases
+      browserTabRows: HeadlessBrowserTabRows
+      browserTabs: HeadlessBrowserTabReconciliation
+    }
+  ) {}
+
+  hydrate(worktreeId?: string, options: HeadlessTabHydrationOptions = {}): Set<string> {
     return withRuntimeBrowserEngineSessionTabsPass(() => {
       // Report in-place reconciliations so callers avoid repeating them.
       const reconciledWorktreeIds = new Set<string>()
       // A teammate's own workspace is headless beside the owner's window, as on a paired server.
       const hasAuthoritativeWindow =
-        (worktreeId === undefined || windowOwns(worktreeId)) && this.hasAuthoritativeWindow()
+        (worktreeId === undefined || windowOwns(worktreeId)) && this.host.hasAuthoritativeWindow()
       if (hasAuthoritativeWindow && options.allowAttachedWindow !== true) {
         return reconciledWorktreeIds
       }
       const session =
         options.workspaceSession ??
         (worktreeId
-          ? this.getWorkspaceSessionForWorktree(worktreeId)
-          : this.store?.getWorkspaceSession?.())
+          ? this.host.getSession(worktreeId)
+          : this.host.getStore()?.getWorkspaceSession?.())
       if (!session) {
         return reconciledWorktreeIds
       }
       // Runtime-only hydration without owned terminals/offscreen backend always yields zero rows; skip per-workspace rebuilds on graph sync.
       if (
         options.onlyRuntimeOwnedTerminals === true &&
-        !this.offscreenBrowserBackend &&
-        !this.agentBrowserBridge?.hasListedServerPopupPages?.(worktreeId) &&
-        !(
-          worktreeId &&
-          (getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId).length > 0 ||
-            hasRuntimeBrowserEngineSessionTab(worktreeId))
-        ) &&
+        !this.host.runsBrowserPages(worktreeId) &&
         options.runtimeOwnedTerminalCandidateKnown !== true &&
         !(worktreeId
-          ? this.sessionPtyOwnership.worktreeHasCandidate(
+          ? this.rows.ptyOwnership.worktreeHasCandidate(
               session,
               worktreeId,
               session.tabsByWorktree[worktreeId] ?? []
             )
-          : this.sessionPtyOwnership.sessionHasCandidate(session))
+          : this.rows.ptyOwnership.sessionHasCandidate(session))
       ) {
         return reconciledWorktreeIds
       }
@@ -111,8 +114,8 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
       let liveRepoIds: Set<string> | null | undefined
       for (const [entryWorktreeId, persistedTabs] of entries) {
         // Main writes these rows (main-terminal-surfaces.ts); only the runtime's browser pages refresh.
-        if (this.mainWritesSessionRows(entryWorktreeId)) {
-          if (this.refreshRuntimeBrowserPages(entryWorktreeId)) {
+        if (this.host.mainWritesRows(entryWorktreeId)) {
+          if (this.host.refreshMainWrittenPages(entryWorktreeId)) {
             reconciledWorktreeIds.add(entryWorktreeId)
           }
           continue
@@ -120,13 +123,13 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
         const ownerRepoId = splitWorktreeIdForFilesystem(entryWorktreeId)?.repoId
         if (ownerRepoId) {
           if (liveRepoIds === undefined) {
-            liveRepoIds = liveRepoIdsWithRowlessWslMoved(this.store)
+            liveRepoIds = liveRepoIdsWithRowlessWslMoved(this.host.getStore())
           }
           if (liveRepoIds && !liveRepoIds.has(ownerRepoId)) {
             continue
           }
         }
-        const stored = this.readRebuildableMobileSessionSnapshot(entryWorktreeId)
+        const stored = this.readRebuildable(entryWorktreeId)
         if (
           stored &&
           stored.tabs.length > 0 &&
@@ -134,15 +137,15 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
           options.onlyRuntimeOwnedTerminals !== true
         ) {
           // Terminal rows are stable; refresh only live browser rows to capture creates/closes without rebuilding terminals.
-          this.headlessBrowserTabs.reconcile(entryWorktreeId, stored)
+          this.rows.browserTabs.reconcile(entryWorktreeId, stored)
           reconciledWorktreeIds.add(entryWorktreeId)
           // Rebuild immediately after the last browser closes instead of serving one empty browser-only snapshot.
-          if (this.readRebuildableMobileSessionSnapshot(entryWorktreeId)) {
+          if (this.readRebuildable(entryWorktreeId)) {
             continue
           }
         }
-        const existing = this.readRebuildableMobileSessionSnapshot(entryWorktreeId)
-        const currentNavigation = this.mobileSessionTabsByWorktree.get(entryWorktreeId)
+        const existing = this.readRebuildable(entryWorktreeId)
+        const currentNavigation = this.host.getRows(entryWorktreeId)
         // Windowless hosts have no other row publisher; a filtered seed would suppress the full rebuild.
         const runtimeOwnedOnly =
           options.onlyRuntimeOwnedTerminals === true &&
@@ -151,16 +154,16 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
           entryWorktreeId,
           persistedTabs,
           session,
-          this.store?.getSettings?.()?.tabAutoGenerateTitle === true,
-          this.store?.getWorkspaceSession?.()
+          this.host.getStore()?.getSettings?.()?.tabAutoGenerateTitle === true,
+          this.host.getStore()?.getWorkspaceSession?.()
         ).filter(
           (tab) =>
             !runtimeOwnedOnly ||
             hasServeOrSshOwnedBinding(tab) ||
-            this.expiredSshPaneLeases.hasPane(entryWorktreeId, tab)
+            this.rows.expiredSshPanes.hasPane(entryWorktreeId, tab)
         )
         // Always include offscreen browsers; the runtime-only filter limits PTY ownership, not browser rows.
-        const browserTabs = this.headlessBrowserTabRows.build(entryWorktreeId)
+        const browserTabs = this.rows.browserTabRows.build(entryWorktreeId)
         // Runtime-only merges inherit renderer editors instead of publishing their own.
         const editorTabs = runtimeOwnedOnly
           ? []
@@ -246,10 +249,19 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
           !currentNavigation ||
           !headlessMobileSnapshotContentUnchanged(currentNavigation, nextSnapshot)
         ) {
-          this.storeMobileSessionSnapshot(entryWorktreeId, nextSnapshot)
+          this.host.storeRows(entryWorktreeId, nextSnapshot)
         }
       }
       return reconciledWorktreeIds
     })
+  }
+
+  /** A stored snapshot, or undefined when it is one this host built and left empty. */
+  private readRebuildable(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined {
+    const stored = this.host.getRows(worktreeId)
+    // Empty headless-built snapshots cannot seed refreshes or browser-only rebuilds hide every terminal.
+    return stored && stored.tabs.length === 0 && isHeadlessBuiltPublication(stored.publicationEpoch)
+      ? undefined
+      : stored
   }
 }

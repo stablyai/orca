@@ -309,7 +309,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     const delivered: Promise<boolean>[] = []
     for (const worktree of held) {
       // The device's own list there: a teammate's own in their agent's Home holds their pages.
-      const list = this.sessionTabListOf(pairedDeviceId, worktree)
+      const list = this.sessionTabListOwners.listNameOf(pairedDeviceId, worktree)
       const selected = this.selectMobileSessionTabsListeners(
         worktree,
         pairedDeviceId,

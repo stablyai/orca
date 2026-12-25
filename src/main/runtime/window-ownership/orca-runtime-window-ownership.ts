@@ -296,7 +296,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
     resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
-  override focusLaunchedChatInHostWindow(
+  /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
+   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+  focusLaunchedChatInHostWindow(
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }

@@ -84,7 +84,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
           listTabs.tabs.flatMap((tab) => (tab.type === 'terminal' ? [tab.parentTabId] : []))
         )
       ]
-      const closed = await this.closeWorktreeTabsOwingPtyStops(listWorkspaceId, parentTabIds)
+      const closed = await this.explicitTabClose.closeWorktreeTabs(listWorkspaceId, parentTabIds)
       await this.clearWorktreeTerminalResumeRecords(listWorkspaceId, sessionHostId, parentTabIds)
       const { stopped } = await this.stopTerminalsForWorktree(`id:${worktree.id}`, {
         list,

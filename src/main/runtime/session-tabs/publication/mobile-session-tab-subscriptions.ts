@@ -1,3 +1,4 @@
+import { tabListOfPty, toWireTabList } from '../person/person-workspace-target'
 import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type {
   ClientHostedPageObservation,
@@ -12,7 +13,6 @@ import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } fro
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from './session-tabs-change-publication'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
-import { tabListOfPty } from '../person/person-workspace-target'
 import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadlessTabProperties {
@@ -183,7 +183,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
   ): void {
     // A device read its own workspace as the Home; its pages are observed where the host keeps them.
     const kept = frames.map((frame) => {
-      const list = this.sessionTabListOf(clientNavigationId, frame.worktree)
+      const list = this.sessionTabListOwners.listNameOf(clientNavigationId, frame.worktree)
       return list === 'host'
         ? frame
         : { ...frame, worktree: tabListOfPty({ worktreeId: frame.worktree, holder: list }) }
@@ -215,7 +215,8 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
         (worktree === undefined ||
           (subscription.acceptsWorktree?.(worktree) !== false &&
             (subscription.list ??
-              this.sessionTabListOf(subscription.clientNavigationId, worktree)) === list))
+              this.sessionTabListOwners.listNameOf(subscription.clientNavigationId, worktree)) ===
+              list))
       ) {
         selected.push(subscription)
       }
@@ -283,5 +284,37 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
       snapshotVersion,
       scope
     )
+  }
+
+  /** The RPC server owns the pairing key clients authenticate this host by. */
+  setAgentSenderPeerKey(read: () => string | null): void {
+    this.agentProjections.setPeerKey(read)
+  }
+
+  /** Republish only worktrees whose sender scope differs from the one their last frame carried. */
+  async refreshAgentSenderAssociations(): Promise<void> {
+    const listeners = this.selectMobileSessionTabsListeners()
+    if (listeners.length === 0) {
+      return
+    }
+    await this.agentProjections.senders.withPreparedPublication(() => {
+      const changed = this.agentProjections.senders.changedScopes(
+        this.mobileSessionTabsByWorktree.keys()
+      )
+      for (const worktreeId of changed) {
+        // A teammate's own workspace is listened to as their Home, by their devices.
+        const wire = toWireTabList({ worktree: worktreeId })
+        const heard = this.selectMobileSessionTabsListeners(
+          wire.frame.worktree,
+          undefined,
+          listeners,
+          wire.list
+        )
+        if (heard.length > 0) {
+          // Sender scope is carried by the host's snapshot frames alone.
+          this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
+        }
+      }
+    })
   }
 }
