@@ -17,7 +17,9 @@ export type AcpSessionRuntimeOptions = {
   concurrentPrompts?: boolean
   clientInfo?: InitializeRequest['clientInfo']
   /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
-  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | '_meta'>
+  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | 'plan' | '_meta'>
+  /** A namespaced steering RPC, for agents that advertise it without the ACP extension prefix. */
+  steerMethod?: `${string}/session/steer`
   peer?: AcpPeerOptions
   onPermission?: AcpPermissionHandler
   /** After abort, handlers still reply or throw (-32800); close ends unanswered requests. */
@@ -34,7 +36,7 @@ export type AcpSessionRuntimeOptions = {
 
 export type AcpProtocolDialect = Pick<
   AcpSessionRuntimeOptions,
-  'clientCapabilities' | 'promptBusy' | 'nonAuthServerError'
+  'clientCapabilities' | 'promptBusy' | 'nonAuthServerError' | 'steerMethod'
 >
 
 export function acpInitializeRequest(

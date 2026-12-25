@@ -1,0 +1,197 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
+import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
+import { AcpScriptedAgent } from '../acp/process/testing/acp-scripted-agent.test-support'
+import { AcpSessionRuntime } from '../acp/protocol/acp-session-runtime'
+import {
+  applyAcpSessionOption,
+  needsAcpInteractionMode
+} from '../acp/options/acp-session-option-write'
+import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
+import type { AcpStructuredSession } from '../acp/session/acp-structured-session-contract'
+import { applyAcpMessageOptions } from '../acp/turns/acp-message-execution-options'
+import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
+import { pickAgentSessionOption } from '../runtime/agent-session/records/agent-session-record-options'
+import { MINIMAX_CODE_LAUNCH_SPEC } from './minimax-code-acp-launch-spec'
+
+it('pins the selected MiniMax Code profile across sign-in and later launches', async () => {
+  const { account } = MINIMAX_CODE_LAUNCH_SPEC
+  const home = join(homedir(), 'host')
+  const resolve = (args: string[], directory = '', legacy = '') =>
+    account.resolve({
+      stateDirectory: home,
+      launchEnv: {
+        HOME: home,
+        USERPROFILE: home,
+        MINIMAX_DATA_DIR: directory,
+        MAVIS_DATA_DIR: legacy,
+        MINIMAX_PROFILE: 'personal'
+      },
+      launchArgs: () => args
+    })
+  const work = await resolve(['--profile', 'work'])
+  const switched = { MINIMAX_DATA_DIR: join(home, 'other') }
+  expect(account.environment(work, switched).MINIMAX_DATA_DIR).toBe(join(home, '.minimax-work'))
+  expect(await resolve(['--profile=default'])).toMatchObject({ path: join(home, '.minimax') })
+  expect(await resolve([])).toMatchObject({ path: join(home, '.minimax-personal') })
+  const args = ['--profile=work']
+  const primary = join(home, 'primary')
+  const legacy = join(home, 'legacy')
+  expect(await resolve(args, '', legacy)).toMatchObject({ path: legacy })
+  expect(await resolve(args, primary, legacy)).toMatchObject({ path: primary })
+  await expect(resolve(['--profile=../../other'])).rejects.toThrow()
+  await expect(resolve(args, 'relative')).rejects.toThrow()
+})
+
+it('keeps a MiniMax effort on reselect but does not replay it on a different model', () => {
+  const options = { model: 'custom', effort: 'light', interactionMode: 'plan' }
+  const record = agentSessionRecordFixture({ sessionId: 's1', provider: 'minimax-code', options })
+  const pick = (value: string) =>
+    pickAgentSessionOption(record, {
+      sessionId: record.sessionId,
+      fence: record.lease.runtimeFence,
+      key: 'model',
+      value,
+      models: undefined,
+      now: 1
+    }).options
+  expect(pick('custom')).toEqual(options)
+  expect(pick('basic')).toEqual({ model: 'basic', interactionMode: 'plan' })
+})
+
+it('lists efforts per model and rejects unavailable levels before sending', async () => {
+  const spec = MINIMAX_CODE_LAUNCH_SPEC
+  const options = new AcpStructuredOptions(spec.dialect)
+  const model = (id: string, effortOptions?: string[]) => ({
+    modelId: id,
+    name: id,
+    _meta: { 'minimax-code/model': { thinking: { effortOptions } } }
+  })
+  options.adoptSession({
+    models: {
+      currentModelId: 'basic',
+      availableModels: [model('basic'), model('custom', ['light'])]
+    }
+  })
+  expect(options.read().models.map((item) => item.efforts)).toEqual([
+    [],
+    [{ value: 'light', label: 'Light' }]
+  ])
+  const pick = { model: 'custom', effort: 'light' }
+  expect(checkAgentLaunchModelPreferences({ agent: 'minimax-code', ...pick })).toEqual({
+    preferences: pick
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  await expect(
+    applyAcpMessageOptions(
+      session,
+      { effort: 'light' },
+      async () => {},
+      () => true
+    )
+  ).rejects.toThrow('no light reasoning effort')
+})
+
+function miniMaxSession() {
+  const agent = new AcpScriptedAgent()
+  const connection = new AcpSessionRuntime(
+    agent.stdout,
+    agent.stdin,
+    MINIMAX_CODE_LAUNCH_SPEC.dialect
+  )
+  onTestFinished(() => {
+    connection.close()
+    agent.close()
+  })
+  agent.on('initialize', (frame) => agent.reply(frame, { protocolVersion: 1 }))
+  return { agent, connection }
+}
+
+it('requires a matching mode update after Plan admission without changing permissions', async () => {
+  const spec = MINIMAX_CODE_LAUNCH_SPEC
+  const { agent, connection } = miniMaxSession()
+  agent.on('session/new', (frame) =>
+    agent.reply(frame, {
+      sessionId: 's1',
+      modes: {
+        currentModeId: 'default',
+        availableModes: [
+          { id: 'default', name: 'Default' },
+          { id: 'plan', name: 'Plan' }
+        ]
+      },
+      configOptions: [
+        {
+          id: 'permissionMode',
+          category: '_permission',
+          type: 'select',
+          name: 'Permissions',
+          currentValue: 'auto',
+          options: [{ value: 'auto', name: 'Auto' }]
+        }
+      ]
+    })
+  )
+  agent.on('session/set_mode', (frame) =>
+    agent.reply(frame, { _meta: { 'minimax-code/transition': 'next_prompt' } })
+  )
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession((await connection.start({ cwd: homedir(), mcpServers: [] })).response)
+  const switchTo = (value: string) =>
+    applyAcpSessionOption(
+      { spec, options, connection },
+      { key: 'interactionMode', value },
+      { agent: spec.agent, timeoutMs: 1000 }
+    )
+  await switchTo('plan')
+  expect(needsAcpInteractionMode(options, 'plan')).toBe(true)
+  options.adoptCurrentMode('plan')
+  expect(needsAcpInteractionMode(options, 'plan')).toBe(false)
+  await switchTo('default')
+  expect(needsAcpInteractionMode(options, 'default')).toBe(true)
+  options.adoptCurrentMode('default')
+  expect(needsAcpInteractionMode(options, 'default')).toBe(false)
+  expect(options.reportedPermissionMode(spec.permissionModeConfig?.values)).toBe('auto')
+  options.adoptSession({})
+  await expect(switchTo('plan')).rejects.toThrow('offers no session option')
+})
+
+it('does not retry an unconfirmed steer or strip attachments to steer text', async () => {
+  const { agent, connection } = miniMaxSession()
+  const steering = MINIMAX_CODE_LAUNCH_SPEC.dialect.sessionSteering
+  if (!steering || !('supported' in steering)) {
+    throw new Error('MiniMax Code announces steering at initialization')
+  }
+  const method = 'mcode/session/steer'
+  agent.on('session/new', (frame) => agent.reply(frame, { sessionId: 's1' }))
+  agent.on(method, (frame) => agent.reply(frame, { mode: 'steered' }))
+  await connection.start({ cwd: homedir(), mcpServers: [] })
+  expect(steering.supported(await connection.initialize())).toBe(false)
+  expect(
+    steering.supported({
+      protocolVersion: 1,
+      _meta: { 'minimax-code/extensions': { methods: [method] } }
+    })
+  ).toBe(true)
+  const send = {
+    prompt: [{ type: 'text' as const, text: 'Keep the README' }],
+    clientMessageId: 'msg1'
+  }
+  await expect(
+    steering.steer(connection, 's1', {
+      ...send,
+      prompt: [...send.prompt, { type: 'image', mimeType: 'image/png', data: 'AQ==' }]
+    })
+  ).resolves.toBe('turnEndRequired')
+  await expect(steering.steer(connection, 's1', send)).resolves.toBe('injected')
+  expect(agent.frames.filter((f) => f.method === method).map((f) => f.params)).toEqual([
+    { sessionId: 's1', text: 'Keep the README', clientRequestId: 'msg1' }
+  ])
+  agent.on(method, (frame) => agent.reply(frame, {}))
+  await expect(steering.steer(connection, 's1', send)).resolves.toBeUndefined()
+  agent.on(method, (frame) => agent.fail(frame, -32602, 'No active turn'))
+  await expect(steering.steer(connection, 's1', send)).resolves.toBe('turnEndRequired')
+  expect(() => connection.requestExtension('other/session/steer', {})).toThrow()
+})

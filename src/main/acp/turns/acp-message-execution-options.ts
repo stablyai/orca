@@ -1,3 +1,4 @@
+import { needsAcpInteractionMode } from '../options/acp-session-option-write'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -8,7 +9,10 @@ import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  confirmsListedEffortAtSend,
+  requiresLiveEffortOption
+} from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
 import {
@@ -109,8 +113,9 @@ export async function prepareAcpMessageOptions(
     if (
       key === 'effort' &&
       value !== undefined &&
-      confirmsListedEffortAtSend(session.spec.agent) &&
-      session.options.refusesEffort(value)
+      (requiresLiveEffortOption(session.spec.agent)
+        ? !session.options.offersEffort(value)
+        : confirmsListedEffortAtSend(session.spec.agent) && session.options.refusesEffort(value))
     ) {
       if (leavesOutRefusedEffort) {
         continue
@@ -124,7 +129,7 @@ export async function prepareAcpMessageOptions(
     if (
       value === undefined ||
       (key === 'interactionMode'
-        ? !session.options.needsInteractionMode(value)
+        ? !needsAcpInteractionMode(session.options, value)
         : session.options.appliedInput.get(key) === value ||
           (key === 'fastMode' || key === 'thinking'
             ? !session.options.write(key, value)

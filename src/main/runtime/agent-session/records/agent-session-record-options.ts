@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { requiresLiveEffortOption } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 export type LaunchOptionsStageTarget = {
   sessionId: string
@@ -100,9 +101,18 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  const options = { ...record.options, [key]: value }
+  // A send without a picker replays saved options. A model-specific level belongs to the old model.
+  if (
+    key === 'model' &&
+    value !== record.options?.model &&
+    requiresLiveEffortOption(record.provider)
+  ) {
+    delete options.effort
+  }
   return replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value },
+    options,
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
 }
