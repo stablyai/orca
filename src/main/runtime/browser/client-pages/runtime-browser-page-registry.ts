@@ -1,3 +1,4 @@
+import { RuntimeBrowserPageLists } from './runtime-browser-page-lists'
 import {
   tabListOfPty,
   toWireWorkspaceId,
@@ -35,6 +36,7 @@ export type {
 
 export class RuntimeBrowserPageRegistry {
   private readonly pages = new Map<string, RuntimeBrowserClientPage>()
+  private readonly lists = new RuntimeBrowserPageLists(this.pages)
   private localPopupConflictDetector: LocalPopupConflictDetector | null = null
   readonly popups = new RuntimeBrowserClientPopupStore(
     this.pages,
@@ -112,6 +114,7 @@ export class RuntimeBrowserPageRegistry {
     }
     const page = createPublishedClientPage(input, workspaceId, active)
     this.pages.set(page.browserPageId, page)
+    this.lists.add(page)
     if (held) {
       this.heldPersonPicks.set(page.workspaceId, page.browserPageId)
     } else if (active && picker !== undefined) {
@@ -194,13 +197,14 @@ export class RuntimeBrowserPageRegistry {
   }
 
   private personPickWaitsIn(workspaceId: string, pickedPageId: string): boolean {
-    const routed = [...this.pages.values()].find(
-      (page) => page.workspaceId === workspaceId && page.active
-    )
+    const routed = this.lists.read(workspaceId).find((page) => page.active)
     return personPickWaits(routed?.browserPageId ?? null, pickedPageId, this.agentUse.isUsing)
   }
 
   private applyHeldPersonPicks(workspaceId?: string): void {
+    if (workspaceId !== undefined && !this.heldPersonPicks.has(workspaceId)) {
+      return
+    }
     for (const [heldWorkspaceId, browserPageId] of this.heldPersonPicks) {
       if (
         (workspaceId === undefined || heldWorkspaceId === workspaceId) &&
@@ -223,6 +227,7 @@ export class RuntimeBrowserPageRegistry {
       return false
     }
     this.pages.delete(browserPageId)
+    this.lists.remove(current)
     this.popups.retireForOpener(browserPageId)
     this.agentUse.forget(browserPageId)
     if (this.heldPersonPicks.get(current.workspaceId) === browserPageId) {
@@ -290,11 +295,10 @@ export class RuntimeBrowserPageRegistry {
    *  (persistence, retirement, a desktop's reconnect inventory), never to list or act for a caller. */
   everyPage(workspaceId?: string): readonly RuntimeBrowserClientPage[] {
     this.applyHeldPersonPicks(workspaceId)
-    const pages = [...this.pages.values()]
     if (workspaceId !== undefined) {
-      return pages.filter((page) => page.workspaceId === workspaceId)
+      return this.lists.read(workspaceId)
     }
-    return pages.map((page) => {
+    return [...this.pages.values()].map((page) => {
       const active = page.browserPageId === this.globalActivePageId
       return page.active === active
         ? page

@@ -44,7 +44,7 @@ const STORE_REWRITES: Record<
   'file-view-preferences': async (scope) => {
     const [{ copyFileViewPreferences }, { PDF_SCALE_PREFERENCES_STORAGE_KEY }, csv] =
       await Promise.all([
-        import('../../../components/editor/view-mode/file-view-preference-storage'),
+        import('@/lib/editor/appearance/file-view-preference-storage'),
         import('../../../components/editor/pdf/pdf-scale-preference-storage'),
         import('../../../components/editor/csv/grid/columns/csv-column-width-preferences')
       ])

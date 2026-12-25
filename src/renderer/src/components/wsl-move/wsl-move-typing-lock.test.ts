@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
-import { registerPendingEditorFlush } from '@/components/editor/save/flush/editor-pending-flush'
+import {
+  claimCombinedDiffView,
+  clearCombinedDiffViewMemory,
+  releaseCombinedDiffView,
+  rememberCombinedDiffView
+} from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useAppStore } from '@/store'
 import { followWslMoveTypingLock } from './wsl-move-typing-lock'
 
@@ -8,6 +14,7 @@ const initial = useAppStore.getState()
 afterEach(async () => {
   await followWslMoveTypingLock({ phase: 'unlock' }, () => {})
   useAppStore.setState(initial, true)
+  clearCombinedDiffViewMemory()
   vi.unstubAllGlobals()
 })
 
@@ -81,3 +88,42 @@ it.each(['lock', 'check'] as const)(
     )
   }
 )
+
+it('refuses give-back while an unmounted combined diff holds the only edit', async () => {
+  const set = async () => ({ status: 'applied' })
+  vi.stubGlobal('api', { session: { set, flush: async () => {} } })
+  useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+  const lease = claimCombinedDiffView('changes', openFile.worktreeId)
+  rememberCombinedDiffView(lease, {
+    view: {
+      entrySignature: '',
+      gitStatusSignature: '',
+      sectionHeights: {},
+      loadedIndices: [0],
+      sections: [
+        {
+          key: 'unstaged:a.md',
+          area: 'unstaged',
+          path: 'a.md',
+          status: 'modified',
+          originalContent: 'disk',
+          modifiedContent: 'unsaved',
+          dirty: true,
+          collapsed: false,
+          loading: false,
+          diffResult: null,
+          largeDiffRenderLimit: null
+        }
+      ]
+    }
+  })
+  releaseCombinedDiffView(lease)
+  let saved: boolean | undefined
+  await followWslMoveTypingLock(
+    { phase: 'lock', requestId: 'r1', reason: 'give-back' },
+    (result) => {
+      saved = result.saved
+    }
+  )
+  expect(saved).toBe(false)
+})
