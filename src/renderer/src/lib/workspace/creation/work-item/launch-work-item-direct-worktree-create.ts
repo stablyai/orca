@@ -23,35 +23,26 @@ export function createDirectWorkItemWorktree(args: {
   readonly executionHostId?: ExecutionHostId
 }) {
   const { store, item, itemType, itemNumber, prStart } = args
-  return store.createWorktree(
-    args.repoId,
-    args.workspaceName,
-    args.resolvedBaseBranch,
-    args.setupDecision,
-    undefined,
-    args.telemetrySource,
-    args.displayName,
-    itemType === 'issue' && itemNumber ? itemNumber : undefined,
-    itemType === 'pr' && itemNumber ? itemNumber : undefined,
-    prStart?.pushTarget,
-    undefined,
-    item.linearIdentifier,
-    prStart?.branchNameOverride,
-    undefined,
-    itemType === 'mr' && itemNumber ? itemNumber : undefined,
-    gitLabIssueNumber({ ...item, type: itemType, number: itemNumber }),
-    undefined,
-    undefined,
-    undefined,
-    item.linearWorkspaceId,
-    item.linearOrganizationUrlKey,
-    undefined,
-    undefined,
-    undefined,
-    prStart?.compareBaseRef,
-    {
+  return store.createWorktree({
+    repoId: args.repoId,
+    name: args.workspaceName,
+    baseBranch: args.resolvedBaseBranch,
+    setupDecision: args.setupDecision,
+    telemetrySource: args.telemetrySource,
+    displayName: args.displayName,
+    linkedIssue: itemType === 'issue' && itemNumber ? itemNumber : undefined,
+    linkedPR: itemType === 'pr' && itemNumber ? itemNumber : undefined,
+    pushTarget: prStart?.pushTarget,
+    linkedLinearIssue: item.linearIdentifier,
+    branchNameOverride: prStart?.branchNameOverride,
+    linkedGitLabMR: itemType === 'mr' && itemNumber ? itemNumber : undefined,
+    linkedGitLabIssue: gitLabIssueNumber({ ...item, type: itemType, number: itemNumber }),
+    linkedLinearIssueWorkspaceId: item.linearWorkspaceId,
+    linkedLinearIssueOrganizationUrlKey: item.linearOrganizationUrlKey,
+    compareBaseRef: prStart?.compareBaseRef,
+    options: {
       executionHostId: args.executionHostId,
       ...pickApprovedSetupHashes(args.confirmedSetup)
     }
-  )
+  })
 }

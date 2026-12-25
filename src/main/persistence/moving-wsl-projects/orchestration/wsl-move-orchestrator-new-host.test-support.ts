@@ -160,6 +160,8 @@ export function useNewHostRig() {
             setWslHostDistroId(userDataPath, environmentId, guid),
           localRowKeys: () =>
             new Set(state.repos.map(({ id }) => wslMoveRowKey({ kind: 'repo', id }))),
+          lockWindow: async () => {},
+          unlockWindow: () => {},
           reloadWindow: async () => {}
         }),
       turnOnRetakeAutomations: async (ids) => {
