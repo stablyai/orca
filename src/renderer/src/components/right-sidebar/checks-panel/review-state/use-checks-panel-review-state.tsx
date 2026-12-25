@@ -186,9 +186,11 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
     activeWorktree?.linkedBitbucketPR != null ||
     activeWorktree?.linkedAzureDevOpsPR != null ||
     activeWorktree?.linkedGiteaPR != null
-  const isGitHubReviewContext = hostedReviewCreation
-    ? hostedReviewCreation.provider === 'github'
-    : !hasNonGitHubLinkedReview
+  const isGitHubReviewContext = activeReview
+    ? activeReview.provider === 'github'
+    : hostedReviewCreation
+      ? hostedReviewCreation.provider === 'github'
+      : !hasNonGitHubLinkedReview
   const hostedReviewCreateCopy = localizedHostedReviewCopy(hostedReviewCreateProvider, t)
   // Demote cached absence to unknown across eligibility contexts; PR cache keys omit push targets.
   const prCachedHasPRForContext =
