@@ -57,7 +57,7 @@ function workflow(phases: [title: string, agents: Agent[]][]): AgentChildWorkVie
 
 const SONNET = 'claude-sonnet-5-6'
 const HAIKU = 'claude-haiku-5-5'
-const done = (id: string, label: string, tokens: number, seconds: number): Agent => ({
+const finishedAgent = (id: string, label: string, tokens: number, seconds: number): Agent => ({
   label,
   state: 'done',
   agentId: id,
@@ -89,9 +89,9 @@ const AUDIT = child('wf-audit', 'workflow', 'Audit slow screens', ago(214), {
     [
       'Scan',
       [
-        done('s1', 'scan:sidebar', 18_400, 62),
-        done('s2', 'scan:terminal', 24_100, 71),
-        done('s3', 'scan:diff-view', 21_900, 58)
+        finishedAgent('s1', 'scan:sidebar', 18_400, 62),
+        finishedAgent('s2', 'scan:terminal', 24_100, 71),
+        finishedAgent('s3', 'scan:diff-view', 21_900, 58)
       ]
     ],
     [
@@ -116,7 +116,7 @@ const FAILED_RUN = child('wf-links', 'workflow', 'Check the sample links', ago(3
     [
       'Check',
       [
-        done('c1', 'check:guides', 9_100, 31),
+        finishedAgent('c1', 'check:guides', 9_100, 31),
         {
           label: 'check:reference',
           state: 'failed',
@@ -267,7 +267,116 @@ const chat = (views: AgentChildWorkView[], width = 620, open = true) =>
 export const workflowRunning = chat([AUDIT])
 export const workflowFolded = chat([AUDIT, FAILED_RUN], 620, false)
 export const workflowWithFailures = chat([AUDIT, FAILED_RUN])
+const lane = (
+  id: string,
+  name: string,
+  done: number,
+  total: number,
+  started: number,
+  tokens: number
+) =>
+  child(id, 'workflow', name, ago(started), {
+    totalTokens: tokens,
+    workflow: workflow([
+      [
+        'Build',
+        Array.from({ length: Math.min(3, total) }, (_, at) =>
+          at < done
+            ? finishedAgent(`${id}-b${at}`, `build:${at + 1}`, 21_000, 60)
+            : running(`${id}-b${at}`, `build:${at + 1}`, 'Bash', 'Run the sample checks', 9_000, 40)
+        )
+      ],
+      [
+        'Review',
+        Array.from({ length: Math.max(0, total - 3) }, (_, at) =>
+          at + 3 < done
+            ? finishedAgent(`${id}-r${at}`, `review:${at + 1}`, 21_000, 60)
+            : running(`${id}-r${at}`, `review:${at + 1}`, 'Read', 'src/example/list.ts', 9_000, 40)
+        )
+      ]
+    ])
+  })
+export const manyWorkflows = chat(
+  [
+    lane('l1', 'sample-lane-rework', 4, 5, 2001, 602_900),
+    lane('l2', 'sample-lane-rework', 2, 3, 2000, 678_500),
+    lane('l3', 'sample-lane-rework', 3, 4, 1999, 500_600),
+    lane('l4', 'sample-lane-rework', 5, 6, 1996, 352_200),
+    FAILED_RUN,
+    lane('l5', 'example-issue-repro', 0, 1, 1993, 56_300),
+    lane('l6', 'example-issue-repro', 0, 1, 1991, 280_600),
+    lane('l7', 'sample-lane-rework', 0, 1, 1248, 288_300)
+  ],
+  720
+)
+// One press per step: agents finish and fail, a phase and then a second run start.
+const STEPS = [
+  [lane('g1', 'sample-lane-rework', 1, 2, 90, 21_000)],
+  [lane('g1', 'sample-lane-rework', 2, 3, 95, 42_000)],
+  [lane('g1', 'sample-lane-rework', 3, 5, 120, 96_000)],
+  [lane('g1', 'sample-lane-rework', 4, 6, 140, 120_000), FAILED_RUN]
+]
+function GrowingDock() {
+  const [step, setStep] = useState(0)
+  return (
+    <>
+      <button type="button" data-step={step} onClick={() => setStep((step + 1) % STEPS.length)}>
+        Next step
+      </button>
+      <Dock views={STEPS[step]} open />
+    </>
+  )
+}
+export const workflowGrowing = defineFixture({
+  width: 620,
+  render: () => workerDockFixturePane(<GrowingDock />)
+})
+// The bar at every size: done, failed, working and queued agents in each run.
+const sized = (total: number, done: number, failed: number, live: number) =>
+  child(`size-${total}`, 'workflow', `${total} sample agents`, ago(400 + total), {
+    workflow: workflow([
+      [
+        'Check',
+        Array.from({ length: total }, (_, at): Agent => {
+          const label = `check:${at + 1}`
+          if (at < done) {
+            return finishedAgent(`z${total}-${at}`, label, 9_000, 30)
+          }
+          if (at < done + failed) {
+            return { label, state: 'failed', error: 'The sample check timed out.' }
+          }
+          return at < done + failed + live
+            ? running(`z${total}-${at}`, label, 'Read', 'src/example/list.ts', 9_000, 40)
+            : { label, state: 'queued' }
+        })
+      ]
+    ])
+  })
+export const workflowSizes = chat([
+  sized(1, 0, 0, 1),
+  sized(5, 3, 0, 1),
+  sized(16, 7, 1, 4),
+  sized(24, 11, 2, 6),
+  sized(40, 18, 1, 10)
+])
 export const workflowNarrow = chat([AUDIT], 340)
+const ended = (view: AgentChildWorkView, lastMessage?: string): AgentChildWorkView => ({
+  ...view,
+  state: 'done',
+  membership: 'settled',
+  outcome: 'succeeded',
+  settledAt: ago(60),
+  stoppable: false,
+  operation: undefined,
+  ...(lastMessage ? { lastMessage } : {})
+})
+const FINISHED = [
+  ended(CODEX[0], 'The sample pane resizes once per frame.'),
+  ended(CODEX[1]),
+  ended(lane('done-run', 'sample-lane-rework', 5, 5, 400, 120_000))
+]
+export const finished = chat(FINISHED, 620, false)
+export const finishedOpen = chat(FINISHED)
 export const codexAgents = chat(CODEX)
 export const antigravityAgents = chat(ANTIGRAVITY)
 export const manyAgents = chat(MANY)

@@ -24,9 +24,9 @@ import type {
   RetiredPaneAlias,
   RetiredPaneFence
 } from './server-types'
-import { AgentHookServerCodexQuestionSkip } from './server-codex-question-skip'
+import { AgentHookServerStatusInference } from './server-status-inference'
 
-export abstract class AgentHookServerStatusDisposition extends AgentHookServerCodexQuestionSkip {
+export abstract class AgentHookServerStatusDisposition extends AgentHookServerStatusInference {
   protected markTabClosedForAgentStatus(tabId: string): void {
     // Refresh insertion order so only the oldest closed tabs are evicted.
     this.closedAgentStatusTabIds.delete(tabId)
