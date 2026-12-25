@@ -52,6 +52,24 @@ it('saves only the typed server after a paste that named several', async () => {
   ])
 })
 
+it('saves servers from typed text only after listing them', () => {
+  const config = (two: string): string =>
+    `{"mcpServers":{"one":{"url":"https://one.example.com/mcp"},"two":{"url":"${two}"}}}`
+  const box = mount((text) => parseMcpServersPaste(text, 'darwin'))
+  fireEvent.input(box, {
+    target: { value: config('https://two.example.com/mcp') },
+    inputType: 'insertFromPaste'
+  })
+  fireEvent.click(screen.getByRole('checkbox', { name: /two/ }))
+
+  type(box, config('https://typed.example.com/mcp'))
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  expect(onSaveMany).not.toHaveBeenCalled()
+  expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
+  expect(screen.getByRole('button', { name: 'Add 2 servers' })).toBeTruthy()
+})
+
 it('shows the software warning before a typed command can be saved', async () => {
   const box = mount()
   type(box, 'npx -y some-mcp')

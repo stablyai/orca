@@ -3,14 +3,12 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function BotToolEditorFooter({
-  ref,
   busy,
   canSubmit,
   editing,
   addCount,
   onCancel
 }: {
-  ref: React.Ref<HTMLDivElement>
   busy: boolean
   canSubmit: boolean
   /** Changes a saved server rather than adding one. */
@@ -21,10 +19,7 @@ export function BotToolEditorFooter({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div
-      ref={ref}
-      className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border pt-3"
-    >
+    <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border pt-3">
       <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
         {t('settings.bots.tools.details.cancel', 'Cancel')}
       </Button>

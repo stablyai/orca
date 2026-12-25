@@ -1,5 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -103,7 +104,6 @@ export function BotToolEditor({
   const [found, setFound] = useState<BotToolServer[] | null>(null)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const detailsRef = useRef<HTMLDivElement>(null)
-  const footerRef = useRef<HTMLDivElement>(null)
 
   // Prefilled catalog entries (e.g. GitHub token header) focus the empty secret input instead of the paste box.
   useEffect(() => {
@@ -119,8 +119,10 @@ export function BotToolEditor({
   // A name already taken (before, or by an earlier try of this paste) is never added again.
   const picked =
     found?.filter((server) => checked.has(server.name) && !taken.has(server.name)) ?? []
-  const many = found !== null && onSaveMany !== undefined
-  const collision = !many && taken.has(draft.name)
+  // What was read before is not what typed text adds.
+  const unread = source !== readText
+  const many = !unread && found !== null && onSaveMany !== undefined
+  const collision = !unread && !many && taken.has(draft.name)
   const invalid = many
     ? picked.length === 0
       ? t('settings.mcpServers.custom.noneChecked', 'Check a server to add.')
@@ -133,11 +135,12 @@ export function BotToolEditor({
   // but do show validation errors right away after a paste or manual edit.
   const showInvalid = Boolean(invalid) && (touched || (!initial && hasDraftContent))
 
-  const unread = source !== readText
   const warnsAboutCommand = (next: BotToolDraft): boolean => next.mode === 'command' && !words
+  const commandWarned = warnsAboutCommand(draft)
 
   /** The one server the text names; null when it names several or can't be read. */
   const apply = (text: string): BotToolDraft | null => {
+    setReadText(text)
     setPending(false)
     setManual(false)
     setError(null)
@@ -169,8 +172,8 @@ export function BotToolEditor({
     }
   }
   const readSource = (text: string): BotToolDraft | null => {
-    setReadText(text)
     if (manual) {
+      setReadText(text)
       setPending(true)
       setPasteError(null)
       return null
@@ -190,6 +193,12 @@ export function BotToolEditor({
   return (
     <form
       className={cn('flex min-h-0 min-w-0 flex-col gap-4', heading && 'flex-1')}
+      onBlur={(event) => {
+        // Reading as a button is pressed could move it out from under the click.
+        if (unread && !event.relatedTarget?.matches('button, #bot-tool-source')) {
+          readSource(source)
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         if (!canSubmit) {
@@ -200,7 +209,7 @@ export function BotToolEditor({
           // A command is saved by the next submit, once its warning shows.
           if (
             next &&
-            !warnsAboutCommand(next) &&
+            (commandWarned || !warnsAboutCommand(next)) &&
             !taken.has(next.name) &&
             !botToolDraftError(next, context.platform, t, saved)
           ) {
@@ -237,12 +246,6 @@ export function BotToolEditor({
                 setSource(text)
                 if (pasted) {
                   readSource(text)
-                }
-              }}
-              onBlur={(event) => {
-                // Reading here could move the footer button out from under the click.
-                if (unread && !footerRef.current?.contains(event.relatedTarget)) {
-                  readSource(source)
                 }
               }}
               invalid={Boolean(pasteError) && !unread}
@@ -287,6 +290,9 @@ export function BotToolEditor({
               aria-controls={expanded ? 'bot-tool-details' : undefined}
               onClick={(event) => {
                 const button = event.currentTarget
+                if (unread) {
+                  readSource(source)
+                }
                 setExpanded(!expanded)
                 if (heading && !expanded) {
                   requestAnimationFrame(() => button.scrollIntoView({ block: 'start' }))
@@ -301,7 +307,16 @@ export function BotToolEditor({
             </Button>
           </div>
           {expanded && !many ? (
-            <div id="bot-tool-details" ref={detailsRef}>
+            <div
+              id="bot-tool-details"
+              ref={detailsRef}
+              onClickCapture={() => {
+                // The clicked button then edits the details just read.
+                if (unread) {
+                  flushSync(() => readSource(source))
+                }
+              }}
+            >
               <BotToolDetailsFields
                 forBot={!words}
                 draft={draft}
@@ -337,7 +352,7 @@ export function BotToolEditor({
               {pasteError ?? error ?? invalid}
             </p>
           ) : null}
-          {warnsAboutCommand(draft) ? (
+          {commandWarned ? (
             <p className="text-xs text-muted-foreground">
               {host
                 ? t(
@@ -354,7 +369,6 @@ export function BotToolEditor({
         </fieldset>
       </div>
       <BotToolEditorFooter
-        ref={footerRef}
         busy={busy}
         canSubmit={canSubmit}
         editing={Boolean(saved)}

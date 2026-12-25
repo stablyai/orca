@@ -30,7 +30,6 @@ function submitOnEnter(event: React.KeyboardEvent<SourceBox>): void {
 export function BotToolSourceField({
   value,
   onChange,
-  onBlur,
   invalid,
   autoFocus,
   hintHidden,
@@ -38,7 +37,6 @@ export function BotToolSourceField({
 }: {
   value: string
   onChange: (text: string, pasted: boolean) => void
-  onBlur: (event: React.FocusEvent<SourceBox>) => void
   invalid: boolean
   autoFocus: boolean
   hintHidden: boolean
@@ -63,7 +61,6 @@ export function BotToolSourceField({
           placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
           className={SOURCE_BOX}
           onChange={(event) => onChange(event.target.value, isPaste(event))}
-          onBlur={onBlur}
           onKeyDown={submitOnEnter}
         />
       ) : (
@@ -74,7 +71,6 @@ export function BotToolSourceField({
           aria-invalid={invalid}
           placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
           onChange={(event) => onChange(event.target.value, isPaste(event))}
-          onBlur={onBlur}
           onKeyDown={submitOnEnter}
         />
       )}
