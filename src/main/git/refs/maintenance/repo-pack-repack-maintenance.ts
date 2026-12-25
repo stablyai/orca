@@ -14,6 +14,7 @@ import {
   probeRepoPackIndexDirectoryCached,
   readRepoPackDirectoryStamp
 } from './repo-pack-index-state'
+import type { PackRepackFacts } from './repo-pack-repack-policy'
 import {
   hasActiveGcPid,
   hasActiveMaintenanceLock,
@@ -24,7 +25,6 @@ import {
   supportsGeometricMaintenance
 } from './repo-pack-repack-guards'
 import {
-  hasShallowFile,
   isMappedDriveClassificationVerified,
   isRepoPackRepackActive,
   isRepackStoreSafeToWrite,
@@ -49,6 +49,10 @@ type PackRepackMaintenanceArgs = {
   canWrite: () => boolean
   /** When true (agent active on this repo), only repack at >= PACK_REPACK_SEVERE_THRESHOLD and skip 128..511. */
   severeOnly?: boolean
+  /** Repack shallow clones too; Orca otherwise leaves them alone. */
+  allowShallow?: boolean
+  /** Filled in as the attempt learns about the repo. */
+  facts?: PackRepackFacts
   /** Reports the admitted writer's termination promise so shutdown can await exit. */
   onActiveWriter?: (termination: Promise<void>) => void
 }
@@ -56,10 +60,18 @@ type PackRepackMaintenanceArgs = {
 export async function repackRepoPacks(
   args: PackRepackMaintenanceArgs
 ): Promise<PackRepackMaintenanceOutcome> {
-  const { signal, span } = args
+  const { signal, span, facts = {} } = args
   const outcome = (value: PackRepackMaintenanceOutcome): PackRepackMaintenanceOutcome => {
     span.setAttribute('git.pack_repack_outcome', value)
     return value
+  }
+  const blocked = (
+    value: PackRepackMaintenanceOutcome,
+    blockedBy: NonNullable<PackRepackFacts['blockedBy']>
+  ): PackRepackMaintenanceOutcome => {
+    facts.blockedBy = blockedBy
+    span.setAttribute('git.pack_repack_blocked_by', blockedBy)
+    return outcome(value)
   }
   const deferred = (): boolean => signal.aborted || !args.canWrite()
   // Require a fresh drive classification without opening the drive before classifying WSL boundaries.
@@ -113,7 +125,7 @@ export async function repackRepoPacks(
       return outcome('failed')
     }
     if (
-      shallowFlag.trim() !== 'false' ||
+      !/^(?:true|false)$/.test(shallowFlag.trim()) ||
       !isDefaultObjectsPath(rawCommonDir.trim(), rawObjectsDir.trim())
     ) {
       return outcome('protected')
@@ -139,7 +151,7 @@ export async function repackRepoPacks(
     ) {
       return outcome('deferred')
     }
-    if ((await hasRepoAlternates(commonDir)) || (await hasShallowFile(commonDir))) {
+    if (await hasRepoAlternates(commonDir)) {
       return outcome('protected')
     }
     const { guards, originConfigPaths } = await probeRepackConfigAndOrigins({
@@ -152,18 +164,24 @@ export async function repackRepoPacks(
     if (!store) {
       return outcome('deferred')
     }
+    facts.shallow = shallowFlag.trim() === 'true' || store.shallowBoundary !== undefined
+    if (facts.shallow && !args.allowShallow) {
+      return blocked('protected', 'shallow')
+    }
     if (guards.optedOut) {
       return outcome('opted_out')
     }
     if (guards.preciousObjects || guards.hasRepackFilter) {
       return outcome('protected')
     }
-    if (
-      deferred() ||
-      (await hasActiveGcPid(commonDir)) ||
-      (await hasActiveMaintenanceLock(commonDir))
-    ) {
+    if (deferred()) {
       return outcome('deferred')
+    }
+    if (await hasActiveGcPid(commonDir)) {
+      return blocked('deferred', 'gc_pid')
+    }
+    if (await hasActiveMaintenanceLock(commonDir)) {
+      return blocked('deferred', 'maintenance_lock')
     }
     const stamp = await readRepoPackDirectoryStamp(store.directory)
     if (!stamp) {
@@ -177,6 +195,8 @@ export async function repackRepoPacks(
     )
     span.setAttribute('git.pack_repack_pack_count_floor', probe.eligiblePackCountFloor)
     const isPromisorRepo = probe.hasPromisorPacks || guards.isPartialClone
+    facts.partialClone = isPromisorRepo
+    facts.packsBefore = probe.eligiblePackCountExact
     if (isPromisorRepo) {
       span.setAttribute('git.pack_repack_has_promisor_packs', true)
     }
@@ -250,6 +270,9 @@ export async function repackRepoPacks(
       PACK_REPACK_THRESHOLD,
       signal
     ).catch(() => undefined)
+    if (afterProbe && !afterProbe.timedOut) {
+      facts.packsAfter = afterProbe.eligiblePackCountExact
+    }
     if (
       afterProbe &&
       !afterProbe.timedOut &&

@@ -28,6 +28,7 @@ import {
   PACK_REPACK_SEVERE_THRESHOLD,
   repackRepoPacks
 } from './repo-pack-repack-maintenance'
+import { attemptRepoPackRepack } from './repo-pack-repack-policy'
 import { readPackStoreCount } from './repo-pack-index-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
@@ -223,23 +224,25 @@ function createLocalRepoRefMaintenanceTarget(
         return outcome
       }
     }
-    const liveWslDistro = resolveWslAccessDistro()
-    return repackRepoPacks({
-      repoPath: args.repoPath,
-      ...(liveWslDistro ? { wslDistro: liveWslDistro } : {}),
-      signal,
-      span,
-      canWrite,
-      ...(severeOnly ? { severeOnly: true } : {}),
-      onActiveWriter: (termination) => {
-        const trackedTermination = termination.finally(() => {
-          if (activePackRepackTermination === trackedTermination) {
-            activePackRepackTermination = null
-          }
-        })
-        activePackRepackTermination = trackedTermination
-      }
-    })
+    return attemptRepoPackRepack(args.key, (options) =>
+      repackRepoPacks({
+        repoPath: args.repoPath,
+        wslDistro: resolveWslAccessDistro(),
+        signal,
+        span,
+        canWrite,
+        severeOnly,
+        ...options,
+        onActiveWriter: (termination) => {
+          const trackedTermination = termination.finally(() => {
+            if (activePackRepackTermination === trackedTermination) {
+              activePackRepackTermination = null
+            }
+          })
+          activePackRepackTermination = trackedTermination
+        }
+      })
+    )
   }
   return {
     key: args.key,
