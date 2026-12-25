@@ -7,6 +7,7 @@ import {
 import { refuseUnclassified } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { QUEUE_BATCH_BLOCK_COPY } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { queuedByPersonInOrca } from '../../agent-session-journal/queued-messages/queued-message-table'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import { structuredAgentSessionChildAcceptsInput } from './structured-agent-session-input-readiness'
 import { prepareQueuedSendDispatch } from './structured-agent-session-queued-send-pick'
 import type { ConfirmedLiveTurn } from '../providers/structured-agent-session-dispatch-input'
@@ -83,6 +84,7 @@ async function currentSpeedChoice({ context, sessionId, record, row, work }: Sen
       turnId,
       messageId: row.messageId,
       fingerprint: row.fingerprint,
+      holdReason: row.holdReason,
       options,
       activeInput,
       targetSelection: row.targetSelection
@@ -93,12 +95,24 @@ async function currentSpeedChoice({ context, sessionId, record, row, work }: Sen
   return { liveTurn, offer: { current, key }, options: { ...rest, serviceTier } }
 }
 
-/** Ask only after the ordinary Send now path left the card queued for different settings. */
+/** Ordinary Send now releases a held card on a settings mismatch. Ask before that write. */
 export async function prepareQueuedSpeedSend(
   args: Send,
   currentSpeedKey?: string
 ): Promise<Decision> {
   if (currentSpeedKey === undefined) {
+    if (args.row.holdReason !== null) {
+      const held = await currentSpeedChoice(args)
+      if (!held) {
+        return prepareQueuedSendDispatch(args)
+      }
+      assertUpdateAllowsSend(args.context, args.sessionId, false)
+      const refusal = refuseUnclassified(
+        'agent_session_operation_invalid',
+        QUEUE_BATCH_BLOCK_COPY.settings
+      )
+      return { kind: 'refused', refusal: { ...refusal, queuedSpeed: held.offer } }
+    }
     const decision = await prepareQueuedSendDispatch(args)
     if (
       decision.kind !== 'refused' ||

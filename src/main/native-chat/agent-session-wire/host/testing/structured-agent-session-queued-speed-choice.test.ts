@@ -8,6 +8,7 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_SESSION as SESSION,
+  hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -67,6 +68,65 @@ async function speedTurn(serviceTier = 'priority') {
   }
   return { current, active, finish, queue, offer, confirm }
 }
+
+async function heldSpeedChoice() {
+  const turn = await speedTurn()
+  const id = hostTestOperationId()
+  const cards = turn.current.journal().queuedMessages
+  await cards.insert({
+    messageId: id,
+    body: hostTestMessage('Leave the API alone'),
+    unattended: false,
+    deliveryMode: 'queue',
+    options: { serviceTier: 'default' },
+    optionsAgent: 'codex',
+    holdReason: 'provider_switch'
+  })
+  const { key } = await turn.offer(id)
+  return { ...turn, cards, id, key }
+}
+
+it('keeps an unconfirmed speed choice paused across the turn boundary and a queue drain', async () => {
+  const { current, id, key, cards, finish, confirm } = await heldSpeedChoice()
+  const paused = [{ messageId: id, state: 'waiting', paused: true }]
+  expect(await current.drafts()).toEqual(paused)
+  await finish('success')
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(await current.drafts()).toEqual(paused)
+  expect(await confirm(id, key)).toMatchObject({ ok: false })
+  expect(await current.handoff(id)).toBeUndefined()
+  expect(await cards.get(id)).toMatchObject({
+    holdReason: 'provider_switch',
+    consumedAs: null,
+    options: { serviceTier: 'default' }
+  })
+})
+
+it('only consumes a held speed choice on a valid confirmation and replays it once', async () => {
+  const { current, id, key, confirm, cards } = await heldSpeedChoice()
+  const invalid = (key[0] === 'a' ? 'b' : 'a') + key.slice(1)
+  expect(await confirm(id, invalid)).toMatchObject({ ok: false })
+  expect(await cards.get(id)).toMatchObject({ holdReason: 'provider_switch', state: 'waiting' })
+  const op = hostTestOperationId()
+  expect(await confirm(id, key, op)).toMatchObject({ ok: true })
+  expect(await confirm(id, key, op)).toMatchObject({ ok: true, replayed: true })
+  await eventually(async () =>
+    expect(await current.handoff(id)).toMatchObject({
+      options: { serviceTier: 'priority' },
+      handedOverAt: expect.any(Number)
+    })
+  )
+  expect(await cards.get(id)).toMatchObject({ state: 'dispatched', holdReason: null })
+  const linked = await current.journal().reads.input({ kind: 'linked-to', messageId: id })
+  expect(linked.submissions).toHaveLength(1)
+})
+
+it('invalidates the offer if another window resumes the held card', async () => {
+  const { current, id, key, confirm, cards } = await heldSpeedChoice()
+  await cards.steerWhenReady(id, true)
+  expect(await confirm(id, key)).toMatchObject({ ok: false })
+  expect(await current.handoff(id)).toBeUndefined()
+})
 
 it.each([
   ['priority', 'default', 'fast'],
