@@ -5,7 +5,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { useNativeChatPlanMode } from '../controls/NativeChatComposerPlanChip'
 import { noteComposerKey } from '../../prompts/native-chat-prompt-card-draft-handoff'
-import { handleNativeChatPlanModeShortcut } from './native-chat-plan-mode-shortcut'
+import {
+  handleNativeChatPlanModeShortcut,
+  isNativeChatPlanModeShortcutTarget
+} from './native-chat-plan-mode-shortcut'
 import {
   acceptNativeChatPromptSuggestion,
   insertNativeChatPromptSuggestion
@@ -68,14 +71,9 @@ export function useNativeChatComposerKeyboard({
     focusComposer
   })
   const keybindings = useAppStoreKey('keybindings')
-  const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
-    noteComposerKey(event)
-    if (imeEnterGesture.ownsKeyDown(event)) {
-      return
-    }
+  const tryTogglePlan = (event: React.KeyboardEvent<HTMLDivElement>): boolean => {
     const canTogglePlan =
-      event.target instanceof HTMLElement &&
-      event.target.matches('[data-native-chat-prompt-editor="true"]') &&
+      isNativeChatPlanModeShortcutTarget(event.target) &&
       agent === 'codex' &&
       !launchPrompt &&
       !editSession &&
@@ -83,11 +81,15 @@ export function useNativeChatComposerKeyboard({
       !disabled &&
       autocomplete.mode === 'none' &&
       !imeEnterGesture.isComposing()
-    if (
+    return Boolean(
       canTogglePlan &&
       planMode?.canToggle &&
       handleNativeChatPlanModeShortcut(event, planMode.toggle, getShortcutPlatform(), keybindings)
-    ) {
+    )
+  }
+  const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    noteComposerKey(event)
+    if (imeEnterGesture.ownsKeyDown(event) || tryTogglePlan(event)) {
       return
     }
     if (
@@ -101,6 +103,20 @@ export function useNativeChatComposerKeyboard({
       onKeyDown(event)
     }
   })
+  // Tiptap node views are portals: their React events may skip EditorContent. Capture only
+  // the Plan chord from inline editor descendants at the shared wrapper; leave other keys alone.
+  const inlinePlanKeyDownCapture = useLatestHandler(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (
+        event.target instanceof Element &&
+        event.currentTarget.contains(event.target) &&
+        !event.target.matches('[data-native-chat-prompt-editor="true"]') &&
+        !imeEnterGesture.ownsKeyDown(event)
+      ) {
+        tryTogglePlan(event)
+      }
+    }
+  )
   const acceptSuggestion = useLatestHandler(() => {
     insertNativeChatPromptSuggestion(
       placeholderSuggestion,
@@ -110,6 +126,7 @@ export function useNativeChatComposerKeyboard({
   })
   return {
     editorKeyDownCapture,
+    inlinePlanKeyDownCapture,
     acceptSuggestion,
     focusComposer,
     planMode,

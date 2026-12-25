@@ -125,6 +125,7 @@ export function NativeChatComposerField({
   const editorSelect = useLatestHandler(onTextareaSelect)
   const {
     editorKeyDownCapture,
+    inlinePlanKeyDownCapture,
     acceptSuggestion,
     focusComposer,
     planMode,
@@ -284,7 +285,10 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
-            <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
+            <div
+              className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}
+              onKeyDownCapture={inlinePlanKeyDownCapture}
+            >
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}

@@ -24,3 +24,9 @@ export function handleNativeChatPlanModeShortcut(
   }
   return true
 }
+
+export function isNativeChatPlanModeShortcutTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element && target.closest('[data-native-chat-prompt-editor="true"]') !== null
+  )
+}
