@@ -82,7 +82,7 @@ function unwrapCodeSpan(text: string, from: number, to: number): MarkdownTextEdi
         { from: from - size, to: from, text: '' },
         { from: to, to: to + size, text: '' }
       ]
-      return { changes: changes, selection: { start: from - size, end: to - size } }
+      return { changes, selection: { start: from - size, end: to - size } }
     }
   }
   return null
