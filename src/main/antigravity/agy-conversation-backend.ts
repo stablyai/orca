@@ -8,8 +8,12 @@ import type {
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
+import { ANTIGRAVITY_MODEL_VARIANT_FAMILIES } from '../acp/acp-dialects/antigravity-model-families'
 import { acpConcreteModelId, acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
-import { groupedSelectorVariants } from '../acp/options/acp-option-write-resolution'
+import {
+  groupedFamilySelector,
+  groupedSelectorVariants
+} from '../acp/options/acp-option-write-resolution'
 import { acpSelectChoices, acpSelectByCategory } from '../acp/options/acp-select-choices'
 import { isAntigravityPlaceholderModel } from '../acp/acp-dialects/antigravity-executor-error'
 import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
@@ -104,6 +108,7 @@ function readSessionModels(response: SessionResponse) {
       current,
       concrete: current,
       count: available.length,
+      selectorFor: () => null,
       has: (id: string) => available.some((row) => row.modelId === id)
     }
   }
@@ -135,8 +140,12 @@ function readSessionModels(response: SessionResponse) {
     }
     return false
   }
+  const selectorFor = (id: string) =>
+    selectors.has(id) || !models
+      ? null
+      : groupedFamilySelector(ANTIGRAVITY_MODEL_VARIANT_FAMILIES, id, option, models)
   const has = (id: string) => {
-    if (selectors.has(id) || verified.has(id)) {
+    if (selectors.has(id) || verified.has(id) || selectorFor(id)) {
       return true
     }
     if (!available.some((row) => row.modelId === id) || !matchesVariant(id)) {
@@ -145,7 +154,7 @@ function readSessionModels(response: SessionResponse) {
     verified.add(id)
     return true
   }
-  return { current, concrete, count: choices.length, has }
+  return { current, concrete, count: choices.length, selectorFor, has }
 }
 
 // Movement, restore and recording share the start response, never live option updates.
@@ -283,11 +292,12 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     return Boolean(count && ((model && !has(model)) || (current && !has(current))))
   },
   offeredResumeModel: (cursor, response) => {
-    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
-    if (!model) {
+    const saved = validCursorModel(readAgyConversationBackend(cursor)?.model)
+    if (!saved) {
       return undefined
     }
-    const { has, current, concrete } = sessionModels(response)
+    const { has, selectorFor, current, concrete } = sessionModels(response)
+    const model = selectorFor(saved) ?? saved
     return has(model) ? (model === current ? (concrete ?? model) : model) : undefined
   }
 }

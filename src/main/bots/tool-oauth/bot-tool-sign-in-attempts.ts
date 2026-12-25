@@ -131,7 +131,7 @@ export async function startBotToolSignInAttempt(
       revision: 1,
       expiresAt: now(),
       state: 'failed' as const,
-      code: failureOf(error)
+      ...failureOf(error)
     }
     attempts.set(flowId, { owner, flow, attempt: null, view, listeners: new Set() })
     setTimeout(() => attempts.delete(flowId), KEEP_SETTLED_MS).unref?.()

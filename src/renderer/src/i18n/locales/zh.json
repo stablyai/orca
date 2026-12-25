@@ -30900,7 +30900,7 @@
       "serveSimUnavailable": "serve-sim 不可用",
       "serveSimNoEndpoints": "serve-sim 未返回流端点",
       "serveSimEndpointUnreachable": "serve-sim 已启动，但无法访问其流端点",
-      "deviceHubInputBlocked": "Xcode 的 Device Hub 已接管此模拟器的输入，因此点按和输入都无法送达。请退出 Device Hub，然后重新连接模拟器",
+      "deviceHubInputBlocked": "Xcode 的 Device Hub 或其他自动化工具已接管此模拟器的输入，因此点按和输入可能无法送达。请退出该工具并重新连接模拟器，或使用模拟器窗格中的“修复输入”",
       "androidSdkMissing": "未找到 Android SDK。请安装 Android Studio 并设置 ANDROID_HOME",
       "adbUnavailable": "adb 不可用",
       "noAndroidDevices": "未找到 Android 设备或 AVD。请在 Android Studio 中创建一个",
@@ -31029,6 +31029,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "无边框"
+    },
+    "repair": {
+      "title": "修复 {{device}} 的输入？",
+      "description": "这会重启模拟器的系统界面并关闭正在运行的应用，未保存的应用状态可能会丢失。模拟器会保持开机。",
+      "action": "修复输入",
+      "shared": "其他工作区也在使用此模拟器，它们的连接将断开",
+      "restarted": "已重启模拟器的输入服务。请点按一下，确认输入是否正常",
+      "failed": "无法修复模拟器的输入",
+      "working": "正在修复输入并重新连接…",
+      "open": "修复输入…"
     }
   },
   "ephemeralVm": {
