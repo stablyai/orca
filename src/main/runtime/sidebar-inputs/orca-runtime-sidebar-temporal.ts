@@ -93,7 +93,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithWork
       this.workspaceViewers.isViewing(worktreeId, paneKey, hostId),
     onStampsWritten: (worktreeId) => {
       this.invalidateResolvedWorktreeCache()
-      this.sortStampNotices.schedule(worktreeId)
+      this.terminalActivity.stampNotices.schedule(worktreeId)
     },
     isHostListPane: (paneKey, worktreeId) =>
       this.agentTransitions.isHostListPane(paneKey, worktreeId),
@@ -214,8 +214,8 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithWork
     }
     // Phone ids cannot disambiguate same-id workspaces on two hosts; guessing would clear another host's unread flag.
     if (!this.isTwinRepoWorkspace(worktreeId) && writeUnreadFlag(this.store, workspace, false)) {
-      this.sortStampNotices.cancel(worktreeId)
-      this.notifySortStampsChanged(worktreeId)
+      this.terminalActivity.stampNotices.cancel(worktreeId)
+      this.terminalActivity.notifyStamped(worktreeId)
     }
     return this.workspaceViewers.openPhoneSession(worktreeId)
   }
@@ -248,7 +248,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithWork
       detachTransitions()
       detachActivity()
       this.sidebarTemporal.dispose()
-      this.sortStampNotices.dispose()
+      this.terminalActivity.stampNotices.dispose()
     }
   }
 
@@ -262,7 +262,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithWork
       isActive: (worktreeId) => worktreeId in facts || paused.has(worktreeIdentityKey(worktreeId)),
       // A sleep this host ran (or is running) is definitive: no grace.
       isUnverifiableGap: (worktreeId) =>
-        !this.terminalSleepStateByHostWorktree.hasWorktree(worktreeId) &&
+        !this.terminalLeases.sleepStates.hasWorktree(worktreeId) &&
         (this.mobileSessionTabsByWorktree
           .get(worktreeId)
           ?.tabs.some((tab) => tab.type === 'terminal') ??

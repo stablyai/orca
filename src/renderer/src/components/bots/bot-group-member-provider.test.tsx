@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroupMessage } from '../../../../shared/bots/bot-group'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { useBotGroupReaders } from './use-bot-group-readers'
+import { useBotGroupReaders } from './groups/use-bot-group-readers'
 
 it('prefers member.agent over bot.agent and mis-stamped turns, and falls back to turn.agent on older hosts', () => {
   const bot: Bot = makeTestBot({ id: 'bot-a', name: 'Scout', agent: 'codex', hostId: 'local' })

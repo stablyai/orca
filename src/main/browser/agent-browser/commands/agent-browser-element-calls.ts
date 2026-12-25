@@ -93,7 +93,7 @@ export class AgentBrowserElementCalls {
     // A guest focus move discards the window's macOS IME composition (Chromium 150), as a press does.
     const release =
       movesFocus && isEmbeddedGuest(wc)
-        ? await this.executor.browserManager.guardUserFocusForAgentInput(wc.id)
+        ? await this.executor.browserManager.control.guardUserFocusForAgentInput(wc.id)
         : null
     let response: unknown
     try {
