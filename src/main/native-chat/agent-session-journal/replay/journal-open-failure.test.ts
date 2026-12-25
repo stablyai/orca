@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { journalOpenRefusal } from './journal-open-failure'
 import { journalSqlFailure, restoreJournalSqlFailure } from '../journal-sql-failure'
-import { JournalSqlBatchError } from '../journal-sql-batch'
+import { JournalSqlBatchError } from '../sql-writer/journal-sql-batch'
 import { agentSessionReadHistoryRefusalParts } from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
 
 const sqliteError = (message: string, errcode: number) =>

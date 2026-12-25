@@ -12,6 +12,7 @@ import type {
   LocalAgentHookFootprintOptions
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
+import { reportAgentHookFailure } from './agent-hook-failure-sink'
 
 export type AgentHookBirthCheckResult =
   | { check: 'new'; check_reason: 'clean' }
@@ -147,6 +148,9 @@ async function commitAdmission(store: BirthProofStore, birth = false, attempt = 
         1000 * 2 ** (attempt - 1)
       )
       decisionRetry.unref()
+    }
+    if (attempt === 1 && !isHookStartupQuitting(store)) {
+      reportAgentHookFailure('save', 'none', error)
     }
     throw error
   }

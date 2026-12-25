@@ -6914,12 +6914,10 @@
             "8c17d6786d": "Close Pane",
             "copyTerminalId": "Copy Terminal ID",
             "2cf85a6a55": "Copy Pane ID",
-            "39809d152f": "Set Title…",
-            "clearPaneTitle": "Clear Pane Title",
-            "06c2b0f043": "Equalize Pane Sizes",
-            "98bccf4fa2": "Split Terminal Down",
-            "20e565d865": "Split Terminal Right",
-            "8a7ddb8b8a": "Fork Agent Session…",
+            "06c2b0f043": "Equalize Panes",
+            "98bccf4fa2": "Split Pane Down",
+            "20e565d865": "Split Pane Right",
+            "8a7ddb8b8a": "Fork Agent",
             "0a82b0608c": "Add Quick Command…",
             "9528a65ef8": "No quick commands",
             "3ce594a4a0": "Global",
@@ -7355,8 +7353,8 @@
             "20baa43c05": "None",
             "60f958ec75": "Pin Tab",
             "417722e9c2": "Unpin Tab",
-            "splitTerminalRight": "Split terminal right",
-            "splitTerminalDown": "Split terminal down"
+            "splitTerminalRight": "Split Pane Right",
+            "splitTerminalDown": "Split Pane Down"
           },
           "TabBar": {
             "b1a132357f": "New tab",
@@ -19468,8 +19466,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Thinking…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Split Terminal Down",
-            "e370fa8c2b": "Split Terminal Right",
+            "ca2cfbf188": "Split Pane Down",
+            "e370fa8c2b": "Split Pane Right",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Edit",
             "0d93c298a7": "throw src/auth",
@@ -24385,7 +24383,7 @@
       },
       "dismissDeliveryNotice": "Dismiss",
       "editDeliveryNotice": "Edit",
-      "addSelectionToChat": "Add to chat",
+      "addSelectionToChat": "Add to Chat",
       "messageNotSent": "Message not sent",
       "userMessage": {
         "showFull": "Show full message",
@@ -25685,8 +25683,8 @@
       "bar": {
         "SortableTabContextMenu": {
           "openTerminalCopy": "Open a copy in terminal",
-          "switchToTerminalView": "Continue in terminal",
-          "switchToChatView": "Continue in chat",
+          "switchToTerminalView": "Continue in Terminal",
+          "switchToChatView": "Continue in Chat",
           "allowAutoClose": "Allow Auto-Close",
           "scrollColorsLeft": "Scroll colors left",
           "scrollColorsRight": "Scroll colors right"
@@ -25921,7 +25919,7 @@
     },
     "agentSessionContinuation": {
       "preparingContext": "Preparing saved chat context…",
-      "handOffToAnotherAgent": "Hand off to agent",
+      "handOffToAnotherAgent": "Hand Off to Agent",
       "untitledSession": "Current session",
       "agent": "Agent",
       "selectAgent": "Select an Agent",
@@ -25971,7 +25969,8 @@
         "copyOrcaSessionId": "Copy Orca Session ID",
         "orcaSessionIdTooltip": "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca.",
         "orcaSessionIdCopied": "Orca session ID copied",
-        "orcaSessionIdCopyFailed": "Unable to copy Orca session ID"
+        "orcaSessionIdCopyFailed": "Unable to copy Orca session ID",
+        "copyId": "Copy ID"
       },
       "hostFile": {
         "updateHostForOutsideFiles": "Update Orca on {{value0}} to open files outside its workspaces"
@@ -30125,14 +30124,14 @@
       "terminalClear": "Clear active pane",
       "terminalFocusNextPane": "Focus next pane",
       "terminalFocusPreviousPane": "Focus previous pane",
-      "terminalEqualizePaneSizes": "Equalize pane sizes",
+      "terminalEqualizePaneSizes": "Equalize panes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",
-      "terminalSplitRight": "Split terminal right",
-      "terminalSplitDown": "Split terminal down",
+      "terminalSplitRight": "Split pane right",
+      "terminalSplitDown": "Split pane down",
       "terminalSwitchInputSource": "Switch input source / language (native)",
       "newAgentTab": "New {{agent}} tab",
       "tabNewBrowserSplitRight": "New browser tab in right split",
@@ -31160,7 +31159,7 @@
       "serveSimUnavailable": "serve-sim is unavailable.",
       "serveSimNoEndpoints": "serve-sim did not return stream endpoints.",
       "serveSimEndpointUnreachable": "serve-sim started but its stream endpoint is not reachable.",
-      "deviceHubInputBlocked": "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
+      "deviceHubInputBlocked": "Xcode's Device Hub or another automation tool has taken over input for this simulator, so taps and typing may not reach it. Quit that tool and attach the simulator again, or use Repair input in the emulator pane.",
       "androidSdkMissing": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
       "adbUnavailable": "adb is unavailable.",
       "noAndroidDevices": "No Android devices or AVDs found. Create one in Android Studio.",
@@ -31258,6 +31257,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "No frame"
+    },
+    "repair": {
+      "title": "Repair input on {{device}}?",
+      "description": "This restarts the simulator's system UI and closes its running apps, so unsaved app state may be lost. The simulator stays on.",
+      "action": "Repair input",
+      "shared": "Other workspaces are using this simulator too, and will be disconnected.",
+      "restarted": "Restarted the simulator's input services. Try a tap to check that input works.",
+      "failed": "Couldn't repair the simulator's input.",
+      "working": "Repairing input and reconnecting…",
+      "open": "Repair input…"
     }
   },
   "ephemeralVm": {
@@ -34840,6 +34849,7 @@
       "signInFailure": {
         "unsupported": "This app isn’t supported yet.",
         "unavailable": "Can’t reach this app. Check the address, then try again.",
+        "privateSignInServer": "This app’s sign-in server, {{origin}}, is on a private address. Orca blocks that for an app on a public address.",
         "noTool": "This bot no longer has that tool.",
         "desktopOnly": "Sign in from Orca on {{host}}.",
         "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",

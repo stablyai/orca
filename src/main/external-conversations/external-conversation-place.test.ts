@@ -8,7 +8,7 @@ import type {
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { buildBotChatBase } from '../bots/bot-chat-tree-base'
+import { buildBotChatBase } from '../bots/chat-tree/bot-chat-tree-base'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import { createLarkPlaceNamer, findLarkPersonName } from '../lark/lark-identity-lookup'
 import { LarkStateStore } from '../lark/lark-state-store'

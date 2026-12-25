@@ -42,7 +42,7 @@ import {
   readMissingContinuedExcerpts,
   withContinuedTranscriptHead
 } from '../../conversation-context/agent-session-continued-transcript'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
