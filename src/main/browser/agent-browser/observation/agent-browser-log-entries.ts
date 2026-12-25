@@ -23,7 +23,10 @@ function keepLast<T, U>(
   toEntry: (item: T) => U
 ): { entries: U[]; truncated: boolean } {
   const truncated = limit !== undefined && items.length > limit
-  return { entries: (truncated ? items.slice(-limit) : items).map(toEntry), truncated }
+  return {
+    entries: (truncated ? items.slice(Math.ceil(items.length - limit)) : items).map(toEntry),
+    truncated
+  }
 }
 
 export function toBrowserConsoleResult(

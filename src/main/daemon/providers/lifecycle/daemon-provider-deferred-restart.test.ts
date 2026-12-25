@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import * as systemBoot from '../../../system/system-boot'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
@@ -178,7 +178,7 @@ it('keeps local shells on the fallback until a deferred restart passes PTY healt
   const servers: DaemonServer[] = []
   const launch = vi
     .spyOn(launcher, 'createOutOfProcessLauncher')
-    .mockImplementation((dir) => async (socketPath, tokenPath, pidPath, launchNonce) => {
+    .mockImplementation((dir) => async ({ socketPath, tokenPath, pidPath, launchNonce }) => {
       const first = servers.length === 0
       const server = new DaemonServer({
         socketPath,
@@ -346,7 +346,7 @@ it('requires confirmation when a restart joins startup after a live session impo
   const servers: DaemonServer[] = []
   const launch = vi
     .spyOn(launcher, 'createOutOfProcessLauncher')
-    .mockImplementation((dir) => async (socketPath, tokenPath, pidPath, launchNonce) => {
+    .mockImplementation((dir) => async ({ socketPath, tokenPath, pidPath, launchNonce }) => {
       const server = new DaemonServer({
         socketPath,
         tokenPath,
@@ -426,7 +426,7 @@ it('retains initial leased handle identity in initDaemonPtyProvider if B answers
   let launchSeq = 0
   const launch = vi
     .spyOn(launcher, 'createOutOfProcessLauncher')
-    .mockImplementation(() => async (socketPath, tokenPath) => {
+    .mockImplementation(() => async ({ socketPath, tokenPath }) => {
       launchSeq++
       if (launchSeq > 1) {
         throw new Error('init-B respawn failed')
@@ -543,7 +543,7 @@ it('isolates throwing exit listeners across direct adapter, router fanout, and d
     expect(routedSeen1).toEqual(['pane-1', 'pane-2'])
     expect(routedSeen2).toEqual(['pane-1', 'pane-2'])
 
-    // Round 31 M4 + Round 32 L2: hostLost exits isolate per listener even when console.warn throws.
+    // hostLost exits isolate per listener even when console.warn throws.
     warnSpy.mockImplementation(() => {
       throw new Error('broken stderr')
     })

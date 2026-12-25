@@ -453,6 +453,7 @@ describe('LarkHostService + LarkBridge', () => {
       worktreeId: 'folder:scout',
       paneKey: 'pane:1',
       turnId: 1,
+      answers: ['om_grp_root', 'om_grp_second'],
       stopReason: 'success',
       stateOnly: true,
       at: 1_700_000_008_000
@@ -574,7 +575,7 @@ describe('LarkHostService + LarkBridge', () => {
       ).toBe(true)
     )
 
-    // Overlapping drains send each owed answer exactly once (B3).
+    // Overlapping drains send each owed answer exactly once.
     let releaseGate: (() => void) | undefined
     const firstGate = new Promise<void>((resolve) => {
       releaseGate = resolve
@@ -745,7 +746,7 @@ describe('LarkHostService + LarkBridge', () => {
     expect(service.wsManager.getConnectionState(APP_SCOUT)).toBe('disconnected')
     await vi.waitFor(() => expect(service.wsManager.getConnectionState(APP_PIP)).toBe('connected'))
 
-    // Isolate connect failures: one failing app does not abort the rest, and retries back off exponentially (B1).
+    // Isolate connect failures: one failing app does not abort the rest, and retries back off exponentially.
     let remainingFailures = 3
     const scheduledDelays: number[] = []
     const realSetTimeout = globalThis.setTimeout
@@ -824,6 +825,7 @@ describe('LarkHostService + LarkBridge', () => {
       paneKey: 'pane:1',
       turnId: 1,
       stopReason: 'success',
+      answers: ['om_dm_1', 'om_dm_2'],
       stateOnly: true,
       at: 1_700_000_010_000
     })

@@ -59,7 +59,7 @@ async function createPackageProfile(packageVersion: string) {
 describe.skipIf(process.platform === 'win32')(
   'a supervised server whose base is the desktop package',
   () => {
-    it('reads a standalone Bun package as Bun, so it gets no update controller', async () => {
+    it('reads a standalone Bun package as Bun', async () => {
       const profile = await createPackageProfile('1.4.290')
       const template = join(profile.appRoot, '..', 'orcad-template', 'orcad-template.json')
       await writeFile(template, '{"schemaVersion":6,"runtime":"standalone-bun"}')

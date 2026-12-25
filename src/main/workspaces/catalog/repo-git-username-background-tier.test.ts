@@ -1,4 +1,4 @@
-// The username sweep with the real runtime index: it never boots a stopped distro and never throws (E9).
+// The username sweep with the real runtime index: it never boots a stopped distro and never throws.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {

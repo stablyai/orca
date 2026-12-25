@@ -1,3 +1,4 @@
+import { CancelledError } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
@@ -7,6 +8,8 @@ import type { GitLabView } from '../mobile-tasks-view-state-types'
 export type StreamFailureScope = {
   provider: TaskProvider
   gitlabView?: GitLabView
+  repoKey?: string
+  inboxSource?: string
 }
 
 /** What went wrong with each read, by key; empty once it succeeds. */
@@ -25,27 +28,34 @@ export function useStreamFailures() {
       setFailures(failuresRef.current)
     }
   }, [])
-  const clearMatchingFailures = useCallback((matches: (scope: StreamFailureScope) => boolean) => {
-    let changed = false
-    const next = { ...failuresRef.current }
-    for (const [key, scope] of Object.entries(scopesRef.current)) {
-      if (matches(scope)) {
-        delete scopesRef.current[key]
-        if (next[key]) {
-          delete next[key]
-          changed = true
+  const clearMatchingFailures = useCallback(
+    (matches: (scope: StreamFailureScope, key: string) => boolean) => {
+      let changed = false
+      const next = { ...failuresRef.current }
+      for (const [key, scope] of Object.entries(scopesRef.current)) {
+        if (matches(scope, key)) {
+          delete scopesRef.current[key]
+          if (next[key]) {
+            delete next[key]
+            changed = true
+          }
         }
       }
-    }
-    if (changed) {
-      failuresRef.current = next
-      setFailures(next)
-    }
-  }, [])
+      if (changed) {
+        failuresRef.current = next
+        setFailures(next)
+      }
+    },
+    []
+  )
   return { failures, failuresRef, noteFailure, clearMatchingFailures }
 }
 
 export function streamFailure(provider: TaskProvider, err: unknown): string {
+  // Cancelled because nothing shows that list any more; it is still unread, not failed.
+  if (err instanceof CancelledError) {
+    return ''
+  }
   if (provider === 'linear') {
     return linearIssueReadFailureMessage(err)
   }

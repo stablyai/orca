@@ -16,7 +16,7 @@ import {
   isWindowsExtensionlessPath
 } from './executable-names'
 
-export { getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
+export { cliInstallDirectories, getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
@@ -38,7 +38,7 @@ export function normalizePathEntry(platform: NodeJS.Platform, entry: string): st
   return platform === 'win32' ? stripWindowsPathQuotes(entry.trim()).trim() : entry
 }
 
-function splitPath(
+export function splitPath(
   pathEnv: string | null | undefined,
   platform: NodeJS.Platform,
   pathDelimiter: string = platform === 'win32' ? ';' : ':'
@@ -106,7 +106,7 @@ export function envWithPathRelativeTo<T extends Record<string, string | undefine
   return key ? { ...env, [key]: pathEnvRelativeTo(env[key], cwd) } : env
 }
 
-function* firstRunnable(
+export function* firstRunnable(
   platform: NodeJS.Platform,
   directories: string[],
   executableNames: string[]
@@ -159,10 +159,10 @@ function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): Cl
 }
 
 /** PATH entries first; install dirs are listed only once PATH misses. Run with cli-fs-reads. */
-export function* cliCommandLookup(
+export function* findCliCommand(
   commandName: string,
   options: ResolveCommandOptions = {}
-): CliFsReads<string> {
+): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
   const names = getExecutableNames(platform, commandName)
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
@@ -175,9 +175,15 @@ export function* cliCommandLookup(
       (yield* cliInstallDirectories(platform, home)).filter(allow ?? (() => true)),
       names
     )) ??
-    (yield* firstCodexAppFallback(commandName, platform, home, names, allow)) ??
-    commandName
+    (yield* firstCodexAppFallback(commandName, platform, home, names, allow))
   )
+}
+
+export function* cliCommandLookup(
+  commandName: string,
+  options: ResolveCommandOptions = {}
+): CliFsReads<string> {
+  return (yield* findCliCommand(commandName, options)) ?? commandName
 }
 
 export function resolveCliCommand(

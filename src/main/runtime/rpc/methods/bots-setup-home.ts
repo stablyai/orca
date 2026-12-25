@@ -8,7 +8,7 @@ import {
   type BotHomeOf
 } from '../../../../shared/bots/bot-home-of'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
-import { botHomeOfChat } from '../../../bots/bot-conversation-acts-for'
+import { botHomeOfChat } from '../../../bots/access/bot-conversation-acts-for'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'

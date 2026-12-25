@@ -1,6 +1,7 @@
 /**
  * The orchestrator's transitions for what happens outside a move step: the user's choices
- * (Retry, Not now, Don't ask again, a host Add or Remove), R38 distro verdicts, and startup settling.
+ * (Retry, Not now, Don't ask again, a host Add or Remove), gone or replaced distro verdicts, and
+ * startup settling.
  */
 import type {
   WslMoveNewDistroProject,
@@ -47,7 +48,7 @@ function freed(record: WslMoveOrchestratorRecord, now: number): WslMoveOrchestra
   return keepingAnswer(record, answered ?? { kind: 'pending' }, now)
 }
 
-/** Whether a finished move's distro is still the one it moved into (R38). */
+/** Whether a finished move's distro is still the one it moved into. */
 export type WslMovedDistroVerdict =
   | 'present'
   /** Neither its name nor its recorded GUID is registered. */
@@ -143,10 +144,11 @@ export function applyWslMoveNewHostReleased(
 
 /**
  * A move the user started from a project's menu finished. A parked choice (Not now, a decline)
- * would keep R38 from checking the distro, so it becomes pending with the choice as its answer:
- * the prompt still honours it (a lapsed Not now asks again) and Stage 2 still never moves the
- * distro. A decline with no answer of its own (a release here, a host Remove) or a lost choice is
- * kept as Don't ask again. Every other state, and a pending host Remove, is left as it is.
+ * would keep the distro from being checked for replacement, so it becomes pending with the choice
+ * as its answer: the prompt still honours it (a lapsed Not now asks again) and Stage 2 still never
+ * moves the distro. A decline with no answer of its own (a release here, a host Remove) or a lost
+ * choice is kept as Don't ask again. Every other state, and a pending host Remove, is left as it
+ * is.
  */
 export function applyWslMoveMenuMove(
   moved: WslMoveOrchestratorRecord,

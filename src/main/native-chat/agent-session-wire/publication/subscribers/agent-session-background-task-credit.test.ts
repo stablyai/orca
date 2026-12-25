@@ -83,7 +83,7 @@ const opening = (
     backgroundTasks: state
   }) as AgentSessionSubscribeEvent
 
-describe('credit placement (§H)', () => {
+describe('credit placement', () => {
   it('is set at the one emission point for any roster-bearing frame, and cleared by an empty one', async () => {
     const reader = subscriber()
     await emitSubscriberFrame({}, reader, opening(roster(), 4))
@@ -133,7 +133,7 @@ describe('credit placement (§H)', () => {
   })
 })
 
-describe('lane emission rule (§H)', () => {
+describe('lane emission rule', () => {
   it('present lane: a credited reader is sent a moved fence even when its rows are unchanged', async () => {
     const reader = subscriber()
     await emitSubscriberFrame({}, reader, opening(roster(), 4))

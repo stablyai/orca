@@ -99,7 +99,7 @@ function splitWorkspace() {
   return { a, b, groupOf, row, leaf, stored, shareOf, mainPane, mainPaneOf, mainGroupsBut }
 }
 
-describe('view-save fence in a split workspace (§3.3, J4)', () => {
+describe('view-save fence in a split workspace', () => {
   it('keeps each window to its own groups, tabs and panes, and the rest as main holds them', () => {
     const w = splitWorkspace()
     const record = (selection: string): WindowViewRecord => ({

@@ -317,5 +317,4 @@ export type BotItemChatOpenTargetParams = z.infer<typeof BotItemChatOpenTarget>
 export type BotItemChatOpenTargetResult = { sessionId: string | null; closedHome: boolean }
 
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
-export type BotItemsListParams = z.infer<typeof BotItemsList>
 export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

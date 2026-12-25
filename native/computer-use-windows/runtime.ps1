@@ -208,6 +208,19 @@ public static class OrcaDesktopWin32 {
         return found;
     }
 
+    // WinForms opens each menu in its own top-level window, so when the target is the only one, all its menus are closed.
+    public static bool AreWinFormsMenusClosed(IntPtr target, int processId) {
+        var className = new System.Text.StringBuilder(256);
+        GetClassName(target, className, className.Capacity);
+        if (!className.ToString().StartsWith("WindowsForms", StringComparison.Ordinal)) { return false; }
+        var closed = true;
+        EnumWindows((hwnd, _) => {
+            closed = hwnd == target || !IsTargetWindow(hwnd, processId);
+            return closed;
+        }, IntPtr.Zero);
+        return closed;
+    }
+
     // Reads the caption Windows stores, without sending the target a message, so a hung window cannot block it.
     public static string GetWindowTitle(IntPtr hwnd) {
         var title = new System.Text.StringBuilder(GetWindowTextLength(hwnd) + 1);
@@ -1462,8 +1475,8 @@ function Format-OrcaValueSegment([string]$RoleKey, [string]$Title, [string]$Valu
     ", Value: $clean"
 }
 
-function Test-OrcaSuppressChildren([string]$RoleKey, [string]$Title, [string]$Value, [string]$Summary) {
-    $hasCompactLabel = -not [string]::IsNullOrWhiteSpace($Title) -or -not [string]::IsNullOrWhiteSpace((Format-OrcaSnapshotText $Value)) -or -not [string]::IsNullOrWhiteSpace((Format-OrcaSnapshotText $Summary))
+function Test-OrcaSuppressChildren([string]$RoleKey, [string]$Title, [string]$Value) {
+    $hasCompactLabel = -not [string]::IsNullOrWhiteSpace($Title) -or -not [string]::IsNullOrWhiteSpace((Format-OrcaSnapshotText $Value))
     $hasCompactLabel -and $RoleKey -in @(
         "button",
         "check box",
@@ -1582,7 +1595,7 @@ function Test-OrcaElementSelected($Element) {
     }
 }
 
-function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs = $false) {
+function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs = $false, [bool]$WinFormsMenusClosed = $false) {
     $records = New-Object System.Collections.Generic.List[object]
     $lines = New-Object System.Collections.Generic.List[string]
     $seen = New-Object System.Collections.Generic.HashSet[string]
@@ -1613,14 +1626,21 @@ function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs =
         if (-not $seen.Add($identity)) { return }
 
         $record = New-OrcaElementRecord $Node $nextIndex.Value $WindowFrame
-        $children = @()
-        try {
-            $children = @($Node.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition))
-        } catch {}
         $meaningfulActions = @(Get-OrcaMeaningfulActions $record.actions)
         $title = if ([string]::IsNullOrWhiteSpace($record.name)) { $record.automationId } else { $record.name }
         $role = if ([string]::IsNullOrWhiteSpace($record.localizedControlType)) { $record.controlType } else { $record.localizedControlType }
         $roleKey = $role.ToLowerInvariant()
+        # Role names are localized, so match the type. Older WinForms menu items report neither a state nor a framework.
+        $isClosedMenuItem = $record.controlType -eq "ControlType.MenuItem" -and $record.actions -notcontains "Collapse" -and
+            ($record.actions -contains "Expand" -or ($WinFormsMenusClosed -and (Get-OrcaProperty $Node "FrameworkId") -eq ""))
+        $childrenHidden = Test-OrcaSuppressChildren $(if ($isClosedMenuItem) { "menu item" } else { $roleKey }) $title $record.value
+        $children = @()
+        # Asking a closed WinForms menu for its children builds the whole drop-down, which can take seconds.
+        if (-not $childrenHidden) {
+            try {
+                $children = @($Node.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition))
+            } catch {}
+        }
         $genericSummary = $null
         if (($roleKey -in @("pane", "group", "custom", "unknown")) -and [string]::IsNullOrWhiteSpace($title) -and [string]::IsNullOrWhiteSpace($record.value)) {
             $snippets = @(Get-OrcaTextSnippets $Node 8 4)
@@ -1659,7 +1679,7 @@ function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs =
         }
         $lines.Add(("`t" * $Depth) + $line)
 
-        if (-not [string]::IsNullOrWhiteSpace($genericSummary) -or (Test-OrcaSuppressChildren $roleKey $title $record.value $genericSummary)) { return }
+        if (-not [string]::IsNullOrWhiteSpace($genericSummary) -or $childrenHidden) { return }
         $childLineStart = $lines.Count
         Visit-OrcaChildren $children ($Depth + 1)
         if ($CompactBrowserTabs) {
@@ -1884,7 +1904,7 @@ function New-OrcaSnapshot([string]$Query, $ScreenshotRequest, $WindowId = $null,
             throw "stale element: element $($TreeRoot.index) is gone; run get-app-state again and use a fresh element index"
         }
     }
-    $tree = Render-OrcaTree $walkRoot $windowFrame (Test-OrcaBrowserProcess $process)
+    $tree = Render-OrcaTree $walkRoot $windowFrame (Test-OrcaBrowserProcess $process) ([OrcaDesktopWin32]::AreWinFormsMenusClosed($handle, $process.Id))
     $screenshot = Get-OrcaScreenshot $ScreenshotRequest $windowFrame $handle
 
     [pscustomobject]@{
@@ -2057,7 +2077,7 @@ function Get-OrcaHandshake {
         supports = [pscustomobject]@{
             apps = [pscustomobject]@{ list = $true; bundleIds = $false; pids = $true; launch = $true }
             windows = [pscustomobject]@{ list = $true; targetById = $true; targetByIndex = $true; focus = $false; moveResize = $false }
-            observation = [pscustomobject]@{ screenshot = $true; annotatedScreenshot = $false; elementFrames = $true; ocr = $false; disabledState = $true }
+            observation = [pscustomobject]@{ screenshot = $true; annotatedScreenshot = $false; elementFrames = $false; ocr = $false; disabledState = $true }
             actions = [pscustomobject]@{
                 click = $true
                 typeText = $true
@@ -2863,6 +2883,9 @@ function Invoke-OrcaOperation($Operation) {
                 }
                 $pointerNeed = "element $($Operation.element.index) has no Invoke, Select or Toggle action, so clicking it needs the real mouse"
                 $alternative = "For a text field, use set-value instead."
+                if (@(Get-OrcaExpandCollapseActions $element) -contains "Expand") {
+                    $alternative += " This element lists Expand, so try perform-secondary-action --action Expand first."
+                }
             }
             $clickHandle = $handle
             $clickRoot = $root

@@ -305,7 +305,7 @@ async function pinTarget({ version, napi, target, workDir, officialHashes, unoff
   const archive = nodeDistArchiveName(version, target)
   const selected = selectAssetSource(archive, officialHashes, unofficialHashes)
   if (!selected) {
-    // Why fail: a bump must not ship with a target that has no runtime (design D1 risks).
+    // Why fail: a bump must not ship with a target that has no runtime.
     throw new Error(`No published ${archive} for ${target}; the pin cannot move to ${version}`)
   }
   const archivePath = join(workDir, archive)

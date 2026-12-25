@@ -203,8 +203,13 @@ describe('getAllowedRoots cache invalidation', () => {
         addedAt: NOW
       }
     ]
-    const narrowStore: Pick<RuntimeStore, 'getRepos' | 'getSettings'> = {
+    const narrowStore: Pick<
+      RuntimeStore,
+      'getRepos' | 'getProjects' | 'getProjectGroups' | 'getSettings'
+    > = {
       getRepos: () => [...repos],
+      getProjects: () => [],
+      getProjectGroups: () => [],
       getSettings: () => ({
         workspaceDir: '',
         nestWorkspaces: false,
@@ -213,7 +218,7 @@ describe('getAllowedRoots cache invalidation', () => {
         branchPrefixCustom: ''
       })
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double exercises the non-Store path of getAllowedRoots, which only reads getRepos and getSettings.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double exercises the non-Store path of getAllowedRoots, which only reads the members above.
     const fakeStore = narrowStore as RuntimeStore
 
     expect(await getAllowedRoots(fakeStore)).toEqual([resolve('/mock/repo-1')])
