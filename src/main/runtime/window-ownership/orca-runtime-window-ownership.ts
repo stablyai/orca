@@ -27,6 +27,7 @@ import {
   watchFallbackOwnershipRows,
   type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
+import { reconcileServerProjects } from './server-project-rows'
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -172,7 +173,10 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       // Claim pruning and the strip-chip rebroadcast run after layout writes, only while windows hold claims.
       const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
-      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
+      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted((environmentId) => {
+        onCommitted()
+        reconcileServerProjects(this.windowOwnership, environmentId)
+      })
       stopMembershipWatches = () => {
         this.resolvedWorktrees.onInvalidate = undefined
         unsubRows?.()
@@ -296,7 +300,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
     resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
-  override focusLaunchedChatInHostWindow(
+  /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
+   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+  focusLaunchedChatInHostWindow(
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }

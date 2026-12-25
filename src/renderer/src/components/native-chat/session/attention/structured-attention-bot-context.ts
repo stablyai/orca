@@ -14,9 +14,9 @@ import {
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { AgentSessionAttentionEdge } from '../../../../../../shared/agent-session/view/agent-session-attention'
-import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
-import { isBotBackgroundChatNews } from '../../../bots/bot-background-chat-news'
-import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import { readBotBackgroundSessionTabs } from '../../../bots/chats/bot-background-sessions'
+import { isBotBackgroundChatNews } from '../../../bots/chats/bot-background-chat-news'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 
 /** Whether the session answers a Slack thread, per the links its folder workspace keeps. */
 export function isSlackThreadSession(

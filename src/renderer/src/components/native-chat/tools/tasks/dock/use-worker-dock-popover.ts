@@ -3,7 +3,6 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { workerDockScope } from './WorkerDockPill'
-import type { WorkerDockRowView } from './WorkerDockRow'
 
 // A pointer passing over the pill on its way elsewhere does not open the panel.
 export const WORKER_DOCK_OPEN_DELAY = 150
@@ -63,8 +62,7 @@ export function useWorkerDockHoverIntent({
   onOpen,
   onClose,
   onEnter,
-  onLeave,
-  onOpenRow
+  onLeave
 }: {
   root: RefObject<HTMLElement | null>
   /** The pill is drawn: hidden under the pointer, it never reports the pointer leaving. */
@@ -77,7 +75,6 @@ export function useWorkerDockHoverIntent({
   /** Every pointer's entry and exit, touch included. */
   onEnter: () => void
   onLeave: () => void
-  onOpenRow: (row: WorkerDockRowView, opener: HTMLElement) => void
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const opener = useRef<WorkerDockOpener | null>(null)
@@ -256,21 +253,16 @@ export function useWorkerDockHoverIntent({
       }
     }
   }, [expanded, shown, placement, root, enterJump, leaveJump, recheck])
-  const openRow = useLatestHandler((row: WorkerDockRowView, element: HTMLElement) => {
-    // An agent's view covers the dock, so the panel waits under it as if pressed open; a worker
-    // opens elsewhere.
-    if (row.kind === 'agent') {
+  return {
+    enter,
+    leave,
+    /** A row opened a view over the dock: the panel waits under it, as if pressed open. */
+    pin(): void {
       cancel()
       if (opener.current === 'hover') {
         opener.current = 'press'
       }
-    }
-    onOpenRow(row, element)
-  })
-  return {
-    enter,
-    leave,
-    openRow,
+    },
     /** A press on the pill toggles the panel: a pointer's pins what it opens, a key's is kept while
      *  focus stays in the dock. A pointer's press on a hover-opened panel pins it instead; returns
      *  whether the panel should toggle. */
