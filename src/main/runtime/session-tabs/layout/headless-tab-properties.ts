@@ -1,3 +1,5 @@
+import { CreatedBrowserTabSelection } from './created-browser-tab-selection'
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import {
   renameStructuredSessionTab,
   type SessionTabProps
@@ -28,6 +30,29 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
       publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
     }
   )
+
+  private readonly createdBrowserTabSelection = new CreatedBrowserTabSelection({
+    getClientPage: (pageId) => getRuntimeBrowserPageRegistry(this).getPage(pageId),
+    hasOffscreenBrowser: () => Boolean(this.offscreenBrowserBackend),
+    isListedPopup: (pageId) => this.agentBrowserBridge?.isListedServerPopupPage?.(pageId) === true,
+    hydrateRows: (...rows) => this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...rows),
+    getRows: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    storeRows: (...rows) => this.storeMobileSessionSnapshot(...rows),
+    saveGroups: (...groups) => this.savedHeadlessTabs.setGroups(...groups),
+    emit: (rows) => this.emitMobileSessionTabsSnapshot(rows),
+    selectForCaller: async (worktreeId, tabId, caller) => {
+      this.applyMobileSessionTabNavigation(
+        await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+          includeAgentSenders: false
+        }),
+        tabId,
+        caller.navigation,
+        caller.clientNavigationId,
+        caller.follows,
+        caller.showingTabId
+      )
+    }
+  })
 
   readonly headlessPaneMoves = new HeadlessPaneMoves(this.savedHeadlessTabs, {
     explicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
@@ -187,5 +212,11 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
       return
     }
     this.setWorkspaceSessionForWorktree(worktreeId, nextSession)
+  }
+
+  protected markHeadlessBrowserSessionTabActive(
+    ...page: Parameters<CreatedBrowserTabSelection['select']>
+  ): Promise<void> {
+    return this.createdBrowserTabSelection.select(...page)
   }
 }
