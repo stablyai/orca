@@ -1,10 +1,10 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { BundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-plan'
-import { bundledSkillSetupAttentionMessage } from '@/components/skills/setup/bundled-skill-setup-result-copy'
+import { bundledSkillSetupAttentionMessage } from '@/lib/skills/presentation/bundled-skill-setup-result-copy'
 import {
   bundledSkillSetupChanges,
   type BundledSkillSetupChanges
-} from '@/components/skills/setup/bundled-skill-setup-copy'
+} from '@/lib/skills/presentation/bundled-skill-setup-copy'
 import { useEffect, useState } from 'react'
 import {
   bundledSkillInstallAction,
@@ -23,13 +23,12 @@ import {
   INSTALLED_AGENT_SKILLS_CHANGED_EVENT,
   INSTALLED_AGENT_SKILLS_REFRESHED_EVENT
 } from '../discovery/installed-agent-skills-change-event'
-import { useActiveProjectSkillRuntime } from '../runtime/useActiveProjectSkillRuntime'
 import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import {
   skillBackupHost,
   skillBackupLocation,
   type SkillBackupLocation
-} from '@/components/skills/freshness/skill-backup-location'
+} from '@/lib/skills/presentation/skill-backup-location'
 
 /** `unknown`: the owning host's check failed. */
 export type BundledSkillInstallActionState =
@@ -49,23 +48,28 @@ const UNKNOWN: BundledSkillInstallActionState = { kind: 'unknown' }
 
 export function useBundledSkillInstallAction(
   skillNames: readonly string[],
-  options: { enabled: boolean; refreshKey: string; target?: BundledSkillTarget | null }
+  options: { enabled: boolean; refreshKey: string; target: BundledSkillTarget | null }
 ): BundledSkillInstallActionState {
-  const activeTarget = useActiveProjectSkillRuntime().bundledSkillTarget
-  const target = options.target === undefined ? activeTarget : options.target
+  const { target } = options
   const targetKey = target ? bundledSkillTargetKey(target) : null
   const registration = useBundledSkillRegistration(target)
-  const unavailable = useAppStoreWithHostStatuses((state, statuses) => {
-    if (target?.kind !== 'environment') {
-      return null
-    }
-    const snapshot = statuses.get(target.environmentId)?.snapshot
-    if (!snapshot?.retired && snapshot?.transport !== 'disconnected') {
-      return null
-    }
-    const environment = state.runtimeEnvironments.find((entry) => entry.id === target.environmentId)
-    return environment && getManagedOrcadSshTargetId(environment) ? 'connect-host' : 'unknown'
-  })
+  const unavailable = useAppStoreWithHostStatusesWhen(
+    target?.kind === 'environment',
+    (state, statuses) => {
+      if (target?.kind !== 'environment') {
+        return null
+      }
+      const snapshot = statuses.get(target.environmentId)?.snapshot
+      if (!snapshot?.retired && snapshot?.transport !== 'disconnected') {
+        return null
+      }
+      const environment = state.runtimeEnvironments.find(
+        (entry) => entry.id === target.environmentId
+      )
+      return environment && getManagedOrcadSshTargetId(environment) ? 'connect-host' : 'unknown'
+    },
+    null
+  )
   const namesKey = skillNames.join(',')
   const planKey = options.enabled && targetKey && !unavailable ? `${targetKey}|${namesKey}` : null
   const [answer, setAnswer] = useState<{

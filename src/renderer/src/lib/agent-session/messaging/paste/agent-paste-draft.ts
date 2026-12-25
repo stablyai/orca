@@ -4,7 +4,7 @@ import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/
 import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import { resolvePasteReadySignal } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
-import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { waitForAgentReady } from './agent-ready-wait'
 import { sendAgentDraftPasteContentNow } from './agent-draft-paste-content'
 import { agentDeliversDraftViaNativePrefill } from './agent-native-draft-prefill'
@@ -156,19 +156,6 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
     agent,
     inputKind: 'launch',
     beforePaste: args.beforePaste
-  })
-}
-
-export async function submitPromptToAgentPty(args: {
-  tabId: string
-  ptyId: string
-  content: string
-}): Promise<boolean> {
-  return await sendBracketedPasteToAgent({
-    ptyId: args.ptyId,
-    content: args.content,
-    submit: true,
-    inputKind: 'driving'
   })
 }
 

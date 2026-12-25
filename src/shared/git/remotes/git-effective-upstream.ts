@@ -6,6 +6,7 @@ import {
   getConfiguredBranchRemoteUpstream,
   hasConfiguredBranchPushTarget
 } from './git-configured-branch-target'
+import { tracksOwnBranchOutsideOrigin } from './git-branch-tracked-remote'
 import { resolveConfiguredGitPushTarget } from './git-push-target-resolution'
 import { splitRemoteBranchName } from './git-remote-branch-name'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
@@ -167,7 +168,11 @@ async function resolveEffectiveGitUpstreamForBranch(
     }
   }
 
-  if (currentBranchName && (await remoteTrackingRefExists(runGit, 'origin', currentBranchName))) {
+  if (
+    currentBranchName &&
+    (await remoteTrackingRefExists(runGit, 'origin', currentBranchName)) &&
+    !(await tracksOwnBranchOutsideOrigin(runGit, currentBranchName))
+  ) {
     return {
       upstreamName: `origin/${currentBranchName}`,
       remoteName: 'origin',
@@ -239,7 +244,8 @@ async function pushDestinationIsUpstream(
   if (neededNetwork || target?.kind !== 'target') {
     return false
   }
-  const remoteBranch = target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:/, '')
+  const remoteBranch =
+    target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:refs\/heads\//, '')
   const destination = `${target.remote}/${remoteBranch}`
   // Git abbreviates as remotes/<remote>/<branch> when a local branch shares that name.
   return upstreamName === destination || upstreamName === `remotes/${destination}`

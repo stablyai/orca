@@ -11,11 +11,11 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
-import { rememberForgottenWorktreePaths } from './forgotten-worktree-paths'
+import { rememberForgottenWorktreePaths } from '../../../workspaces/removal/forgotten-worktree-paths'
 
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { getLocalPtyProvider } from '../../pty/provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
@@ -35,7 +35,7 @@ import {
   removeWorktreeMetadataAndTransientState,
   resolveWorktreeRemovalOwnerHostId
 } from './worktree-removal-ownership'
-import { resolveRepoForExecutionHost } from '../repo-host-ownership'
+import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import {
   getPreservedBranchCleanupTarget,
   preservedBranchCleanupByScope

@@ -28,6 +28,9 @@ function noteDaemonRuntime(launchNonce: string, helper: BunAotHelper): void {
   }
 }
 
+export const helperForDaemon = (launchNonce: string): BunAotHelper | undefined =>
+  helperByNonce.get(launchNonce)
+
 export const startDaemonHealthProbe = (
   { forkEntryPath }: { forkEntryPath: string },
   bunRole: 'daemon' | 'jit_daemon' | null
@@ -78,14 +81,16 @@ export async function reportAdoptedDaemonRuntimes(
       if (!commandLine) {
         continue
       }
+      const isBun = commandLine.includes(ORCA_INTERNAL_CHILD_FLAG)
+      // The macOS launchd helper is named after its bundle instead.
+      const isJit =
+        commandLine.includes(DAEMON_JIT_RUNTIME_NAME) ||
+        (isBun && commandLine.includes('Orca Agents.app/'))
       const helper: BunAotHelper = {
         child_role: 'daemon',
         daemon_kind: 'terminal',
-        ...(commandLine.includes(ORCA_INTERNAL_CHILD_FLAG)
-          ? {
-              runtime_mode: 'bun_aot',
-              daemon_build: commandLine.includes(DAEMON_JIT_RUNTIME_NAME) ? 'jit' : 'aot'
-            }
+        ...(isBun
+          ? { runtime_mode: 'bun_aot', daemon_build: isJit ? 'jit' : 'aot' }
           : { runtime_mode: 'electron_node' })
       }
       noteDaemonRuntime(launchNonce, helper)

@@ -1,43 +1,36 @@
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../../session-tabs/publication/session-tabs-change-publication'
 import type {
   RuntimeMarkdownReadTabResult,
   RuntimeMarkdownSaveTabResult
 } from '../../../../shared/editor/markdown/mobile-markdown-document'
-import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { ListedMarkdownTab, MarkdownTabDiskHost } from './markdown-tab-disk-documents'
-import type { createMarkdownTabDiskHost } from './markdown-tab-disk-host'
-import { RuntimeHeadlessTerminalTabTitles } from '../../session-tabs/publication/headless-terminal-tab-titles'
-export abstract class RuntimeMarkdownTabOperations extends RuntimeHeadlessTerminalTabTitles {
-  abstract resolveRuntimeFileTarget(worktreeSelector: string): Promise<{
-    worktree: ResolvedWorktree
-    executionHostId: ExecutionHostId
-  }>
+import type { ListedMarkdownTab } from './markdown-tab-disk-documents'
+import type { MarkdownTabDiskRuntime } from './markdown-tab-disk-host'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
-  protected abstract resolveMobileMarkdownWorktreeId(
-    ...args: Parameters<
-      OrcaRuntimeWithScheduleMobileSessionTabsChanged['resolveMobileMarkdownWorktreeId']
-    >
-  ): ReturnType<OrcaRuntimeWithScheduleMobileSessionTabsChanged['resolveMobileMarkdownWorktreeId']>
+export type MobileMarkdownTabsHost = {
+  resolveWorktreeId(worktreeSelector: string): Promise<string>
+  getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
+  disk: MarkdownTabDiskRuntime
+}
 
-  async readMobileMarkdownTab(
-    worktreeSelector: string,
-    tabId: string
-  ): Promise<RuntimeMarkdownReadTabResult> {
+/** A client's reads and saves of the Markdown tabs its session lists, straight from disk. */
+export class MobileMarkdownTabs {
+  constructor(private readonly host: MobileMarkdownTabsHost) {}
+
+  async read(worktreeSelector: string, tabId: string): Promise<RuntimeMarkdownReadTabResult> {
     const [worktreeId, { readMarkdownTabFromDisk }, { createMarkdownTabDiskHost }] =
       await Promise.all([
-        this.resolveMobileMarkdownWorktreeId(worktreeSelector, tabId),
+        this.resolveWorktreeListing(worktreeSelector, tabId),
         import('./markdown-tab-disk-documents'),
         import('./markdown-tab-disk-host')
       ])
     return await readMarkdownTabFromDisk(
-      this.markdownTabDiskHost(createMarkdownTabDiskHost),
+      createMarkdownTabDiskHost(this.host.disk),
       worktreeId,
       this.listedMarkdownTab(worktreeId, tabId)
     )
   }
 
-  async saveMobileMarkdownTab(
+  async save(
     worktreeSelector: string,
     tabId: string,
     baseVersion: string,
@@ -45,12 +38,12 @@ export abstract class RuntimeMarkdownTabOperations extends RuntimeHeadlessTermin
   ): Promise<RuntimeMarkdownSaveTabResult> {
     const [worktreeId, { saveMarkdownTabToDisk }, { createMarkdownTabDiskHost }] =
       await Promise.all([
-        this.resolveMobileMarkdownWorktreeId(worktreeSelector, tabId),
+        this.resolveWorktreeListing(worktreeSelector, tabId),
         import('./markdown-tab-disk-documents'),
         import('./markdown-tab-disk-host')
       ])
     return await saveMarkdownTabToDisk(
-      this.markdownTabDiskHost(createMarkdownTabDiskHost),
+      createMarkdownTabDiskHost(this.host.disk),
       worktreeId,
       this.listedMarkdownTab(worktreeId, tabId),
       baseVersion,
@@ -58,35 +51,19 @@ export abstract class RuntimeMarkdownTabOperations extends RuntimeHeadlessTermin
     )
   }
 
+  private async resolveWorktreeListing(worktreeSelector: string, tabId: string): Promise<string> {
+    const worktreeId = await this.host.resolveWorktreeId(worktreeSelector)
+    this.listedMarkdownTab(worktreeId, tabId)
+    return worktreeId
+  }
+
   private listedMarkdownTab(worktreeId: string, tabId: string): ListedMarkdownTab {
-    const tab = this.mobileSessionTabsByWorktree
-      .get(worktreeId)
+    const tab = this.host
+      .getSnapshot(worktreeId)
       ?.tabs.find((candidate) => candidate.type === 'markdown' && candidate.id === tabId)
     if (tab?.type !== 'markdown') {
       throw new Error('tab_not_found')
     }
     return tab
-  }
-
-  private markdownTabDiskHost(createHost: typeof createMarkdownTabDiskHost): MarkdownTabDiskHost {
-    return createHost({
-      requireStore: () => this.requireStore(),
-      getWorkspaceSessionForWorktree: (worktreeId) =>
-        this.getWorkspaceSessionForWorktree(worktreeId),
-      resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
-      callEnvironment: (environmentId, method, params, expectedPairingRevision) =>
-        this.callOrchestrationWorkerServer(
-          environmentId,
-          method,
-          params,
-          undefined,
-          undefined,
-          expectedPairingRevision === undefined
-            ? undefined
-            : { expectedEnvironmentPairingRevision: expectedPairingRevision }
-        ),
-      environmentPairingRevision: async (environmentId) =>
-        (await this.resolveOrchestrationWorkerServer(environmentId)).pairingRevision
-    })
   }
 }

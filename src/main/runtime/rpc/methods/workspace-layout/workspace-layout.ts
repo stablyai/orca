@@ -2,7 +2,10 @@ import {
   withoutGitGraph,
   type LayoutClientVisibility
 } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
+import {
+  DESKTOP_TAB_KEPT_AT,
+  type BrowserTabClientHost
+} from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   readsGitGraph,
   createGitGraphFrameProjection
@@ -231,7 +234,7 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
           browserHostClientId: command.clientHost.browserHostClientId,
           pairedDeviceId,
           desktopOnly: true,
-          savedAt: Date.now()
+          savedAt: DESKTOP_TAB_KEPT_AT
         }
       : undefined
   }

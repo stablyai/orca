@@ -3,15 +3,15 @@ import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memor
 import { useNow } from '@/lib/window-activity/use-now'
 import { toast } from 'sonner'
 import { botTarget } from '@/lib/bot-hosts'
-import { useBotForChat } from '@/components/bots/bot-workspace'
-import { useBotActivity, useBotActivityRead } from '@/components/bots/use-bot-activity'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
-import { botAutomationWhen } from '@/components/bots/bot-automation-when'
-import { openBotAutomation } from '@/components/bots/bot-automation-open'
+import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
+import { useBotActivity, useBotActivityRead } from '@/components/bots/work/use-bot-activity'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
+import { botAutomationWhen } from '@/components/bots/automations/bot-automation-when'
+import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
 import { deleteAutomationForTarget } from '@/components/automations/hosts/automation-host-client'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { AutomationOnce, WaitEnding } from '../../../../../shared/automation-once'
-import type { BotAutomationFacts } from '../../../../../shared/bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../../../../../shared/bots/automations/bot-automation-rows'
 import {
   automationRowMark,
   waitRowLabel,

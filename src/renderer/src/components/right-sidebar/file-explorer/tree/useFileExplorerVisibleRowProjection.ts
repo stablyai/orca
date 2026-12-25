@@ -11,7 +11,10 @@ import {
   buildIgnoredSet,
   isPathIgnored
 } from '../../../../../../shared/git/status/git-path-decoration'
-import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
+import {
+  relativePathListsEqual,
+  useFileExplorerIgnoredPaths
+} from './use-file-explorer-ignored-paths'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
@@ -157,18 +160,6 @@ export function createVisibleFileExplorerRowProjection(
   }
 
   return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath, compactedLevels)
-}
-
-function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) {
-      return false
-    }
-  }
-  return true
 }
 
 /** Retain equal path-list identity across dirCache wave commits to avoid repeated uncancellable whole-tree ignore queries. */

@@ -6,10 +6,11 @@ import { EmulatorMoreActionsMenu, type EmulatorDeviceActions } from './emulator-
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import type { EmulatorKeyboardControls } from '../input/emulator-keyboard-submenu'
 import { EmulatorFrameMenu } from '../frame/emulator-frame-menu'
 import type { EmulatorFrameSelection } from '../frame/emulator-frame-radio-group'
 import type { EmulatorPlatform } from '../session/emulator-rotation'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
@@ -26,6 +27,7 @@ type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
   onShutdown: () => void
   platform: EmulatorPlatform
   actions: EmulatorDeviceActions
+  keyboard: EmulatorKeyboardControls
 }
 
 export function EmulatorPaneToolbar({
@@ -43,7 +45,8 @@ export function EmulatorPaneToolbar({
   frame,
   onFrameChange,
   platform,
-  actions
+  actions,
+  keyboard
 }: EmulatorPaneToolbarProps) {
   const t = useTranslate()
   // Show preview/control connection state rather than CoreSimulator boot state.
@@ -149,6 +152,7 @@ export function EmulatorPaneToolbar({
           platform={platform}
           disabled={loading}
           actions={actions}
+          keyboard={keyboard}
           frameSelection={{ frame, onFrameChange }}
         />
       )}
