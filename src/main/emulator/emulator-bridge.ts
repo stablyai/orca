@@ -9,10 +9,7 @@ import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { EmulatorBridgeOptions } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
 import { EmulatorSessionRegistry } from './emulator-session-registry'
-import {
-  EmulatorStartLeaseRegistry,
-  type EmulatorStartLease
-} from './emulator-start-lease-registry'
+import { EmulatorStartLeaseRegistry } from './emulator-start-lease-registry'
 import { listAvailableEmulatorDevices } from './emulator-device-inventory'
 import { IosEmulatorBackend } from './backends/ios-emulator-backend'
 import { AndroidEmulatorBackend } from './backends/android-emulator-backend'
@@ -21,6 +18,7 @@ import type {
   EmulatorBackendCapabilities,
   EmulatorBackendKind,
   EmulatorDevice,
+  EmulatorStartOptions,
   EmulatorTargetOpts
 } from './backends/emulator-backend'
 
@@ -75,6 +73,8 @@ export class EmulatorBridge {
   ): void {
     this.sessionRegistry.registerActive(worktreeId, info, options)
   }
+
+  attachedWorktrees = (): string[] => this.sessionRegistry.attachedWorktrees()
 
   unregisterActiveEmulator(worktreeId: string): void {
     this.sessionRegistry.unregisterWorktree(worktreeId)
@@ -234,9 +234,9 @@ export class EmulatorBridge {
     return run(backend, device)
   }
 
-  async acquireHelperForDevice(device: string): Promise<EmulatorStartLease> {
+  async acquireHelperForDevice(device: string, options: EmulatorStartOptions = {}) {
     const backend = await this.backendForDevice(device)
-    return this.startLeases.acquire(backend, device, (info) =>
+    return this.startLeases.acquire(backend, device, options, (info) =>
       this.sessionRegistry.hasActiveWorktreeForSession(info.deviceUdid)
     )
   }

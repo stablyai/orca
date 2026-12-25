@@ -1,3 +1,4 @@
+import { TerminalPaneWaits } from '../view/terminal-pane-waits'
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
@@ -29,7 +30,13 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
     opts: SplitPaneInMainOptions
   ): Promise<RuntimeTerminalSplit>
 
-  protected abstract waitForLeafInTab(tabId: string, leafId: string): Promise<string>
+  readonly paneWaits = new TerminalPaneWaits(this.graphSyncCallbacks, {
+    getLeaves: () => this.leaves.values(),
+    getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
+    issueHandle: (leaf) => this.issueHandle(leaf),
+    resolveLeafForHandle: (handle) => this.resolveLeafForHandle(handle),
+    getHandleRecord: (handle) => this.handles.get(handle)
+  })
 
   private readonly rendererSplits = new RendererSplitLedger()
 
@@ -120,7 +127,7 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
     split: RendererSplit,
     leafId: string
   ): Promise<RuntimeTerminalSplit> {
-    const handle = await this.waitForLeafInTab(split.tabId, leafId)
+    const handle = await this.paneWaits.waitForPaneHandle(split.tabId, leafId)
     return { handle, tabId: split.tabId, paneRuntimeId: split.paneRuntimeId, leafId }
   }
 }

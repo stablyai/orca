@@ -19,25 +19,36 @@ import {
 } from '../../../../../shared/agent-status/process/agent-process-recognition'
 import { resolveStructuredWorkerAuthority } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
-import type { OrchestrationDb } from '../../db/orchestration-db'
-import {
-  orchestrationMailNotice,
-  type AgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
+import { OrchestrationMailboxTerminals } from './mailbox-terminal-identity'
+import { StructuredSessionMail } from './structured-session-mail'
 import {
   structuredMailboxCustody,
-  structuredSessionIdleEdgeMailboxes,
   type StructuredMailboxCustody
 } from './structured-session-mail-target'
-import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assignee'
-import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
-import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptAgentWakes {
+  protected readonly mailboxTerminals = new OrchestrationMailboxTerminals({
+    identity: this.terminalIdentity,
+    getPtyForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
+    getPtyForHandle: (handle) => this.getTerminalPtyForHandle(handle).pty,
+    getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+    getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
+    paneKeyOf: (pty) => this.paneOfPty(pty).paneKey
+  })
+
+  readonly structuredSessionMail = new StructuredSessionMail({
+    getPointerDelivery: () => this.orchestrationStructuredMailboxPointerDelivery,
+    getModelWait: () => this.chatWorkerModelWait,
+    getTurnStopReportDeps: () => this.workerTurnStopReportDeps,
+    getExistingDb: () => this.getExistingOrchestrationDb(),
+    deliverMailbox: (mailbox) => this.deliverPendingMessagesForHandle(mailbox),
+    failDispatchOnExit: (handle, paneKey, cause) =>
+      this.failActiveDispatchOnExit(handle, paneKey, cause),
+    publishSleepingMail: (scope) => this.publishSleepingMail(scope)
+  })
+
   protected terminalIdentitySources = () => ({
     handles: this.handles,
     sshTerminals: this.orchestrationCompatibilitySshTerminals,
@@ -181,105 +192,12 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
   }
 
-  /** The structured idle edge: any journal movement is a chance to redrive parked mail. */
-  notifyStructuredSessionJournalActivity(sessionId: string): void {
-    this.orchestrationStructuredMailboxPointerDelivery.onJournalActivity(sessionId)
-  }
-
-  /** Retry parked mail on working/idle edges; at idle re-derive owned mailboxes for workers and chats. */
-  onStructuredSessionStatusForMail(summary: {
-    sessionId: string
-    status: 'working' | 'attention' | 'idle' | null
-  }): void {
-    // A repeat (a streamed revision republishes the same status) is nothing new to mail; what the
-    // journal changes, the parked mail's own watch hears.
-    const delivery = this.orchestrationStructuredMailboxPointerDelivery
-    if (!delivery.statusChanged(summary.sessionId, summary.status)) {
-      return
-    }
-    try {
-      this.chatWorkerModelWait.observe(summary.sessionId, summary.status)
-    } catch (error) {
-      console.warn('[orchestration] chat model-wait watch failed', summary.sessionId, error)
-    }
-    if (summary.status === 'attention') {
-      return
-    }
-    // Log failures without blocking the later first-turn workspace rename.
-    try {
-      if (summary.status === 'working') {
-        observeChatWorkerWorking(summary.sessionId, this.workerTurnStopReportDeps)
-        // A working edge can follow a human answer, unblocking parked mail too.
-        this.notifyStructuredSessionJournalActivity(summary.sessionId)
-        return
-      }
-      this.redriveStructuredSessionMail(summary.sessionId)
-    } catch (error) {
-      console.warn('[orchestration] structured session mail redrive failed', {
-        sessionId: summary.sessionId,
-        error: errorMessage(error)
-      })
-    }
-  }
-
-  /** A chat's idle edge for its mail: parked mail retried, and the mailboxes it owns re-derived. */
-  redriveStructuredSessionMail(sessionId: string): void {
-    this.notifyStructuredSessionJournalActivity(sessionId)
-    const openDb = () => this.getExistingOrchestrationDb()
-    const deliver = (mailbox: string) => this.deliverPendingMessagesForHandle(mailbox)
-    structuredSessionIdleEdgeMailboxes(sessionId, openDb).forEach(deliver)
-  }
-
-  /** A closed chat ends its workers' Dispatches as a closed terminal does; /clear successors retain their work. */
-  onStructuredSessionTabHidden(sessionId: string): void {
-    try {
-      const db = this.getExistingOrchestrationDb()
-      for (const worker of db ? closedChatWorkersForSession(sessionId, db) : []) {
-        this.failActiveDispatchOnExit(worker.handle, worker.paneKey, OPERATOR_CLOSE_EXIT_CAUSE)
-      }
-    } catch (error) {
-      console.warn('[orchestration] settling a closed chat worker failed', {
-        error: errorMessage(error)
-      })
-    }
-  }
-
-  /** Settlement drops anything parked for the session; nothing will ever redrive it again. */
   forgetStructuredSessionMail(sessionId: string): void {
-    this.orchestrationStructuredMailboxPointerDelivery.forgetSession(sessionId)
-    this.chatWorkerModelWait.end(sessionId)
+    this.structuredSessionMail.forget(sessionId)
   }
 
-  /** After a check, move, takeover or reset, delete the cards that would hand a chat mail it no
-   *  longer owes. Visible cleanup only: it never holds up the action that called it. `mailboxes`:
-   *  only those the action touched; without it, every mailbox (a reset, a store becoming readable). */
   withdrawStaleChatMail(touched?: Iterable<string>): void {
-    const mailboxes = touched && [...touched]
-    this.publishSleepingMail(mailboxes ? { mailboxes } : undefined)
-    this.orchestrationStructuredMailboxPointerDelivery.withdrawStale(mailboxes)
-  }
-
-  /** Read current mailbox custody without settling a card or its reservation. */
-  structuredChatMailOwed(
-    sessionId: string,
-    from: AgentMessageSource,
-    claimedDeliveryId?: string
-  ): QueuedMessageOwed {
-    if (!orchestrationMailNotice(from)) {
-      return 'owed'
-    }
-    let db: OrchestrationDb | null
-    try {
-      db = this.getExistingOrchestrationDb()
-    } catch {
-      return 'unavailable'
-    }
-    return this.orchestrationStructuredMailboxPointerDelivery.owedNow(
-      sessionId,
-      from,
-      db,
-      claimedDeliveryId
-    )
+    this.structuredSessionMail.withdrawStale(touched)
   }
 
   /** Resolve every structured-owned mailbox here; declining Run or direct mail would leave both delivery lanes refusing it. */

@@ -194,7 +194,12 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
       pairingPublicKeyB64: NEW_KEY
     })
     expect(chain()).toEqual([])
-    const state = { repos: [row], folderWorkspaces: [], projectGroups: [] }
+    const state = {
+      repos: [row],
+      folderWorkspaces: [],
+      projectGroups: [],
+      savedTabs: { tabsByWorktree: {} }
+    }
     expect(planWslMove(userDataPath, state, 'Ubuntu', holding)).toMatchObject({
       outcome: 'ready',
       plan: { repoIds: ['repo-1'] }
