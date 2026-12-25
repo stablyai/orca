@@ -7,8 +7,9 @@ export type EditorBufferKept = {
   draft: string | undefined
   /** The views that closed; their model stays alive while the record is kept. */
   viewIds: readonly string[]
-  /** The removal notice offering the text back; dismissing it releases only its own records. */
-  notice: number
+  /** The removal notice offering the text back; dismissing it releases only its own records.
+   *  Absent for text typed while its tab closed: that stays until the file opens again. */
+  notice?: number
 }
 
 export type EditorBufferKeptRecords = Record<string, EditorBufferKept>
@@ -16,7 +17,7 @@ export type EditorBufferKeptRecords = Record<string, EditorBufferKept>
 /** Closing writes carry editorBufferKeepRequest for record middleware; consume without storing it. */
 export type EditorBufferKeepRequest = {
   viewIds: ReadonlySet<string>
-  notice: number
+  notice?: number
 }
 
 /** One write can close views two purges asked to keep. */
