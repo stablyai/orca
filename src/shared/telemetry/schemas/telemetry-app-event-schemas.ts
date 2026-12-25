@@ -21,6 +21,13 @@ import {
   requestKindSchema,
   workspaceSourceSchema
 } from './telemetry-property-schemas'
+import {
+  agentHookProfileSchema,
+  agentHookSetupSchema,
+  agentHookStartHostSchema,
+  agentHookStateSchema,
+  agentHookSurfaceSchema
+} from './telemetry-agent-hook-event-schemas'
 import { workspaceCreatedTimingProperties } from './telemetry-workspace-create-schemas'
 
 // Cohort signal (repo count at emit time); `.optional()` lets a fail-soft `undefined` validate.
@@ -47,6 +54,9 @@ export const appOpenedSchema = lazyZodSchema(() =>
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
       app_rail_auto_hide: z.boolean().optional(),
+      hook_profile: agentHookProfileSchema.optional(),
+      hooks: agentHookStateSchema.optional(),
+      surface: agentHookSurfaceSchema.optional(),
       // Accept retired sampling fields from older callers; current builds no longer emit them.
       tab_close_sampled: z.boolean().optional(),
       tab_close_sample_rate: z.literal(0.1).optional(),
@@ -179,7 +189,11 @@ export const agentStartedSchema = lazyZodSchema(() =>
       agent_kind: agentKindSchema,
       launch_source: launchSourceSchema,
       request_kind: requestKindSchema,
-      nth_repo_added: nthRepoAddedSchema
+      nth_repo_added: nthRepoAddedSchema,
+      hook_profile: agentHookProfileSchema.optional(),
+      hooks: agentHookStateSchema.optional(),
+      hook_setup: agentHookSetupSchema.optional(),
+      host: agentHookStartHostSchema.optional()
     })
     .strict()
 )
