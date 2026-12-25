@@ -40,6 +40,27 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "Secciones de la barra lateral",
+      "hide": "Ocultar esta sección",
+      "customize": "Personalizar la barra lateral",
+      "open": "Ajustes de la barra lateral",
+      "intro": {
+        "title": "Haz tuya la barra lateral",
+        "body": "Muestra solo las secciones que usas: Proyectos, Bots o la nueva vista Hilos.",
+        "notNow": "Ahora no",
+        "preview": "Probar",
+        "previewTitle": "Elige tus secciones",
+        "previewBody": "La barra lateral se actualiza mientras cambias las opciones. Elige Volver para deshacer tus cambios.",
+        "failed": "No se pudieron guardar los ajustes de la barra lateral. Inténtalo de nuevo.",
+        "laterTitle": "La barra lateral sigue como estaba",
+        "laterDescription": "Puedes mostrar u ocultar secciones cuando quieras en Ajustes › Apariencia.",
+        "keptTitle": "Secciones de la barra lateral guardadas",
+        "keptDescription": "Puedes cambiarlas cuando quieras en Ajustes › Apariencia."
+      },
+      "description": "Mantén visible al menos una sección.",
+      "botsUnavailable": "Los Bots están desactivados."
+    },
     "pages": {
       "groups": {
         "agents": "Agentes",

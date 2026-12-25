@@ -419,6 +419,14 @@
       "bothUpdated": "Alma y memoria actualizadas",
       "memoryUpdated": "Memoria actualizada"
     },
+    "sessionDivider": {
+      "newAgentSession": "Nueva sesión de {{agent}}",
+      "newSession": "Nueva sesión de agente",
+      "historyNotCarried": "Los mensajes anteriores no se transfirieron",
+      "earlierMessages": "Mensajes anteriores",
+      "notCarriedOver": "No transferidos",
+      "carriedOver": "Transferidos"
+    },
     "tidyUp": {
       "tidiedMemory": "Memoria ordenada",
       "changes_one": "{{count}} cambio",
@@ -1577,11 +1585,19 @@
     "tidyUpOff": {
       "turnedOff_one": "Limpieza desactivada: falló {{count}} limpieza. {{error}}",
       "turnedOff_many": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}",
-      "turnedOff_other": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}"
+      "turnedOff_other": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}",
+      "title": "La limpieza está desactivada",
+      "meta_one": "Falló la última limpieza",
+      "meta_other": "Fallaron las últimas {{count}} limpiezas",
+      "meta_many": "Fallaron las últimas {{count}} limpiezas"
     },
     "lookAroundOff": {
       "turnedOff_one": "Vistazo automático desactivado: falló el último {{count}} intento. Vuelve a activarlo en Ajustes.",
       "turnedOff_other": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes.",
+      "title": "La revisión está desactivada",
+      "meta_one": "Falló el último intento",
+      "meta_other": "Fallaron los últimos {{count}} intentos",
+      "meta_many": "Fallaron los últimos {{count}} intentos",
       "turnedOff_many": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes."
     },
     "sharedHeld": {
@@ -1754,6 +1770,9 @@
       "waitingOnTasks_one": "Esperando a que termine {{count}} tarea en segundo plano",
       "waitingOnTasks_other": "Esperando a que terminen {{count}} tareas en segundo plano",
       "waitingOnTasks_many": "Esperando a que terminen {{count}} tareas en segundo plano"
+    },
+    "botNotice": {
+      "settings": "Ajustes"
     },
     "question": {
       "fromChat": "Del chat «{{chat}}»",
@@ -2340,7 +2359,6 @@
         "ranTimes": "{{count}} ejecuciones",
         "didNotFinish": "Sin completar: {{count}}",
         "messages": "{{count}} mensajes",
-        "since": "desde {{time}}",
         "count": "{{count}} actualizaciones",
         "memoryUpdated": "Memoria actualizada",
         "toolAdded": "Herramienta agregada",
@@ -7632,7 +7650,8 @@
       "useChatDefaults": "Usar los valores predeterminados del chat",
       "requests_many": "{{count}} solicitudes",
       "tidyEveryDayLine": "Todos los días después de las {{time}}",
-      "tidyEveryWeekLine": "Cada 7 días después de las {{time}}"
+      "tidyEveryWeekLine": "Cada 7 días después de las {{time}}",
+      "backToChat": "Volver al chat"
     },
     "newHomeChat": {
       "action": "Nuevo chat principal",

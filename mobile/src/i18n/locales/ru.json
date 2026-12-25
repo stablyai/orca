@@ -2499,7 +2499,6 @@
         "ranTimes": "Запусков: {{count}}",
         "didNotFinish": "Не завершено: {{count}}",
         "messages": "Сообщений: {{count}}",
-        "since": "Начало: {{time}}",
         "automationCreated": "Автоматизация создана",
         "automationUpdated": "Автоматизация обновлена",
         "count": "Обновлений: {{count}}",
