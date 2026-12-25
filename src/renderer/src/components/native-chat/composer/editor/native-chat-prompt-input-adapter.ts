@@ -25,7 +25,8 @@ import {
   pastePromptContent,
   promptText,
   promptTextOffset,
-  promptTextPosition
+  promptTextPosition,
+  promptRangeIsPlainText
 } from './native-chat-prompt-document'
 import { openingPromptContent, promptTextContent } from './native-chat-prompt-document-text'
 import {
@@ -147,17 +148,7 @@ export function createNativeChatPromptInput({
   const input: NativeChatComposerInput = {
     capturePlainTextRange: (from, to) => {
       const { doc } = editor.state
-      let plain = true
-      doc.nodesBetween(
-        promptTextPosition(doc, from, 'before'),
-        promptTextPosition(doc, to, 'after'),
-        (node) => {
-          if (node.isInline && !node.isText && node.type.name !== 'hardBreak') {
-            plain = false
-          }
-        }
-      )
-      return plain
+      return promptRangeIsPlainText(doc, from, to)
         ? () => !isNativeChatComposerEditorDisposed(editor) && editor.state.doc === doc
         : null
     },
