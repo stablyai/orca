@@ -177,6 +177,7 @@
         "alreadyAdded": "{{distro}} 已是主機。",
         "distroStopped": "讀取清單後，{{distro}} 已停止。選擇「啟動並新增」以啟動它。",
         "distroUnverifiable": "WSL 沒有回應 {{distro}} 是否正在執行。請重新整理清單，或從對話框新增，系統會視需要啟動它。",
+        "distroListUnavailable": "Windows 沒有向 Orca 提供已安裝的 WSL 發行版清單。請稍後再試。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支援。請在 Windows 終端機中使用以下命令將其轉換為 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安裝的 WSL 發行版。請在 Windows 終端機中執行 {{command}} 查看已安裝的發行版，或重新安裝它後再試一次。",
         "sshManaged": "{{distro}} 已在為「{{server}}」執行 Orca 伺服器，此電腦透過 SSH 存取該伺服器。請先移除該伺服器；目前尚不支援將其移轉為 WSL 主機。"
@@ -15283,6 +15284,7 @@
           "gitRefInvalid": "# 後面的版本不是有效的標籤、分支或提交名稱。",
           "gitRefNotFound": "此存放庫中沒有名為 {{value0}} 的標籤或分支。",
           "gitUnreachable": "無法讀取此存放庫。請檢查 URL，以及你的 Git 帳戶是否有存取權限。",
+          "gitConnectionFailed": "無法連線。請檢查 URL 和你的網路連線。",
           "resolvedLatestTag": "將安裝最新版本 {{value0}}（提交 {{value1}}）。",
           "resolvedTag": "將安裝 {{value0}}（提交 {{value1}}）。",
           "resolvedBranch": "將安裝分支 {{value0}} 的目前狀態（提交 {{value1}}）。",
@@ -26683,6 +26685,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "此開關僅適用於這台電腦。Orca 透過 WSL 或 SSH 設定的伺服器本身不會傳送匿名使用資料。執行 Orca 應用程式的其他電腦有自己的開關。",
+        "diagnosticsThisComputer": "此檔案涵蓋這台電腦上的 Orca，不包括 {{host}} 上的 Orca。",
         "loadFailed": "無法載入此主機的設定。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。",
@@ -30545,6 +30549,9 @@
       "distroReplacedRegistryUnreadable": "無法讀取 Windows 的 WSL 發行版清單，因此未移動任何內容。請再次選擇「移到主機」。",
       "distroReplacedMoveRunning": "移至 {{distro}} 主機的作業已在進行中。完成後請再次選擇「移到主機」。",
       "deferred": "正在完成移至 {{distro}} 主機的操作：部分終端機或聊天仍在忙碌。",
+      "waitingConnectFailed": "由於 Orca 無法連線，移至 {{distro}} 主機的操作正在等待。",
+      "waitingConnectOnLaunchOff": "由於「啟動時連線」已關閉，移至 {{distro}} 主機的操作正在等待。選擇「重新檢查」以繼續。",
+      "waitingTryFailed": "上次移至 {{distro}} 主機的嘗試沒有成功。選擇「重新檢查」以再試一次。",
       "stuck": "先前一次移至 {{distro}} 主機的操作尚未完全結束。",
       "declined": "移動已暫停，因為你已將這些專案帶回這台電腦。",
       "stateLost": "Orca 遺失了你先前為 {{distro}} 所做的選擇，因此不會自動移動這些專案。",
@@ -35336,7 +35343,6 @@
     },
     "pins": {
       "saveFailed": "無法在這台裝置上儲存固定項目。",
-      "added": "已固定 {{name}}",
       "removed": "已取消固定 {{name}}",
       "position": "{{name}}，第 {{at}} 個，共 {{count}} 個",
       "also": "其他固定項目：",
@@ -35882,6 +35888,7 @@
     "toolsLabel": "應用程式工具",
     "workspaces": "工作區",
     "more": "更多",
+    "resources": "資源",
     "customize": "自訂",
     "pageRegion": "頁面",
     "account": "帳戶",
