@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { Button } from '@/components/ui/button'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { cn } from '@/lib/class-names'
@@ -57,6 +58,7 @@ export function PRActionsPanel({
   onMutated: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const [statePending, setStatePending] = useState(false)
   const [mergePending, setMergePending] = useState(false)
   const patchWorkItem = appStoreActions.patchWorkItem
@@ -155,7 +157,7 @@ export function PRActionsPanel({
         updates: { state: nextState }
       })
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      toast.success(
+      announce(
         nextState === 'closed'
           ? t('auto.components.GitHubItemDialog.9f88657c4e', 'Pull request closed')
           : t('auto.components.GitHubItemDialog.bd3b4492a0', 'Pull request reopened')
@@ -249,7 +251,7 @@ export function PRActionsPanel({
         )
       }
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      toast.success(t('auto.components.GitHubItemDialog.dbe5e2448e', 'Pull request merged'))
+      announce(t('auto.components.GitHubItemDialog.dbe5e2448e', 'Pull request merged'))
     } catch (err) {
       toast.error(
         readIpcErrorDetail(err) ??
@@ -334,6 +336,7 @@ export function PRActionsPanel({
 
   return (
     <aside className="rounded-lg border border-border/50 bg-card/50 p-3 shadow-xs">
+      {statusRegion}
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <GitPullRequest className="size-3.5 text-muted-foreground" />

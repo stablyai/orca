@@ -48,6 +48,7 @@ export function usePullRequestStateActions({
   projectOrigin,
   localState,
   onStateChange,
+  announce,
   onMutated
 }: {
   item: GitHubWorkItem
@@ -59,6 +60,7 @@ export function usePullRequestStateActions({
   projectOrigin: PullRequestPageProjectOrigin | undefined
   localState: GitHubWorkItem['state']
   onStateChange: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): PullRequestStateActions {
   const [statePending, setStatePending] = useState(false)
@@ -131,6 +133,7 @@ export function usePullRequestStateActions({
         confirm,
         setStatePending,
         applyStatePatch,
+        announce,
         onMutated
       }),
     merge: (method, mergeDisabled) =>
@@ -147,6 +150,7 @@ export function usePullRequestStateActions({
         confirm,
         setMergePending,
         applyStatePatch,
+        announce,
         onMutated
       }),
     setAutoMerge: (mergePresentation) =>
@@ -176,6 +180,7 @@ export function usePullRequestStateActions({
         mergeTarget,
         setReadyPending,
         applyStatePatch,
+        announce,
         onMutated
       })
     },

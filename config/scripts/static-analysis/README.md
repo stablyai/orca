@@ -34,7 +34,7 @@ list and no `--prune`:
 | Check                                                                                                    | Forbids                                                                                                  |
 | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | [`bot-card-field-reader`](ratchets/native-chat/check-bot-card-field-reader-ratchet.mjs)                  | reading a chat card field directly instead of through the shared card readers                            |
-| [`e2e-typecheck`](../typecheck/e2e-admission/check-e2e-typecheck-ratchet.mjs)                            | type errors under `tests/`                                                                               |
+| [`e2e-typecheck`](../typecheck/e2e-admission/check-e2e-typecheck-ratchet.mjs)                            | type errors under `tests/` or the `src/` it imports                                                      |
 | [`memo-translate-subscription`](ratchets/renderer-state/check-memo-translate-subscription-ratchet.mjs)   | a memoized component that would keep the old language after a switch                                     |
 | [`mobile-react-compiler-hazard`](ratchets/react-compiler/check-mobile-react-compiler-hazard-ratchet.mjs) | mobile code React Compiler would run differently                                                         |
 | [`react-compiler-compat`](ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs) (hazards)     | renderer code React Compiler would run differently, outside `config/react-compiler-uncompiled-files.txt` |
