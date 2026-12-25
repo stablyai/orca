@@ -12,7 +12,6 @@ import {
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import { getPathDecoration } from '../../../../../shared/git/status/git-path-decoration'
-import { worktreeHostIgnoresLetterCase } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { DropIndicator } from '../strip/drop-indicator'
 import { reconcileTabOrder } from '../../../lib/workspace/tabs/order/reconcile-tab-order'
@@ -66,7 +65,7 @@ export function resolveTerminalItemTab(
 }
 
 export function resolveEditorTabGitStatus(
-  file: Pick<OpenFile, 'mode' | 'relativePath' | 'filePath' | 'worktreeId'>,
+  file: Pick<OpenFile, 'mode' | 'relativePath' | 'filePath'>,
   statusByRelativePath: Map<string, GitFileStatus>
 ): GitFileStatus | null {
   // Why: a virtual tab's relativePath is its title, which can collide with a real file's path.
@@ -76,8 +75,7 @@ export function resolveEditorTabGitStatus(
   // Git paths use '/'; only a Windows tab path's backslashes are separators.
   return getPathDecoration(
     statusByRelativePath,
-    normalizeRelativePath(file.relativePath, file.filePath),
-    () => worktreeHostIgnoresLetterCase(file.worktreeId, file.filePath)
+    normalizeRelativePath(file.relativePath, file.filePath)
   )
 }
 

@@ -73,9 +73,10 @@ it('finds the committed file under the letter case Git tracks when the host igno
   await rename(join(dir, 'components'), join(dir, 'Components'))
   await writeFile(join(dir, 'Components', 'Card.tsx'), 'new\n')
 
-  const changed = { originalContent: 'old\n', modifiedContent: 'new\n' }
-  expect(await getDiff(dir, 'Components/Card.tsx', false)).toMatchObject(changed)
-  expect(await getDiff(dir, 'Components/Card.tsx', false, true)).toMatchObject(changed)
+  expect(await getDiff(dir, 'Components/Card.tsx', false, true)).toMatchObject({
+    originalContent: 'old\n',
+    modifiedContent: 'new\n'
+  })
   expect(await getBlame(dir, 'Components/Card.tsx')).toMatchObject({
     kind: 'ready',
     headText: 'old\n',

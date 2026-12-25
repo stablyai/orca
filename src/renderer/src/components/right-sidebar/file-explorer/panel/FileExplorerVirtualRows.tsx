@@ -18,7 +18,6 @@ import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projec
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
-import { worktreeHostIgnoresLetterCase } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 
 type NodeActions = {
   onClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
@@ -272,11 +271,9 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
           const selected = selectedPaths.has(n.path)
           // Paths are already normalized at construction; avoid two redundant regexes per row render.
           const normalizedRelativePath = n.relativePath
-          const nodeStatus = getPathDecoration(
-            n.isDirectory ? folderStatusByRelativePath : statusByRelativePath,
-            normalizedRelativePath,
-            () => worktreeHostIgnoresLetterCase(sourceWorkspaceId ?? null, n.path)
-          )
+          const nodeStatus = n.isDirectory
+            ? getPathDecoration(folderStatusByRelativePath, normalizedRelativePath)
+            : getPathDecoration(statusByRelativePath, normalizedRelativePath)
           const isIgnored = shouldShowIgnoredDecoration(
             nodeStatus,
             ignoredByRelativePath,

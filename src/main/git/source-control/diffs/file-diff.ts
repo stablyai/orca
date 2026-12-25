@@ -256,18 +256,21 @@ async function loadDiff(
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
       // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-      const readGitSide = (gitPath: string): Promise<GitBlobReadResult> =>
-        compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', gitPath, options, conversion)
-          : readGitBlobAtIndexPath(worktreePath, gitPath, options, conversion)
+      const readHeadSide = async (): Promise<GitBlobReadResult> => {
+        const blob = await readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+        if (blob.exists || blob.failed) {
+          return blob
+        }
+        const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)
+        return trackedPath === null
+          ? blob
+          : readGitBlobAtOidPath(worktreePath, 'HEAD', trackedPath, options, conversion)
+      }
       blobs = await Promise.all([
-        readGitSide(filePath).then(async (blob) => {
-          const trackedPath =
-            blob.exists || blob.failed
-              ? null
-              : await readTrackedLetterCase(worktreePath, filePath, options)
-          return trackedPath === null ? blob : readGitSide(trackedPath)
-        }),
+        // Only the editor names a file as the disk does; other callers pass Git's own spelling.
+        compareAgainstHead
+          ? readHeadSide()
+          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
         hostWorktreePath
           ? readWorkingTreeFile(
               joinWslUncGitPath(
