@@ -6,7 +6,9 @@ import type {
   LinearIssueTaskUpdateRequest
 } from './agent-access'
 import type { LinearInlineMedia } from './inline-media'
+import type { LinearPriorityLabel } from './priority-label'
 import type { LinearIssueActivityEntry } from './issue-activity'
+import type { LinearMember } from './workspace-types'
 
 export type LinearIssueSummary = {
   id: string
@@ -19,8 +21,10 @@ export type LinearIssueSummary = {
   project?: LinearNamedEntity | null
   cycle?: LinearNamedEntity | null
   assignee?: LinearUserSummary | null
+  creator?: LinearUserSummary | null
   labels: LinearNamedEntity[]
   priority?: number | null
+  priorityLabel?: LinearPriorityLabel
   estimate?: number | null
   dueDate?: string | null
   branchName?: string | null
@@ -45,8 +49,7 @@ export type LinearIssueCommentNode = {
   id: string
   body: string
   bodyTruncated: boolean
-  // Extracted from the full comment body before truncation so media past the
-  // body cap is not lost.
+  // Extract before truncation so media beyond the body cap survives.
   inlineMedia?: LinearInlineMedia[]
   createdAt?: string | null
   updatedAt?: string | null
@@ -130,6 +133,7 @@ export type LinearSearchIssueSummary = Pick<
   | 'project'
   | 'assignee'
   | 'priority'
+  | 'priorityLabel'
   | 'estimate'
   | 'dueDate'
   | 'updatedAt'
@@ -142,23 +146,28 @@ export type LinearSearchIssueSummary = Pick<
 
 export type LinearSearchResult = {
   issues: LinearSearchIssueSummary[]
+  truncated?: boolean
   meta: {
     query: string
     workspaceId?: (string & {}) | 'all'
     limit: number
     returned: number
+    /** Linear's match count before the limit; absent when any workspace could not report one. */
+    total?: number
     limitReached: boolean
     partial: boolean
-    workspaceErrors: {
-      workspace: LinearWorkspaceCandidate
-      code: LinearErrorCode
-      message: string
-    }[]
+    workspaceErrors: LinearWorkspaceReadError[]
   }
 }
 export type LinearWorkspaceCandidate = {
   id: string
   name: string
+}
+
+export type LinearWorkspaceReadError = {
+  workspace: LinearWorkspaceCandidate
+  code: LinearErrorCode
+  message: string
 }
 
 export type LinearWriteIssueRef = {
@@ -181,17 +190,13 @@ export type LinearTeamListResult = {
     workspaceId?: (string & {}) | 'all'
     returned: number
     partial: boolean
-    workspaceErrors: {
-      workspace: LinearWorkspaceCandidate
-      code: LinearErrorCode
-      message: string
-    }[]
+    workspaceErrors: LinearWorkspaceReadError[]
   }
 }
 
 export type LinearTeamMembersResult = {
   team: LinearTeamSummary
-  members: LinearUserSummary[]
+  members: LinearMember[]
   meta: { workspaceId: string; returned: number }
 }
 
@@ -209,19 +214,16 @@ export type LinearTeamLabelsResult = {
 
 export type LinearIssueListResult = {
   issues: LinearSearchIssueSummary[]
+  truncated?: boolean
   meta: {
     filter: LinearIssueListFilter
     workspaceId?: (string & {}) | 'all'
     team?: LinearTeamSummary
-    limit: number
+    limit: number | null
     returned: number
     hasMore: boolean
     partial: boolean
-    workspaceErrors: {
-      workspace: LinearWorkspaceCandidate
-      code: LinearErrorCode
-      message: string
-    }[]
+    workspaceErrors: LinearWorkspaceReadError[]
   }
 }
 
@@ -240,18 +242,15 @@ export type LinearAgentProjectSummary = {
 
 export type LinearProjectListResult = {
   projects: LinearAgentProjectSummary[]
+  truncated?: boolean
   meta: {
     query?: string
     workspaceId?: (string & {}) | 'all'
-    limit: number
+    limit: number | null
     returned: number
     hasMore: boolean
     partial: boolean
-    workspaceErrors: {
-      workspace: LinearWorkspaceCandidate
-      code: LinearErrorCode
-      message: string
-    }[]
+    workspaceErrors: LinearWorkspaceReadError[]
   }
 }
 

@@ -1,41 +1,60 @@
 import { useMemo } from 'react'
+import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
+import { getWorktreeRevealCollapsedGroupKeys } from '../navigation/worktree-reveal-group-keys'
 import type { AppState } from '@/store/types'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import { PINNED_GROUP_KEY, getLineageGroupKey } from '../grouping/group-keys'
-import type { ProjectGroupingModel } from '../grouping/project-grouping'
-import type { WorktreeGroupBy } from '../grouping/row-types'
-import { getGroupKeysForWorktree } from '../grouping/worktree-group-keys'
-import { getWorktreeLineageAncestors } from '../../worktree-lineage-projection'
+import type {
+  PinnedWorktreeDisplayPolicy,
+  WorktreeGroupBy
+} from '../../../../../../shared/sidebar-list/row-types'
+import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import { getFolderWorkspaceRevealGroupKeys } from '../navigation/folder-reveal'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 // While the agent send picker targets a workspace, force open every section that hides it.
 export function useEffectiveCollapsedGroups(args: {
+  occurrencePlan?: SidebarOccurrencePlan
+  hostScopedGroups?: boolean
   collapsedGroups: Set<string>
   agentSendTargetWorktreeId: string | null
   groupBy: WorktreeGroupBy
+  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
+  worktrees: readonly Worktree[]
+  visibleWorktrees: readonly Worktree[]
+  filterRepoIds?: readonly string[]
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>
   worktreeLineageById: Record<string, WorktreeLineage>
   prCache: AppState['prCache'] | null
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
-  settings: AppState['settings']
   projectGroups: readonly ProjectGroup[]
   projectGrouping: ProjectGroupingModel
+  folderWorkspaces: readonly FolderWorkspace[]
+  defaultHostId: ExecutionHostId
 }): Set<string> {
   const {
+    occurrencePlan,
     collapsedGroups,
+    hostScopedGroups = false,
     agentSendTargetWorktreeId,
     groupBy,
+    pinnedDisplayPolicy,
+    worktrees,
+    visibleWorktrees,
+    filterRepoIds,
     repoMap,
     worktreeMap,
     worktreeLineageById,
     prCache,
     workspaceStatuses,
-    settings,
     projectGroups,
-    projectGrouping
+    projectGrouping,
+    folderWorkspaces,
+    defaultHostId
   } = args
   return useMemo(() => {
     if (!agentSendTargetWorktreeId) {
@@ -43,45 +62,62 @@ export function useEffectiveCollapsedGroups(args: {
     }
     const targetWorktree = worktreeMap.get(agentSendTargetWorktreeId)
     if (!targetWorktree) {
-      return collapsedGroups
+      // Folder workspaces are absent from worktreeMap but still need picker-driven section reveal.
+      const folderKeys = getFolderWorkspaceRevealGroupKeys(
+        agentSendTargetWorktreeId,
+        folderWorkspaces,
+        projectGroups,
+        { groupBy, pinnedDisplayPolicy, workspaceStatuses, defaultHostId, hostScopedGroups }
+      )
+      if (folderKeys.length === 0) {
+        return collapsedGroups
+      }
+      const nextForFolder = new Set(collapsedGroups)
+      for (const groupKey of folderKeys) {
+        nextForFolder.delete(groupKey)
+      }
+      return nextForFolder
     }
     const next = new Set(collapsedGroups)
-    if (targetWorktree.isPinned) {
-      next.delete(PINNED_GROUP_KEY)
-    } else {
-      for (const groupKey of getGroupKeysForWorktree(
-        groupBy,
-        targetWorktree,
-        repoMap,
-        prCache,
-        workspaceStatuses,
-        settings,
-        projectGroups,
-        projectGrouping
-      )) {
-        next.delete(groupKey)
-      }
-    }
-
-    for (const parent of getWorktreeLineageAncestors(
-      targetWorktree,
+    for (const groupKey of getWorktreeRevealCollapsedGroupKeys({
+      occurrencePlan,
+      worktree: targetWorktree,
+      worktrees,
+      visibleWorktrees,
+      filterRepoIds,
       worktreeLineageById,
-      worktreeMap
-    )) {
-      next.delete(getLineageGroupKey(parent.id))
+      repoMap,
+      defaultHostId,
+      hostScopedGroups,
+      collapsedGroups,
+      groupBy,
+      pinnedDisplayPolicy,
+      prCache,
+      workspaceStatuses,
+      projectGroups,
+      projectGrouping
+    })) {
+      next.delete(groupKey)
     }
     return next
   }, [
     agentSendTargetWorktreeId,
+    occurrencePlan,
     collapsedGroups,
+    hostScopedGroups,
     groupBy,
+    pinnedDisplayPolicy,
+    worktrees,
+    visibleWorktrees,
+    filterRepoIds,
     prCache,
     projectGroups,
     projectGrouping,
     repoMap,
-    settings,
     workspaceStatuses,
     worktreeLineageById,
-    worktreeMap
+    worktreeMap,
+    folderWorkspaces,
+    defaultHostId
   ])
 }

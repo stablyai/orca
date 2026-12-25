@@ -1,24 +1,55 @@
-import type { ProjectHostSetup } from '../../../shared/project-types'
-import { toSshExecutionHostId } from '../../../shared/execution-host'
-import type { StoreOwnedPersistedState } from '../loading-store/store-owned-state'
+import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
+import type { ProjectHostSetup } from '../../../shared/project/project-types'
+import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
+  migrateFolderWorkspaceHostSshTargetId,
   migrateUiHostScopeSshTargetId,
   migrateWorkspaceSessionSshTargetId
-} from '../../ssh/ssh-target-id-migration'
-import type { ProtectedSecretPersistence } from '../../protected-secret-persistence'
-import { sshPtyOwnerLeaseSecretSlot } from '../../protected-secret-persistence'
+} from '../../ssh/targets/ssh-target-id-migration'
+import type { ProtectedSecretPersistence } from '../../credentials/protected-secret-persistence'
+import { sshPtyOwnerLeaseSecretSlot } from '../../credentials/protected-secret-persistence'
+import {
+  migrateRetirementNamespaceHostIdentity,
+  sshHostIdentity
+} from '../../workspaces/removal/retirement/worktree-retirement-namespace'
+import {
+  migrateAutomationHostFilterSshTargetId,
+  migrateAutomationsForSshReadoption
+} from '../../automations/ownership/automation-ssh-readoption-migration'
+import { automationIdsPinnedToSshTarget } from '../scheduling-automations/automation-owner-projection'
+import { reassignCanonicalWorktreeMetadataHost } from './canonical-worktree-host-reassignment'
 
 export type SshTargetReassignmentOperations = {
-  state: StoreOwnedPersistedState
+  state: PersistedState
   protectedSecrets: Pick<ProtectedSecretPersistence, 'removeRetainedBlob'>
   syncProjectHostSetupCompatibilityState: () => void
   scheduleSave: () => void
 }
 
-/**
- * Re-point every repo and worktree meta pinned to a removed SSH target id onto
- * a re-added target's id so orphaned workspaces reattach. Returns re-pointed repo ids.
- */
+/** Copy endpoint history but move obsolete row-ID namespaces after target rotation. */
+function migrateRetirementNamespaces(
+  state: PersistedState,
+  oldTargetId: string,
+  newTargetId: string
+): boolean {
+  const newTarget = state.sshTargets.find((target) => target.id === newTargetId)
+  if (!newTarget) {
+    return false
+  }
+  const tombstone = state.removedSshTargetTombstones?.find(
+    (entry) => entry.oldTargetId === oldTargetId
+  )
+  return migrateRetirementNamespaceHostIdentity(state.retiredWorktreeNamesByNamespace, {
+    // Removed row IDs have no remaining owner.
+    moveFrom: [toSshExecutionHostId(oldTargetId)],
+    // Another target may still use the old endpoint; retain its history.
+    copyFrom: tombstone ? [sshHostIdentity(tombstone)] : [],
+    to: sshHostIdentity(newTarget)
+  })
+}
+
+/** Reassign removed-target carriers to the replacement target so workspaces can reattach. */
 export function reassignSshTargetId(
   operations: SshTargetReassignmentOperations,
   oldTargetId: string,
@@ -39,40 +70,82 @@ export function reassignSshTargetId(
     if (matchesConnection) {
       repo.connectionId = newTargetId
     }
-    // Why: don't stamp executionHostId where it was unset — addRemoteRepoFromPath repos derive the host from connectionId.
+    // Unstamped legacy repos derive host identity from connectionId.
     if (matchesHost) {
       repo.executionHostId = newHostId
     }
     repoIds.add(repo.id)
   }
-  // Re-point worktree metas whose hostId pointed at the old SSH host.
+  // Recover canonical-only metadata before rewriting locator aliases.
+  const identityResult = reassignCanonicalWorktreeMetadataHost(
+    operations.state,
+    oldHostId,
+    newHostId
+  )
   let metaChanged = false
-  for (const meta of Object.values(operations.state.worktreeMeta)) {
-    if (meta.hostId === oldHostId) {
-      meta.hostId = newHostId
+  for (const [worktreeId, meta] of Object.entries(operations.state.worktreeMeta)) {
+    if (meta.hostId === oldHostId && !identityResult.preservedWorktreeIds.has(worktreeId)) {
+      operations.state.worktreeMeta[worktreeId] = { ...meta, hostId: newHostId }
       metaChanged = true
     }
   }
-  // Why: any carrier still holding the old id later throws `SSH target not found` (STA-1468); migrate them all.
-  let carrierChanged = migrateWorkspaceSessionSshTargetId(
+  // Stale carrier IDs otherwise cause SSH target not found on later use.
+  // Publish replacements: rollback of an in-flight session write keeps the previous objects.
+  let carrierChanged = false
+  const localSession = migrateWorkspaceSessionSshTargetId(
     operations.state.workspaceSession,
     oldTargetId,
     newTargetId
   )
-  for (const session of Object.values(operations.state.workspaceSessionsByHostId ?? {})) {
-    if (session && migrateWorkspaceSessionSshTargetId(session, oldTargetId, newTargetId)) {
-      carrierChanged = true
-    }
+  if (localSession) {
+    operations.state.workspaceSession = localSession
+    carrierChanged = true
   }
-  // Why: partitions are read by host id; re-key from the removed id to the new one (keep new if it already exists).
-  const partitions = operations.state.workspaceSessionsByHostId
+  const published = operations.state.workspaceSessionsByHostId
+  let partitions = replaceWorkspaceSessionPartitions(published, (session) =>
+    migrateWorkspaceSessionSshTargetId(session, oldTargetId, newTargetId)
+  )
+  // Host-keyed partitions follow the new ID; existing destinations win.
   const oldPartition = partitions?.[oldHostId]
   if (partitions && oldPartition) {
-    delete partitions[oldHostId]
-    partitions[newHostId] ??= oldPartition
+    // Rekey the private copy when there is one; never the published map.
+    const rekeyed = partitions === published ? { ...partitions } : partitions
+    delete rekeyed[oldHostId]
+    rekeyed[newHostId] ??= oldPartition
+    partitions = rekeyed
+  }
+  if (partitions !== published) {
+    operations.state.workspaceSessionsByHostId = partitions
     carrierChanged = true
   }
   if (migrateUiHostScopeSshTargetId(operations.state.ui, oldTargetId, newTargetId)) {
+    carrierChanged = true
+  }
+  if (migrateRetirementNamespaces(operations.state, oldTargetId, newTargetId)) {
+    carrierChanged = true
+  }
+  const workspacePinnedAutomationIds = automationIdsPinnedToSshTarget(operations.state, oldTargetId)
+  if (migrateFolderWorkspaceHostSshTargetId(operations.state, oldTargetId, newTargetId)) {
+    carrierChanged = true
+  }
+  if (
+    migrateAutomationsForSshReadoption({
+      automations: operations.state.automations ?? [],
+      automationRuns: operations.state.automationRuns ?? [],
+      replaceAutomationRuns: (runs) => {
+        operations.state.automationRuns = runs
+      },
+      oldTargetId,
+      newTargetId,
+      workspacePinnedAutomationIds,
+      newTargetGeneration: (operations.state.sshTargets ?? []).find(
+        (target) => target.id === newTargetId
+      )?.generation
+    })
+  ) {
+    carrierChanged = true
+  }
+  if (migrateAutomationHostFilterSshTargetId(operations.state.ui, oldTargetId, newTargetId)) {
     carrierChanged = true
   }
   for (const lease of operations.state.sshRemotePtyLeases ?? []) {
@@ -99,7 +172,6 @@ export function reassignSshTargetId(
       (entry) =>
         entry !== setup && entry.projectId === setup.projectId && entry.hostId === newHostId
     )
-    // Why: drop the old ghost row that would violate (projectId, hostId) uniqueness with the re-added host's setup.
     if (duplicate) {
       setupsChanged = true
       continue
@@ -112,11 +184,21 @@ export function reassignSshTargetId(
   if (setupsChanged) {
     operations.state.projectHostSetups = keptSetups
   }
-  // Why: repo-row and host-setup rewrites affect host-setup compatibility; meta-only rewrites don't, so gate the sync here.
+  // Only repo/setup edits affect host-setup compatibility.
   if (repoIds.size > 0 || setupsChanged) {
     operations.syncProjectHostSetupCompatibilityState()
   }
-  if (repoIds.size > 0 || metaChanged || carrierChanged || setupsChanged) {
+  if (
+    repoIds.size > 0 ||
+    metaChanged ||
+    carrierChanged ||
+    setupsChanged ||
+    identityResult.changed
+  ) {
+    // Publish new array identities so cached lists see the in-place ownership rewrites.
+    operations.state.repos = [...operations.state.repos]
+    operations.state.automations = [...(operations.state.automations ?? [])]
+    operations.state.automationRuns = [...(operations.state.automationRuns ?? [])]
     operations.scheduleSave()
   }
   return [...repoIds]

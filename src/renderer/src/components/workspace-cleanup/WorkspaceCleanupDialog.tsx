@@ -1,46 +1,37 @@
-import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
-import { useShallow } from 'zustand/react/shallow'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from '@/store/shallow'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
-import { activateAndRevealWorktree } from '@/lib/worktree-activation'
-import { translate } from '@/i18n/i18n'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { WorkspaceCleanupConfirmStep } from './removal/workspace-cleanup-confirm-step'
+import { WorkspaceCleanupRunStep } from './removal/run/workspace-cleanup-run-step'
+import { useWorkspaceCleanupRunStore } from './removal/run/workspace-cleanup-run-store'
 import {
-  canQueueWorkspaceCleanupCandidate,
-  type WorkspaceCleanupCandidate
-} from '../../../../shared/workspace-cleanup'
-import type { WorkspaceCleanupDeletionPhase } from './workspace-cleanup-candidate-row'
-import { WorkspaceCleanupBrowseToolbar } from './workspace-cleanup-browse-toolbar'
-import { WorkspaceCleanupConfirmRemove } from './workspace-cleanup-confirm-remove'
-import { WorkspaceCleanupDialogHeader } from './workspace-cleanup-dialog-header'
+  focusWorkspaceCleanupConfirmOpener,
+  type WorkspaceCleanupConfirmOpener
+} from './dialog/workspace-cleanup-confirm-opener-focus'
+import { WorkspaceCleanupConfirmStopAgents } from './removal/agent-consent/workspace-cleanup-confirm-stop-agents'
 import {
-  WorkspaceCleanupInitialScanBanner,
-  WorkspaceCleanupNotice,
-  WorkspaceCleanupSkeletonRows
-} from './workspace-cleanup-dialog-notices'
-import { WorkspaceCleanupRowList } from './workspace-cleanup-row-list'
-import { formatWorkspaceCleanupScanNotice } from './workspace-cleanup-scan-notice'
-import {
-  applyWorkspaceCleanupGitEvidence,
-  needsWorkspaceCleanupGitEvidence
-} from './workspace-cleanup-git-evidence'
-import { useWorkspaceCleanupBrowseState } from './use-workspace-cleanup-browse-state'
+  getWorkspaceCleanupDeletionPhaseByIdentity,
+  selectWorkspaceCleanupDeletionPhases
+} from './removal/workspace-cleanup-deletion-phases'
+import { WorkspaceCleanupDialogBanners } from './dialog/workspace-cleanup-dialog-notices'
+import { formatWorkspaceCleanupScanNotice } from './scanning/workspace-cleanup-scan-notice'
+import { applyWorkspaceCleanupGitEvidence } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
 import {
   useWorkspaceCleanupDialogLifecycle,
   type WorkspaceCleanupDialogLifecycle
-} from './use-workspace-cleanup-dialog-lifecycle'
-import { useWorkspaceCleanupFacetRows } from './use-workspace-cleanup-facet-rows'
-import { useWorkspaceCleanupGitEvidence } from './use-workspace-cleanup-git-evidence'
-import { useWorkspaceCleanupRowOrder } from './use-workspace-cleanup-row-order'
+} from './dialog/use-workspace-cleanup-dialog-lifecycle'
+import { useWorkspaceCleanupGitEvidence } from './candidate-evidence/use-workspace-cleanup-git-evidence'
 import {
-  formatVanishedSelectionNotice,
-  getDefaultSelectedWorkspaceCleanupIds,
-  toggleSetMember
-} from './workspace-cleanup-selection-model'
+  getLiveWorkspaceCleanupConfirmCandidates,
+  pruneWorkspaceCleanupSelection
+} from './browse/workspace-cleanup-presets'
+import {
+  DEFAULT_WORKSPACE_CLEANUP_PICK_VIEW,
+  WorkspaceCleanupPickStep
+} from './dialog/workspace-cleanup-pick-step'
 
-/** One filterable list of every workspace Orca knows about. */
 export default function WorkspaceCleanupDialog(): React.JSX.Element | null {
   const lifecycle = useWorkspaceCleanupDialogLifecycle()
   if (!lifecycle.mountedContent) {
@@ -55,97 +46,77 @@ function WorkspaceCleanupDialogContent({
   closeModal,
   selectedIds,
   setSelectedIds,
+  bulkPickedIds,
+  setBulkPickedIds,
+  selectionsKept,
+  openedAt,
   removal,
   startWorkspaceCleanupScan
 }: WorkspaceCleanupDialogLifecycle): React.JSX.Element {
-  const scan = useAppStore((s) => s.workspaceCleanupScan)
-  const scanProgress = useAppStore((s) => s.workspaceCleanupProgress)
-  const error = useAppStore((s) => s.workspaceCleanupError)
-  const spaceError = useAppStore((s) => s.workspaceSpaceScanError)
-  const repos = useAppStore((s) => s.repos)
-  const markCandidateViewed = useAppStore((s) => s.markWorkspaceCleanupCandidateViewed)
-  const dismissCandidates = useAppStore((s) => s.dismissWorkspaceCleanupCandidates)
-  const refreshWorkspaceSpace = useAppStore((s) => s.refreshWorkspaceSpace)
-  const workspaceSpaceScanning = useAppStore((s) => s.workspaceSpaceScanning)
-  const workspaceSpaceProgress = useAppStore((s) => s.workspaceSpaceScanProgress)
-  const deletionPhaseByWorktreeId = useAppStore(
-    useShallow((s) => {
-      const phases: Record<string, WorkspaceCleanupDeletionPhase> = {}
-      for (const [worktreeId, state] of Object.entries(s.deleteStateByWorktreeId)) {
-        if (state.isDeleting) {
-          phases[worktreeId] = state.phase ?? 'deleting'
-        }
-      }
-      return phases
-    })
+  const scan = useAppStoreKey('workspaceCleanupScan')
+  const scanRevision = useAppStoreKey('workspaceCleanupScanRevision')
+  const scanProgress = useAppStoreKey('workspaceCleanupProgress')
+  const error = useAppStoreKey('workspaceCleanupError')
+  const repos = useAppStoreKey('repos')
+  const genericDeletionPhaseByWorktreeId = useAppStore(
+    useShallow(selectWorkspaceCleanupDeletionPhases)
   )
-  const deletingWorktreeIds = useMemo(
-    () => new Set(Object.keys(deletionPhaseByWorktreeId)),
-    [deletionPhaseByWorktreeId]
-  )
-
-  const browse = useWorkspaceCleanupBrowseState()
-  // Why: facet counts/options are only rendered inside the filter popover;
-  // tracking its open state lets their O(N) passes skip while it is closed.
-  const [facetPanelOpen, setFacetPanelOpen] = useState(false)
-  const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(() => new Set())
-  const [rowsScrollElement, setRowsScrollElement] = useState<HTMLDivElement | null>(null)
-  const selectedDefaultsScanAtRef = useRef<number | null>(null)
-  const wasOpenRef = useRef(open)
-  // Why: a refresh completing mid-open must not clobber a selection the user
-  // already made (or was given) for this open — defaults apply at most once.
-  const defaultsAppliedForOpenRef = useRef(false)
-  const selectionTouchedRef = useRef(false)
-  const mountedRef = useMountedRef()
-
-  // Why: the facet clock must be stable across renders but never older than
-  // this open — a hydrated snapshot's scannedAt can be days stale, which would
-  // misbucket idle thresholds and keep dead agent statuses "fresh".
-  const [openedAt, setOpenedAt] = useState(() => Date.now())
-
-  useEffect(() => {
-    if (open && !wasOpenRef.current) {
-      defaultsAppliedForOpenRef.current = false
-      selectionTouchedRef.current = false
-      setOpenedAt(Date.now())
+  // Why local state: this content unmounts on close, so every open starts on All.
+  const [view, setView] = useState(DEFAULT_WORKSPACE_CLEANUP_PICK_VIEW)
+  // Why: closing lingers 300ms mounted, so a quick reopen must reset the view itself.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setView(DEFAULT_WORKSPACE_CLEANUP_PICK_VIEW)
     }
-    wasOpenRef.current = open
-  }, [open])
-
-  const { removalInFlightRef } = removal
-
+  }
+  const run = useWorkspaceCleanupRunStore((s) => s.run)
+  const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
   const candidates = useMemo(() => scan?.candidates ?? [], [scan?.candidates])
-  const gitEvidenceNeeded = open && needsWorkspaceCleanupGitEvidence(browse.filters, browse.sort)
+  const deletionPhaseByIdentity = useMemo(
+    () =>
+      getWorkspaceCleanupDeletionPhaseByIdentity(
+        candidates,
+        removal.deletionPhaseByIdentity,
+        genericDeletionPhaseByWorktreeId
+      ),
+    [candidates, genericDeletionPhaseByWorktreeId, removal.deletionPhaseByIdentity]
+  )
+  // Fill deferred broad-scan Git reads while open so every row gets evidence.
   const gitEvidence = useWorkspaceCleanupGitEvidence({
-    enabled: gitEvidenceNeeded,
+    enabled: open,
     candidates,
-    scannedAt: scan?.scannedAt ?? null
+    scannedAt: scan?.scannedAt ?? null,
+    scanRevision
   })
   const evidencedCandidates = useMemo(
-    () => applyWorkspaceCleanupGitEvidence(candidates, gitEvidence.evidenceByWorktreeId),
-    [candidates, gitEvidence.evidenceByWorktreeId]
+    () => applyWorkspaceCleanupGitEvidence(candidates, gitEvidence.evidenceByIdentity),
+    [candidates, gitEvidence.evidenceByIdentity]
   )
-  // Why: a live clock would re-run every facet on each render; the newer of
-  // scan time and open time is the honest stable "as of" moment — a fresh scan
-  // keeps its timestamp, a stale hydrated snapshot is judged from this open.
-  const facetNow = Math.max(scan?.scannedAt ?? 0, openedAt)
-  const facetRows = useWorkspaceCleanupFacetRows({
-    candidates: evidencedCandidates,
-    filters: browse.filters,
-    sort: browse.sort,
-    now: facetNow,
-    facetPanelOpen
-  })
-  const rows = useWorkspaceCleanupRowOrder({
-    rows: facetRows.rows,
-    streaming: loading,
-    sort: browse.sort
-  })
-  const candidateIds = useMemo(
-    () => new Set(candidates.map((candidate) => candidate.worktreeId)),
-    [candidates]
+  // Pruned during render so confirmation never sees a pick that just turned unsafe.
+  const liveSelection = useMemo(
+    () =>
+      scan
+        ? pruneWorkspaceCleanupSelection(selectedIds, evidencedCandidates, {
+            loading,
+            bulkPicked: bulkPickedIds,
+            isBusy: (identity) => Boolean(deletionPhaseByIdentity[identity])
+          })
+        : selectedIds,
+    [bulkPickedIds, deletionPhaseByIdentity, evidencedCandidates, loading, scan, selectedIds]
   )
-
+  useEffect(() => {
+    if (liveSelection.size !== selectedIds.size) {
+      setSelectedIds(liveSelection)
+    }
+    setBulkPickedIds((current) => {
+      const next = new Set([...current].filter((identity) => liveSelection.has(identity)))
+      return next.size === current.size ? current : next
+    })
+  }, [liveSelection, selectedIds, setBulkPickedIds, setSelectedIds])
+  // Use the newer of scan/open time: stable across renders without aging a fresh scan back to stale hydration.
+  const now = Math.max(scan?.scannedAt ?? 0, openedAt)
   const scanNoticeMessage = useMemo(
     () =>
       formatWorkspaceCleanupScanNotice(
@@ -154,270 +125,115 @@ function WorkspaceCleanupDialogContent({
       ),
     [repos, scan?.errors]
   )
-  const initialLoading = loading && candidates.length === 0
-  const runSpaceScan = useCallback(() => {
-    void refreshWorkspaceSpace().catch((scanError: unknown) => {
-      if (!mountedRef.current) {
-        return
-      }
-      toast.error(
-        translate(
-          'components.workspace.cleanup.browse.measureSizesFailed',
-          'Could not scan workspace sizes'
-        ),
-        { description: scanError instanceof Error ? scanError.message : String(scanError) }
-      )
-    })
-  }, [mountedRef, refreshWorkspaceSpace])
-
-  const selectedCandidates = useMemo(() => {
-    const byId = new Map(rows.map((row) => [row.worktreeId, row.candidate]))
-    return [...selectedIds]
-      .map((id) => byId.get(id))
-      .filter(
-        (candidate): candidate is WorkspaceCleanupCandidate =>
-          candidate != null &&
-          canQueueWorkspaceCleanupCandidate(candidate) &&
-          !deletingWorktreeIds.has(candidate.worktreeId)
-      )
-  }, [deletingWorktreeIds, rows, selectedIds])
-  const selectedCount = selectedCandidates.length
-
-  useEffect(() => {
-    if (loading || !scan || selectedDefaultsScanAtRef.current === scan.scannedAt) {
-      return
-    }
-    selectedDefaultsScanAtRef.current = scan.scannedAt
-    if (removalInFlightRef.current) {
-      return
-    }
-    if (defaultsAppliedForOpenRef.current || selectionTouchedRef.current) {
-      return
-    }
-    defaultsAppliedForOpenRef.current = true
-    setSelectedIds(getDefaultSelectedWorkspaceCleanupIds(scan.candidates, deletingWorktreeIds))
-  }, [deletingWorktreeIds, loading, removalInFlightRef, scan, setSelectedIds])
-
-  const pruneSelectionToVisibleRows = useEffectEvent(() => {
-    setSelectedIds((current) => {
-      const next = new Set(
-        [...current].filter(
-          (id) => facetRows.facetMatchedWorktreeIds.has(id) && !deletingWorktreeIds.has(id)
-        )
-      )
-      return next.size === current.size ? current : next
-    })
-  })
-
-  useEffect(() => {
-    if (!open || removal.confirming) {
-      return
-    }
-    // Why: destructive selection must stay scoped to the rows the user can
-    // currently review after a filter change — and only then; keying on the
-    // user's filter state (not the matched set, whose identity changes every
-    // streaming tick) keeps a re-classified row from being silently deselected.
-    pruneSelectionToVisibleRows()
-  }, [browse.filters, open, removal.confirming])
-
-  const pruneVanishedSelections = useEffectEvent(() => {
-    const kept = [...selectedIds].filter(
-      (id) => candidateIds.has(id) && !deletingWorktreeIds.has(id)
-    )
-    if (kept.length === selectedIds.size) {
-      return
-    }
-    const vanishedCount = [...selectedIds].filter(
-      (id) => !candidateIds.has(id) && !deletingWorktreeIds.has(id)
-    ).length
-    setSelectedIds(new Set(kept))
-    if (vanishedCount > 0) {
-      toast.info(formatVanishedSelectionNotice(vanishedCount))
-    }
-  })
-
-  useEffect(() => {
-    if (loading) {
-      return
-    }
-    // Why: a settled refresh reconciles by worktreeId — selections survive it,
-    // and only rows that truly no longer exist drop (with a visible reason).
-    pruneVanishedSelections()
-  }, [candidateIds, deletingWorktreeIds, loading])
-
-  const ignoreCandidate = useCallback(
-    (candidate: WorkspaceCleanupCandidate) => {
-      void dismissCandidates([candidate])
-        .then(() => {
-          if (mountedRef.current) {
-            setSelectedIds((current) => {
-              const next = new Set(current)
-              next.delete(candidate.worktreeId)
-              return next
-            })
-          }
-        })
-        .catch((err: unknown) => {
-          if (mountedRef.current) {
-            toast.error(
-              translate(
-                'auto.components.workspace.cleanup.WorkspaceCleanupDialog.7f451a3e2c',
-                'Could not ignore cleanup suggestion'
-              ),
-              { description: err instanceof Error ? err.message : String(err) }
-            )
-          }
-        })
-    },
-    [dismissCandidates, mountedRef, setSelectedIds]
-  )
-
-  const toggleExpandedRow = useCallback((worktreeId: string) => {
-    setExpandedRowIds((current) => toggleSetMember(current, worktreeId))
-  }, [])
-
-  const toggleSelectedRow = useCallback(
-    (worktreeId: string) => {
-      selectionTouchedRef.current = true
-      setSelectedIds((current) => toggleSetMember(current, worktreeId))
-    },
-    [setSelectedIds]
-  )
-
-  const selectableWorktreeIds = useMemo(
+  // Back returns focus to whichever control opened confirmation.
+  const confirmOpenerRef = useRef<WorkspaceCleanupConfirmOpener | null>(null)
+  // Re-resolve against live rows so a stale snapshot never reaches a delete.
+  const liveConfirmCandidates = useMemo(
     () =>
-      removal.removalInFlight
-        ? []
-        : facetRows.selectableWorktreeIds.filter((id) => !deletingWorktreeIds.has(id)),
-    [deletingWorktreeIds, facetRows.selectableWorktreeIds, removal.removalInFlight]
-  )
-  const toggleSelectAll = useCallback(
-    (selectAll: boolean) => {
-      selectionTouchedRef.current = true
-      setSelectedIds(selectAll ? new Set(selectableWorktreeIds) : new Set())
-    },
-    [selectableWorktreeIds, setSelectedIds]
+      getLiveWorkspaceCleanupConfirmCandidates(
+        removal.confirming ? removal.confirmCandidates : [],
+        evidencedCandidates,
+        liveSelection
+      ),
+    [evidencedCandidates, liveSelection, removal.confirmCandidates, removal.confirming]
   )
 
-  // Why: stable per-row handlers so React.memo keeps unchanged CandidateRow
-  // instances from re-rendering on scan stream-in and selection changes.
-  const openConfirmRemove = removal.openConfirmRemove
-  const handleRemoveRow = useCallback(
-    (candidate: WorkspaceCleanupCandidate) => {
-      // Why: rows stay actionable while a rescan streams; the confirm-time
-      // preflight is the safety gate, not the scan state.
-      if (removalInFlightRef.current) {
-        return
-      }
-      selectionTouchedRef.current = true
-      setSelectedIds(new Set([candidate.worktreeId]))
-      openConfirmRemove([candidate])
-    },
-    [openConfirmRemove, removalInFlightRef, setSelectedIds]
-  )
-
-  const handleViewCandidate = useCallback(
-    (candidate: WorkspaceCleanupCandidate) => {
-      markCandidateViewed(candidate)
-      closeModal()
-      activateAndRevealWorktree(candidate.worktreeId)
-    },
-    [closeModal, markCandidateViewed]
-  )
-
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      if (!nextOpen) {
-        closeModal()
-      }
-    },
-    [closeModal]
-  )
+  // The stop-agents screen lists only rows that are still live picks; a retry keeps its own row.
+  const stopRequest = useMemo(() => {
+    const request = removal.agentStopRequest
+    return request && !request.unverifiedCandidate
+      ? {
+          ...request,
+          candidates: getLiveWorkspaceCleanupConfirmCandidates(
+            request.candidates,
+            liveConfirmCandidates,
+            liveSelection
+          )
+        }
+      : request
+  }, [liveConfirmCandidates, liveSelection, removal.agentStopRequest])
+  const stopEmptied =
+    stopRequest !== null && !stopRequest.unverifiedCandidate && stopRequest.candidates.length === 0
+  const { backToList, cancelStopAgents } = removal
+  const nothingLeftToConfirm = liveConfirmCandidates.length === 0
+  useEffect(() => {
+    if (!stopEmptied) {
+      return
+    }
+    // Why: with nothing left to delete, go back to the list (ticks kept) instead of a dead-end prompt.
+    if (nothingLeftToConfirm) {
+      backToList()
+    } else {
+      cancelStopAgents()
+    }
+  }, [backToList, cancelStopAgents, nothingLeftToConfirm, stopEmptied])
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && closeModal()}>
       <DialogContent
         showCloseButton={false}
-        className="flex h-[min(820px,90vh)] w-[calc(100vw-3rem)] max-w-[calc(100vw-3rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-3rem)] xl:w-[980px] xl:max-w-[980px]"
+        size="flush"
+        className="flex h-[min(720px,90vh)] w-[calc(100vw-3rem)] max-w-[calc(100vw-3rem)] flex-col overflow-hidden sm:w-[640px] sm:max-w-[640px]"
       >
-        {!removal.confirming ? (
-          <>
-            <WorkspaceCleanupDialogHeader
-              selectedCount={selectedCount}
-              loading={loading}
-              scannedAt={scan?.scannedAt ?? null}
-              scanProgress={scanProgress}
-              // Why: leaving the progress view no longer closes the dialog, so the
-              // list is reachable mid-batch; a second batch would silently no-op.
-              // A streaming rescan does NOT gate deletion — preflight does.
-              deleteDisabled={
-                selectedCount === 0 || removal.removalProgress !== null || removal.removalInFlight
-              }
-              onDeleteSelected={() => openConfirmRemove(selectedCandidates)}
-              onRefresh={() => startWorkspaceCleanupScan({ notifyWhenReady: true })}
-              onClose={closeModal}
-            />
-
-            {initialLoading ? <WorkspaceCleanupInitialScanBanner progress={scanProgress} /> : null}
-            {error ? <WorkspaceCleanupNotice tone="destructive" message={error} /> : null}
-            {!error && spaceError ? (
-              <WorkspaceCleanupNotice tone="destructive" message={spaceError} />
-            ) : null}
-            {!error && scanNoticeMessage ? (
-              <WorkspaceCleanupNotice message={scanNoticeMessage} />
-            ) : null}
-
-            <WorkspaceCleanupBrowseToolbar
-              browse={browse}
-              facetRows={facetRows}
-              facetPanelOpen={facetPanelOpen}
-              onFacetPanelOpenChange={setFacetPanelOpen}
-              selectableCount={selectableWorktreeIds.length}
-              selectedCount={selectedCount}
-              spaceScanning={workspaceSpaceScanning}
-              spaceProgress={workspaceSpaceProgress}
-              gitPendingCount={gitEvidence.pendingWorktreeIds.size}
-              gitCheckedTotal={gitEvidence.totalCount}
-              onRunSpaceScan={runSpaceScan}
-              onToggleSelectAll={toggleSelectAll}
-            />
-
-            <ScrollArea className="min-h-0 flex-1" viewportRef={setRowsScrollElement}>
-              <div>
-                {initialLoading ? <WorkspaceCleanupSkeletonRows /> : null}
-                <WorkspaceCleanupRowList
-                  rows={rows}
-                  now={facetNow}
-                  scannedCount={candidates.length}
-                  hasScanned={scan != null}
-                  loading={loading}
-                  deletionPhaseByWorktreeId={deletionPhaseByWorktreeId}
-                  deletingWorktreeIds={deletingWorktreeIds}
-                  expandedRowIds={expandedRowIds}
-                  selectedIds={selectedIds}
-                  gitPendingWorktreeIds={gitEvidence.pendingWorktreeIds}
-                  rowFailures={removal.rowFailures}
-                  removalInFlight={removal.removalInFlight}
-                  scrollElement={rowsScrollElement}
-                  onClearFilters={browse.clearFilters}
-                  onToggleExpanded={toggleExpandedRow}
-                  onToggleSelected={toggleSelectedRow}
-                  onView={handleViewCandidate}
-                  onIgnore={ignoreCandidate}
-                  onRemove={handleRemoveRow}
-                />
-              </div>
-            </ScrollArea>
-          </>
+        {stopRequest && !stopEmptied ? (
+          <WorkspaceCleanupConfirmStopAgents
+            request={stopRequest}
+            onBack={removal.cancelStopAgents}
+            onConfirm={() => removal.confirmStopAgents(liveConfirmCandidates)}
+          />
+        ) : run ? (
+          <WorkspaceCleanupRunStep
+            run={run}
+            now={now}
+            onDeleteAnyway={removal.confirmUnverifiedRemoval}
+            onClose={closeModal}
+            onDone={() => dismissRun(run.id)}
+          />
+        ) : removal.confirming ? (
+          <WorkspaceCleanupConfirmStep
+            candidates={liveConfirmCandidates}
+            now={now}
+            onBack={() => {
+              removal.backToList()
+              focusWorkspaceCleanupConfirmOpener(confirmOpenerRef.current)
+            }}
+            onClose={closeModal}
+            onConfirm={() => removal.confirmRemove(liveConfirmCandidates)}
+          />
         ) : (
-          <WorkspaceCleanupConfirmRemove
-            candidates={removal.confirmCandidates}
-            now={facetNow}
-            reviewInfoByWorktreeId={facetRows.reviewInfoByWorktreeId}
-            progress={removal.removalProgress}
-            onBack={removal.backToList}
-            onCancel={removal.cancelConfirmRemove}
-            onConfirm={removal.confirmRemove}
+          <WorkspaceCleanupPickStep
+            candidates={evidencedCandidates}
+            now={now}
+            loading={loading}
+            view={view}
+            onViewChange={setView}
+            selectedIds={liveSelection}
+            setSelectedIds={setSelectedIds}
+            setBulkPickedIds={setBulkPickedIds}
+            deletionPhaseByIdentity={deletionPhaseByIdentity}
+            rowFailures={removal.rowFailures}
+            deleteBlocked={removal.removalInFlight}
+            header={{
+              scannedAt: scan?.scannedAt,
+              now,
+              selectionsKept: selectionsKept && liveSelection.size > 0,
+              checking: gitEvidence.pendingWorktreeIds.size > 0,
+              onRefresh: () => startWorkspaceCleanupScan({ notifyWhenReady: true })
+            }}
+            banners={
+              <WorkspaceCleanupDialogBanners
+                initialLoading={loading && candidates.length === 0}
+                progress={scanProgress}
+                error={error}
+                scanNoticeMessage={scanNoticeMessage}
+              />
+            }
+            onClose={closeModal}
+            onDelete={(selected) => {
+              confirmOpenerRef.current = { kind: 'bulk' }
+              removal.openConfirmRemove(selected)
+            }}
+            onDeleteAnyway={removal.confirmUnverifiedRemoval}
           />
         )}
       </DialogContent>

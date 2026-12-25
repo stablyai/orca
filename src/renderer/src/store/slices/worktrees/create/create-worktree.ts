@@ -1,256 +1,194 @@
-import type { WorktreeSlice } from '../../worktree-helpers'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import { showWorktreeCreateWarningToast } from './worktree-create-warning-toast'
+import { reviewSetupTrustMismatch } from './created-worktree-setup-trust'
+import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
+import { repoHostId } from '../listing/worktree-host-ownership'
+import {
+  isUnresolvedOwnerHostId,
+  toRuntimeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
+import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
+import { pickClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS,
   getClientWorktreeCreateCandidate,
   getGeneratedWorktreeCreateRetryCandidate,
   isRetryableWorktreeCreateConflict
 } from '../../../../../../shared/new-workspace/worktree-create-retry-policy'
-import { parseWorkspaceKey, folderWorkspaceKey } from '../../../../../../shared/workspace-scope'
+import { assertRuntimeEnvironmentCapability } from '../../../../runtime/rpc/compatibility/runtime-capability-proof'
+import { runtimeTargetSupportsCapability } from '../../../../runtime/rpc/compatibility/runtime-target-capability'
+import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import {
-  assertRuntimeEnvironmentCapability,
-  callRuntimeRpc,
-  getActiveRuntimeTarget
-} from '../../../../runtime/runtime-rpc-client'
-import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/protocol-version'
-import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/local-base-ref-suggestion-toast'
-import { requestWorktreeBaseFallbackNotice } from '@/components/worktree-base-fallback-notice'
-import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
+  WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
+  WORKTREE_OPEN_EXISTING_BRANCH_RUNTIME_CAPABILITY,
+  WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
+  WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
+} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
+import { applyCreatedWorktree } from './created-worktree-state-merge'
 import {
-  getProjectHostSetupForRepoHost,
-  repoHostId,
-  withRepoHostOwnership
-} from '../listing/worktree-host-ownership'
-import { settingsForRepoOwner } from '../listing/worktree-owner-settings'
+  localCompanionSetupApprovals,
+  type CreateWorktreeCall,
+  type WorktreeCreateRequest
+} from './worktree-create-payload'
+import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
+import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
+import { runCreateAttempt } from './worktree-create-attempt'
+import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
+import {
+  lostRequestedParent,
+  notifyWorktreeParentDropped,
+  resolveWorktreeCreateParent
+} from './worktree-create-parent-pick'
+
+/** The create body; `callState` is the store as it was when the caller invoked createWorktree. */
+export type CreateWorktreeBody = (
+  callState: AppState,
+  call: CreateWorktreeCall
+) => ReturnType<WorktreeSlice['createWorktree']>
 
 export function createCreateWorktree(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
-): WorktreeSlice['createWorktree'] {
-  return async (
-    repoId,
-    name,
-    baseBranch,
-    setupDecision = 'inherit',
-    sparseCheckout,
-    telemetrySource,
-    displayName,
-    linkedIssue,
-    linkedPR,
-    pushTarget,
-    createdWithAgent,
-    linkedLinearIssue,
-    branchNameOverride,
-    workspaceStatus,
-    linkedGitLabMR,
-    linkedGitLabIssue,
-    startup,
-    pendingFirstAgentMessageRename,
-    creationId,
-    linkedLinearIssueWorkspaceId,
-    linkedLinearIssueOrganizationUrlKey,
-    linkedBitbucketPR,
-    linkedAzureDevOpsPR,
-    linkedGiteaPR,
-    compareBaseRef,
-    options
-  ) => {
-    const automationProvenanceRequest = options?.automationProvenanceRequest
-    const linkedWorkItem = options?.linkedWorkItem
-    const linkedTaskSourceContext = options?.linkedTaskSourceContext
-    const startupDraft = options?.startupDraft
-    const provisionedRoot = options?.provisionedRoot
+  set: AppStoreSet,
+  get: AppStoreGet,
+  readStatuses: () => RuntimeStatuses
+): CreateWorktreeBody {
+  return async (callState, call) => {
+    const { repoId, name, setupDecision = 'inherit', branchNameOverride, options } = call
+    const request: WorktreeCreateRequest = { ...call, setupDecision }
+    // Reads before the first await use the call-time store, as when this body was eager.
+    let parentState = callState
     try {
+      // Why: manual sort is user-authored order; stamp new workspaces at the top rather than relying on sortOrder fallback.
+      const manualOrder = callState.sortBy === 'manual' ? Date.now() : undefined
+      if (isUnresolvedOwnerHostId(options?.executionHostId)) {
+        // Why: the direct-SSH fallback below would otherwise create it on this machine.
+        throw new Error('The workspace host is unresolved. Choose a host and retry.')
+      }
+      // Direct SSH still uses desktop IPC; paired runtimes use their captured environment.
+      const target = options?.executionHostId
+        ? (runtimeRpcTargetForAuthorityKey(options.executionHostId) ?? { kind: 'local' as const })
+        : runtimeTargetForRepoOwner(callState, repoId)
+      if (!target) {
+        throw new Error('The project host is unresolved. Choose a host and retry.')
+      }
+      const creationHostId = adoptFromEndpoint(target, {
+        kind: 'createdWorktree',
+        requestedHostId: options?.executionHostId,
+        resolveOwnHostId: () => repoHostId(callState, repoId)
+      })
+      if (creationHostId === 'local' && setupDecision !== 'skip') {
+        request.companionSetupApprovals = localCompanionSetupApprovals(get(), repoId)
+      }
+      if (options?.branchIntent === 'create-exact') {
+        if (options.provisionedRoot) {
+          throw new Error('An exact-name create cannot adopt a provisioned root.')
+        }
+        // The caller checked this host's capability; another await here would let the active parent drift.
+        request.branchIntent = 'create-exact'
+      } else if (options?.branchIntent) {
+        const capability =
+          options.branchIntent === 'open-existing-v2'
+            ? WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
+            : options.branchIntent === 'create-new'
+              ? WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY
+              : WORKTREE_OPEN_EXISTING_BRANCH_RUNTIME_CAPABILITY
+        if (!(await runtimeTargetSupportsCapability(target, capability))) {
+          throw new Error(
+            'Update Orca on the workspace host to reuse a branch or explicitly create a separate branch.'
+          )
+        }
+        request.branchIntent = options.branchIntent
+        parentState = get()
+      }
+      // Why outside the retry loop: a branch-name conflict retry must not re-warn about the same dropped pick.
+      const parent = resolveWorktreeCreateParent(
+        parentState,
+        options?.parentWorktreeId,
+        creationHostId,
+        options?.submittedActiveWorkspace
+      )
+      let warnedParentDropped = false
+      const warnParentDroppedOnce = (): void => {
+        if (warnedParentDropped) {
+          return
+        }
+        warnedParentDropped = true
+        notifyWorktreeParentDropped(get(), parent)
+      }
+      if (parent.staleBeforeCreate) {
+        warnParentDroppedOnce()
+      }
+      const crossStoreParent = await resolveCreateCrossStoreParent(get(), readStatuses(), target, {
+        pick: parent,
+        requestedParentWorktreeId: options?.parentWorktreeId,
+        note: options?.note,
+        warnParentDropped: warnParentDroppedOnce
+      })
+      if (
+        target.kind === 'environment' &&
+        (options?.linkedWorkItem?.provider === 'jira' ||
+          options?.linkedTaskSourceContext?.provider === 'jira')
+      ) {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
+          'Update the remote runtime to link Jira'
+        )
+      }
+      if (
+        options?.provisionedRoot &&
+        target.kind === 'environment' &&
+        options.provisionedRoot.executionHostId !== toRuntimeExecutionHostId(target.environmentId)
+      ) {
+        throw new Error("The provisioned root's host does not match the workspace host.")
+      }
       for (let attempt = 0; attempt < CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS; attempt += 1) {
-        const candidateName = options?.nameWasGenerated
-          ? getGeneratedWorktreeCreateRetryCandidate(name, attempt)
-          : getClientWorktreeCreateCandidate(name, attempt)
-        // Why: older runtimes reject exact PR branch overrides on collision, so retry both branch and worktree names.
-        const candidateBranchNameOverride = branchNameOverride
-          ? getClientWorktreeCreateCandidate(branchNameOverride, attempt)
-          : undefined
         try {
-          // Why: manual sort is user-authored order; stamp new workspaces at the top rather than relying on sortOrder fallback.
-          const manualOrder = get().sortBy === 'manual' ? Date.now() : undefined
-          const activeScope = parseWorkspaceKey(get().activeWorkspaceKey ?? '')
-          const parentWorkspace =
-            activeScope?.type === 'folder'
-              ? folderWorkspaceKey(activeScope.folderWorkspaceId)
-              : undefined
-          const createArgs = {
+          const outcome = await runCreateAttempt(
+            request,
+            {
+              name: options?.nameWasGenerated
+                ? getGeneratedWorktreeCreateRetryCandidate(name, attempt)
+                : getClientWorktreeCreateCandidate(name, attempt),
+              // Why: older runtimes reject exact PR branch overrides on collision, so retry both branch and worktree names.
+              branchNameOverride: branchNameOverride
+                ? getClientWorktreeCreateCandidate(branchNameOverride, attempt)
+                : undefined,
+              parentWorkspace: parent.parentWorkspace,
+              ...crossStoreParent,
+              manualOrder
+            },
+            target,
+            pickClientWorktreeCreateSettings(get().settings)
+          )
+          if (lostRequestedParent(outcome, parent, target)) {
+            warnParentDroppedOnce()
+          }
+          const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
+          const created = get().getKnownWorktreeById(outcome.result.worktree.id, creationHostId)
+          if (created) {
+            holdCreatedSidebarWorkspace({ worktree: created })
+          }
+          const { result } = outcome
+          showWorktreeCreateWarningToast(result.warning)
+          reviewSetupTrustMismatch(
+            get,
             repoId,
-            name: candidateName,
-            ...(options?.nameWasGenerated ? { nameWasGenerated: true } : {}),
-            baseBranch,
-            ...(compareBaseRef ? { compareBaseRef } : {}),
-            ...(candidateBranchNameOverride
-              ? { branchNameOverride: candidateBranchNameOverride }
-              : {}),
-            setupDecision,
-            sparseCheckout,
-            ...(displayName ? { displayName } : {}),
-            ...(telemetrySource ? { telemetrySource } : {}),
-            ...(linkedIssue !== undefined ? { linkedIssue } : {}),
-            ...(linkedPR !== undefined ? { linkedPR } : {}),
-            ...(pushTarget ? { pushTarget } : {}),
-            ...(createdWithAgent ? { createdWithAgent } : {}),
-            ...(pendingFirstAgentMessageRename === true && createdWithAgent
-              ? { pendingFirstAgentMessageRename: true }
-              : {}),
-            ...(linkedLinearIssue !== undefined ? { linkedLinearIssue } : {}),
-            ...(linkedLinearIssueWorkspaceId !== undefined ? { linkedLinearIssueWorkspaceId } : {}),
-            ...(linkedLinearIssueOrganizationUrlKey !== undefined
-              ? { linkedLinearIssueOrganizationUrlKey }
-              : {}),
-            ...(manualOrder !== undefined ? { manualOrder } : {}),
-            ...(parentWorkspace ? { parentWorkspace } : {}),
-            ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
-            ...(linkedGitLabMR !== undefined ? { linkedGitLabMR } : {}),
-            ...(linkedGitLabIssue !== undefined ? { linkedGitLabIssue } : {}),
-            ...(linkedBitbucketPR !== undefined ? { linkedBitbucketPR } : {}),
-            ...(linkedAzureDevOpsPR !== undefined ? { linkedAzureDevOpsPR } : {}),
-            ...(linkedGiteaPR !== undefined ? { linkedGiteaPR } : {}),
-            ...(linkedWorkItem !== undefined ? { linkedWorkItem } : {}),
-            ...(linkedTaskSourceContext !== undefined ? { linkedTaskSourceContext } : {}),
-            ...(startup ? { startup } : {}),
-            ...(creationId ? { creationId } : {}),
-            ...(automationProvenanceRequest ? { automationProvenanceRequest } : {})
-          }
-          const target = getActiveRuntimeTarget(settingsForRepoOwner(get(), repoId))
-          if (
-            target.kind === 'environment' &&
-            (linkedWorkItem?.provider === 'jira' || linkedTaskSourceContext?.provider === 'jira')
-          ) {
-            await assertRuntimeEnvironmentCapability(
-              target.environmentId,
-              WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
-              'Update the remote runtime to link Jira'
-            )
-          }
-          if (provisionedRoot && target.kind !== 'local') {
-            throw new Error('Provisioned-root recipes currently require a direct SSH connection.')
-          }
-          const result = provisionedRoot
-            ? await window.api.worktrees.adoptProvisionedRoot({
-                ...createArgs,
-                ...provisionedRoot
-              })
-            : target.kind === 'local'
-              ? await window.api.worktrees.create(createArgs)
-              : await callRuntimeRpc<Awaited<ReturnType<typeof window.api.worktrees.create>>>(
-                  target,
-                  'worktree.create',
-                  {
-                    repo: repoId,
-                    name: candidateName,
-                    ...(options?.nameWasGenerated ? { nameWasGenerated: true } : {}),
-                    baseBranch,
-                    ...(compareBaseRef ? { compareBaseRef } : {}),
-                    ...(candidateBranchNameOverride
-                      ? { branchNameOverride: candidateBranchNameOverride }
-                      : {}),
-                    setupDecision,
-                    sparseCheckout,
-                    ...(displayName ? { displayName } : {}),
-                    ...(telemetrySource ? { telemetrySource } : {}),
-                    ...(linkedIssue !== undefined ? { linkedIssue } : {}),
-                    ...(linkedPR !== undefined ? { linkedPR } : {}),
-                    ...(pushTarget ? { pushTarget } : {}),
-                    ...(createdWithAgent ? { createdWithAgent } : {}),
-                    ...(pendingFirstAgentMessageRename === true && createdWithAgent
-                      ? { pendingFirstAgentMessageRename: true }
-                      : {}),
-                    ...(linkedLinearIssue !== undefined ? { linkedLinearIssue } : {}),
-                    ...(linkedLinearIssueWorkspaceId !== undefined
-                      ? { linkedLinearIssueWorkspaceId }
-                      : {}),
-                    ...(linkedLinearIssueOrganizationUrlKey !== undefined
-                      ? { linkedLinearIssueOrganizationUrlKey }
-                      : {}),
-                    ...(manualOrder !== undefined ? { manualOrder } : {}),
-                    ...(parentWorkspace ? { parentWorkspace } : {}),
-                    ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
-                    ...(linkedGitLabMR !== undefined ? { linkedGitLabMR } : {}),
-                    ...(linkedGitLabIssue !== undefined ? { linkedGitLabIssue } : {}),
-                    ...(linkedBitbucketPR !== undefined ? { linkedBitbucketPR } : {}),
-                    ...(linkedAzureDevOpsPR !== undefined ? { linkedAzureDevOpsPR } : {}),
-                    ...(linkedGiteaPR !== undefined ? { linkedGiteaPR } : {}),
-                    ...(linkedWorkItem !== undefined ? { linkedWorkItem } : {}),
-                    ...(linkedTaskSourceContext !== undefined ? { linkedTaskSourceContext } : {}),
-                    ...(startupDraft ? { startupDraft } : {}),
-                    ...(automationProvenanceRequest ? { automationProvenanceRequest } : {}),
-                    ...(startup
-                      ? {
-                          startupCommand: startup.command,
-                          ...(startup.env ? { startupEnv: startup.env } : {}),
-                          ...(startup.launchConfig
-                            ? { startupLaunchConfig: startup.launchConfig }
-                            : {}),
-                          ...(startup.startupCommandDelivery
-                            ? { startupCommandDelivery: startup.startupCommandDelivery }
-                            : {}),
-                          activate: true
-                        }
-                      : {})
-                  },
-                  { timeoutMs: 10 * 60_000 }
-                )
-          // Why: worktrees.onChanged can add this worktree before this callback runs; appending blindly would duplicate it (React key clash).
-          set((s) => {
-            const hostId = repoHostId(s, repoId)
-            const createdWorktree = withRepoHostOwnership(
-              result.worktree,
-              hostId,
-              getProjectHostSetupForRepoHost(s, repoId, hostId)
-            )
-            const current = s.worktreesByRepo[repoId] ?? []
-            const alreadyPresent = current.some((w) => w.id === createdWorktree.id)
-            const nextWorktrees = alreadyPresent
-              ? current.map((worktree) =>
-                  worktree.id === createdWorktree.id
-                    ? { ...worktree, ...createdWorktree }
-                    : worktree
-                )
-              : [...current, createdWorktree]
-            return {
-              worktreesByRepo: {
-                ...s.worktreesByRepo,
-                [repoId]: nextWorktrees
-              },
-              ...(result.workspaceLineage
-                ? {
-                    workspaceLineageByChildKey: {
-                      ...s.workspaceLineageByChildKey,
-                      [result.workspaceLineage.childWorkspaceKey]: result.workspaceLineage
-                    }
-                  }
-                : {}),
-              ...(result.initialBaseStatus
-                ? {
-                    baseStatusByWorktreeId: {
-                      ...s.baseStatusByWorktreeId,
-                      [result.worktree.id]:
-                        s.baseStatusByWorktreeId[result.worktree.id] ?? result.initialBaseStatus
-                    }
-                  }
-                : {}),
-              sortEpoch: s.sortEpoch + 1
-            }
-          })
-          showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree)
-          if (result.baseFallback) {
-            requestWorktreeBaseFallbackNotice(result.baseFallback)
-          }
-          showLocalBaseRefUpdateSuggestionToast(result.localBaseRefUpdateSuggestion, {
-            updateSettings: get().updateSettings,
-            getSettings: () => get().settings,
-            openSettingsPage: get().openSettingsPage,
-            openSettingsTarget: get().openSettingsTarget
-          })
-          return result
+            creationHostId,
+            result,
+            target,
+            options?.hookTrustContext
+          )
+          showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
+          return { ...result, worktree: adoptedWorktree }
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
-          const shouldRetry = isRetryableWorktreeCreateConflict(message)
+          const message = errorMessage(error)
+          const shouldRetry =
+            request.branchIntent !== 'open-existing-v2' &&
+            request.branchIntent !== 'create-exact' &&
+            isRetryableWorktreeCreateConflict(message)
           if (!shouldRetry || attempt === CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS - 1) {
             throw error
           }

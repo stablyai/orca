@@ -1,37 +1,42 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import {
-  getDefaultUIState,
-  normalizeAgentActivityDisplayMode,
-  normalizeWorktreeCardProperties
-} from '../../../shared/constants'
+import { normalizeGitGraphFilters } from '../../../shared/git/history/git-graph-filters'
+import { normalizeExplorerDisplayRootByWorktree } from '../../../shared/file-listing/file-explorer-display-root'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
+import { capActivityReadMarks } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import { normalizeAgentActivityDisplayMode } from '../../../shared/agent-status/presentation/agent-activity-display-mode'
+import { normalizeWorktreeCardProperties } from '../../../shared/worktree/row-display/card-properties'
 import {
   normalizeWorkspaceStatuses,
   clampWorkspaceBoardColumnWidth,
   clampWorkspaceBoardOpacity
-} from '../../../shared/workspace-statuses'
-import { normalizeUsagePercentageDisplay } from '../../../shared/usage-percentage-display'
-import { normalizeStatusBarUsageMode } from '../../../shared/status-bar-usage-mode'
-import { clampMarkdownTocPanelWidth } from '../../../shared/markdown-toc-panel-width'
-import { clampCombinedDiffFileTreeWidth } from '../../../shared/combined-diff-file-tree-width'
+} from '../../../shared/workspace/status/workspace-statuses'
+import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/display/usage-percentage-display'
+import { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../shared/status-bar/status-bar-defaults'
+import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
+import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
+import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
+import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
+import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
+import { normalizeSidebarThreadsPosition } from '../../../shared/sidebar-section-order'
+import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
 import {
+  normalizeExecutionHostScope,
   normalizeVisibleExecutionHostIds,
   normalizeExecutionHostOrder
-} from '../../../shared/execution-host'
-import { normalizeManualRepoOrder } from '../../../shared/manual-repo-order'
-import { normalizeBrowserPageZoomLevel } from '../../../shared/browser-page-zoom'
-import { normalizeFeatureTipIds } from '../../../shared/feature-tips'
-import { normalizeContextualTourIds } from '../../../shared/contextual-tours'
-import { normalizeFeatureInteractions } from '../../../shared/feature-interactions'
-import { mergeWorkspaceCleanupUIState } from '../../../shared/workspace-cleanup-ui-state'
-import { persistedUIValuesEqual } from '../../../shared/persisted-ui-equality'
-import type { StoreOwnedPersistedState } from '../loading-store/store-owned-state'
+} from '../../../shared/execution-host/execution-host'
+import { workspaceHostScopeForVisibleHosts } from '../../../shared/workspace-view/workspace-host-visibility'
+import { normalizeManualRepoOrder } from '../../../shared/repository/manual-repo-order'
+import { normalizeBrowserPageZoomLevel } from '../../../shared/browser/site-settings/browser-page-zoom'
+import { mergeWorkspaceCleanupUIState } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
+import { persistedUIValuesEqual } from '../../../shared/collections/persisted-ui-equality'
 import {
   PROTECTED_SECRET_SLOT,
   type ProtectedSecretPersistence
-} from '../../protected-secret-persistence'
+} from '../../credentials/protected-secret-persistence'
 import {
   normalizeGroupBy,
   normalizeProjectOrderBy,
+  normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
   normalizeRightSidebarTab,
   normalizeShowDotfilesByWorktree,
@@ -39,12 +44,13 @@ import {
 } from './ui-selection-normalization'
 import {
   mergeContextualTourSeenIds,
+  mergeFeatureTipSeenIds,
   mergeFeatureInteractions,
   stripMainOwnedTelemetryMarkerFromUI
 } from './ui-interaction-merge'
 
 export type UIUpdateOperations = {
-  state: StoreOwnedPersistedState
+  state: PersistedState
   removeRetainedBlob: (
     slot: Parameters<ProtectedSecretPersistence['removeRetainedBlob']>[0]
   ) => void
@@ -58,11 +64,27 @@ export function updatePersistedUI(
   operations: UIUpdateOperations,
   updates: Partial<PersistedState['ui']>
 ): void {
-  if ('browserKagiSessionLink' in updates && !updates.browserKagiSessionLink) {
+  const clearsProtectedSecret =
+    'browserKagiSessionLink' in updates && !updates.browserKagiSessionLink
+  if (clearsProtectedSecret) {
     operations.removeRetainedBlob(PROTECTED_SECRET_SLOT.browserKagiSessionLink)
   }
   const sanitizedUpdates = stripMainOwnedTelemetryMarkerFromUI(updates)
   const { activeView, ...durableUpdates } = sanitizedUpdates
+  // Read and clear stamps live in the host's clock; a whole-record write from a fast device is bounded too.
+  // Lower values pass, so Undo can still lower a clear.
+  if (durableUpdates.acknowledgedAgentsByPaneKey !== undefined) {
+    durableUpdates.acknowledgedAgentsByPaneKey = capActivityReadMarks(
+      durableUpdates.acknowledgedAgentsByPaneKey,
+      Date.now()
+    )
+  }
+  if (durableUpdates.activityClearedAtByPaneKey !== undefined) {
+    durableUpdates.activityClearedAtByPaneKey = capActivityReadMarks(
+      durableUpdates.activityClearedAtByPaneKey,
+      Date.now()
+    )
+  }
   const activeViewChanged = operations.setActiveView(activeView)
   if (Object.keys(durableUpdates).length === 0) {
     if (activeViewChanged) {
@@ -76,8 +98,7 @@ export function updatePersistedUI(
   }
   const previousUI = {
     ...operations.getUI(),
-    // Why: the legacy field stays unchanged as a migration/downgrade
-    // fallback; the profile sidecar is authoritative in current builds.
+    // Keep the legacy activeView for downgrade compatibility; the profile sidecar is authoritative.
     activeView: currentUI.activeView
   }
   const nextRightSidebarTab =
@@ -96,9 +117,15 @@ export function updatePersistedUI(
             operations.state.ui?.rightSidebarExplorerView,
             nextRightSidebarTab
           )
+  // getUI already normalized untouched collections for this comparison.
+  const nextVisibleWorkspaceHostIds =
+    sanitizedUpdates.visibleWorkspaceHostIds !== undefined
+      ? normalizeVisibleExecutionHostIds(sanitizedUpdates.visibleWorkspaceHostIds)
+      : (previousUI.visibleWorkspaceHostIds ?? null)
   const nextUI = {
     ...currentUI,
     ...durableUpdates,
+    ...(durableUpdates.statusBarItems !== undefined ? DEFAULT_ON_STATUS_BAR_FLAGS : {}),
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       currentUI.workspaceCleanup,
       durableUpdates.workspaceCleanup
@@ -118,7 +145,7 @@ export function updatePersistedUI(
     worktreeCardProperties:
       sanitizedUpdates.worktreeCardProperties !== undefined
         ? normalizeWorktreeCardProperties(sanitizedUpdates.worktreeCardProperties)
-        : normalizeWorktreeCardProperties(operations.state.ui?.worktreeCardProperties),
+        : previousUI.worktreeCardProperties,
     agentActivityDisplayMode:
       sanitizedUpdates.agentActivityDisplayMode !== undefined
         ? normalizeAgentActivityDisplayMode(sanitizedUpdates.agentActivityDisplayMode)
@@ -126,12 +153,30 @@ export function updatePersistedUI(
     workspaceStatuses:
       sanitizedUpdates.workspaceStatuses !== undefined
         ? normalizeWorkspaceStatuses(sanitizedUpdates.workspaceStatuses)
-        : normalizeWorkspaceStatuses(operations.state.ui?.workspaceStatuses),
+        : previousUI.workspaceStatuses,
     workspaceBoardOpacity: clampWorkspaceBoardOpacity(
       sanitizedUpdates.workspaceBoardOpacity ?? operations.state.ui?.workspaceBoardOpacity
     ),
     workspaceBoardColumnWidth: clampWorkspaceBoardColumnWidth(
       sanitizedUpdates.workspaceBoardColumnWidth ?? operations.state.ui?.workspaceBoardColumnWidth
+    ),
+    // An explicit null is the double-click reset, so it must not fall back to the saved height.
+    sidebarBotsHeight:
+      normalizeSidebarBotsHeight(
+        sanitizedUpdates.sidebarBotsHeight !== undefined
+          ? sanitizedUpdates.sidebarBotsHeight
+          : operations.state.ui?.sidebarBotsHeight
+      ) ?? undefined,
+    sidebarThreadsHeight:
+      normalizeSidebarBotsHeight(
+        sanitizedUpdates.sidebarThreadsHeight !== undefined
+          ? sanitizedUpdates.sidebarThreadsHeight
+          : operations.state.ui?.sidebarThreadsHeight
+      ) ?? undefined,
+    sidebarProjectsFirst:
+      (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
+    sidebarThreadsPosition: normalizeSidebarThreadsPosition(
+      sanitizedUpdates.sidebarThreadsPosition ?? operations.state.ui?.sidebarThreadsPosition
     ),
     syncTaskStatusFromWorkspaceBoard:
       sanitizedUpdates.syncTaskStatusFromWorkspaceBoard !== undefined
@@ -143,53 +188,94 @@ export function updatePersistedUI(
     statusBarUsageMode: normalizeStatusBarUsageMode(
       sanitizedUpdates.statusBarUsageMode ?? operations.state.ui?.statusBarUsageMode
     ),
+    // An explicit null returns to following the workspace, so it must not fall back to the saved pick.
+    usageMachine: normalizeUsageMachine(
+      sanitizedUpdates.usageMachine !== undefined
+        ? sanitizedUpdates.usageMachine
+        : operations.state.ui?.usageMachine
+    ),
+    statusBarUsageFormat: normalizeStatusBarUsageFormat(
+      sanitizedUpdates.statusBarUsageFormat ?? operations.state.ui?.statusBarUsageFormat
+    ),
     markdownTocPanelWidth: clampMarkdownTocPanelWidth(
       sanitizedUpdates.markdownTocPanelWidth ?? operations.state.ui?.markdownTocPanelWidth
     ),
     combinedDiffFileTreeWidth: clampCombinedDiffFileTreeWidth(
       sanitizedUpdates.combinedDiffFileTreeWidth ?? operations.state.ui?.combinedDiffFileTreeWidth
     ),
-    visibleWorkspaceHostIds:
-      sanitizedUpdates.visibleWorkspaceHostIds !== undefined
-        ? normalizeVisibleExecutionHostIds(sanitizedUpdates.visibleWorkspaceHostIds)
-        : normalizeVisibleExecutionHostIds(operations.state.ui?.visibleWorkspaceHostIds),
+    visibleWorkspaceHostIds: nextVisibleWorkspaceHostIds,
+    // Paired clients may write only visible hosts; derive scope so all-hosts cannot override them.
+    ...(sanitizedUpdates.visibleWorkspaceHostIds !== undefined &&
+    sanitizedUpdates.workspaceHostScope === undefined
+      ? {
+          workspaceHostScope: workspaceHostScopeForVisibleHosts(
+            nextVisibleWorkspaceHostIds,
+            normalizeExecutionHostScope(currentUI.workspaceHostScope)
+          )
+        }
+      : {}),
+    agentsVisibleHostIds:
+      sanitizedUpdates.agentsVisibleHostIds !== undefined
+        ? normalizeVisibleExecutionHostIds(sanitizedUpdates.agentsVisibleHostIds)
+        : previousUI.agentsVisibleHostIds,
+    botsVisibleHostIds:
+      sanitizedUpdates.botsVisibleHostIds !== undefined
+        ? normalizeVisibleExecutionHostIds(sanitizedUpdates.botsVisibleHostIds)
+        : previousUI.botsVisibleHostIds,
     workspaceHostOrder:
       sanitizedUpdates.workspaceHostOrder !== undefined
         ? normalizeExecutionHostOrder(sanitizedUpdates.workspaceHostOrder)
-        : normalizeExecutionHostOrder(operations.state.ui?.workspaceHostOrder),
+        : previousUI.workspaceHostOrder,
     manualRepoOrder:
       sanitizedUpdates.manualRepoOrder !== undefined
         ? normalizeManualRepoOrder(sanitizedUpdates.manualRepoOrder)
-        : normalizeManualRepoOrder(operations.state.ui?.manualRepoOrder),
+        : previousUI.manualRepoOrder,
     browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(
       sanitizedUpdates.browserDefaultZoomLevel ?? operations.state.ui?.browserDefaultZoomLevel
     ),
+    explorerDisplayRootByWorktree:
+      sanitizedUpdates.explorerDisplayRootByWorktree !== undefined
+        ? normalizeExplorerDisplayRootByWorktree(sanitizedUpdates.explorerDisplayRootByWorktree)
+        : previousUI.explorerDisplayRootByWorktree,
+    gitGraphFiltersByWorktree:
+      sanitizedUpdates.gitGraphFiltersByWorktree !== undefined
+        ? normalizeGitGraphFilters(sanitizedUpdates.gitGraphFiltersByWorktree)
+        : operations.state.ui?.gitGraphFiltersByWorktree,
     showDotfilesByWorktree:
       sanitizedUpdates.showDotfilesByWorktree !== undefined
         ? normalizeShowDotfilesByWorktree(sanitizedUpdates.showDotfilesByWorktree)
-        : normalizeShowDotfilesByWorktree(operations.state.ui?.showDotfilesByWorktree),
+        : previousUI.showDotfilesByWorktree,
+    notificationsMutedByWorktree:
+      sanitizedUpdates.notificationsMutedByWorktree !== undefined
+        ? normalizeNotificationsMutedByWorktree(sanitizedUpdates.notificationsMutedByWorktree)
+        : previousUI.notificationsMutedByWorktree,
+    // Union dismissals so stale clients cannot revive one-time tips.
     featureTipsSeenIds:
       sanitizedUpdates.featureTipsSeenIds !== undefined
-        ? normalizeFeatureTipIds(sanitizedUpdates.featureTipsSeenIds)
-        : normalizeFeatureTipIds(operations.state.ui?.featureTipsSeenIds),
-    // Why: renderer and paired clients can mark different tours seen from stale snapshots; union so completed tours stay suppressed.
+        ? mergeFeatureTipSeenIds(
+            operations.state.ui?.featureTipsSeenIds,
+            sanitizedUpdates.featureTipsSeenIds
+          )
+        : previousUI.featureTipsSeenIds,
+    // Union seen tours across stale renderer and paired-client snapshots.
     contextualToursSeenIds:
       sanitizedUpdates.contextualToursSeenIds !== undefined
         ? mergeContextualTourSeenIds(
             operations.state.ui?.contextualToursSeenIds,
             sanitizedUpdates.contextualToursSeenIds
           )
-        : normalizeContextualTourIds(operations.state.ui?.contextualToursSeenIds),
-    // Why: runtime RPCs and the renderer both record education state; merge so a stale renderer snapshot can't erase runtime-only interactions.
+        : previousUI.contextualToursSeenIds,
+    // Merge runtime interactions so stale renderer saves cannot erase them.
     featureInteractions:
       sanitizedUpdates.featureInteractions !== undefined
         ? mergeFeatureInteractions(
             operations.state.ui?.featureInteractions,
             sanitizedUpdates.featureInteractions
           )
-        : normalizeFeatureInteractions(operations.state.ui?.featureInteractions)
+        : previousUI.featureInteractions
   }
-  if (persistedUIValuesEqual(previousUI, nextUI)) {
+  // A sealed secret looks empty in memory; an explicit clear must still reach disk.
+  if (!clearsProtectedSecret && persistedUIValuesEqual(previousUI, nextUI)) {
     if (activeViewChanged) {
       operations.notifyUIChanged()
     }

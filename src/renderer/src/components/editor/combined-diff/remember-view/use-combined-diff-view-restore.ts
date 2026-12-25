@@ -1,0 +1,294 @@
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import type React from 'react'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { buildCombinedGitStatusSignature } from '../resolve-changes/combined-diff-git-status-signature'
+import { combinedDiffSectionsMatchEntryMetadata } from '../resolve-changes/combined-diff-section-cache-match'
+import { isCombinedDiffSectionViewed } from '../browse-files/combined-diff-file-tree-filter'
+import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
+import type { CombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
+import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
+import { clearPendingSectionReloadTimers } from '../load-sections/combined-diff-section-load-registry'
+import { buildCombinedDiffSections } from './build-combined-diff-sections'
+import { combinedDiffViewPreferences } from './combined-diff-view-memory'
+import { retainCombinedDiffEntryMetadata } from './retain-combined-diff-entry-metadata'
+import {
+  claimCombinedDiffView,
+  markCombinedDiffViewForReload,
+  readCombinedDiffViewMemory,
+  releaseCombinedDiffView,
+  type CombinedDiffViewLease,
+  type CombinedDiffViewSuccession
+} from './combined-diff-view-cache'
+import type { CombinedDiffViewSeed } from './combined-diff-view-seed'
+
+export type CombinedDiffViewRestore = {
+  invalidateViewStateCache: () => void
+  latestDomScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
+  memoryLeaseRef: React.RefObject<CombinedDiffViewLease | null>
+  scrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
+  scrollOffsetRef: React.RefObject<number>
+}
+
+export function useCombinedDiffViewRestore({
+  entrySet,
+  file,
+  gitStatusEntries,
+  registry,
+  setGeneration,
+  setSectionHeights,
+  setSections,
+  succession,
+  viewSeed,
+  onViewSeedConsumed,
+  viewStateKey
+}: {
+  entrySet: CombinedDiffEntrySet
+  file: OpenFile
+  gitStatusEntries: GitStatusEntry[]
+  registry: CombinedDiffSectionLoadRegistry
+  setGeneration: React.Dispatch<React.SetStateAction<number>>
+  setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
+  setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
+  /** Set for tab-scoped keys so a reopened tab restores the view its closed predecessor left. */
+  succession?: CombinedDiffViewSuccession
+  viewSeed: CombinedDiffViewSeed
+  /** Resolve rows again after mounting with a previewed or claimed draft. */
+  onViewSeedConsumed: () => void
+  viewStateKey: string
+}): CombinedDiffViewRestore {
+  const { worktreeId } = file
+  const ownerKey = JSON.stringify([worktreeId, file.filePath, file.runtimeEnvironmentId ?? null])
+  const sourceKey = useMemo(
+    () =>
+      JSON.stringify([
+        file.diffSource,
+        file.combinedAreaFilter,
+        file.branchCompare,
+        file.commitCompare
+      ]),
+    [file.diffSource, file.combinedAreaFilter, file.branchCompare, file.commitCompare]
+  )
+  const {
+    entries,
+    entrySignature,
+    hasUncommittedEntriesSnapshot,
+    shouldAutoReloadFromGitStatus,
+    treeMode
+  } = entrySet
+  const {
+    generationRef,
+    deferredLoadRequestsRef,
+    loadSchedulerRef,
+    loadedIndicesRef,
+    loadingIndicesRef,
+    pendingIndexOidReloadsRef,
+    reloadTimersRef,
+    sectionLoadTokensRef,
+    sectionsRef,
+    requestSectionReloadRef,
+    supersededLoadIndicesRef
+  } = registry
+
+  const scrollOffsetRef = useRef(viewSeed.scrollTop)
+  const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(viewSeed.scrollAnchor)
+  const latestDomScrollAnchorRef = useRef<VirtualizedScrollAnchor>(viewSeed.scrollAnchor)
+
+  // Create the lease before viewer persist/scroll effects can write.
+  const memoryLeaseRef = useRef<CombinedDiffViewLease | null>(null)
+  const successionContentKey = succession?.contentKey
+  const successionScopeId = succession?.scopeId
+  const isSuccessionScopeOpen = succession?.isScopeOpen
+  useLayoutEffect(() => {
+    const lease = claimCombinedDiffView(
+      viewStateKey,
+      worktreeId,
+      successionContentKey !== undefined && successionScopeId !== undefined && isSuccessionScopeOpen
+        ? {
+            contentKey: successionContentKey,
+            scopeId: successionScopeId,
+            isScopeOpen: isSuccessionScopeOpen
+          }
+        : undefined
+    )
+    memoryLeaseRef.current = lease
+    return () => releaseCombinedDiffView(lease)
+  }, [isSuccessionScopeOpen, successionContentKey, successionScopeId, viewStateKey, worktreeId])
+
+  // Cache sections and scroll by pane so remount restores them before repaint.
+  const initializedEntryStateRef = useRef<{
+    viewStateKey: string
+    ownerKey: string
+    sourceKey: string
+    entrySet: CombinedDiffEntrySet
+  } | null>(null)
+  useLayoutEffect(() => {
+    const initializedEntryState = initializedEntryStateRef.current
+    // Fresh live arrays can change submodule admission without changing the cache signature.
+    if (
+      initializedEntryState?.viewStateKey === viewStateKey &&
+      initializedEntryState.ownerKey === ownerKey &&
+      initializedEntryState.sourceKey === sourceKey &&
+      initializedEntryState.entrySet.entrySignature === entrySignature &&
+      initializedEntryState.entrySet.hasUncommittedEntriesSnapshot ===
+        hasUncommittedEntriesSnapshot &&
+      (!shouldAutoReloadFromGitStatus || initializedEntryState.entrySet.entries === entries)
+    ) {
+      return
+    }
+    initializedEntryStateRef.current = {
+      viewStateKey,
+      ownerKey,
+      sourceKey,
+      entrySet
+    }
+    let requiresFreshSections =
+      initializedEntryState?.viewStateKey === viewStateKey &&
+      (initializedEntryState.ownerKey !== ownerKey || initializedEntryState.sourceKey !== sourceKey)
+    if (
+      initializedEntryState?.viewStateKey === viewStateKey &&
+      initializedEntryState.ownerKey === ownerKey &&
+      initializedEntryState.sourceKey === sourceKey &&
+      initializedEntryState.entrySet.shouldAutoReloadFromGitStatus &&
+      shouldAutoReloadFromGitStatus
+    ) {
+      const retained = retainCombinedDiffEntryMetadata({
+        entrySet,
+        previousEntrySet: initializedEntryState.entrySet,
+        sections: sectionsRef.current
+      })
+      if (retained) {
+        if (retained.sections !== sectionsRef.current) {
+          sectionsRef.current = retained.sections
+          setSections(retained.sections)
+        }
+        for (const index of retained.changedIndices) {
+          if (loadedIndicesRef.current.has(index) || loadingIndicesRef.current.has(index)) {
+            requestSectionReloadRef.current(index)
+          }
+        }
+        return
+      }
+      requiresFreshSections = true
+    }
+    deferredLoadRequestsRef.current.clear()
+    const memory = readCombinedDiffViewMemory(viewStateKey)
+    if (
+      !initializedEntryState &&
+      (viewSeed.unsavedEntries.length > 0 || memory?.view?.sections.some(hasUnsavedEdit))
+    ) {
+      onViewSeedConsumed()
+    }
+    const cached = requiresFreshSections || memory?.view?.requiresReload ? undefined : memory?.view
+    const canRestoreSnapshotSectionsByKey =
+      hasUncommittedEntriesSnapshot &&
+      cached !== undefined &&
+      combinedDiffSectionsMatchEntryMetadata({
+        entries,
+        sections: cached.sections,
+        treeMode
+      })
+    const canRestoreCachedSections =
+      cached &&
+      (cached.entrySignature === entrySignature || canRestoreSnapshotSectionsByKey) &&
+      (!shouldAutoReloadFromGitStatus ||
+        (cached.gitStatusSignature ?? '') ===
+          buildCombinedGitStatusSignature(cached.sections, gitStatusEntries)) &&
+      (cached.sections.length > 0 || entries.length === 0)
+    if (canRestoreCachedSections && cached) {
+      const collapsedPreference = combinedDiffViewPreferences.collapsed
+      const restoredSections =
+        collapsedPreference === null
+          ? cached.sections
+          : cached.sections.map((section) => ({
+              ...section,
+              collapsed: collapsedPreference
+            }))
+      sectionsRef.current = restoredSections
+      setSections(restoredSections)
+      setSectionHeights(cached.sectionHeights)
+      loadedIndicesRef.current = new Set(
+        cached.loadedIndices.filter((index) => {
+          const section = restoredSections[index]
+          return section !== undefined && isCombinedDiffSectionViewed(section)
+        })
+      )
+      loadingIndicesRef.current.clear()
+      pendingIndexOidReloadsRef.current.clear()
+      scrollOffsetRef.current = memory?.scrollTop ?? 0
+      scrollAnchorRef.current = memory?.scrollAnchor ?? null
+      latestDomScrollAnchorRef.current = scrollAnchorRef.current
+      return
+    }
+
+    scrollOffsetRef.current = memory?.scrollTop ?? 0
+    scrollAnchorRef.current = memory?.scrollAnchor ?? null
+    latestDomScrollAnchorRef.current = scrollAnchorRef.current
+    // A mount takes drafts from the remembered view; a refresh of the same file keeps its own.
+    let draftSourceSections: readonly DiffSection[] = []
+    if (initializedEntryState?.viewStateKey !== viewStateKey) {
+      draftSourceSections = memory?.view?.sections ?? []
+    } else if (initializedEntryState.ownerKey === ownerKey) {
+      draftSourceSections = sectionsRef.current
+    }
+    setSections(
+      buildCombinedDiffSections({
+        entries,
+        previousSections: draftSourceSections,
+        restoringView: !initializedEntryState,
+        treeMode
+      })
+    )
+    setSectionHeights({})
+    loadedIndicesRef.current.clear()
+    loadingIndicesRef.current.clear()
+    pendingIndexOidReloadsRef.current.clear()
+    sectionLoadTokensRef.current.clear()
+    supersededLoadIndicesRef.current.clear()
+    clearPendingSectionReloadTimers(reloadTimersRef.current)
+    loadSchedulerRef.current.reset()
+    generationRef.current += 1
+    setGeneration((prev) => prev + 1)
+  }, [
+    entries,
+    entrySet,
+    entrySignature,
+    generationRef,
+    deferredLoadRequestsRef,
+    gitStatusEntries,
+    hasUncommittedEntriesSnapshot,
+    loadSchedulerRef,
+    loadedIndicesRef,
+    loadingIndicesRef,
+    pendingIndexOidReloadsRef,
+    reloadTimersRef,
+    sectionLoadTokensRef,
+    sectionsRef,
+    requestSectionReloadRef,
+    supersededLoadIndicesRef,
+    setGeneration,
+    setSectionHeights,
+    setSections,
+    shouldAutoReloadFromGitStatus,
+    treeMode,
+    onViewSeedConsumed,
+    viewSeed,
+    ownerKey,
+    sourceKey,
+    viewStateKey
+  ])
+
+  const invalidateViewStateCache = useCallback((): void => {
+    markCombinedDiffViewForReload(memoryLeaseRef.current, sectionsRef.current)
+  }, [sectionsRef])
+
+  return {
+    invalidateViewStateCache,
+    latestDomScrollAnchorRef,
+    memoryLeaseRef,
+    scrollAnchorRef,
+    scrollOffsetRef
+  }
+}

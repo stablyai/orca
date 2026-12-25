@@ -10,49 +10,71 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store'
-import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import {
+  getAgentAwakeModeLabel,
+  getAgentAwakeTitle
+} from '../settings/agents/behavior/agent-awake-copy'
 import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode,
   type ComputerAwakeMode,
   type ComputerAwakeStatus
-} from '../../../../shared/computer-awake-mode'
-import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './status-bar-context-menu-policy'
+} from '../../../../shared/app-lifecycle/computer-awake-mode'
+import { KeepScreenOnMenuItem } from './KeepScreenOnMenuItem'
+import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
+import { appStoreActions } from '@/store/actions'
 
 const INACTIVE_STATUS: ComputerAwakeStatus = {
   mode: 'off',
   active: false
 }
 
-function modeLabel(mode: ComputerAwakeMode): string {
+function activityLabel(active: boolean, t: Translate = translate): string {
+  return active
+    ? t('auto.components.status.bar.CaffeinateStatusSegment.active', 'Active')
+    : t('auto.components.status.bar.CaffeinateStatusSegment.inactive', 'Inactive')
+}
+
+function tooltipLabel(mode: ComputerAwakeMode, active: boolean, t: Translate = translate): string {
   if (mode === 'on') {
-    return translate('auto.components.status.bar.CaffeinateStatusSegment.on', 'On')
+    return t(
+      'auto.components.status.bar.CaffeinateStatusSegment.tooltipOn',
+      'Keep computer awake: On'
+    )
   }
   if (mode === 'auto') {
-    return translate('auto.components.status.bar.CaffeinateStatusSegment.auto', 'Agent')
+    return active
+      ? t(
+          'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoActive',
+          'Keep computer awake: Active'
+        )
+      : t(
+          'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoIdle',
+          'Keep computer awake: Idle'
+        )
   }
-  return translate('auto.components.status.bar.CaffeinateStatusSegment.off', 'Off')
-}
-
-function activityLabel(active: boolean): string {
-  return active
-    ? translate('auto.components.status.bar.CaffeinateStatusSegment.active', 'Active')
-    : translate('auto.components.status.bar.CaffeinateStatusSegment.inactive', 'Inactive')
-}
-
-export function CaffeinateStatusSegment({
-  iconOnly
-}: {
-  iconOnly: boolean
-}): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const configuredMode = normalizeComputerAwakeMode(
-    settings?.computerAwakeMode,
-    settings?.keepComputerAwakeWhileAgentsRun
+  return t(
+    'auto.components.status.bar.CaffeinateStatusSegment.tooltipOff',
+    'Keep computer awake: Off'
   )
+}
+
+export function CaffeinateStatusSegment(): React.JSX.Element | null {
+  const t = useTranslate()
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake)
+  const configuredMode = useAppStoreKey('settings', (settings) =>
+    normalizeComputerAwakeMode(
+      settings?.computerAwakeMode,
+      settings?.keepComputerAwakeWhileAgentsRun
+    )
+  )
+  const updateSettings = appStoreActions.updateSettings
   const [serviceStatus, setServiceStatus] = useState<ComputerAwakeStatus>(INACTIVE_STATUS)
 
   useEffect(() => {
@@ -76,18 +98,19 @@ export function CaffeinateStatusSegment({
     }
   }, [])
 
-  if (isPairedWebClientWindow()) {
+  if (isPairedWebClientWindow() || blocked) {
     return null
   }
 
   const mode = serviceStatus.mode === configuredMode ? serviceStatus.mode : configuredMode
   const active =
     serviceStatus.mode === configuredMode ? serviceStatus.active : configuredMode === 'on'
-  const statusText = `${modeLabel(mode)} · ${activityLabel(active)}`
-  const ariaLabel = translate(
+  const title = getAgentAwakeTitle(t)
+  const statusText = `${getAgentAwakeModeLabel(mode, t)} · ${activityLabel(active, t)}`
+  const ariaLabel = t(
     'auto.components.status.bar.CaffeinateStatusSegment.ariaLabel',
-    'Caffeinate, {{status}}',
-    { status: statusText }
+    '{{title}}, {{status}}',
+    { title, status: statusText }
   )
 
   const setMode = (nextMode: string): void => {
@@ -102,24 +125,16 @@ export function CaffeinateStatusSegment({
             <button
               type="button"
               {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
+              className="inline-flex cursor-pointer items-center rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
               aria-label={ariaLabel}
             >
+              {/* Icon only: the mode and whether it is keeping awake are in the tooltip and menu. */}
               <Coffee className={`size-3 ${active ? 'text-foreground' : ''}`} />
-              {!iconOnly ? (
-                <span className="text-[11px] font-medium">{modeLabel(mode)}</span>
-              ) : null}
-              <span
-                aria-hidden
-                className={`size-1.5 rounded-full ${
-                  active ? 'bg-foreground' : 'bg-muted-foreground/40'
-                }`}
-              />
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {ariaLabel}
+          {tooltipLabel(mode, active, t)}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
@@ -130,18 +145,16 @@ export function CaffeinateStatusSegment({
         className="w-64"
       >
         <DropdownMenuLabel className="flex items-center justify-between gap-3">
-          <span>
-            {translate('auto.components.status.bar.CaffeinateStatusSegment.title', 'Caffeinate')}
-          </span>
+          <span>{title}</span>
           <span className="font-normal text-muted-foreground">{statusText}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup value={mode} onValueChange={setMode}>
           <DropdownMenuRadioItem value="on" className="py-1.5">
             <span className="flex flex-col">
-              <span>{modeLabel('on')}</span>
+              <span>{getAgentAwakeModeLabel('on', t)}</span>
               <span className="text-[11px] font-normal text-muted-foreground">
-                {translate(
+                {t(
                   'auto.components.status.bar.CaffeinateStatusSegment.onDescription',
                   'Keep this computer awake continuously'
                 )}
@@ -150,9 +163,9 @@ export function CaffeinateStatusSegment({
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="auto" className="py-1.5">
             <span className="flex flex-col">
-              <span>{modeLabel('auto')}</span>
+              <span>{getAgentAwakeModeLabel('auto', t)}</span>
               <span className="text-[11px] font-normal text-muted-foreground">
-                {translate(
+                {t(
                   'auto.components.status.bar.CaffeinateStatusSegment.autoDescription',
                   'Stay awake while an agent is working'
                 )}
@@ -161,9 +174,9 @@ export function CaffeinateStatusSegment({
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="off" className="py-1.5">
             <span className="flex flex-col">
-              <span>{modeLabel('off')}</span>
+              <span>{getAgentAwakeModeLabel('off', t)}</span>
               <span className="text-[11px] font-normal text-muted-foreground">
-                {translate(
+                {t(
                   'auto.components.status.bar.CaffeinateStatusSegment.offDescription',
                   'Allow normal system sleep behavior'
                 )}
@@ -171,6 +184,8 @@ export function CaffeinateStatusSegment({
             </span>
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <KeepScreenOnMenuItem awakeOff={mode === 'off'} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

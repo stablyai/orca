@@ -1,0 +1,32 @@
+import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
+import { removeAppImageRuntimeEnv } from '../pty/shell-startup/appimage-terminal-env'
+import { boundWindowsPathEnv } from '../../shared/shell/launch/windows-path-budget'
+
+export type ProviderProcessLaunch = {
+  /** Host-local validation after spawn admission. Never sent to the child or daemon. */
+  beforeSpawn?: () => Promise<void>
+  command: string
+  args: string[]
+  /** Workspace directory used by the provider process itself. */
+  cwd?: string
+  /** Overlay on the inherited environment. */
+  env?: Record<string, string>
+  /** Keys stripped after the overlay. */
+  envToDelete?: readonly string[]
+}
+
+export function resolveProviderChildEnv(
+  launch: Pick<ProviderProcessLaunch, 'env' | 'envToDelete'>,
+  baseEnv: NodeJS.ProcessEnv
+): NodeJS.ProcessEnv {
+  const childEnv: NodeJS.ProcessEnv = { ...baseEnv }
+  // Windows children keep only the first sorted alias, so an inherited `PATH` would shadow an overlaid `Path`.
+  deleteEnvKeys(childEnv, [...Object.keys(launch.env ?? {}), ...(launch.envToDelete ?? [])])
+  Object.assign(childEnv, launch.env)
+  removeAppImageRuntimeEnv(childEnv)
+  for (const key of launch.envToDelete ?? []) {
+    delete childEnv[key]
+  }
+  boundWindowsPathEnv(childEnv)
+  return childEnv
+}

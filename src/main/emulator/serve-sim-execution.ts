@@ -1,20 +1,15 @@
-import { execFile } from 'node:child_process'
-import {
-  accessSync,
-  chmodSync,
-  constants,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync
-} from 'node:fs'
-import { app } from 'electron'
-import { platform, tmpdir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { runProcess } from '@orca/process-host'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { platform, release, tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import { EmulatorError } from './emulator-errors'
 import { materializeServeSimRuntime } from './serve-sim-runtime-materializer'
 
 const EXEC_TIMEOUT_MS = 90_000
+// serve-sim's native addon targets macOS 14 (Darwin 23); older hosts fail with a raw dyld error.
+const SERVE_SIM_MIN_DARWIN_MAJOR = 23
 const MAC_OPEN_SHIM_DIR = join(tmpdir(), 'orca-serve-sim-open-shim')
 const MAC_OPEN_SHIM_PATH = join(MAC_OPEN_SHIM_DIR, 'open')
 const MAC_OPEN_SHIM = `#!/bin/sh
@@ -27,7 +22,8 @@ for arg in "$@"; do
   esac
 done
 if [ "$has_simulator_target" = "1" ]; then
-  /usr/bin/open -gj -a Simulator 2>/dev/null || /usr/bin/open "$@"
+  # No fallback: Xcode 27 has no Simulator.app and retrying "$@" opens Device Hub (#48233).
+  /usr/bin/open -gj -a Simulator 2>/dev/null
   exit 0
 fi
 exec /usr/bin/open "$@"
@@ -60,6 +56,15 @@ function getServeSimEnv(executable: ServeSimExecutable): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = executable.usesElectronAsNode
     ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
     : { ...process.env }
+  // Why: serve-sim 0.1.50's control daemon would be a detached Electron outliving Orca's helper reaping.
+  env.SERVE_SIM_CONTROL = '0'
+  // Orca drives local simulators in the default set: no remote URL, saved `connect` profile, token or device set.
+  for (const name of ['SERVE_SIM_URL', 'SERVE_SIM_AUTH_TOKEN', 'SERVE_SIM_DEVICE_SET']) {
+    delete env[name]
+  }
+  // It logs every key usage, so typed text could be read back from the helper's log.
+  delete env.SERVE_SIM_DEBUG_HID
+  env.XDG_CONFIG_HOME = '/dev/null'
   const openShimDir = ensureMacOpenShim()
   if (openShimDir) {
     // Why: serve-sim needs Simulator.app attached for display/rotation, but Orca embeds the stream.
@@ -68,7 +73,6 @@ function getServeSimEnv(executable: ServeSimExecutable): NodeJS.ProcessEnv {
   return env
 }
 
-// Cached per process: materialization is a one-time copy; later calls only stat.
 let materializedServeSimPackageDir: string | null | undefined
 
 function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): string | null {
@@ -77,8 +81,9 @@ function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): strin
   }
   materializedServeSimPackageDir = materializeServeSimRuntime({
     bundledPackageDir,
-    targetRootDir: join(app.getPath('userData'), 'serve-sim-runtime'),
-    version: app.getVersion()
+    targetRootDir: join(getAppEnvironment().getPath('userData'), 'serve-sim-runtime'),
+    version: getAppEnvironment().getVersion(),
+    arch: process.arch
   })
   if (materializedServeSimPackageDir === null) {
     console.warn(
@@ -89,21 +94,31 @@ function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): strin
   return materializedServeSimPackageDir
 }
 
+// Gate only helper start and the availability probe: simctl-backed exec commands work on older hosts.
+export function assertServeSimHostSupported(): void {
+  if (platform() === 'darwin' && Number.parseInt(release(), 10) < SERVE_SIM_MIN_DARWIN_MAJOR) {
+    throw new EmulatorError('emulator_unsupported', emulatorFailureText('requiresMacos14'))
+  }
+}
+
 export function resolveServeSimExecutable(): ServeSimExecutable {
   const bundledResourcesPath =
     process.resourcesPath ??
     (process.platform === 'darwin'
-      ? join(app.getPath('exe'), '..', '..', 'Resources')
-      : join(app.getPath('exe'), '..', 'resources'))
-  const bundled = join(bundledResourcesPath, 'serve-sim', 'dist', 'serve-sim.js')
-  if (existsSync(bundled)) {
+      ? join(getAppEnvironment().getPath('exe'), '..', '..', 'Resources')
+      : join(getAppEnvironment().getPath('exe'), '..', 'resources'))
+  // Prefer the legacy Resources/serve-sim path for already-installed bundles.
+  for (const bundledPackageDir of [
+    join(bundledResourcesPath, 'serve-sim'),
+    join(bundledResourcesPath, 'node_modules', 'serve-sim')
+  ]) {
+    const bundledEntry = join(bundledPackageDir, 'dist', 'serve-sim.js')
+    if (!existsSync(bundledEntry)) {
+      continue
+    }
     if (process.platform === 'darwin') {
-      // Why: the bundled camera dylib is signed but has no Gatekeeper ticket
-      // (iOS-simulator arch), so injecting it from the quarantined app bundle
-      // can trip syspolicyd; run serve-sim from an unquarantined copy instead.
-      const materializedDir = resolveMaterializedServeSimPackageDir(
-        join(bundledResourcesPath, 'serve-sim')
-      )
+      // Materialize an unquarantined copy so Gatekeeper accepts the injected simulator dylib.
+      const materializedDir = resolveMaterializedServeSimPackageDir(bundledPackageDir)
       if (materializedDir) {
         return {
           command: process.execPath,
@@ -112,29 +127,21 @@ export function resolveServeSimExecutable(): ServeSimExecutable {
         }
       }
     }
-    return { command: process.execPath, baseArgs: [bundled], usesElectronAsNode: true }
+    return { command: process.execPath, baseArgs: [bundledEntry], usesElectronAsNode: true }
   }
 
-  const nodeModulesEntry = join(
-    app.getAppPath(),
-    'node_modules',
-    'serve-sim',
-    'dist',
-    'serve-sim.js'
-  )
+  const nodeModulesPackageDir = join(getAppEnvironment().getAppPath(), 'node_modules', 'serve-sim')
+  const nodeModulesEntry = join(nodeModulesPackageDir, 'dist', 'serve-sim.js')
   if (existsSync(nodeModulesEntry)) {
-    const helperBin = join(dirname(nodeModulesEntry), '..', 'bin', 'serve-sim-bin')
-    if (existsSync(helperBin) && process.platform !== 'win32') {
-      try {
-        accessSync(helperBin, constants.X_OK)
-      } catch {
-        chmodSync(helperBin, 0o755)
-      }
-    }
     return { command: process.execPath, baseArgs: [nodeModulesEntry], usesElectronAsNode: true }
   }
 
   return { command: 'serve-sim', baseArgs: [], usesElectronAsNode: false }
+}
+
+// Why: `--kill [device]` has an optional value; a detached udid is dropped and serve-sim kills every stream.
+export function serveSimKillArgs(udid: string): string[] {
+  return [`--kill=${udid}`, '-q']
 }
 
 export function parseServeSimCommandArgs(input: string): string[] {
@@ -185,10 +192,36 @@ export function stripEmulatorTargetArgs(args: string[]): string[] {
   return stripped
 }
 
+function serveSimFailureMessage(output: string): string {
+  // Uncaught throws print serve-sim's minified source (every CLI message) first; keep the thrown error.
+  const thrown = /^\w*Error: [\s\S]*?(?=^\s+at |^Node\.js v)/m.exec(output)
+  return thrown?.[0].trim() || output.trim() || 'serve-sim command failed'
+}
+
+const MISSING_FRAMEBUFFER_RE = /No framebuffer display descriptor found/i
+
+export function isMissingFramebufferError(error: unknown): error is EmulatorError {
+  return (
+    error instanceof EmulatorError &&
+    error.code === 'emulator_error' &&
+    MISSING_FRAMEBUFFER_RE.test(error.message)
+  )
+}
+
+export function persistentMissingFramebufferError(
+  udid: string,
+  error: EmulatorError
+): EmulatorError {
+  return new EmulatorError(
+    'emulator_helper_failed',
+    `Simulator ${udid} keeps booting without a working display (no framebuffer descriptor), even after a reboot. Erase it with \`xcrun simctl erase ${udid}\` or recreate it in Xcode > Window > Devices and Simulators.\n\n${error.message}`
+  )
+}
+
 export async function execServeSimCommand(
   executable: ServeSimExecutable,
   args: string[],
-  options?: { json?: boolean; timeoutMs?: number }
+  options?: { json?: boolean; timeoutMs?: number; input?: string }
 ): Promise<unknown> {
   const timeout = options?.timeoutMs ?? EXEC_TIMEOUT_MS
   const finalArgs = [...args]
@@ -196,37 +229,39 @@ export async function execServeSimCommand(
     finalArgs.push('-q')
   }
 
-  return new Promise((resolve, reject) => {
-    execFile(
-      executable.command,
-      [...executable.baseArgs, ...finalArgs],
-      { timeout, maxBuffer: 10 * 1024 * 1024, env: getServeSimEnv(executable) },
-      (error, stdout, stderr) => {
-        if (error) {
-          const message =
-            stdout.toString() || stderr.toString() || error.message || 'serve-sim command failed'
-          if (/no serve-sim server|not running/i.test(message)) {
-            reject(
-              new EmulatorError(
-                'emulator_no_active',
-                'No active emulator for this worktree — use orca emulator list/attach or open the pane'
-              )
-            )
-            return
-          }
-          reject(new EmulatorError('emulator_error', message))
-          return
-        }
-        if (options?.json) {
-          try {
-            resolve(JSON.parse(stdout.toString()))
-          } catch {
-            resolve(stdout.toString().trim())
-          }
-          return
-        }
-        resolve(stdout.toString().trim())
-      }
+  let result
+  try {
+    result = await runProcess({
+      program: executable.command,
+      args: [...executable.baseArgs, ...finalArgs],
+      env: getServeSimEnv(executable),
+      input: options?.input,
+      maxOutputBytes: 10 * 1024 * 1024,
+      timeoutMs: timeout
+    })
+  } catch (error) {
+    throw new EmulatorError(
+      'emulator_error',
+      error instanceof Error ? error.message : 'serve-sim command failed'
     )
-  })
+  }
+  if (result.code !== 0 || result.timedOut) {
+    const message = serveSimFailureMessage(result.stdout || result.stderr)
+    // Why: serve-sim also says "not running" for a missing camera helper; that needs its own message.
+    if (/^no serve-sim server/im.test(message)) {
+      throw new EmulatorError(
+        'emulator_no_active',
+        'No active emulator for this worktree — use orca emulator devices/attach or open the pane'
+      )
+    }
+    throw new EmulatorError('emulator_error', message)
+  }
+  if (options?.json) {
+    try {
+      return JSON.parse(result.stdout)
+    } catch {
+      return result.stdout.trim()
+    }
+  }
+  return result.stdout.trim()
 }

@@ -1,8 +1,9 @@
+import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Check, ChevronLeft, SearchIcon } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 import type { PaletteFilterOption } from './palette-filter-options'
 import type { PaletteFilterField } from './palette-filter'
 import {
@@ -78,6 +79,7 @@ export function PaletteFilterFieldOptions({
   onClearField: () => void
   onSelectAllMatching: (ids: readonly string[]) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const selected = useMemo(() => new Set(group.selected), [group.selected])
   const normalizedQuery = optionQuery.trim().toLowerCase()
   const rankMode: FilterOptionRankMode = group.field === 'host' ? 'registry' : 'popularity'
@@ -92,34 +94,45 @@ export function PaletteFilterFieldOptions({
     [group.options, selected, normalizedQuery, rankMode]
   )
 
-  // State, not a ref: the scroller unmounts on an empty list, and the wheel
-  // listener has to re-attach to the node that replaces it.
+  // The scroller remounts after empty results; state reattaches the native wheel listener to its replacement.
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  // Why the field/query are stored alongside the index instead of reset in an
-  // effect: a stale row would stay active for one paint. Why not key off the
-  // ranked list identity: a toggle re-ranks, so that would yank the cursor back
-  // to the top mid multi-select.
-  const [highlight, setHighlight] = useState(() => ({
+  // Store field/query with highlight to avoid stale paints; list identity changes on toggles and must not reset multi-select navigation.
+  const [highlight, setHighlight] = useState<{
+    field: PaletteFilterField
+    query: string
+    id: string | null
+  }>(() => ({
     field: group.field,
     query: normalizedQuery,
-    index: 0
+    id: null
   }))
-  const storedIndex =
-    highlight.field === group.field && highlight.query === normalizedQuery ? highlight.index : 0
-  // The stored index can outlive the rows it pointed at when the list shrinks.
-  const activeIndex = Math.min(storedIndex, Math.max(0, ranked.ordered.length - 1))
+  const storedId =
+    highlight.field === group.field && highlight.query === normalizedQuery ? highlight.id : null
+  // Track option IDs: toggling re-ranks rows, so indices could aim the next Enter at another option.
+  const activeIndex =
+    storedId === null
+      ? 0
+      : Math.max(
+          0,
+          ranked.ordered.findIndex((option) => option.id === storedId)
+        )
 
   useEffect(() => {
     inputRef.current?.focus()
   }, [group.field])
+
+  const getItemKey = useCallback(
+    (index: number) => ranked.ordered[index]?.id ?? index,
+    [ranked.ordered]
+  )
 
   const virtualizer = useVirtualizer({
     count: ranked.ordered.length,
     getScrollElement: () => scrollEl,
     estimateSize: () => FILTER_OPTION_ROW_HEIGHT,
     overscan: 8,
-    getItemKey: (index) => ranked.ordered[index]?.id ?? index
+    getItemKey
   })
 
   // Same wheel workaround as CommandList: Radix remove-scroll cancels wheel on portaled content.
@@ -146,14 +159,17 @@ export function PaletteFilterFieldOptions({
       }
       const next = Math.max(0, Math.min(ranked.ordered.length - 1, activeIndex + delta))
       virtualizer.scrollToIndex(next, { align: 'auto' })
-      setHighlight({ field: group.field, query: normalizedQuery, index: next })
+      setHighlight({
+        field: group.field,
+        query: normalizedQuery,
+        id: ranked.ordered[next]?.id ?? null
+      })
     },
-    [activeIndex, group.field, normalizedQuery, ranked.ordered.length, virtualizer]
+    [activeIndex, group.field, normalizedQuery, ranked.ordered, virtualizer]
   )
 
   const handleListKeyDown = useCallback(
-    // Space toggles only from the listbox; in the search input it stays a
-    // typeable character, and labels like "Delta Host" need it.
+    // Space toggles only from the listbox; search text must still accept spaces.
     (event: React.KeyboardEvent, allowSpaceToToggle = true) => {
       if (event.key === 'ArrowDown') {
         event.preventDefault()
@@ -179,18 +195,17 @@ export function PaletteFilterFieldOptions({
 
   const searchPlaceholder =
     group.field === 'host'
-      ? translate('worktreeJumpPalette.filter.searchHosts', 'Filter hosts...')
-      : translate('worktreeJumpPalette.filter.searchProjects', 'Filter projects...')
+      ? t('worktreeJumpPalette.filter.searchHosts', 'Filter hosts...')
+      : t('worktreeJumpPalette.filter.searchProjects', 'Filter projects...')
   const emptyLabel =
     group.field === 'host'
-      ? translate('worktreeJumpPalette.filter.noHosts', 'No matching hosts')
-      : translate('worktreeJumpPalette.filter.noProjects', 'No matching projects')
-  // Why a dedicated string per field: lowercasing a translated heading breaks in
-  // languages that capitalize nouns mid-sentence (German "Projekte").
+      ? t('worktreeJumpPalette.filter.noHosts', 'No matching hosts')
+      : t('worktreeJumpPalette.filter.noProjects', 'No matching projects')
+  // Translate complete field-specific labels; lowercasing nouns breaks languages such as German.
   const clearLabel =
     group.field === 'host'
-      ? translate('worktreeJumpPalette.filter.clearHosts', 'Clear hosts')
-      : translate('worktreeJumpPalette.filter.clearProjects', 'Clear projects')
+      ? t('worktreeJumpPalette.filter.clearHosts', 'Clear hosts')
+      : t('worktreeJumpPalette.filter.clearProjects', 'Clear projects')
 
   const canSelectAll = ranked.unselectedCount > 0
   const canClear = ranked.selectedCount > 0
@@ -205,7 +220,7 @@ export function PaletteFilterFieldOptions({
             className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <ChevronLeft className="size-3.5" aria-hidden="true" />
-            {translate('worktreeJumpPalette.filter.back', 'Back')}
+            {t('worktreeJumpPalette.filter.back', 'Back')}
           </button>
           <span className="min-w-0 flex-1 truncate pr-2 text-[12px] font-medium text-foreground">
             {group.heading}
@@ -217,10 +232,10 @@ export function PaletteFilterFieldOptions({
         data-cmdk-input-wrapper=""
       >
         <SearchIcon
-          className="mr-2 size-3.5 shrink-0 text-muted-foreground/60"
+          className="mr-2 size-3.5 shrink-0 text-muted-foreground opacity-60 forced-colors:opacity-100"
           aria-hidden="true"
         />
-        <input
+        <ImeInput
           ref={inputRef}
           value={optionQuery}
           onChange={(event) => onOptionQueryChange(event.target.value)}
@@ -233,7 +248,7 @@ export function PaletteFilterFieldOptions({
       {ranked.selectedCollapsed ? (
         <div className="flex items-center justify-between gap-2 border-b border-border/55 px-2.5 py-1.5">
           <span className="text-[11px] text-muted-foreground">
-            {translate(
+            {t(
               'worktreeJumpPalette.filter.selectedCollapsed',
               '{{value0}} selected — remove via chips or Clear',
               { value0: ranked.selectedCount }
@@ -258,7 +273,7 @@ export function PaletteFilterFieldOptions({
           aria-label={group.heading}
           tabIndex={-1}
           onKeyDown={handleListKeyDown}
-          className="popover-scroll-content scrollbar-sleek overflow-y-auto py-1"
+          className="scrollbar-sleek overflow-y-auto py-1"
           style={{ maxHeight: FILTER_OPTION_LIST_MAX_HEIGHT }}
         >
           <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
@@ -296,7 +311,7 @@ export function PaletteFilterFieldOptions({
               onClick={() => onSelectAllMatching(ranked.unselectedIds)}
               className="rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
             >
-              {translate(
+              {t(
                 'worktreeJumpPalette.filter.selectAllMatching',
                 'Select all matching ({{value0}})',
                 { value0: ranked.unselectedCount }

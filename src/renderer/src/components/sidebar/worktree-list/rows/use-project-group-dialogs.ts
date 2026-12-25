@@ -1,19 +1,41 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { projectRemovalTargets } from '../../workspace-actions/deletion/removal-unsaved-files'
+import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { translate } from '@/i18n/i18n'
-import { selectProjectGroupRemovalTargets } from '@/store/slices/project-group-removal-targets'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import { selectProjectGroupRemovalTargets } from '@/store/project-groups/project-group-removal-targets'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { failProjectGroupCreate } from './project-group-create-failure'
+import { refreshFolderProjectGroup } from './project-group-folder-refresh'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 export type ProjectGroupNameDialogState =
   | { type: 'create-from-repo'; repo: Repo }
-  | { type: 'rename'; groupId: string; currentName: string }
+  // hostId is the group row's owner host, so the mutation is not routed to whichever host has focus.
+  | {
+      type: 'rename'
+      groupId: string
+      currentName: string
+      hostId?: ExecutionHostId
+    }
 
 export type ProjectGroupDeleteDialogState = {
   groupId: string
   groupName: string
   removeContainedProjects: boolean
+  hostId?: ExecutionHostId
 }
 
 export type ProjectGroupDialogs = ReturnType<typeof useProjectGroupDialogs>
@@ -45,12 +67,13 @@ function reportProjectGroupDeleteFailures(result: {
       ),
       {
         description: translate(
-          'auto.components.sidebar.WorktreeList.f94466bc39',
-          '{{value0}} of {{value1}} contained project{{value2}} remained after deleting the group.',
+          'auto.components.sidebar.WorktreeList.groupProjectsRemained',
+          '{{remaining}} of {{count}} contained projects remained after deleting the group.',
           {
-            value0: result.failedProjectRemovals.length,
-            value1: requestedCount,
-            value2: requestedCount === 1 ? '' : 's'
+            remaining: result.failedProjectRemovals.length,
+            count: requestedCount,
+            defaultValue_one:
+              '{{remaining}} of {{count}} contained project remained after deleting the group.'
           }
         )
       }
@@ -58,19 +81,18 @@ function reportProjectGroupDeleteFailures(result: {
   }
 }
 
-// Create/rename/delete flows for project groups, including the contained-project fan-out.
 export function useProjectGroupDialogs(args: {
   repos: readonly Repo[]
   repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]
 }) {
   const { repos, repoMap, projectGroups } = args
-  const moveProjectToGroup = useAppStore((s) => s.moveProjectToGroup)
-  const createProjectGroup = useAppStore((s) => s.createProjectGroup)
-  const updateProjectGroup = useAppStore((s) => s.updateProjectGroup)
-  const deleteProjectGroupWithContainedProjects = useAppStore(
-    (s) => s.deleteProjectGroupWithContainedProjects
-  )
+  const moveProjectToGroup = appStoreActions.moveProjectToGroup
+  const createProjectGroup = appStoreActions.createProjectGroup
+  const updateProjectGroup = appStoreActions.updateProjectGroup
+  const deleteProjectGroupWithContainedProjects =
+    appStoreActions.deleteProjectGroupWithContainedProjects
+  const refreshingGroupIds = useRef(new Set<string>())
   const [nameDialog, setNameDialog] = useState<ProjectGroupNameDialogState | null>(null)
   const [deleteDialog, setDeleteDialog] = useState<ProjectGroupDeleteDialogState | null>(null)
 
@@ -83,21 +105,68 @@ export function useProjectGroupDialogs(args: {
       if (repo.projectGroupId === groupId) {
         return
       }
-      void moveProjectToGroup(repo.id, groupId)
+      void moveProjectToGroup(repo, groupId)
     },
     [moveProjectToGroup]
   )
 
   const handleRemoveProjectFromGroup = useCallback(
     (repo: Repo) => {
-      void moveProjectToGroup(repo.id, null)
+      void moveProjectToGroup(repo, null)
     },
     [moveProjectToGroup]
   )
 
-  const handleRenameProjectGroup = useCallback((groupId: string, currentName: string) => {
-    setNameDialog({ type: 'rename', groupId, currentName })
-  }, [])
+  const handleRefreshProjectGroup = useCallback(
+    async (group: ProjectGroup): Promise<void> => {
+      if (refreshingGroupIds.current.has(group.id)) {
+        return
+      }
+      refreshingGroupIds.current.add(group.id)
+      // Why: scans of large folders can take seconds; show progress so repeat clicks aren't silently ignored.
+      const loadingToastId = toast.loading(
+        translate(
+          'auto.components.sidebar.WorktreeList.projectGroupRefreshing',
+          'Refreshing {{group}}…',
+          { group: group.name }
+        )
+      )
+      await runWithFinally(
+        async () => {
+          try {
+            await refreshFolderProjectGroup(group, {
+              getRepos: () => useAppStore.getState().repos,
+              getProjectGroups: () => useAppStore.getState().projectGroups,
+              scanNestedRepos: useAppStore.getState().scanNestedRepos,
+              importNestedRepos: useAppStore.getState().importNestedRepos,
+              moveProjectToGroup
+            })
+          } catch (error) {
+            console.error('Failed to refresh project group:', error)
+            toast.error(
+              translate(
+                'auto.components.sidebar.WorktreeList.projectGroupRefreshScanFailed',
+                'Could not scan this project group'
+              ),
+              { description: errorMessage(error) }
+            )
+          }
+        },
+        () => {
+          toast.dismiss(loadingToastId)
+          refreshingGroupIds.current.delete(group.id)
+        }
+      )
+    },
+    [moveProjectToGroup]
+  )
+
+  const handleRenameProjectGroup = useCallback(
+    (groupId: string, currentName: string, hostId?: ExecutionHostId) => {
+      setNameDialog({ type: 'rename', groupId, currentName, hostId })
+    },
+    []
+  )
 
   const handleSubmitProjectGroupName = useCallback(
     async (name: string) => {
@@ -105,13 +174,33 @@ export function useProjectGroupDialogs(args: {
         return
       }
       if (nameDialog.type === 'create-from-repo') {
-        const group = await createProjectGroup(name)
-        if (group) {
-          await moveProjectToGroup(nameDialog.repo.id, group.id)
+        const group = await createProjectGroup(name, getRepoExecutionHostId(nameDialog.repo))
+        if (!group) {
+          failProjectGroupCreate()
         }
+        await moveProjectToGroup(nameDialog.repo, group.id)
         return
       }
-      await updateProjectGroup(nameDialog.groupId, { name })
+      const renamed = await updateProjectGroup(
+        nameDialog.groupId,
+        { name },
+        { hostId: nameDialog.hostId }
+      )
+      if (!renamed) {
+        toast.error(
+          translate(
+            'auto.components.sidebar.WorktreeList.groupRenameFailed',
+            'Failed to rename group'
+          ),
+          {
+            description: translate(
+              'auto.components.sidebar.WorktreeList.groupRenameFailedDesc',
+              // Why: a falsy result also covers RPC timeout/disconnect, so the copy must not assert the host refused.
+              "Orca could not confirm the new name with the group's host. Recheck the group after reconnecting."
+            )
+          }
+        )
+      }
     },
     [createProjectGroup, moveProjectToGroup, nameDialog, updateProjectGroup]
   )
@@ -120,7 +209,12 @@ export function useProjectGroupDialogs(args: {
     if (!deleteDialog) {
       return null
     }
-    return selectProjectGroupRemovalTargets(projectGroups, repos, deleteDialog.groupId)
+    return selectProjectGroupRemovalTargets(
+      projectGroups,
+      repos,
+      deleteDialog.groupId,
+      deleteDialog.hostId
+    )
   }, [deleteDialog, projectGroups, repos])
   const deleteProjectCount = deleteTargets?.projectIds.length ?? 0
   const deleteProjectNames = useMemo(
@@ -132,26 +226,53 @@ export function useProjectGroupDialogs(args: {
   )
   const removeContainedProjects =
     deleteProjectCount > 0 && deleteDialog?.removeContainedProjects === true
+  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
+  const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
+  const deleteUnsavedTargets = useMemo(
+    () =>
+      removeContainedProjects && deleteTargets
+        ? projectRemovalTargets(
+            { worktreesByRepo, detectedWorktreesByRepo },
+            deleteTargets.projects.map((project) => ({
+              repoId: project.id,
+              hostId: project.hostId
+            }))
+          )
+        : [],
+    [deleteTargets, detectedWorktreesByRepo, removeContainedProjects, worktreesByRepo]
+  )
 
-  const handleDeleteProjectGroup = useCallback((groupId: string, groupName: string) => {
-    setDeleteDialog({ groupId, groupName, removeContainedProjects: false })
-  }, [])
+  const handleDeleteProjectGroup = useCallback(
+    (groupId: string, groupName: string, hostId?: ExecutionHostId) => {
+      setDeleteDialog({ groupId, groupName, removeContainedProjects: false, hostId })
+    },
+    []
+  )
 
   const handleConfirmDeleteProjectGroup = useCallback(async () => {
     if (!deleteDialog) {
       return
     }
-    try {
-      reportProjectGroupDeleteFailures(
-        await deleteProjectGroupWithContainedProjects(deleteDialog.groupId, {
-          removeContainedProjects
-        })
-      )
-    } finally {
+    const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, deleteUnsavedTargets)
+    await runWithFinally(
+      async () => {
+        reportProjectGroupDeleteFailures(
+          await deleteProjectGroupWithContainedProjects(deleteDialog.groupId, {
+            removeContainedProjects,
+            hostId: deleteDialog.hostId,
+            confirmedDiscards
+          })
+        )
+      },
       // Why: deleting contained projects can unmount this dialog before its close handler runs, so the parent owns cleanup.
-      setDeleteDialog(null)
-    }
-  }, [deleteProjectGroupWithContainedProjects, removeContainedProjects, deleteDialog])
+      () => setDeleteDialog(null)
+    )
+  }, [
+    deleteProjectGroupWithContainedProjects,
+    removeContainedProjects,
+    deleteDialog,
+    deleteUnsavedTargets
+  ])
 
   return {
     nameDialog,
@@ -161,9 +282,11 @@ export function useProjectGroupDialogs(args: {
     deleteProjectCount,
     deleteProjectNames,
     removeContainedProjects,
+    deleteUnsavedTargets,
     handleCreateGroupFromRepo,
     handleMoveProjectToGroup,
     handleRemoveProjectFromGroup,
+    handleRefreshProjectGroup,
     handleRenameProjectGroup,
     handleSubmitProjectGroupName,
     handleDeleteProjectGroup,

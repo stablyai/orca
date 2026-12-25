@@ -5,8 +5,8 @@ import {
 } from './pull-policy-error-notice'
 import { SourceControlRecoveryNotice } from './recovery-notice'
 import type { CommitNoticesProps } from './commit-area-types'
-import { translate } from '@/i18n/i18n'
-import { cn } from '@/lib/utils'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 
 export function CommitNotices({
   worktreeId,
@@ -33,17 +33,15 @@ export function CommitNotices({
   onFixCommitFailureWithAI,
   onFixPushFailureWithAI
 }: CommitNoticesProps): React.JSX.Element {
+  const t = useTranslate()
   return (
     <>
       {commitError && commitFailureSummary ? (
         <SourceControlRecoveryNotice
           id="commit-area-error"
           recoveryKind="commit"
-          title={translate(
-            'auto.components.right.sidebar.SourceControl.011f9713fc',
-            'Commit blocked'
-          )}
-          detailsTitle={translate(
+          title={t('auto.components.right.sidebar.SourceControl.011f9713fc', 'Commit blocked')}
+          detailsTitle={t(
             'auto.components.right.sidebar.SourceControl.a9bf7c171a',
             'Commit Failed'
           )}
@@ -69,11 +67,11 @@ export function CommitNotices({
         <SourceControlRecoveryNotice
           id="commit-area-push-error"
           recoveryKind="push"
-          title={translate(
+          title={t(
             'auto.components.right.sidebar.SourceControl.pushRecovery.011f9713fc',
             'Push blocked'
           )}
-          detailsTitle={translate(
+          detailsTitle={t(
             'auto.components.right.sidebar.SourceControl.pushRecovery.a9bf7c171a',
             'Push Failed'
           )}
@@ -102,7 +100,7 @@ export function CommitNotices({
           id="commit-area-remote-error"
           role="alert"
           aria-live="polite"
-          className="mt-1 text-[11px] text-destructive"
+          className="mt-1 text-[11px] text-destructive [overflow-wrap:anywhere]"
         >
           {remoteActionError}
         </p>
@@ -113,23 +111,23 @@ export function CommitNotices({
           role={createPrIntentNotice.tone === 'destructive' ? 'alert' : 'status'}
           aria-live="polite"
           className={cn(
-            'mt-1 flex min-w-0 items-center gap-1.5 text-[11px]',
+            'mt-1 flex min-w-0 flex-col items-start gap-1 text-[11px]',
             createPrIntentNotice.tone === 'destructive'
               ? 'text-destructive'
               : 'text-muted-foreground'
           )}
         >
-          {/* Why: Create Review blockers carry recovery steps; truncating hides the action the user needs in a narrow sidebar. */}
-          <span className="min-w-0 flex-1 break-words leading-4 [overflow-wrap:anywhere]">
+          {/* Wrap recovery guidance because truncation can hide the required action in narrow sidebars. */}
+          <span className="min-w-0 self-stretch break-words leading-4 [overflow-wrap:anywhere]">
             {createPrIntentNotice.message}
           </span>
           {createPrIntentNotice.action === 'settings' && onOpenSourceControlAiSettings ? (
             <button
               type="button"
-              className="shrink-0 font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+              className="text-left font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
               onClick={() => onOpenSourceControlAiSettings()}
             >
-              {translate(
+              {t(
                 'auto.components.right.sidebar.SourceControl.473f18758e',
                 'Source Control AI settings'
               )}
@@ -142,7 +140,7 @@ export function CommitNotices({
           id="commit-area-generate-error"
           role="alert"
           aria-live="polite"
-          className="mt-1 text-[11px] text-destructive"
+          className="mt-1 text-[11px] text-destructive wrap-anywhere"
         >
           {generateError}
         </p>

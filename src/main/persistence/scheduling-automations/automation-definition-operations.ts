@@ -1,55 +1,138 @@
+import { automationCreateIdentity } from './automation-create-identity'
+import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { findAutomationRepoForWrite } from '../../../shared/automations/ownership/automation-repo-target'
+import {
+  applyAutomationLaunchSetupPatch,
+  automationWithLaunchSetup
+} from '../../../shared/automations/launch/automation-launch-setup'
 import { randomUUID } from 'node:crypto'
 import type {
   Automation,
-  AutomationCreateInput,
-  AutomationUpdateInput
-} from '../../../shared/automations-types'
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import { normalizeAutomationPrecheck } from '../../../shared/automation-precheck'
-import { nextAutomationOccurrenceAfter } from '../../../shared/automation-schedules'
-import type { StoreOwnedPersistedState } from '../loading-store/store-owned-state'
+  AutomationCreateInput
+} from '../../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
+import {
+  assertAutomationExtraAgentArgs,
+  storedExtraAgentArgs
+} from '../../../shared/automations/launch/automation-extra-agent-args-record'
+import { settleAutomationTriggers } from '../../webhooks/webhook-rule-check'
+import { deriveAutomationExecutionTargetForCreate } from '../../../shared/automations/ownership/automation-execution-target'
+import {
+  assertAutomationDestination,
+  assertExecutionTargetMatchesDestination,
+  type AutomationDestination
+} from '../../../shared/automations/ownership/automation-owner-precondition'
 import {
   getAutomationContextsForRepo,
   getAutomationSchedulerOwner,
+  applyAutomationSetupTrust,
   normalizeAutomationSessionReuse,
   normalizeAutomationSetupDecisionForWorkspaceMode
 } from './automation-context-migration'
+import { firstAutomationRunAt } from './automation-schedule-operations'
+import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
+import { botAndTriggerFields } from './automation-bot-trigger-fields'
+import { refuseManagedOrcadHost } from '../../automations/ownership/orcad-fenced-automation'
+import {
+  automationProjectionContext,
+  automationWorkspaceSshPin,
+  sshTargetGenerationForConnection,
+  type AutomationStorageAuthority
+} from './automation-owner-projection'
+
+import type { AutomationRunsDelta } from '../loading-store/automation-state/automation-runs-change-tracker'
 
 export type AutomationDefinitionOperations = {
-  state: StoreOwnedPersistedState
+  state: PersistedState
+  storageAuthority: AutomationStorageAuthority
   flush: () => void
   recordCreated: () => void
+  recordAutomationRunsDelta?: (
+    delta: AutomationRunsDelta | null,
+    previousRuns: readonly AutomationRun[] | undefined,
+    nextRuns: readonly AutomationRun[]
+  ) => void
 }
 
 export function listAutomations(state: PersistedState): Automation[] {
   return (state.automations ?? [])
-    .map((automation) => normalizeAutomationSessionReuse(automation))
+    .map((automation) => automationWithLaunchSetup(normalizeAutomationSessionReuse(automation)))
     .sort((left, right) => left.name.localeCompare(right.name))
 }
 
 export function createAutomation(
   operations: AutomationDefinitionOperations,
-  input: AutomationCreateInput
+  input: AutomationCreateInput,
+  // id: chosen by a caller that registered it elsewhere first (a webhook's mint).
+  options?: { destination?: AutomationDestination; id?: string; resolvedRepo?: Repo }
 ): Automation {
-  const repo = operations.state.repos.find((entry) => entry.id === input.projectId)
+  if (input.creationKey) {
+    const existing = (operations.state.automations ?? []).find(
+      (automation) => automation.creationKey === input.creationKey
+    )
+    if (existing) {
+      return automationWithLaunchSetup(existing)
+    }
+  }
+  const repo = findAutomationRepoForWrite(
+    operations.state.repos,
+    input.projectId,
+    input.runContext,
+    options?.resolvedRepo
+  )
   const now = Date.now()
-  const executionTargetType = repo?.connectionId ? 'ssh' : 'local'
+  const workspaceId = input.workspaceMode === 'existing' ? (input.workspaceId ?? null) : null
+  const workspaceSshPin = automationWorkspaceSshPin(operations.state, workspaceId)
+  // v1 bots live on this computer and have no project to derive a host from.
+  const executionTarget = input.bot
+    ? ({ executionTargetType: 'local', executionTargetId: 'local' } as const)
+    : deriveAutomationExecutionTargetForCreate({
+        repo,
+        sshTargetGeneration: sshTargetGenerationForConnection(
+          operations.state,
+          repo ? getRepoSshConnectionId(repo) : undefined
+        ),
+        workspaceSshPin
+      })
+  refuseManagedOrcadHost(operations.state, executionTarget, workspaceSshPin)
+  if (options?.destination) {
+    const context = automationProjectionContext(
+      operations.state,
+      operations.storageAuthority,
+      false
+    )
+    assertAutomationDestination(options.destination, context)
+    assertExecutionTargetMatchesDestination(executionTarget, options.destination, workspaceSshPin)
+  }
   const schedulerOwner = getAutomationSchedulerOwner(repo)
   const contexts = getAutomationContextsForRepo(repo, operations.state.projectHostSetups ?? [])
+  const setup = applyAutomationLaunchSetupPatch(input)
+  const extraAgentArgs = storedExtraAgentArgs(setup.extraAgentArgs)
   const automation: Automation = {
-    id: randomUUID(),
+    id: options?.id ?? randomUUID(),
+    ...automationCreateIdentity(input),
     name: input.name.trim() || 'Untitled automation',
     prompt: input.prompt,
     precheck: normalizeAutomationPrecheck(input.precheck),
     agentId: input.agentId,
-    runContext: input.runContext ?? contexts.runContext,
-    sourceContext: input.sourceContext ?? contexts.sourceContext,
+    ...(setup.surface ? { surface: setup.surface } : {}),
+    ...(setup.launchPreferences !== undefined
+      ? { launchPreferences: setup.launchPreferences }
+      : {}),
+    ...(setup.agentArgs !== undefined ? { agentArgs: setup.agentArgs } : {}),
+    ...(extraAgentArgs !== undefined ? { extraAgentArgs } : {}),
+    // Prefer authority-local contexts; client-assigned runtime IDs cannot identify this store's host.
+    runContext: contexts.runContext ?? input.runContext ?? null,
+    sourceContext: contexts.sourceContext ?? input.sourceContext ?? null,
+    ...botAndTriggerFields(input),
     projectId: input.projectId,
-    executionTargetType,
-    executionTargetId: executionTargetType === 'ssh' ? (repo?.connectionId ?? '') : 'local',
+    ...executionTarget,
     schedulerOwner,
     workspaceMode: input.workspaceMode,
-    workspaceId: input.workspaceMode === 'existing' ? (input.workspaceId ?? null) : null,
+    workspaceId,
     baseBranch: input.workspaceMode === 'new_per_run' ? (input.baseBranch ?? null) : null,
     setupDecision: normalizeAutomationSetupDecisionForWorkspaceMode(
       input.workspaceMode,
@@ -57,107 +140,23 @@ export function createAutomation(
     ),
     reuseSession: input.workspaceMode === 'existing' ? (input.reuseSession ?? false) : false,
     timezone: input.timezone,
-    rrule: input.rrule,
+    rrule: canonicalAutomationSchedule(input.rrule),
     dtstart: input.dtstart,
     enabled: input.enabled ?? true,
-    nextRunAt: nextAutomationOccurrenceAfter(input.rrule, input.dtstart, now),
+    nextRunAt: firstAutomationRunAt(input, operations.storageAuthority, now),
     missedRunPolicy: 'run_once_within_grace',
     missedRunGraceMinutes: input.missedRunGraceMinutes ?? 720,
     createdAt: now,
     updatedAt: now
   }
+  applyAutomationSetupTrust(automation, input)
+  assertAutomationExtraAgentArgs(automation)
+  settleAutomationTriggers(automation)
   operations.state.automations = [...(operations.state.automations ?? []), automation]
   operations.recordCreated()
   operations.flush()
-  return automation
+  return automationWithLaunchSetup(automation)
 }
 
-export function updateAutomation(
-  operations: AutomationDefinitionOperations,
-  id: string,
-  updates: AutomationUpdateInput
-): Automation {
-  const index = (operations.state.automations ?? []).findIndex((entry) => entry.id === id)
-  if (index === -1) {
-    throw new Error('Automation not found.')
-  }
-  const current = operations.state.automations[index]
-  // Why: the renderer forwards a Partial verbatim, so `{ enabled: undefined }` survives structuredClone
-  // and would blank the stored value in the spread below. Explicit clears go through the `null` branches.
-  const definedUpdates = Object.fromEntries(
-    Object.entries(updates).filter(([, value]) => value !== undefined)
-  ) as AutomationUpdateInput
-  const repoId = updates.projectId ?? current.projectId
-  const repo = operations.state.repos.find((entry) => entry.id === repoId)
-  const executionTargetType = repo?.connectionId ? 'ssh' : 'local'
-  const schedulerOwner = getAutomationSchedulerOwner(repo)
-  const contexts = getAutomationContextsForRepo(repo, operations.state.projectHostSetups ?? [])
-  const rrule = updates.rrule ?? current.rrule
-  const dtstart = updates.dtstart ?? current.dtstart
-  const scheduleChanged = updates.rrule !== undefined || updates.dtstart !== undefined
-  const workspaceMode = updates.workspaceMode ?? current.workspaceMode
-  const updated: Automation = {
-    ...current,
-    ...definedUpdates,
-    name: updates.name !== undefined ? updates.name.trim() || 'Untitled automation' : current.name,
-    precheck: Object.hasOwn(updates, 'precheck')
-      ? normalizeAutomationPrecheck(updates.precheck)
-      : normalizeAutomationPrecheck(current.precheck),
-    projectId: repoId,
-    runContext: Object.hasOwn(updates, 'runContext')
-      ? (updates.runContext ?? null)
-      : updates.projectId !== undefined
-        ? contexts.runContext
-        : (current.runContext ?? contexts.runContext),
-    sourceContext: Object.hasOwn(updates, 'sourceContext')
-      ? (updates.sourceContext ?? null)
-      : updates.projectId !== undefined
-        ? contexts.sourceContext
-        : (current.sourceContext ?? contexts.sourceContext),
-    executionTargetType,
-    executionTargetId: executionTargetType === 'ssh' ? (repo?.connectionId ?? '') : 'local',
-    schedulerOwner,
-    workspaceMode,
-    workspaceId:
-      workspaceMode === 'existing'
-        ? Object.hasOwn(updates, 'workspaceId')
-          ? (updates.workspaceId ?? null)
-          : current.workspaceId
-        : null,
-    baseBranch:
-      workspaceMode === 'new_per_run'
-        ? Object.hasOwn(updates, 'baseBranch')
-          ? (updates.baseBranch ?? null)
-          : (current.baseBranch ?? null)
-        : null,
-    setupDecision:
-      workspaceMode === 'new_per_run'
-        ? Object.hasOwn(updates, 'setupDecision')
-          ? normalizeAutomationSetupDecisionForWorkspaceMode(workspaceMode, updates.setupDecision)
-          : normalizeAutomationSetupDecisionForWorkspaceMode(workspaceMode, current.setupDecision)
-        : undefined,
-    reuseSession:
-      workspaceMode === 'existing'
-        ? (updates.reuseSession ?? current.reuseSession ?? false)
-        : false,
-    rrule,
-    dtstart,
-    nextRunAt: scheduleChanged
-      ? nextAutomationOccurrenceAfter(rrule, dtstart, Date.now())
-      : current.nextRunAt,
-    updatedAt: Date.now()
-  }
-  operations.state.automations[index] = updated
-  operations.flush()
-  return updated
-}
-
-export function deleteAutomation(operations: AutomationDefinitionOperations, id: string): void {
-  operations.state.automations = (operations.state.automations ?? []).filter(
-    (entry) => entry.id !== id
-  )
-  operations.state.automationRuns = (operations.state.automationRuns ?? []).filter(
-    (entry) => entry.automationId !== id
-  )
-  operations.flush()
-}
+export { updateAutomation } from './automation-definition-update'
+export { deleteAutomation } from './automation-definition-removal'

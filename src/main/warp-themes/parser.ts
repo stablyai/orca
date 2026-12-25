@@ -1,8 +1,9 @@
 import path from 'node:path'
 import { parseDocument } from 'yaml'
-import type { TerminalColorOverrides } from '../../shared/terminal-color-overrides'
+import type { TerminalColorOverrides } from '../../shared/terminal-themes/terminal-color-overrides'
 import {
   hasUsableTerminalThemeColors,
+  inferTerminalThemeMode,
   makeCustomTerminalThemeSelection,
   normalizeTerminalHexColor,
   normalizeTerminalThemeId,
@@ -10,7 +11,8 @@ import {
   type TerminalCustomTheme,
   type TerminalCustomThemeMode,
   type WarpThemeImportPreviewTheme
-} from '../../shared/terminal-custom-themes'
+} from '../../shared/terminal-themes/terminal-custom-themes'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const WARP_COLOR_NAMES = [
   'black',
@@ -58,16 +60,12 @@ export type ParseWarpThemeOptions = {
   sourceLabel?: string
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
 function readColorValue(value: unknown): string | null {
   const scalar = normalizeTerminalHexColor(value)
   if (scalar) {
     return scalar
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   return (
@@ -87,7 +85,7 @@ function addWarpPalette(
   palette: unknown,
   keys: Record<(typeof WARP_COLOR_NAMES)[number], keyof TerminalColorOverrides>
 ): void {
-  if (!isRecord(palette)) {
+  if (!isPlainRecord(palette)) {
     return
   }
   for (const name of WARP_COLOR_NAMES) {
@@ -98,17 +96,9 @@ function addWarpPalette(
   }
 }
 
-function luminance(hexColor: string): number {
-  const hex = hexColor.slice(1)
-  const red = Number.parseInt(hex.slice(0, 2), 16) / 255
-  const green = Number.parseInt(hex.slice(2, 4), 16) / 255
-  const blue = Number.parseInt(hex.slice(4, 6), 16) / 255
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-}
-
 function inferMode(background: string | undefined, details: unknown): TerminalCustomThemeMode {
   if (background) {
-    return luminance(background) >= 0.55 ? 'light' : 'dark'
+    return inferTerminalThemeMode(background)
   }
   if (details === 'lighter') {
     return 'light'
@@ -124,10 +114,10 @@ function detectUnsupportedFeatures(input: Record<string, unknown>): string[] | u
   if ('background_image' in input) {
     unsupported.add('background image not supported')
   }
-  if (isRecord(input.background)) {
+  if (isPlainRecord(input.background)) {
     unsupported.add('background gradient not supported')
   }
-  if (isRecord(input.accent)) {
+  if (isPlainRecord(input.accent)) {
     unsupported.add('accent gradient not supported')
   }
   if ('background_gradient' in input || 'gradient' in input || 'gradients' in input) {
@@ -157,7 +147,7 @@ export function parseWarpThemeYaml(
     if (document.errors.length > 0) {
       return { ok: false, reason: document.errors[0]?.message ?? 'Invalid YAML' }
     }
-    // Why: cap alias expansion so a malicious YAML alias bomb can't blow up memory.
+    // Bound YAML alias expansion to prevent memory-exhaustion bombs.
     value = document.toJS({ maxAliasCount: 20 })
     if (parseTimedOut()) {
       return { ok: false, reason: 'Theme file took too long to parse.' }
@@ -169,7 +159,7 @@ export function parseWarpThemeYaml(
     }
   }
 
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return { ok: false, reason: 'Theme file must contain a YAML object.' }
   }
 
@@ -190,7 +180,7 @@ export function parseWarpThemeYaml(
     terminal.cursor = cursor
   }
 
-  const terminalColors = isRecord(value.terminal_colors) ? value.terminal_colors : {}
+  const terminalColors = isPlainRecord(value.terminal_colors) ? value.terminal_colors : {}
   addWarpPalette(terminal, terminalColors.normal, NORMAL_COLOR_KEYS)
   addWarpPalette(terminal, terminalColors.bright, BRIGHT_COLOR_KEYS)
 

@@ -1,31 +1,159 @@
+import { assertWorkspaceAttachmentWriteCapability } from '../../../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
+import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
+import { getLegacyWorkspaceReviewSelectionUpdates } from '../../../../../../shared/workspace-attachments/workspace-attachment-legacy'
+import { WORKTREE_LINKED_ITEMS_RUNTIME_CAPABILITY } from '../../../../../../shared/workspace-attachments/workspace-attachment-capabilities'
 import {
   assertRuntimeEnvironmentCapability,
-  callRuntimeRpc,
-  getActiveRuntimeTarget
-} from '../../../../runtime/runtime-rpc-client'
+  runtimeEnvironmentSupportsCapability
+} from '../../../../runtime/rpc/compatibility/runtime-capability-proof'
+import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
+import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/work-items/task-source-runtime-capabilities'
 import {
-  TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY,
+  WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY,
+  WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY
-} from '../../../../../../shared/protocol-version'
-import { toRuntimeWorktreeSelector } from '../../../../runtime/runtime-worktree-selector'
+} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
-import type { AppState } from '../../../types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
-import { encodePushTargetClearForRuntimeRpc } from './hosted-review-link-mutation'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { encodePushTargetClearForRuntimeRpc } from './hosted-review-link-update-encoding'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { trackWorkspaceUnreadWrite } from '../../workspace-attention/saved-workspace-unread'
+import { isLocalSharedUnreadUpdate } from '../../workspace-attention/shared-workspace-unread'
 
-export async function persistWorktreeMeta(
-  settings: AppState['settings'],
+type PendingWorktreeMetaWrite = {
+  worktreeId: string
+  executionHostId?: ExecutionHostId
+}
+
+const pendingDisplayNameWrites = new Set<PendingWorktreeMetaWrite>()
+const pendingManualOrderWrites = new Set<PendingWorktreeMetaWrite>()
+
+function pendingWorktreeMetaWriteMatches(
+  write: PendingWorktreeMetaWrite,
   worktreeId: string,
-  updates: Partial<WorktreeMeta>
+  executionHostId?: ExecutionHostId
+): boolean {
+  return (
+    write.worktreeId === worktreeId &&
+    (write.executionHostId === undefined ||
+      executionHostId === undefined ||
+      write.executionHostId === executionHostId)
+  )
+}
+
+function hasPendingWorktreeMetaWrite(
+  writes: ReadonlySet<PendingWorktreeMetaWrite>,
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean {
+  for (const write of writes) {
+    if (pendingWorktreeMetaWriteMatches(write, worktreeId, executionHostId)) {
+      return true
+    }
+  }
+  return false
+}
+
+function trackPendingWorktreeMetaWrite(
+  writes: Set<PendingWorktreeMetaWrite>,
+  operation: Promise<void>,
+  write: PendingWorktreeMetaWrite
+): void {
+  writes.add(write)
+  void operation.then(
+    () => writes.delete(write),
+    () => writes.delete(write)
+  )
+}
+
+export function hasPendingDisplayNamePersistence(): boolean {
+  return pendingDisplayNameWrites.size > 0
+}
+
+export function isDisplayNamePersistencePending(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean {
+  return hasPendingWorktreeMetaWrite(pendingDisplayNameWrites, worktreeId, executionHostId)
+}
+
+export function hasPendingManualOrderPersistence(): boolean {
+  return pendingManualOrderWrites.size > 0
+}
+
+export function isManualOrderPersistencePending(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean {
+  return hasPendingWorktreeMetaWrite(pendingManualOrderWrites, worktreeId, executionHostId)
+}
+
+export function persistWorktreeMeta(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
+  executionHostId?: ExecutionHostId,
+  identityKey?: string
 ): Promise<void> {
-  const target = getActiveRuntimeTarget(settings)
+  const operation = persistWorktreeMetaUntracked(
+    target,
+    worktreeId,
+    updates,
+    executionHostId,
+    identityKey
+  )
+  if ('displayName' in updates) {
+    trackPendingWorktreeMetaWrite(pendingDisplayNameWrites, operation, {
+      worktreeId,
+      executionHostId
+    })
+  }
+  if ('manualOrder' in updates) {
+    trackPendingWorktreeMetaWrite(pendingManualOrderWrites, operation, {
+      worktreeId,
+      executionHostId
+    })
+  }
+  if ('isUnread' in updates) {
+    trackWorkspaceUnreadWrite(worktreeId, operation)
+  }
+  return operation
+}
+
+async function persistWorktreeMetaUntracked(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
+  executionHostId?: ExecutionHostId,
+  identityKey?: string
+): Promise<void> {
   if (target.kind === 'local') {
-    await window.api.worktrees.updateMeta({ worktreeId, updates })
+    await window.api.worktrees.updateMeta({
+      worktreeId,
+      ...(executionHostId ? { executionHostId } : {}),
+      updates
+    })
     return
   }
-  // Why: `worktree.set` parses in strip mode, so an older runtime drops the key
-  // and applies the rest. Both gates key off presence, not value — a dropped
-  // *clear* strands a stale link that the Issue row then hides.
+  // Shared-agent unread marks stay local; the owner's host refuses writes and owns its own marks.
+  if (sharedBotHostFor(target) !== null && isLocalSharedUnreadUpdate(updates)) {
+    return
+  }
+  await assertWorkspaceAttachmentWriteCapability(target, updates)
+  if (updates.firstAgentMessageRenameError === null && updates.displayName === undefined) {
+    await assertRuntimeEnvironmentCapability(
+      target.environmentId,
+      WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY,
+      translate(
+        'auto.store.slices.worktrees.metadata.worktree.meta.persist.dismissRenameError',
+        'Update the remote runtime to dismiss auto-name errors'
+      )
+    )
+  }
+  // Old worktree.set strips unknown keys, including clears; gate by presence so dropped fields cannot strand hidden review links.
   if (
     target.kind === 'environment' &&
     ('linkedWorkItem' in updates || 'linkedTaskSourceContext' in updates)
@@ -51,12 +179,46 @@ export async function persistWorktreeMeta(
       )
     )
   }
-  await callRuntimeRpc(
+  let compatibleUpdates = updates
+  const legacySelection = getLegacyWorkspaceReviewSelectionUpdates(updates)
+  if (
+    legacySelection !== updates &&
+    target.kind === 'environment' &&
+    !(await runtimeEnvironmentSupportsCapability(
+      target.environmentId,
+      WORKTREE_LINKED_ITEMS_RUNTIME_CAPABILITY
+    ))
+  ) {
+    compatibleUpdates = legacySelection
+  }
+  if (target.kind === 'environment' && 'suppressedGitHubPR' in updates) {
+    if (typeof updates.suppressedGitHubPR === 'number' && updates.suppressedGitHubPR > 0) {
+      await assertRuntimeEnvironmentCapability(
+        target.environmentId,
+        WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
+        translate(
+          'auto.store.slices.worktrees.metadata.worktree.meta.persist.github.pr.suppression',
+          'Update the remote runtime to unlink GitHub pull requests'
+        )
+      )
+    } else if (
+      updates.suppressedGitHubPR === null &&
+      !(await runtimeEnvironmentSupportsCapability(
+        target.environmentId,
+        WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY
+      ))
+    ) {
+      const olderHostUpdates = { ...compatibleUpdates }
+      delete olderHostUpdates.suppressedGitHubPR
+      compatibleUpdates = olderHostUpdates
+    }
+  }
+  await callRuntimeRpc<unknown>(
     target,
     'worktree.set',
     {
-      worktree: toRuntimeWorktreeSelector(worktreeId),
-      ...encodePushTargetClearForRuntimeRpc(updates)
+      worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
+      ...encodePushTargetClearForRuntimeRpc(compatibleUpdates)
     },
     { timeoutMs: 15_000 }
   )

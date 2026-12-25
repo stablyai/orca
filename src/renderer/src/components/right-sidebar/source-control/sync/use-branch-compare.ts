@@ -1,210 +1,306 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { installWindowVisibilityInterval } from '@/lib/window-visibility-interval'
-import { getConnectionId } from '@/lib/connection-context'
-import { getRuntimeGitBranchCompare, type RuntimeGitContext } from '@/runtime/runtime-git-client'
-import { useAppStore } from '@/store'
-import type { GitUpstreamStatus } from '../../../../../../shared/git-status-types'
-import { shouldClearBranchCompareForMissingBase } from './base-ref-resolution'
+import { requireGitOwnerTarget } from './worktree-git-owner-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
-  shouldRefreshBranchCompareForRemoteStatus,
-  shouldRefreshBranchCompareForStatusHead,
-  type BranchCompareRemoteStatusSnapshot,
-  type BranchCompareStatusHeadSnapshot
-} from './compare-summary'
+  installWindowVisibilityInterval,
+  isWindowVisible
+} from '@/lib/window-activity/window-visibility-interval'
+import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
+import { wslBranchCompareRefusals } from './wsl-status-refusals'
+import { readSourceControlBranchCompare, type ReviewCompareBase } from './read-branch-compare'
+import { useWslRefusalRecovery } from './use-refresh-on-host-contact'
+import { useAppStore } from '@/store/index'
+import { createLoadingBranchCompareSummary } from '@/store/slices/editor/git/branch-compare-state'
+import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+import { shouldClearBranchCompareForMissingBase } from '../../../../../../shared/source-control/decisions/source-control-base-ref-resolution'
+import { slowTaskRequiredIdleMs } from '../../../../lib/source-control/refresh/coalesced-poll-runner'
+import { useBranchCompareRefreshTriggers } from './use-branch-compare-refresh-triggers'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
-// Why: 30s poll — 5s churned git subprocesses in large repos; explicit commit/remote/manual/base-ref refreshes still run immediately.
+// Slow polls idle for their own duration; explicit mutation/base/manual refreshes remain immediate.
 export const BRANCH_REFRESH_INTERVAL_MS = 30_000
+const BRANCH_REFRESH_IDLE_MULTIPLIER = 1
+const BRANCH_REFRESH_MAX_INTERVAL_MS = 5 * 60_000
+
+type BranchCompareRefreshKind = 'immediate' | 'interval'
+type BranchComparePacing = { lastRunEndedAt: number; lastRunDurationMs: number }
+
+function branchCompareAllowedAt(pacing: BranchComparePacing | undefined): number {
+  if (!pacing) {
+    return -Infinity
+  }
+  return (
+    pacing.lastRunEndedAt +
+    slowTaskRequiredIdleMs(
+      pacing.lastRunDurationMs,
+      BRANCH_REFRESH_IDLE_MULTIPLIER,
+      BRANCH_REFRESH_INTERVAL_MS,
+      BRANCH_REFRESH_MAX_INTERVAL_MS
+    )
+  )
+}
 
 export function useSourceControlBranchCompare({
-  activeRepoSettings,
+  activeRepoTarget,
   activeWorktreeId,
   worktreePath,
   compareBaseRef,
+  reviewCompareBase,
   isFolder,
   branchName,
   isBranchVisible,
   activeGitStatusHead,
   remoteStatus
 }: {
-  activeRepoSettings: RuntimeGitContext['settings']
+  activeRepoTarget: RuntimeClientTarget | null
   activeWorktreeId: string | null
   worktreePath: string | null
   compareBaseRef: string | null
+  reviewCompareBase: ReviewCompareBase | null
   isFolder: boolean
   branchName: string
   isBranchVisible: boolean
   activeGitStatusHead: string | null
   remoteStatus: GitUpstreamStatus | undefined
-}): {
-  refreshBranchCompare: () => Promise<void>
-  refreshBranchCompareRef: React.RefObject<() => Promise<void>>
-} {
-  const beginGitBranchCompareRequest = useAppStore((s) => s.beginGitBranchCompareRequest)
-  const setGitBranchCompareResult = useAppStore((s) => s.setGitBranchCompareResult)
-  const clearGitBranchCompare = useAppStore((s) => s.clearGitBranchCompare)
+}) {
+  const scope = useSourceControlScope()
   const branchCompareInFlightRef = useRef(false)
-  const branchCompareRerunRef = useRef(false)
+  const branchCompareRerunRef = useRef<BranchCompareRefreshKind | null>(null)
   const branchCompareRunPromiseRef = useRef<Promise<void> | null>(null)
+  const branchCompareRecoveryPendingRef = useRef(false)
   const refreshBranchCompareRef = useRef<() => Promise<void>>(async () => {})
-  const branchCompareStatusHeadRef = useRef<BranchCompareStatusHeadSnapshot | null>(null)
-  const branchCompareRemoteStatusRef = useRef<BranchCompareRemoteStatusSnapshot | null>(null)
+  const recoverBranchCompareRef = useRef<() => Promise<void>>(async () => {})
+  const startBranchCompareRef = useRef<(kind: BranchCompareRefreshKind) => Promise<void>>(
+    async () => {}
+  )
+  const branchComparePollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const branchComparePollEnabledRef = useRef(false)
+  // The panel is not remounted per worktree, so each worktree keeps its own pacing.
+  const branchComparePacingByWorktreeRef = useRef(new Map<string, BranchComparePacing>())
+  const scheduleBranchComparePollRef = useRef<() => void>(() => {})
 
-  const runBranchCompare = useCallback(async () => {
-    if (!activeWorktreeId || !worktreePath || !compareBaseRef || isFolder) {
+  const runBranchCompare = useCallback(
+    async (kind: BranchCompareRefreshKind) => {
+      if (!activeWorktreeId || !worktreePath || !compareBaseRef || isFolder) {
+        return
+      }
+      const requestKey = `${activeWorktreeId}:${compareBaseRef}:${Date.now()}`
+      const summary = useAppStore.getState().gitBranchCompareSummaryByWorktree[activeWorktreeId]
+      useAppStore
+        .getState()
+        .beginGitBranchCompareRequest(activeWorktreeId, requestKey, compareBaseRef, {
+          preserveExistingSummary: !!summary && summary.baseRef === compareBaseRef
+        })
+      try {
+        const result = await readSourceControlBranchCompare(
+          {
+            // Compare on the repo owner, which may differ from the focused host.
+            target: requireGitOwnerTarget(activeRepoTarget),
+            worktreeId: activeWorktreeId,
+            worktreePath,
+            connectionId: sourceControlConnectionId(scope, activeWorktreeId)
+          },
+          compareBaseRef,
+          reviewCompareBase,
+          kind
+        )
+        useAppStore.getState().setGitBranchCompareResult(activeWorktreeId, requestKey, result)
+      } catch (error) {
+        useAppStore.getState().setGitBranchCompareResult(activeWorktreeId, requestKey, {
+          summary: {
+            ...createLoadingBranchCompareSummary(compareBaseRef),
+            compareRef: branchName,
+            status: 'error',
+            // Without Electron's "Error invoking remote method …: SomeError:" wrapper.
+            errorMessage:
+              error instanceof Error
+                ? (unwrapIpcErrorMessage(error.message) ?? error.message)
+                : 'Branch compare failed'
+          },
+          entries: []
+        })
+      }
+    },
+    [
+      scope,
+      activeRepoTarget,
+      activeWorktreeId,
+      branchName,
+      compareBaseRef,
+      isFolder,
+      reviewCompareBase,
+      worktreePath
+    ]
+  )
+
+  const clearBranchComparePollTimer = useCallback((): void => {
+    if (branchComparePollTimerRef.current !== null) {
+      clearTimeout(branchComparePollTimerRef.current)
+      branchComparePollTimerRef.current = null
+    }
+  }, [])
+
+  const scheduleBranchComparePoll = useCallback((): void => {
+    if (
+      !activeWorktreeId ||
+      !branchComparePollEnabledRef.current ||
+      branchComparePollTimerRef.current !== null
+    ) {
       return
     }
-    const requestKey = `${activeWorktreeId}:${compareBaseRef}:${Date.now()}`
-    const existingSummary =
-      useAppStore.getState().gitBranchCompareSummaryByWorktree[activeWorktreeId]
-    // Why: only reset to 'loading' on the first request or a base-ref change; resetting on every poll caused a visible loading→error→loading flicker.
-    const baseRefChanged = existingSummary && existingSummary.baseRef !== compareBaseRef
-    const shouldResetToLoading = !existingSummary || baseRefChanged
-    if (shouldResetToLoading) {
-      beginGitBranchCompareRequest(activeWorktreeId, requestKey, compareBaseRef)
-    } else {
-      beginGitBranchCompareRequest(activeWorktreeId, requestKey, compareBaseRef, {
-        preserveExistingSummary: true
-      })
+    const now = Date.now()
+    const allowedAt = branchCompareAllowedAt(
+      branchComparePacingByWorktreeRef.current.get(activeWorktreeId)
+    )
+    if (now >= allowedAt) {
+      void startBranchCompareRef.current('interval')
+      return
     }
-    try {
-      const connectionId = getConnectionId(activeWorktreeId) ?? undefined
-      const result = await getRuntimeGitBranchCompare(
-        {
-          // Why: route the branch compare by the repo OWNER host, not the focused runtime.
-          settings: activeRepoSettings,
-          worktreeId: activeWorktreeId,
-          worktreePath,
-          connectionId
-        },
-        compareBaseRef
-      )
-      setGitBranchCompareResult(activeWorktreeId, requestKey, result)
-    } catch (error) {
-      setGitBranchCompareResult(activeWorktreeId, requestKey, {
-        summary: {
-          baseRef: compareBaseRef,
-          baseOid: null,
-          compareRef: branchName,
-          headOid: null,
-          mergeBase: null,
-          changedFiles: 0,
-          status: 'error',
-          errorMessage: error instanceof Error ? error.message : 'Branch compare failed'
-        },
-        entries: []
-      })
-    }
-  }, [
-    activeRepoSettings,
-    activeWorktreeId,
-    beginGitBranchCompareRequest,
-    branchName,
-    compareBaseRef,
-    isFolder,
-    setGitBranchCompareResult,
-    worktreePath
-  ])
+    branchComparePollTimerRef.current = setTimeout(() => {
+      branchComparePollTimerRef.current = null
+      if (branchComparePollEnabledRef.current) {
+        void startBranchCompareRef.current('interval')
+      }
+    }, allowedAt - now)
+  }, [activeWorktreeId])
 
-  const refreshBranchCompare = useCallback(async () => {
-    if (branchCompareInFlightRef.current) {
-      branchCompareRerunRef.current = true
-      return branchCompareRunPromiseRef.current ?? undefined
-    }
-    branchCompareInFlightRef.current = true
-    const runPromise = (async (): Promise<void> => {
-      // Why: keep one branch-compare chain in flight and collapse skipped ticks into one trailing refresh instead of stacking git subprocesses.
-      try {
-        await runBranchCompare()
-      } finally {
-        branchCompareInFlightRef.current = false
-        if (branchCompareRerunRef.current) {
-          branchCompareRerunRef.current = false
-          await refreshBranchCompareRef.current()
+  const startBranchCompare = useCallback(
+    async (kind: BranchCompareRefreshKind) => {
+      if (kind !== 'interval') {
+        clearBranchComparePollTimer()
+      }
+      if (branchCompareInFlightRef.current) {
+        if (
+          branchCompareRerunRef.current !== 'immediate' &&
+          (kind !== 'interval' || branchCompareRerunRef.current === null)
+        ) {
+          branchCompareRerunRef.current = kind
+        }
+        return branchCompareRunPromiseRef.current ?? undefined
+      }
+      if (kind === 'interval' && activeWorktreeId) {
+        const pacing = branchComparePacingByWorktreeRef.current.get(activeWorktreeId)
+        if (Date.now() < branchCompareAllowedAt(pacing)) {
+          scheduleBranchComparePoll()
+          return
         }
       }
-    })()
-    branchCompareRunPromiseRef.current = runPromise
-    try {
-      await runPromise
-    } finally {
-      if (branchCompareRunPromiseRef.current === runPromise) {
-        branchCompareRunPromiseRef.current = null
-      }
+      clearBranchComparePollTimer()
+      branchCompareInFlightRef.current = true
+      const startedAt = Date.now()
+      const runPromise = runWithFinally(
+        // Serialize comparisons and collapse skipped ticks into one trailing refresh to bound Git subprocesses.
+        () => runBranchCompare(kind),
+        async () => {
+          const endedAt = Date.now()
+          if (activeWorktreeId) {
+            // Pace the worktree this run compared, even if the panel has moved on since.
+            branchComparePacingByWorktreeRef.current.set(activeWorktreeId, {
+              lastRunEndedAt: endedAt,
+              lastRunDurationMs: endedAt - startedAt
+            })
+          }
+          branchCompareInFlightRef.current = false
+          const rerunKind = branchCompareRerunRef.current
+          branchCompareRerunRef.current = null
+          const recoveryPending = branchCompareRecoveryPendingRef.current
+          branchCompareRecoveryPendingRef.current = false
+          if (rerunKind === 'immediate') {
+            await refreshBranchCompareRef.current()
+          } else if (recoveryPending) {
+            await recoverBranchCompareRef.current()
+          } else if (rerunKind === 'interval') {
+            scheduleBranchComparePollRef.current()
+          }
+        }
+      )
+      branchCompareRunPromiseRef.current = runPromise
+      await runPromise.finally(() => {
+        if (branchCompareRunPromiseRef.current === runPromise) {
+          branchCompareRunPromiseRef.current = null
+        }
+      })
+    },
+    [activeWorktreeId, clearBranchComparePollTimer, runBranchCompare, scheduleBranchComparePoll]
+  )
+  const refreshBranchCompare = useCallback(
+    () => startBranchCompare('immediate'),
+    [startBranchCompare]
+  )
+  const recoverBranchCompare = useCallback((): Promise<void> => {
+    const summary = useAppStore.getState().gitBranchCompareSummaryByWorktree[activeWorktreeId ?? '']
+    // Recover visible data immediately when results are missing, failed, loading, or for another base.
+    if (
+      summary &&
+      summary.status !== 'loading' &&
+      summary.status !== 'error' &&
+      summary.baseRef === compareBaseRef
+    ) {
+      scheduleBranchComparePoll()
+      return Promise.resolve()
     }
-  }, [runBranchCompare])
-  // Why: publish in an effect, not the render body — a discarded render must not install its callback. Declared first so the effects below see the fresh one.
+    if (branchCompareInFlightRef.current) {
+      branchCompareRecoveryPendingRef.current = true
+      return branchCompareRunPromiseRef.current ?? Promise.resolve()
+    }
+    return refreshBranchCompareRef.current()
+  }, [activeWorktreeId, compareBaseRef, scheduleBranchComparePoll])
+  // Publish before consumer effects, never during render where discarded renders could install callbacks.
   useEffect(() => {
     refreshBranchCompareRef.current = refreshBranchCompare
-  }, [refreshBranchCompare])
+    recoverBranchCompareRef.current = recoverBranchCompare
+    startBranchCompareRef.current = startBranchCompare
+    scheduleBranchComparePollRef.current = scheduleBranchComparePoll
+  }, [recoverBranchCompare, refreshBranchCompare, scheduleBranchComparePoll, startBranchCompare])
 
-  useEffect(() => {
-    if (!activeWorktreeId || !worktreePath || !isBranchVisible || !compareBaseRef || isFolder) {
-      branchCompareStatusHeadRef.current = null
-      return
-    }
-    const current = {
-      baseRef: compareBaseRef,
-      statusHead: activeGitStatusHead,
-      worktreeId: activeWorktreeId
-    }
-    const previous = branchCompareStatusHeadRef.current
-    branchCompareStatusHeadRef.current = current
-    if (shouldRefreshBranchCompareForStatusHead(previous, current)) {
+  // A stopped WSL distro refused this compare; once that distro runs, replace its error (STA-25107).
+  useWslRefusalRecovery(wslBranchCompareRefusals, activeWorktreeId, () => {
+    if (isBranchVisible && compareBaseRef && !isFolder && isWindowVisible()) {
       void refreshBranchCompareRef.current()
     }
-  }, [
+  })
+
+  useBranchCompareRefreshTriggers({
+    activeWorktreeId,
+    worktreePath,
+    compareBaseRef,
+    isFolder,
+    isBranchVisible,
     activeGitStatusHead,
-    activeWorktreeId,
-    compareBaseRef,
-    isBranchVisible,
-    isFolder,
-    worktreePath
-  ])
-
-  useEffect(() => {
-    if (!activeWorktreeId || !worktreePath || !isBranchVisible || !compareBaseRef || isFolder) {
-      branchCompareRemoteStatusRef.current = null
-      return
-    }
-    // Why: pushing a branch can move its remote base and ahead count without changing local HEAD, which the HEAD-change effect alone misses.
-    const current = {
-      ahead: remoteStatus?.ahead ?? null,
-      baseRef: compareBaseRef,
-      behind: remoteStatus?.behind ?? null,
-      hasUpstream: remoteStatus?.hasUpstream ?? null,
-      upstreamName: remoteStatus?.upstreamName ?? null,
-      worktreeId: activeWorktreeId
-    }
-    const previous = branchCompareRemoteStatusRef.current
-    branchCompareRemoteStatusRef.current = current
-    if (shouldRefreshBranchCompareForRemoteStatus(previous, current)) {
-      void refreshBranchCompareRef.current()
-    }
-  }, [
-    activeWorktreeId,
-    compareBaseRef,
-    isBranchVisible,
-    isFolder,
-    remoteStatus?.ahead,
-    remoteStatus?.behind,
-    remoteStatus?.hasUpstream,
-    remoteStatus?.upstreamName,
-    worktreePath
-  ])
+    remoteStatus,
+    refreshBranchCompareRef
+  })
 
   useEffect(() => {
     if (!activeWorktreeId || !worktreePath || !isBranchVisible || !compareBaseRef || isFolder) {
       return
     }
-    // Why: HEAD changes refresh branch compare immediately; keep a visible-window fallback for base/remote updates that don't move HEAD.
-    return installWindowVisibilityInterval({
-      run: () => void refreshBranchCompareRef.current(),
+    // HEAD changes refresh immediately; visible polling catches base/remote changes that do not move HEAD.
+    branchComparePollEnabledRef.current = true
+    const stopInterval = installWindowVisibilityInterval({
+      run: () => void startBranchCompareRef.current('interval'),
+      runOnVisible: () => void recoverBranchCompareRef.current(),
+      jitterOnVisible: true,
+      slowWhileUnfocused: true,
       intervalMs: BRANCH_REFRESH_INTERVAL_MS
     })
-  }, [activeWorktreeId, compareBaseRef, isBranchVisible, isFolder, worktreePath])
+    return () => {
+      branchComparePollEnabledRef.current = false
+      clearBranchComparePollTimer()
+      stopInterval()
+    }
+  }, [
+    activeWorktreeId,
+    clearBranchComparePollTimer,
+    compareBaseRef,
+    isBranchVisible,
+    isFolder,
+    worktreePath
+  ])
 
   useEffect(() => {
-    // Why: when compare-base resolves to no base, drop the stale summary (gate on loaded upstream status to avoid flicker).
+    // Wait for loaded upstream status before clearing a missing base to avoid flicker.
     if (
       !activeWorktreeId ||
       !shouldClearBranchCompareForMissingBase({
@@ -215,8 +311,8 @@ export function useSourceControlBranchCompare({
     ) {
       return
     }
-    clearGitBranchCompare(activeWorktreeId)
-  }, [activeWorktreeId, clearGitBranchCompare, compareBaseRef, isFolder, remoteStatus])
+    useAppStore.getState().clearGitBranchCompare(activeWorktreeId)
+  }, [activeWorktreeId, compareBaseRef, isFolder, remoteStatus])
 
   return { refreshBranchCompare, refreshBranchCompareRef }
 }

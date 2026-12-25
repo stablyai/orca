@@ -1,0 +1,242 @@
+import { useAppStore } from '@/store/index'
+import type { PtyReplayDataMeta } from '../pty-transport/pty-transport-types'
+import { INITIAL_MODE_2031_REPLY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { executeTerminalStartupCommandPaste } from '../input/paste/terminal-startup-command-paste'
+import { resolveTerminalPasteRuntime } from '../input/paste/terminal-paste-runtime'
+import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
+import { recordPaneWakeThroughLayoutOwner } from '@/store/terminals/sleep/terminal-sleep-layout-owner'
+
+import { shouldKeepHiddenStartupRendererQueriesLive } from './output/hidden-startup-renderer-query'
+import { createForegroundImmediateBudget } from './output/foreground-output-budgets'
+import type { FreshSpawnOptions, ColdRestoreAgentResumeStartup } from './startup/fresh-spawn-types'
+
+import type { DeferredColdRestoreSession } from './deferred-cold-restore-and-snapshot-session'
+import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
+
+import { bindReplayDataDrain } from './output/replay-data-drain'
+import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
+
+import { bindFreshSpawnFollowReset } from './output/fresh-spawn-follow-reset'
+import { bindReplacedProcessInputModes } from './output/replaced-process-input-modes'
+import {
+  cancelPaneStartIfNeeded,
+  holdsDeletedWorkspaceRestore,
+  runRequestedPaneWake
+} from './spawn/deferred-spawn-release'
+import { deferHiddenAgentResume } from './spawn/hidden-agent-resume-deferral'
+import { attachToMainResumedSleepPane, mainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
+import { startPaneThroughMainThenAttach } from './spawn/main-pane-start-request'
+
+export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreSession): void {
+  session.applyColdRestoreAgentResumeStartup = (
+    startup: ColdRestoreAgentResumeStartup | null
+  ): boolean => {
+    if (!startup || startup.resumeSource?.cancelled) {
+      return false
+    }
+    const state = useAppStore.getState()
+    if (!session.pendingStartupCommand && session.shouldDeliverStartupViaTerminalPaste) {
+      session.pendingStartupCommand = {
+        command: startup.command,
+        resumeSource: startup.resumeSource
+      }
+    }
+    state.registerAgentLaunchConfig(session.cacheKey, startup.launchConfig, {
+      agentType: startup.agent,
+      launchToken: startup.launchToken,
+      tabId: session.deps.tabId,
+      leafId: session.pane.leafId
+    })
+    if (startup.resumeSource) {
+      session.savedStartupLaunchRegistration = {
+        source: startup.resumeSource,
+        entry: useAppStore.getState().agentLaunchConfigByPaneKey[session.cacheKey]
+      }
+    }
+    return true
+  }
+  session.keepResumeRecordAfterColdRestoreSpawn = (
+    startup: ColdRestoreAgentResumeStartup | null
+  ): void => {
+    if (!startup || startup.resumeSource?.cancelled) {
+      return
+    }
+    const state = useAppStore.getState()
+
+    if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
+      recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
+      session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
+    }
+  }
+  session.mergeStartupEnvWithPaneIdentity = (
+    env: Record<string, string> | undefined
+  ): Record<string, string> | undefined =>
+    env
+      ? {
+          ...env,
+          ...session.paneIdentityEnv,
+          ...(env.ORCA_AGENT_LAUNCH_TOKEN
+            ? { ORCA_AGENT_LAUNCH_TOKEN: env.ORCA_AGENT_LAUNCH_TOKEN }
+            : {})
+        }
+      : undefined
+  // Why ungated: a reveal, a restart replacement on show, or a phone wake already chose to run now.
+  session.spawnColdRestoreAgentResume = (
+    startup: ColdRestoreAgentResumeStartup | null = session.buildColdRestoreAgentResumeStartup(),
+    options: FreshSpawnOptions = {},
+    automatic?: boolean
+  ): Promise<string | null> => {
+    if (cancelPaneStartIfNeeded(session, startup, 'attach')) {
+      return Promise.resolve(null)
+    }
+    const mainPane = mainResumedSleepPane(session, startup)
+    if (mainPane && startup?.sleepingRecordEntry && !holdsDeletedWorkspaceRestore(session)) {
+      return attachToMainResumedSleepPane(session, mainPane, startup, options, automatic)
+    }
+    return startPaneThroughMainThenAttach(session, () => {
+      if (cancelPaneStartIfNeeded(session, startup)) {
+        return Promise.resolve(null)
+      }
+      session.applyColdRestoreAgentResumeStartup(startup)
+      return session.startFreshSpawn(startup, options)
+    })
+  }
+  session.startFreshColdRestoreAgentResume = (
+    startup: ColdRestoreAgentResumeStartup | null = session.buildColdRestoreAgentResumeStartup(),
+    options: FreshSpawnOptions = {}
+  ): Promise<string | null> => {
+    const deferred = deferHiddenAgentResume(session, startup)
+    const resume = () => session.spawnColdRestoreAgentResume(startup, options)
+    if (deferred === 'requested') {
+      return runRequestedPaneWake(session, resume)
+    }
+    return deferred ? Promise.resolve(null) : resume()
+  }
+  // Visibility wake runs from the outer binding after this deferred-connect closure returns.
+  session.wakeHibernatedAgentPane = () => session.spawnColdRestoreAgentResume()
+  const isStartupPasteTargetCurrent = (ptyId: string | null): boolean =>
+    !session.disposed &&
+    session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
+    session.transport.getPtyId() === ptyId
+  const runTerminalPasteStartupCommand = async (
+    command: string,
+    current: () => boolean
+  ): Promise<boolean> => {
+    const ptyId = session.transport.getPtyId()
+    const result = await executeTerminalStartupCommandPaste({
+      command,
+      pane: session.pane,
+      ptyId,
+      runtime: resolveTerminalPasteRuntime({
+        platform: CLIENT_PLATFORM,
+        ptyId,
+        transport: session.transport,
+        isWindowsConpty: session.isNativeWindowsConpty
+      }),
+      transport: session.transport,
+      isTargetCurrent: (target) => current() && isStartupPasteTargetCurrent(target)
+    })
+    if (result.status !== 'pasted' || !current() || !isStartupPasteTargetCurrent(ptyId)) {
+      return false
+    }
+    return session.transport.sendInput('\r', 'launch')
+  }
+  session.schedulePendingStartupCommandDelivery = (): void => {
+    const startup = session.pendingStartupCommand
+    if (!startup || startup.resumeSource?.cancelled) {
+      return
+    }
+    if (session.startupInjectTimer !== null) {
+      clearTimeout(session.startupInjectTimer)
+    }
+    const generation = session.transportStreamGeneration
+    const isCurrent = (): boolean =>
+      !session.disposed &&
+      session.pendingStartupCommand === startup &&
+      !startup.resumeSource?.cancelled &&
+      generation === session.transportStreamGeneration &&
+      (startup.isCurrent?.() ?? true)
+    session.startupInjectTimer = setTimeout(() => {
+      session.startupInjectTimer = null
+      void (async () => {
+        if (!isCurrent()) {
+          return
+        }
+        if (session.shouldDeliverStartupViaTerminalPaste) {
+          await waitForTerminalOutputParsed(session.pane.terminal)
+        }
+        if (!isCurrent()) {
+          return
+        }
+        const command = startup.command
+        const submitted = session.shouldDeliverStartupViaTerminalPaste
+          ? await runTerminalPasteStartupCommand(command, isCurrent)
+          : session.transport.sendInput(`${command}\r`, 'launch')
+        if (submitted) {
+          session.armStartupDraftReadinessObservation()
+        } else {
+          session.releaseUnattemptedStartupDraftPasteDelivery()
+        }
+        if (session.pendingStartupCommand === startup) {
+          session.pendingStartupCommand = null
+        }
+      })()
+    }, 50)
+  }
+
+  session.freshSpawnFollowResetDisposables = []
+  session.cancelFreshSpawnFollowReset = (): void => {
+    for (const disposable of session.freshSpawnFollowResetDisposables) {
+      disposable.dispose()
+    }
+    session.freshSpawnFollowResetDisposables = []
+  }
+  bindFreshSpawnFollowReset(session)
+  bindReplacedProcessInputModes(session)
+  bindStartFreshSpawn(session)
+  bindReplayDataDrain(session)
+  session.replayDataCallback = (
+    data: string,
+    meta: PtyReplayDataMeta = {},
+    streamGeneration = session.transportStreamGeneration
+  ): void => {
+    session.pendingReplayData = {
+      data,
+      ptyId: session.transport.getPtyId(),
+      generation: (session.replayPayloadGeneration += 1),
+      streamGeneration,
+      ...(meta.pendingEscapeTailAnsi ? { pendingEscapeTailAnsi: meta.pendingEscapeTailAnsi } : {}),
+      ...(meta.kittyKeyboardFlags !== undefined && meta.snapshotSeq !== undefined
+        ? {
+            kittyKeyboardFlags: meta.kittyKeyboardFlags,
+            snapshotSeq: meta.snapshotSeq
+          }
+        : {}),
+      ...(meta.terminalOwner ? { terminalOwner: meta.terminalOwner } : {}),
+      ...(meta.lastTitle !== undefined ? { lastTitle: meta.lastTitle } : {}),
+      ...(meta.alternateScreen !== undefined ? { alternateScreen: meta.alternateScreen } : {}),
+      ...(meta.snapshotCols !== undefined && meta.snapshotRows !== undefined
+        ? { snapshotCols: meta.snapshotCols, snapshotRows: meta.snapshotRows }
+        : {}),
+      ...(meta.carriesNormalBuffer ? { carriesNormalBuffer: true } : {}),
+      ...(meta.carriesHistory ? { carriesHistory: true } : {})
+    }
+    session.scheduleReplayDataDrain()
+  }
+
+  bindCaptureTransportOutputCallbacks(session)
+  session.foregroundImmediateBudget = createForegroundImmediateBudget()
+  session.foregroundRewriteChunkEndedWithCarriageReturn = false
+  session.foregroundRewriteCsiScanTail = ''
+  session.mode2031ReplyScanState = INITIAL_MODE_2031_REPLY_SCAN_STATE
+  session.shouldSnapshotHiddenCodexOutput = shouldKeepHiddenStartupRendererQueriesLive(
+    session.paneStartup
+  )
+  session.hiddenStartupRendererQueryPending = ''
+  session.hiddenRendererStateDirty = false
+  session.rendererOrderedPtyId = null
+  session.rendererOrderedSeq = null
+  session.rendererChannelSeqPtyId = null
+  session.rendererChannelSeq = null
+}
