@@ -14,13 +14,16 @@ vi.mock('../wsl/filesystem/wsl-mapped-drive-verification', () => ({
 const count = (
   repos: Record<string, object>,
   worktrees: string[] = [],
-  folders: string[] = [],
+  folders: (string | object)[] = [],
   workspaceDir = 'C:\\orca'
 ): object => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the counts read only these rows.
   const store = {
     getRepos: () => Object.entries(repos).map(([id, repo]) => ({ id, ...repo })),
-    getFolderWorkspaces: () => folders.map((folderPath) => ({ id: folderPath, folderPath })),
+    getFolderWorkspaces: () =>
+      folders.map((row, i) =>
+        typeof row === 'string' ? { id: row, folderPath: row } : { id: `folder-${i}`, ...row }
+      ),
     getProjectGroups: () => [],
     getAllWorktreeMeta: () => Object.fromEntries(worktrees.map((id) => [id, {}])),
     getSettings: () => ({ workspaceDir })
@@ -100,4 +103,23 @@ it('names projects with any folder on an unknown or missing drive, each once', (
       ['Y:\\notes', 'M:\\notes', 'D:\\notes']
     )
   ).toEqual({ windowsDrive: 0, distroWorktrees: 0, unknownDrive: 3, missingDrive: 3 })
+})
+
+it.each([
+  ['moved to a WSL host', { orcadRetained: { migrationId: 'm', environmentId: 'e' } }],
+  ['on another host', { executionHostId: 'ssh:box' }]
+])('leaves out repos and folder workspaces %s', (_name, mark) => {
+  rememberWslMappedDriveAbsent('M', 1)
+  const throughDistro = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\app'
+  const paths = [throughDistro, 'Y:\\app', 'M:\\app']
+  expect(
+    count(
+      {
+        ...Object.fromEntries(paths.map((path) => [path, { path, ...mark }])),
+        worktree: { path: 'C:\\a', ...mark }
+      },
+      ['worktree::\\\\wsl.localhost\\Ubuntu\\home\\me\\one'],
+      paths.map((folderPath) => ({ folderPath, ...mark }))
+    )
+  ).toEqual({ windowsDrive: 0, distroWorktrees: 0, unknownDrive: 0, missingDrive: 0 })
 })

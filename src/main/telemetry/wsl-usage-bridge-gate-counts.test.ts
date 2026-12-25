@@ -41,30 +41,45 @@ const storeOf = (repos: string[], folders: string[] = [], wslRuntime = false): W
     })
   }) as unknown as WslUsageStore
 
+async function snapshotOf(store: WslUsageStore): Promise<object> {
+  const userData = mkdtempSync(join(tmpdir(), 'orca-wsl-usage-'))
+  try {
+    return buildWslUsageSnapshot(await gatherWslUsageSnapshotInput(store, userData))
+  } finally {
+    rmSync(userData, { recursive: true, force: true })
+  }
+}
+const numbered = (path: string, count: number): string[] =>
+  Array.from({ length: count }, (_, i) => `${path}${i}`)
+
 // The bridge is deleted once these read 0, so a count that isn't sent must not look like one.
-it('sends every bridge count, repos and folder workspaces alike', async () => {
+it('sends every bridge count under its own name, repos and folder workspaces alike', async () => {
   seedWslMappedDriveAnswers([
     { letter: 'Z', share: '\\\\wsl.localhost\\Ubuntu', at: 1, lookup: 'read' }
   ])
   rememberWslMappedDriveAbsent('M', 1)
   const share = '\\\\wsl.localhost\\Ubuntu'
   const store = storeOf(
-    ['C:\\app', 'Z:\\home\\me\\a', 'Y:\\a', `${share}\\mnt\\c\\a`, 'M:\\a'],
-    ['Z:\\home\\me\\b', 'Y:\\b', `${share}\\mnt\\c\\b`, 'M:\\b']
+    ['C:\\app', 'Z:\\home\\me\\a', `${share}\\mnt\\c\\a`, 'M:\\a', ...numbered('Y:\\a', 20)],
+    ['Z:\\home\\me\\b', `${share}\\mnt\\c\\b`, 'Y:\\b', ...numbered('M:\\b', 5)]
   )
-  const userData = mkdtempSync(join(tmpdir(), 'orca-wsl-usage-'))
-  try {
-    const snapshot = buildWslUsageSnapshot(await gatherWslUsageSnapshotInput(store, userData))
-    expect(snapshot).toMatchObject({
-      bridge_projects: '2-5',
-      bridge_projects_unknown_drive: '2-5',
-      bridge_projects_windows_drive: '2-5',
-      bridge_projects_distro_worktrees: '1',
-      bridge_projects_missing_drive: '2-5'
-    })
-  } finally {
-    rmSync(userData, { recursive: true, force: true })
-  }
+  expect(await snapshotOf(store)).toMatchObject({
+    bridge_projects: '2-5',
+    bridge_projects_unknown_drive: '21+',
+    bridge_projects_windows_drive: '2-5',
+    bridge_projects_distro_worktrees: '1',
+    bridge_projects_missing_drive: '6-20'
+  })
+})
+
+it('sends a zero as a zero', async () => {
+  expect(await snapshotOf(storeOf(['C:\\plain']))).toMatchObject({
+    bridge_projects: '0',
+    bridge_projects_unknown_drive: '0',
+    bridge_projects_windows_drive: '0',
+    bridge_projects_distro_worktrees: '0',
+    bridge_projects_missing_drive: '0'
+  })
 })
 
 it('never reads worktree links on a drive that may lead into a stopped distro', async () => {
