@@ -197,7 +197,7 @@ function signedOut(pending: Pending, paneKey: string) {
 }
 
 // StopFailure messages captured from Claude Code 2.1.332, 2.1.341 and 2.1.358.
-it.each<[string, string, string?]>([
+it.each<[string, 'refusal' | 'sign-out']>([
   ['API Error: 403 This conversation belongs to another organization.', 'refusal'],
   [
     'Please run /login · API Error: 403 This conversation belongs to another organization.',
@@ -217,84 +217,77 @@ it.each<[string, string, string?]>([
   ],
   ['API Error: 403 This organization has been disabled.', 'sign-out'],
   ['API Error: 403 Just a moment', 'sign-out'],
+  // Wording variants and boundaries beyond the captures.
+  ['API Error: 403 This conversation is from another account. Sign in there.', 'refusal'],
+  ['API Error: 403 This session was started with a different organization.', 'refusal'],
   [
-    "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly)",
-    'sign-out',
-    'oauth_org_not_allowed'
+    'API Error: 403 {"error":{"type":"permission_error","message":"This conversation belongs to a different account."}}',
+    'refusal'
   ],
-  // Additional boundary cases.
-  ['API Error: 403 This conversation belongs to another account.', 'refusal'],
-  ['API Error: 403 permission_error', 'request'],
-  ['API Error: 403 {"error":{"type":"permission_error","message":"Permission denied"}}', 'request'],
-  [
-    'API Error: 403 {"error":{"type":"permission_error","message":"This organization has been disabled."}}',
-    'sign-out'
-  ],
-  ['API Error: 403 permission_error: OAuth access token has been revoked.', 'sign-out'],
+  ['API Error: 403 OAuth token revoked. This session is from another account.', 'sign-out'],
+  ['API Error: 401 This conversation belongs to another organization.', 'sign-out'],
+  ['API Error: 403 Permission denied', 'sign-out'],
   ['', 'sign-out']
-])(
-  'handles a moved Claude worker once for "%s"',
-  async (message, outcome, error = 'authentication_failed') => {
-    const pending = new Map()
-    remember(pending)
-    await report()
-    await postHookEvent(
-      server,
-      buildBody({
-        session_id: session.providerSession.id,
-        hook_event_name: 'StopFailure',
-        error,
-        last_assistant_message: message
-      })
-    )
-    const row = server.getStatusSnapshotForPane(PANE)[0]!
-    const onward = takeTerminalOnward(pending, PANE, row, { provider: 'claude', terminal: {} })
-    if (outcome === 'sign-out') {
-      expect(onward).toMatchObject({ accountId: 'b', signedOutAt: row.mainAgent?.stateStartedAt })
-    } else {
-      expect(onward).toBeNull()
-    }
-    expect(pending.size).toBe(0)
-
-    const screen = message || 'No message'
-    const db = new OrchestrationDb(':memory:')
-    try {
-      const run = db.createRun({
-        objective: 'work',
-        coordinatorHandle: 'term_coord',
-        coordinatorPaneKey: GOOD_PANE
-      })
-      createRootDispatch(db, db.createTask({ spec: 'read', runId: run.id }).id, 'term_worker', PANE)
-      const stops = new TerminalWorkerTurnStops({
-        getDb: () => db,
-        getHandle: () => 'term_worker',
-        getProcessIncarnation: () => 'pty:inc',
-        readHookRow: () => row,
-        setTimer: unrefTimer,
-        isWaitingForMail: () => false,
-        readScreen: async (handle) => ({
-          handle,
-          status: 'running',
-          tail: [screen],
-          truncated: false,
-          nextCursor: null
-        }),
-        takeOpenApproval: async () => null,
-        markApprovalReported: () => {},
-        notify: () => {}
-      })
-      await stops.reportRestingPane(PANE)
-      await stops.reportRestingPane(PANE)
-      const mail = db.getUnreadRunMailbox(run.id, 10, ['escalation'])
-      expect(mail).toHaveLength(1)
-      expect(mail[0].body).toContain(
-        outcome === 'refusal' ? 'Claude refused this conversation on this account' : screen
-      )
-    } finally {
-      db.close()
-    }
+])('handles a moved Claude worker once for "%s"', async (message, outcome) => {
+  const pending = new Map()
+  remember(pending)
+  await report()
+  await postHookEvent(
+    server,
+    buildBody({
+      session_id: session.providerSession.id,
+      hook_event_name: 'StopFailure',
+      error: 'authentication_failed',
+      last_assistant_message: message
+    })
+  )
+  const row = server.getStatusSnapshotForPane(PANE)[0]!
+  const onward = takeTerminalOnward(pending, PANE, row, { provider: 'claude', terminal: {} })
+  if (outcome === 'sign-out') {
+    expect(onward).toMatchObject({ accountId: 'b', signedOutAt: row.mainAgent?.stateStartedAt })
+  } else {
+    expect(onward).toBeNull()
   }
-)
+  expect(pending.size).toBe(0)
+
+  const screen = message || 'No message'
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const run = db.createRun({
+      objective: 'work',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: GOOD_PANE
+    })
+    createRootDispatch(db, db.createTask({ spec: 'read', runId: run.id }).id, 'term_worker', PANE)
+    const stops = new TerminalWorkerTurnStops({
+      getDb: () => db,
+      getHandle: () => 'term_worker',
+      getProcessIncarnation: () => 'pty:inc',
+      readHookRow: () => row,
+      setTimer: unrefTimer,
+      isWaitingForMail: () => false,
+      readScreen: async (handle) => ({
+        handle,
+        status: 'running',
+        tail: [screen],
+        truncated: false,
+        nextCursor: null
+      }),
+      takeOpenApproval: async () => null,
+      markApprovalReported: () => {},
+      notify: () => {}
+    })
+    await stops.reportRestingPane(PANE)
+    await stops.reportRestingPane(PANE)
+    const mail = db.getUnreadRunMailbox(run.id, 10, ['escalation'])
+    expect(mail).toHaveLength(1)
+    expect(mail[0].body).toContain(
+      outcome === 'refusal' ? 'Claude refused this conversation on this account' : screen
+    )
+  } finally {
+    db.close()
+  }
+})
 
 async function startCodex(transcript?: string, exported: string = PANE) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })

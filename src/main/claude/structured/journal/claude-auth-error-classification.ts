@@ -160,32 +160,19 @@ export function claudeStopFailureAuthKind(
   failure: AgentTurnFailure | undefined
 ): 'notSignedIn' | 'conversationDenied' | null {
   if (failure?.error !== 'authentication_failed') {
-    return failure?.error === 'oauth_org_not_allowed' ? 'notSignedIn' : null
-  }
-  // Older clients prefix even a conversation refusal with a login prompt.
-  const text = failure.message?.trim() ?? ''
-  const refusal =
-    /^(?:Please run \/login · )?API Error: 403 This conversation belongs to another (?:organization|account)\.?$/i
-  if (refusal.test(text)) {
-    return 'conversationDenied'
-  }
-  if (/^(?:API Error: 403 )?permission_error\.?$/i.test(text)) {
     return null
   }
-  const prefix = 'API Error: 403 '
-  if (!text.startsWith(`${prefix}{`)) {
+  const text = failure.message ?? ''
+  if (claudeMessageHttpStatus({}, text) !== 403) {
     return 'notSignedIn'
   }
-  try {
-    const error = claudeRecord(claudeRecord(JSON.parse(text.slice(prefix.length)))?.error)
-    const message = claudeText(error?.message) ?? ''
-    return error?.type === 'permission_error' &&
-      /^(?:Permission denied|Request forbidden)\.?$/i.test(message)
-      ? null
-      : 'notSignedIn'
-  } catch {
-    return 'notSignedIn'
-  }
+  // Older clients add /login advice even when the login is valid.
+  const ownership =
+    /\b(?:conversation|session) (?:belongs to|(?:is )?from|was started with) (?:another|a different) (?:organization|account)\b/i
+  const signOut =
+    /\b(?:expired|revoked|disabled|signed out|not (?:logged|signed) in|no longer a member|login reached its time limit|invalid (?:api key|token|(?:authentication )?credentials)|failed to authenticate)\b/i
+  const message = text.replace(/\s+/g, ' ')
+  return ownership.test(message) && !signOut.test(message) ? 'conversationDenied' : 'notSignedIn'
 }
 
 export function claudeAssistantText(message: Record<string, unknown>): string {
