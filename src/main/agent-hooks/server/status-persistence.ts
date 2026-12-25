@@ -22,7 +22,7 @@ export class StatusPersistence {
 
   private readonly dirtyKeys = new Set<string>()
   private readonly removedKeys = new Set<string>()
-  private readonly edges: RestoredStateEdges = { authority: 0, turnKeys: new Set() }
+  private readonly edges: RestoredStateEdges = { tokenChanged: false, turnKeys: new Set() }
 
   private store: LastStatusStore | null = null
   private storePath: string | null = null
@@ -82,7 +82,8 @@ export class StatusPersistence {
     }
     const now = Date.now()
     // Persist authority changes immediately to preserve spool replay filtering after a crash.
-    const urgent = this.authorityFingerprint() !== this.savedAuthorityFingerprint
+    const urgent =
+      this.edges.tokenChanged || this.parts.authority.revision !== this.savedAuthorityFingerprint
     // A restart that skips quit restores a reattached agent's turn from disk, so a turn edge
     // saves within a second; coalescing keeps many agents' edges to one write.
     // A wall-clock rollback must not defer persistence indefinitely.
@@ -142,7 +143,7 @@ export class StatusPersistence {
       return false
     }
     const now = Date.now()
-    const fingerprint = this.authorityFingerprint()
+    const fingerprint = this.parts.authority.revision
     const turnOnly =
       !flush &&
       this.edges.turnKeys.size > 0 &&
@@ -242,6 +243,7 @@ export class StatusPersistence {
   }
 
   private settle(): true {
+    this.edges.tokenChanged = false
     this.failing = false
     this.retryDelayMs = 0
     this.retryAt = 0
@@ -249,6 +251,7 @@ export class StatusPersistence {
   }
 
   private clearDebt(): void {
+    this.edges.tokenChanged = false
     this.edges.turnKeys.clear()
     this.dirtyKeys.clear()
     this.removedKeys.clear()
@@ -283,11 +286,6 @@ export class StatusPersistence {
       this.storePath = filePath
     }
     return this.store
-  }
-
-  /** Revision counters and live tokens avoid per-event hashing or serialization. */
-  private authorityFingerprint(): string {
-    return `${this.parts.authority.revision}:${this.edges.authority}`
   }
 
   private cancelTimer(): void {
