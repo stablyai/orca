@@ -1134,6 +1134,8 @@
       "outcomeUnknownReturned": "Orca no pudo confirmar si la conversación volvió a este mensaje. Tu mensaje está de nuevo en el compositor y Orca comprobará la conversación antes de enviar tu próximo mensaje.",
       "timeout": "El chat no se actualizó después de volver a este mensaje. Vuelve a abrirlo para ver lo más reciente.",
       "pending": "Espera a que la conversación vuelva al mensaje anterior.",
+      "folderUnverified": "Orca no pudo comprobar a dónde apunta esta unidad. No se cambió nada. Inténtalo de nuevo. Si sigue ocurriendo, reinicia o actualiza Orca.",
+      "folderChanged": "Orca no puede confirmar que esta letra de unidad siga apuntando a la carpeta en la que se tomó la instantánea. No se cambió nada.",
       "checkpointUnavailable": "La instantánea de archivos de este mensaje ya no está disponible. No se cambió nada.",
       "workspaceBusy": "Hay otro chat activo en este espacio de trabajo. Detenlo primero para rebobinar archivos o conserva los cambios de archivos.",
       "gitIndexLocked": "Git está ocupado en este espacio de trabajo (.git/index.lock está bloqueado). Espera a que termine la otra operación de Git e inténtalo de nuevo.",
@@ -1142,6 +1144,8 @@
       "unavailableWorkspaceBusy": "Hay otro chat activo en este espacio de trabajo. Detenlo primero para rebobinar archivos.",
       "unavailableCaptureFailed": "No se pudo guardar la instantánea de archivos de este mensaje.",
       "unavailableNoCheckpoint": "No se guardó ninguna instantánea de archivos para este mensaje.",
+      "unavailableFolderUnverified": "Orca no pudo comprobar a dónde apunta esta unidad. Inténtalo de nuevo. Si sigue ocurriendo, reinicia o actualiza Orca.",
+      "unavailableFolderChanged": "Orca no puede confirmar que esta letra de unidad siga apuntando a la carpeta en la que se tomó la instantánea.",
       "unavailableExpired": "La instantánea de archivos de este mensaje ya no está disponible.",
       "confirmationBase": "Descarta este mensaje y todo lo que le sigue. El mensaje vuelve al cuadro de redacción para que puedas editarlo y reenviarlo.",
       "confirmWithFiles": "Rebobinar chat y archivos",
@@ -1149,6 +1153,7 @@
       "restoreFilesDescription": "Deshace los cambios de archivos realizados por el agente y de forma manual desde este turno.",
       "checkingSnapshot": "Comprobando instantánea de archivos...",
       "filesRestoreFailedAfterRewind": "El chat se rebobinó, pero no se pudieron restaurar los archivos del espacio de trabajo. Se conservaron los cambios en el disco.",
+      "filesPartlyRestored": "El chat se rebobinó, pero es posible que los archivos de {{folder}} solo se hayan restaurado en parte. Se conservó una copia de seguridad de tus archivos anteriores en {{backupDir}}.",
       "filesRestorePartialAfterRewind": "El chat se rebobinó, pero la restauración y reversión de los archivos del espacio de trabajo no terminaron limpiamente. Se conservó una copia de seguridad de tus archivos anteriores en el disco."
     },
     "fork": {
