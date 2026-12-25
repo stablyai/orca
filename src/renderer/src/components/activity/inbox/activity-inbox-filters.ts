@@ -1,7 +1,7 @@
 // Pure status and search filters for the Activity inbox toolbar.
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
-import { formatBotItemNumber } from '../../../../../shared/bots/bot-items'
+import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,
@@ -17,18 +17,18 @@ export function filterActivityInboxEntries(
   entries: readonly ActivityInboxEntry[],
   {
     unreadsOnly,
-    popoverItemKey,
+    openedKey,
     statusFilter,
     searchQuery
   }: {
     unreadsOnly: boolean
-    popoverItemKey: string | null
+    openedKey: string | null
     statusFilter: ActivityInboxStatusFilter
     searchQuery: string
   }
 ): ActivityInboxEntry[] {
   return entries.filter((entry) => {
-    if (unreadsOnly && !isListedUnderUnreads(entry, popoverItemKey)) {
+    if (unreadsOnly && !isListedUnderUnreads(entry, openedKey)) {
       return false
     }
     return (
@@ -38,14 +38,9 @@ export function filterActivityInboxEntries(
   })
 }
 
-export function isListedUnderUnreads(
-  entry: ActivityInboxEntry,
-  popoverItemKey: string | null
-): boolean {
-  return (
-    (!entry.gone && needsActivityInboxAttention(entry)) ||
-    (entry.kind === 'item' && entry.key === popoverItemKey)
-  )
+/** The opened row stays, read or not, until another opens. */
+export function isListedUnderUnreads(entry: ActivityInboxEntry, openedKey: string | null): boolean {
+  return (!entry.gone && needsActivityInboxAttention(entry)) || entry.key === openedKey
 }
 
 export function matchesActivityInboxStatusFilter(

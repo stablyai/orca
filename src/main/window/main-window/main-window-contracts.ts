@@ -35,6 +35,8 @@ export type CreateMainWindowOptions = {
     details: Electron.RenderProcessGoneDetails,
     webContentsId: number
   ) => boolean
+  /** A pending app restart owns recovery until it quits or releases the hold. */
+  isRendererRecoveryHeld?: () => boolean
   /** Lets an owner that vetoed recovery via shouldRecoverRenderer hand it back later. */
   subscribeRendererRecoveryResume?: (resume: () => void) => () => void
   /** Surface breaker exhaustion or a recovery load that produced no document. */

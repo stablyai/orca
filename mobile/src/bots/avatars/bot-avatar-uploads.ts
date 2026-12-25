@@ -27,6 +27,17 @@ function uploadId(hostKey: string, botId: string): string {
   return `${hostKey}\0${botId}`
 }
 
+/** Whether a picture under `hostKey` is still to be read, once that host's bots are listed again. */
+export function hasWaitingBotAvatar(hostKey: string): boolean {
+  const prefix = uploadId(hostKey, '')
+  for (const id of waiting.keys()) {
+    if (id.startsWith(prefix)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Notes which host listed these bots under `key`, its whole list; nothing is read until a screen draws one. */
 export function noteListedBots(
   client: RpcClient,

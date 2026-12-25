@@ -4,7 +4,7 @@ import { useSyntheticPaneTitlePruning } from '../../titles/use-synthetic-pane-ti
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '../../../../store/index'
 
-import { serializeTerminalLayout } from '../terminal-layout-dom-serialization'
+import { serializeTerminalLayout } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
 import { mergeCapturedLeafState } from '../../snapshots/merge-captured-leaf-state'
 import {
   hasPendingPaneStart,

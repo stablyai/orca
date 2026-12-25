@@ -8,9 +8,13 @@ import {
   botItemQuestionPairing,
   botItemWaitingAsk,
   type BotItemQuestionAnswers
-} from '../../shared/bots/bot-item-question-answers'
-import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
-import { botItemEventId, parseBotItemEventId, type BotItemActor } from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-item-question-answers'
+import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
+import {
+  botItemEventId,
+  parseBotItemEventId,
+  type BotItemActor
+} from '../../shared/bots/items/bot-items'
 import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
 
 /** The pairing rules a kept ask was worked out by; bump it with any change to what

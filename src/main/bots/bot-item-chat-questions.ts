@@ -1,6 +1,6 @@
 // A bot chat's open async question rides the item ask the chat makes; the owner's answer that leaves
 // that ask, or a later one that replaced it, no open line settles it in the chat (bots-items-mail.ts).
-import { parseBotItemEventId } from '../../shared/bots/bot-items'
+import { parseBotItemEventId } from '../../shared/bots/items/bot-items'
 import type SyncDatabase from '../sqlite/sync-database'
 import { askOnceAnswered } from './bot-item-waiting-ask-keep'
 import { isBotItemChatQuestion, type BotItemChatQuestion } from './bot-items-input'
