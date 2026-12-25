@@ -20,7 +20,10 @@ import {
   collectOrcadMigrationSourceDormantState,
   type OrcadMigrationSourceDormantInspection
 } from '../dormancy/orcad-source-dormant-state'
-import { readOrcadMigrationSourceScrollbackChunk } from '../scrollback/orcad-source-scrollback-state'
+import {
+  type OrcadMigrationScrollbackReading,
+  readOrcadMigrationSourceScrollbackChunk
+} from '../scrollback/orcad-source-scrollback-state'
 import {
   createOrcadMigrationDeltaView,
   type OrcadMigrationDeltaView
@@ -68,7 +71,7 @@ export class OrcadSourceExportPersistence {
     source: OrcadMigrationManifestSource,
     catalog: OrcadMigrationCatalogPayload,
     destinationEnvironmentId?: string,
-    daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean,
+    scrollback?: OrcadMigrationScrollbackReading,
     /** Reads this view of the saved state instead; it must leave the state it is given as it was.
      *  Conflicts in `unfolded` still refuse, since a view that joins rows can hide them. */
     viewOf: (state: PersistedState) => { state: PersistedState; unfolded: PersistedState } = (
@@ -83,7 +86,7 @@ export class OrcadSourceExportPersistence {
       catalog,
       runtime.terminalScrollbackSnapshotStorage,
       destinationEnvironmentId,
-      daemonHistoryLeaf
+      scrollback
     )
     if (view !== unfolded) {
       const saved = inspectOrcadSourceWorktreeMetadata(
