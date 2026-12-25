@@ -35,6 +35,8 @@ import {
   getStructuredAgentSessionSendNotice,
   holdStructuredAgentSessionSends,
   structuredAgentSessionSendOut,
+  structuredAgentSessionSendsHeld,
+  structuredAgentSessionsWithPendingSends,
   subscribeToStructuredAgentSessionPendingSends
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
@@ -139,6 +141,38 @@ describe('structured agent session message sender', () => {
     expect(calls).toHaveLength(3)
     calls[2].resolve(okSubmission(c.clientMessageId, 'accepted'))
     expect(await c.outcome).toBe('recorded')
+  })
+
+  it('drops a closed chat only once idle, never the state that replaced it', async () => {
+    const closeFirst = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+    closeFirst()
+    expect(structuredAgentSessionsWithPendingSends()).toEqual([])
+
+    const reopened = vi.fn()
+    const closeReopened = subscribeToStructuredAgentSessionPendingSends(SESSION, reopened)
+    closeFirst()
+    holdStructuredAgentSessionSends(SESSION)()
+    const release = holdStructuredAgentSessionSends(SESSION)
+    expect(reopened).toHaveBeenCalledTimes(3)
+    closeReopened()
+    expect(structuredAgentSessionSendsHeld(SESSION)).toBe(true)
+    release()
+
+    const calls = deferredCalls()
+    const closeUnconfirmed = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+    send('unanswered')
+    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
+    closeUnconfirmed()
+    expect(phases()).toEqual(['unanswered:unconfirmed'])
+
+    const closeRefused = subscribeToStructuredAgentSessionPendingSends('refused', () => {})
+    noteStructuredAgentSessionFence('refused', 4)
+    send('refused', { sessionId: 'refused' })
+    await flush()
+    calls[1]!.resolve(refusedSend)
+    await flush()
+    closeRefused()
+    expect(getStructuredAgentSessionSendNotice('refused')).toContain('Your message was not sent.')
   })
 
   it('chains follow-up sends behind an unsettled staged launch reservation without overtaking it', async () => {

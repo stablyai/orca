@@ -75,6 +75,19 @@ function sessionSends(sessionId: string): SessionSends {
   return state
 }
 
+function dropIdleSessionSends(sessionId: string, state: SessionSends): void {
+  if (
+    state.listeners.size === 0 &&
+    state.entries.length === 0 &&
+    state.holds === 0 &&
+    state.notice === null &&
+    // A late unsubscribe must not drop the record that replaced its own.
+    sessions.get(sessionId) === state
+  ) {
+    sessions.delete(sessionId)
+  }
+}
+
 export function publishStructuredAgentSessionSends(
   sessionId: string,
   change: Partial<Omit<SessionSends, 'listeners'>>
@@ -84,6 +97,7 @@ export function publishStructuredAgentSessionSends(
   for (const listener of state.listeners) {
     listener()
   }
+  dropIdleSessionSends(sessionId, state)
 }
 
 export function updateStructuredAgentSessionPendingSend(
@@ -159,6 +173,7 @@ export function subscribeToStructuredAgentSessionPendingSends(
   state.listeners.add(listener)
   return () => {
     state.listeners.delete(listener)
+    dropIdleSessionSends(sessionId, state)
   }
 }
 
@@ -170,9 +185,6 @@ export function clearStructuredAgentSessionPendingSends(sessionId: string): void
       entries: EMPTY_STRUCTURED_AGENT_SESSION_SENDS,
       notice: null
     })
-    if (state.listeners.size === 0 && state.holds === 0) {
-      sessions.delete(sessionId)
-    }
   }
 }
 
@@ -186,9 +198,6 @@ export function releaseRecordedStructuredAgentSessionSends(sessionId: string): v
   publishStructuredAgentSessionSends(sessionId, {
     entries: entries.length === 0 ? EMPTY_STRUCTURED_AGENT_SESSION_SENDS : entries
   })
-  if (entries.length === 0 && state.listeners.size === 0 && state.holds === 0) {
-    sessions.delete(sessionId)
-  }
 }
 
 export function structuredAgentSessionsWithPendingSends(): string[] {
