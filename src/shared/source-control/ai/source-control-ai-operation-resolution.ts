@@ -6,7 +6,8 @@ import {
   isCustomAgentId,
   isNamingOnlyTextAgent,
   listCommitMessageAgentCapabilities,
-  resolveCommitMessageAgentChoice
+  resolveCommitMessageAgentChoice,
+  resolveWorkspaceTextAgent
 } from './generation/commit-message-agent-spec'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from './generation/commit-message-host-key'
 import {
@@ -78,6 +79,8 @@ type ResolveSourceControlAiInput = {
   settings: SourceControlAiSettingsInput
   repo?: Pick<Repo, 'sourceControlAi'> | null
   operation: AiTextOperation
+  /** Agent running in the workspace; replaces the default agent when no agent was chosen. */
+  workspaceAgent?: string
   discoveryHostKey?: string
   prCreationProductDefaults?: SourceControlAiPrCreationDefaults
 }
@@ -152,9 +155,13 @@ export function resolveSourceControlAiForOperation(
     return resolveFailure(textGenerationFailure(COMMAND_TEMPLATE_EMPTY[input.operation]))
   }
   const preferredAgent = hasActionAgentRecipe(actionRecipe) ? actionRecipe.agentId : source.agentId
+  // Saved CLI arguments without an agent were written for the default agent's CLI.
+  const workspaceAgent = actionRecipe.agentArgs?.trim()
+    ? null
+    : resolveWorkspaceTextAgent(input.workspaceAgent, input.settings.disabledTuiAgents)
   const agentChoice = resolveCommitMessageAgentChoice(
     preferredAgent,
-    input.settings.defaultTuiAgent,
+    workspaceAgent ?? input.settings.defaultTuiAgent,
     input.settings.disabledTuiAgents
   )
   if (!agentChoice) {
