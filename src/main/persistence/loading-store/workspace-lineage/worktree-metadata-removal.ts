@@ -11,13 +11,11 @@ import {
   workspaceSessionPartitionIdsFor,
   type WorkspaceSessionOwnerRemovalOptions
 } from '../../restoring-sessions/session-owner-removal'
-import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   type SessionHostPartitionOperations,
-  hasPersistedWorkspaceSession,
-  partitionOwnsWorktreeTabs,
-  removeWorkspaceSessionOwnersInPartition
+  partitionOwnsWorktreeTabs
 } from '../workspace-sessions/session-host-partitions'
 import { removeWorktreeMetadataForTargets } from '../worktree-metadata/worktree-identity-metadata'
 
@@ -59,7 +57,7 @@ export function removeWorktreeMetaRowsBatch(
     // Do not materialize partitions: that would fence sibling worktrees the host never persisted.
     for (const partition of workspaceSessionPartitionIdsFor(worktreeId, owner)) {
       if (
-        !hasPersistedWorkspaceSession(sessions, partition) ||
+        !sessions.hasPersistedWorkspaceSession(partition) ||
         // Local can hold remote spill data; preserve it while another owner may use this ID.
         (preservesSameIdSessionOwner && partition !== ownerPartition)
       ) {
@@ -115,7 +113,7 @@ export function removeWorktreeMetaRowsBatch(
         fencedKeys.add(worktreeId)
       }
     }
-    removeWorkspaceSessionOwnersInPartition(sessions, ownerKeys, partition, {
+    sessions.removeWorkspaceSessionOwnersInPartition(partition, ownerKeys, {
       ...options,
       advanceTerminalTopologyRevision: (id) => fencedKeys.has(id)
     })
@@ -127,7 +125,7 @@ export function removeWorktreeMetaRowsBatch(
   )
 
   // Session partitions were already scheduled with scoped workspace sets above.
-  scheduleSave(scheduling, saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
+  scheduling.scheduleSave(saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
     removedWorktreeMetaIds: new Set(targets.map((target) => target.worktreeId))
   })
 }

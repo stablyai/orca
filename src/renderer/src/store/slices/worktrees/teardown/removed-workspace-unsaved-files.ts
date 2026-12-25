@@ -1,3 +1,4 @@
+import { basename } from '@/lib/path'
 import type { AppState } from '../../../types'
 import type { WorktreePurgeTarget } from './worktree-purge-target'
 import {
@@ -99,7 +100,7 @@ function workspaceLabel(s: AppState, worktreeId: string): string {
     scope?.type === 'folder'
       ? findFolderWorkspaceRecord(selectFolderWorkspaces(s) ?? [], scope.folderWorkspaceId)
       : undefined
-  return worktree?.displayName ?? folder?.name ?? worktreeId
+  return worktree?.displayName ?? folder?.name ?? basename(worktreeId)
 }
 
 /** Retain unsaved text/models until notice recovery/dismissal; microtask merges committed purge notices. Drop only text exactly confirmed for discard in this batch; return keep token for closing writes. */

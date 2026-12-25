@@ -49,9 +49,9 @@ export function openLayoutFrameStream(
   const key = source.positionKey ?? layoutFramePositionKey(source.target)
   const local = source.target.kind === 'local' && !source.subscribeParams?.environmentId
   let open = true
-  let resyncStream: (() => void) | undefined
-  const onStall = (): void => {
-    resyncStream?.()
+  let resyncStream: ((reason?: string) => void) | undefined
+  const onStall = (reason?: string): void => {
+    resyncStream?.(reason)
   }
   beginLayoutFramePositions(key, onStall)
   const stream = subscribeRuntimeLayout(
@@ -87,7 +87,7 @@ export function openLayoutFrameStream(
       )
   )
   resyncStream = stream.resync
-    ? () => stream.resync?.(new Error('layout stream stalled'))
+    ? (reason = 'layout stream stalled') => stream.resync?.(new Error(reason))
     : undefined
   if (!resyncStream) {
     clearLayoutFrameResync(key, onStall)

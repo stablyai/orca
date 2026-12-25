@@ -7,6 +7,7 @@ import { workspaceIdentityOf } from '../../../../../shared/window-ownership/wind
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
 
 const ENV = 'env-returned'
@@ -25,6 +26,7 @@ const closed = { fileId: 'a', filePath: typed.filePath, content: 'typed', draft:
 afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+  setFrameDrawnServerWorkspaces(ENV, new Set())
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -44,6 +46,7 @@ function openWindow(kept: PersistedOpenFile[]) {
   })
   const controller = createPureClientFreezeController(ENV, useAppStore.getState)
   const draws = (groups: (typeof group)[] | undefined, hasFile: boolean): void => {
+    setFrameDrawnServerWorkspaces(ENV, new Set(groups ? [WS] : []))
     useAppStore.setState({
       groupsByWorktree: groups ? { [WS]: groups } : {},
       openFiles: hasFile ? [{ ...typed, id: 'a', mode: 'edit', isDirty: true }] : [],
@@ -55,6 +58,7 @@ function openWindow(kept: PersistedOpenFile[]) {
   controller.settle(true, false)
   /** The worktree list, not a frame, takes the workspace; the window then waits before it reports. */
   const purges = (): void => {
+    setFrameDrawnServerWorkspaces(ENV, new Set())
     useAppStore.setState({ groupsByWorktree: {}, openFiles: [], editorDrafts: {} })
     controller.onStoreChange(useAppStore.getState(), true)
   }

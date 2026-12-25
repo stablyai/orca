@@ -4,6 +4,7 @@ import type { AppState } from '@/store/types'
 import { setPureClientPartitionFrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { sameValues } from './server-layout-frame-routing-inputs'
 import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
+import { redrawRelistedWorkspaces } from './relisted-server-workspaces'
 import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 
@@ -47,6 +48,7 @@ export function createPureClientFreezeController(
   const flushOverlay = (): Promise<boolean> =>
     frozen ? overlaySync.flush(getState()) : Promise.resolve(true)
   frozenOverlayFlushes.add(flushOverlay)
+  const redrawRelisted = redrawRelistedWorkspaces(environmentId, flushOverlay)
   const activateLocalFreeze = (): void => {
     if (closed || !handoverReported || frozen) {
       return
@@ -93,6 +95,7 @@ export function createPureClientFreezeController(
         .catch(() => {})
     },
     onStoreChange: (state, live) => {
+      redrawRelisted(state)
       if (live && frozen) {
         overlaySync.sync(state, performance.now() < sendAtOnceUntil)
       }

@@ -87,7 +87,10 @@ function windowSaves(hostId: ExecutionHostId, ...files: (typeof row)[]): void {
     [AWAY]
   )
   const { patch } = windowViewPatchForMain(store.getWorkspaceSession(hostId), {}, hostId, view)
-  store.setWorkspaceSession({ ...store.getWorkspaceSession(hostId), ...patch }, hostId)
+  store.parts.sessionSnapshots.setWorkspaceSession(
+    { ...store.getWorkspaceSession(hostId), ...patch },
+    hostId
+  )
 }
 
 const savedTexts = (hostId: ExecutionHostId) =>
@@ -144,7 +147,7 @@ it.each(['ssh:box', 'local'] as const)(
     expect(savedTexts(hostId)).toBeUndefined()
 
     // A window that still showed it saves once more, then the scan arrives.
-    store.setWorkspaceSession(sessionWithText(), hostId)
+    store.parts.sessionSnapshots.setWorkspaceSession(sessionWithText(), hostId)
     scanLeavesOut()
     expect(savedTexts(hostId)).toBeUndefined()
     const listing = withWorkspacesRemovedInOrca(hostId, { ...emptyScan })

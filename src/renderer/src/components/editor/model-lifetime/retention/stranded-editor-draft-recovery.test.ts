@@ -397,3 +397,13 @@ it('leaves the text to the window that took the workspace, and once it is back o
   expect(recovered()).toMatchObject({ 'still saved': ws })
   expect(created).toEqual(['/srv'])
 })
+
+it('opens a text once when its list is read again while it opens', async () => {
+  const text = draft('typed')
+  useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [text] } })
+  recoverStrandedEditorDrafts()
+  useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [{ ...text }] } })
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  await vi.dynamicImportSettled()
+  expect(created).toEqual(['/other'])
+})

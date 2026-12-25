@@ -47,14 +47,6 @@ export function withoutDraftsOfWorkspaces(
   return Object.fromEntries(Object.entries(stranded).filter(([key]) => !workspaceKeys.has(key)))
 }
 
-export function isSameUnsavedText(a: PersistedOpenFile, b: PersistedOpenFile): boolean {
-  return (
-    a.worktreeId === b.worktreeId &&
-    a.filePath === b.filePath &&
-    a.dirtyDraftContent === b.dirtyDraftContent
-  )
-}
-
 /** The user removed these workspaces: the texts kept while they were missing go with them. */
 export function withoutTextsOfRemovedWorkspaces(
   stranded: StrandedEditorDrafts,
@@ -104,7 +96,26 @@ export function withStrandedEditorDrafts(
   return byWorktree
 }
 
-/** Drops drafts whose text a recovered tab now holds. */
+export function isSameUnsavedText(a: PersistedOpenFile, b: PersistedOpenFile): boolean {
+  return (
+    a.worktreeId === b.worktreeId &&
+    a.filePath === b.filePath &&
+    a.dirtyDraftContent === b.dirtyDraftContent
+  )
+}
+
+function holdsText(texts: ReadonlySet<PersistedOpenFile>, file: PersistedOpenFile): boolean {
+  return (
+    texts.has(file) ||
+    [...texts].some(
+      (text) =>
+        (text.runtimeEnvironmentId ?? undefined) === (file.runtimeEnvironmentId ?? undefined) &&
+        isSameUnsavedText(text, file)
+    )
+  )
+}
+
+/** Drops drafts whose text a recovered tab now holds, also one read anew meanwhile. */
 export function withoutRecoveredStrandedDrafts(
   stranded: StrandedEditorDrafts,
   recovered: ReadonlySet<PersistedOpenFile>
@@ -114,7 +125,7 @@ export function withoutRecoveredStrandedDrafts(
   }
   const next: StrandedEditorDrafts = {}
   for (const [ownerKey, drafts] of Object.entries(stranded)) {
-    const kept = drafts.filter((file) => !recovered.has(file))
+    const kept = drafts.filter((file) => !holdsText(recovered, file))
     if (kept.length > 0) {
       next[ownerKey] = kept.length === drafts.length ? drafts : kept
     }
