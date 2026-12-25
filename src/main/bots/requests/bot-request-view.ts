@@ -3,9 +3,12 @@
 import { CONNECTOR_SOURCE_NAMES } from '../../../shared/connectors/external-conversation-link'
 import { slackPlaceOfConversation } from '../../../shared/connectors/slack-place'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
-import { slackThreadPostCommand } from '../../../shared/bots/bot-item-report-hint'
+import { slackThreadPostCommand } from '../../../shared/bots/items/bot-item-report-hint'
 import type { BotRequestConversation, BotWakingPlace } from '../access/bot-request-asker'
-import type { AutomationTriggeredBy, BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import type {
+  AutomationTriggeredBy,
+  BotRequestAsker
+} from '../../../shared/bots/access/bot-acts-for'
 import type { BotRequestPurpose } from './bot-request-policy'
 import type { BotGroupPeerScope } from '../../../shared/bots/bot-group-schema'
 import { clipAtWord } from '../../../shared/text/surrogate-safe-text-slice'

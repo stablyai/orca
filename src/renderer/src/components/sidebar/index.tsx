@@ -52,7 +52,6 @@ import {
 } from '@/components/app-rail/app-rail-layout'
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
-import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
 import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
@@ -390,7 +389,6 @@ function Sidebar({
         )}
       </div>
 
-      <SidebarModalHost />
       {!setScoped ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}

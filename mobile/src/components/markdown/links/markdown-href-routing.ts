@@ -1,4 +1,4 @@
-import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
 import { formatFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import { parseTerminalFileUriDestination } from '../../../../../src/shared/terminal/links/terminal-file-uri-link'

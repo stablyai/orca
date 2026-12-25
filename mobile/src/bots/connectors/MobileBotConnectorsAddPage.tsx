@@ -1,7 +1,7 @@
 // Connectors › Add a connector: what Connectors knows of the bot, as the Add page's options.
 import type { ReactNode } from 'react'
 import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
-import { isBotAppTool } from '../../../../src/shared/bots/bot-connector-entries'
+import { isBotAppTool } from '../../../../src/shared/bots/connectors/bot-connector-entries'
 import { botMcpAppUrl } from '../../../../src/shared/bots/bot-mcp-apps'
 import { COMPOSIO_CURATED_APPS } from '../../../../src/shared/composio/composio-curated-apps'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

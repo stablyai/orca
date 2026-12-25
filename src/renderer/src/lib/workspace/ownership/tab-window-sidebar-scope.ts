@@ -4,7 +4,7 @@ import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/workspace-agent-resolution'
+} from '../../../../../shared/bots/work/workspace-agent-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getWorktreeExecutionHostId,

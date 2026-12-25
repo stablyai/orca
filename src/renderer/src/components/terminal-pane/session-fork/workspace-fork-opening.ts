@@ -102,7 +102,7 @@ function holdAgentUntilSetup(launch: ForkLaunch): ForkLaunch {
   if (conversation?.kind !== 'cli-fork' || setup?.waitForAgentStartup !== true) {
     return launch
   }
-  const sequenced = sequenceStartupAfterSetup(conversation.startup, setup)
+  const sequenced = sequenceStartupAfterSetup(conversation.startup, setup, conversation.agent)
   return {
     ...launch,
     conversation: { ...conversation, startup: sequenced.startup },

@@ -6,7 +6,7 @@ import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
-import { botStatusNeedsAttention } from '../../../../shared/bots/bot-collapsed-preview'
+import { botStatusNeedsAttention } from '../../../../shared/bots/sidebar/bot-collapsed-preview'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -17,10 +17,13 @@ import {
   botAvatarBadgeCutout,
   useBotAvatarBadgeSleeping
 } from './avatars/bot-avatar-status-badge'
-import { BotBatchContextMenuContent } from './BotBatchContextMenu'
+import { BotBatchContextMenuContent } from './sidebar/ordering/BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
-import { BOT_ROW_END_CLASS_NAME, BotRowText, type BotRowFold } from './BotRowText'
-import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import { BOT_ROW_END_CLASS_NAME, BotRowText, type BotRowFold } from './sidebar/rows/BotRowText'
+import type {
+  BotSidebarRowSelection,
+  BotSidebarSelectionEntry
+} from './sidebar/ordering/use-bot-sidebar-selection'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BOT_NAME_MAX_LENGTH } from '../../../../shared/bot-types'
 

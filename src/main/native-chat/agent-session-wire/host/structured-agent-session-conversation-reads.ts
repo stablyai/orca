@@ -245,6 +245,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child?.phase === 'starting'
     },
+    /** The send its attached agent was started for; undefined when no send started it. */
+    agentStartedFor: (id: string): string | undefined =>
+      context().sessions.get(id)?.child?.startedFor,
     hasRunningAgent: (agent: string): boolean => {
       const { runtimeState, sessions, deps } = context()
       const matches = (id: string) => {

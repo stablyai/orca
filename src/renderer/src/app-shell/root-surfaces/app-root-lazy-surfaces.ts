@@ -14,9 +14,6 @@ export const StatusBar = lazy(() =>
 export const SetupGuideModal = lazy(() => import('../../components/setup-guide/SetupGuideModal'))
 export const FeatureWallModal = lazy(() => import('../../components/feature-wall/FeatureWallModal'))
 export const FeatureTipsModal = lazy(() => import('../../components/feature-tips/FeatureTipsModal'))
-export const SidebarAgentSessionForkDialog = lazy(
-  () => import('../../components/terminal-pane/session-fork/SidebarAgentSessionForkDialog')
-)
 export const AddRepoDialog = lazy(
   () => import('../../components/sidebar/project-admission/dialog/AddRepoDialog')
 )

@@ -11,7 +11,7 @@ import {
   useBotWaits,
   useListedBotItemsNeedingOwner
 } from '@/lib/bot-catalog'
-import { botAttentionCount, usePublishedBotNeedsYou } from './bot-needs-you-published'
+import { botAttentionCount, usePublishedBotNeedsYou } from './needs-you/bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
@@ -23,25 +23,28 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { formatWaitTime } from './bot-wait-copy'
+import { formatWaitTime } from './automations/bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerTag'
 import {
   selectBotRowLine,
   type BotRowLine,
   type BotRowPlace,
   type BotRowLineInput
-} from './bot-row-activity-line'
-import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/bot-row-status'
-import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
-import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+} from './sidebar/rows/bot-row-activity-line'
+import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/sidebar/bot-row-status'
+import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/sidebar/bot-row-line'
+import { countLiveBotWorkspaces } from '../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+import {
+  useBotStatusWorkerWorkspaces,
+  useLiveWorkspaceStatuses
+} from './work/use-bot-worker-statuses'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
 import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { useBotHomeFeedAgentStatusEntries } from './bot-feed-home-status'
-import { useBotHomeStatus } from './use-bot-home-status'
+import { useBotHomeFeedAgentStatusEntries } from './home-chat/bot-feed-home-status'
+import { useBotHomeStatus } from './home-chat/use-bot-home-status'
 import {
   botRowLimit,
   usageLimitStopText,

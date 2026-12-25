@@ -8,6 +8,7 @@ import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-su
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { isTerminalWorkspaceEmptiedOnPurpose } from '../../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../../../shared/worktree/creation/worktree-first-surface'
+import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { createSequencedSetupAgentCommands } from '../../../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSetupRunnerCommandPlatformForPath } from '../../../../../../shared/agent-launch/startup/setup-runner-command'
 import { agentKindToTuiAgent } from '../../../../../../shared/agent-status/identity/agent-kind'
@@ -41,11 +42,13 @@ export function sequenceStartupAfterSetup<
   TStartup extends { command: string; env?: Record<string, string> }
 >(
   startup: TStartup,
-  setup: WorktreeSetupLaunch
+  setup: WorktreeSetupLaunch,
+  launchAgent: TuiAgent | undefined
 ): { startup: TStartup; setup: WorktreeSetupLaunch & { command: string } } {
   const sequenced = createSequencedSetupAgentCommands({
     runnerScriptPath: setup.runnerScriptPath,
     startupCommand: startup.command,
+    launchAgent,
     platform: getSetupRunnerCommandPlatformForLaunch(setup),
     shell: setup.shell
   })
@@ -119,7 +122,7 @@ export function ensureWorktreeHasInitialTerminal(
   let wrappedSetupCommandStr: string | undefined
 
   if (startup && setup?.waitForAgentStartup === true) {
-    const sequenced = sequenceStartupAfterSetup(startup, setup)
+    const sequenced = sequenceStartupAfterSetup(startup, setup, startup.launchAgent)
     sequencedStartup = sequenced.startup
     wrappedSetupCommandStr = sequenced.setup.command
     setup = sequenced.setup

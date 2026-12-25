@@ -22,6 +22,7 @@ import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
 import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
+import { SidebarModalHost } from '../components/sidebar/SidebarModalHost'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { WslMoveTypingLockDialog } from '../components/wsl-move/WslMoveTypingLockDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
@@ -39,7 +40,6 @@ import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notificat
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
-import { AgentSessionForkSurface } from './root-surfaces/AgentSessionForkSurface'
 import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceComposerSurface'
 import { WorktreeJumpPaletteLoading } from './root-surfaces/WorktreeJumpPaletteLoading'
 import { useWorkspaceDialogPreloads } from './root-surfaces/use-workspace-dialog-preloads'
@@ -153,7 +153,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           <NewWorkspaceComposerSurface />
         </ModalBoundary>
       ) : null}
-      <AgentSessionForkSurface />
       <Suspense fallback={null}>
         {shouldMountAddRepoDialog ? (
           <ModalBoundary boundaryId="modal.add-repo" resetKey={activeModal === 'add-repo'}>
@@ -187,6 +186,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <NativeChatAccountUsageDialog />
           </ModalBoundary>
         ) : null}
+        <ModalBoundary boundaryId="modal.sidebar" resetKey={activeModal}>
+          <SidebarModalHost />
+        </ModalBoundary>
         {/* Own store, not activeModal: another modal must never evict a running move. */}
         <WslMoveDialogHost />
         <WslHostSetAsideDialogHost />

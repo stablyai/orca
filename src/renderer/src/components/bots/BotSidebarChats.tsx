@@ -12,19 +12,19 @@ import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
   type BotLineLive
-} from '#shared/bots/bot-sidebar-chat-groups'
-import { buildBotSidebarTree, type BotSidebarChatView } from '#shared/bots/bot-sidebar-tree'
+} from '#shared/bots/sidebar/bot-sidebar-chat-groups'
+import { buildBotSidebarTree, type BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
 import type { Worktree } from '#shared/worktree/types'
-import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
-import { BotChatStatusSlot } from './BotChatOriginIcon'
-import { BotWorkerPaging } from './BotWorkerPaging'
-import { useBotChatPress } from './BotChatRowControls'
+import { useBotWorkerLines, type BotWorkerLines } from './work/use-bot-worker-lines'
+import { BotChatStatusSlot } from './chats/BotChatOriginIcon'
+import { BotWorkerPaging } from './work/BotWorkerPaging'
+import { useBotChatPress } from './chat-tree/BotChatRowControls'
 import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
-import type { BotOthersWorkScope } from '#shared/bots/bot-others-work'
-import { useBotChatAsks } from './use-bot-chat-asks'
-import { BotNeedsYouBadge } from './BotNeedsYouBadge'
-import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
-import type { BotChatTree } from './use-bot-chat-tree'
+import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
+import { useBotChatAsks } from './chats/use-bot-chat-asks'
+import { BotNeedsYouBadge } from './needs-you/BotNeedsYouBadge'
+import { BOT_ROW_END_CLASS_NAME, BotRowText } from './sidebar/rows/BotRowText'
+import type { BotChatTree } from './chat-tree/use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -32,17 +32,17 @@ import {
   findFoldedRevealChatId,
   toRevealHeld,
   useBotsRevealRequest
-} from './bots-sidebar-reveal-context'
-import { BotSidebarOlderToggle, olderRowView } from './BotSidebarOlderChats'
+} from './sidebar/bots-sidebar-reveal-context'
+import { BotSidebarOlderToggle, olderRowView } from './sidebar/BotSidebarOlderChats'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
   useListHold
-} from './use-bot-sidebar-older-chats'
+} from './sidebar/use-bot-sidebar-older-chats'
 import {
   useBotExpandedShortcutWorkersReport,
   type BotWindowEntryWorkersHandler
-} from './bot-window-scope'
+} from './hosts/bot-window-scope'
 import { appStoreActions } from '@/store/actions'
 
 /** Not a chat id: chat ids are session ids. */
