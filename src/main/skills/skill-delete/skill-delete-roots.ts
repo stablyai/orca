@@ -77,7 +77,7 @@ export async function buildSkillDeleteRootSet(input: {
     roots: [
       ...discovered,
       // The root Hermes home can still hold the skill or links to it while a profile is active.
-      ...sources.filter((source) => !discovered.some(({ path }) => path === source.path)),
+      ...sources.filter((source, index) => source.path !== discovered[index].path),
       ...(await discoverClaudePluginSkillSources({
         claudeConfigDir: resolveClaudeConfigDir(home, providerRootOverrides.claude),
         cwd
