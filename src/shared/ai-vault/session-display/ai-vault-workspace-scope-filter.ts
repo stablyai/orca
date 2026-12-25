@@ -111,10 +111,11 @@ export function aiVaultWorkspaceOwnerMatchesId(
 export function aiVaultSessionMatchesWorkspaceScope(
   session: Pick<AiVaultSession, 'cwd' | 'cwdAliases' | 'filePath' | 'structuredSession'>,
   inWorkspaceCwd: (cwd: string | null | undefined, filePath?: string) => boolean,
-  owner: AiVaultWorkspaceScopeOwner | null | undefined
+  owner: AiVaultWorkspaceScopeOwner | null | undefined,
+  placedOwnerWorkspaceId?: string | null
 ): boolean {
   if (owner?.worktreeId) {
-    const recordedWorkspaceId = session.structuredSession?.workspaceId
+    const recordedWorkspaceId = placedOwnerWorkspaceId ?? session.structuredSession?.workspaceId
     if (recordedWorkspaceId) {
       return aiVaultWorkspaceOwnerMatchesId(owner, recordedWorkspaceId)
     }

@@ -51,6 +51,7 @@ export type AiVaultSessionFilterState = {
   sort: AiVaultSort
   activeWorktreePaths: readonly string[]
   activeWorktreeOwner?: AiVaultWorkspaceScopeOwner | null
+  resolveSessionOwnerWorkspaceId?: (session: AiVaultSession) => string | null
   activeProjectKey?: string | null
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
   projectLabelByKey?: ReadonlyMap<string, string>
@@ -101,7 +102,12 @@ export function filterAiVaultSessions(
     }
     if (
       filters.scope === 'workspace' &&
-      !aiVaultSessionMatchesWorkspaceScope(session, inWorkspace, filters.activeWorktreeOwner)
+      !aiVaultSessionMatchesWorkspaceScope(
+        session,
+        inWorkspace,
+        filters.activeWorktreeOwner,
+        filters.resolveSessionOwnerWorkspaceId?.(session)
+      )
     ) {
       return false
     }

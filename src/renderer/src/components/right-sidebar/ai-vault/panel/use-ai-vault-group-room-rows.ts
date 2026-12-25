@@ -1,9 +1,14 @@
 import { useMemo } from 'react'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
-import { collapseBotGroupRoomRows, placeBotGroupRoomRows } from '@/lib/bot-group-room-history'
+import {
+  botGroupRoomOfRow,
+  collapseBotGroupRoomRows,
+  placeBotGroupRoomRows
+} from '@/lib/bot-group-room-history'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { AiVaultRoomRows } from '../session-list/ai-vault-session-filters'
 
 /** A group room's member rows in Session History: placed in the group's home before filters
@@ -16,7 +21,13 @@ export function useAiVaultGroupRoomRows(): AiVaultRoomRows {
       folders?.find((folder) => folder.id === id)?.folderPath ?? null
     return {
       place: (rows) => placeBotGroupRoomRows(rows, groups, homePathOf),
-      fold: (rows) => collapseBotGroupRoomRows(rows, groups)
+      fold: (rows) => collapseBotGroupRoomRows(rows, groups),
+      ownerWorkspaceId: (session) => {
+        const room = botGroupRoomOfRow(groups, session)
+        return room && homePathOf(room.group.folderWorkspaceId)
+          ? folderWorkspaceKey(room.group.folderWorkspaceId)
+          : null
+      }
     }
   }, [folders, groups])
 }

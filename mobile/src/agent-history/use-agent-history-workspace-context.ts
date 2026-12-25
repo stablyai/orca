@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   homeWorktreeCountsKey,
@@ -81,6 +81,8 @@ export function useAgentHistoryWorkspaceContext(
   const cachedWorktrees = seeded.scopeKey === scopeKey ? seeded.rows : undefined
   const [projectSetups, setProjectSetups] =
     useState<readonly MobileAiVaultProjectSetup[]>(EMPTY_PROJECT_SETUPS)
+  // Shared monotonic generation so an older reconnect read cannot overwrite a newer refreshWorktrees() result.
+  const requestGenRef = useRef(0)
   const hasCachedWorktrees = cachedWorktrees !== undefined
   const seededConnectedAt = seeded.scopeKey === scopeKey ? seeded.connectedAt : null
   const fetchedRows = fetched.scopeKey === scopeKey ? fetched.rows : null
@@ -96,6 +98,7 @@ export function useAgentHistoryWorkspaceContext(
     let cancelled = false
     const reconnected = seededConnectedAt !== client.getLastConnectedAt()
     const skipWorktreeRead = hasCachedWorktrees && !reconnected
+    const reqGen = skipWorktreeRead ? null : ++requestGenRef.current
     void (async () => {
       try {
         const [worktreeReply, setupsReply] = await Promise.all([
@@ -106,7 +109,7 @@ export function useAgentHistoryWorkspaceContext(
           return
         }
         setProjectSetups(readProjectSetups(setupsReply))
-        if (worktreeReply) {
+        if (worktreeReply && reqGen === requestGenRef.current) {
           const catalog = worktreeCatalogRead.interpret(worktreeReply)
           if (catalog.accepted) {
             // Why `?? []`: the member is salvaged, so an envelope the host answers without rows leaves it
@@ -123,7 +126,7 @@ export function useAgentHistoryWorkspaceContext(
         // Best-effort context: failed worktree list leaves scoped tabs scanning full history.
       } finally {
         // Wait for project setups on the cached path too so Project scope never scans before setups arrive.
-        if (!cancelled) {
+        if (!cancelled && (skipWorktreeRead || reqGen === requestGenRef.current)) {
           setFetched((cur) => (cur.scopeKey === scopeKey ? { ...cur, loaded: true } : cur))
         }
       }
@@ -137,8 +140,12 @@ export function useAgentHistoryWorkspaceContext(
     if (!client || connState !== 'connected') {
       return null
     }
+    const reqGen = ++requestGenRef.current
     try {
       const worktreeReply = await worktreeCatalogRead.request(client, { limit: 10000 })
+      if (reqGen !== requestGenRef.current) {
+        return null
+      }
       const catalog = worktreeCatalogRead.interpret(worktreeReply)
       if (!catalog.accepted) {
         return null

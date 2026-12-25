@@ -25,6 +25,7 @@ export type AiVaultSessionListGroup = {
 export type AiVaultRoomRows = {
   place: (rows: readonly AiVaultSession[]) => readonly AiVaultSession[]
   fold: (rows: readonly AiVaultSession[]) => readonly AiVaultSession[]
+  ownerWorkspaceId?: (session: AiVaultSession) => string | null
 }
 
 const keepRows = (rows: readonly AiVaultSession[]): readonly AiVaultSession[] => rows
@@ -73,6 +74,7 @@ export function useAiVaultPanelSessions(
         sort,
         activeWorktreePaths,
         activeWorktreeOwner,
+        resolveSessionOwnerWorkspaceId: roomRows.ownerWorkspaceId,
         activeProjectKey,
         sessionProjectById,
         projectLabelByKey,
@@ -88,7 +90,12 @@ export function useAiVaultPanelSessions(
       .filter((session) =>
         inWorkspaceCwd === null
           ? true
-          : aiVaultSessionMatchesWorkspaceScope(session, inWorkspaceCwd, activeWorktreeOwner)
+          : aiVaultSessionMatchesWorkspaceScope(
+              session,
+              inWorkspaceCwd,
+              activeWorktreeOwner,
+              roomRows.ownerWorkspaceId?.(session)
+            )
       )
     const listedHits = hitEvidence
       ? placed.filter(

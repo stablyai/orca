@@ -198,24 +198,23 @@ export async function listAiVaultSessions(
       if (
         !scanSignal.aborted &&
         startGeneration === cacheGeneration &&
-        startForcedRefresh === forcedRefreshEpoch &&
-        currentOwnedSessionKeysKey === startOwnedSessionKeysKey
+        startForcedRefresh === forcedRefreshEpoch
       ) {
+        const ownershipUnchanged = currentOwnedSessionKeysKey === startOwnedSessionKeysKey
         const current = cachedLists.get(key)
-        if (
+        const shouldRefreshCache =
           args?.force === true ||
           !current ||
           current.expiresAt <= Date.now() ||
           !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths) ||
           (checkOwnership && current.ownedSessionKeysKey !== startOwnedSessionKeysKey)
-        ) {
-          // A forced refresh supersedes every list: an older one for another scope (the
-          // scope-only view a full list also serves) must not be served after it.
+        if (shouldRefreshCache) {
+          // A forced refresh supersedes every list even if ownership changed mid-scan.
           if (args?.force === true) {
             forgetAllCachedLists()
             forcedRefreshEpoch++
           }
-          if (!preparingWslReader) {
+          if (!preparingWslReader && ownershipUnchanged) {
             rememberCachedList({
               key,
               depth,

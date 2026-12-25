@@ -51,7 +51,6 @@ export const AiVaultListSessionsParams = lazyZodSchema(() =>
       scopeWorkspaceId: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).optional(),
       scopeWorkspacePriorIds: z
         .array(z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH))
-        .max(32)
         .optional(),
       scopeWorkspaceSharesPath: OptionalBoolean,
       // Host ID only restamps cached results; desktop/web send it, mobile omits it. Scanning stays host-local.
