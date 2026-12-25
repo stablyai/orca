@@ -23915,6 +23915,8 @@
         "showTerminal": "Terminal anzeigen"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Verschiebt die Unterhaltung in einen neuen Chat.",
+        "tooltipClose": "Wenn der Agent noch läuft, wird dieses Terminal geschlossen.",
         "hostUpdateRequired": "Orca auf diesem Host aktualisieren, um in der Chat-Oberfläche fortzufahren.",
         "exitUnconfirmedFromTerminal": "{{agent}} führt diese Unterhaltung noch in diesem Terminal aus. {{agent}} hier beenden und die Unterhaltung dann über den Sitzungsverlauf öffnen.",
         "notSavedYet": "{{agent}} hat diese Unterhaltung noch nicht gespeichert. Nach der Antwort erneut versuchen.",
