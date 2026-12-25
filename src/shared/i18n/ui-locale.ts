@@ -1,4 +1,9 @@
-import { UI_LANGUAGE_SYSTEM, isPluginUiLanguage, type UiLanguage } from './ui-language'
+import {
+  UI_LANGUAGE_SYSTEM,
+  UI_LANGUAGE_UKRAINIAN,
+  isPluginUiLanguage,
+  type UiLanguage
+} from './ui-language'
 
 export const SUPPORTED_UI_LOCALES = [
   'en',
@@ -14,6 +19,10 @@ export const SUPPORTED_UI_LOCALES = [
   'de'
 ] as const
 export type SupportedUiLocale = (typeof SUPPORTED_UI_LOCALES)[number]
+
+// Mobile-only locales (such as Ukrainian while desktop #58373 is open) ship full mobile catalogs and system detection.
+export const MOBILE_UI_LOCALES = [...SUPPORTED_UI_LOCALES, UI_LANGUAGE_UKRAINIAN] as const
+export type MobileUiLocale = (typeof MOBILE_UI_LOCALES)[number]
 
 export const DEFAULT_UI_LOCALE: SupportedUiLocale = 'en'
 
@@ -54,20 +63,29 @@ export type UiLocaleParts = {
 }
 
 // Takes parsed subtags so runtimes without Intl.Locale (Hermes) share the same mapping.
-export function matchUiLocaleParts({
-  language,
-  script,
-  region
-}: UiLocaleParts): SupportedUiLocale | null {
+export function matchUiLocaleParts(parts: UiLocaleParts): SupportedUiLocale | null
+export function matchUiLocaleParts<T extends string>(
+  parts: UiLocaleParts,
+  supportedLocales: readonly T[]
+): T | null
+export function matchUiLocaleParts(
+  { language, script, region }: UiLocaleParts,
+  supportedLocales: readonly string[] = SUPPORTED_UI_LOCALES
+): string | null {
   const base = language.toLowerCase()
   if (base === 'zh') {
-    if (script) {
-      const scriptName = script.toLowerCase()
-      return scriptName === 'hans' ? 'zh' : scriptName === 'hant' ? 'zh-Hant' : null
-    }
-    return ['TW', 'HK', 'MO'].includes(region?.toUpperCase() ?? '') ? 'zh-Hant' : 'zh'
+    const zh = script
+      ? script.toLowerCase() === 'hans'
+        ? 'zh'
+        : script.toLowerCase() === 'hant'
+          ? 'zh-Hant'
+          : null
+      : ['TW', 'HK', 'MO'].includes(region?.toUpperCase() ?? '')
+        ? 'zh-Hant'
+        : 'zh'
+    return zh ? (supportedLocales.find((supported) => supported === zh) ?? null) : null
   }
-  return SUPPORTED_UI_LOCALES.find((supported) => supported === base) ?? null
+  return supportedLocales.find((supported) => supported === base) ?? null
 }
 
 function matchUiLocale(tag: string): SupportedUiLocale | null {

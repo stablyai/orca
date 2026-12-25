@@ -1,11 +1,11 @@
-import type { SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
+import type { MobileUiLocale } from '../../../src/shared/i18n/ui-locale'
 import { importBundledLocaleCatalog, type LocaleCatalog } from './bundled-locale-catalogs'
 
 // A shell that skips the catalog chunks has page-locale-catalog-source.ts read them from the desktop
 // and the device store; other shells import the chunk as before. No transport here, so pages that
 // only translate pull in none.
 export type { LocaleCatalog }
-type CatalogLocale = Exclude<SupportedUiLocale, 'en'>
+type CatalogLocale = Exclude<MobileUiLocale, 'en'>
 type CatalogLoader = (locale: CatalogLocale) => Promise<LocaleCatalog>
 type ArrivalListener = (locale: CatalogLocale, catalog: LocaleCatalog) => void
 

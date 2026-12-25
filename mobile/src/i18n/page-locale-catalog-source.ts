@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import type { SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
+import type { MobileUiLocale } from '../../../src/shared/i18n/ui-locale'
 import { SHA256_PATTERN } from '../../../src/shared/mobile-web-bundle/manifest-contract'
 import {
   MOBILE_WEB_BUNDLE_LOCALE_CATALOG_METHOD,
@@ -23,7 +23,7 @@ import {
 } from './locale-catalog-imports.web'
 
 // The desktop serves the active catalog and the phone keeps a copy per host; only the page entry imports this.
-type CatalogLocale = Exclude<SupportedUiLocale, 'en'>
+type CatalogLocale = Exclude<MobileUiLocale, 'en'>
 type HeldCatalog = { readonly sha256: string; readonly catalog: LocaleCatalog }
 type CatalogClient = Pick<
   BridgeRpcClient,

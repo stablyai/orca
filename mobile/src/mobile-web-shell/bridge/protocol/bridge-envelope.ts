@@ -4,7 +4,7 @@ import { BridgeInitHostSchema } from './bridge-init-host'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../page-lifecycle/bridge-app-inactive'
 import { BRIDGE_APP_RESUMED_FRAME } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS } from '../page-lifecycle/bridge-connector-return'
-import { SUPPORTED_UI_LOCALES } from '../../../../../src/shared/i18n/ui-locale'
+import { MOBILE_UI_LOCALES } from '../../../../../src/shared/i18n/ui-locale'
 import { RpcEnvelopeFieldsSchema } from '../../../transport/rpc/rpc-envelope-fields'
 import { isRpcResponse } from '../../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
@@ -61,7 +61,7 @@ export const BridgeColorSchemeSchema = z.enum(['light', 'dark'])
 export type BridgeColorScheme = z.infer<typeof BridgeColorSchemeSchema>
 
 // The app's resolved UI language, so page chrome matches the native chrome and the in-app override.
-export const BridgeUiLocaleSchema = z.enum(SUPPORTED_UI_LOCALES)
+export const BridgeUiLocaleSchema = z.enum(MOBILE_UI_LOCALES)
 
 export type BridgeUiLocale = z.infer<typeof BridgeUiLocaleSchema>
 

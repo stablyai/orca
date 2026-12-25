@@ -9,7 +9,7 @@ import { translate, type Translate } from '../../../i18n/mobile-i18n'
 import { useMobileUiLocale } from '../../../i18n/use-mobile-translation'
 import { formatOfflineAsOfTime } from '../../../components/host-connection/offline-as-of-time'
 import type { MobileSessionController } from '../../use-mobile-session-controller'
-import type { SupportedUiLocale } from '../../../../../src/shared/i18n/ui-locale'
+import type { MobileUiLocale } from '../../../../../src/shared/i18n/ui-locale'
 
 /** The composer's status line while the chat's host is out, with Reconnect only when redialing can help. */
 export type MobileNativeChatHostOutage = {
@@ -31,7 +31,7 @@ export function mobileNativeChatHostOutage(
     /** Before this page's first connect (a relaunch), the header covers connecting until an offline verdict. */
     neverConnected?: boolean
     /** When the chat on screen was saved, while it is a stored copy no read has confirmed. */
-    savedAt?: { at: number; locale: SupportedUiLocale } | null
+    savedAt?: { at: number; locale: MobileUiLocale } | null
     server?: {
       state: ConnectionState
       name?: string | null

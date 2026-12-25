@@ -2,7 +2,7 @@ import type { MobileFileMedia } from '../media/mobile-file-media'
 import { classifyMobileArtifact } from './mobile-artifact-kind'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import type { SupportedUiLocale } from '../../../../src/shared/i18n/ui-locale'
+import type { MobileUiLocale } from '../../../../src/shared/i18n/ui-locale'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { isMarkdownPath } from '../explorer/file-tree'
 import { isTerminalArtifactGrantError } from '../terminal-artifacts/terminal-artifact-grant-error'
@@ -149,7 +149,7 @@ export function previewError(message: string): MobileFilePreviewResult {
 export function formatPreviewByteLength(
   byteLength: number,
   t: Translate,
-  locale: SupportedUiLocale
+  locale: MobileUiLocale
 ): string {
   const intlLocale = intlLocaleFor(locale)
   if (!Number.isFinite(byteLength) || byteLength < 0) {

@@ -1,13 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSyncExternalStore } from 'react'
-import { SUPPORTED_UI_LOCALES, type SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
+import { MOBILE_UI_LOCALES, type MobileUiLocale } from '../../../src/shared/i18n/ui-locale'
 import { UI_LANGUAGE_SYSTEM } from '../../../src/shared/i18n/ui-language'
 import { activateMobileUiLocale } from './mobile-i18n'
 import { readDeviceUiLocaleTags, resolveUiLocaleFromTags } from './system-ui-locale'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 // Same values as desktop's built-in uiLanguage; System follows the phone's (or per-app) language.
-export type MobileUiLanguagePreference = typeof UI_LANGUAGE_SYSTEM | SupportedUiLocale
+export type MobileUiLanguagePreference = typeof UI_LANGUAGE_SYSTEM | MobileUiLocale
 
 export const UI_LANGUAGE_STORAGE_KEY = 'orca:uiLanguage'
 
@@ -18,13 +18,13 @@ let started: Promise<void> | null = null
 const preferenceListeners = createListenerSet()
 
 export function isMobileUiLanguagePreference(value: unknown): value is MobileUiLanguagePreference {
-  return value === UI_LANGUAGE_SYSTEM || SUPPORTED_UI_LOCALES.some((locale) => locale === value)
+  return value === UI_LANGUAGE_SYSTEM || MOBILE_UI_LOCALES.some((locale) => locale === value)
 }
 
 export function resolveMobileUiLocale(
   next: MobileUiLanguagePreference,
   deviceTags: readonly string[] = readDeviceUiLocaleTags()
-): SupportedUiLocale {
+): MobileUiLocale {
   return next === UI_LANGUAGE_SYSTEM ? resolveUiLocaleFromTags(deviceTags) : next
 }
 
