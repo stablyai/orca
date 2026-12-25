@@ -93,7 +93,9 @@ export const FileOpenTab = lazyZodSchema(() =>
 export const FileOpenDiff = lazyZodSchema(() =>
   FileOpenTarget.extend({
     staged: z.boolean().optional(),
-    oldPath: z.string().optional()
+    oldPath: z.string().optional(),
+    // For a typed path, which may follow the disk's letter case instead of Git's.
+    matchTrackedLetterCase: z.boolean().optional()
   })
 )
 

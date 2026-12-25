@@ -96,6 +96,9 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
       if (type === 'relayList') {
         return { relays: [], daemonInstance: 'same-start' }
       }
+      if (type === 'probeProviderCwd') {
+        return { outcome: 'ok' }
+      }
       if (type !== 'relaySpawn') {
         return {}
       }
@@ -252,10 +255,10 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
   const succeeds =
     mode === 'refused' || mode === 'no-socket' || mode === 'disconnected' || mode === 'retry-same'
   if (succeeds) {
-    await eventually(async () =>
-      expect((await rig!.submission(queued.id))?.handedOverAt).toBeDefined()
+    // `handedOverAt` is saved before the dispatch, so it can't stand in for it.
+    await eventually(() =>
+      expect(rig!.dispatch.mock.calls.map(([input]) => input.clientMessageId)).toEqual([queued.id])
     )
-    expect(rig.dispatch.mock.calls.map(([input]) => input.clientMessageId)).toEqual([queued.id])
     expect(attempts).toBe(mode === 'retry-same' ? 3 : 2)
     expect(opened).toBe(mode === 'retry-same' ? 3 : 2)
     await rig.settleAccepted(queued.id, 'fixture-turn')

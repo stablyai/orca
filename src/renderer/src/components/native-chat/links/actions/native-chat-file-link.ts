@@ -8,7 +8,7 @@ import {
   resolveExplicitFileLinkTargetPath
 } from '../../../../../../shared/file-links/explicit-file-link-target'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
-import { wslMovedChatPathText } from './wsl-moved-chat-folder'
+import { isWslMovedChatPathKnown, wslMovedChatPathText } from './wsl-moved-chat-folder'
 
 export type NativeChatResolvedFileLink = {
   absolutePath: string
@@ -67,7 +67,15 @@ export function resolveNativeChatFileLink(
   href: string | undefined,
   context: NativeChatFileLinkContext | null
 ): NativeChatResolvedFileLink | null {
-  if (!context || context.wslMove?.hostRoot === null) {
+  const link = resolveInChatFolder(href, context)
+  return link && isWslMovedChatPathKnown(link.absolutePath, context?.wslMove) ? link : null
+}
+
+function resolveInChatFolder(
+  href: string | undefined,
+  context: NativeChatFileLinkContext | null
+): NativeChatResolvedFileLink | null {
+  if (!context || context.wslMove?.isProjectListed === false) {
     return null
   }
   const base = normalizeWindowsHostMsysCwd(
