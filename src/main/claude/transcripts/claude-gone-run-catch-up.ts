@@ -21,6 +21,7 @@ import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/c
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
+import { deferLinkedFolderMisses } from '../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { isPermanentJournalFailure } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
 import type * as pending from '../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
@@ -219,6 +220,7 @@ async function findTranscript(
     ...(router ? [router.systemDefaultHome()] : [])
   ])
   return withTimeoutSignal(FIND_MS, parentSignal, async (signal) => {
+    const linkedMisses = deferLinkedFolderMisses()
     const probe = (home: string) =>
       waitForPromiseWithSignal(
         resolveSessionFilePath(
@@ -228,7 +230,7 @@ async function findTranscript(
           signal
         ),
         signal
-      )
+      ).catch(linkedMisses.miss)
 
     for (const home of known) {
       const filePath = await probe(home)
@@ -238,7 +240,7 @@ async function findTranscript(
       }
     }
     if (!router) {
-      return null
+      return linkedMisses.end()
     }
     const fallbacks = await waitForPromiseWithSignal(
       router.accountHomesAsync({ strictErrors: true }),
@@ -254,7 +256,7 @@ async function findTranscript(
         return { home, filePath }
       }
     }
-    return null
+    return linkedMisses.end()
   })
 }
 

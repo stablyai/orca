@@ -1,9 +1,9 @@
 import type { Dirent } from 'node:fs'
 import { extname, join } from 'node:path'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { SessionNewestFiles } from './session-newest-files'
+import { withNativeDiscoverySlot } from './native-discovery-slot'
 import type {
   AiVaultAgent,
   AiVaultScanIssue
@@ -35,17 +35,6 @@ import {
 
 const NATIVE_DISCOVERY_CONCURRENCY = 4
 const NATIVE_DISCOVERY_BATCH_SIZE = 16
-const nativeDiscoverySlots = new PrioritySemaphore(8)
-
-export async function withNativeDiscoverySlot<T>(read: () => Promise<T>): Promise<T> {
-  const release = await nativeDiscoverySlots.acquire(0)
-  try {
-    return await read()
-  } finally {
-    release()
-  }
-}
-
 export async function discoverFiles(args: {
   rootDir: string
   limit: number
@@ -63,6 +52,7 @@ export async function discoverFiles(args: {
   // Unlimited scans stream files past `limit` here instead of keeping them.
   overflow?: UnlimitedOverflowSink
   statCache?: SessionDiscoveryStatCache
+  rootChildLinks?: SessionFileWalkOptions['rootChildLinks']
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
   const selectFiles = args.selectFiles
@@ -218,6 +208,7 @@ export async function discoverFiles(args: {
           extensions: new Set(args.extensions),
           filePredicate: args.filePredicate,
           directoryPredicate: args.directoryPredicate,
+          rootChildLinks: args.rootChildLinks,
           signal: args.signal,
           readDirectory
         },
@@ -304,7 +295,7 @@ export async function forEachSessionFile(
   for (const entry of entries) {
     options.signal?.throwIfAborted()
     const fullPath = join(dirPath, entry.name)
-    if (entry.isDirectory()) {
+    if (entry.isDirectory() || (await options.rootChildLinks?.follows(entry, fullPath, depth))) {
       if (options.directoryPredicate?.(entry.name, depth) ?? true) {
         await forEachSessionFile(fullPath, agent, issues, options, onFile, depth + 1)
       }

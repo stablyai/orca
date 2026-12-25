@@ -40,12 +40,11 @@ export function joinClaudeProjectsPath(base: string, ...segments: string[]): str
 
 type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
 
-// lstat, like the discovery walk's Dirent checks: symlinked buckets and files can point outside this account.
-async function isEntry(
+// lstat, like the discovery walk's Dirent checks: symlinked files and deeper links can point outside this account.
+async function entryKind(
   path: string,
-  kind: 'file' | 'directory',
   options: ProbeOptions & { hint?: boolean }
-): Promise<boolean> {
+): Promise<'file' | 'directory' | 'link' | null> {
   options.signal?.throwIfAborted()
   options.assertCurrent?.()
   let info
@@ -62,11 +61,94 @@ async function isEntry(
     ) {
       throw error
     }
-    return false
+    return null
   }
   options.signal?.throwIfAborted()
   options.assertCurrent?.()
-  return kind === 'file' ? info.isFile() : info.isDirectory()
+  if (info.isFile()) {
+    return 'file'
+  }
+  if (info.isDirectory()) {
+    return 'directory'
+  }
+  if (info.isSymbolicLink()) {
+    return 'link'
+  }
+  return null
+}
+
+type LinkedLookup = { path: string | null; error?: unknown }
+
+// The scan lists linked project folders, so resume looks in them too. Reads on a link's target share
+// the link probes' cap and 5s deadline. A folder it can't read never stops the lookup; its error is
+// kept, so a strict caller that finds the transcript nowhere else learns it may be there.
+async function findInLinkedBucket(
+  bucketDir: string,
+  fileName: string,
+  options: ProbeOptions
+): Promise<LinkedLookup> {
+  options.assertCurrent?.()
+  const { callLinkedTarget, resolveLinkedSessionFolder } =
+    await import('../../ai-vault/discovery/session-root-child-links')
+  const linked = await resolveLinkedSessionFolder(bucketDir, options.signal)
+  options.signal?.throwIfAborted()
+  options.assertCurrent?.()
+  if (linked.kind !== 'folder') {
+    return linked.kind === 'unreadable' ? { path: null, error: linked.error } : { path: null }
+  }
+  const candidate = joinClaudeProjectsPath(bucketDir, fileName)
+  let info
+  try {
+    info = await callLinkedTarget(candidate, () => lstat(candidate), options.signal)
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    return isMissingTranscriptPathError(error) ? { path: null } : { path: null, error }
+  }
+  options.signal?.throwIfAborted()
+  options.assertCurrent?.()
+  return { path: info.isFile() ? candidate : null }
+}
+
+/** A strict lookup missed, but a linked project folder that could hold the transcript was not read. */
+export class LinkedSessionFolderUnavailableError extends Error {
+  readonly code: string
+
+  constructor(error: unknown) {
+    super('A linked Claude project folder could not be read', { cause: error })
+    this.name = 'LinkedSessionFolderUnavailableError'
+    this.code = errnoCodeOrUnknown(error)
+  }
+}
+
+// A miss after a linked folder could not be read is not proof of absence for a strict caller.
+function linkedLookupResult(lookup: LinkedLookup, options: ProbeOptions): string | null {
+  if (lookup.path === null && options.strictErrors && lookup.error !== undefined) {
+    throw new LinkedSessionFolderUnavailableError(lookup.error)
+  }
+  return lookup.path
+}
+
+/**
+ * For strict callers that search several stores in turn: a linked folder that could not be read is
+ * reported only once every store has missed, so it never hides a transcript in a later store.
+ */
+export function deferLinkedFolderMisses(): { miss: (error: unknown) => null; end: () => null } {
+  let unavailable: LinkedSessionFolderUnavailableError | undefined
+  return {
+    miss: (error) => {
+      if (!(error instanceof LinkedSessionFolderUnavailableError)) {
+        throw error
+      }
+      unavailable ??= error
+      return null
+    },
+    end: () => {
+      if (unavailable) {
+        throw unavailable
+      }
+      return null
+    }
+  }
 }
 
 function addBuckets(target: Set<string>, buckets: Iterable<string>): void {
@@ -116,22 +198,39 @@ export async function findClaudeCwdSessionFile(
   sessionId: string,
   options: ProbeOptions & { cwd?: string; cwdBucketOnly?: boolean }
 ): Promise<string | null> {
+  return linkedLookupResult(await findInCwdBuckets(projectsDir, sessionId, options), options)
+}
+
+async function findInCwdBuckets(
+  projectsDir: string,
+  sessionId: string,
+  options: ProbeOptions & { cwd?: string; cwdBucketOnly?: boolean }
+): Promise<LinkedLookup> {
   if (!isSafeClaudeSessionId(sessionId) || !options.cwd?.trim()) {
-    return null
+    return { path: null }
   }
   const fileName = `${sessionId}.jsonl`
   const preferred = await claudeCwdBuckets(options.cwd, projectsDir, Boolean(options.cwdBucketOnly))
   const hintOptions = { ...options, hint: true }
+  const linkOptions = { signal: options.signal, assertCurrent: options.assertCurrent }
+  let error: unknown
   for (const bucket of preferred) {
     const bucketDir = joinClaudeProjectsPath(projectsDir, bucket)
-    if (
-      (await isEntry(bucketDir, 'directory', hintOptions)) &&
-      (await isEntry(joinClaudeProjectsPath(bucketDir, fileName), 'file', hintOptions))
+    const kind = await entryKind(bucketDir, hintOptions)
+    if (kind === 'link') {
+      const linked = await findInLinkedBucket(bucketDir, fileName, linkOptions)
+      if (linked.path) {
+        return linked
+      }
+      error ??= linked.error
+    } else if (
+      kind === 'directory' &&
+      (await entryKind(joinClaudeProjectsPath(bucketDir, fileName), hintOptions)) === 'file'
     ) {
-      return joinClaudeProjectsPath(bucketDir, fileName)
+      return { path: joinClaudeProjectsPath(bucketDir, fileName) }
     }
   }
-  return null
+  return { path: null, error }
 }
 
 /**
@@ -146,9 +245,9 @@ export async function findClaudeSessionFile(
   if (!isSafeClaudeSessionId(sessionId)) {
     return null
   }
-  const cwdHit = await findClaudeCwdSessionFile(projectsDir, sessionId, options)
-  if (cwdHit || options.cwdBucketOnly) {
-    return cwdHit
+  const cwdLookup = await findInCwdBuckets(projectsDir, sessionId, options)
+  if (cwdLookup.path || options.cwdBucketOnly) {
+    return linkedLookupResult(cwdLookup, options)
   }
   const fileName = `${sessionId}.jsonl`
 
@@ -164,17 +263,33 @@ export async function findClaudeSessionFile(
     }
     return null
   }
+  // Plain folders first, so a stalled link never delays them.
+  const linkedBuckets: string[] = []
   for (const bucket of buckets) {
     options.assertCurrent?.()
+    if (bucket.isSymbolicLink()) {
+      linkedBuckets.push(join(projectsDir, bucket.name))
+      continue
+    }
     if (!bucket.isDirectory()) {
       continue
     }
     const candidate = join(projectsDir, bucket.name, fileName)
-    if (await isEntry(candidate, 'file', options)) {
+    if ((await entryKind(candidate, options)) === 'file') {
       return candidate
     }
   }
+  // All links at once, so stalled ones share one bounded wait.
+  const linkOptions = { signal: options.signal, assertCurrent: options.assertCurrent }
+  const linked = await Promise.all(
+    linkedBuckets.map((bucketDir) => findInLinkedBucket(bucketDir, fileName, linkOptions))
+  )
+  const hit = linked.find((lookup) => lookup.path !== null)
+  if (hit) {
+    return hit.path
+  }
   // A listing with no project folders probes nothing, so check cancellation before reporting a miss.
   options.signal?.throwIfAborted()
-  return null
+  const error = cwdLookup.error ?? linked.find((lookup) => lookup.error !== undefined)?.error
+  return linkedLookupResult({ path: null, error }, options)
 }

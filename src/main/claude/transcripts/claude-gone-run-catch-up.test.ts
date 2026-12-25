@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as sessionFileResolver from '../../native-chat/session-file-resolver'
-import { findClaudeSessionFile } from '../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
+import {
+  findClaudeSessionFile,
+  LinkedSessionFolderUnavailableError
+} from '../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
@@ -419,6 +422,29 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   expect((await relaunchAfter([], {}, true)).state).toBe('interrupted')
   expect(asyncHomes).toHaveBeenLastCalledWith({ strictErrors: true })
   expect(lookup.mock.calls.every(([, , options]) => options?.strictErrors)).toBe(true)
+})
+
+it('looks in later account homes past a linked project folder it could not read', async () => {
+  const finished = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  const fallbackRoot = await mkdtemp(join(tmpdir(), 'orca-claude-fallback-'))
+  roots.push(fallbackRoot)
+  const fallbackHome = join(fallbackRoot, 'profile-b')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: findTranscript reads only systemDefaultHome and accountHomesAsync.
+  installClaudeProfileRouter({
+    systemDefaultHome: () => join(fallbackRoot, 'unused-default'),
+    accountHomes: () => [fallbackHome],
+    accountHomesAsync: async () => [fallbackHome]
+  } as unknown as ClaudeProfileRouter)
+  const resolve = sessionFileResolver.resolveSessionFilePath
+  const denied = Object.assign(new Error('denied'), { code: 'EACCES' })
+  vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockImplementation(
+    (agent, sessionId, options, signal) =>
+      options?.claudeProjectsDir?.startsWith(fallbackHome)
+        ? resolve(agent, sessionId, options, signal)
+        : Promise.reject(new LinkedSessionFolderUnavailableError(denied))
+  )
+
+  expect((await relaunchAfter(finished, { transcriptHome: fallbackHome })).state).toBe('completed')
 })
 
 it('admits no terminal append when retirement races the exact turn read', async () => {

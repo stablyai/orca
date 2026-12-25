@@ -1,5 +1,6 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultDeleteSessionResult,
   AiVaultSessionDeleteRemoval,
@@ -99,7 +100,7 @@ async function executeAiVaultSessionDelete(
     const realRootsCache = new Map<string, Promise<string>>()
     const ready: AiVaultSessionDeleteRemoval[] = []
     for (const removal of removals) {
-      const inspection = await inspectLocalRemoval(removal, realRootsCache)
+      const inspection = await inspectLocalRemoval(removal, realRootsCache, agent)
       if (inspection === 'missing') {
         continue
       }
@@ -190,7 +191,8 @@ async function inspectLocalWitnesses(
 // Missing companions or externally removed transcripts are successful, idempotent removals.
 async function inspectLocalRemoval(
   removal: AiVaultSessionDeleteRemoval,
-  realRootsCache: Map<string, Promise<string>>
+  realRootsCache: Map<string, Promise<string>>,
+  agent?: AiVaultAgent
 ): Promise<'missing' | 'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
   let stats
   try {
@@ -239,7 +241,20 @@ async function inspectLocalRemoval(
             normalizeRuntimePathForComparison(root))
     )
     if (!withinAllowedRoot) {
-      return 'path-outside-known-roots'
+      // The scan lists Claude project folders linked directly under a root, so delete accepts them too.
+      if (agent !== 'claude') {
+        return 'path-outside-known-roots'
+      }
+      const { isInsideLinkedSessionFolder } = await import('../discovery/session-root-child-links')
+      if (!(await isInsideLinkedSessionFolder(removal.roots, removal.path))) {
+        return 'path-outside-known-roots'
+      }
+      // A linked folder can hold more than Claude's files, so a directory there is only removed
+      // beside the session transcript it belongs to.
+      const transcript = await lstat(`${removal.path}.jsonl`).catch(() => null)
+      if (removal.kind === 'directory' && !transcript?.isFile()) {
+        return 'missing'
+      }
     }
   }
 
