@@ -137,6 +137,10 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     return this.workspaceSleep.wakeVm(worktreeId)
   }
 
+  destroyWorkspaceVm<T>(worktreeId: string, destroy: () => Promise<T>): Promise<T> {
+    return this.workspaceSleep.destroyVm(worktreeId, destroy)
+  }
+
   /** Removes a workspace whose recipe VM this host provisioned. It is a lifecycle delete, so it
    *  cancels queued sleeps and waits for a running one; `destroyVm` then orders the VM's destroy
    *  behind any wake or suspend still running. */
@@ -156,7 +160,7 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
       {
         kind: 'delete',
         lostContact: deleteLostContact,
-        run: () => remove((destroy) => this.workspaceSleep.destroyVm(worktreeId, destroy)),
+        run: () => remove((destroy) => this.destroyWorkspaceVm(worktreeId, destroy)),
         delete: {
           key: getRuntimeWorktreeRemovalOptionsKey({
             force: options.force,
