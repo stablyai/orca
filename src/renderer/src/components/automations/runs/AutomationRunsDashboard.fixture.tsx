@@ -82,7 +82,6 @@ function Page({ count, height }: { count: number; height: number }): React.JSX.E
           loading={false}
           hasMore={false}
           onLoadMore={noop}
-          onRecoverFailure={noop}
           now={NOW}
           onOpenRun={noop}
           worktreeForRun={() => null}

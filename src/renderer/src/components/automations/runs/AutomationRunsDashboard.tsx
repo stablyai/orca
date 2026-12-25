@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { AlertCircle, Search } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -30,7 +30,6 @@ import {
   type AutomationRunsDashboardFailure,
   type AutomationRunsStatusFilter
 } from './automation-runs-dashboard-model'
-import { AutomationRunsFailures } from './AutomationRunsFailures'
 import { AutomationRunsTable } from './AutomationRunsTable'
 import { AUTOMATIONS_FLUSH_BAND_CLASS } from '../use-automations-list-chrome'
 
@@ -60,7 +59,6 @@ export function AutomationRunsDashboard({
   loading,
   hasMore,
   onLoadMore,
-  onRecoverFailure,
   now,
   onOpenRun,
   worktreeForRun
@@ -73,7 +71,6 @@ export function AutomationRunsDashboard({
   loading: boolean
   hasMore: boolean
   onLoadMore: () => void
-  onRecoverFailure: (failure: AutomationRunsDashboardFailure) => void
   now: number
   onOpenRun: (entry: AutomationRunsDashboardEntry) => void
   worktreeForRun: (entry: AutomationRunsDashboardEntry) => Worktree | null
@@ -240,11 +237,24 @@ export function AutomationRunsDashboard({
           />
         </div>
 
-        <AutomationRunsFailures
-          failures={visibleFailures}
-          loading={loading}
-          onRecover={onRecoverFailure}
-        />
+        {visibleFailures.length > 0 ? (
+          <RailPageNotice>
+            <div className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+              <span>
+                {t(
+                  'auto.components.automations.AutomationRunsDashboard.historyUnavailable',
+                  'Run history is unavailable for {{count}} automations. Counts include available history only.',
+                  {
+                    count: visibleFailures.length,
+                    defaultValue_one:
+                      'Run history is unavailable for {{count}} automation. Counts include available history only.'
+                  }
+                )}
+              </span>
+            </div>
+          </RailPageNotice>
+        ) : null}
 
         <AutomationRunsTable
           entries={visibleEntries}
