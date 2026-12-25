@@ -29,7 +29,7 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { isBotBackgroundRun } from './bot-background-run-records'
+import { isBotBackgroundRun } from './automations/bot-background-run-records'
 import {
   hasQueuedRecoverableSubmission,
   isProtectedBackgroundRun

@@ -41,7 +41,7 @@ async function isPermittedUnpromptedPath(filePath: string, store?: RuntimeStore)
   return roots.some((root) => isPathInsideOrEqual(root, resolvedTarget))
 }
 
-/** Existence checks of host paths; a stopped WSL distro's UNC path is refused unless a user act asks (E9). */
+/** Existence checks of host paths; a stopped WSL distro's UNC path is refused unless a user act asks. */
 export function registerShellPathExistenceHandlers(
   ipc: IpcHandleRegistrar = ipcMain,
   store?: RuntimeStore
@@ -49,7 +49,7 @@ export function registerShellPathExistenceHandlers(
   ipc.handle('shell:pathsExist', async (_event, paths: string[]): Promise<ShellPathExistence[]> => {
     validatePathExistenceBatch(paths)
     // Chat link renders and terminal hovers ask unprompted: a stat of a stopped distro's UNC path
-    // boots it (E9). Refuse that path alone, so the caller retries it and keeps the rest.
+    // boots it. Refuse that path alone, so the caller retries it and keeps the rest.
     return Promise.all(
       paths.map(async (path) => {
         if (!(await isPermittedUnpromptedPath(path, store))) {
@@ -70,7 +70,7 @@ export function registerShellPathExistenceHandlers(
       if (!(await isPermittedUnpromptedPath(filePath, store))) {
         return false
       }
-      // Settings mounts ask unprompted, and a UNC stat boots a stopped distro (E9); clicks wake it.
+      // Settings mounts ask unprompted, and a UNC stat boots a stopped distro; clicks wake it.
       return guardWslUncPathAccess(filePath, () => pathExists(filePath), {
         wake: options?.wakeWslDistro === true
       }).catch((error: unknown) => {

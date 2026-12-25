@@ -276,6 +276,11 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     if (teardownStops(entryPoint, 'launch')) {
       forgetFailedAgentLaunches(worktreeId, null)
     }
+    if (teardownStops(entryPoint, 'emulator')) {
+      void this.edgeCommands.releaseRemovedWorkspaceEmulator(worktreeId).catch((error) => {
+        console.warn('[emulator] Could not release the removed workspace session:', error)
+      })
+    }
     if (!teardownStops(entryPoint, 'host-browser')) {
       return
     }

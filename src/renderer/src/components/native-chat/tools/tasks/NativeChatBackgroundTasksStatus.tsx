@@ -106,9 +106,11 @@ function agentLine(
     tokens: row.totalTokens
   })
   const says = row.detail?.kind === 'operation' || row.detail?.kind === 'message'
-  const activity = says && row.kind === 'agent' ? agentChildRowDetailText(row, Date.now(), t) : ''
+  const line = says && row.kind === 'agent' ? agentChildRowDetailText(row, Date.now(), t) : ''
+  // A command is not Markdown: its `*`, `~` and `\(` are literal.
+  const activity = row.detail?.kind === 'message' ? subagentMessageText(line) : line
   return {
-    ...(activity ? { activity: subagentMessageText(activity).replace(/\s+/g, ' ') } : {}),
+    ...(activity ? { activity: activity.replace(/\s+/g, ' ') } : {}),
     ...(facts ? { facts } : {})
   }
 }

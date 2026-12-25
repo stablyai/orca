@@ -10,6 +10,7 @@ import {
   prepareAnswerDelivery,
   serializedCardByteLength
 } from './lark-cards'
+import { larkCardText } from './lark-card-words'
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
 describe('Lark Card JSON 2.0 builder', () => {
@@ -289,7 +290,7 @@ describe('Lark Card JSON 2.0 builder', () => {
 
     const resolved = buildResolvedPromptCard({
       title: 'Run shell command?',
-      resolutionText: 'Answered by Ada: Allow'
+      note: { content: '✓ **Allow** · Ada' }
     })
     expect(resolved.body.elements.filter((el) => el.tag === 'button')).toHaveLength(0)
     expect(resolved.header?.template).toBe('grey')
@@ -411,10 +412,111 @@ describe('Lark Card JSON 2.0 builder', () => {
     expect(String(bodyEl?.content)).toContain('prod-eu-central')
   })
 
-  it('bounds oversized resolved prompt card titles and quote-heavy actor names within LARK_CARD_MAX_BYTES', () => {
+  it('drops the translations, not the buttons, when a card with them is too big', () => {
+    const card = buildPromptCard({
+      promptId: 'p',
+      kind: 'approval',
+      title: larkCardText((words) => words.approve),
+      body: 'pnpm build',
+      options: Array.from({ length: 30 }, (_, index) => ({
+        id: `${index}${'x'.repeat(560)}`,
+        label: 'Allow',
+        own: 'allow' as const
+      }))
+    })
+    expect(serializedCardByteLength(card)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
+    expect(JSON.stringify(card)).not.toContain('i18n_content')
+    expect(card.body.elements.filter((el) => el.tag === 'button')).toHaveLength(30)
+    expect(card.body.elements[0]).toEqual({ tag: 'markdown', content: 'pnpm build' })
+  })
+
+  it('sends a card in English when its translations would push the escaped request over 30 KB', () => {
+    const card = buildPromptCard({
+      promptId: 'p'.repeat(40),
+      externalId: 'e'.repeat(56),
+      kind: 'approval',
+      title: larkCardText((words) => `${words.approve} ${'t'.repeat(235)}`),
+      body: '',
+      options: Array.from({ length: 12 }, (_, i) => ({
+        id: JSON.stringify({ name: 'a'.repeat(210), data: Array(180).fill('b'), i }),
+        label: `Pick ${i}`
+      }))
+    })
+    expect(Buffer.byteLength(JSON.stringify({ content: JSON.stringify(card) }))).toBeLessThan(
+      30_000
+    )
+    expect(card.body.elements.filter((el) => el.tag === 'button')).toHaveLength(12)
+  })
+
+  it('drops the translations before it cuts the numbered choices', () => {
+    const labels = Array.from({ length: 18 }, (_, i) => `${'x'.repeat(920)} choice ${i}`)
+    const card = buildPromptCard({
+      promptId: 'p'.repeat(40),
+      externalId: 'e'.repeat(56),
+      kind: 'question',
+      title: larkCardText((words) => words.question),
+      body: 'Pick',
+      options: labels.map((label, i) => ({ id: String(i + 1), label }))
+    })
+    expect(serializedCardByteLength(card)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
+    for (const label of labels) {
+      expect(String(card.body.elements[0]?.content)).toContain(label)
+    }
+  })
+
+  it('cuts choices full of quotes until the escaped request fits, and keeps every button', () => {
+    const card = buildPromptCard({
+      promptId: 'p'.repeat(40),
+      externalId: 'e'.repeat(56),
+      kind: 'approval',
+      title: larkCardText((words) => `${words.approve} ${'t'.repeat(235)}`),
+      body: '',
+      options: Array.from({ length: 13 }, (_, i) => ({
+        id: String(i).padStart(34, 'o'),
+        label: JSON.stringify([...Array<string>(200).fill('ab'), String(i)])
+      }))
+    })
+    expect(Buffer.byteLength(JSON.stringify({ content: JSON.stringify(card) }))).toBeLessThan(
+      30_000
+    )
+    expect(card.body.elements.filter((el) => el.tag === 'button')).toHaveLength(13)
+    expect(String(card.body.elements[0]?.content)).toMatch(/^1\. .*…$/s)
+  })
+
+  it("translates Orca's own lines and options, never the agent's in the same words", () => {
+    const own = JSON.stringify(
+      buildPromptCard({
+        promptId: 'p',
+        kind: 'approval',
+        title: 'Review',
+        body: '',
+        options: [{ id: 'allow', label: 'Allow', own: 'allow' }]
+      })
+    )
+    const theirs = JSON.stringify(
+      buildPromptCard({
+        promptId: 'p',
+        kind: 'question',
+        title: 'Question',
+        body: '',
+        options: [{ id: 'allow', label: 'Allow' }]
+      })
+    )
+    expect(own).toContain('允许')
+    expect(theirs).not.toContain('i18n_content')
+    expect(JSON.stringify(buildStatusCard({ statusText: 'Working…' }))).not.toContain('处理中')
+    expect(
+      JSON.stringify(
+        buildStatusCard({ statusText: 'Running a command', own: { line: 'Running a command' } })
+      )
+    ).toContain('正在运行命令')
+  })
+
+  it('bounds oversized resolved prompt card titles and quote-heavy text within LARK_CARD_MAX_BYTES', () => {
     const resolved = buildResolvedPromptCard({
       title: `Question ${'H'.repeat(40_000)}`,
-      resolutionText: `Answered by ${'"'.repeat(20_000)}: **Yes**`
+      text: '"'.repeat(20_000),
+      note: { content: 'Ada' }
     })
     expect(serializedCardByteLength(resolved)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
     expect(resolved.header?.title.content).toMatch(/…$/)
