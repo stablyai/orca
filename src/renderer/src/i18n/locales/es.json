@@ -36041,6 +36041,7 @@
     },
     "homeAgentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
+      "titleWithModel": "¿Cambiar {{name}} a {{agent}} · {{model}}?",
       "action": "Cambiar a {{agent}}",
       "body": "Home Chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los demás chats y los hilos de Slack no cambiarán."
     },
