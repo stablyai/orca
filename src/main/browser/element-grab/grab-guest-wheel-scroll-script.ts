@@ -30,7 +30,7 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
   // Wheel distance a snap point absorbed or added, so a gesture travels as far as its deltas.
   var snapCarry = null;
 
-  function scrollByWheel(scroller, dx, dy) {
+  function scrollByWheel(e, scroller, dx, dy) {
     var left = scroller.scrollLeft;
     var top = scroller.scrollTop;
     var carry = snapCarry;
@@ -48,6 +48,12 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
     if (!moves('scrollTo', x, y)) {
       if (!moves('scrollBy', dx, dy)) return false;
       moves('scrollTo', left, top);
+    }
+    e.preventDefault();
+    // A page library can merge our listener into the page's passive one; the document then scrolls, so the panel must not.
+    if (!e.defaultPrevented) {
+      moves('scrollTo', left, top);
+      return true;
     }
     // Distance past the end is spent, not carried into rows appended there.
     var rangeX = scroller.scrollWidth - scroller.clientWidth;
@@ -127,6 +133,7 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
           (height > 0 && boundary.overscrollBehaviorY !== 'auto'));
       if (scrollsX || scrollsY) {
         handled = scrollByWheel(
+          e,
           scroller,
           scrollsX ? dx * (byPage ? width : lineScale) : 0,
           scrollsY ? dy * (byPage ? height : lineScale) : 0

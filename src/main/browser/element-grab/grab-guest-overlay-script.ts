@@ -92,6 +92,7 @@ ${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
   }
 
   // Re-added per event so page window listeners, however late, go first and can cancel the wheel.
+  // This stays a blocking window listener: dropping the last one makes Chromium re-walk the whole page.
   function queueWheelAfterPage() {
     window.removeEventListener('wheel', onWheel);
     window.addEventListener('wheel', onWheel, { passive: false });
@@ -116,6 +117,7 @@ ${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
 
   function stopPointerInput() {
     stopHoverTracking();
+    window.removeEventListener('wheel', queueWheelAfterPage, true);
     window.removeEventListener('wheel', onWheel);
     window.removeEventListener('keydown', onOverlayKeyDown, true);
     PRESS_EVENTS.forEach(function(type) { window.removeEventListener(type, onPress, true); });
@@ -125,7 +127,8 @@ ${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
   window.addEventListener('toggle', raiseOverlay, true);
   window.addEventListener('fullscreenchange', raiseOverlay, true);
   startHoverTracking();
-  host.addEventListener('wheel', queueWheelAfterPage, { passive: false });
+  window.addEventListener('wheel', queueWheelAfterPage, { capture: true, passive: false });
+  queueWheelAfterPage();
   window.addEventListener('keydown', onOverlayKeyDown, true);
   PRESS_EVENTS.forEach(function(type) { window.addEventListener(type, onPress, true); });
 
