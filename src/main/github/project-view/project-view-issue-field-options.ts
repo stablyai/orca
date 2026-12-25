@@ -27,12 +27,9 @@ type RawLinkedProjectField = {
 } | null
 
 const ISSUE_FIELD_OPTIONS_TTL_MS = 5 * 60_000
-// The table waits for this optional ordering lookup, so it gives up early and never retries.
-const ISSUE_FIELD_OPTIONS_TIMEOUT_MS = 3_000
-const issueFieldOptionsCache = new Map<
-  string,
-  { fetchedAt: number; options: Promise<IssueFieldOptionsByFieldId> }
->()
+/** `byFieldId` stays empty until the lookup settles, so readers never wait for it. */
+type IssueFieldOptionsLookup = { fetchedAt: number; byFieldId: IssueFieldOptionsByFieldId }
+const issueFieldOptionsCache = new Map<string, IssueFieldOptionsLookup>()
 
 // GitHub returns [] for ProjectV2SingleSelectField.options on issue-field columns (e.g. Priority).
 function optionlessSingleSelectIds(view: GitHubProjectView): string[] {
@@ -73,8 +70,7 @@ function isRetryable(error: GitHubProjectViewError): boolean {
     error.type === 'rate_limited' ||
     error.type === 'auth_required' ||
     error.type === 'scope_missing' ||
-    // A timed-out lookup stays cached; retrying it would hold back every load while GitHub hangs.
-    (error.reason === 'request_failed' && !error.detail?.includes('timed out'))
+    error.reason === 'request_failed'
   )
 }
 
@@ -96,11 +92,7 @@ async function fetchIssueFieldOptions(
   const res = await runGraphql<{ nodes?: RawLinkedProjectField[] }>(
     query,
     { ids: fieldIds },
-    {
-      ...projectGhExecOptions(host),
-      timeout: ISSUE_FIELD_OPTIONS_TIMEOUT_MS,
-      retryTransient: false
-    }
+    projectGhExecOptions(host)
   )
   if (res.ok) {
     return parseIssueFieldOptions(res.data.nodes ?? [])
@@ -108,31 +100,37 @@ async function fetchIssueFieldOptions(
   return isRetryable(res.error) ? null : new Map()
 }
 
-/** One shared request per field set and TTL; never rejects. */
-export async function getIssueFieldOptions(
+/** One shared request per field set and TTL. */
+export function startIssueFieldOptionsLookup(
   view: GitHubProjectView,
   args: Pick<GetProjectViewTableArgs, 'owner' | 'ownerType' | 'host'>
-): Promise<IssueFieldOptionsByFieldId> {
+): Pick<IssueFieldOptionsLookup, 'byFieldId'> {
   const fieldIds = optionlessSingleSelectIds(view)
   const ownerScope = ownerScopeKey(args.owner, args.ownerType, args.host)
   if (fieldIds.length === 0 || getUnsupportedItemFields(ownerScope).has('issueFields')) {
-    return new Map()
+    return { byFieldId: new Map() }
   }
   const key = [githubProjectHost(args.host), ...fieldIds].join('\u0000')
   const cached = getProjectViewCacheEntry(issueFieldOptionsCache, key)
   if (cached && Date.now() - cached.fetchedAt < ISSUE_FIELD_OPTIONS_TTL_MS) {
-    return cached.options
+    return cached
   }
-  const options = fetchIssueFieldOptions(fieldIds, args.host)
+  // An expired order still beats none while its replacement loads.
+  const lookup: IssueFieldOptionsLookup = {
+    fetchedAt: Date.now(),
+    byFieldId: cached?.byFieldId ?? new Map()
+  }
+  rememberProjectViewCacheEntry(issueFieldOptionsCache, key, lookup)
+  void fetchIssueFieldOptions(fieldIds, args.host)
     .catch(() => null)
     .then((byFieldId) => {
-      if (!byFieldId && issueFieldOptionsCache.get(key)?.options === options) {
-        issueFieldOptionsCache.delete(key)
+      if (byFieldId) {
+        lookup.byFieldId = byFieldId
+      } else {
+        lookup.fetchedAt = 0
       }
-      return byFieldId ?? new Map()
     })
-  rememberProjectViewCacheEntry(issueFieldOptionsCache, key, { fetchedAt: Date.now(), options })
-  return options
+  return lookup
 }
 
 export function fillIssueFieldOptions(

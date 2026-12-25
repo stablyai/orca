@@ -54,8 +54,7 @@ export async function runGraphql<T>(
     const { stdout, stderr } = await ghExecFileAsync(args, {
       encoding: 'utf-8',
       stdin: JSON.stringify({ query, variables: vars }),
-      idempotent: exec?.retryTransient !== false && !graphqlQueryIsMutation(query),
-      ...(exec?.timeout ? { timeout: exec.timeout } : {}),
+      idempotent: !graphqlQueryIsMutation(query),
       ...(exec?.cwd ? { cwd: exec.cwd } : {}),
       ...(exec?.host ? { host: exec.host } : {})
     })
