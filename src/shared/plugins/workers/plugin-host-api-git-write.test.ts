@@ -1,0 +1,88 @@
+import { expect, it } from 'vitest'
+import { PLUGIN_GIT_WRITE_API } from './plugin-host-api-git-write'
+import { PLUGIN_HOST_API, PLUGIN_HOST_API_MINOR } from './plugin-host-api'
+import { PLUGIN_HOST_API_MINOR_SINCE } from './plugin-host-api-releases'
+import { PLUGIN_HOST_API_1_15_SINCE } from './plugin-host-api-1-15'
+
+// Contract round-trips for the four Git writes a worker may run on a workspace (plan
+// DP-20261201-11 §6.3): each is a worker-only mutation gated by `workspace:write`, and a new
+// branch starts at a full commit id, because the runtime refuses anything shorter.
+
+const writeNames = ['git.fetch', 'git.pull', 'git.createBranch', 'git.switchBranch'] as const
+
+it('TC-007-1 advertises every write as a worker-only workspace mutation since host API 15', () => {
+  for (const name of writeNames) {
+    const spec = PLUGIN_GIT_WRITE_API[name]
+
+    expect(spec.since).toBe(15)
+    expect(spec.scope).toBe('any-workspace')
+    expect(spec.capability).toBe('workspace:write')
+    expect(spec.mutation).toBe(true)
+    expect(spec.surfaces).toEqual(['worker'])
+    // The method table spreads this module, so the gate reads the same spec plugins are offered.
+    expect(PLUGIN_HOST_API[name]).toBe(spec)
+  }
+  expect(PLUGIN_HOST_API_MINOR).toBeGreaterThanOrEqual(15)
+  expect(PLUGIN_HOST_API_MINOR_SINCE[15]).toBe(PLUGIN_HOST_API_1_15_SINCE)
+  expect(PLUGIN_HOST_API_1_15_SINCE).toBe('1.4.286')
+})
+
+it('TC-007-2 takes a workspace for each write and a full commit id for a new branch', () => {
+  expect(PLUGIN_GIT_WRITE_API['git.fetch'].params.safeParse({ workspaceId: 'ws-1' }).success).toBe(
+    true
+  )
+  expect(PLUGIN_GIT_WRITE_API['git.pull'].params.safeParse({ workspaceId: 'ws-1' }).success).toBe(
+    true
+  )
+  expect(
+    PLUGIN_GIT_WRITE_API['git.switchBranch'].params.safeParse({
+      workspaceId: 'ws-1',
+      name: 'feature/x'
+    }).success
+  ).toBe(true)
+
+  const create = PLUGIN_GIT_WRITE_API['git.createBranch'].params
+  expect(
+    create.safeParse({ workspaceId: 'ws-1', name: 'feature/x', startPoint: 'a'.repeat(40) }).success
+  ).toBe(true)
+  expect(
+    create.safeParse({ workspaceId: 'ws-1', name: 'feature/x', startPoint: 'A'.repeat(64) }).success
+  ).toBe(true)
+  // A short or non-hex start point would name no single commit; the runtime refuses it anyway.
+  expect(
+    create.safeParse({ workspaceId: 'ws-1', name: 'feature/x', startPoint: 'a'.repeat(39) }).success
+  ).toBe(false)
+  expect(
+    create.safeParse({ workspaceId: 'ws-1', name: 'feature/x', startPoint: 'a'.repeat(41) }).success
+  ).toBe(false)
+  expect(
+    create.safeParse({ workspaceId: 'ws-1', name: 'feature/x', startPoint: 'z'.repeat(40) }).success
+  ).toBe(false)
+  expect(
+    create.safeParse({ workspaceId: 'ws-1', name: '', startPoint: 'a'.repeat(40) }).success
+  ).toBe(false)
+})
+
+it('TC-007-3 refuses a call without a workspace and any field the method does not take', () => {
+  for (const name of writeNames) {
+    const params = PLUGIN_GIT_WRITE_API[name].params
+
+    expect(params.safeParse({}).success).toBe(false)
+    expect(params.safeParse({ workspaceId: '' }).success).toBe(false)
+    // `repoKey` belongs to the worker request; these methods address the root repository only.
+    expect(params.safeParse({ workspaceId: 'ws-1', repoKey: '' }).success).toBe(false)
+  }
+})
+
+it('TC-007-1 answers every write with ok, and a branch where the operation names one', () => {
+  expect(PLUGIN_GIT_WRITE_API['git.fetch'].result.safeParse({ ok: true }).success).toBe(true)
+  expect(PLUGIN_GIT_WRITE_API['git.pull'].result.safeParse({ ok: true }).success).toBe(true)
+  expect(PLUGIN_GIT_WRITE_API['git.fetch'].result.safeParse({ ok: false }).success).toBe(false)
+
+  for (const name of ['git.createBranch', 'git.switchBranch'] as const) {
+    expect(
+      PLUGIN_GIT_WRITE_API[name].result.safeParse({ ok: true, branch: 'feature/x' }).success
+    ).toBe(true)
+    expect(PLUGIN_GIT_WRITE_API[name].result.safeParse({ ok: true }).success).toBe(false)
+  }
+})

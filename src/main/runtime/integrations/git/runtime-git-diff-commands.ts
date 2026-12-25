@@ -8,6 +8,7 @@ import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-type
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
+import { gitRepoRootFor } from './runtime-git-repo-path'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import {
   localGitOptionsForTarget,
@@ -30,14 +31,15 @@ export class RuntimeGitDiffCommands {
     maxContentBytes?: number,
     oldPath?: string,
     encoding?: GitDiffEncodingOptions,
-    wakeWslDistro = false
+    wakeWslDistro = false,
+    repoPath?: string
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath, target) : undefined
     const diff = await readRuntimeGitUnlessWslStopped(
       target,
-      () => {
+      async () => {
         const provider = requireRuntimeGitProvider(target, {
           diffContent: { ...encoding, maxContentBytes }
         })
@@ -45,7 +47,11 @@ export class RuntimeGitDiffCommands {
           this.host.getFolderDiffCatalog?.(),
           target.repo,
           {
-            worktreePath: target.worktree.path,
+            worktreePath: await gitRepoRootFor(
+              target.worktree.path,
+              repoPath,
+              localGitOptionsForTarget(target)
+            ),
             filePath: relativePath,
             oldPath: oldRelativePath,
             staged,
@@ -83,12 +89,17 @@ export class RuntimeGitDiffCommands {
   async getRuntimeGitCommitCompare(
     worktreeSelector: string,
     commitId: string,
-    wakeWslDistro = false
+    wakeWslDistro = false,
+    repoPath?: string
   ): Promise<GitCommitCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return readRuntimeGitUnlessWslStopped(
       target,
-      () => requireRuntimeGitProvider(target).getCommitCompare(target.worktree.path, commitId),
+      async () =>
+        requireRuntimeGitProvider(target).getCommitCompare(
+          await gitRepoRootFor(target.worktree.path, repoPath, localGitOptionsForTarget(target)),
+          commitId
+        ),
       wakeWslDistro
     )
   }
@@ -134,7 +145,8 @@ export class RuntimeGitDiffCommands {
     args: { commitOid: string; parentOid?: string | null; filePath: string; oldPath?: string },
     maxContentBytes?: number,
     encoding?: GitDiffEncodingOptions,
-    wakeWslDistro = false
+    wakeWslDistro = false,
+    repoPath?: string
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(args.filePath, target)
@@ -143,15 +155,18 @@ export class RuntimeGitDiffCommands {
       : undefined
     const diff = await readRuntimeGitUnlessWslStopped(
       target,
-      () =>
+      async () =>
         requireRuntimeGitProvider(target, {
           diffContent: { ...encoding, maxContentBytes }
-        }).getCommitDiff(target.worktree.path, {
-          commitOid: args.commitOid,
-          parentOid: args.parentOid,
-          filePath: relativePath,
-          oldPath: oldRelativePath
-        }),
+        }).getCommitDiff(
+          await gitRepoRootFor(target.worktree.path, repoPath, localGitOptionsForTarget(target)),
+          {
+            commitOid: args.commitOid,
+            parentOid: args.parentOid,
+            filePath: relativePath,
+            oldPath: oldRelativePath
+          }
+        ),
       wakeWslDistro
     )
     return assertGitDiffWithinTransportBudget(diff, maxContentBytes)

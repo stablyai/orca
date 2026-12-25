@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { worktreeMetaIdentityKey } from '../../../../shared/worktree/identity'
+import type { PairedWorktreeResolution } from '../../mobile-desktop-relay/paired-worktree-lookup'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 
 type WorktreeMetaLabel = { displayName?: string; instanceId?: string; hostId?: ExecutionHostId }
@@ -71,6 +72,14 @@ export type PairedWorkspaceContextSource = {
     hostId: ExecutionHostId,
     worktreeId: string
   ): Promise<ActiveWorkspaceContext | null>
+  /**
+   * The same id for a caller that cannot wait for an earlier read: a miss refreshes the server's
+   * rows once, bounded. Present wherever the catalog is; a source without it answers null.
+   */
+  pairedWorktreeIdResolved?(
+    hostId: ExecutionHostId,
+    instanceId: string
+  ): Promise<PairedWorktreeResolution | null>
 }
 
 /**
