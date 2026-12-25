@@ -132,6 +132,7 @@ export const ORCAD_COMPUTER_SIDECAR_ENTRY = 'computer-sidecar.js'
 /** Plain scripts, one copy for every target: each platform's sidecar runs only its own. */
 export const ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS = [
   'computer-use-linux/runtime.py',
+  'computer-use-linux/cosmic_wayland.py',
   'computer-use-windows/runtime.ps1'
 ] as const
 

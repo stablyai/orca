@@ -1176,8 +1176,9 @@ module.exports = {
         to: 'agent-browser-linux-${arch}'
       },
       {
-        from: 'native/computer-use-linux/runtime.py',
-        to: 'computer-use-linux/runtime.py'
+        from: 'native/computer-use-linux',
+        to: 'computer-use-linux',
+        filter: ['runtime.py', 'cosmic_wayland.py']
       },
       {
         from: 'native/linux-launcher-badge/launcher-badge.py',

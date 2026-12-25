@@ -73,3 +73,10 @@ it('every Windows slot carries the registry binding, so a build or install witho
     ORCAD_WINDOWS_REGISTRY_FILENAME
   )
 })
+
+// The Linux provider imports its sibling module when running on COSMIC.
+it('ships the COSMIC provider in both ORCAD runtime layouts', () => {
+  const filename = 'computer-use-linux/cosmic_wayland.py'
+  expect(orcadTemplateCommonFilenames([])).toContain(filename)
+  expect(orcadStandaloneTemplateCommonFilenames([])).toContain(filename)
+})
