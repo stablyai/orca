@@ -322,6 +322,29 @@ describe('OS-opened plugin custom editors (#78727)', () => {
     expect(queue.consume()).toHaveLength(MAX_PENDING_OS_OPENED_DOCUMENTS)
   })
 
+  it('returns false when a full plugin queue drops a new distinct candidate while still claiming duplicates', () => {
+    const queue = new OsOpenedDocumentState()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const filled = Array.from({ length: MAX_PENDING_OS_OPENED_DOCUMENTS }, (_, i) =>
+        path.join(floatingRoot, `queued-${i}.docx`)
+      )
+      const overflow = path.join(floatingRoot, 'overflow.docx')
+      const publish = vi.fn()
+      expect(queue.capture(filled, publish, () => 'pending')).toBe(true)
+      expect(publish).toHaveBeenCalledTimes(1)
+      expect(queue.capture([overflow], publish, () => 'pending')).toBe(false)
+      expect(publish).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(queue.capture([filled[0]!], publish, () => 'pending')).toBe(true)
+      expect(publish).toHaveBeenCalledTimes(2)
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(queue.consumePluginCandidates()).toHaveLength(MAX_PENDING_OS_OPENED_DOCUMENTS)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('delivers built-ins without waiting for plugins, keeps separate 32-file budgets, and restores across reload', async () => {
     const mdPaths = await Promise.all(
       Array.from({ length: MAX_PENDING_OS_OPENED_DOCUMENTS }, async (_, i) => {

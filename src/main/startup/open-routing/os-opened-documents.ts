@@ -71,29 +71,33 @@ function appendBoundedPaths(
   current: readonly string[],
   incoming: readonly string[],
   platform: NodeJS.Platform
-): string[] {
+): { paths: string[]; admittedCount: number } {
   const keyOf = (filePath: string) => (platform === 'win32' ? filePath.toLowerCase() : filePath)
   const merged = [...current]
   const seen = new Set(merged.map(keyOf))
-  let index = 0
-  for (; index < incoming.length; index++) {
-    if (merged.length >= MAX_PENDING_OS_OPENED_DOCUMENTS) {
-      break
-    }
-    const filePath = incoming[index]!
+  let admittedCount = 0
+  let droppedCount = 0
+  for (const filePath of incoming) {
     const key = keyOf(filePath)
-    if (!seen.has(key)) {
-      seen.add(key)
-      merged.push(filePath)
+    if (seen.has(key)) {
+      admittedCount += 1
+      continue
     }
+    if (merged.length >= MAX_PENDING_OS_OPENED_DOCUMENTS) {
+      droppedCount += 1
+      continue
+    }
+    seen.add(key)
+    merged.push(filePath)
+    admittedCount += 1
   }
-  if (index < incoming.length) {
+  if (droppedCount > 0) {
     // Report dropped selections; explicitly requested files must not disappear without evidence.
     console.warn(
-      `[os-open] Dropped ${incoming.length - index} of ${incoming.length} OS-opened documents; the pending queue is capped at ${MAX_PENDING_OS_OPENED_DOCUMENTS}.`
+      `[os-open] Dropped ${droppedCount} of ${incoming.length} OS-opened documents; the pending queue is capped at ${MAX_PENDING_OS_OPENED_DOCUMENTS}.`
     )
   }
-  return merged.slice(0, MAX_PENDING_OS_OPENED_DOCUMENTS)
+  return { paths: merged.slice(0, MAX_PENDING_OS_OPENED_DOCUMENTS), admittedCount }
 }
 
 /** Share separate push/pull buffers so plugin waits or overflow never delay or evict built-in documents. */
@@ -101,7 +105,7 @@ export class OsOpenedDocumentState {
   private pending: string[] = []
   private pendingPlugin: string[] = []
 
-  /** True means argv contained a supported (or pending plugin-check) document. */
+  /** True means at least one supported (or pending plugin-check) document was admitted or already queued. */
   capture(
     argv: readonly string[],
     publish?: () => void,
@@ -110,7 +114,7 @@ export class OsOpenedDocumentState {
     return this.captureSelected(argv, publish, isSupported)
   }
 
-  /** True means at least one supported (or pending plugin-check) document, even if already queued. */
+  /** True means at least one supported (or pending plugin-check) document was admitted or already queued. */
   captureFilePaths(
     filePaths: readonly string[],
     publish?: () => void,
@@ -139,8 +143,13 @@ export class OsOpenedDocumentState {
     if (builtIn.length === 0 && plugin.length === 0) {
       return false
     }
-    this.pending = appendBoundedPaths(this.pending, builtIn, process.platform)
-    this.pendingPlugin = appendBoundedPaths(this.pendingPlugin, plugin, process.platform)
+    const builtInResult = appendBoundedPaths(this.pending, builtIn, process.platform)
+    const pluginResult = appendBoundedPaths(this.pendingPlugin, plugin, process.platform)
+    this.pending = builtInResult.paths
+    this.pendingPlugin = pluginResult.paths
+    if (builtInResult.admittedCount === 0 && pluginResult.admittedCount === 0) {
+      return false
+    }
     publish?.()
     return true
   }
@@ -165,8 +174,8 @@ export class OsOpenedDocumentState {
   restore(filePaths: readonly string[]): void {
     const builtIn = filePaths.filter(isOsOpenedDocumentName)
     const plugin = filePaths.filter((filePath) => !isOsOpenedDocumentName(filePath))
-    this.pending = appendBoundedPaths(builtIn, this.pending, process.platform)
-    this.pendingPlugin = appendBoundedPaths(plugin, this.pendingPlugin, process.platform)
+    this.pending = appendBoundedPaths(builtIn, this.pending, process.platform).paths
+    this.pendingPlugin = appendBoundedPaths(plugin, this.pendingPlugin, process.platform).paths
   }
 }
 
