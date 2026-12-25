@@ -211,7 +211,7 @@ export function draftAfterFieldEdit(
   if (space) {
     const start = edit.caret + space.offset
     return {
-      draft: edit.draft.slice(0, start) + ' ' + edit.draft.slice(start + space.size),
+      draft: `${edit.draft.slice(0, start)} ${edit.draft.slice(start + space.size)}`,
       caret: Math.min(edit.caret, start)
     }
   }

@@ -22,6 +22,7 @@ export function groupMentionSeparators(
             const edit = changes.findLast((change) => change.docChanged)
             if (
               !edit ||
+              (edit.getMeta('uiEvent') === 'drop' && edit.before.eq(edit.doc)) ||
               changes.some((change) => change.getMeta(syncMeta) || isHistoryTransaction(change))
             ) {
               return null
