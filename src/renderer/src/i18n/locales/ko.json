@@ -7660,7 +7660,8 @@
           "deleteFailed": "Orca가 클라우드에서 이 항목을 삭제할 수 없습니다.",
           "deleted": "클라우드에서 삭제됨",
           "moreActions": "{{name}}에 대한 추가 작업",
-          "deletePackage": "클라우드에서 삭제"
+          "deletePackage": "클라우드에서 삭제",
+          "deleteWithLinks": "모든 링크와 함께 삭제"
         },
         "SkillSharedLinksView": {
           "loading": "공유 링크 로드 중…",
@@ -16067,11 +16068,11 @@
             "a1f2c8d901": "보기"
           },
           "SourceControl": {
+            "1406954883": "모든 메모 지우기...",
             "memberPushSkipped": "로컬에 커밋했습니다. 다른 작업이 진행 중입니다. 작업이 끝나면 푸시하세요.",
             "memberReviewChanged": "저장소가 변경되었습니다. 새로고침하고 변경 사항을 검토한 후 다시 시도하세요.",
             "incompleteTaskIndex": "소스 제어에서 모든 변경 사항을 표시할 수 없습니다. 변경 범위를 줄이고 새로고침한 후 커밋하세요.",
             "createPrIntentReviewStaged": "스테이징된 변경 사항을 검토한 후 PR 만들기를 다시 시도하세요.",
-            "1406954883": "모든 메모 지우기...",
             "conflictsSection": "충돌",
             "cc05b2d088": "파일 탐색기에서 열기",
             "03194cfff4": "여기에서 연 충돌에서 파생된 로컬 세션 상태입니다.",
@@ -22667,9 +22668,6 @@
         "openTerminal": "터미널에서 응답",
         "recommended": "추천",
         "stepOf": "{{value0}}/{{value1}}",
-        "answered": "답변함",
-        "previous": "이전 질문",
-        "nextQuestion": "다음 질문",
         "back": "뒤로",
         "skipAndSubmit": "건너뛰고 제출",
         "questionStepLabel": "{{value0}}, {{value1}}/{{value2}}",
@@ -28103,7 +28101,7 @@
       "chatBillingDetail": "사용량 과금",
       "chatBillingShort": "GCP",
       "loginNow": "현재 agy 로그인",
-      "signedInUnread": "agy에 로그인되어 있습니다",
+      "signedInUnread": "로그인됨",
       "unreadDetail": "어떤 계정인지 보려면 계정을 표시하세요. macOS가 키체인 접근 허용을 요청할 수 있습니다.",
       "showAccount": "계정 표시",
       "agyCli": "agy CLI",
