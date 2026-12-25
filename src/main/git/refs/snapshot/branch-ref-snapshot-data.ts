@@ -138,9 +138,11 @@ export function createBranchRefPageCollector(
 ): (ref: BranchRef) => boolean {
   const project = createBranchRefProjection(remotes, query, remoteOnly)
   const name = query.trim().toLowerCase()
+  const nameSuffix = `/${name}`
   let exactCount = 0
   return (ref) => {
-    const mayFit = page.length < limit || (name !== '' && ref.searchName.endsWith(name))
+    const mayFit =
+      page.length < limit || ref.searchName === name || ref.searchName.endsWith(nameSuffix)
     const row = mayFit ? project(ref) : null
     if (row && [ref.searchName, row.localBranchName.toLowerCase()].includes(name)) {
       page.splice(exactCount, 0, row)
