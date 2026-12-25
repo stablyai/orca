@@ -7,12 +7,12 @@ import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
 import { BotChatTreeReadSchema } from '../../../shared/bots/bot-chat-tree-schema'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BOT_TEAMMATE_FALLBACK_NAME, botHomePlaceholderId } from '../../../shared/bots/bot-home-of'
-import { botHomeOfChat, botHomesOfChats } from '../bot-conversation-acts-for'
+import { botHomeOfChat, botHomesOfChats } from '../access/bot-conversation-acts-for'
 import { botChatsOfPerson, withBotChatPeople } from './bot-share-chats'
 import { searchBotChats } from '../bot-chat-search-host'
 import { makeTestBot } from '../bot.test-fixture'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
-import { OWNER_UNMADE_HOME_ID } from '../bot-chat-tree-viewer'
+import { OWNER_UNMADE_HOME_ID } from '../chat-tree/bot-chat-tree-viewer'
 import { botChatWhose, botPeoplePicker, botPersonPick } from '../../../shared/bots/bot-chat-people'
 import { botChatListView } from '../../../shared/bots/bot-chat-tree-view'
 
@@ -61,6 +61,7 @@ function sources() {
   }
   return {
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     listAutomationRuns: () => [],
     showAutomation: () => {
       throw new Error('gone')
@@ -89,11 +90,11 @@ describe('whose chat each of the owner’s chats is', () => {
     withBotChatPeople(sources(), { shares }, { chats: ids.map(chat) }).chats.map(botChatWhose)
   const NAMELESS = BOT_TEAMMATE_FALLBACK_NAME
 
-  it('names a teammate by their share’s name alone; several people, the owner; a removed one, still them', () => {
+  it('names a teammate by their display name else email; several people, the owner; a removed one, fallback', () => {
     expect(people(SHARES)).toEqual([
       'owner',
       { accountId: 'acc-alice', name: 'Alice Park' },
-      { accountId: 'acc-bo', name: NAMELESS },
+      { accountId: 'acc-bo', name: 'bo@x.dev' },
       'owner',
       { accountId: 'acc-gone', name: NAMELESS },
       'owner'
@@ -114,7 +115,7 @@ describe('whose chat each of the owner’s chats is', () => {
       }
     )
     expect(read.chats.map((entry) => botChatWhose(entry))).toEqual([
-      { accountId: 'acc-bo', name: NAMELESS },
+      { accountId: 'acc-bo', name: 'bo@x.dev' },
       { accountId: 'acc-alice', name: expect.any(String) }
     ])
   })
@@ -135,7 +136,7 @@ describe('whose chat each of the owner’s chats is', () => {
     expect(read.chats.map((entry) => entry.person)).toEqual([
       { accountId: 'acc-alice', name: 'Alice Park' },
       undefined,
-      { accountId: 'acc-bo', name: BOT_TEAMMATE_FALLBACK_NAME }
+      { accountId: 'acc-bo', name: 'bo@x.dev' }
     ])
   })
 

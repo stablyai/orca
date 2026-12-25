@@ -22,6 +22,8 @@ export async function resolveAgentModelCatalogScope(
   params: Omit<Parameters<AgentModelCatalogService['read']>[0], 'relist'> & {
     /** Read once the lookup settles, so a Refresh pressed during it still rechecks. */
     relistRequested: () => boolean
+    /** The inputs it observed are checked; the shell lookup reruns next. */
+    onRecover: () => void
   },
   record: AgentModelCatalogRecord | undefined,
   base: string,
@@ -60,7 +62,8 @@ export async function resolveAgentModelCatalogScope(
     if (!savedOnly() || resolved?.inputStamp !== undefined) {
       deps.store.observeInputs(fingerprint, resolved?.inputStamp)
     }
-    if (!savedOnly() && deps.store.probeDue(fingerprint)) {
+    if (!savedOnly() && (params.relistRequested() || deps.store.probeDue(fingerprint))) {
+      params.onRecover()
       resolved = await probe?.resolveLegacy?.(home, operation, 'recover').catch(() => null)
     }
     if (!current()) {
@@ -88,7 +91,8 @@ export async function resolveAgentModelCatalogScope(
     if (!savedOnly() || resolved?.inputStamp !== undefined) {
       deps.store.observeInputs(base, resolved?.inputStamp)
     }
-    if (!savedOnly() && deps.store.probeDue(base)) {
+    if (!savedOnly() && (params.relistRequested() || deps.store.probeDue(base))) {
+      params.onRecover()
       resolved = await probe?.resolve?.(home, cwd ?? '', 'recover', operation).catch(() => null)
     }
     if (!current()) {
@@ -142,11 +146,16 @@ export async function resolveAgentModelCatalogScope(
   // Rerun shells only for reads due to list or refresh; saved-only reads must remain passive.
   const recovering =
     !savedOnly() &&
-    (resolved
-      ? deps.store.probeDue(scopeKey(resolved))
-      : params.relistRequested() || !deps.store.hasActiveFailure(refusedKey))
+    (params.relistRequested() ||
+      (resolved
+        ? deps.store.probeDue(scopeKey(resolved))
+        : !deps.store.hasActiveFailure(refusedKey)))
   if (recovering) {
-    resolved = await resolve('recover')
+    params.onRecover()
+    const snapshot = resolved
+    failure = undefined
+    const recovered = await resolve('recover')
+    resolved = recovered ?? (agentModelCatalogCommandRefusal(failure) ? null : snapshot)
   }
   if (!current()) {
     return null

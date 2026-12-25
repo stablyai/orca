@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, realpath, symlink, unlink, writeFile } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import {
@@ -15,14 +15,20 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import {
   finishAcceptedWorktreeRemoval,
-  loadWorktreeRemovalRecords
+  loadWorktreeRemovalRecords,
+  retryFailedWorktreeRemoval,
+  waitForPendingWorktreeRemoval
 } from '../../../workspaces/removal/worktree-background-removal'
+import { retryFailedRemovalUnlessRegistered } from '../../../workspaces/removal/worktree-removal-leftover'
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { interruptedLocalWorktreeRemovalJob } from '../../../runtime/workspaces/removal/runtime-interrupted-local-worktree-removal'
-import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  captureAcceptedCheckoutGuard,
+  readCheckoutMarkerIdentity
+} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { withUnregisteredRemovalCheckouts } from '../../../workspaces/removal/worktree-removal-listing'
 import { resolveArchivableCheckout } from '../../../runtime/workspaces/archive/workspace-archive-checkout'
@@ -32,19 +38,6 @@ import { executeWorktreeRemoval } from './execute-worktree-removal'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
-
-const { runHookSpy } = vi.hoisted(() => ({
-  runHookSpy: vi.fn(async () => ({ success: true, output: '' }))
-}))
-
-vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
-  const actual = await importOriginal<typeof WorkspaceHooks>()
-  return {
-    ...actual,
-    getEffectiveHooks: () => ({ scripts: { setup: '', archive: 'echo should-not-run' } }),
-    runHook: runHookSpy
-  }
-})
 
 let scratchDir = ''
 
@@ -62,6 +55,7 @@ async function initRepo(path: string): Promise<void> {
   await writeFile(join(path, 'seed.txt'), 'seed\n')
   await git(['add', '-A'], path)
   await git(['commit', '-qm', 'seed'], path)
+  await writeFile(join(path, 'orca.yaml'), 'scripts:\n  archive: exit 1\n')
 }
 
 function createTestContext(
@@ -97,7 +91,6 @@ function createTestContext(
 
 beforeEach(async () => {
   scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-dead-wt-removal-')))
-  runHookSpy.mockClear()
 })
 
 afterEach(async () => {
@@ -171,8 +164,11 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({})
-    expect(runHookSpy).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      archiveHookSkipped: { reason: 'checkout-missing' },
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(metadataRemoved).toBe(true)
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
     expect(
@@ -215,8 +211,11 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({})
-    expect(runHookSpy).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      archiveHookSkipped: { reason: 'checkout-missing' },
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(metadataRemoved).toBe(true)
     expect(existsSync(worktreePath)).toBe(false)
     expect(
@@ -274,7 +273,10 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({})
+    expect(result).toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(metadataRemoved).toBe(true)
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
     expect(await readFile(join(worktreePath, 'leftover.txt'), 'utf8')).toBe('keep untouched\n')
@@ -331,7 +333,10 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
 
     const result = await job.run(new AbortController().signal)
 
-    expect(result).toEqual({})
+    expect(result).toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(purged).toBe(true)
     expect(notified).toBe(true)
     expect(await readFile(join(worktreePath, 'leftover.txt'), 'utf8')).toBe('keep me\n')
@@ -367,7 +372,10 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       forbidAnyMarker: true
     })
 
-    expect(result).toEqual({})
+    expect(result).toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('never delete\n')
   })
 
@@ -407,6 +415,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     await loadWorktreeRemovalRecords(recordsDir)
 
     const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    const checkoutGuard = await captureAcceptedCheckoutGuard(worktreePath)
     await unlink(join(worktreePath, '.git'))
     await writeFile(join(worktreePath, 'keep.txt'), 'preserve\n')
 
@@ -421,7 +430,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     const worktreeId = `repo::${worktreePath}`
     const accepted = await removeRuntimeRegisteredLocalWorktree({
       repo,
-      target: { id: worktreeId, repoId: 'repo', path: worktreePath },
+      target: { id: worktreeId, repoId: 'repo', path: worktreePath, checkoutGuard },
       registeredWorktree: {
         path: worktreePath,
         head,
@@ -451,8 +460,11 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
     expect(accepted.warning).toBeUndefined()
-    expect(runHookSpy).not.toHaveBeenCalled()
-    expect(result).toEqual({})
+    expect(result).toEqual({
+      archiveHookSkipped: { reason: 'checkout-missing' },
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('preserve\n')
   })
 
@@ -495,7 +507,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       'local'
     )
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(metadataRemoved).toBe(true)
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('keep me\n')
   })
@@ -533,5 +545,95 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
 
     expect(rows[0]?.removalError).toBeUndefined()
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
+  })
+
+  it('retries failed removals with a different deleteBranch choice and keeps retained partial-removal registrations retryable until files clear', async () => {
+    const [repoPath, worktreePath, recordsDir] = ['repo', 'retry-branch-choice', 'records'].map(
+      (n) => join(scratchDir, n)
+    )
+    await mkdir(recordsDir, { recursive: true })
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/branch-choice'], repoPath)
+    const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    await loadWorktreeRemovalRecords(recordsDir)
+
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context store provides repo/meta/settings lookups.
+    const store = createTestContext(repo, () => {}).store as unknown as RuntimeStore
+    let purged = false
+    const makeJob = (rec: Parameters<typeof interruptedLocalWorktreeRemovalJob>[0]) =>
+      interruptedLocalWorktreeRemovalJob(rec, {
+        store,
+        acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+        closeWatchers: async () => {},
+        preservedBranchCleanup: { preserveHead: (v) => v ?? {}, remember: () => {} },
+        purge: () => {
+          purged = true
+        },
+        onRemoved: () => {},
+        publish: () => {}
+      })
+    const worktreeId = `repo::${worktreePath}`
+    const failedRecord = {
+      worktreeId,
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      branch: 'feature/branch-choice',
+      head,
+      gitdir,
+      deleteBranch: true,
+      force: true,
+      requestedAt: 1_700_000_000_000,
+      failure: { message: 'previous delete failed', failedAt: 1_700_000_000_000 }
+    }
+    const listed = await listWorktreesStrict(repoPath)
+    const branchList = () => git(['branch', '--list', 'feature/branch-choice'], repoPath)
+    const tryRetry = async (del: boolean) => {
+      let promise: Promise<RemoveWorktreeResult> | undefined
+      const ok = await retryFailedRemovalUnlessRegistered(
+        worktreeId,
+        worktreePath,
+        listed,
+        {},
+        () => (promise = retryFailedWorktreeRemoval(worktreeId, undefined, makeJob, true, del)),
+        true
+      )
+      return { ok, promise }
+    }
+
+    await unlink(join(worktreePath, '.git'))
+    await writeFile(join(worktreePath, 'busy.tmp'), 'leftover\n')
+    failedWorktreeRemovals.set(worktreeId, failedRecord)
+    const busy = await tryRetry(false)
+    expect(busy.ok).toBe(true)
+    await expect(busy.promise).rejects.toThrow('is no longer a Git worktree and files remain')
+    expect(failedWorktreeRemovals.has(worktreeId)).toBe(true)
+    expect(await branchList()).toContain('feature/branch-choice')
+
+    // Even after Git prunes the registration, retrying a live partial failure with files still on disk stays blocked.
+    await git(['worktree', 'prune'], repoPath)
+    await expect(
+      retryFailedWorktreeRemoval(worktreeId, undefined, makeJob, true, true)
+    ).rejects.toThrow('is no longer a Git worktree and files remain')
+    expect(await branchList()).toContain('feature/branch-choice')
+
+    await removeTree(worktreePath)
+    const afterRm = await tryRetry(false)
+    expect(afterRm.ok).toBe(true)
+    await afterRm.promise
+    expect(purged).toBe(true)
+    expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
+    expect(await branchList()).toContain('feature/branch-choice')
+
+    failedWorktreeRemovals.set(worktreeId, { ...failedRecord, deleteBranch: false })
+    await retryFailedWorktreeRemoval(worktreeId, undefined, makeJob, true, true)
+    expect(await branchList()).toBe('')
+
+    pendingWorktreeRemovals.set(worktreeId, { ...failedRecord, deleteBranch: true })
+    expect(() => waitForPendingWorktreeRemoval(worktreeId, undefined, false)).toThrow(
+      'different branch choice'
+    )
   })
 })

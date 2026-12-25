@@ -6,13 +6,15 @@ import type { BotWorkStore } from './bot-work-store'
 export const BOT_WORK_OPS = [
   'live',
   'addressRows',
+  'hasAny',
   'liveRows',
   'isOpen',
   'isOpenBatch',
   'bind',
   'close',
   'closeBatch',
-  'makeCurrent'
+  'makeCurrent',
+  'pruneClosed'
 ] as const satisfies readonly (keyof BotWorkStore)[]
 
 export type BotWorkOp = (typeof BOT_WORK_OPS)[number]

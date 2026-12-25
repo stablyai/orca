@@ -63,6 +63,12 @@ describe('a paired-computer ask card', () => {
   it('names the agent its answer came from', () => {
     db.db
       .prepare(
+        `INSERT INTO peer_questions_out (message_id, conversation_id, environment_id, peer_fingerprint, asker)
+         VALUES ('msg_ask', 'c', 'e', 'f', 'a')`
+      )
+      .run()
+    db.db
+      .prepare(
         `INSERT INTO messages (id, from_handle, to_handle, subject, body, thread_id, payload)
          VALUES ('msg_answer', 'peer', 'asker', 'Re', 'Hello', 'msg_ask', ?)`
       )
@@ -75,6 +81,33 @@ describe('a paired-computer ask card', () => {
     expect(readClientAskOutcome(db, 'msg_ask')).toMatchObject({
       outcome: 'answered',
       botName: '4HC3'
+    })
+  })
+
+  it('distinguishes a real decline from a question settled by an unpair or re-pair notice', () => {
+    const insertQuestion = db.db.prepare(
+      `INSERT INTO peer_questions_out (message_id, conversation_id, environment_id, peer_fingerprint, asker, awaiting)
+       VALUES (?, 'c', 'e', 'f', 'a', 0)`
+    )
+    const insertReply = db.db.prepare(
+      `INSERT INTO messages (id, from_handle, to_handle, subject, body, thread_id, payload)
+       VALUES (?, 'peer', 'asker', 'Re', ?, ?, NULL)`
+    )
+
+    // Unpair/re-pair notice: no answer and no `${messageId}_declined` reply -> neutral 'unanswered'.
+    insertQuestion.run('msg_unpaired')
+    insertReply.run('msg_unpaired_notice', 'Studio Mac was unpaired.', 'msg_unpaired')
+    expect(readClientAskOutcome(db, 'msg_unpaired')).toMatchObject({
+      outcome: 'unanswered',
+      answer: 'Studio Mac was unpaired.'
+    })
+
+    // Real decline (`${messageId}_declined`): 'dropped'.
+    insertQuestion.run('msg_declined')
+    insertReply.run('msg_declined_declined', 'Declined on Studio Mac.', 'msg_declined')
+    expect(readClientAskOutcome(db, 'msg_declined')).toMatchObject({
+      outcome: 'dropped',
+      answer: 'Declined on Studio Mac.'
     })
   })
 })

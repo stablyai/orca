@@ -20,6 +20,9 @@ export async function startSharedControlSubscription<TResult>(args: {
   ensureReady: () => Promise<void>
   sendSubscription: (subscription: SharedControlLogicalSubscription<unknown>) => void
   closeSubscription: (requestId: string) => void
+  executionHost?: `runtime:${string}`
+  idlePassive?: boolean
+  personAsked?: boolean
   binaryChannel?: {
     assign: (subscription: SharedControlLogicalSubscription<unknown>) => void
     sendBinary: (
@@ -30,7 +33,8 @@ export async function startSharedControlSubscription<TResult>(args: {
       subscription: SharedControlLogicalSubscription<unknown>,
       method: string,
       params: unknown,
-      timeoutMs: number
+      timeoutMs: number,
+      idlePassive?: boolean
     ) => Promise<RuntimeRpcResponse<unknown>>
   }
 }): Promise<RemoteRuntimeSharedSubscription> {
@@ -50,6 +54,15 @@ export async function startSharedControlSubscription<TResult>(args: {
     callbacks: args.callbacks
   })
   const logical = subscription as SharedControlLogicalSubscription<unknown>
+  if (args.executionHost) {
+    logical.executionHost = args.executionHost
+  }
+  if (args.idlePassive) {
+    logical.idlePassive = true
+  }
+  if (args.personAsked) {
+    logical.personAsked = true
+  }
   args.binaryChannel?.assign(logical)
   args.subscriptions.set(requestId, logical)
   try {
@@ -70,8 +83,12 @@ export async function startSharedControlSubscription<TResult>(args: {
     sendBinary: (bytes) => channel?.sendBinary(logical, bytes) ?? false,
     ...(channel
       ? {
-          sendRequest: (method: string, params: unknown, timeoutMs: number) =>
-            channel.sendRequest(logical, method, params, timeoutMs)
+          sendRequest: (
+            method: string,
+            params: unknown,
+            timeoutMs: number,
+            idlePassive?: boolean
+          ) => channel.sendRequest(logical, method, params, timeoutMs, idlePassive)
         }
       : {})
   }

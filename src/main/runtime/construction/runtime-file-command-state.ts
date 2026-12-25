@@ -1,3 +1,4 @@
+import type { RuntimeManagedWorktreeQueries } from '../workspaces/catalog/runtime-managed-worktree-queries'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -30,6 +31,7 @@ import {
 } from '../files/lazy-runtime-file-transfer-commands'
 import { LazyRuntimeFileWatches } from '../files/watch/lazy-runtime-file-watches'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
+import { WindowsAntigravityPromptFileTracker } from '../terminal/input/windows-antigravity-prompt-file-tracker'
 
 export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreservedBranchCleanup {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
@@ -50,6 +52,12 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
     executionHostId: ExecutionHostId
     relativePath: string
   } | null>
+  protected abstract isRuntimeWorktreeVisible(
+    ...args: Parameters<RuntimeManagedWorktreeQueries['isVisible']>
+  ): boolean
+  protected abstract buildRuntimeVisibilitySourceMatchersByRepoId(
+    ...args: Parameters<RuntimeManagedWorktreeQueries['buildVisibilityMatchers']>
+  ): ReturnType<RuntimeManagedWorktreeQueries['buildVisibilityMatchers']>
   abstract resolveTerminalCwd(handle: string): Promise<string | null>
   abstract resolveTerminalFileUriHostname(handle: string): string | null
   protected abstract resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
@@ -83,8 +91,14 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
 
   protected abstract resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
 
+  /** See RuntimeFileCommandHost; a runtime with bots records their MEMORY.md saves. */
+  beforeEditorSave(_path: string): Promise<((saved: string) => void) | null> {
+    return Promise.resolve(null)
+  }
+
   protected readonly runtimeFileCommandHost: RuntimeFileCommandHost = {
     getRuntimeId: () => this.runtimeId,
+    beforeEditorSave: (path) => this.beforeEditorSave(path),
     requireStore: () => this.requireStore(),
     resolveRuntimeFileTarget: async (selector) => {
       // Scratch folders are file-only; the general resolver also places chats.
@@ -146,6 +160,8 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
     this.runtimeFileCommandHost
   )
 
+  protected readonly windowsAntigravityPromptFiles = new WindowsAntigravityPromptFileTracker()
+
   protected readonly fileWatches = new LazyRuntimeFileWatches(this.runtimeFileCommandHost)
 
   protected readonly terminalPaths = new LazyRuntimeTerminalPathResolver(
@@ -166,4 +182,7 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   forgetFileWatchersAfterRemoval = this.fileWatcherRemoval.forget
 
   acquireFileWatcherRemoval = this.fileWatcherRemoval.acquire
+
+  // Workspaces whose Setup tab opened before the agent tab that belongs ahead of it.
+  protected readonly workspacesAwaitingAgentTab = new Set<string>()
 }

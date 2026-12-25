@@ -1,9 +1,6 @@
-import {
-  remoteSessionContentLines,
-  type RemoteSessionContent
-} from '../../transcripts/remote-session-content-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { createInterface } from 'node:readline'
+import { claudeProjectBuckets, claudeTranscriptBucketName } from './claude-project-dir-encoding'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -19,6 +16,7 @@ import type {
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
   accumulatorSessionIdentity,
+  cloneSessionAccumulator,
   createAccumulator,
   finalizeSession,
   sessionIdFromFileName,
@@ -29,13 +27,19 @@ import { addSessionContent } from '../../parsing/session-scanner-messages'
 import { countSubagentTranscripts } from './session-scanner-subagent-transcripts'
 import { claudeHarnessTurnTitle } from './claude-harness-turn-title'
 import { asRecord } from '../../parsing/session-record-fields'
-import { claudeUsageTotal } from '../../parsing/session-scanner-token-values'
+import { claudeResponseUsageDelta, type ClaudeUsageTokens } from './claude-response-usage'
 import {
   extractMessageText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { readJsonObjectMembers } from '../../parsing/session-json-object'
+import {
+  CLAUDE_SYNTHETIC_METADATA_FIELDS,
+  CLAUDE_SYNTHETIC_MODEL,
+  CLAUDE_SYNTHETIC_PRESENCE_FIELDS,
+  claudeMessageWithoutSyntheticText
+} from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 type ParserSessionOptions = {
   signal?: AbortSignal
@@ -49,6 +53,9 @@ export type ClaudeSessionParseState = {
   generatedTitle: string | null
   firstUserTitle: string | null
   afterLocalCommandCaveat: boolean
+  pendingBucket: string | null
+  // Usage already counted per recent response; one response spans several lines.
+  responseUsage: Map<string, ClaudeUsageTokens>
 }
 
 export function createClaudeSessionParseState(
@@ -65,7 +72,9 @@ export function createClaudeSessionParseState(
     metaTitle: null,
     generatedTitle: null,
     firstUserTitle: null,
-    afterLocalCommandCaveat: false
+    afterLocalCommandCaveat: false,
+    pendingBucket: claudeTranscriptBucketName(file.path),
+    responseUsage: new Map()
   }
 }
 
@@ -73,14 +82,9 @@ export function cloneClaudeSessionParseState(
   state: ClaudeSessionParseState
 ): ClaudeSessionParseState {
   return {
-    accumulator: {
-      ...state.accumulator,
-      previewMessages: [...state.accumulator.previewMessages]
-    },
-    metaTitle: state.metaTitle,
-    generatedTitle: state.generatedTitle,
-    firstUserTitle: state.firstUserTitle,
-    afterLocalCommandCaveat: state.afterLocalCommandCaveat
+    ...state,
+    accumulator: cloneSessionAccumulator(state.accumulator),
+    responseUsage: new Map(state.responseUsage)
   }
 }
 
@@ -98,7 +102,9 @@ const CLAUDE_RECORD_FIELDS: ReadonlySet<string> = new Set([
   'content',
   'lastPrompt',
   'isMeta',
-  'message'
+  'requestId',
+  'message',
+  ...CLAUDE_SYNTHETIC_METADATA_FIELDS
 ])
 
 // Tool results and attachments can parse to ~20x their size; listing never reads them (#42921).
@@ -110,7 +116,7 @@ export function consumeClaudeSessionLine(state: ClaudeSessionParseState, line: s
   const record: Record<string, unknown> = {}
   try {
     for (const [key, raw] of members) {
-      if (key !== 'message') {
+      if (key !== 'message' && !CLAUDE_SYNTHETIC_METADATA_FIELDS.has(key)) {
         record[key] = JSON.parse(raw)
       }
     }
@@ -118,6 +124,21 @@ export function consumeClaudeSessionLine(state: ClaudeSessionParseState, line: s
     // Other record types, such as api-request-blob, carry whole API requests here.
     if (message !== undefined && (record.type === 'user' || record.type === 'assistant')) {
       record.message = JSON.parse(message)
+    }
+    // Only `<synthetic>` assistant rows need error/command flags; avoid parsing large payloads on ordinary rows.
+    if (record.type === 'assistant' && asRecord(record.message)?.model === CLAUDE_SYNTHETIC_MODEL) {
+      for (const key of CLAUDE_SYNTHETIC_METADATA_FIELDS) {
+        const raw = members.get(key)
+        if (raw !== undefined) {
+          record[key] = CLAUDE_SYNTHETIC_PRESENCE_FIELDS.has(key)
+            ? raw !== 'null'
+              ? true
+              : null
+            : raw.length > 256
+              ? true
+              : JSON.parse(raw)
+        }
+      }
     }
   } catch {
     return
@@ -129,12 +150,18 @@ export function consumeClaudeSessionRecord(
   state: ClaudeSessionParseState,
   record: Record<string, unknown>
 ): void {
-  const { accumulator } = state
+  const { accumulator, pendingBucket } = state
 
-  if (typeof record.sessionId === 'string' && record.sessionId.trim()) {
-    accumulator.sessionId = record.sessionId.trim()
-  }
+  accumulator.sessionId = extractString(record.sessionId) ?? accumulator.sessionId
   updateTimeline(accumulator, extractString(record.timestamp))
+  // /cd moves the file. The first matching cwd wins even when later shell paths encode identically.
+  if (accumulator.agent === 'claude' && pendingBucket && record.cwd !== accumulator.cwd) {
+    const cwd = extractString(record.cwd)
+    if (cwd && claudeProjectBuckets(cwd).has(pendingBucket)) {
+      accumulator.cwd = cwd
+      state.pendingBucket = null
+    }
+  }
   updateLatestLocation(accumulator, record)
 
   if (record.type === 'custom-title') {
@@ -201,14 +228,18 @@ export function consumeClaudeSessionRecord(
   }
 
   if (record.type === 'assistant') {
+    const stripped = claudeMessageWithoutSyntheticText(record)
+    if (!stripped) {
+      return
+    }
     accumulator.messageCount++
-    const message = asRecord(record.message)
+    const message = asRecord(stripped.message)
     addSessionContent(accumulator, 'assistant', message?.content, record.timestamp)
     const model = extractString(message?.model)
-    if (model) {
+    if (model && model !== CLAUDE_SYNTHETIC_MODEL) {
       accumulator.model = model
     }
-    accumulator.totalTokens += claudeUsageTotal(message?.usage)
+    accumulator.totalTokens += claudeResponseUsageDelta(state.responseUsage, record, message)
   }
 }
 
@@ -240,16 +271,14 @@ export function createClaudeSessionResumeState(
   file: FileWithMtime,
   messages?: TranscriptMessageSink
 ): ResumableSessionParseState {
-  return claudeResumeStateFromParseState(createClaudeSessionParseState(file, messages))
+  return resumeState(createClaudeSessionParseState(file, messages))
 }
 
-function claudeResumeStateFromParseState(
-  state: ClaudeSessionParseState
-): ResumableSessionParseState {
+function resumeState(state: ClaudeSessionParseState): ResumableSessionParseState {
   return {
     consumeLine: (line) => consumeClaudeSessionLine(state, line),
     identity: () => accumulatorSessionIdentity(state.accumulator),
-    clone: () => claudeResumeStateFromParseState(cloneClaudeSessionParseState(state)),
+    clone: () => resumeState(cloneClaudeSessionParseState(state)),
     touchFile: (file) => {
       state.accumulator.modifiedAt = file.modifiedAt
     },
@@ -267,21 +296,6 @@ export async function parseClaudeSessionFile(
     crlfDelay: Infinity
   })
   return parseClaudeSessionLines({ file, lines, platform, messages })
-}
-
-export async function parseClaudeSessionContent(
-  file: FileWithMtime,
-  content: RemoteSessionContent,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {},
-  signal?: AbortSignal
-): Promise<AiVaultSession | null> {
-  return parseClaudeSessionLines({
-    file,
-    lines: remoteSessionContentLines(content, signal),
-    platform,
-    options
-  })
 }
 
 async function parseClaudeSessionLines(args: {

@@ -1,5 +1,5 @@
 /**
- * The move orchestrator's telemetry (D3a): one enum-only row each time a distro's state changes,
+ * The move orchestrator's telemetry: one enum-only row each time a distro's state changes,
  * so the rollout can see how many moves wait on busy terminals, back off or park, and why.
  */
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
@@ -11,7 +11,12 @@ import type {
   WslMoveOrchestratorTrigger
 } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { track } from './client'
-import { wslMoveResetReason } from './wsl-move-telemetry'
+import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
+import {
+  wslMoveLeftOutReasonProps,
+  wslMovePauseReasonProps,
+  wslMoveResetReason
+} from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
 
@@ -23,8 +28,8 @@ function transition(record: WslMoveOrchestratorRecord): Props['transition'] {
       return 'waiting_for_host'
     case 'distro-gone':
       return 'distro_gone'
-    case 'restore-offered':
-      return 'restore_offered'
+    case 'distro-replaced':
+      return 'distro_replaced'
     case 'idle':
     case 'pending':
     case 'deferred':
@@ -55,7 +60,16 @@ function parkReason(reason: WslMoveOrchestratorParkReason): Props['park_reason']
       return 'stuck'
     case 'finish-pending':
       return 'finish_pending'
+    case 'path-conflict':
+      return 'path_conflict'
   }
+}
+
+const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transition']> = {
+  'away-wait': 'away_wait',
+  'notice-shown': 'notice_shown',
+  'notice-seen': 'notice_seen',
+  'host-unverified': 'host_unverified'
 }
 
 function attemptBucket(attempts: number): Props['attempt_bucket'] {
@@ -71,7 +85,8 @@ function attemptBucket(attempts: number): Props['attempt_bucket'] {
 export function wslMoveOrchestratorEventProps(
   trigger: WslMoveOrchestratorTrigger,
   record: WslMoveOrchestratorRecord,
-  cause?: WslMovePreview | WslMoveResult
+  cause?: WslMovePreview | WslMoveResult,
+  event?: WslMoveOrchestratorEvent
 ): Props {
   const refusal =
     cause?.outcome === 'refused'
@@ -81,10 +96,16 @@ export function wslMoveOrchestratorEventProps(
   const resetDetail =
     cause?.outcome === 'reset' || cause?.outcome === 'waiting-for-host' ? cause.detail : null
   return {
-    trigger: trigger === 'project-opened' ? 'project_opened' : trigger,
-    transition: transition(record),
+    trigger:
+      trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,
+    transition: event ? EVENT_TRANSITION[event.kind] : transition(record),
+    ...(event?.kind === 'away-wait'
+      ? { presence: event.presence === 'idle-unreadable' ? 'idle_unreadable' : event.presence }
+      : {}),
     refusal,
     reset_reason: resetDetail === null ? 'none' : wslMoveResetReason(resetDetail),
+    ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),
+    ...(cause && 'refused' in cause ? wslMoveLeftOutReasonProps(cause.refused) : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
     attempt_bucket: attemptBucket(record.attempts)
   }

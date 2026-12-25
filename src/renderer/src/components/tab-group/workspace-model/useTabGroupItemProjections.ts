@@ -4,7 +4,6 @@ import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/
 import { groupedBy } from '../../../../../shared/collections/grouped-by'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { resolveUnifiedTabLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { useAppStore } from '../../../store/index'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -30,7 +29,66 @@ type TerminalTabItem = TerminalTab & { unifiedTabId: string }
 
 const EMPTY_GROUP_TABS: Tab[] = []
 const EMPTY_EDITOR_ITEMS: GroupEditorItem[] = []
+const EMPTY_EXPANDED_PANE_BY_TAB_ID: TabGroupAppState['expandedPaneByTabId'] = {}
+const EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID: NonNullable<TabGroupAppState['terminalLayoutsByTabId']> = {}
 const tabsByGroup = new WeakMap<readonly Tab[], Map<string, Tab[]>>()
+
+function createScopedGroupRecordSelector<V>(empty: Record<string, V>) {
+  let lastSource: Record<string, V> | undefined
+  let lastTabs: readonly Tab[] | undefined
+  let scoped: Record<string, V> = empty
+  let scopedCount = 0
+
+  return (tabs: readonly Tab[], source: Record<string, V> | undefined): Record<string, V> => {
+    const resolved = source ?? empty
+    if (resolved === lastSource && tabs === lastTabs) {
+      return scoped
+    }
+    lastSource = resolved
+    lastTabs = tabs
+    let changed = false
+    let nextCount = 0
+    for (let i = 0; i < tabs.length; i += 1) {
+      const tab = tabs[i]
+      if (tab.contentType !== 'terminal') {
+        continue
+      }
+      const id = tab.entityId
+      const val = resolved[id]
+      if (val !== undefined) {
+        nextCount += 1
+        if (scoped[id] !== val) {
+          changed = true
+        }
+      } else if (scoped[id] !== undefined) {
+        changed = true
+      }
+    }
+    if (!changed && nextCount === scopedCount) {
+      return scoped
+    }
+    if (nextCount === 0) {
+      scoped = empty
+      scopedCount = 0
+      return scoped
+    }
+    const next: Record<string, V> = {}
+    for (let i = 0; i < tabs.length; i += 1) {
+      const tab = tabs[i]
+      if (tab.contentType !== 'terminal') {
+        continue
+      }
+      const id = tab.entityId
+      const val = resolved[id]
+      if (val !== undefined) {
+        next[id] = val
+      }
+    }
+    scoped = next
+    scopedCount = nextCount
+    return scoped
+  }
+}
 
 function tabsForGroup(tabs: readonly Tab[], groupId: string): Tab[] {
   let index = tabsByGroup.get(tabs)
@@ -63,6 +121,7 @@ export function createTabGroupItemSelectors(worktreeId: string, groupId: string)
   let lastEditorGroupTabs = EMPTY_GROUP_TABS
   let editorTabs = EMPTY_GROUP_TABS
   let lastOpenFiles: TabGroupAppState['openFiles'] | undefined
+  let lastResolvedFiles: OpenFile[] = []
   let editorItems = EMPTY_EDITOR_ITEMS
 
   const selectGroupTabs = (state: Pick<TabGroupAppState, 'unifiedTabsByWorktree'>) => {
@@ -87,6 +146,9 @@ export function createTabGroupItemSelectors(worktreeId: string, groupId: string)
       lastOpenFiles = undefined
     }
     if (editorTabs.length === 0) {
+      if (lastResolvedFiles.length > 0) {
+        lastResolvedFiles = []
+      }
       editorItems = EMPTY_EDITOR_ITEMS
       return editorItems
     }
@@ -94,15 +156,54 @@ export function createTabGroupItemSelectors(worktreeId: string, groupId: string)
     if (files !== lastOpenFiles) {
       lastOpenFiles = files
       const byId = openFileIndex(files)
-      editorItems = editorTabs.flatMap((tab) => {
+      const nextFiles: OpenFile[] = []
+      const nextTabs: Tab[] = []
+      for (const tab of editorTabs) {
         const file = byId.get(tab.entityId)
-        return file ? [{ ...file, isPreview: tab.isPreview, tabId: tab.id }] : []
-      })
+        if (file) {
+          nextFiles.push(file)
+          nextTabs.push(tab)
+        }
+      }
+      // Keep the cached editorItems reference when edits only touched files outside this group.
+      const unchanged =
+        nextFiles.length === lastResolvedFiles.length &&
+        nextFiles.length === editorItems.length &&
+        nextFiles.every(
+          (file, index) =>
+            file === lastResolvedFiles[index] &&
+            editorItems[index].tabId === nextTabs[index].id &&
+            editorItems[index].isPreview === nextTabs[index].isPreview
+        )
+      if (!unchanged) {
+        lastResolvedFiles = nextFiles
+        editorItems = nextFiles.map((file, index) => ({
+          ...file,
+          isPreview: nextTabs[index].isPreview,
+          tabId: nextTabs[index].id
+        }))
+      }
     }
     return editorItems
   }
 
-  return { selectGroupTabs, selectEditorItems }
+  const scopeExpandedPane = createScopedGroupRecordSelector(EMPTY_EXPANDED_PANE_BY_TAB_ID)
+  const scopeTerminalLayouts = createScopedGroupRecordSelector(EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID)
+
+  const selectExpandedPaneByTabId = (
+    state: Pick<TabGroupAppState, 'unifiedTabsByWorktree' | 'expandedPaneByTabId'>
+  ) => scopeExpandedPane(selectGroupTabs(state), state.expandedPaneByTabId)
+
+  const selectTerminalLayoutsByTabId = (
+    state: Pick<TabGroupAppState, 'unifiedTabsByWorktree' | 'terminalLayoutsByTabId'>
+  ) => scopeTerminalLayouts(selectGroupTabs(state), state.terminalLayoutsByTabId)
+
+  return {
+    selectGroupTabs,
+    selectEditorItems,
+    selectExpandedPaneByTabId,
+    selectTerminalLayoutsByTabId
+  }
 }
 
 export function useTabGroupItemProjections({
@@ -136,15 +237,8 @@ export function useTabGroupItemProjections({
             unifiedTabId: item.id,
             ptyId: terminalTab?.ptyId ?? null,
             worktreeId,
-            title: resolveUnifiedTabLabel(
-              {
-                ...item,
-                quickCommandLabel: item.quickCommandLabel ?? terminalTab?.quickCommandLabel,
-                generatedLabel: item.generatedLabel ?? terminalTab?.generatedTitle
-              },
-              worktreeState.generatedTabTitlesEnabled,
-              item.label
-            ),
+            // Keep the raw live title; the strip resolves display names while agent identity reads the raw title.
+            title: item.label || terminalTab?.title || '',
             defaultTitle: terminalTab?.defaultTitle,
             quickCommandLabel: terminalTab?.quickCommandLabel ?? item.quickCommandLabel ?? null,
             generatedTitle: terminalTab?.generatedTitle ?? item.generatedLabel ?? null,
@@ -162,7 +256,7 @@ export function useTabGroupItemProjections({
             pendingActivationSpawn: terminalTab?.pendingActivationSpawn
           }
         }),
-    [groupTabs, terminalTabById, worktreeId, worktreeState.generatedTabTitlesEnabled]
+    [groupTabs, terminalTabById, worktreeId]
   )
 
   const browserItems = useMemo<GroupBrowserItem[]>(

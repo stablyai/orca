@@ -13,6 +13,7 @@ import {
 } from './paired-e2ee-v2-physical-channel'
 import type { RelayClientPlatform, RelayClientSocket } from './relay-client-platform'
 import { relayConnectWebSocketUrl } from './relay-connect-url'
+import { relayOriginKind, type RelayOriginKind } from './relay-origin-kind'
 
 // Sockets normally emit close immediately after error or a relay-hello
 // refusal; bound the missing-close case so recovery is never left pending.
@@ -23,7 +24,9 @@ export class RelayOuterError extends Error {
   constructor(
     readonly code: number,
     readonly rejectedByRelayHello = false,
-    readonly closeReason = ''
+    readonly closeReason = '',
+    /** Which kind of relay origin the socket reached, for diagnostics. */
+    readonly originKind: RelayOriginKind = 'other'
   ) {
     super(`relay_outer_${code}`)
   }
@@ -31,7 +34,8 @@ export class RelayOuterError extends Error {
 
 export type RelayE2eeLinkOptions = {
   platform: RelayClientPlatform
-  endpoint: { cellUrl: string; relayHostId: string }
+  // The director, when known, only names an origin kind for diagnostics.
+  endpoint: { cellUrl: string; relayHostId: string; directorUrl?: string }
   // The relay's invite or resume bearer, presented to the cell before E2EE starts.
   credential: string
   expectedCredentialKind: 'invite' | 'resume'
@@ -144,6 +148,11 @@ export class RelayE2eeLink {
     return !this.closed && this.channel.sendBinary(plaintext)
   }
 
+  /** Sent or queued here, and not yet on the wire. */
+  backlogBytes(): number {
+    return this.socket.bufferedAmount + this.channel.queuedBytes()
+  }
+
   getTranscriptHashB64(): string | null {
     return this.channel.getTranscriptHashB64()
   }
@@ -212,7 +221,8 @@ export class RelayE2eeLink {
       new RelayOuterError(
         this.rejectedHelloCode ?? (code || 1006),
         this.rejectedHelloCode !== null,
-        reason
+        reason,
+        relayOriginKind(this.options.endpoint.cellUrl, this.options.endpoint.directorUrl)
       )
     )
   }
@@ -222,7 +232,12 @@ export class RelayE2eeLink {
     this.closeGraceTimer ??= setTimeout(() => {
       this.closeGraceTimer = null
       this.fail(
-        new RelayOuterError(this.rejectedHelloCode ?? 1006, this.rejectedHelloCode !== null)
+        new RelayOuterError(
+          this.rejectedHelloCode ?? 1006,
+          this.rejectedHelloCode !== null,
+          '',
+          relayOriginKind(this.options.endpoint.cellUrl, this.options.endpoint.directorUrl)
+        )
       )
     }, RELAY_ERROR_CLOSE_GRACE_MS)
   }

@@ -7,7 +7,8 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { FileExplorerTreeStatus } from './FileExplorerTreeStatus'
+import { FileExplorerStartingWslDistro, FileExplorerTreeStatus } from './FileExplorerTreeStatus'
+import { fileExplorerStartingWslDistro } from './file-explorer-wake-reads'
 import { FileExplorerVirtualRows } from '../panel/FileExplorerVirtualRows'
 import { canShowAddAsProjectAction } from '../navigation/file-explorer-add-project-action'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
@@ -57,26 +58,25 @@ export function FileExplorerFilesTreePane({
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
-  const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  const rootCache = displayRootPath ? tree.shownDirCache[displayRootPath] : undefined
   const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
-    canOpenWorkspaceFileBrowserForPath,
     statusByRelativePath,
     folderStatusByRelativePath,
     deletion,
     dragDrop,
     inlineInputState,
+    inlineInputIndex,
     rowScrolling,
     handlers,
     nodeCommands,
     fileDropOwnerRef
   } = paneState
-  const { inlineInput, inlineInputIndex, startNew, dismissInlineInput, handleInlineSubmit } =
-    inlineInputState
+  const { inlineInput, startNew, dismissInlineInput, handleInlineSubmit } = inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick, handleWheelCapture } = handlers
+  const { handleClick, handleDoubleClick } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -113,6 +113,8 @@ export function FileExplorerFilesTreePane({
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.
   const wslHostsTurnedOff = hasError && wslHostUnavailable === 'turned-off'
   const wslHostStopped = hasError && stoppedWslHost !== null
+  // Read at render: the wake read's start and end both change loadingDirPaths, re-rendering this.
+  const startingWslDistro = fileExplorerStartingWslDistro(worktreePath)
 
   return (
     <ScrollArea
@@ -130,7 +132,6 @@ export function FileExplorerFilesTreePane({
       viewportRef={scrollRef}
       viewportTabIndex={-1}
       viewportClassName="h-full min-h-0 py-2"
-      onWheelCapture={handleWheelCapture}
       onDragOverCapture={rootDragHandlers.onDragOverCapture}
       onDragOver={rootDragHandlers.onDragOver}
       onDragEnter={rootDragHandlers.onDragEnter}
@@ -151,7 +152,7 @@ export function FileExplorerFilesTreePane({
         !wslHostsTurnedOff &&
         !wslHostStopped && (
           <div className="px-2 py-1 text-xs text-muted-foreground" role="status">
-            {showTree && <p>{treeError}</p>}
+            {showTree && <p className="wrap-anywhere">{treeError}</p>}
             <Button
               variant="ghost"
               size="xs"
@@ -161,6 +162,9 @@ export function FileExplorerFilesTreePane({
             </Button>
           </div>
         )}
+      {showTree && startingWslDistro && (
+        <FileExplorerStartingWslDistro key={startingWslDistro} distro={startingWslDistro} strip />
+      )}
       {!showTree && (
         <FileExplorerTreeStatus
           isLoading={isLoading}
@@ -169,6 +173,7 @@ export function FileExplorerFilesTreePane({
           scopedToFolder={!!displayRootPath && displayRootPath !== worktreePath}
           wslHostsTurnedOff={wslHostsTurnedOff}
           stoppedWslHost={stoppedWslHost}
+          startingWslDistro={startingWslDistro}
           onWslHostStarted={() => {
             if (displayRootPath) {
               void tree.refreshDir(displayRootPath)
@@ -197,9 +202,8 @@ export function FileExplorerFilesTreePane({
           deleteShortcutLabel={deletion.deleteShortcutLabel}
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
-          dirCache={tree.dirCache}
+          dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
-          canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}

@@ -3,23 +3,24 @@ import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
 import { useDraftRenameSheet } from '../../components/rename/use-draft-rename-sheet'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useHostDisplay } from '../../host-descriptors/use-host-display'
-import { useHostProfile } from '../../host-catalog/use-host-profile'
+import { useWorkspaceHostName } from '../../worktree/execution-hosts/use-workspace-host-name'
 import type { MobileSessionController } from '../use-mobile-session-controller'
+
+export type MobileSessionTabRenameModalController = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'renameTarget'
+  | 'setRenameTarget'
+  | 'handleRename'
+  | 'terminalRenameWrite'
+  | 'chatRenameWrite'
+>
 
 /** Renames a terminal or a chat; the desktop's name is the one every client shows. */
 export function MobileSessionTabRenameModal({
   controller
 }: {
-  controller: Pick<
-    MobileSessionController,
-    | 'hostId'
-    | 'renameTarget'
-    | 'setRenameTarget'
-    | 'handleRename'
-    | 'terminalRenameWrite'
-    | 'chatRenameWrite'
-  >
+  controller: MobileSessionTabRenameModalController
 }) {
   const t = useMobileTranslation()
   const { hostId, renameTarget, setRenameTarget, handleRename } = controller
@@ -38,7 +39,7 @@ export function MobileSessionTabRenameModal({
     currentName: renameTarget?.title ?? '',
     blockedOffline: (chat ? controller.chatRenameWrite : controller.terminalRenameWrite)
       .blockedOffline,
-    hostName: useHostDisplay(useHostProfile(hostId)).title,
+    hostName: useWorkspaceHostName(hostId),
     failureMessage: (reason) =>
       chat
         ? t('session.sheets.renameChatFailed', "Couldn't rename the chat. {{reason}}", { reason })

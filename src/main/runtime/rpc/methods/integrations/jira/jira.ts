@@ -3,6 +3,7 @@ import {
   JIRA_PAYLOAD_MAX_CHARS
 } from '../../../../../../shared/jira/jira-payload-stream'
 import { notShared, defineMethod, defineStreamingMethod, type RpcContext } from '../../../core'
+import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { JIRA_ATTACHMENT_IMAGE_METHODS } from './jira-attachment-image'
 import { JiraFavouriteFilterParams } from '../../../../../../shared/rpc-contract/jira/jira-favourite-filter-params'
 import {
@@ -51,6 +52,9 @@ function generationOwner(context: Pick<RpcContext, 'pairedDeviceId' | 'caller'>)
   throw new Error('A title generation request needs an authenticated connection.')
 }
 
+const JIRA_ACCESS_CHANGE_REFUSAL =
+  "An agent's CLI cannot change this server's Jira access over a pairing. Change Jira access in Orca Settings > Integrations."
+
 export const JIRA_METHODS = [
   ...JIRA_ATTACHMENT_IMAGE_METHODS,
   defineMethod({
@@ -71,25 +75,33 @@ export const JIRA_METHODS = [
     name: 'jira.connect',
     ...notShared('accounts-admin'),
     params: Connect,
-    handler: async (params, { runtime }) =>
-      runtime.jiraConnect({
+    handler: async (params, context) => {
+      assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
+      return context.runtime.jiraConnect({
         siteUrl: params.siteUrl.trim(),
         email: params.email?.trim() ?? '',
         apiToken: params.apiToken.trim(),
         authType: params.authType
       })
+    }
   }),
   defineMethod({
     name: 'jira.disconnect',
     ...notShared('accounts-admin'),
     params: SiteSelection,
-    handler: async (params, { runtime }) => runtime.jiraDisconnect(params?.siteId)
+    handler: async (params, context) => {
+      assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
+      return context.runtime.jiraDisconnect(params?.siteId)
+    }
   }),
   defineMethod({
     name: 'jira.selectSite',
     ...notShared('accounts-admin'),
     params: SelectSite,
-    handler: async (params, { runtime }) => runtime.jiraSelectSite(params.siteId.trim())
+    handler: async (params, context) => {
+      assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
+      return context.runtime.jiraSelectSite(params.siteId.trim())
+    }
   }),
   defineMethod({
     name: 'jira.status',

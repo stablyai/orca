@@ -3,15 +3,12 @@ import type {
   RuntimeTerminalRename,
   RuntimeTerminalSetPaneTitle
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { RuntimeWorkspaceArchive } from '../../workspaces/archive/runtime-workspace-archive'
+import { OrcaRuntimeWithRemoveManagedWorktree } from '../../workspaces/removal/workspace-removal'
 
-export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
+export abstract class RuntimeTerminalNames extends OrcaRuntimeWithRemoveManagedWorktree {
   async renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename> {
-    // Switch point: a terminal main owns is renamed in main's layout, with or without a window.
-    const mainRename = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? await this.renameTerminalInMainLayout(handle, title)
-      : null
+    // A terminal main owns is renamed in main's layout, with or without a window.
+    const mainRename = await this.mainLayoutRenames.renameTerminal(handle, title)
     if (mainRename) {
       return mainRename
     }
@@ -61,21 +58,19 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
     tabId: string,
     customTitle: string | null
   ): void {
-    this.persistHeadlessTerminalTitle(worktreeId, tabId, customTitle)
-    this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, tabId, {
+    this.savedHeadlessTabs.setTitle(worktreeId, tabId, customTitle)
+    this.publishedHeadlessTabs.setProps(worktreeId, tabId, {
       customTitle,
       ...(customTitle === null
-        ? { title: this.headlessTerminalFallbackTitle(worktreeId, tabId) }
+        ? { title: this.savedHeadlessTabs.titleWithoutCustomName(worktreeId, tabId) }
         : {})
     })
   }
 
   /** Names one pane of a split; the tab's own name is untouched. */
   async setPaneTitle(handle: string, title: string | null): Promise<RuntimeTerminalSetPaneTitle> {
-    // Switch point: a pane main owns is named in main's layout, with or without a window.
-    const mainTitle = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? await this.setPaneTitleInMainLayout(handle, title)
-      : null
+    // A pane main owns is named in main's layout, with or without a window.
+    const mainTitle = await this.mainLayoutRenames.setPaneTitle(handle, title)
     if (mainTitle) {
       return mainTitle
     }

@@ -19,6 +19,19 @@ import {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type WritePtyOutputToXterm = {
+  synchronizedForegroundOutputActive: boolean
+  synchronizedForegroundMarkerTail: string
+  synchronizedForegroundFrameInteractive: boolean
+  synchronizedForegroundInteractivePresentPending: boolean
+  synchronizedForegroundFrameTogglesCursor: boolean
+  writePtyOutputToXterm: (
+    data: string,
+    foreground: boolean,
+    opts?: { hiddenStartupRendererQuery?: boolean; liveStartupBatch?: boolean }
+  ) => void
+}
+
 export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void {
   const shouldRefreshForegroundSynchronously = (): boolean =>
     CLIENT_PLATFORM === 'win32' && session.shouldRefreshForegroundSynchronously()
@@ -104,12 +117,21 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     session.synchronizedForegroundMarkerTail = synchronizedForegroundScan?.markerTail ?? ''
     const startupWrite =
       opts?.liveStartupBatch && data.length > 0 ? session.startupTiming?.firstWrite() : undefined
-    const onParsed = presentInteractiveSynchronizedFrame
+    const holdForeground = synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+    const reconcilePredictiveEcho =
+      foregroundOutput && !holdForeground && session.predictiveEcho?.needsReconcile() === true
+    const baseOnParsed = presentInteractiveSynchronizedFrame
       ? () => {
           startupWrite?.onParsed()
           forceFullViewportPresent(session.pane.terminal)
         }
       : startupWrite?.onParsed
+    const onParsed = reconcilePredictiveEcho
+      ? () => {
+          baseOnParsed?.()
+          session.predictiveEcho?.reconcileAfterParse()
+        }
+      : baseOnParsed
     const latencySensitive =
       !foreground ||
       parseHiddenStartupOutput ||
@@ -135,6 +157,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           return
         }
         session.streamPosition.invalidate({ grounded: true })
+        session.predictiveEcho?.reset()
         if (firstDrop && session.markHiddenOutputRestoreAfterGap(ptyId, generation)) {
           session.salvageRendererQueriesFromDiscardedRestoreData(
             collectDiscardedBacklogQueries(chunks, startIndex)
@@ -163,7 +186,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         (latencySensitive ||
           synchronizedForegroundScan.unmatchedEnd ||
           synchronizedForegroundScan.endedFrameTogglesCursor),
-      holdForeground: synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+      holdForeground
     })
   }
 

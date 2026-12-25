@@ -1,10 +1,15 @@
 import { gitGraphSupport, openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import {
+  openPullRequestTab,
+  pullRequestTabScope
+} from '@/lib/source-control/review/pull-request-tab'
+import {
   GitGraph,
+  GitPullRequest,
   FileText,
   FolderPlus,
   Globe,
-  PanelRightClose,
+  Columns2,
   Play,
   SquareTerminal,
   Trash2
@@ -83,6 +88,25 @@ export async function runBrowserWorkspaceAction(
 // Keep context-heavy imports in Settings, where explanatory UI and failure states fit.
 export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] => [
   {
+    id: 'open-pull-request',
+    kind: 'action',
+    title: translate('pullRequestTab.openAction', 'Open pull request'),
+    description: '',
+    icon: GitPullRequest,
+    verbKeywords: ['open pull request', 'pull request', 'pr', 'checks'],
+    isAvailable: (ctx) =>
+      ctx.activeWorktreeId && pullRequestTabScope(ctx.activeWorktreeId) !== null
+        ? { available: true }
+        : { available: false, reason: 'no-active-workspace' },
+    run: async (ctx) => {
+      if (!ctx.activeWorktreeId || pullRequestTabScope(ctx.activeWorktreeId) === null) {
+        return { status: 'unavailable', reason: 'no-active-workspace' }
+      }
+      openPullRequestTab(ctx.activeWorktreeId)
+      return { status: 'ok' }
+    }
+  },
+  {
     id: 'git-graph',
     kind: 'action',
     title: translate('gitGraph.title', 'Git Graph'),
@@ -130,7 +154,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       'auto.components.cmd.j.quick.actions.newBrowserTabSplitRightDescription',
       'Open a browser tab in a new split to the right.'
     ),
-    icon: PanelRightClose,
+    icon: Columns2,
     verbKeywords: [
       translate('auto.components.cmd.j.quick.actions.verbs.browserRight', 'browser right'),
       translate('auto.components.cmd.j.quick.actions.verbs.splitBrowser', 'split browser'),

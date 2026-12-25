@@ -43,16 +43,26 @@ export function getOverlayFocusOwners(containing?: Element): HTMLElement[] {
   )
 }
 
+/** Unfocused overlays (e.g. tour callouts) must not block queued terminal focus. */
+export function isFocusInOverlayOwner(): boolean {
+  const active = document.activeElement
+  return (
+    active != null &&
+    getFocusSourcesFor(active, false).some((owner) => overlayFocusContains(owner, active))
+  )
+}
+
 /** Include parent scopes hidden from accessibility by a nested modal. */
 export function getOverlayFocusSources(): HTMLElement[] {
+  return getFocusSourcesFor(document.activeElement, true)
+}
+
+function getFocusSourcesFor(target: Element | null, includeAriaHidden: boolean): HTMLElement[] {
   return getVisibleOverlays({
     ignoreMatches: NON_OWNING_SURFACES,
     ignoreDismissed: true,
-    includeAriaHidden: true
-  }).filter(
-    (owner) =>
-      !hasDismissedFocusScope(owner) && overlayFocusAppliesTo(owner, document.activeElement)
-  )
+    includeAriaHidden
+  }).filter((owner) => !hasDismissedFocusScope(owner) && overlayFocusAppliesTo(owner, target))
 }
 
 export function isOverlayFocusSourceDismissed(owner: HTMLElement): boolean {

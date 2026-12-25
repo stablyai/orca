@@ -7,9 +7,9 @@ import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-ty
 import {
   applyAgentPaneActivityFlags,
   createAgentPaneActivityFlags,
-  rankWorktreeStatus,
   type WorktreeStatus
 } from '../worktree/row-display/worktree-status-rollup'
+import { rankBotHomeStatus } from './bot-row-status'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import { workspaceKeyOfRow, type WorkspaceKey } from '../workspace/identity/workspace-scope'
 
@@ -28,9 +28,6 @@ export type BotOthersWork = {
   /** Automations homed with someone else, whose runs are theirs. */
   automationIds: string[]
 }
-
-/** The answer's shape, salvaged by each reader: absent from an older host, which leaves nothing out. */
-export type BotOthersWorkByBot = Readonly<Record<string, BotOthersWork>>
 
 /** What a reader asks of the work it counts. */
 export type BotOthersWorkScope = {
@@ -107,7 +104,7 @@ export function botStatusWorkers<W>(
 
 /** An Activity row that is someone else's work: a worker by its Dispatch or its workspace, a run by
  *  its automation or its chat, a thread by its chat. */
-export function isOthersActivityRow(
+function isOthersActivityRow(
   row: BotSessionActivityRow,
   scope: BotOthersWorkScope,
   agentHostId: ExecutionHostId
@@ -146,8 +143,8 @@ export function scopeBotActivityForStatus<A extends Pick<BotActivity, 'workers' 
   }
 }
 
-/** A workspace's status from its reader's own rows alone, ranked as the sidebar ranks a workspace's
- *  (`rankWorktreeStatus`) over its terminal titles' status; null while none of its rows is someone
+/** A workspace's status from its reader's own rows alone, ranked as a bot row ranks
+ *  (`rankBotHomeStatus`) over its terminal titles' status; null while none of its rows is someone
  *  else's, when the workspace's own status already is the reader's. */
 export function readersWorktreeStatus(
   entries: readonly Pick<
@@ -166,5 +163,5 @@ export function readersWorktreeStatus(
       applyAgentPaneActivityFlags(flags, entry)
     }
   }
-  return rankWorktreeStatus(titleStatus, flags)
+  return rankBotHomeStatus(titleStatus, flags)
 }

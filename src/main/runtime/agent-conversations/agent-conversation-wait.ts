@@ -6,6 +6,15 @@ import {
   type AgentWaitResult,
   type AgentWaitVerdict as WaitVerdict
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
+import {
+  beforeDeadline,
+  DEADLINE_PASSED,
+  monotonicNow
+} from '../../../shared/concurrency/deadline-settle-notifier'
 import { agentSendResultSchema } from '../../../shared/agent-conversations/agent-send-receipt-schema'
 import type { RpcContext } from '../rpc/core'
 import { requireInstalledStructuredHost } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
@@ -48,7 +57,7 @@ export async function waitForAgentSend(
   if (ctx.signal?.aborted) {
     return { requestId, status: 'unproven', reason: 'unread' }
   }
-  const db = ctx.runtime.getExistingOrchestrationDb()
+  const db = ctx.runtime.getExistingOrchestrationDbForReceipts()
   if (!db) {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }
@@ -72,8 +81,8 @@ export async function waitForAgentSend(
     return { requestId, status: 'refused', reason: 'send_refused', message: stored.data.message }
   }
   const { orcaSessionId, chat } = stored.data.receipt
-  const host = await requireInstalledStructuredHost(ctx, chat.sessionId)
-  if (ctx.signal?.aborted) {
+  const host = await installedHostWithin(ctx, chat.sessionId, deadline - Date.now())
+  if (!host || ctx.signal?.aborted) {
     return { requestId, orcaSessionId, status: 'unproven', reason: 'unread' }
   }
   const verdict = await watchAgentSend(
@@ -84,6 +93,27 @@ export async function waitForAgentSend(
     ctx.signal
   )
   return { requestId, orcaSessionId, ...verdict }
+}
+
+/** Null at the deadline or the caller's departure; the install is shared, so it carries on without this wait. */
+async function installedHostWithin(
+  ctx: RpcContext,
+  sessionId: string,
+  remainingMs: number
+): Promise<StructuredAgentSessionHost | null> {
+  const installed = requireInstalledStructuredHost(ctx, sessionId)
+  try {
+    const host = await beforeDeadline(
+      waitForPromiseWithSignal(installed, ctx.signal),
+      monotonicNow() + remainingMs
+    )
+    return host === DEADLINE_PASSED ? null : host
+  } catch (error) {
+    if (isAbortSignalReason(ctx.signal, error)) {
+      return null
+    }
+    throw error
+  }
 }
 
 /** Listens before the first read, so an end between a read and the wait still wakes it. Every

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalHistoryItem } from '../../native-chat/agent-session-journal/journal-history-items'
+import type { JournalHistoryItem } from '../../native-chat/agent-session-journal/history/journal-history-items'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import {
   claudeRestoredItemBody,
   createClaudeTranscriptItemReader
 } from './claude-transcript-item-reader'
+import { parseJournalHistoryMutations } from '../../native-chat/agent-session-journal/writing/journal-writer-step'
 
 const SESSION = 'orca-chat'
 const PROVIDER = '2abbdce5-4589-40ed-b849-0cec8fcfda83'
@@ -66,7 +67,8 @@ async function catchUp(rows: Record<string, unknown>[], saved: JournalHistoryIte
   }
   const result = await plan.finish()
   plan.dispose()
-  const mutations = result?.flatMap((entry) => entry.mutations) ?? []
+  const mutations =
+    result?.flatMap((entry) => parseJournalHistoryMutations(entry.serializedMutations)) ?? []
   return {
     compactions: mutations.filter(
       (row) =>

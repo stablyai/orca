@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import type { Cookie, Session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
-import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import {
+  _resetSecretStoreForTests,
+  getSecretStore,
+  setSecretStore
+} from '../../../../shared/secure-storage/secret-store'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import type * as ClearStore from '../browser-cookie-clear-store'
 import type { CookieClearIdentity } from '../storage/cookie-store-contracts'
@@ -39,7 +43,15 @@ vi.mock('electron', () => ({
   session: { fromPartition: (partition: string) => sessions.get(partition) }
 }))
 
-vi.mock('../../sessions/profiles/browser-session-registry', () => ({ browserSessionRegistry: {} }))
+vi.mock('../../sessions/profiles/browser-session-registry', () => ({
+  browserSessionRegistry: { ensureSessionInitialized: vi.fn(), beginCookieClear: vi.fn() }
+}))
+vi.mock('../../sessions/partition-policies/browser-session-partition-policies', () => ({
+  installBrowserSessionPartitionPoliciesSync: () => sessions.get(PART_A)
+}))
+vi.mock('../../sessions/requests/browser-session-request-gate', () => ({
+  holdBrowserSessionRequestGate: () => () => {}
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -192,7 +204,98 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-describe('clear ownership, revocation and receipts (C5.4)', () => {
+it.each(['save', 'quit'])('keeps a concurrent login partitioned on %s', async (mode) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { jars, restore, snapshots } = await launchProfiles()
+  const [first, saved] = ['first', 'sid'].map((name) => sessionCookie(name, 'example.com'))
+  const partitionKey = { topLevelSite: 'https://a.example', hasCrossSiteAncestor: true }
+  const twin = { ...saved, value: 'fresh', partitionKey }
+  io.cdpReply = { cookies: [first, twin] }
+  const jar = jars.get('a')!
+  const set = jar.cookies.set
+  jar.cookies.set = async (cookie) => {
+    await set(cookie)
+    if (cookie.name === 'first') {
+      await set({ url: 'https://example.com/', name: 'sid', value: 'fresh', secure: true })
+      await settle()
+    }
+  }
+  await snapshots.writeSessionCookieSnapshot(fileFor('a'), [first, saved])
+  await restore.restoreSnapshotTargets([{ label: 'a', filePath: fileFor('a'), partition: PART_A }])
+  expect((await jar.cookies.get()).find((cookie) => cookie.name === 'sid')?.value).toBe('fresh')
+  await (mode === 'save' ? elapse(30_000) : restore.flushBrowserSessionCookiesOnQuit())
+  expect(storedCookies('a')).toEqual(mode === 'save' ? [first, twin, saved] : [first, saved])
+})
+
+it('saves new session cookies after the keychain recovers without another change', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { jars } = await launchProfiles()
+  const jar = jars.get('a')!
+  const { saveSessionCookiesDurablyOrThrow } = await import('./browser-session-cookie-save-now')
+  const cookie = { url: 'https://example.com/', name: 'sid', value: 'login' }
+  const keychain = getSecretStore()
+  _resetSecretStoreForTests()
+  await jar.cookies.set({ ...cookie, expirationDate: 4_102_444_800 })
+  await saveSessionCookiesDurablyOrThrow(PART_A)
+  expect(existsSync(fileFor('a'))).toBe(false)
+
+  await jar.cookies.set(cookie)
+  await expect(saveSessionCookiesDurablyOrThrow(PART_A)).rejects.toThrow(
+    'browser_session_cookie_seal_unavailable'
+  )
+  await elapse(30_000)
+  setSecretStore(keychain)
+  await elapse(30_000)
+  expect(storedCookies('a')).toMatchObject([{ name: 'sid', value: 'login' }])
+})
+
+describe('clear ownership, revocation and receipts', () => {
+  it('keeps Google signed out through a retry of unrelated missing session cookies', async () => {
+    const { jars, snapshots, google } = await launchProfiles()
+    const { BrowserSessionLazyInitializer } =
+      await import('../../sessions/profiles/browser-session-lazy-init')
+    const { BrowserSessionProfileMap } =
+      await import('../../sessions/profiles/browser-session-profile-map')
+    const { browserSessionRegistry } =
+      await import('../../sessions/profiles/browser-session-registry')
+    const profiles = new BrowserSessionProfileMap()
+    profiles.set('a', { id: 'a', partition: PART_A, scope: 'default', label: 'a', source: null })
+    const lazy = new BrowserSessionLazyInitializer(profiles)
+    lazy.deferIfUnmaterialized(PART_A)
+    vi.mocked(browserSessionRegistry.ensureSessionInitialized).mockImplementationOnce(
+      lazy.ensureInitialized.bind(lazy)
+    )
+    vi.mocked(browserSessionRegistry.beginCookieClear).mockImplementationOnce(
+      lazy.beginCookieClear.bind(lazy)
+    )
+    await snapshots.writeSessionCookieSnapshot(fileFor('a'), [
+      sessionCookie('SID', 'google.com'),
+      sessionCookie('HSID', 'google.com'),
+      sessionCookie('other', 'example.com')
+    ])
+    const jar = jars.get('a')!
+    rejectedSets.add('HSID')
+    rejectedSets.add('other')
+    const release = jar.holdFlush()
+    const flushing = jar.flushEntered()
+    const clearing = google.clearGoogleCookiesFromPartition(PART_A)
+    try {
+      await Promise.race([flushing, clearing])
+      rejectedSets.clear()
+      await expect(lazy.ensureInitialized(PART_A)).rejects.toThrow(
+        'browser_session_cookie_clear_in_progress'
+      )
+      expect(jar.names()).toEqual([])
+    } finally {
+      rejectedSets.clear()
+      release()
+    }
+    expect(await clearing).toBe('cleared')
+    expect(storedCookies('a').map((row) => row.name)).toEqual(['other'])
+    await lazy.ensureInitialized(PART_A)
+    expect(jar.names()).toEqual(['other'])
+  })
+
   it('Google clear revoked during held empty census reports unverified and leaves snapshot intact', async () => {
     const setup = await launchProfiles(['a'])
     await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [
@@ -310,7 +413,28 @@ describe('clear ownership, revocation and receipts (C5.4)', () => {
   })
 })
 
-describe('per-jar quit reservation and cutoff (C5.5)', () => {
+describe('per-jar quit reservation and cutoff', () => {
+  it('keeps a retried cookie on immediate quit when its insert arrives before the write resolves', async () => {
+    const setup = await launchProfiles()
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [
+      sessionCookie('sid', 'example.com')
+    ])
+    const { jars, restore } = await launchProfiles(['a'], { unrestorable: ['sid'] })
+    const jar = jars.get('a')!
+    expect(jar.names()).toEqual([])
+    const set = jar.cookies.set
+    jar.cookies.set = async (details) => {
+      await set(details)
+      await settle()
+    }
+    await restore.restoreBrowserSessionCookies([
+      { id: 'a', scope: 'default', partition: PART_A, label: 'a', source: null }
+    ])
+    expect(jar.names()).toEqual(['sid'])
+    await restore.flushBrowserSessionCookiesOnQuit()
+    expect(storedCookies('a')).toMatchObject([{ name: 'sid', value: 'sid-value' }])
+  })
+
   it('a held unlink on jar A does not block jar B quit save or let post-cutoff work precede jar B quit', async () => {
     const setup = await launchProfiles(['a', 'b'])
     await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [
@@ -392,6 +516,36 @@ describe('per-jar quit reservation and cutoff (C5.5)', () => {
 
     expect(existsSync(fileFor('a'))).toBe(false)
     expect((await launchProfiles(['a'])).jars.get('a')!.names()).toEqual([])
+  })
+
+  it('quit fences in-flight cookie restoration from opening CDP helper windows for leftovers', async () => {
+    const partitioned: CdpCookie = {
+      ...sessionCookie('sid', 'example.com'),
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    }
+    const setup = await launchProfiles(['a'])
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [partitioned])
+    for (const filePath of lastTrackers?.sessionCookieTrackers.keys() ?? []) {
+      lastTrackers?.stopTrackingSessionCookies(filePath)
+    }
+    vi.resetModules()
+    lastTrackers = await import('./browser-session-cookie-tracker')
+    const jar = fakeSession()
+    sessions.set(PART_A, jar)
+    const snapshots = await import('./browser-session-cookie-snapshot-file')
+    snapshots.configureBrowserSessionCookieSnapshots(directory)
+    const restore = await import('./browser-session-cookie-restore')
+    const readsBefore = io.cdpReads
+
+    const releaseReads = jar.holdReads()
+    const restoring = restore.restoreBrowserSessionCookies([
+      { id: 'a', scope: 'default', partition: PART_A, label: 'a', source: null }
+    ])
+    const quit = restore.flushBrowserSessionCookiesOnQuit()
+    releaseReads()
+    await Promise.all([restoring, quit])
+
+    expect(io.cdpReads).toBe(readsBefore)
   })
 
   it('quit before 30s CDP save does not resurrect a removed or rotated twin in a multi-member scope', async () => {
@@ -526,9 +680,50 @@ describe('per-jar quit reservation and cutoff (C5.5)', () => {
   })
 })
 
-describe('held CDP read authorization, unread clear recovery, and retry bounds (C5.1e / C5.6 / C5.7)', () => {
+describe('held CDP read authorization, unread clear recovery, and retry bounds', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+
+  it('an older save cannot put a signed-out cookie back after a successful CDP retry', async () => {
+    const setup = await launchProfiles()
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [
+      {
+        ...sessionCookie('sid', 'example.com'),
+        partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+      }
+    ])
+    const { jars, restore, snapshots } = await launchProfiles()
+    const jar = jars.get('a')!
+    const writing = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const write = snapshots.writeSessionCookieSnapshot
+    const held = vi
+      .spyOn(snapshots, 'writeSessionCookieSnapshot')
+      .mockImplementationOnce(async (...args) => {
+        writing.resolve()
+        await resume.promise
+        await write(...args)
+      })
+    try {
+      await jar.cookies.set({ url: 'https://example.org/', name: 'other', secure: true })
+      await settle()
+      await vi.advanceTimersByTimeAsync(30_000)
+      await writing.promise
+      io.cdpWrite = async (_target, { url, name, value }) => jar.cookies.set({ url, name, value })
+      await restore.restoreSnapshotTargets([
+        { label: 'a', filePath: fileFor('a'), partition: PART_A }
+      ])
+      expect(jar.names()).toEqual(['other', 'sid'])
+      await jar.cookies.remove('https://example.com/', 'sid')
+      await settle()
+    } finally {
+      resume.resolve()
+      await writesDone()
+      held.mockRestore()
+    }
+    await restore.flushBrowserSessionCookiesOnQuit()
+    expect(storedCookies('a').map((cookie) => cookie.name)).toEqual(['other'])
   })
 
   it('a held CDP read during quit does not strip unrestored cookies before write authorization', async () => {
@@ -657,5 +852,57 @@ describe('held CDP read authorization, unread clear recovery, and retry bounds (
 
     expect(lastTrackers?.sessionCookieTrackers.size).toBe(0)
     expect(lastTrackers?.pendingSnapshotRemovals().length).toBe(0)
+  })
+
+  it('reopened still-bound route jar resumes tracking after a failed retirement', async () => {
+    const { retire } = await launchProfiles(['a'])
+    const { deriveBrowserRoutePartition, deriveBrowserRoutePartitionStorageScope } =
+      await import('../../routing/partitions/browser-route-identity')
+    const { BrowserRoutePartitionBindingStore } =
+      await import('../../routing/partitions/browser-route-partition-binding-store')
+    const { releaseBrowserRoutePartitionStorage } =
+      await import('../../routing/partitions/browser-route-partition-storage-lifecycle')
+    const derived = deriveBrowserRoutePartition({
+      orcaProfileId: 'orca-profile-1',
+      browserProfileId: 'default',
+      authorityConnectionIdentity: 'conn-1',
+      executionHostIdentity: 'host-1'
+    })
+    const scope = deriveBrowserRoutePartitionStorageScope({
+      orcaProfileId: 'orca-profile-1',
+      environmentId: 'env-1'
+    })
+    const bindingStore = new BrowserRoutePartitionBindingStore({
+      filePath: join(directory, 'bindings.json'),
+      isPartitionRetained: () => false
+    })
+    bindingStore.set(derived.partition, derived.bindingFingerprint, scope)
+    sessions.set(derived.partition, fakeSession())
+    const tracked = () => lastTrackers?.sessionCookieTrackers.size
+
+    await retire.restoreBrowserRoutePartitionSessionCookies(derived.partition)
+    expect(tracked()).toBe(2)
+
+    const result = await releaseBrowserRoutePartitionStorage(
+      {
+        bindings: bindingStore,
+        partitionDataRoot: join(directory, 'partitions'),
+        isPartitionLive: () => false,
+        clearPartitionStorage: async (partition) => {
+          await retire.forgetBrowserRoutePartitionSessionCookies(partition)
+          throw new Error('clearStorageData failed')
+        },
+        removePartitionDirectory: async () => {},
+        releaseRetiredPartitions: retire.releaseRetiredRoutePartitions
+      },
+      [derived.partition]
+    )
+
+    expect(result.failures).toHaveLength(1)
+    expect(bindingStore.get(derived.partition)).toBe(derived.bindingFingerprint)
+    expect(tracked()).toBe(1)
+
+    await retire.restoreBrowserRoutePartitionSessionCookies(derived.partition)
+    expect(tracked()).toBe(2)
   })
 })

@@ -13,11 +13,11 @@ import type {
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { journalLifecycleItemMutation } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
-import { readTestJournalItems } from '../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
 import type { JournalSqlPointRead } from '../../agent-session-journal/journal-sql-point-read-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   journaledSubagent,
   subagentJournalItemIdentity
@@ -185,7 +185,7 @@ const codexMessage = (ordinal: number): AgentJournalItemIdentity => ({
 
 type Prepare = (
   context: HistoryCatchUpContext<HistoryCatchUpJournalView>
-) => Promise<HistoryCatchUpPlan | null>
+) => Promise<HistoryCatchUpPlan | readonly HistoryCatchUpPlan[] | null>
 
 const CLAUDE_PROVIDER = 'claude-session'
 const claudeRow = (uuid: string, parentUuid: string, rest: Record<string, unknown>) => ({
@@ -306,7 +306,7 @@ const agents: Record<
       piEntries(1_000).map((entry) => [piHistoryEntryIdentity(PI_FILE, entry.id), text(entry.id)]),
     read: () => piHistoryEntryIdentity(PI_FILE, 'e0'),
     run: async (sink, logger) => {
-      const plan: Prepare = async ({ view, history, check }) => {
+      const plan: Prepare = async ({ view, history, check, yieldTurn }) => {
         await view()
         return createPiHistoryImportPlan({
           sessionFile: PI_FILE,
@@ -315,7 +315,8 @@ const agents: Record<
           path: piEntries(1_100),
           rewound: false,
           divider: false,
-          check
+          check,
+          yieldTurn
         })
       }
       return (await catchUp(sink, plan, logger)) === 'committed'
@@ -506,7 +507,8 @@ describe('Pi import presence', () => {
         path,
         rewound: false,
         divider: true,
-        check: () => {}
+        check: () => {},
+        yieldTurn: async () => {}
       })
 
       expect(plan).toBeNull()
@@ -529,7 +531,7 @@ describe('Pi import presence', () => {
     const path = piEntries(4)
 
     expect(
-      await catchUp(sink, ({ history, check }) =>
+      await catchUp(sink, ({ history, check, yieldTurn }) =>
         createPiHistoryImportPlan({
           sessionFile: PI_FILE,
           epoch: history.cursor().epoch,
@@ -537,7 +539,8 @@ describe('Pi import presence', () => {
           path,
           rewound: false,
           divider: false,
-          check
+          check,
+          yieldTurn
         })
       )
     ).toBe('committed')
@@ -547,5 +550,27 @@ describe('Pi import presence', () => {
     expect(await journal.reads.canonicalItemIds(keys)).toEqual(
       keys.map((itemId) => ({ itemId, canonicalItemId: itemId }))
     )
+  })
+})
+
+describe('history catch-up publication', () => {
+  it('publishes imported messages without their text, which the journal keeps whole', async () => {
+    const { journal, sink } = await openJournal()
+    const published: unknown[] = []
+    journal.observeCommits((commit) => published.push(...(commit.publication?.items ?? [])))
+    const identity = piHistoryEntryIdentity(PI_FILE, 'e0')
+
+    await seed(sink, [[identity, text('imported reply')]])
+
+    expect(published).toEqual([
+      expect.objectContaining({
+        itemId: agentJournalItemKey(identity),
+        body: { kind: 'message', role: 'assistant', blocks: [], state: 'completed' },
+        shortened: true
+      })
+    ])
+    expect((await readTestJournalItems(journal)).map((item) => item.body)).toEqual([
+      text('imported reply')
+    ])
   })
 })

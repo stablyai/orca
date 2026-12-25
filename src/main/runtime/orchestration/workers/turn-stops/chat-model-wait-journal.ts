@@ -1,7 +1,7 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { isRunningAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { SqlAgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../../../native-chat/agent-session-journal/store/journal-sql-store'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 type JournalSeed = {
@@ -42,9 +42,11 @@ export const hostJournal: ChatModelWaitJournal = {
           if (!turnChanged) {
             onItems([running.item])
           }
+          // A shortened wait drops the helpers it names, so it is read whole after the scan.
+          const shortenedWaits: string[] = []
           await journal.reads.visitItems(
             { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
-            (id, _sequence, _body, _attribution, item) => {
+            (id, _sequence, body, _attribution, item) => {
               if (
                 !signal.aborted &&
                 !current.changed.has(id) &&
@@ -52,10 +54,27 @@ export const hostJournal: ChatModelWaitJournal = {
                 item.turnScope?.kind === 'turn' &&
                 item.turnScope.turnItemId === running.item.itemId
               ) {
-                onItems([item])
+                if (item.shortened && body.kind === 'tool-call' && body.name === 'wait_agent') {
+                  shortenedWaits.push(id)
+                } else {
+                  onItems([item])
+                }
               }
             }
           )
+          for (const id of shortenedWaits) {
+            if (signal.aborted) {
+              return
+            }
+            const whole = await journal.reads.item(id)
+            if (signal.aborted) {
+              return
+            }
+            // A change committed meanwhile was reported by its own publication.
+            if (whole && !current.changed.has(id)) {
+              onItems([whole])
+            }
+          }
         }
         if (!signal.aborted) {
           onSeed('ready')

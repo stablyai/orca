@@ -10,6 +10,7 @@ import type {
   NativeChatComposerNoticeContent
 } from './native-chat-composer-notice'
 import type { NativeChatComposerErrorDetail } from './native-chat-composer-error-detail'
+import { useNativeChatNotesNotice } from '../../media/notes/native-chat-notes-notice'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import type { StructuredConversationCommandCauses } from '../../session/structured/writes/structured-conversation-command-send'
 
@@ -59,6 +60,7 @@ export function useNativeChatHiddenCharactersNotice(
 export function useNativeChatComposerNotice(
   chatNotices?: readonly NativeChatComposerNotice[],
   holdNotice?: NativeChatComposerNotice | null,
+  /** The draft scope, whose notes and hidden-character lines show here too. */
   scopeKey?: string,
   draft = ''
 ): {
@@ -78,13 +80,24 @@ export function useNativeChatComposerNotice(
       }),
     [scopeKey]
   )
+  const notesNotice = useNativeChatNotesNotice(scopeKey)
   const hiddenCharactersNotice = useNativeChatHiddenCharactersNotice(scopeKey, draft)
+  // A paste refused for the reason a live row already gives leaves with that row.
+  const echoed =
+    notice !== null &&
+    [...(chatNotices ?? []), holdNotice].some((line) => line?.text === notice.text)
+  useEffect(() => {
+    if (echoed) {
+      setNotice(null)
+    }
+  }, [echoed, setNotice])
   const notices = useMemo(
     () => [
       ...(chatNotices ?? []),
       ...(holdNotice ? [holdNotice] : []),
+      ...(notesNotice ? [notesNotice] : []),
       ...(hiddenCharactersNotice ? [hiddenCharactersNotice] : []),
-      ...(notice
+      ...(notice && !echoed
         ? [
             {
               key: 'composer-attachment',
@@ -95,7 +108,7 @@ export function useNativeChatComposerNotice(
           ]
         : [])
     ],
-    [chatNotices, holdNotice, hiddenCharactersNotice, notice, setNotice]
+    [chatNotices, holdNotice, notesNotice, hiddenCharactersNotice, notice, echoed, setNotice]
   )
   return { notices, setNotice }
 }
@@ -103,7 +116,9 @@ export function useNativeChatComposerNotice(
 /** Retain send/command errors until dismissed or replaced; drop refusals when their visible blocking cause ends. */
 export function useNativeChatComposerError(
   causes: StructuredConversationCommandCauses,
-  sessionKey?: string
+  sessionKey?: string,
+  /** A live row's text: an error in its words adds no second line to outlive that row. */
+  liveNoticeText?: string
 ): {
   composerError: (NativeChatComposerNoticeContent & { onDismiss: () => void }) | null
   reportComposerError: NativeChatStructuredComposerTransport['onError']
@@ -115,20 +130,33 @@ export function useNativeChatComposerError(
   const line = lineState.sessionKey === sessionKey ? lineState.line : null
   const reportComposerError = useCallback<NativeChatStructuredComposerTransport['onError']>(
     (text, detail) =>
-      setLineState({
-        sessionKey,
-        line:
-          text === null
-            ? null
-            : {
-                text,
-                ...(detail?.errorText ? { errorText: detail.errorText } : {}),
-                ...(detail?.refusedWhile ? { refusedWhile: detail.refusedWhile } : {})
-              }
+      setLineState((previous) => {
+        if (text === null && detail?.refusedWhile) {
+          return previous.sessionKey === sessionKey &&
+            previous.line?.refusedWhile === detail.refusedWhile
+            ? { sessionKey, line: null }
+            : previous
+        }
+        return {
+          sessionKey,
+          line:
+            text === null
+              ? null
+              : {
+                  text,
+                  ...(detail?.errorText ? { errorText: detail.errorText } : {}),
+                  ...(detail?.refusedWhile ? { refusedWhile: detail.refusedWhile } : {})
+                }
+        }
       }),
     [sessionKey]
   )
-  const shown = line !== null && (!line.refusedWhile || causes[line.refusedWhile]) ? line : null
+  const shown =
+    line !== null &&
+    line.text !== liveNoticeText &&
+    (!line.refusedWhile || line.refusedWhile === 'mentionHold' || causes[line.refusedWhile])
+      ? line
+      : null
   // Dropped, not hidden: the cause coming back later is not what this refusal was about.
   if (line !== null && shown === null) {
     setLineState({ sessionKey, line: null })

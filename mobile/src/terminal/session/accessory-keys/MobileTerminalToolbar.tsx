@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import {
   Clipboard,
+  CornerDownLeft,
   Delete,
   GamepadDirectional,
   History,
@@ -40,13 +41,20 @@ import {
   saveTerminalDirectionPadPlacement,
   type TerminalDirectionPadPlacement
 } from '../../key-input/terminal-direction-pad-placement'
+import type {
+  AgentSmartKey,
+  AgentSmartKeySet
+} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileTerminalDirectionPad } from './MobileTerminalDirectionPad'
 import { MobileTerminalHistorySheet } from './MobileTerminalHistorySheet'
 import {
   isActiveTerminalBracketedPaste,
-  sendTerminalHistoryText
+  sendTerminalHistoryText,
+  type TerminalHistorySendController
 } from './send-terminal-history-text'
 import { TOOLBAR_LEADING_OFFSET, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
+import { agentKeysWidth, toolbarFillKeyIds, toolbarItemsWidth } from './terminal-toolbar-fill-keys'
 import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
@@ -57,7 +65,26 @@ const ACTION_ICONS: Record<TerminalToolbarActionId, LucideIcon> = {
   paste: Clipboard,
   history: History
 }
+const KEY_ICONS = new Map<string, LucideIcon>([
+  ['backspace', Delete],
+  ['enter', CornerDownLeft]
+])
 const MODIFIER_LABELS: Record<TerminalToolbarModifierId, string> = { ctrl: 'Ctrl', alt: 'Alt' }
+
+export type MobileTerminalToolbarController = Pick<
+  MobileSessionController,
+  | 'canPaste'
+  | 'canSend'
+  | 'customKeys'
+  | 'dockKeys'
+  | 'handlePaste'
+  | 'handleAccessoryKey'
+  | 'setDeleteKeyTarget'
+  | 'toolbarItemIds'
+  | 'cancelAccessoryRepeat'
+  | 'activeHandle'
+> &
+  TerminalHistorySendController
 
 /**
  * The phone terminal's one control: a pill of keys and actions in the user's order, with the mic and
@@ -74,9 +101,11 @@ export function MobileTerminalToolbar({
   status,
   statusShown,
   width,
-  maxPadBottom
+  maxPadBottom,
+  smartKeys,
+  onSmartKey
 }: {
-  controller: MobileSessionController
+  controller: MobileTerminalToolbarController
   touch: ReturnType<typeof useTerminalKeyRowTouch>
   scrollRef: RefObject<ScrollViewInstance | null>
   /** A built-in key's press handling: fires on release, ⌫ and arrows repeat while held. */
@@ -92,6 +121,9 @@ export function MobileTerminalToolbar({
   width: number
   /** How far above the toolbar the D-pad may float. */
   maxPadBottom: number
+  /** The running agent's keys for its current state, after the user's items. */
+  smartKeys: AgentSmartKeySet | null
+  onSmartKey: (key: AgentSmartKey) => void
 }) {
   const styles = useThemedStyles(terminalToolbarStylesSheet)
   const colors = useMobileColors()
@@ -110,6 +142,8 @@ export function MobileTerminalToolbar({
   const [padOpen, setPadOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [padAnchor, setPadAnchor] = useState<number | null>(null)
+  // The room the items have, so spare room can take a few more keys.
+  const [viewportWidth, setViewportWidth] = useState(0)
   const [placement, setPlacement] = useState<TerminalDirectionPadPlacement>(
     DEFAULT_DIRECTION_PAD_PLACEMENT
   )
@@ -129,9 +163,19 @@ export function MobileTerminalToolbar({
   const customById = new Map(customKeys.map((key) => [key.id, key]))
   const items = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys()))
   const padShown = padOpen && items.some((item) => item.id === 'dpad')
+  // Spare room before the mic: the agent's keys when they fit whole, else extra keys that do;
+  // the agent's keys are always in Shortcuts.
+  const room = viewportWidth - toolbarItemsWidth(items, customById)
   // Closing the pad unmounts its keys without onPressOut, so a held arrow or ⌫ stops here.
   const { cancelAccessoryRepeat } = controller
   useEffect(() => (padShown ? cancelAccessoryRepeat : undefined), [padShown, cancelAccessoryRepeat])
+  const agentKeysShown = smartKeys !== null && agentKeysWidth(smartKeys, t) <= room
+  const fillKeyIds = agentKeysShown
+    ? []
+    : toolbarFillKeyIds(room, new Set(items.map((item) => item.id)))
+  // Same for a held fill key that a narrower toolbar drops.
+  const fillKeysShown = fillKeyIds.join(',')
+  useEffect(() => cancelAccessoryRepeat, [fillKeysShown, cancelAccessoryRepeat])
 
   const itemStyle =
     (extra: StyleProp<ViewStyle> = null, off = !canSend) =>
@@ -239,6 +283,7 @@ export function MobileTerminalToolbar({
     if (!key) {
       return null
     }
+    const KeyIcon = KEY_ICONS.get(id)
     return (
       <Pressable
         key={id}
@@ -247,7 +292,7 @@ export function MobileTerminalToolbar({
         accessibilityRole="button"
         accessibilityLabel={terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label}
       >
-        {id === 'backspace' ? icon(Delete) : label(key.label)}
+        {KeyIcon ? icon(KeyIcon) : label(key.label)}
       </Pressable>
     )
   }
@@ -323,6 +368,7 @@ export function MobileTerminalToolbar({
           <ScrollView
             ref={scrollRef}
             horizontal
+            onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}
             style={statusShown && styles.hiddenItems}
             pointerEvents={statusShown ? 'none' : 'auto'}
             showsHorizontalScrollIndicator={false}
@@ -333,6 +379,23 @@ export function MobileTerminalToolbar({
             scrollEventThrottle={16}
           >
             {items.map(render)}
+            {smartKeys && agentKeysShown ? (
+              <>
+                <View style={styles.itemsDivider} />
+                <MobileSessionSmartKeys
+                  keySet={smartKeys}
+                  disabled={!canSend}
+                  groupStyle={styles.smartGroup}
+                  keyStyle={styles.smartKey}
+                  onPressIn={(key) => touch.arm(`smart:${key.id}`)}
+                  onPress={(key, event) =>
+                    touch.fire(`smart:${key.id}`, event, () => onSmartKey(key))
+                  }
+                />
+              </>
+            ) : (
+              fillKeyIds.map(builtInKey)
+            )}
           </ScrollView>
           {statusShown ? (
             <View style={styles.status} pointerEvents="box-none">

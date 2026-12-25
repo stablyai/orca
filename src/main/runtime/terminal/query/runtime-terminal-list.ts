@@ -6,7 +6,6 @@ import type {
   RuntimeTerminalSummary
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PtyControllerInventory } from '../lifecycle/runtime-pty-controller-contract'
 import type { ResolvedWorktreeSnapshot } from '../../workspaces/catalog/runtime-resolved-worktree-cache'
 import type {
@@ -53,7 +52,7 @@ type RuntimeTerminalListDependencies = {
     worktrees: Iterable<ResolvedWorktree>,
     queriedHostIds: ReadonlySet<ExecutionHostId>
   ): { hostIds: ExecutionHostId[]; omittedHostIds: ExecutionHostId[] }
-  /** Layout-owner builds: main lists every saved pane of the workspace, a live terminal or not. */
+  /** Main lists every saved pane of the workspace, a live terminal or not. */
   listsEveryPane?: (worktreeId: string) => boolean
   /** Agent Sleep stopped this pane's process; it is listed as the idle agent it stands for. */
   isSleptAgentLeaf: (leaf: RuntimeLeafRecord) => boolean
@@ -149,7 +148,7 @@ export class RuntimeTerminalList {
         if (
           !leaf.ptyId &&
           liveWorktreeIds.has(leaf.worktreeId) &&
-          !(ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.listsEveryPane?.(leaf.worktreeId)) &&
+          !this.deps.listsEveryPane?.(leaf.worktreeId) &&
           !this.deps.isSleptAgentLeaf(leaf)
         ) {
           continue

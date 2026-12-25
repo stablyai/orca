@@ -33,7 +33,7 @@ export function scheduleBackgroundTerminalWorktreeMeasure({
     clearTimeoutFn(existingTimer)
   }
 
-  // Retain layout only through the first xterm fit, which flushes eager PTY bytes; hidden worktrees need no lasting layout.
+  // Retain layout only through the first xterm fit; hidden worktrees need no lasting layout.
   const timer = setTimeoutFn(() => {
     measurableBackgroundWorktreeIds.delete(worktreeId)
     timers.delete(worktreeId)

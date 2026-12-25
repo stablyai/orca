@@ -29,15 +29,16 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { applyJournalDomainControlCommand } from '../native-chat/agent-session-journal/journal-domain-control-command'
-import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
-import { applyJournalDomainItem } from '../native-chat/agent-session-journal/journal-domain-item'
-import { readJournalDomainOperationWindow } from '../native-chat/agent-session-journal/journal-domain-operation-window'
-import { applyJournalDomainQueueCommand } from '../native-chat/agent-session-journal/journal-domain-queue-command'
+import { applyJournalDomainControlCommand } from '../native-chat/agent-session-journal/writing/journal-domain-control-command'
+import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
+import { applyJournalDomainItem } from '../native-chat/agent-session-journal/items/journal-domain-item'
+import { readJournalDomainOperationWindow } from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
+import { applyJournalDomainQueueCommand } from '../native-chat/agent-session-journal/queued-messages/journal-domain-queue-command'
 import { journalDomainQueueRow } from '../native-chat/agent-session-journal/journal-domain-queue-rows'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
+import { nextJournalDomainQueueCard } from '../native-chat/agent-session-journal/submissions/journal-domain-submission-consume'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
+import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import Database from '../sqlite/sync-database'
 import {
   replyEventsOf,
@@ -396,15 +397,27 @@ it('a Stop with nothing waiting tells only the stopped turn', async () => {
   expect(told()).toEqual([STOPPED_TURN])
 })
 
-it.each([
-  ['ACP', () => reject('m2', neverSent)],
-  ['Codex', () => reject('m2', codexRefusal())]
-])('a follow-up typed in Orca stays paused in the queue (%s)', (_agent, rejected) => {
-  followUpWaits(typed, true)
-  stop()
-  rejected()
-  expect(cardState()).toBe('waiting')
-})
+it.each(Object.entries(PROVIDERS).filter(([, rejected]) => rejected !== null))(
+  '%s: a steer typed in Orca that a Stop sends back waits as an ordinary card',
+  (_provider, rejected) => {
+    followUpWaits(typed, true)
+    stop()
+    rejected?.()
+    expect(journalDomainQueueRow(db, target, 'card-2')?.card).toMatchObject({
+      state: 'waiting',
+      deliveryMode: 'queue'
+    })
+    turn('turn-1', 'm1', STOPPED)
+    runs('m3', typed, 'turn-2')
+    const steer = nextJournalDomainQueueCard(db, target, {
+      reopenFloor: null,
+      now,
+      steer: true,
+      automatic: true
+    })
+    expect(steer).toEqual({ kind: 'selected', card: null })
+  }
+)
 
 it('a turn that ends on its own while the Stop lands keeps its failure', async () => {
   followUpWaits(fromSlack('msg2'), true)

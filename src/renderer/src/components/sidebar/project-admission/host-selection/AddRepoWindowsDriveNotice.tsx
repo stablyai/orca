@@ -1,3 +1,5 @@
+import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
+import { addRepoBusyLabels } from '../dialog/add-repo-busy-labels'
 import { Button } from '@/components/ui/button'
 import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import {
@@ -5,14 +7,22 @@ import {
   wslHostWindowsDriveRefusalCopy
 } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  wslHostWindowsDriveFolderChoiceLabel,
+  wslHostWindowsDriveFolderWarning
+} from '@/lib/workspace/creation/wsl-host-windows-drive-folder'
+import type { WslHostWindowsDriveFolderAdd } from './use-wsl-host-windows-drive-folder-add'
 
 /** Inline, not a toast: the user must act, and toasts above the dialog take no clicks. */
 export function AddRepoWindowsDriveNotice({
   refusal,
-  onAddOnThisComputer
+  onAddOnThisComputer,
+  addForAgents = null
 }: {
   refusal: WslHostWindowsDriveRefusal
   onAddOnThisComputer: ((windowsPath: string) => void) | null
+  /** The explicit agents-only choice on this WSL host; null where it does not apply. */
+  addForAgents?: WslHostWindowsDriveFolderAdd | null
 }): React.JSX.Element {
   const t = useTranslate()
   const { title, description } = wslHostWindowsDriveRefusalCopy(refusal, t)
@@ -30,10 +40,26 @@ export function AddRepoWindowsDriveNotice({
           size="sm"
           variant="secondary"
           className="self-start"
+          disabled={addForAgents?.busy}
           onClick={() => onAddOnThisComputer(windowsPath)}
         >
           {addOnThisComputerLabel(t)}
         </Button>
+      ) : null}
+      {windowsPath && addForAgents ? (
+        <>
+          <p className="text-[11px] text-muted-foreground">{wslHostWindowsDriveFolderWarning(t)}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="self-start"
+            disabled={addForAgents.busy}
+            onClick={() => addForAgents.add(windowsPath)}
+          >
+            {wslHostWindowsDriveFolderChoiceLabel(windowsPath, addForAgents.distro, t)}
+          </Button>
+          {addForAgents.busy && <DelayedLoadingStatus label={addRepoBusyLabels.openingFolder()} />}
+        </>
       ) : null}
     </div>
   )

@@ -6,6 +6,7 @@ import {
   EMULATOR_MANUAL_LAUNCH_STARTED_EVENT
 } from '@/lib/simulator/launch/simulator-launch-coordination'
 import { SIMULATOR_DEFAULT_TAB_LABEL } from '@/lib/simulator/tabs/simulator-tab-label'
+import { translate } from '@/i18n/i18n'
 
 type UseEmulatorPaneManualLaunchEventsArgs = {
   worktreeId: string
@@ -53,7 +54,15 @@ export function useEmulatorPaneManualLaunchEvents({
         return
       }
       setLoading(false)
-      setError(detail?.message ?? 'Could not start the emulator.')
+      const fallbackMessage = translate(
+        'auto.components.emulator.pane.manualLaunchFailed',
+        'Could not start the emulator.'
+      )
+      setError(
+        !detail?.message || detail.message === 'Could not start the emulator.'
+          ? fallbackMessage
+          : detail.message
+      )
       if (tabId) {
         useAppStore.getState().setTabLabel(tabId, SIMULATOR_DEFAULT_TAB_LABEL)
       }

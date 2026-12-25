@@ -1,21 +1,21 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import type { BotRef } from '@/lib/bot-hosts'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
+import { openSystemHttpLinkReportingOutcome } from '@/lib/browser/navigation/http-link-routing'
 import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX,
   slackConfigTokenKind
 } from '../../../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 
 export type SlackBrowserHandoff = (
   opening: Promise<boolean>,
@@ -26,7 +26,6 @@ const SLACK_APPS_URL = 'https://api.slack.com/apps'
 
 /** Paste a workspace's configuration refresh token; it is cleared the moment it is sent. */
 export function SlackConfigTokenForm({
-  hostId,
   submitLabel,
   busy,
   error,
@@ -39,7 +38,6 @@ export function SlackConfigTokenForm({
   onTokenChange,
   browser
 }: {
-  hostId: ExecutionHostId
   submitLabel: string
   busy: boolean
   error: string | null
@@ -85,9 +83,12 @@ export function SlackConfigTokenForm({
     awaitingCopy.current = null
     reads.current++
   }
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const tokenError = useFieldError(attempted && !trimmed)
   const send = (value: string): void => {
     cancelClipboardRead()
     setAccessPasted(false)
+    setAttempted(false)
     setToken('')
     onSubmit(value)
   }
@@ -103,18 +104,19 @@ export function SlackConfigTokenForm({
         setToken(text.trim())
       }
     } else if (kind === 'access') {
+      setAttempted(false)
       setToken('')
       setAccessPasted(true)
     }
     return kind !== null
   }
 
+  // This computer's regular browser, as the picker's default: the token is pasted here either way.
   const openSlack = (): void => {
-    awaitingCopy.current = Promise.resolve(
-      openBotHostPageOrSay(hostId, SLACK_APPS_URL, { local: 'system' }) !== 'unrouted'
-    )
+    reads.current++
+    awaitingCopy.current = openSystemHttpLinkReportingOutcome(SLACK_APPS_URL)
   }
-  const browserButton = browser && !compact && !isPairedWebClientWindow() && (
+  const browserButton = browser && !compact && (
     <ConnectorPageBrowserPicker
       bot={browser.bot}
       url={SLACK_APPS_URL}
@@ -124,7 +126,7 @@ export function SlackConfigTokenForm({
       onBeforeOpen={(destination, opening, cancel) => {
         reads.current++
         awaitingCopy.current = destination === 'regular' ? opening : null
-        if (destination === 'local' && !browser.bot.hostId.startsWith('runtime:')) {
+        if (destination === 'local') {
           return browser.onLocalBrowserOpen?.(opening, cancel)
         }
       }}
@@ -132,6 +134,16 @@ export function SlackConfigTokenForm({
         if (destination !== 'regular') {
           browser.stepAside(currentToken.current, localPage)
         }
+      }}
+      onCopyLink={() => {
+        cancelClipboardRead()
+        void window.api.ui.writeClipboardText(SLACK_APPS_URL).then(
+          () => toast.success(t('bots.slack.token.linkCopied', 'Slack app settings link copied')),
+          () =>
+            toast.error(
+              t('bots.slack.token.copyFailed', 'Couldn’t copy {{url}}', { url: SLACK_APPS_URL })
+            )
+        )
       }}
     />
   )
@@ -174,8 +186,10 @@ export function SlackConfigTokenForm({
       placeholder={compact ? `${SLACK_CONFIG_REFRESH_TOKEN_PREFIX}…` : undefined}
       autoComplete="off"
       spellCheck={false}
+      aria-invalid={error !== null || accessPasted}
+      {...tokenError.props}
       value={token}
-      aria-invalid={error !== null}
+
       onChange={(event) => {
         // What is typed wins over a clipboard read still pending.
         reads.current++
@@ -190,11 +204,7 @@ export function SlackConfigTokenForm({
     />
   )
   const submit = (
-    <Button
-      type="submit"
-      variant={inlineSubmit ? 'outline' : 'default'}
-      disabled={busy || !trimmed}
-    >
+    <Button type="submit" variant={inlineSubmit ? 'outline' : 'default'} disabled={busy}>
       {submitLabel}
     </Button>
   )
@@ -204,6 +214,7 @@ export function SlackConfigTokenForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
+        setAttempted(true)
         if (!trimmed || busy) {
           return
         }
@@ -257,6 +268,7 @@ export function SlackConfigTokenForm({
           <div className={inlineSubmit ? 'min-w-0 flex-1' : undefined}>{field}</div>
           {inlineSubmit ? submit : null}
         </div>
+        {tokenError.hint}
         {accessPasted ? (
           <p className="text-xs text-destructive">
             {t(

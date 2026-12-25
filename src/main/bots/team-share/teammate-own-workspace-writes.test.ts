@@ -14,9 +14,11 @@ import {
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { createExistingWorktreeWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
-import { readBotConversationActsFor } from '../bot-conversation-acts-for'
+import { readBotConversationActsFor } from '../access/bot-conversation-acts-for'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { observeStructuredWorker } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
   B,
   C,
@@ -493,6 +495,64 @@ it("starts a worker from a teammate's terminal in the Home in their own workspac
   }
 })
 
+it("keeps a teammate's chat worker in the Home, resting in their own workspace, held by its worker", async () => {
+  const { r, K, probe, openTerminal, ownersTerminal } = await teammateHome()
+  r.profile.updateSettings({ agentDefaultSurface: 'chat' })
+  const asker = await openTerminal('mate-desk')
+  await chatTabCommandsSettled()
+  try {
+    const before = await probe.ownerState()
+    void r.send(
+      'owner-desk',
+      'orchestration.workerStart',
+      { from: asker.terminal, spec: 'Check the build', worktree: 'current', agent: 'codex' },
+      undefined,
+      ORCHESTRATION_CONTRACT_VERSION
+    )
+    const chat = await vi.waitFor(
+      () => {
+        const chats = (r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs ?? []).flatMap((tab) =>
+          tab.type === 'agent-session' ? [tab] : []
+        )
+        expect(chats).toHaveLength(1)
+        return chats[0]!
+      },
+      { timeout: 10_000 }
+    )
+    // Its chat rests with no host tab row; only its own list holds it.
+    const worker = structuredWorkerIdentities.getBySessionId(chat.sessionId)
+    expect(worker).not.toBeNull()
+    expect(r.runtime.getOrchestrationDispatchAuthority(worker!.handle)).toMatchObject({
+      paneKey: worker!.paneKey
+    })
+    // Before its agent first starts, it reads as resting, not exited.
+    expect(observeStructuredWorker({ sessionId: chat.sessionId }).status).not.toBe('exited')
+    await chatTabCommandsSettled()
+
+    // The unawaited start binds its Dispatch to the worker once custody holds it.
+    const db = r.runtime.getOrchestrationDb()
+    const run = await vi.waitFor(
+      () => {
+        const latest = db.getLatestDispatchForTerminal(worker!.handle, worker!.paneKey)
+        expect(latest).toBeDefined()
+        return latest!
+      },
+      { timeout: 10_000 }
+    )
+    expect(db.getWorkerDispatch(run.id)).toMatchObject({ last_error: null })
+    expect(tabIds(await r.list('owner-desk', `id:${r.home}`))).toEqual([ownersTerminal.id])
+    // Its acts-for stamp tells every window to reread the agents list; no tab moves.
+    expect(probe.relays.filter((relay) => relay.name !== 'botsChanged')).toEqual([])
+    expect(await probe.ownerState()).toBe(before)
+
+    // Its teammate closing the tab lets it go, as the owner's close does.
+    await r.closeMine(chat.sessionId)
+    expect(r.runtime.getOrchestrationDispatchAuthority(worker!.handle)).toBeNull()
+  } finally {
+    probe.close()
+  }
+})
+
 it("starts a teammate's saved terminal again in their own workspace when they open it after a restart", async () => {
   const { r, K, probe, openTerminal, ownersTerminal } = await teammateHome()
   probe.close()
@@ -582,7 +642,7 @@ it("starts a terminal worker from a teammate's chat in the Home in their own wor
       runtime: r.runtime,
       worktreeId: r.home,
       agent: 'codex',
-      taskId: 'task-1',
+      title: 'worker-task-1',
       effects: [],
       person: r.runtime.chatTabPersonOf(C)
     })

@@ -161,6 +161,18 @@ describe('matchesActivityInboxSearch', () => {
     expect(matchesActivityInboxSearch(entry, 'qa bot')).toBe(true)
     expect(matchesActivityInboxSearch(entry, 'unrelated-term')).toBe(false)
   })
+
+  it('finds a worktree whose stored (NFD) name is typed composed (NFC)', () => {
+    const nfdName = '한글폴더'.normalize('NFD')
+    const entry = makeAgentEntry({
+      displayName: nfdName,
+      branch: nfdName
+    })
+
+    expect(matchesActivityInboxSearch(entry, '한글폴더')).toBe(true)
+    expect(matchesActivityInboxSearch(entry, nfdName)).toBe(true)
+    expect(matchesActivityInboxSearch(entry, 'unrelated-term')).toBe(false)
+  })
 })
 
 function makeItemEntry(
@@ -253,15 +265,12 @@ describe('filterActivityInboxEntries', () => {
     expect(unreadsOnly([blocked, outcome])).toEqual(['agent:blocked', 'agent:outcome'])
   })
 
-  it('drops a gone row under Unreads unless it was read there this visit', () => {
+  it('drops a gone row under Unreads unless it was opened there this visit', () => {
     const goneItem = makeItemEntry('item:gone', { read: true, gone: true })
     const goneUnread = makeItemEntry('item:gone-unread', { gone: true })
     const goneAccess = makeAccessEntry({ gone: true })
     expect(unreadsOnly([goneItem, goneUnread, goneAccess])).toEqual([])
     expect(unreadsOnly([goneItem, goneUnread], new Set(['item:gone']))).toEqual(['item:gone'])
-    // A read outcome kept this visit stays too.
-    const readOutcome = makeAgentEntry({ state: 'done', read: true })
-    expect(unreadsOnly([readOutcome], new Set([readOutcome.key]))).toEqual([readOutcome.key])
   })
 
   it('lists everything with Unreads off', () => {
@@ -296,10 +305,12 @@ describe('keptListedOnOpen', () => {
     ])
   })
 
-  it('keeps an opened agent listed, and no access request', () => {
+  it('drops an opened outcome once read and keeps a live ask only while it needs attention', () => {
+    const kept = new Set(keptListedOnOpen(makeAgentEntry()))
+    expect(unreadsOnly([makeAgentEntry({ read: true })], kept)).toEqual([])
     const agent = makeAgentEntry({ state: 'waiting', ask: true, todo: true, read: true })
-    expect(keptListedOnOpen(agent)).toEqual([agent.key])
-    expect(shownOnceGone(agent)).toEqual([agent.key])
+    expect(unreadsOnly([agent], new Set(keptListedOnOpen(agent)))).toEqual([agent.key])
+    expect(shownOnceGone(agent)).toEqual([])
     expect(keptListedOnOpen(makeAccessEntry())).toEqual([])
   })
 })

@@ -3,6 +3,7 @@ import {
   buildWindowsDispatchBriefPointer,
   getOrcaDispatchBriefPointerDispatchId
 } from './dispatch-brief-pointer'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
 export { getOrcaDispatchBriefPointerDispatchId }
 
@@ -42,7 +43,7 @@ export function findOrcaDispatchPreambleStart(value: string): number {
 
 function skipTrimWhitespace(value: string, from: number, scanEnd: number): number {
   let index = from
-  while (index < scanEnd && isEcmaTrimWhitespace(value.charCodeAt(index))) {
+  while (index < scanEnd && isWhitespaceCode(value.charCodeAt(index))) {
     index++
   }
   return index
@@ -72,7 +73,7 @@ export function compactDispatchPromptForStatus(
   if (idMarkerIndex !== -1) {
     const afterId = scan.slice(idMarkerIndex + ORCA_DISPATCH_STATUS_TASK_ID_MARKER.length)
     let idStart = 0
-    while (idStart < afterId.length && isEcmaTrimWhitespace(afterId.charCodeAt(idStart))) {
+    while (idStart < afterId.length && isWhitespaceCode(afterId.charCodeAt(idStart))) {
       idStart++
     }
     const idRest = afterId.slice(idStart)
@@ -164,20 +165,4 @@ export function orcaDispatchTaskBodyOffset(value: string): number | undefined {
 
 function isLineBreak(code: number): boolean {
   return code === 10 || code === 13
-}
-
-function isEcmaTrimWhitespace(code: number): boolean {
-  return (
-    code === 0x20 ||
-    (code >= 0x09 && code <= 0x0d) ||
-    code === 0xa0 ||
-    code === 0x1680 ||
-    (code >= 0x2000 && code <= 0x200a) ||
-    code === 0x2028 ||
-    code === 0x2029 ||
-    code === 0x202f ||
-    code === 0x205f ||
-    code === 0x3000 ||
-    code === 0xfeff
-  )
 }

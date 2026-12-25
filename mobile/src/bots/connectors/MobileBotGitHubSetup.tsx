@@ -20,8 +20,8 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ConnectorHandoff, useFollowHost } from './MobileConnectorAccountParts'
 import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
@@ -236,16 +236,22 @@ export function MobileBotGitHubSetup(props: {
               accent
               title={t('bots.github.setup.install', 'Install the Orca app')}
               subtitle={
-                trip.status === 'linked' && trip.link?.install === 'requested'
+                state?.ipAllowListBlocked
                   ? t(
-                      'bots.github.connect.requested',
-                      'An owner of the organization has been asked to approve the Orca app.'
+                      'bots.github.connect.ipAllowList',
+                      'Your organization\'s IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on "Enable IP allow list configuration for installed GitHub Apps".'
                     )
-                  : t(
-                      'bots.github.connect.notInstalled',
-                      'The Orca app is not on any of your repositories yet.'
-                    )
+                  : trip.status === 'linked' && trip.link?.install === 'requested'
+                    ? t(
+                        'bots.github.connect.requested',
+                        'An owner of the organization has been asked to approve the Orca app.'
+                      )
+                    : t(
+                        'bots.github.connect.notInstalled',
+                        'The Orca app is not on any of your repositories yet.'
+                      )
               }
+              subtitleLines={state?.ipAllowListBlocked ? 0 : 2}
               accessory={
                 opened ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
               }

@@ -1,13 +1,14 @@
 import { RateLimitServiceResultPolicy } from './service-result-policy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
-import {
-  isSystemDefaultClaudeAuth,
-  type MiniMaxResolvedConfig,
-  type ZcodePlanResolvedConfig,
-  type DeepSeekResolvedConfig,
-  type OpenCodeGoResolvedConfig,
-  toErrorMessage
-} from './service-types'
+import { isSystemDefaultClaudeAuth } from './service-types'
+import { CursorUsage } from './sibling-providers/cursor-usage'
+import { DeepSeekUsage } from './sibling-providers/deepseek-usage'
+import { GrokUsage } from './sibling-providers/grok-usage'
+import { KimiUsage } from './sibling-providers/kimi-usage'
+import { MiniMaxUsage } from './sibling-providers/minimax-usage'
+import { OpenCodeGoUsage } from './sibling-providers/opencode-go-usage'
+import type { SiblingProviderHost } from './sibling-providers/sibling-provider-host'
+import { ZcodeUsage } from './sibling-providers/zcode-usage'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type {
   CodexAccountSelectionTarget,
@@ -20,7 +21,8 @@ import type {
   CodexRateLimitResetOutcome,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { ApiKeyFileUnreadableError } from '../../credentials/api-key-file-unreadable-error'
+import { errorMessage } from '../../../shared/errors/error-message'
+import type { CredentialWatchedProvider } from './credential-change-fingerprint'
 
 const CODEX_RESET_REFRESH_RETRIES = 3
 const CODEX_RESET_REFRESH_DELAY_MS = 250
@@ -49,6 +51,31 @@ function codexResetUsageVisible(
 }
 
 export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResultPolicy {
+  private readonly siblingProviderHost: SiblingProviderHost = {
+    providerUsageGate: this.providerUsageGate,
+    lastActiveFailureRetryAtByProvider: this.lastActiveFailureRetryAtByProvider,
+    currentState: () => this.state,
+    updateState: (next) => this.updateState(next),
+    networkProxySettings: () => this.networkProxySettingsResolver?.(),
+    isProviderUsageEnabled: (provider) => this.isProviderUsageEnabled(provider),
+    providerUsageAbortSignal: (provider) => this.providerUsageGate.signal(provider),
+    withFetchingStatus: (...args) => this.withFetchingStatus(...args),
+    applyStalePolicy: (...args) => this.applyStalePolicy(...args),
+    trackActiveFailureStreak: (...args) => this.trackActiveFailureStreak(...args),
+    trackWatchedProviderSettlement: (...args) => this.trackWatchedProviderSettlement(...args),
+    watchHostCredential: (...args) => this.watchHostCredential(...args)
+  }
+  protected readonly cursorUsage = new CursorUsage(this.siblingProviderHost)
+  protected readonly deepSeekUsage = new DeepSeekUsage(this.siblingProviderHost)
+  protected readonly grokUsage = new GrokUsage(
+    this.siblingProviderHost,
+    this.grokAuthConfiguredAtStart
+  )
+  protected readonly kimiUsage = new KimiUsage(this.siblingProviderHost)
+  protected readonly miniMaxUsage = new MiniMaxUsage(this.siblingProviderHost)
+  protected readonly openCodeGoUsage = new OpenCodeGoUsage(this.siblingProviderHost)
+  protected readonly zcodeUsage = new ZcodeUsage(this.siblingProviderHost)
+
   protected async resolveCodexHome(target?: CodexAccountSelectionTarget): Promise<{
     skip: boolean
     homePath: string | null
@@ -67,13 +94,32 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
         }
   }
 
-  // WSL home resolution probes wsl.exe; chain it so other providers start immediately.
-  protected async fetchKimiWithResolvedHome(): Promise<ProviderRateLimits> {
-    const [home, { fetchKimiRateLimits }] = await Promise.all([
-      this.kimiHomeResolver?.(),
-      import('../providers/kimi/kimi-fetcher')
-    ])
-    return fetchKimiRateLimits({ home })
+  protected watchHostCredential(
+    provider: CredentialWatchedProvider,
+    runtime: 'host' | 'wsl',
+    homeOrConfigDir: string | null | undefined,
+    signal?: AbortSignal
+  ): Promise<void> {
+    return this.credentialChangeWatcher.watchHost(provider, runtime, homeOrConfigDir, signal)
+  }
+
+  protected clearAccountObservationState(provider: 'claude' | 'codex'): void {
+    this.usageReadingAccounts[provider] = undefined
+    this.credentialChangeWatcher.clear(provider)
+    if (provider === 'claude') {
+      this.lastClaudeAuthSnapshot = null
+      this.liveClaudeUsage = null
+    }
+  }
+
+  protected trackWatchedProviderSettlement(
+    provider: CredentialWatchedProvider,
+    reading: ProviderRateLimits
+  ): void {
+    this.trackActiveFailureStreak(provider, reading)
+    if (reading.status === 'ok') {
+      this.credentialChangeWatcher.clear(provider)
+    }
   }
 
   protected isSameCodexTarget(
@@ -118,7 +164,8 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     target: NormalizedCodexAccountSelectionTarget,
     codexHomePath: string | null,
     stateBeforeReset: RateLimitState,
-    outcome: CodexRateLimitResetOutcome
+    outcome: CodexRateLimitResetOutcome,
+    codexGeneration: number
   ): Promise<RateLimitState> {
     let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
       provider: 'codex',
@@ -150,7 +197,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
           session: null,
           weekly: null,
           updatedAt: Date.now(),
-          error: toErrorMessage(error),
+          error: errorMessage(error),
           status: 'error'
         }
       } finally {
@@ -164,6 +211,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     const currentCodexHome = await this.resolveCodexHome(target)
     // Skips carry no provenance; never publish them as System Default usage.
     const stillActive =
+      codexGeneration === this.codexFetchGeneration &&
       !currentCodexHome.skip &&
       this.isSameCodexTarget(this.codexFetchTarget, target) &&
       this.getCodexProvenance(target, currentCodexHome.homePath) ===
@@ -200,83 +248,5 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
 
   protected shouldAllowClaudeUsagePanelSupplement(): boolean {
     return process.platform !== 'win32'
-  }
-
-  protected async resolveOpenCodeGoConfig(): Promise<OpenCodeGoResolvedConfig> {
-    const config = this.openCodeGoConfigResolver?.() ?? {
-      sessionCookie: '',
-      workspaceIdOverride: ''
-    }
-    try {
-      return {
-        ...config,
-        apiKey: (await this.openCodeGoApiKeyResolver?.()) ?? '',
-        apiKeyError: null,
-        apiKeyReadSkipped: false
-      }
-    } catch (error) {
-      // Transient key-file failure supplies no verdict; skip this cycle without blaming credentials.
-      if (error instanceof ApiKeyFileUnreadableError) {
-        return { ...config, apiKey: '', apiKeyError: null, apiKeyReadSkipped: true }
-      }
-      // Cookie/store fallback remains usable when the saved key cannot decrypt.
-      return {
-        ...config,
-        apiKey: '',
-        apiKeyError:
-          'OpenCode Go API key could not be decrypted. Re-enter or clear the key in Settings.',
-        apiKeyReadSkipped: false
-      }
-    }
-  }
-
-  protected async resolveMiniMaxConfig(): Promise<MiniMaxResolvedConfig> {
-    try {
-      return {
-        config: (await this.miniMaxConfigResolver?.()) ?? {
-          sessionCookie: '',
-          groupId: '',
-          models: 'general',
-          endpoint: 'overseas',
-          apiKey: ''
-        },
-        error: null
-      }
-    } catch (error) {
-      // Cookie failure affects MiniMax only, not sibling refreshes.
-      return {
-        config: {
-          sessionCookie: '',
-          groupId: '',
-          models: 'general',
-          endpoint: 'overseas',
-          apiKey: ''
-        },
-        error: toErrorMessage(error)
-      }
-    }
-  }
-
-  protected async resolveZcodePlanConfig(): Promise<ZcodePlanResolvedConfig> {
-    try {
-      return {
-        config: (await this.zcodePlanConfigResolver?.()) ?? { site: 'zai', apiKey: '' },
-        error: null
-      }
-    } catch (error) {
-      // Key decryption failure affects ZCode only, not sibling refreshes.
-      return { config: { site: 'zai', apiKey: '' }, error: toErrorMessage(error) }
-    }
-  }
-
-  protected async resolveDeepSeekConfig(): Promise<DeepSeekResolvedConfig> {
-    try {
-      return {
-        config: (await this.deepSeekConfigResolver?.()) ?? { apiKey: '', source: null },
-        error: null
-      }
-    } catch (error) {
-      return { config: { apiKey: '', source: null }, error: toErrorMessage(error) }
-    }
   }
 }

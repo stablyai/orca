@@ -9,7 +9,11 @@ import {
 } from './workspace-layout-sleep-wake-params'
 import { RenameTabsCommand } from './workspace-layout-rename-tabs-params'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
-import { SetGroupRatiosCommand, SetPaneRatiosCommand } from './workspace-layout-ratio-params'
+import {
+  SetDrawnGroupRatiosCommand,
+  SetGroupRatiosCommand,
+  SetPaneRatiosCommand
+} from './workspace-layout-ratio-params'
 import {
   ApplyDefaultTabsCommand,
   CreateTerminalTabCommand,
@@ -21,7 +25,11 @@ export const LayoutSubscribeParams = lazyZodSchema(() =>
   z
     .object({
       /** Workspace keys to receive; every workspace when absent or 'all'. */
-      workspaces: z.union([z.literal('all'), z.array(z.string().min(1))]).optional()
+      workspaces: z.union([z.literal('all'), z.array(z.string().min(1))]).optional(),
+      /** Paired server environment to fan out from desktop main's single upstream stream. */
+      environmentId: z.string().min(1).optional(),
+      /** Refresh a live paired upstream before emitting the initial snapshot (stall recovery). */
+      refresh: z.literal(true).optional()
     })
     .nullish()
 )
@@ -60,7 +68,13 @@ export const LayoutReportViewParams = lazyZodSchema(() =>
     /** Each named workspace's whole view; older servers strip it and keep the group only. */
     viewByWorkspace: z.record(z.string().min(1), reportedWorkspaceView()).optional(),
     /** A re-send after a reconnect, not a change the user made: it never outranks a live report. */
-    refresh: z.literal(true).optional()
+    refresh: z.literal(true).optional(),
+    /** Window identity within a shared control connection; omitted by older callers. */
+    viewId: z.string().min(1).optional(),
+    /** Explicit cleanup when a paired desktop window closes while its control connection stays open. */
+    closed: z.literal(true).optional(),
+    /** Full set of currently live window viewIds on this connection; prunes crashed windows without closing the socket. */
+    liveViewIds: z.array(z.string().min(1)).optional()
   })
 )
 
@@ -147,6 +161,12 @@ function buildWorkspaceLayoutApplySchema() {
 
   const PromotePreviewTabCommand = z.object({ type: z.literal('promotePreviewTab'), ...onTab })
 
+  const ClearEditorFileUntitledCommand = z.object({
+    type: z.literal('clearEditorFileUntitled'),
+    workspace,
+    fileId: z.string().min(1)
+  })
+
   /** The window applied the workspace's default tabs (or it had none); main records it, once. */
   const SetDefaultTabsAppliedCommand = z.object({
     type: z.literal('setDefaultTabsApplied'),
@@ -164,7 +184,7 @@ function buildWorkspaceLayoutApplySchema() {
     split: NewGroupSplit
   })
 
-  /** Move restored editor tabs to the window-resolved owning workspace, preserving proposed IDs (F42). */
+  /** Move restored editor tabs to the window-resolved owning workspace, preserving proposed IDs. */
   const MoveTabToWorkspaceCommand = z.object({
     type: z.literal('moveTabToWorkspace'),
     workspace,
@@ -216,6 +236,7 @@ function buildWorkspaceLayoutApplySchema() {
       pane.RenamePaneCommand,
       pane.EqualizePanesCommand,
       pane.MovePaneCommand,
+      pane.MovePaneToTabCommand,
       SetPaneRatiosCommand,
       pane.SetChatPaneCommand,
       pane.MoveTabCommand,
@@ -224,6 +245,7 @@ function buildWorkspaceLayoutApplySchema() {
       pane.CreateEmptyGroupCommand,
       pane.CloseEmptyGroupCommand,
       SetGroupRatiosCommand,
+      SetDrawnGroupRatiosCommand,
       pane.CloseTabsCommand,
       pane.RenameTabCommand,
       RenameTabsCommand,
@@ -237,6 +259,7 @@ function buildWorkspaceLayoutApplySchema() {
       pane.OpenEditorTabCommand,
       OpenAgentSessionTabCommand,
       PromotePreviewTabCommand,
+      ClearEditorFileUntitledCommand,
       OpenSimulatorTabCommand,
       OpenRoomTabCommand,
       MoveTabToWorkspaceCommand,
@@ -247,7 +270,9 @@ function buildWorkspaceLayoutApplySchema() {
       RestartPaneCommand,
       SetDefaultTabsAppliedCommand,
       ApplyDefaultTabsCommand
-    ])
+    ]),
+    /** Force save-first durability on the server (used by paired-server ownership-port commits). */
+    durable: z.boolean().optional()
   })
 }
 

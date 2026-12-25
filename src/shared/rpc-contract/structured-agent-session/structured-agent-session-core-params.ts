@@ -89,6 +89,15 @@ export const CreateSupportParams = lazyZodSchema(() =>
     .strict()
 )
 
+export const PickedAgent = lazyZodSchema(() =>
+  z
+    .object({
+      agent: StructuredAgent,
+      permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
+    })
+    .strict()
+)
+
 export const SendParams = lazyZodSchema(() =>
   z
     .object({
@@ -100,16 +109,9 @@ export const SendParams = lazyZodSchema(() =>
       /** Preserve composer options until dispatch; requires agent-session.send-options.v1. Operation fingerprint only. */
       options: AgentSessionOptions.optional(),
       selection: AgentSessionSelectionSchema.optional(),
-      /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v1. */
+      /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v2. */
       optionsAgent: StructuredAgent.optional(),
-      targetSelection: z
-        .object({
-          agent: StructuredAgent,
-          options: AgentSessionOptions.optional(),
-          permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
-        })
-        .strict()
-        .optional(),
+      targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
       usageLimitContinuation: z
@@ -195,6 +197,16 @@ export const QueuedMessageActionParams = lazyZodSchema(() =>
     .strict()
 )
 
+/** Older clients and host-initiated sends only identify the card. */
+export const QueuedMessageSendParams = lazyZodSchema(() =>
+  QueuedMessageActionParams.extend({
+    expectedBodyFingerprint: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional()
+  })
+)
+
 /** Resume dispatch after Stop/restart pauses; gated like queued draft actions. */
 export const QueuedMessagesResumeParams = lazyZodSchema(() =>
   z.object({ envelope: MutationEnvelope }).strict()
@@ -206,6 +218,7 @@ export const QueuedMessagesSendAllParams = lazyZodSchema(() =>
       envelope: MutationEnvelope,
       batch: z
         .object({
+          liveTurnId: Identifier('Invalid turn id').optional(),
           revision: z.string().min(1).max(1024),
           messageIds: z.array(Identifier('Invalid queued message id')).min(2).max(16384)
         })
@@ -233,6 +246,13 @@ export const SetOptionParams = lazyZodSchema(() =>
     envelope: MutationEnvelope,
     key: Identifier('Invalid option key'),
     value: z.string().max(MAX_OPTION_LABEL)
+  })
+)
+
+export const SetTargetSelectionParams = lazyZodSchema(() =>
+  z.strictObject({
+    envelope: MutationEnvelope,
+    targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).nullable()
   })
 )
 

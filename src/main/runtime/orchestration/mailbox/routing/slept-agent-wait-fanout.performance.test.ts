@@ -258,13 +258,13 @@ it.each([100, 1_000])(
         if (!counting.has(leaves)) {
           counting.add(leaves)
           for (const [name, iterate] of [
-            [Symbol.iterator, Map.prototype.entries],
-            ['entries', Map.prototype.entries],
-            ['values', Map.prototype.values]
+            [Symbol.iterator, leaves[Symbol.iterator]],
+            ['entries', leaves.entries],
+            ['values', leaves.values]
           ] as const) {
             Object.defineProperty(leaves, name, {
               configurable: true,
-              value: function* () {
+              *value() {
                 for (const item of { [Symbol.iterator]: () => iterate.call(leaves) }) {
                   leafVisits += checking ? 1 : 0
                   yield item

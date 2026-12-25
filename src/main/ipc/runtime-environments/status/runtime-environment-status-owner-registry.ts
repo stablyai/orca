@@ -10,6 +10,7 @@ import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from '../conn
 import { createRuntimeEnvironmentStatusOwner } from './runtime-environment-status-owner'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import type * as Transports from '../connections/runtime-environment-request-connections'
+import { noteRuntimeEnvironmentTransportPublished } from '../connections/runtime-environment-transport-publication'
 
 type RegistryTransports = Pick<
   typeof Transports,
@@ -80,6 +81,7 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
       })
       cached = { key, owner }
       statusOwners.set(environment.id, cached)
+      noteRuntimeEnvironmentTransportPublished(environment.id)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         owner.dispose()
       }
@@ -106,6 +108,10 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
   ): RuntimeHostStatusOwner | undefined {
     return statusOwners.get(environmentId)?.owner
   }
+  function listRuntimeEnvironmentStatusOwnerIds(): Iterable<string> {
+    return statusOwners.keys()
+  }
+
   function retireRuntimeEnvironmentStatusOwner(environmentId: string): void {
     const status = statusOwners.get(environmentId)
     statusOwners.delete(environmentId)
@@ -119,6 +125,7 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
     getRuntimeEnvironmentStatusSnapshot,
     getRuntimeEnvironmentStatusSnapshots,
     getOwnedRuntimeEnvironmentStatusOwner,
+    listRuntimeEnvironmentStatusOwnerIds,
     retireRuntimeEnvironmentStatusOwner
   }
 }

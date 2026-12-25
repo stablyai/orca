@@ -1,5 +1,5 @@
 /**
- * The general migration's per-distro state (D3a-2), as main publishes it. Read only while WSL
+ * The general migration's per-distro state, as main publishes it. Read only while WSL
  * hosts are on in this window: with them off nothing subscribes and no IPC is made. A toast
  * marks a live change to done or parked, never a state that was already there on load.
  */
@@ -8,10 +8,23 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
+import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
+import { showWslAutoMoveNotices, wslAutoMoveNoticesGainNames } from './wsl-move-auto-move-notice'
+import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+import { useAppStore } from '@/store'
 
-type StatusState = { records: Record<string, WslMoveOrchestratorRecord> }
+/** A skipped repo's name for the auto-move notice, from the lists this window holds. */
+function repoName(repoId: string): string | undefined {
+  return useAppStore.getState().repos.find((repo) => repo.id === repoId)?.displayName
+}
 
-export const useWslMoveOrchestratorStatus = create<StatusState>(() => ({ records: {} }))
+/** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
+type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
+
+export const useWslMoveOrchestratorStatus = create<StatusState>(() => ({
+  records: {},
+  choicesLoaded: false
+}))
 
 /**
  * WSL compares distro names case-insensitively. Not the journal key from wsl-move-cutover: that
@@ -44,6 +57,10 @@ function announce(
     if (record.state.kind === before) {
       continue
     }
+    // Orca's own moves have a notice that stays until dismissed instead.
+    if (wslMoveVisibleNotice(record)) {
+      continue
+    }
     if (record.state.kind === 'done') {
       toast.success(
         translate('wslMove.orchestrator.doneToast', 'Projects moved to the {{distro}} host', {
@@ -63,27 +80,43 @@ function announce(
 export function followWslMoveOrchestratorStatus(): () => void {
   let live = true
   let loaded = false
-  const stop = window.api.wslMove.onOrchestratorStatus((list) => {
+  const stop = window.api.wslMove.onOrchestratorStatus((list, choicesLoaded) => {
     if (!live) {
       return
     }
     const next = byDistro(list)
     if (loaded) {
-      announce(useWslMoveOrchestratorStatus.getState().records, next)
+      const previous = useWslMoveOrchestratorStatus.getState().records
+      announce(previous, next)
+      refreshWslMoveHostCatalogs(previous, next)
     }
     loaded = true
-    useWslMoveOrchestratorStatus.setState({ records: next })
+    useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })
+    showWslAutoMoveNotices(list, repoName)
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
     // A live update that arrived first is newer; null means main's first publish is the snapshot.
     if (live && !loaded && list) {
       loaded = true
-      useWslMoveOrchestratorStatus.setState({ records: byDistro(list) })
+      // Main answers a list only once the saved choices are read.
+      useWslMoveOrchestratorStatus.setState({ records: byDistro(list), choicesLoaded: true })
+      showWslAutoMoveNotices(list, repoName)
+    }
+  })
+  // After the move's reload the repo lists load after the notice (the host's rows first): redraw
+  // when a repo it could not name gains a name. A repo removed since never redraws it.
+  const stopNames = useAppStore.subscribe((state, previous) => {
+    if (live && loaded && state.repos !== previous.repos && wslAutoMoveNoticesGainNames(repoName)) {
+      showWslAutoMoveNotices(
+        Object.values(useWslMoveOrchestratorStatus.getState().records),
+        repoName
+      )
     }
   })
   return () => {
     live = false
     stop()
-    useWslMoveOrchestratorStatus.setState({ records: {} })
+    stopNames()
+    useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
   }
 }

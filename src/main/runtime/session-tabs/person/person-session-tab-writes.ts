@@ -2,7 +2,7 @@
 // its person (`TabPerson`): a user action the caller's, a system write the chat's stamp
 // (`chatTabPerson`). A teammate person's chat tab lands in their own workspace (`PersonChatTabs`);
 // an owner person's goes to the host's list.
-import { chatTabPersonOf } from '../../../bots/team-share/chat-tab-person'
+import { chatTabPersonOf, sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { ClientPageList } from '../../browser/client-pages/runtime-browser-client-page'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -13,8 +13,7 @@ import {
   type TabPerson,
   type TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { ReadonlyAutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { RuntimeAutomationCommandSurface } from '../../integrations/automations/runtime-automation-command-surface'
 import type {
   StructuredSessionRawPublicationInput,
   StructuredSessionTabPublicationInput
@@ -33,11 +32,8 @@ import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSessio
 export type PersonChatTabPublication = StructuredSessionTabPublicationInput & { person: TabPerson }
 
 export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeWithPersonSessionTabs {
-  abstract listAutomationRuns(): readonly ReadonlyAutomationRun[]
-  abstract showAutomation(id: string): Automation
   abstract restoreStructuredAgentSessionTabs(): Promise<void>
   abstract notifyMobileSessionTabsChanged(worktreeId?: string): void
-  protected abstract persistClientHostedBrowserPagesForWorktree(worktreeId: string): void
 
   abstract projectStructuredAgentSessionTab(input: StructuredSessionRawPublicationInput): void
   protected abstract changeWindowlessChatTabs(
@@ -58,6 +54,8 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     ...args: Parameters<ActivationMethods['activateMobileSessionTab']>
   ): ReturnType<ActivationMethods['activateMobileSessionTab']>
 
+  declare listAutomationRuns: RuntimeAutomationCommandSurface['listAutomationRuns']
+  declare showAutomation: RuntimeAutomationCommandSurface['showAutomation']
   declare readonly browserTabCreate: RuntimeEdgeCommandSurface['browserTabCreate']
   declare readonly browserTabClose: RuntimeEdgeCommandSurface['browserTabClose']
 
@@ -167,9 +165,24 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return this.personChatTabs.listOf(person, worktreeId)
   }
 
+  /** Whether the teammate a chat in their agent's Home is for still holds its tab in their own
+   *  workspace, which the host's tab table never records. */
+  teammateListsChat(sessionId: string, workspaceId: string): boolean {
+    if (!sharedHomeAgent(workspaceId, this.store?.getBots?.() ?? [])) {
+      return false
+    }
+    const list = this.personChatTabs.listOf(this.chatTabPerson(sessionId), workspaceId)
+    return list !== null && this.personChatTabs.holds(list, sessionId)
+  }
+
   /** Every person a gone chat's tab must close for: the owner, and each teammate holding it. */
   chatTabPeople(sessionId: string): TabPerson[] {
     return this.personChatTabs.people(sessionId)
+  }
+
+  /** Snapshot of all chat sessions currently held in any teammate's tab list. */
+  teammateChatTabSessionIds(): ReadonlySet<string> {
+    return this.personChatTabs.teammateHeldSessionIds()
   }
 
   /** Closes a chat's tab for each person, once per list: a teammate's in their own Home closes their

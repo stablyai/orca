@@ -2,29 +2,65 @@
 // field Session History, tabs and phones read, and the status feed carries it to every client.
 
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
-import { requireRenameStructuredHost } from '../creation/structured-agent-session-gate'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import { RenameParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
+import {
+  requireInstalledStructuredHost,
+  requireRenameStructuredHost
+} from '../creation/structured-agent-session-gate'
+import { adoptCodexThreadNames } from '../../../../agent-session/naming/codex-thread-name-adoption'
+import {
+  lineageLiveSession,
+  readAgentSessionRecordStore
+} from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  AdoptCodexThreadNamesParams,
+  RenameParams
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 
 export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
+  defineLayoutWriteMethod({
+    name: 'agentSession.adoptCodexThreadNames',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AdoptCodexThreadNamesParams,
+    handler: async (params, ctx) => {
+      const host = await requireInstalledStructuredHost(ctx)
+      await adoptCodexThreadNames(host.deps, params.sessionIds)
+      return {}
+    }
+  }),
   defineLayoutWriteMethod({
     name: 'agentSession.rename',
     permission: 'workspace',
     share: 'not-shared',
     params: RenameParams,
     handler: async (params, ctx) => {
-      const host = await requireRenameStructuredHost(ctx, params.sessionId)
+      const named = await requireRenameStructuredHost(ctx, params.sessionId)
+      // `orca agent list` prints a chat's /clear root; name the session running it now.
+      const store = readAgentSessionRecordStore()
+      const sessionId =
+        (store && lineageLiveSession(store, params.sessionId)?.sessionId) ?? params.sessionId
+      const host =
+        sessionId === params.sessionId ? named : await requireRenameStructuredHost(ctx, sessionId)
+      const expectation =
+        params.expectedName !== undefined || params.expectedNameSource !== undefined
+          ? {
+              ...(params.expectedName !== undefined ? { expectedName: params.expectedName } : {}),
+              ...(params.expectedNameSource !== undefined
+                ? { expectedNameSource: params.expectedNameSource }
+                : {})
+            }
+          : undefined
       const result = await host.setUserConversationName(
-        params.sessionId,
+        sessionId,
         params.name,
-        params.legacyAlias ? 'legacy-alias' : 'rename'
+        params.legacyAlias ? 'legacy-alias' : 'rename',
+        undefined,
+        expectation
       )
       if (!result) {
         throw new Error('agent_session_identity_required')
       }
-      return result
+      return { name: result.name, applied: result.applied }
     }
   })
 ]

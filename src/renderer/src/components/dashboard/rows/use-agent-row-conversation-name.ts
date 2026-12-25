@@ -1,16 +1,16 @@
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreEntry, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
-  useLiveRuntimePaneTitles,
+  useLivePaneTitlesValue,
   useLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { getAgentRowConversationName } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import { resolveAgentRowPaneLiveTitle } from './agent-row-pane-live-title'
-import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
+import { workspaceTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import type { AppState } from '@/store/types'
-import type { DashboardAgentRow } from './dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { useBotForChatTab } from '@/components/bots/bot-workspace'
 import { isOwnBotHome } from '../../../../../shared/bots/bot-home-of'
 
@@ -48,19 +48,21 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     parentPaneKey !== undefined &&
     parsePaneKey(parentPaneKey)?.tabId === agent.tab.id
   const cannotOwnTabName = agent.rowSource === 'subagent' || usesParentTab
-  const generatedTitlesEnabled = useAppStateValue(
-    (s) => !cannotOwnTabName && s.settings?.tabAutoGenerateTitle === true
+  const worktreeId = cannotOwnTabName ? null : agent.tab.worktreeId
+  const tabId = cannotOwnTabName ? null : agent.tab.id
+  const generatedTitlesEnabled = useAppStoreKeyWhen(
+    !cannotOwnTabName,
+    'settings',
+    (s) => s?.tabAutoGenerateTitle === true,
+    false
   )
-  const liveTab = useAppStateValue((s) =>
-    cannotOwnTabName
-      ? undefined
-      : getIndexedTab(s.tabsByWorktree[agent.tab.worktreeId], agent.tab.id)
+  const liveTab = useAppStoreEntry('tabsByWorktree', worktreeId, (tabs) =>
+    getIndexedTab(tabs, agent.tab.id)
   )
-  const structuredTab = useAppStateValue((s) =>
-    cannotOwnTabName
-      ? undefined
-      : structuredChatTabById(s.unifiedTabsByWorktree, agent.tab.worktreeId, agent.tab.id)
-  )
+  const structuredTab = useAppStoreEntry('unifiedTabsByWorktree', worktreeId, (tabs) => {
+    const tab = workspaceTabById(tabs, agent.tab.id)
+    return tab?.contentType === 'agent-session' ? tab : undefined
+  })
   const chatNaming = useStructuredChatTabNaming(structuredTab)
   const homeBot = useBotForChatTab(
     structuredTab ? agent.tab.worktreeId : null,
@@ -69,30 +71,15 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
   const conversationName =
     structuredTab && isOwnBotHome(homeBot, structuredTab.entityId) ? 'Home' : chatNaming.name
-  // Parse once per render; selectors run on every store write and must stay allocation-free.
   const ownLeafId = cannotOwnTabName ? null : parsePaneKey(agent.paneKey)?.leafId
-  const baselinePaneTitles = useAppStateValue((s) =>
-    cannotOwnTabName ? undefined : s.runtimePaneTitlesByTabId?.[agent.tab.id]
-  )
-  const livePaneTitles = useLiveRuntimePaneTitles(
-    cannotOwnTabName ? null : agent.tab.id,
-    baselinePaneTitles
+  const paneLiveTitle = useLivePaneTitlesValue(tabId, (layout, titles) =>
+    resolveAgentRowPaneLiveTitle(layout, titles, ownLeafId, agent.runtimePaneId)
   )
   const baseTab = liveTab ?? agent.tab
+  // A split pane never takes the tab's title, which follows whichever pane is focused.
   const liveTerminalTitle = useLiveTerminalTabTitle(
-    cannotOwnTabName ? null : agent.tab.id,
+    paneLiveTitle === undefined ? tabId : null,
     baseTab.title
-  )
-  // Select this split pane’s primitive title so sibling focus/title changes cannot rename or re-render its row.
-  const paneLiveTitle = useAppStateValue((s) =>
-    cannotOwnTabName
-      ? undefined
-      : resolveAgentRowPaneLiveTitle(
-          s.terminalLayoutsByTabId?.[agent.tab.id],
-          livePaneTitles,
-          ownLeafId,
-          agent.runtimePaneId
-        )
   )
   // Why: synthetic and same-tab child rows do not own the parent tab's name.
   if (cannotOwnTabName) {
@@ -100,7 +87,12 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   }
   const structuredName =
     structuredTab &&
-    structuredChatDisplayName(structuredTab.customLabel, conversationName, structuredTab.label)
+    structuredChatDisplayName(
+      structuredTab.customLabel,
+      conversationName,
+      structuredTab.label,
+      chatNaming.userNamed ? 'user' : undefined
+    )
   if (structuredName) {
     return { name: structuredName, forked: chatNaming.forkSourceId !== null }
   }

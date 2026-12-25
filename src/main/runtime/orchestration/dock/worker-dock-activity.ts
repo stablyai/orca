@@ -21,6 +21,10 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
+  /** The pane a fresh status was read from. */
+  paneKey?: string
+  /** Clean idle eviction; still ages out of the dock like an unverified row. */
+  exited?: true
 }
 type WorkerDockActivityStore = {
   revision: number
@@ -219,9 +223,12 @@ export function deriveActivity(
           backgroundWait: agentBackgroundWait(status) ?? undefined
         })
       : null
+    const evictedIdle = !fresh && session?.status === 'exited' && session.evictedIdle === true
     const state = !fresh
       ? session?.status === 'exited'
-        ? 'unexpected'
+        ? evictedIdle
+          ? 'idle'
+          : 'unexpected'
         : 'unavailable'
       : badge === 'working'
         ? 'running'
@@ -230,10 +237,17 @@ export function deriveActivity(
       ? JSON.stringify([row.process_incarnation, status.stateStartedAt, state])
       : state
     const kept = previous?.get(id)
-    if (kept?.episode === episode) {
+    const paneKey = fresh && pane ? pane : undefined
+    if (kept?.episode === episode && kept.paneKey === paneKey) {
       next.set(id, kept)
     } else {
-      next.set(id, { episode, state, changedAt: now })
+      next.set(id, {
+        episode,
+        state,
+        changedAt: kept?.episode === episode ? kept.changedAt : now,
+        ...(paneKey ? { paneKey } : {}),
+        ...(evictedIdle ? { exited: true } : {})
+      })
       changed = true
     }
   }

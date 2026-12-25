@@ -29,6 +29,8 @@ export type WorktreeStatResult =
       didFullScan: boolean
       dirGateMissed: boolean
       rootStatMissing: boolean
+      /** True when `commonDirPath` itself returned ENOENT/ENOTDIR (deleted/unmounted repo, not merely 0 linked worktrees). */
+      commonDirMissing?: boolean
       rootIdentity: string | null
       pokeCursor?: number
       sweepSlices?: number

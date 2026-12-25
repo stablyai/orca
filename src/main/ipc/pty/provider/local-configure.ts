@@ -1,11 +1,17 @@
+import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { ptyWorktreeId } from '../../../providers/local-pty/local-pty-provider-state'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { LocalPtyProviderOptions } from '../../../providers/local-pty/local-pty-provider-types'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
 import {
@@ -22,16 +28,15 @@ import {
   shouldStripInheritedOrcaCodexHome
 } from '../host-env/codex-home'
 import type { GetSelectedCodexHomePath } from '../host-env/types'
-import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
-import { localProvider } from './registry'
+import { isCurrentPtyExit, ptyOwnership } from '../../../providers/pty/ownership-state'
+import { localProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
 } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
-import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
+import { prepareAntigravityAccountForTerminalLaunch } from '../../../antigravity/native-account-launch'
 
 export function configureLocalPtyProvider(args: {
   runtime?: OrcaRuntimeService
@@ -50,13 +55,15 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx
   ) => {
-    await prepareAntigravityAccountForLaunch({
-      launchAgent: ctx?.launchAgent,
-      command: ctx?.command,
-      isWsl: ctx?.isWsl,
-      env: baseEnv,
-      envIsComplete: true
-    })
+    if (!ctx?.antigravityAccountPrepared) {
+      await prepareAntigravityAccountForTerminalLaunch({
+        launchAgent: ctx?.launchAgent,
+        command: ctx?.command,
+        isWsl: ctx?.isWsl,
+        env: baseEnv,
+        envIsComplete: true
+      })
+    }
     const codexSelectionTarget: CodexAccountSelectionTarget =
       ctx?.isWsl === true
         ? { runtime: 'wsl', wslDistro: ctx.wslDistro ?? null }
@@ -68,7 +75,9 @@ export function configureLocalPtyProvider(args: {
         : ((await getSelectedCodexHomePath?.(codexSelectionTarget, baseEnv)) ?? null)
     )
     const skipCodexHomeEnv = ctx?.isWsl === true && !selectedCodexHomePath
-    const ptySettings = getSettings?.()
+    const isWsl = ctx?.isWsl === true
+    const hooks = ptyHookSettings(getSettings, isWsl)
+    const ptySettings = hooks.settings
     await inheritOmpLaunchEnvironment(baseEnv, {
       shellPath: ctx?.shellPath,
       explicitEnv: ctx?.explicitEnv,
@@ -85,20 +94,34 @@ export function configureLocalPtyProvider(args: {
       launchCommand: ctx?.command
     })
     await getClaudeAgentViewService().readyForLaunch({
+      awaitingHookDecision: hooks.awaitingHookDecision,
       settings: ptySettings,
       isWsl: ctx?.isWsl,
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command
     })
-    const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
-    const [agentsOnPath, wslHookRelay] = await Promise.all([
-      agentStatusHooksEnabled
-        ? detectBareShellPluginAgentsOnPath(ptySettings)
-        : Promise.resolve(undefined),
-      ctx?.isWsl === true && agentStatusHooksEnabled
-        ? loadWslHookRelayManager()
-        : Promise.resolve(null)
-    ])
+    const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
+    const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
+      await Promise.all([
+        agentStatusHooksEnabled
+          ? detectBareShellPluginAgentsOnPath(
+              ptySettings,
+              ctx?.launchAgent || ctx?.command?.trim() ? undefined : hooks.pluginFiles
+            )
+          : Promise.resolve(undefined),
+        ctx?.isWsl === true && agentStatusHooksEnabled
+          ? loadWslHookRelayManager()
+          : Promise.resolve(null),
+        agentStatusHooksEnabled && claudeEnabled
+          ? isClaudeSideloadingRefused({
+              configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
+              env: { ...process.env, ...baseEnv },
+              machineOnly: ctx?.isWsl === true
+            })
+          : Promise.resolve(false),
+        runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+      ])
+    await readPersistedWindowsPathSegmentsAsync()
     const env = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
@@ -117,12 +140,15 @@ export function configureLocalPtyProvider(args: {
       shellPath: ctx?.shellPath,
       isWsl: ctx?.isWsl,
       wslDistro: ctx?.wslDistro ?? null,
-      agentStatusHooksEnabled,
+      ...hooks.options(),
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
-      disabledTuiAgents: ptySettings?.disabledTuiAgents,
+      claudeSideloadRefused,
       networkProxySettings: ptySettings,
-      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
+      explicitEnv: ctx?.explicitEnv,
+      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
+      hasPairedRemoteClients,
+      hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
     })
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE
@@ -167,12 +193,21 @@ export function configureLocalPtyProvider(args: {
         },
         async () => buildLocalSpawnEnv(id, baseEnv, ctx)
       ),
-    onSpawned: (id, incarnationId) => runtime?.onPtySpawned(id, incarnationId),
+    onSpawned: (id, incarnationId) => {
+      const worktreeId = ptyWorktreeId.get(id)
+      if (worktreeId) {
+        runtime?.windowOwnership?.bindPty(
+          id,
+          workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
+        )
+      }
+      runtime?.onPtySpawned(id, incarnationId)
+    },
     onExit: (id, code, incarnationId, cause) => {
       if (!isCurrentPtyExit({ id, incarnationId })) {
         return
       }
-      const viewShown = ORCA_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(id)
+      const viewShown = visibleRendererPtys.has(id)
       // Flush any withheld hidden-drop marker before teardown wipes drop memory so kept panes still restore final output.
       args.invalidateHiddenRendererPtyTail?.(id)
       clearProviderPtyState(id, { exitProven: true })

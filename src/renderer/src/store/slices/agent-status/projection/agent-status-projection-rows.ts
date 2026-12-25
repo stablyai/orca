@@ -1,14 +1,14 @@
 import type { AppState } from '../../../types'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { orchestrationForStatusRows } from '@/runtime/agent-orchestration/remote-row-orchestration'
 import {
   parseAgentStatusPaneIdentity,
   resolveAgentStatusWorktreeId,
   mergeAgentStatusOrchestration
 } from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import { liveEntryWorktreeId } from '@/components/sidebar/workspace-card/activity/worktree-agent-live-index-patch'
+import { liveEntryWorktreeId } from '@/store/slices/agent-status/projection/worktree-agent-live-index-patch'
 import { buildExplicitWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
-import { tabFromWorktreeAttributedStatusEntry } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-fallback-tab'
+import { tabFromWorktreeAttributedStatusEntry } from '@/store/slices/agent-status/projection/worktree-agent-row-fallback-tab'
 import { agentEntrySessionStartedAt } from '../../../../../../shared/agent-session/lifecycle/resume/agent-session-start-time'
 import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { applyAgentPaneActivityFlags } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -16,9 +16,12 @@ import {
   resolveAttention,
   IDLE
 } from '../../../../../../shared/sidebar-list/sorting/smart-attention'
-import { classifyPaneKeyLiveness } from '../live-status/agent-status-capacity-eviction'
+import {
+  classifyEvictionCandidate,
+  classifyPaneKeyLiveness
+} from '../live-status/agent-status-capacity-eviction'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { legacyStatusTitleRowKey } from '@/components/sidebar/workspace-card/activity/legacy-status-title-row-key'
+import { legacyStatusTitleRowKey } from '@/store/slices/agent-status/projection/legacy-status-title-row-key'
 import {
   FLAGS,
   emptySummary,
@@ -186,15 +189,13 @@ export function stageProjectionRows(
         titleState: rows[0].state
       }
     }
-    const liveness = accepted ? classifier(key) : 'live'
+    const candidate = accepted ? classifyEvictionCandidate(accepted, classifier(key)) : null
     prepared.set(key, {
       rows,
       worktreeId,
       contribution,
       tabId,
-      ...(accepted && liveness !== 'live'
-        ? { candidate: { updatedAt: accepted.updatedAt, dead: liveness === 'dead' } }
-        : {})
+      ...(candidate ? { candidate } : {})
     })
   }
   return { prepared, nextSuppressions, suppressionDeltas }

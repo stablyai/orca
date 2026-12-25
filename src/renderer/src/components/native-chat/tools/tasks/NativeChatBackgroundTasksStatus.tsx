@@ -1,4 +1,6 @@
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { subagentMessageText } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import { workerDockAgentFacts } from './dock/worker-dock-agent-facts'
 import { commandDetailTupleOf } from '../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import { workerDockKindLabel } from './dock/worker-dock-labels'
 import { useMemo } from 'react'
@@ -19,6 +21,7 @@ import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
 import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
+import type { WorkerDockExpandedDetail } from './dock/worker-dock-open'
 
 /** A provider row's dock state, one projection for its row and the chip's count alike. */
 function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
@@ -38,6 +41,30 @@ function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
     case 'monitoring':
     case 'working':
       return 'running'
+  }
+}
+
+/** What an agent's row says under its name, whichever provider runs it. */
+function agentLine(
+  row: AgentChildRowModel,
+  view: AgentChildWorkView | undefined,
+  t: Translate
+): Pick<WorkerDockRowView, 'activity' | 'facts'> {
+  if (row.kind !== 'agent') {
+    return {}
+  }
+  const facts = workerDockAgentFacts({
+    model: row.model,
+    effort: view?.effort,
+    tokens: row.totalTokens
+  })
+  const says = row.detail?.kind === 'operation' || row.detail?.kind === 'message'
+  const line = says ? agentChildRowDetailText(row, Date.now(), t) : ''
+  // A command is not Markdown: its `*`, `~` and `\(` are literal.
+  const activity = row.detail?.kind === 'message' ? subagentMessageText(line) : line
+  return {
+    ...(activity ? { activity: activity.replace(/\s+/g, ' ') } : {}),
+    ...(facts ? { facts } : {})
   }
 }
 
@@ -85,6 +112,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   }[]
   sessionId?: string
   onOpenWorker?: (row: WorkerDockRowView, opener: HTMLElement) => void
+  expandedWorkerDetail?: WorkerDockExpandedDetail | null
   onWorkerAction?: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll?: () => void
   loadWindow?: (anchor: string) => Promise<void>
@@ -162,13 +190,15 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             title:
               view?.description ??
               agentChildRowName(row) ??
-              agentChildRowDetailText(row, Date.now()),
+              agentChildRowDetailText(row, Date.now(), t),
             model: row.model ?? null,
             state,
             changedAt: view?.settledAt ?? row.firstObservedAt ?? null,
-            startedAt: row.firstObservedAt || null,
+            // First seen dates its first run; a resumed one has run for less than that.
+            startedAt: (view?.invocation.generation ?? 1) > 1 ? null : row.firstObservedAt || null,
             reason:
               state === 'failed' || state === 'unexpected' ? (view?.lastMessage ?? null) : null,
+            ...agentLine(row, view, t),
             settlement: null,
             resultId: null,
             stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,
@@ -209,6 +239,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       // the toggle always reads and sets the live value.
       expanded={liveProps.expanded}
       onExpandedChange={liveProps.onExpandedChange}
+      expandedDetail={liveProps.expandedWorkerDetail}
       pending={
         new Set([
           ...props.stoppingTaskIds,

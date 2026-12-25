@@ -17,6 +17,7 @@ import type {
 import { toAgentStatusIpcPayload } from './server-status-identity'
 import { combinedAgentStatusEntries } from './combined-agent-status-entries'
 import { PaneTimers } from './program-status/pane-timers'
+import { ProviderSessionStatusRows } from './provider-session-status-rows'
 import { ProgramStatusFacetStore } from './program-status/facet-store'
 import { AgentHookServerAgentIdentities } from './server-agent-identities'
 import { publishedOrcaSessionId } from '../identity/pane-agent-identities'
@@ -33,6 +34,10 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
   protected readonly hookSilenceRechecks = new PaneTimers()
   /** Coalesce facet-only ticks that arrive at PTY chunk rate. */
   protected readonly programStatusFacetRepublishes = new PaneTimers()
+  protected readonly providerSessionStatusRows = new ProviderSessionStatusRows({
+    snapshot: () => this.getStatusSnapshot(),
+    snapshotForPane: (paneKey) => this.getStatusSnapshotForPane(paneKey)
+  })
 
   setStartupPromptClaimListener(
     listener: (body: unknown) => boolean | 'pending',
@@ -64,7 +69,7 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
 
   protected override resetCanonicalStatus(): void {
     super.resetCanonicalStatus()
-    this.statusQueryIndex = null
+    this.providerSessionStatusRows.invalidate()
     this.agentIdentities.dropCanonical()
     this.providerRowsByTab = null
   }
@@ -210,8 +215,13 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
     }
   }
 
-  getStatusSnapshot(): AgentStatusIpcPayload[] {
-    return this.combinedStatusEntries().map(toAgentStatusIpcPayload)
+  getStatusSnapshot(options?: { excludeEndedProviderSessions?: boolean }): AgentStatusIpcPayload[] {
+    const entries = options?.excludeEndedProviderSessions
+      ? this.combinedStatusEntries().filter(
+          (entry) => !(entry.providerSessionOnly && entry.agentPresence?.ended)
+        )
+      : this.combinedStatusEntries()
+    return entries.map(toAgentStatusIpcPayload)
   }
 
   /** Include metadata-only provider identities. */
@@ -226,18 +236,11 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
     const handlePaneKey = terminalHandle
       ? this.paneKeyByTerminalHandle.get(terminalHandle)
       : undefined
-    return Array.from(new Set([paneKey, ...(handlePaneKey ? [handlePaneKey] : [])]))
-      .flatMap((key) => this.combinedStatusEntries(key))
-      .map(toAgentStatusIpcPayload)
-  }
-
-  getPublicStatusSnapshotForPane(
-    paneKey: string,
-    terminalHandle?: string | null
-  ): AgentStatusIpcPayload[] {
-    return this.getStatusRowsForPaneOrHandle(paneKey, terminalHandle).filter(
-      (row) => row.providerSessionOnly !== true
-    )
+    const entries =
+      !handlePaneKey || handlePaneKey === paneKey
+        ? this.combinedStatusEntries(paneKey)
+        : [paneKey, handlePaneKey].flatMap((key) => this.combinedStatusEntries(key))
+    return entries.length === 0 ? [] : entries.map(toAgentStatusIpcPayload)
   }
 
   getStatusSnapshotForPane(paneKey: string): AgentStatusIpcPayload[] {

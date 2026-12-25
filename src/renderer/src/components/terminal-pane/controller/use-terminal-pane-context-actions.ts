@@ -12,10 +12,9 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     closeRenameSession,
     containerRef,
     cwd,
+    expandedPaneIdRef,
     forceBracketedMultilineTextPaste,
-    handleClearPaneTitleShortcut,
     handleRequestClosePane,
-    handleStartRename,
     managerRef,
     paneCwdRef,
     paneTitlesRef,
@@ -41,12 +40,14 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     setTerminalError,
     tabId,
     toggleExpandPane,
-    worktreeId
+    worktreeId,
+    renamePrefillRef
   } = controller
   const { handleRenameSubmit, handleRenameCancel, handleRenameBlur, handleRemoveTitle } =
     usePaneTitleRenameActions({
       renamingPaneId,
       renameSubmittedRef,
+      renamePrefillRef,
       renameValue,
       paneTitlesRef,
       removePaneTitle,
@@ -73,10 +74,9 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     groupId: quickCommandGroupId,
     fallbackCwd: cwd ?? '',
     toggleExpandPane,
+    expandedPaneIdRef,
     onRequestClosePane: handleRequestClosePane,
     onClearPaneScrollback: clearPaneScrollback,
-    onSetTitle: handleStartRename,
-    onClearPaneTitle: handleClearPaneTitleShortcut,
     onPasteError: setTerminalError,
     onAgentSessionForkReady: setAgentSessionFork,
     onAgentSessionContinuationReady: setAgentSessionContinuation,

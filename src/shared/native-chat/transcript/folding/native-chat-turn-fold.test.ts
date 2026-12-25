@@ -1,16 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
 import { foldToolMessages } from '../../tools/native-chat-tool-fold'
+import { structuredAgentSessionStatusBlock } from '../../../agent-session/view/structured-agent-session-status-block'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
+import { claudeUncheckedActionsFailureWords } from '../notices/claude-unchecked-actions-result'
+import {
+  CLAUDE_UNCHECKED_REPLY,
+  CLAUDE_UNCHECKED_RESULT,
+  claudeResultStatusRow
+} from '../notices/claude-unchecked-actions-result.test-fixture'
 import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
-function foldedRows(turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][]): number[] {
+function foldedRows(
+  turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][],
+  botAnswers = false
+): number[] {
   const rows = turn.map(([role, blocks], index) =>
     nativeChatTurnFoldRow(
       { id: `m${index}`, role, blocks, timestamp: null, source: 'transcript' },
       't',
-      undefined
+      undefined,
+      botAnswers
     )
   )
   const fold = nativeChatTurnFold({
@@ -48,6 +59,58 @@ const subagentGroup: NativeChatBlock = {
 }
 
 describe('nativeChatTurnFold', () => {
+  // Rows as the chat paints them: the host's status row through the shared projection.
+  const uncheckedRow = structuredAgentSessionStatusBlock(
+    claudeResultStatusRow(CLAUDE_UNCHECKED_RESULT, claudeUncheckedActionsFailureWords())
+  )
+  const legacyUncheckedRow = structuredAgentSessionStatusBlock(
+    claudeResultStatusRow(CLAUDE_UNCHECKED_RESULT, { text: CLAUDE_UNCHECKED_REPLY })
+  )
+  const apiErrorResult = {
+    ...CLAUDE_UNCHECKED_RESULT,
+    terminal_reason: 'api_error',
+    result: 'API Error: 529 Overloaded',
+    errors: undefined
+  }
+  const apiErrorRow = structuredAgentSessionStatusBlock(
+    claudeResultStatusRow(apiErrorResult, { text: apiErrorResult.result })
+  )
+
+  it.each([
+    ['the host writes now', uncheckedRow],
+    ['older hosts wrote', legacyUncheckedRow]
+  ])('keeps a finished reply visible beside the unchecked-actions notice %s', (_label, notice) => {
+    expect(notice.failure?.kind).toBe('permissionCheckUnavailable')
+    const turn = (rows: [NativeChatMessage['role'], NativeChatBlock[]][]) =>
+      foldedRows([['user', [text('Ship it.')]], ...rows])
+    expect(
+      turn([
+        ['assistant', [text('Running the deploy.'), call]],
+        ['tool', [result]],
+        ['assistant', [text(CLAUDE_UNCHECKED_REPLY)]],
+        ['system', [notice]]
+      ])
+    ).toEqual([1, 2])
+    expect(
+      turn([
+        ['assistant', [text(CLAUDE_UNCHECKED_REPLY)]],
+        ['system', [notice]]
+      ])
+    ).toEqual([])
+  })
+
+  it('still ends an API-error turn on its error, folding the words before it', () => {
+    expect(
+      foldedRows([
+        ['user', [text('Ship it.')]],
+        ['assistant', [text('Running the deploy.'), call]],
+        ['tool', [result]],
+        ['assistant', [text('Deploying now.')]],
+        ['system', [apiErrorRow]]
+      ])
+    ).toEqual([1, 2, 3])
+  })
+
   it('keeps a words reply right before an advisor card and folds narration that work followed', () => {
     expect(
       foldedRows([
@@ -137,4 +200,45 @@ describe('nativeChatTurnFold', () => {
       .map((row) => row.id)
     expect(visibleIds).toEqual(['m0', 'm1', 'm4'])
   })
+
+  it.each<[string, [NativeChatMessage['role'], NativeChatBlock[]][], number[]]>([
+    ['a direct repeat', [['assistant', [text('Done')]]], [1]],
+    [
+      'a repeat after thinking',
+      [
+        ['reasoning', [text('Hm.')]],
+        ['assistant', [text('Done')]]
+      ],
+      [1, 3]
+    ],
+    ['different words', [['assistant', [text('Done.')]]], []],
+    [
+      'a repeat with an attachment',
+      [['assistant', [text('Done'), { type: 'image-ref', path: '/tmp/chart.png' }]]],
+      []
+    ],
+    [
+      'a repeat after work',
+      [
+        ['assistant', [call]],
+        ['assistant', [text('Done')]]
+      ],
+      [3]
+    ]
+  ])(
+    'folds a bot answer before a reply boundary only for its exact repeat: %s',
+    (_, after, folded) => {
+      expect(
+        foldedRows(
+          [
+            ['user', [text('Run it.')]],
+            ['assistant', [text('Done')]],
+            ['system', [replyBoundary]],
+            ...after
+          ],
+          true
+        )
+      ).toEqual(folded)
+    }
+  )
 })

@@ -1,10 +1,23 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  OptionalBoolean,
+  OptionalFiniteNumber,
+  OptionalString,
+  ClientWriteId,
+  requiredString
+} from '../rpc-param-primitives'
 
 export const RepoSelector = lazyZodSchema(() =>
   z.object({
     repo: requiredString('Missing repo selector')
+  })
+)
+
+export const RepoReadWithWslWake = lazyZodSchema(() =>
+  RepoSelector.extend({
+    /** Set only by a user act (phones: todos Refresh or Retry, a picker tap); may start a stopped WSL distro. Older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -25,7 +38,8 @@ export const GitLabProjectRef = lazyZodSchema(() =>
   z
     .object({
       host: requiredString('Missing GitLab host'),
-      path: requiredString('Missing GitLab project path')
+      path: requiredString('Missing GitLab project path'),
+      subfolder: OptionalString
     })
     .nullish()
 )
@@ -35,7 +49,9 @@ export const WorkItemsList = lazyZodSchema(() =>
     state: z.enum(['opened', 'merged', 'closed', 'all']).optional(),
     page: OptionalFiniteNumber,
     perPage: OptionalFiniteNumber,
-    query: OptionalString
+    query: OptionalString,
+    /** Set only by a user act (phones: Refresh or Retry); may start a stopped WSL distro. Older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -50,14 +66,18 @@ export const IssuesList = lazyZodSchema(() =>
     state: z.unknown().optional(),
     assignee: OptionalString,
     limit: OptionalFiniteNumber,
-    page: OptionalFiniteNumber
+    page: OptionalFiniteNumber,
+    query: OptionalString,
+    /** Set only by a user act (phones: Refresh or Retry); may start a stopped WSL distro. Older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
 export const CreateIssue = lazyZodSchema(() =>
   RepoSelector.extend({
     title: requiredString('Missing title'),
-    body: z.string()
+    body: z.string(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -184,7 +204,9 @@ export const WorkItemDetails = lazyZodSchema(() =>
     projectRef: GitLabProjectRef,
     includeReviewDetails: z.boolean().optional(),
     // Omitted means true so older phones keep author marks; desktop sends false to skip the `glab api user` read.
-    markViewerComments: z.boolean().optional()
+    markViewerComments: z.boolean().optional(),
+    /** A user's open or Refresh, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 

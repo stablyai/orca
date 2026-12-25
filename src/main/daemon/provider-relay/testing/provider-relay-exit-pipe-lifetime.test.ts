@@ -116,7 +116,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  // Requirement 2a: announce exit without destroying inherited stdout, so a survivor never hits EPIPE.
+  // Announce exit without destroying inherited stdout, so a survivor never hits EPIPE.
   it('announces relayExit without destroying inherited stdout, and a survivor writing later hits no EPIPE', async () => {
     const pair = await createSocketPair()
     cleanups.push(() => pair.close())
@@ -174,7 +174,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     expect(parseFrames(rawFrames).length).toBe(framesBeforeSurvivorWrites.length)
   })
 
-  // Requirement 2b: post-exit flush resets on arriving data and survives an event-loop stall > timeout.
+  // Post-exit flush resets on arriving data and survives an event-loop stall > timeout.
   it('does not drop OS-buffered tail bytes when the event loop stalls past the flush timeout', async () => {
     const pair = await createSocketPair()
     cleanups.push(() => pair.close())
@@ -215,7 +215,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     expect(lines).toEqual(['head', 'tail'])
   })
 
-  // Requirement 2c: paused stdout under backpressure waits until resumed before flushing exit.
+  // Paused stdout under backpressure waits until resumed before flushing exit.
   it('never detaches paused stdout after root exit until backpressure clears', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate'] })
     try {
@@ -265,7 +265,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     }
   })
 
-  // Requirement 3: after retirement, detach inherited stderr and stdout activity callbacks —
+  // After retirement, detach inherited stderr and stdout activity callbacks —
   // 0 callbacks, 0 decoding at N and 10N departed owners.
   it.each([100, 1_000])(
     'detaches inherited stderr and stdout callbacks after retirement with zero work across %i departed owners',
@@ -340,7 +340,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     }
   )
 
-  // Requirement 3 (SuspendedJobChild): detachInheritedStream removes close listeners so open
+  // SuspendedJobChild: detachInheritedStream removes close listeners so open
   // inherited stdout/stderr sockets retain no child/managed/relay graph and never EPIPE survivors.
   it('detaches SuspendedJobChild socket close listeners without destroying open inherited sockets', async () => {
     const pipePrefix =
@@ -359,7 +359,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
         return { server, accepted }
       })
     )
-    const exitHook: { fn: ((code: number) => void) | null } = { fn: null }
+    const exitHook: { fn: ((code: number, releasedAtMs?: number) => void) | null } = { fn: null }
     const api: WindowsJobObjectApi = {
       createKillOnCloseJob: () => ({}),
       assignProcessToJob: () => true,
@@ -377,7 +377,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
       api,
       {},
       { program: 'node', args: [], cwd: dir, env: {} },
-      pipePrefix
+      { pipePrefix }
     )
     expect(spawned).not.toBeNull()
     const [stdinPeer, stdoutPeer, stderrPeer] = await Promise.all(servers.map((s) => s.accepted))
@@ -419,7 +419,9 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     expect(managed.child.stdin.destroyed).toBe(true)
 
     // Root exits while surviving descendants still hold stdoutPeer and stderrPeer open.
-    exitHook.fn?.(0)
+    expect(spawned!.handleReleasedAtMs()).toBeNull()
+    exitHook.fn?.(0, 12_345)
+    expect(spawned!.handleReleasedAtMs()).toBe(12_345)
     await vi.waitFor(() => expect(relay.stdoutEnded).toBe(true), { timeout: 2_000 })
     await relay.dispose()
 
@@ -462,7 +464,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     })
   })
 
-  // Requirement 4: ProviderRelayHost.close() with paused stdout drains unread output & sends relayExit
+  // ProviderRelayHost.close() with paused stdout drains unread output & sends relayExit
   // before removing the relay, so relayedManagedProcess.close() resolves immediately as 'exited'.
   it('drains paused stdout and delivers relayExit before host.close removes the relay', async () => {
     const stdout = new PassThrough()
@@ -604,7 +606,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     expect(host.liveCount).toBe(0)
   })
 
-  // Requirement 4 (blocked replay): host.close keeps the relay until an active replay delivers relayExit.
+  // Blocked replay: host.close keeps the relay until an active replay delivers relayExit.
   it('keeps the relay during a blocked replay until replay finishes and sends relayExit', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
