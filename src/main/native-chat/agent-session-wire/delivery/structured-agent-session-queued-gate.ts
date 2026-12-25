@@ -1,4 +1,4 @@
-import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { structuredAgentSessionChildAcceptsInput } from './structured-agent-session-input-readiness'
