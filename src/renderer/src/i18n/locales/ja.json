@@ -5934,12 +5934,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "ピン留めしたタブを閉じますか？",
-            "0d1963f4a6": "このタブはピン留めされています。本当に閉じますか？",
-            "dont_ask_again": "ピン留めしたタブについて今後確認しない",
             "0b38ee2f86": "キャンセル",
             "c337c9d75c": "閉じる",
             "unsent_notes_title": "未送信のノートを破棄しますか？",
-            "unsent_notes_description": "このタブには未送信のノートがあります。閉じるとノートは破棄されます。"
+            "unsent_notes_discard": "破棄"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} の認証に失敗しました。このターミナルセッションを続行するには再接続してください。",
@@ -24713,6 +24711,8 @@
           "closedToast_other": "{{workspace}} の未保存の編集がある {{count}} 個のファイルを閉じました",
           "reopen": "再度開く",
           "reopenFailed": "一部のファイルを再度開けませんでした。ワークスペースを開いて、もう一度「再度開く」を試してください。",
+          "tooLargeToKeep_one": "{{count}} 個のファイルは大きすぎるため、このメッセージを閉じると保持されません。今すぐ開き直してください。",
+          "tooLargeToKeep_other": "{{count}} 個のファイルは大きすぎるため、このメッセージを閉じると保持されません。今すぐ開き直してください。",
           "line_one": "{{count}} 個のファイルの未保存の編集内容が破棄されます: {{files}}",
           "line_other": "{{count}} 個のファイルの未保存の編集内容が破棄されます: {{files}}"
         },
@@ -24769,6 +24769,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "ID をコピー",
         "copySessionId": "セッション ID をコピー",
         "copySessionIdSuccess": "セッション ID をコピーしました",
         "copySessionIdError": "セッション ID のコピーに失敗しました",

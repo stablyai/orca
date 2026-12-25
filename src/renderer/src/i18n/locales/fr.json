@@ -6726,12 +6726,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Fermer l'onglet épinglé ?",
-            "0d1963f4a6": "Cet onglet est épinglé. Voulez-vous vraiment le fermer ?",
-            "dont_ask_again": "Ne plus demander pour les onglets épinglés",
             "0b38ee2f86": "Annuler",
             "c337c9d75c": "Fermer",
             "unsent_notes_title": "Abandonner les notes non envoyées ?",
-            "unsent_notes_description": "Cet onglet contient des notes que vous n'avez pas envoyées. Le fermer les supprime."
+            "unsent_notes_discard": "Abandonner"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Échec de l'authentification pour {{value0}}. Reconnectez-vous pour poursuivre cette session de terminal.",
@@ -25675,6 +25673,9 @@
           "closedToast_many": "{{count}} fichiers avec des modifications non enregistrées de {{workspace}} ont été fermés",
           "reopen": "Rouvrir",
           "reopenFailed": "Certains fichiers n’ont pas pu être rouverts. Ouvrez un espace de travail et réessayez avec Rouvrir.",
+          "tooLargeToKeep_one": "{{count}} fichier est trop volumineux pour être conservé après la fermeture de ce message. Rouvrez-le maintenant.",
+          "tooLargeToKeep_other": "{{count}} fichiers sont trop volumineux pour être conservés après la fermeture de ce message. Rouvrez-les maintenant.",
+          "tooLargeToKeep_many": "{{count}} fichiers sont trop volumineux pour être conservés après la fermeture de ce message. Rouvrez-les maintenant.",
           "line_one": "Les modifications non enregistrées dans {{count}} fichier seront abandonnées : {{files}}",
           "line_other": "Les modifications non enregistrées dans {{count}} fichiers seront abandonnées : {{files}}",
           "line_many": "Les modifications non enregistrées dans {{count}} fichiers seront abandonnées : {{files}}"
@@ -25871,6 +25872,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "Copier l'ID",
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",
         "copySessionIdError": "Impossible de copier l'ID de session",
