@@ -10,6 +10,7 @@ import {
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { strandUnshownMovedEdits } from '../../slices/editor/hydration/moved-project-edits'
 import { linkMarkdownPreviewSources } from '../../slices/editor/file-ids/markdown-preview-source-links'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '../../types'
@@ -79,7 +80,9 @@ export function buildLayoutFrameStorePatch(
   /** This window's own fields for a row the frame creates. */
   newRowFields: (tabId: string) => Partial<TerminalTab> | null = () => null,
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
-  held: HeldDrawnTabs = NO_HELD_TABS
+  held: HeldDrawnTabs = NO_HELD_TABS,
+  /** Another window shows some of the workspace's tabs, with their unsaved text. */
+  isSplitAcrossWindows: (key: string) => boolean = () => false
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
@@ -185,21 +188,23 @@ export function buildLayoutFrameStorePatch(
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
-  const keeps = (file: AppState['openFiles'][number]): boolean => {
-    const entity = file.id
-    return (
-      builtFileIds.has(entity) ||
-      stillShown.has(entity) ||
-      !shown.has(entity) ||
-      pendingEntities.has(entity) ||
-      editorEntityElsewhere(entity)
-    )
-  }
+  const isDrawn = ({ id }: AppState['openFiles'][number]): boolean =>
+    builtFileIds.has(id) ||
+    stillShown.has(id) ||
+    pendingEntities.has(id) ||
+    editorEntityElsewhere(id)
+  const stranded = strandUnshownMovedEdits(
+    state,
+    (file) =>
+      built.groupsByWorktree[file.worktreeId] !== undefined &&
+      !isDrawn(file) &&
+      !isSplitAcrossWindows(file.worktreeId)
+  )
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
   const droppedFileIds: string[] = []
   for (const file of state.openFiles) {
-    if (keeps(file)) {
+    if (!stranded.fileIds.has(file.id) && (isDrawn(file) || !shown.has(file.id))) {
       if (file.isUntitled === true && built.openFiles.length > 0) {
         builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
         const builtFile = builtFileById.get(file.id)
@@ -231,7 +236,7 @@ export function buildLayoutFrameStorePatch(
   ) {
     patch.openFiles = files
   }
-  Object.assign(patch, editorPatch)
+  Object.assign(patch, editorPatch, stranded.patch)
 
   // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
   // those of a tab main closed.
