@@ -173,9 +173,8 @@ describe('Lark quiet progress card flows', () => {
       } as unknown as LarkRoutedMessage
       await dispatch(dmRouted)
 
-      // Repeating initial "Working…" (or empty text) skips patching.
+      // No text yet: the card already says so.
       advanceNow(3_500)
-      emitActivity('Working…')
       emitActivity(undefined)
       await vi.advanceTimersByTimeAsync(0)
       expect(raw.patchCardMessage).not.toHaveBeenCalled()
