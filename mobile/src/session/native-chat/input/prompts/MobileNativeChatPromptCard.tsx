@@ -39,6 +39,7 @@ export function MobileNativeChatPromptCard({
   askSendSource,
   answering = false,
   askKey,
+  askStartedAt,
   onDismissAsk,
   onAnswerAsk,
   requiresTerminal = false,
@@ -66,6 +67,8 @@ export function MobileNativeChatPromptCard({
   // The keyboard is up for this card's reply, so it may take the whole conversation area.
   answering?: boolean
   askKey?: string | null
+  /** The host wait's start; tells one asking of the same question from the next. */
+  askStartedAt?: number | null
   onDismissAsk?: () => void
   onAnswerAsk?: (
     prompt: AskPrompt,
@@ -101,7 +104,7 @@ export function MobileNativeChatPromptCard({
         key={`${sendSurfaceId}\0${askKey ?? 'ask'}`}
         prompt={ask}
         questionKeys={ask.questions.map((_, index) => String(index))}
-        drafts={mobileNativeChatAskDrafts(askDraftKey)}
+        drafts={mobileNativeChatAskDrafts(askDraftKey, askStartedAt)}
         answerPending={askPending}
         answerSendSource={askSendSource}
         onAnswer={async (selections, hooks) => {

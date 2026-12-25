@@ -15,6 +15,8 @@ export function useMobileNativeChatAskDismiss(args: {
   sessionId: string | null
   sessionKey: string | null
   observing: boolean
+  /** False while the tab's agent status is missing, so no ask doesn't mean the question is over. */
+  statusKnown: boolean
   dismissAsync?: () => void
 }): {
   askKey: string | null
@@ -29,15 +31,15 @@ export function useMobileNativeChatAskDismiss(args: {
     [args.ask]
   )
   const dismiss = useMobileNativeChatPromptDismiss({ ...args, kind: 'ask', card })
-  const { observing, scopeKey, sessionId } = args
+  const { observing, scopeKey, sessionId, statusKnown } = args
   const { content } = dismiss
   useEffect(() => {
-    if (observing && scopeKey !== null) {
+    if (observing && scopeKey !== null && (statusKnown || content !== null)) {
       retireMobileNativeChatPromptDrafts(scopeKey, () =>
         content === null ? [] : [mobileNativeChatPromptDraftKey(scopeKey, sessionId, content)]
       )
     }
-  }, [observing, scopeKey, sessionId, content])
+  }, [observing, statusKnown, scopeKey, sessionId, content])
   return {
     askKey: args.ask?.replyAsMessage
       ? JSON.stringify([args.scopeKey, args.sessionKey, dismiss.content])

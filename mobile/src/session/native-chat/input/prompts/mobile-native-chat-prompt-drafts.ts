@@ -8,6 +8,8 @@ import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-ans
 type PromptDraft = Pick<MobileNativeChatAskDrafts, 'saved' | 'step'> & {
   /** The note typed to go with a decline. */
   words?: string
+  /** When the wait it answers began; the same question can be asked again. */
+  startedAt?: number | null
 }
 
 // In memory for this app session, as an item's answer card is kept.
@@ -21,8 +23,20 @@ export function mobileNativeChatPromptDraftKey(
   return `${chat}\0${JSON.stringify(occurrence)}`
 }
 
-function save(key: string, change: PromptDraft): void {
-  setBoundedScopeCacheEntry(drafts, key, { ...drafts.get(key), ...change })
+/** The draft under `key`, unless it answers an earlier wait. Null: the wait's start is unknown. */
+function held(key: string, startedAt: number | null): PromptDraft | undefined {
+  const draft = drafts.get(key)
+  const asked = draft?.startedAt ?? null
+  return startedAt === null || asked === null || asked === startedAt ? draft : undefined
+}
+
+function save(key: string, change: PromptDraft, startedAt: number | null = null): void {
+  const draft = held(key, startedAt)
+  setBoundedScopeCacheEntry(drafts, key, {
+    ...draft,
+    ...change,
+    startedAt: startedAt ?? draft?.startedAt
+  })
 }
 
 export function readMobileNativeChatDeclineWords(key: string | undefined): string {
@@ -37,19 +51,20 @@ export function saveMobileNativeChatDeclineWords(key: string | undefined, words:
 
 /** An ask card's picks, typed words and step under `key`, read when the card mounts. */
 export function mobileNativeChatAskDrafts(
-  key: string | undefined
+  key: string | undefined,
+  startedAt: number | null = null
 ): MobileNativeChatAskDrafts | undefined {
   return key === undefined
     ? undefined
     : {
         get saved() {
-          return drafts.get(key)?.saved
+          return held(key, startedAt)?.saved
         },
         get step() {
-          return drafts.get(key)?.step
+          return held(key, startedAt)?.step
         },
-        onChange: (saved) => save(key, { saved }),
-        onStep: (step) => save(key, { step })
+        onChange: (saved) => save(key, { saved }, startedAt),
+        onStep: (step) => save(key, { step }, startedAt)
       }
 }
 
