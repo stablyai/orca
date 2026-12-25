@@ -3,6 +3,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { nativeChatTurnMembership } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
   nativeChatTurnDiffs,
+  nativeChatUnsettledTurnKey,
   type NativeChatTurnDiff
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 
@@ -14,14 +15,18 @@ type TurnDiffAggregation = {
 
 const NO_TURN_DIFFS: TurnDiffAggregation = { diffsByTurn: new Map(), lastRows: new Map() }
 
-/** Turn diffs by the row they draw under; `drawnDiffs` leaves out the running turn's. */
+/** Turn diffs by the row they draw under; `drawnDiffs` leaves out the unsettled turn's. */
 export function useMobileNativeChatTurnDiffs(
   rows: readonly NativeChatMessage[],
   structured: boolean,
   shown: boolean,
   turnKeys: readonly (string | undefined)[],
   partialTurnKey: string | undefined,
-  runningTurnKey: string | undefined
+  {
+    liveTurnKey,
+    isWorking,
+    hostWorking
+  }: { liveTurnKey: string | undefined; isWorking: boolean; hostWorking: boolean | undefined }
 ): {
   turnDiffs: ReadonlyMap<string, NativeChatTurnDiff>
   drawnDiffs: ReadonlyMap<string, NativeChatTurnDiff>
@@ -41,21 +46,24 @@ export function useMobileNativeChatTurnDiffs(
     })
     return { diffsByTurn, lastRows }
   }, [shown, structured, partialTurnKey, rows, turnKeys])
+  // `isWorking` also covers the queue starting its next send; the host's own answer does not.
+  const queueSendsNext = hostWorking === false
+  const unsettledTurnKey = nativeChatUnsettledTurnKey(liveTurnKey, isWorking, queueSendsNext)
   return useMemo(() => {
     const { diffsByTurn, lastRows } = aggregation
-    const hideRunning = runningTurnKey !== undefined && diffsByTurn.has(runningTurnKey)
+    const hidesUnsettled = unsettledTurnKey !== undefined && diffsByTurn.has(unsettledTurnKey)
     const turnDiffs = new Map<string, NativeChatTurnDiff>()
-    const drawnDiffs = hideRunning ? new Map<string, NativeChatTurnDiff>() : turnDiffs
+    const drawnDiffs = hidesUnsettled ? new Map<string, NativeChatTurnDiff>() : turnDiffs
     for (const [key, rowId] of lastRows) {
       const diff = diffsByTurn.get(key)
       if (diff === undefined) {
         continue
       }
       turnDiffs.set(rowId, diff)
-      if (hideRunning && key !== runningTurnKey) {
+      if (hidesUnsettled && key !== unsettledTurnKey) {
         drawnDiffs.set(rowId, diff)
       }
     }
     return { turnDiffs, drawnDiffs }
-  }, [aggregation, runningTurnKey])
+  }, [aggregation, unsettledTurnKey])
 }

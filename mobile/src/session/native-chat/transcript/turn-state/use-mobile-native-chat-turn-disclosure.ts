@@ -103,8 +103,7 @@ export function useMobileNativeChatTurnDisclosure({
     showsTurnDiffs,
     turnKeys,
     partialTurnKey,
-    // The host's own answer: between a settled turn and a queued send, nothing runs.
-    isWorking && turnJournal?.working !== false ? liveTurnKey : undefined
+    { liveTurnKey, isWorking, hostWorking: turnJournal?.working }
   )
   const quiet = useMobileNativeChatQuietTurns(enabled, rows, turnKeys, completedByTurn, turnDiffs)
   const waiting = useMemo(

@@ -237,7 +237,11 @@ describe('the turn diff maps', () => {
   const turnKeys = [ask.id, ask.id, next.id, next.id]
   let latest: TurnDiffs | null = null
   function Probe({ running, shown = true }: { running?: string; shown?: boolean }): null {
-    latest = useMobileNativeChatTurnDiffs(rows, true, shown, turnKeys, undefined, running)
+    latest = useMobileNativeChatTurnDiffs(rows, true, shown, turnKeys, undefined, {
+      liveTurnKey: running,
+      isWorking: running !== undefined,
+      hostWorking: undefined
+    })
     return null
   }
   function read(props: { running?: string; shown?: boolean }): TurnDiffs {
