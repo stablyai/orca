@@ -35,7 +35,13 @@ function closedUnsavedFilesToastTitle(count: number, workspace: string): string 
 /** Recovery creates new files only in the file's named workspace or the active one, never at the removed paths; `asDirtyDrafts` keeps the text unsaved in an empty untitled file. */
 export async function reopenClosedUnsavedFiles(
   closed: readonly ClosedUnsavedFile[],
-  { asDirtyDrafts = false }: { asDirtyDrafts?: boolean } = {}
+  {
+    asDirtyDrafts = false,
+    onOpened
+  }: {
+    asDirtyDrafts?: boolean
+    onOpened?: (file: ClosedUnsavedFile, openFileId: string) => void
+  } = {}
 ): Promise<ClosedUnsavedFile[]> {
   const failed: ClosedUnsavedFile[] = []
   for (const file of closed) {
@@ -126,6 +132,7 @@ export async function reopenClosedUnsavedFiles(
       if (!useAppStore.getState().openFiles.some((open) => open.id === fileId)) {
         throw new Error('The layout refused its tab')
       }
+      onOpened?.(file, fileId)
     } catch (error) {
       failed.push(file)
       if (emptyFile) {

@@ -13,7 +13,7 @@ import {
   getDefaultWorkspaceSession
 } from '../../../../src/shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../../../src/shared/window-ownership/window-claims'
-import type { RecoveredText } from '../../../../src/shared/workspace-session/recovered-text'
+import type { ReopenedText } from '../../../../src/shared/workspace-session/recovered-text'
 import { applyWorkspaceSessionEntriesPatch } from '../../../../src/shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionPatch } from '../../../../src/shared/workspace-session/workspace-session-state-types'
 import type { WindowViewRecord } from '../../../../src/shared/workspace-layout/persistence/window-view-record'
@@ -34,12 +34,17 @@ import { subscribeWorkspaceSessionHostWrites } from '@/lib/workspace/persistence
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
 
-const created = vi.hoisted((): string[] => [])
+const { created, layout } = vi.hoisted(() => ({
+  created: [] as string[],
+  /** Main's own tab of the new file; without it main keeps none of its text. */
+  layout: { addTab: (_filePath: string): void => {} }
+}))
 vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
   createUntitledMarkdownFile: async (path: string, worktreeId: string) => {
     created.push(worktreeId)
     const relativePath = `recovered-${created.length}.md`
     const filePath = `${path}/${relativePath}`
+    layout.addTab(filePath)
     return { filePath, relativePath, worktreeId, language: 'markdown', mode: 'edit' }
   }
 }))
@@ -73,6 +78,7 @@ const missingText = (worktreeId: string) => ({
 let profileDir: string
 let store: Store
 let diskFails: boolean
+let mainLocked: boolean
 let openStore: (hostId: 'local' | typeof SSH) => void
 let stopWindow = (): void => {}
 let flushNow = async (): Promise<void> => {}
@@ -83,6 +89,37 @@ const waitingTexts = () =>
       ([key, files]) => (key === HERE ? [] : files.map((file) => file.dirtyDraftContent))
     )
   )
+
+function addTabInMain(filePath: string): void {
+  const relativePath = filePath.slice('/here/'.length)
+  const { openFilesByWorktree } = store.getWorkspaceSession()
+  store.parts.sessionSnapshots.patchWorkspaceSession({
+    openFilesByWorktree: {
+      ...openFilesByWorktree,
+      [HERE]: [{ filePath, relativePath, worktreeId: HERE, language: 'markdown' }]
+    },
+    unifiedTabs: {
+      [HERE]: [
+        {
+          id: 'tab',
+          entityId: filePath,
+          groupId: 'group',
+          worktreeId: HERE,
+          contentType: 'editor',
+          label: relativePath,
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    tabGroups: {
+      [HERE]: [{ id: 'group', worktreeId: HERE, activeTabId: 'tab', tabOrder: ['tab'] }]
+    },
+    tabGroupLayouts: { [HERE]: { type: 'leaf', groupId: 'group' } }
+  })
+}
 
 function saveView(
   patch: WorkspaceSessionPatch,
@@ -145,6 +182,8 @@ function restartWindow(): void {
 beforeEach(() => {
   created.length = 0
   diskFails = false
+  mainLocked = false
+  layout.addTab = addTabInMain
   profileDir = mkdtempSync(join(tmpdir(), 'recovered-texts-'))
   installFakeAppEnvironment({ getPath: () => profileDir })
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
@@ -159,7 +198,7 @@ beforeEach(() => {
           }
           await store.flushPendingOrThrowAsync({ trackedOnly: true })
         },
-        forgetRecoveredTexts: (texts: readonly RecoveredText[]) =>
+        forgetRecoveredTexts: (texts: readonly ReopenedText[]) =>
           invoke('session:forget-recovered-texts', texts)
       },
       worktrees: {},
@@ -184,7 +223,11 @@ beforeEach(() => {
       initialAuthorityState: { authority, takeParsedState: () => state },
       skipLayoutOwnerLoadRepairs: true
     })
-    registerSessionReadAndFlushHandlers(store, new OrcaRuntimeService(store), () => {}, {
+    const runtime = new OrcaRuntimeService(store)
+    vi.spyOn(runtime.remoteServerLayouts!, 'isRuntimePartitionFrozen').mockImplementation(
+      () => mainLocked
+    )
+    registerSessionReadAndFlushHandlers(store, runtime, () => {}, {
       handle: (channel: string, handler: (...args: never[]) => unknown) =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test calls each channel with its own arguments
         void handlers.set(channel, handler as (...args: unknown[]) => unknown)
@@ -235,20 +278,45 @@ it.each([
       await flushNow()
     }
     expect(created).toEqual([HERE])
+    expect(Object.values(useAppStore.getState().editorDrafts)).toEqual(['typed'])
   }
 )
 
-it('keeps the waiting copy until the recovered one is on disk', async () => {
+it('keeps a text that main did not store in its new file, also across a restart', async () => {
   vi.spyOn(console, 'warn').mockReturnValue()
+  layout.addTab = () => {}
   openStore('local')
   restartWindow()
-  diskFails = true
   useAppStore.getState().setHydrationSucceeded(true)
   recoverStrandedEditorDrafts()
   await vi.waitFor(() => expect(console.warn).toHaveBeenCalled())
   expect(created).toEqual([HERE])
   expect(waitingTexts()).toEqual(['typed'])
-  diskFails = false
+  restartWindow()
+  expect(useAppStore.getState().strandedEditorDrafts).toMatchObject({
+    [AWAY.local]: [{ dirtyDraftContent: 'typed' }]
+  })
+  // The next try finds the new file closed, so its text is no longer wanted.
+  useAppStore.getState().setHydrationSucceeded(true)
   await vi.waitFor(() => expect(waitingTexts()).toEqual([]), { timeout: 5_000 })
-  expect(created).toEqual([HERE])
 })
+
+it.each(['the disk is full', 'main is locked'])(
+  'keeps the waiting copy while %s, and lets go of it later',
+  async (reason) => {
+    vi.spyOn(console, 'warn').mockReturnValue()
+    openStore('local')
+    restartWindow()
+    diskFails = reason === 'the disk is full'
+    mainLocked = !diskFails
+    useAppStore.getState().setHydrationSucceeded(true)
+    recoverStrandedEditorDrafts()
+    await vi.waitFor(() => expect(console.warn).toHaveBeenCalled())
+    expect(created).toEqual([HERE])
+    expect(waitingTexts()).toEqual(['typed'])
+    diskFails = false
+    mainLocked = false
+    await vi.waitFor(() => expect(waitingTexts()).toEqual([]), { timeout: 5_000 })
+    expect(created).toEqual([HERE])
+  }
+)

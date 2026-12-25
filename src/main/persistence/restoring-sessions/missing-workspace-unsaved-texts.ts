@@ -15,7 +15,7 @@ import type {
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import { editorTabShowsFile } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
-import type { RecoveredText } from '../../../shared/workspace-session/recovered-text'
+import type { RecoveredText, ReopenedText } from '../../../shared/workspace-session/recovered-text'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
@@ -191,4 +191,29 @@ export function withoutRecoveredTexts(
     }
   }
   return changed.size > 0 ? { openFilesByWorktree, changed } : undefined
+}
+
+/** The saved sessions hold the text in its new file too, and none that waits with it is locked. */
+export function canForgetWaitingText(
+  partitions: readonly { session: WorkspaceSessionState; isFenced: boolean }[],
+  text: ReopenedText
+): boolean {
+  let isStored = !text.nowIn
+  for (const { session, isFenced } of partitions) {
+    const left = withoutRecoveredTexts(session, [text])
+    if (left && isFenced) {
+      return false
+    }
+    // Looked up in what would be left: a new file can have the path of the waiting copy.
+    isStored ||= Object.values((left ?? session).openFilesByWorktree ?? {})
+      .flat()
+      .some(
+        (file) =>
+          !file.runtimeEnvironmentId &&
+          file.worktreeId === text.nowIn?.worktreeId &&
+          file.filePath === text.nowIn.filePath &&
+          file.dirtyDraftContent === text.nowIn.content
+      )
+  }
+  return isStored
 }
