@@ -92,18 +92,18 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
       providerOwnsScrollback,
       ownership: new PtyShellOwnershipMirror(async () => {
         const controller = this.ptyController
-        const lifecycleGeneration = this.getPtyLifecycleGeneration(ptyId)
         if (
           !controller?.confirmShellForeground ||
           this.headlessTerminals.get(ptyId) !== constructed
         ) {
           return false
         }
+        const lifecycleGeneration = this.getPtyLifecycleGeneration(ptyId)
         const confirmed = await controller.confirmShellForeground(ptyId)
         return (
           confirmed &&
           this.headlessTerminals.get(ptyId) === constructed &&
-          this.getPtyLifecycleGeneration(ptyId) === lifecycleGeneration
+          this.ptyLifecycleGenerationById.get(ptyId) === lifecycleGeneration
         )
       })
     }
