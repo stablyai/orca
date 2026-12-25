@@ -3,13 +3,9 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { noteUnsavedTextShown } from '@/store/slices/editor/hydration/moved-project-edits'
 import { isEditorContentAtBaseline } from '../model-lifetime/buffer-text/editor-content-dirty-state'
-import {
-  getDiskBaselineSignature,
-  type DiskBaselineSignatureKind
-} from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import {
-  editorDiskSignatureKind,
   editorModelSiblingTabs,
   isEditorModelDirty,
   setEditorDiskBaseline
@@ -53,29 +49,22 @@ export function stampCleanTabDiskBaseline(
     if (!loadedFile) {
       return
     }
-    const signatureKind: DiskBaselineSignatureKind =
-      utf8DiskSignature !== undefined ? 'raw-bytes' : 'decoded-text'
     const diskSignature = utf8DiskSignature ?? getDiskBaselineSignature(result.content)
     if (isEditorModelDirty(state, loadedFile)) {
       noteUnsavedTextShown(id)
       // Unsaved model text keeps its original baseline across joining views; differing disk reads indicate external changes.
-      const modelTab = editorModelSiblingTabs(state, loadedFile).find(
+      const modelBaseline = editorModelSiblingTabs(state, loadedFile).find(
         (tab) => tab.lastKnownDiskSignature !== undefined
-      )
-      if (modelTab?.lastKnownDiskSignature !== undefined) {
-        setEditorDiskBaseline(
-          state,
-          id,
-          modelTab.lastKnownDiskSignature,
-          editorDiskSignatureKind(modelTab)
-        )
-        if (diskSignature !== modelTab.lastKnownDiskSignature) {
+      )?.lastKnownDiskSignature
+      if (modelBaseline !== undefined) {
+        setEditorDiskBaseline(state, id, modelBaseline)
+        if (diskSignature !== modelBaseline) {
           setModelExternalMutation(state, id, 'changed')
         }
       }
       return
     }
-    const moved = setEditorDiskBaseline(state, id, diskSignature, signatureKind)
+    const moved = setEditorDiskBaseline(state, id, diskSignature)
     // Clean-model drafts are stale except Markdown trailing-whitespace differences against this exact disk version.
     clearDraftUnlessWhitespaceOnly(state, loadedFile, result, diskSignature)
     for (const tab of moved) {

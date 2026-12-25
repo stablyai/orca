@@ -191,7 +191,6 @@ async function saveOnce(
   }
   const written = await io.writeFileIfUnchanged(worktreeId, file, content, {
     expectedSignature: getDiskBaselineSignature(disk.content),
-    expectedSignatureKind: 'raw-bytes',
     // Why: the phone edited a UTF-8 decode, so writing it back would replace bytes that aren't UTF-8 with U+FFFD.
     requireLosslessUtf8: true
   })

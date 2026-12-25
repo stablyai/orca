@@ -72,8 +72,8 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     right = await readGitBlobAtOidPath(submoduleWorktreePath, toOid, innerPath, options, conversion)
   } catch {}
   const result = buildBlobDiffResult(left, right, innerPath, options.maxContentBytes)
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && right?.utf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && right?.diskBaseline) {
+    Object.assign(result, await right.diskBaseline())
     result.modifiedFromCommit = true
   }
   return result

@@ -3,7 +3,6 @@ import {
   diskBaselineSignatureLength,
   utf8ByteSizeCanDecodeToLength
 } from '../../../shared/file-write/disk-baseline-signature'
-import { hasUtf16ByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   compareDiskWritePrecondition,
   FILE_WRITE_OK,
@@ -22,15 +21,11 @@ import {
   assertLocalWriteTargetIsRegularFile,
   FileTooLargeError,
   openLocalRegularFile,
-  readLocalFileBounded,
-  readLocalFilePrefix
+  readLocalFileBounded
 } from './local-regular-file-read'
 import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import { diskSignatureOfUtf8 } from './utf8-disk-signature'
 import { diskSignatureOfUtf16Text } from './utf16-disk-signature'
-
-/** Larger than any text the editor opens; a UTF-16 compare beyond it refuses without reading. */
-const MAX_UTF16_SAVE_COMPARE_BYTES = 64 * 1024 * 1024
 
 /** Reads the file the writer is about to replace and reports why it no longer matches the baseline. */
 export async function checkLocalDiskWritePrecondition(
@@ -52,17 +47,13 @@ export async function checkLocalDiskWritePrecondition(
   try {
     const written = Buffer.from(content, 'utf8')
     const expectedLength = diskBaselineSignatureLength(precondition.expectedSignature)
-    // A UTF-16 copy never round-trips a UTF-8 save, and its byte length says nothing about the
-    // decoded length the tab baselined. The app stamps two kinds of baseline: an editor tab signs
-    // the decoded text, a diff tab signs the raw bytes as UTF-8. Compare after a bounded read.
-    const utf16 = hasUtf16ByteOrderMark(await readLocalFilePrefix(handle, 4))
-    if (utf16 && stats.size > MAX_UTF16_SAVE_COMPARE_BYTES) {
-      return 'changed'
-    }
+    // Decoding drops the UTF-16 BOM, so it isn't part of the expected length.
+    const bomBytes = precondition.decodeUtf16Bom ? 2 : 0
     // Impossible decoded lengths reject before reading large files.
     const baselineFits =
-      utf16 ||
-      (expectedLength !== null && utf8ByteSizeCanDecodeToLength(stats.size, expectedLength))
+      expectedLength !== null &&
+      (utf8ByteSizeCanDecodeToLength(stats.size, expectedLength) ||
+        utf8ByteSizeCanDecodeToLength(stats.size - bomBytes, expectedLength))
     if (!baselineFits && stats.size !== written.length) {
       return 'changed'
     }
@@ -70,9 +61,7 @@ export async function checkLocalDiskWritePrecondition(
     try {
       buffer = await readLocalFileBounded(
         handle,
-        utf16
-          ? stats.size
-          : Math.max(expectedLength !== null ? expectedLength * 3 : 0, written.length),
+        Math.max(baselineFits ? expectedLength * 3 + bomBytes : 0, written.length),
         stats.size
       )
     } catch (error) {
@@ -82,23 +71,16 @@ export async function checkLocalDiskWritePrecondition(
       }
       throw error
     }
-    if (utf16) {
-      // Compare only the representation the baseline was taken over: a decoded text baseline and a
-      // raw-byte diff baseline may spell the same hash for different disk bytes.
-      // Older callers omit the kind and sign the raw bytes as UTF-8.
-      const matches =
-        precondition.expectedSignatureKind === 'decoded-text'
-          ? (await diskSignatureOfUtf16Text(buffer)) === precondition.expectedSignature
-          : (await diskSignatureOfUtf8(buffer)) === precondition.expectedSignature
-      if (!matches) {
-        return 'changed'
-      }
-      return precondition.requireLosslessUtf8 ? 'not-utf8' : null
-    }
     if (buffer.equals(written)) {
       return 'identical'
     }
-    if (!baselineFits || (await diskSignatureOfUtf8(buffer)) !== precondition.expectedSignature) {
+    if (!baselineFits) {
+      return 'changed'
+    }
+    const signature =
+      (precondition.decodeUtf16Bom ? await diskSignatureOfUtf16Text(buffer) : undefined) ??
+      (await diskSignatureOfUtf8(buffer))
+    if (signature !== precondition.expectedSignature) {
       return 'changed'
     }
     // UTF-16 without a BOM can pass UTF-8 validation while containing NUL bytes.

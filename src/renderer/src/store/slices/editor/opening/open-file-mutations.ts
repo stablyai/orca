@@ -213,13 +213,8 @@ export function createOpenFileMutations(
     setExternalMutation: (fileId, mutation) =>
       set((s) => updateEditorBuffer(s, fileId, { externalMutation: mutation ?? undefined })),
 
-    setLastKnownDiskSignature: (fileId, signature, kind) =>
-      set((s) =>
-        updateEditorBuffer(s, fileId, {
-          lastKnownDiskSignature: signature,
-          lastKnownDiskSignatureKind: signature === undefined ? undefined : kind
-        })
-      ),
+    setLastKnownDiskSignature: (fileId, signature) =>
+      set((s) => updateEditorBuffer(s, fileId, { lastKnownDiskSignature: signature })),
 
     // Why: never touches readOnly, which also guards transcripts and keeps dirty drafts out of sessions.
     setTerminalArtifactGrant: (fileId, grantId) =>

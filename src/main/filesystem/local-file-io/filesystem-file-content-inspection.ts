@@ -38,8 +38,7 @@ export async function readLocalFileContent(
   options: {
     imageBySignature?: boolean
     notebookLimit?: boolean
-    /** Only the text editor asks for decoded UTF-16. Every other reader keeps the stored bytes, so
-     *  an explorer undo, download or bot-home editor can never write the file back as UTF-8. */
+    /** Editor only: other readers can write what they read back as UTF-8. */
     decodeUtf16Bom?: boolean
   } = {}
 ): Promise<LocalFileContent> {
@@ -56,14 +55,10 @@ export async function readLocalFileContent(
       : options.notebookLimit && extension === '.ipynb'
         ? MAX_NOTEBOOK_FILE_BYTES
         : MAX_TEXT_FILE_SIZE
-    // Binaries skip the text limit: bytes custom editors page them under their own cap. A BOM-marked
-    // UTF-16 text only passes for the editor, which refuses to save the file lossily.
+    // Binaries skip the text limit: bytes custom editors page them under their own cap.
     if (!mimeType && stats.size > BINARY_PROBE_BYTES) {
       const probe = await readLocalFilePrefix(handle, BINARY_PROBE_BYTES)
-      if (
-        isBinaryBuffer(probe) &&
-        !(options.decodeUtf16Bom === true && hasUtf16ByteOrderMark(probe))
-      ) {
+      if (isBinaryBuffer(probe) && !(options.decodeUtf16Bom && hasUtf16ByteOrderMark(probe))) {
         return { content: '', isBinary: true }
       }
     }
@@ -81,11 +76,12 @@ export async function readLocalFileContent(
       }
     }
     const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
-    if (options.decodeUtf16Bom === true) {
-      const utf16 = hasUtf16ByteOrderMark(buffer) ? decodeTextWithByteOrderMark(buffer) : undefined
-      if (utf16 !== undefined) {
-        return { content: utf16, isBinary: false }
-      }
+    const utf16 =
+      options.decodeUtf16Bom && hasUtf16ByteOrderMark(buffer)
+        ? decodeTextWithByteOrderMark(buffer)
+        : undefined
+    if (utf16 !== undefined) {
+      return { content: utf16, isBinary: false }
     }
     if (isBinaryBuffer(buffer)) {
       return { content: '', isBinary: true }

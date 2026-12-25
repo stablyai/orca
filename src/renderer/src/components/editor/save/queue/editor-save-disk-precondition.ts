@@ -1,7 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelSiblingTabs } from './editor-code-view-tab'
-import type { DiskBaselineSignatureKind } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { FileWriteResult } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -27,13 +26,7 @@ export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it w
 
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
 export type EditorSavePrecondition =
-  | {
-      kind: 'guarded'
-      signature: string
-      signatureKind: DiskBaselineSignatureKind
-      allowMissing: boolean
-      requireLosslessUtf8?: boolean
-    }
+  | { kind: 'guarded'; signature: string; allowMissing: boolean; requireLosslessUtf8?: boolean }
   | { kind: 'explicit-overwrite' }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
@@ -53,31 +46,17 @@ export function editorModelDraftHolder(state: AppState, file: OpenFile): OpenFil
 export function setEditorDiskBaseline(
   state: AppState,
   fileId: string,
-  signature: string | undefined,
-  kind: DiskBaselineSignatureKind = 'decoded-text'
+  signature: string | undefined
 ): OpenFile[] {
   const file = state.openFiles.find((openFile) => openFile.id === fileId)
   if (!file) {
     return []
   }
-  const nextKind = signature === undefined ? undefined : kind
   const moved = editorModelSiblingTabs(state, file).filter(
-    (tab) =>
-      tab.id !== fileId &&
-      (tab.lastKnownDiskSignature !== signature || tab.lastKnownDiskSignatureKind !== nextKind)
+    (tab) => tab.id !== fileId && tab.lastKnownDiskSignature !== signature
   )
-  state.setLastKnownDiskSignature(fileId, signature, nextKind)
+  state.setLastKnownDiskSignature(fileId, signature)
   return moved
-}
-
-/** Baselines stamped by diff tabs are raw-byte hashes; editor reads hash decoded text. */
-export function editorDiskSignatureKind(
-  file: Pick<OpenFile, 'lastKnownDiskSignatureKind' | 'mode' | 'diffSource'>
-): DiskBaselineSignatureKind {
-  return (
-    file.lastKnownDiskSignatureKind ??
-    (file.mode === 'diff' && file.diffSource === 'unstaged' ? 'raw-bytes' : 'decoded-text')
-  )
 }
 
 export function editorSavePrecondition(
@@ -96,7 +75,6 @@ export function editorSavePrecondition(
   return {
     kind: 'guarded',
     signature: baseline,
-    signatureKind: editorDiskSignatureKind(file),
     allowMissing: trigger !== 'autosave',
     // Only confirmed conversion may replace bytes that failed UTF-8 decoding.
     requireLosslessUtf8: trigger !== 'convert'
@@ -164,7 +142,7 @@ export function writeEditorSave(
     write.kind === 'guarded'
       ? {
           expectedSignature: write.signature,
-          expectedSignatureKind: write.signatureKind,
+          decodeUtf16Bom: true,
           allowMissing: write.allowMissing,
           ...(write.requireLosslessUtf8 ? { requireLosslessUtf8: true } : {})
         }

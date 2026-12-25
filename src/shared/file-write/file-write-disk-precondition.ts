@@ -1,8 +1,4 @@
-import {
-  getDiskBaselineSignature,
-  getWrittenContentDiskSignature,
-  type DiskBaselineSignatureKind
-} from './disk-baseline-signature'
+import { getDiskBaselineSignature, getWrittenContentDiskSignature } from './disk-baseline-signature'
 import { ERRNO_CODE_PATTERN } from '../errors/errno-code'
 
 // Why: the host serves `files.writeIfUnchanged`; without it a client compares from its side first.
@@ -32,8 +28,8 @@ export function hostEnforcesPrecondition(
 /** Refuse the write unless disk still holds the content this signature was taken over. */
 export type FileWriteDiskPrecondition = {
   expectedSignature: string
-  /** How `expectedSignature` was computed; omitted means the legacy raw-byte representation. */
-  expectedSignatureKind?: DiskBaselineSignatureKind
+  /** The baseline came from an editor, which decodes BOM-marked UTF-16; others hash the bytes as UTF-8. */
+  decodeUtf16Bom?: boolean
   /** A missing file is written (recreated) instead of refused. */
   allowMissing?: boolean
   /** Refuse a file that isn't valid UTF-8 rather than convert it unasked. */
@@ -154,7 +150,6 @@ export function missingOrIdenticalPrecondition(
 ): FileWriteDiskPrecondition {
   return {
     expectedSignature: getWrittenContentDiskSignature(content),
-    expectedSignatureKind: 'raw-bytes',
     allowMissing: true,
     ...(createMode === undefined ? {} : { createMode })
   }

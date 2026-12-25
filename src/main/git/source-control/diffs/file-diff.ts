@@ -307,8 +307,8 @@ async function loadDiff(
     canReuseBlob(rightBlob) &&
     !(await conversion.hasDriver) &&
     !(await leftConversion.hasDriver)
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && rightBlob.utf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await rightBlob.utf8DiskSignature()
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && rightBlob.diskBaseline) {
+    Object.assign(result, await rightBlob.diskBaseline())
   }
   if (result.kind === 'text' && rightBlob.isSymlink) {
     result.modifiedIsSymlink = true

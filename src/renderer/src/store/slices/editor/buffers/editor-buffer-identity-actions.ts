@@ -74,11 +74,7 @@ export function createEditorBufferIdentityActions(
           } else {
             editorBufferKept[recordId] = {
               ...entry,
-              record: {
-                ...entry.record,
-                lastKnownDiskSignature: signature,
-                lastKnownDiskSignatureKind: 'decoded-text'
-              }
+              record: { ...entry.record, lastKnownDiskSignature: signature }
             }
           }
         }

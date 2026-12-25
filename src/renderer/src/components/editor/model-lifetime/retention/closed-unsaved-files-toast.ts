@@ -115,7 +115,7 @@ export async function reopenClosedUnsavedFiles(
         // Why: our own create's watcher echo would otherwise flag the dirty tab as changed on disk.
         recordSelfWrite(fileInfo.filePath, '', runtimeEnvironmentId, SELF_WRITE_REMOTE_TTL_MS)
         // Why: this create made the file empty; without that baseline every save is refused as stale.
-        store.setLastKnownDiskSignature(fileId, getDiskBaselineSignature(''), 'decoded-text')
+        store.setLastKnownDiskSignature(fileId, getDiskBaselineSignature(''))
         store.setEditorDraft(fileId, file.content)
         store.markFileDirty(fileId, true)
       }

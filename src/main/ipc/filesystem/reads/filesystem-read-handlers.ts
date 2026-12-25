@@ -37,7 +37,7 @@ import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { requireRemoteFilePreviewAddress } from '../../../../shared/file-preview/remote-file-preview-address'
+import { parseRemoteFilePreviewAddress } from '../../../../shared/file-preview/remote-file-preview-address'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
   readLocalFileContent,
@@ -160,9 +160,13 @@ export function registerFilesystemReadHandlers(
       readPreviewGrantRange(event.sender, String(args?.url), args?.offset, args?.length)
   )
 
-  ipc.handle('fs:grantRuntimeFilePreview', (event, args: unknown) =>
-    grantRemoteFilePreview(event, requireRemoteFilePreviewAddress(args), store)
-  )
+  ipc.handle('fs:grantRuntimeFilePreview', (event, args: unknown) => {
+    const remote = parseRemoteFilePreviewAddress(args)
+    if (!remote) {
+      throw new Error('Invalid preview path')
+    }
+    return grantRemoteFilePreview(event, remote, store)
+  })
 
   ipc.handle(
     'fs:listMarkdownDocuments',
