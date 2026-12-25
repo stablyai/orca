@@ -39,6 +39,7 @@ import {
 } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
+import { reconcileManagedAgentHooksForLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
 
 /** No launch command could be built for a requested `startupAgent`. */
@@ -123,13 +124,14 @@ export async function resolveAgentTerminalCreateOptions(
     opts,
     Boolean(plannedAgent)
   )
+  const settings = plannedAgent && runtime ? store.getSettings() : undefined
   const launch =
-    plannedAgent && runtime
+    plannedAgent && runtime && settings
       ? await buildRuntimeAgentTerminalStartupOptions(
           workspace,
           opts,
           plannedAgent,
-          store.getSettings(),
+          settings,
           runtime,
           host,
           sessionOptions
@@ -139,7 +141,16 @@ export async function resolveAgentTerminalCreateOptions(
     return launch
   }
   const qoderLaunch = await resolveQoderLaunchCommand(launch, workspace, store, runtime)
-  return runtime ? { ...qoderLaunch, launchRuntime: runtime } : qoderLaunch
+  const resolved = runtime ? { ...qoderLaunch, launchRuntime: runtime } : qoderLaunch
+  if (!workspace.connectionId && resolved.launchAgent) {
+    await reconcileManagedAgentHooksForLaunch(
+      () => store.getSettings(),
+      resolved.launchAgent,
+      () => Boolean(resolveLocalLaunchRuntime(resolved, workspace, store).wsl),
+      plannedAgent === 'polytoken' ? settings : undefined
+    )
+  }
+  return resolved
 }
 
 /** Desktop-selected account env overrides the launch plan; explicit caller env/accountEnv still wins. */

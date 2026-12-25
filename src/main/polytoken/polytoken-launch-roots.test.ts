@@ -19,6 +19,10 @@ it('uses literal launch assignments, not prompt text or shell expansions, as hoo
   expect(directory("cd '/tmp/a b' && POLYTOKEN_CONFIG_PATH=/custom /opt/polytoken-dev")).toBe(
     '/custom'
   )
+  expect(directory('cd /tmp && POLYTOKEN_CONFIG_PATH=/custom cd / && polytoken')).toBe('/settings')
+  expect(directory('POLYTOKEN_CONFIG_PATH=$HOME cd / && XDG_CONFIG_HOME=/tmp polytoken')).toBe(
+    '/settings'
+  )
   expect(directory('cd /tmp && env -u POLYTOKEN_CONFIG_PATH XDG_CONFIG_HOME=/xdg polytoken')).toBe(
     '/xdg/polytoken'
   )

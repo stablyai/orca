@@ -46,13 +46,15 @@ async function installForLaunch(
 export async function reconcileManagedAgentHooksForLaunch(
   getSettings: () => LaunchHookSettings,
   agent: TuiAgent,
-  runsInWsl: () => boolean
+  runsInWsl: () => boolean,
+  prepared?: Pick<LaunchHookSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>
 ): Promise<void> {
+  const live = getSettings()
   if (
     // Codex installs its hooks in its own launch preparation.
     agent === 'codex' ||
     !isManagedAgentHookTarget(agent) ||
-    !isAgentStatusHooksEnabledForAgent(getSettings(), agent)
+    !isAgentStatusHooksEnabledForAgent(live, agent)
   ) {
     return
   }
@@ -63,7 +65,15 @@ export async function reconcileManagedAgentHooksForLaunch(
   if ((!retry && !checkProfile) || runsInWsl()) {
     return
   }
-  const settings = getSettings()
+  // Only the launch inputs are pinned. Admission must stay live, including during publication.
+  const settings =
+    prepared && agent === 'polytoken'
+      ? {
+          ...live,
+          agentCmdOverrides: prepared.agentCmdOverrides,
+          agentDefaultEnv: prepared.agentDefaultEnv
+        }
+      : live
   let key: string = agent
   if (agent === 'polytoken') {
     await refreshPolytokenProfile()

@@ -31,7 +31,11 @@ export function polytokenLaunchRoots(settings?: HookSettings | null) {
     return null
   }
   const { start } = unwrapAgentCommandSlice(command, 'posix')
-  for (let i = 0; i < parsed.tokens.length; i++) {
+  // Assignments before a setup command belong to that command, not to the agent.
+  const boundary = parsed.tokens.findLastIndex(
+    (token, i) => token === '&&' && parsed.spans[i].start < start
+  )
+  for (let i = boundary + 1; i < parsed.tokens.length; i++) {
     const token = parsed.tokens[i]
     const span = parsed.spans[i]
     if (span.start >= start) {
@@ -40,10 +44,6 @@ export function polytokenLaunchRoots(settings?: HookSettings | null) {
         return null
       }
       break
-    }
-    if (token === 'cd') {
-      i += 2
-      continue
     }
     if (token === 'env') {
       while (parsed.tokens[i + 1] === '-u') {
