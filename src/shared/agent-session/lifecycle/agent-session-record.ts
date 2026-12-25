@@ -1,5 +1,5 @@
 import { isAgentSessionId } from '../identity/agent-session-id'
-import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
+import { hasValidOptionalUsageLimitFields } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
 import {
   isAgentSessionRewindRecord,
@@ -149,6 +149,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
   permissionMode?: string
   usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }
+  /** The turn Orca asked to stop early for a usage limit; the chat continues after `resetsAt`. */
+  usageLimitPause?: { turnId: string; resetsAt: number }
   /** The newest async question row the person skipped; it and every earlier question stop
    *  waiting on them, on every device. A malformed one is dropped on read. */
   asyncQuestionsSkippedThrough?: string
@@ -332,7 +334,7 @@ export function isPersistedAgentSessionObservationRecord(
     (record.options === undefined || isAgentSessionOptions(record.options)) &&
     (record.permissionMode === undefined ||
       isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
-    isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
+    hasValidOptionalUsageLimitFields(record) &&
     (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
     (record.providerContextBoundary === undefined ||
       isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&

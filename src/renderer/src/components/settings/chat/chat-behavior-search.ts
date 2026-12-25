@@ -42,6 +42,21 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.usageLimitContinueSearchReset', 'reset']
     ])
   },
+  usageLimitWarning: {
+    targetSectionId: 'chat-usage-limit-warning',
+    title: translate(
+      'components.settings.nativeChat.usageLimitWarningTitle',
+      'Warn agents before a usage limit'
+    ),
+    description: translate(
+      'components.settings.nativeChat.usageLimitWarningCopy',
+      'When this much of a Claude, Codex or OpenCode Go limit is left, Orca tells the chats working on it, once per limit.'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.usageLimitWarningSearchLimit', 'usage limit'],
+      ['components.settings.nativeChat.usageLimitWarningSearchQuota', 'quota']
+    ])
+  },
   idleStop: {
     targetSectionId: 'chat-idle-stop',
     title: translate('components.settings.nativeChat.idleStopTitle', 'Stop idle agents after'),

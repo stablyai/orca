@@ -4,6 +4,7 @@ import type { StructuredAgentSessionClientDelivery } from '../publication/subscr
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from './structured-agent-session-idle-compaction'
+export { startStructuredAgentSessionUsageLimitWarning as startUsageLimitWarning } from './structured-agent-session-usage-limit-warning'
 import {
   attemptIdentity,
   readMigratedSavedUsageLimitCut,

@@ -75,6 +75,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
     wire: typeof botStructuredSessionWiring
   ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
+  usageLimitWarningHostDeps: () => StructuredHostDeps['usageLimitWarning']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
   resolveStructuredAgentSwitchAccountHome: NonNullable<
     StructuredHostDeps['resolveSwitchAccountHome']
@@ -162,6 +163,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
+      usageLimitWarning: context.usageLimitWarningHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>
         workspaceRecordGone(context.requireStore(), workspaceId, hostId),
       idleSweep: {

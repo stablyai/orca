@@ -11,6 +11,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
+import { ChatUsageLimitSettings } from './ChatUsageLimitSettings'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
@@ -56,9 +57,6 @@ export function ChatBehaviorSetting({
       hostScope.target,
       AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
     ) === 'supported'
-  // Only force-on locally; older remote hosts may still treat switching and auto-continue separately.
-  const automaticSwitchingOn =
-    hostScope.target.kind === 'local' && settings.automaticAccountSwitching === true
   const entries = getChatBehaviorEntriesByKey()
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
@@ -67,6 +65,7 @@ export function ChatBehaviorSetting({
     entries.resumeOnRestart,
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
+    entries.usageLimitWarning,
     entries.idleCompaction,
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
@@ -135,40 +134,12 @@ export function ChatBehaviorSetting({
           description={entries.idleStop.description}
         />
       </SearchableSetting>
-      {hostContinuesUsageLimits ? (
-        <SearchableSetting
-          {...entries.autoContinueAfterUsageLimit}
-          id={entries.autoContinueAfterUsageLimit.targetSectionId}
-          forceVisible={forceVisible}
-          className="max-w-none"
-        >
-          {automaticSwitchingOn ? (
-            <SettingsSwitchRow
-              label={entries.autoContinueAfterUsageLimit.title}
-              description={t(
-                'components.settings.nativeChat.usageLimitContinueForcedBySwitching',
-                'Always on while Switch accounts automatically is on.'
-              )}
-              checked
-              disabled
-              ariaLabel={entries.autoContinueAfterUsageLimit.title}
-              onChange={() => {}}
-            />
-          ) : (
-            <NativeChatHostSwitchSetting
-              settings={settings}
-              hostScope={hostScope}
-              settingKey="nativeChatAutoContinueAfterUsageLimit"
-              label={entries.autoContinueAfterUsageLimit.title}
-              description={entries.autoContinueAfterUsageLimit.description}
-              ariaLabel={t(
-                'components.settings.nativeChat.usageLimitContinueToggleLabel',
-                'Toggle continuing chats when a usage limit resets'
-              )}
-            />
-          )}
-        </SearchableSetting>
-      ) : null}
+      <ChatUsageLimitSettings
+        settings={settings}
+        hostScope={hostScope}
+        hostContinuesUsageLimits={hostContinuesUsageLimits}
+        forceVisible={forceVisible}
+      />
       <SearchableSetting
         {...entries.idleCompaction}
         id={entries.idleCompaction.targetSectionId}

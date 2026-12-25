@@ -12,6 +12,8 @@ import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-se
 import {
   cancelAgentSessionUsageLimitContinue,
   clearAgentSessionUsageLimitContinue,
+  setAgentSessionUsageLimitPause,
+  type AgentSessionUsageLimitPause,
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
@@ -115,6 +117,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
+  | { kind: 'usage-limit-pause'; pause: AgentSessionUsageLimitPause | null; ofTurn?: string }
   | { kind: 'skip-async-questions'; itemId: string }
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
@@ -235,6 +238,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'clear-cancel-continue':
       next = clearAgentSessionUsageLimitContinue(record, command.cut)
+      break
+    case 'usage-limit-pause':
+      next = setAgentSessionUsageLimitPause(record, command.pause, command.ofTurn)
       break
     case 'skip-async-questions':
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }

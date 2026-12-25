@@ -15,6 +15,11 @@ import {
 import { PausedAccountsSchema } from './paused-accounts'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import {
+  DEFAULT_USAGE_LIMIT_WARNING_ACTION,
+  USAGE_LIMIT_WARNING_ACTIONS,
+  USAGE_LIMIT_WARNING_OFF
+} from '../native-chat/settings/native-chat-usage-limit-warning'
 import * as promptSuggestionsHost from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
@@ -156,6 +161,8 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatResumeWorkOnRestart: z.boolean(),
   antigravityChatNaming: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
+  nativeChatUsageLimitWarningPercent: z.number().min(0).max(100),
+  nativeChatUsageLimitWarningAction: z.enum(USAGE_LIMIT_WARNING_ACTIONS),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
   nativeChatBackgroundCompaction: z.boolean(),
@@ -207,6 +214,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatResumeWorkOnRestart: false,
   antigravityChatNaming: false,
   nativeChatAutoContinueAfterUsageLimit: true,
+  nativeChatUsageLimitWarningPercent: USAGE_LIMIT_WARNING_OFF,
+  nativeChatUsageLimitWarningAction: DEFAULT_USAGE_LIMIT_WARNING_ACTION,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
   nativeChatBackgroundCompaction: false,

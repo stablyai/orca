@@ -84,6 +84,8 @@ If the terminal agent still owns the conversation, Orca asks you to stop or exit
 
 Use **Hand off to agent** in the chat header or the tab's right-click menu to hand the work to another agent. When a Claude or Codex chat reaches a usage limit with a known reset time, **Continue chats automatically when a usage limit resets** is on by default under **Settings → Chat UI → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
 
+To warn agents before a limit cuts them off, choose how much should be left in **Settings → Chat UI → Behavior → Warn agents before a usage limit** (off by default). Orca then tells each chat working on that Claude, Codex or OpenCode Go limit, once per limit, if its reset time is known. **Keep going** asks agents to save their place and carry on. **Finish up and stop** asks them to wrap up and end their turn, and Orca asks them to continue after the limit resets. Orchestration workers, automation runs, chats with an active `/goal` and turns that start with less than that left are only asked to save their place. Write in the chat to take over sooner. The warning follows the [usage Orca reads](/docs/agents/usage-tracking), at most every few minutes, so a limit that is spent very quickly can still run out first. Bot chats and chats on WSL are not warned.
+
 ## Switch an existing terminal-backed chat
 
 Structured chat tabs have no in-place terminal view; use **Open a copy in terminal** above instead.
