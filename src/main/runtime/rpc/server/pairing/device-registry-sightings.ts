@@ -42,7 +42,17 @@ export class DeviceRegistrySightings {
     if (sameMobileDeviceIdentity(current.mobileIdentity, identity)) {
       return true
     }
-    return this.store.replaceRow(deviceId, (device) => ({ ...device, mobileIdentity: identity }))
+    // Held in memory and written by the coalesced flush, like a label refresh: a phone that keeps
+    // changing its claim cannot force a synchronous registry save per call.
+    this.store.showUnsaved(
+      this.store.devices.map((device) =>
+        device.deviceId === deviceId ? { ...device, mobileIdentity: identity } : device
+      )
+    )
+    this.unsaved.addRetried()
+    this.flush.scheduleSoon()
+    this.notices.publish(this.store.devices)
+    return true
   }
 
   get seenDeviceIds(): ReadonlySet<string> {

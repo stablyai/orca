@@ -51,6 +51,7 @@ describe('a phone row keeps its declared model and app build', () => {
     const old = registry.addDevice('Mobile 1/1/2026', 'mobile')
     const phone = registry.addDevice('Mobile 1/2/2026', 'mobile')
     registry.setMobileIdentity(phone.deviceId, ipad)
+    registry.flushPendingLastSeen()
     const rows = JSON.parse(readFileSync(join(dir, DEVICE_REGISTRY_FILENAME), 'utf8'))
     expect(
       rows.find((r: { deviceId: string }) => r.deviceId === old.deviceId).mobileIdentity
@@ -58,6 +59,19 @@ describe('a phone row keeps its declared model and app build', () => {
     const reloaded = new DeviceRegistry(dir)
     expect(reloaded.getDevice(phone.deviceId)?.mobileIdentity).toEqual(ipad)
     expect(reloaded.getDevice(old.deviceId)?.mobileIdentity).toBeUndefined()
+  })
+
+  it('holds a changed claim for the coalesced write instead of saving on the call', () => {
+    const registry = new DeviceRegistry(dir)
+    const phone = registry.addDevice('Mobile 1/2/2026', 'mobile')
+    const fileText = (): string => readFileSync(join(dir, DEVICE_REGISTRY_FILENAME), 'utf8')
+    const before = fileText()
+    registry.setMobileIdentity(phone.deviceId, ipad)
+    registry.setMobileIdentity(phone.deviceId, { ...ipad, buildNumber: '1020' })
+    expect(registry.getDevice(phone.deviceId)?.mobileIdentity?.buildNumber).toBe('1020')
+    expect(fileText()).toBe(before)
+    registry.flushPendingLastSeen()
+    expect(fileText()).toContain('1020')
   })
 
   it('tells the listener about an identity-only change, without a structural one', () => {
