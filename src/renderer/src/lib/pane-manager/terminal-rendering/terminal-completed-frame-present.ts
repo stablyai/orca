@@ -3,34 +3,41 @@ import { guardParserHandler } from '@/components/terminal-pane/emulation/termina
 import { presentCompletedFrameNow } from './terminal-render-pause-release'
 
 const SYNCHRONIZED_OUTPUT_MODE = 2026
-// Below one 120 Hz refresh, so a burst of frames cannot paint more often than the display.
-const MIN_PRESENT_INTERVAL_MS = 8
+const SLOW_PRESENT_MS = 64
+const SLOW_PRESENT_BACKOFF = 4
 
 /**
  * xterm paints on the next animation frame and skips that paint while DEC 2026 is open. A TUI that
  * repaints continuously has often opened its next frame by then, so the finished one never shows.
  */
 export function installCompletedFramePresent(terminal: Terminal): IDisposable {
-  let lastRenderAt = Number.NEGATIVE_INFINITY
-  const rendered = terminal.onRender(() => {
-    lastRenderAt = performance.now()
-  })
-  const opened = terminal.parser.registerCsiHandler(
+  // At most one early paint per animation frame; a hidden window gets no frames, so it stops there.
+  let presented = false
+  let resumeAt = Number.NEGATIVE_INFINITY
+  return terminal.parser.registerCsiHandler(
     { prefix: '?', final: 'h' },
     guardParserHandler('completed-frame-present', (params: (number | number[])[]) => {
+      const startedAt = performance.now()
       if (
-        params.includes(SYNCHRONIZED_OUTPUT_MODE) &&
-        performance.now() - lastRenderAt >= MIN_PRESENT_INTERVAL_MS
+        presented ||
+        startedAt < resumeAt ||
+        !params.includes(SYNCHRONIZED_OUTPUT_MODE) ||
+        !presentCompletedFrameNow(terminal)
       ) {
-        presentCompletedFrameNow(terminal)
+        return false
       }
+      presented = true
+      requestAnimationFrame(() => {
+        presented = false
+        // The second frame also sees the layout cost. Slow paints back off, or heavy output would crawl.
+        requestAnimationFrame(() => {
+          const elapsed = performance.now() - startedAt
+          if (elapsed > SLOW_PRESENT_MS) {
+            resumeAt = performance.now() + elapsed * SLOW_PRESENT_BACKOFF
+          }
+        })
+      })
       return false
     })
   )
-  return {
-    dispose(): void {
-      rendered.dispose()
-      opened.dispose()
-    }
-  }
 }

@@ -27,8 +27,6 @@ it('shows a finished synchronized frame when the next one opens before the anima
   await new Promise(requestAnimationFrame)
   // No animation frame falls between the frames, as when a TUI repaints continuously.
   vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
-  // Opening the terminal just painted; move past the present rate limit.
-  vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1_000)
 
   await write('\x1b[?2026h\x1b[Hframe one\x1b[?2026l')
   await write('\x1b[?2026h\x1b[Hframe two')
