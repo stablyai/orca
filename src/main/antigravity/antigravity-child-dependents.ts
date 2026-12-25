@@ -30,7 +30,6 @@ export type AntigravityChildDependents = {
   knownNestedSubagents: Set<string>
   backgroundTasks: Map<string, { oneShot: boolean }>
   pendingToolSteps: Map<number, PendingToolAction>
-  historyIncomplete: boolean
 }
 
 export function createAntigravityChildDependents(): AntigravityChildDependents {
@@ -38,8 +37,7 @@ export function createAntigravityChildDependents(): AntigravityChildDependents {
     nestedSubagents: new Set(),
     knownNestedSubagents: new Set(),
     backgroundTasks: new Map(),
-    pendingToolSteps: new Map(),
-    historyIncomplete: false
+    pendingToolSteps: new Map()
   }
 }
 
@@ -47,7 +45,6 @@ export function clearOpenAntigravityChildDependents(dependents: AntigravityChild
   dependents.nestedSubagents.clear()
   dependents.backgroundTasks.clear()
   dependents.pendingToolSteps.clear()
-  dependents.historyIncomplete = false
 }
 
 export function clearAntigravityChildDependents(dependents: AntigravityChildDependents): void {
@@ -56,11 +53,7 @@ export function clearAntigravityChildDependents(dependents: AntigravityChildDepe
 }
 
 export function hasOpenAntigravityChildDependents(dependents: AntigravityChildDependents): boolean {
-  return (
-    dependents.historyIncomplete ||
-    dependents.nestedSubagents.size > 0 ||
-    dependents.backgroundTasks.size > 0
-  )
+  return dependents.nestedSubagents.size > 0 || dependents.backgroundTasks.size > 0
 }
 
 function isTruthyArg(value: unknown): boolean {
@@ -230,7 +223,7 @@ export function observeAntigravityChildDependentEntry(
     if (taskMatch) {
       const taskId = taskMatch[1]
       const meta = pending?.kind === 'background-task' ? pending : undefined
-      if (entry.step_index !== undefined) {
+      if (entry.step_index !== undefined && entry.status !== 'RUNNING') {
         dependents.pendingToolSteps.delete(entry.step_index)
       }
       if (!meta?.isDaemon) {
@@ -283,6 +276,10 @@ export function observeAntigravityChildDependentEntry(
         body.includes('stopped due to server restart')
       ) {
         clearOpenAntigravityChildDependents(dependents)
+        return
+      }
+      if (/^\[Notice\] All your background tasks have been stopped\b/.test(body.trimStart())) {
+        dependents.backgroundTasks.clear()
         return
       }
       if (sender?.toLowerCase() === 'system') {

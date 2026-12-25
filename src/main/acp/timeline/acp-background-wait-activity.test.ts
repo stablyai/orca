@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../acp-dialects/antigravity-child-sessions'
 import { AcpAgentTurnQuiet } from '../journal/acp-agent-turn-quiet'
+import { AcpStructuredLane } from '../journal/acp-structured-lane'
+import { AcpSessionLaneSlot } from '../session/acp-session-lane-slot'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
 const SESSION_ID = 'root-session-1'
@@ -367,5 +370,140 @@ describe('AcpBackgroundWaitActivity', () => {
     // Once retry clears with no remaining background work, sync emits nothing.
     translator.setRetryActivityActive(false)
     expect(translator.syncBackgroundWait()).toEqual([])
+  })
+
+  it('restores remaining background-wait when retry clears after routed tool_call_update progress', async () => {
+    const activities: (AgentSessionTurnActivity | null)[] = []
+    const setActivity = (activity: AgentSessionTurnActivity | null): void => {
+      activities.push(activity)
+    }
+    const lane = new AcpStructuredLane({
+      sink: {
+        tryAppendTransition: () => ({ accepted: true }),
+        setActivity
+      },
+      sessionId: SESSION_ID,
+      agent: 'antigravity',
+      agentName: 'Antigravity',
+      generation: 'gen-1',
+      providerSessionId: SESSION_ID,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      logger: { warn: () => {}, error: () => {} },
+      onInputAccepted: () => {},
+      onFailed: () => {},
+      now: () => 500
+    })
+
+    const captured: {
+      publishRetry?: (activity: Omit<AgentSessionTurnActivity, 'turnId'> | null) => void
+    } = {}
+
+    const slot = new AcpSessionLaneSlot()
+    slot.open({
+      setActivity,
+      launch: {
+        args: [],
+        env: {},
+        sessionStoreArgs: [],
+        spec: {
+          observeTurnRetries: ({ publish }) => {
+            captured.publishRetry = publish
+            return {
+              progress: () => publish(null),
+              dispose: () => {}
+            }
+          }
+        }
+      },
+      lane,
+      providerSessionId: SESSION_ID,
+      attaching: false,
+      onReplayOverflow: () => {},
+      now: () => 500
+    })
+
+    lane.apply(lane.translator.openPrompt('msg-5', 500).events)
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'tool_call',
+          toolCallId: 'cmd-5',
+          name: 'run_command',
+          title: 'npm test',
+          kind: 'execute',
+          status: 'in_progress',
+          rawInput: { CommandLine: 'npm test' }
+        }),
+        510
+      )
+    )
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Waiting on command and subagent.' }
+        }),
+        515
+      )
+    )
+    lane.apply(
+      lane.translator.notification(
+        ANTIGRAVITY_CHILD_UPDATE_METHOD,
+        {
+          type: 'status',
+          rootSessionId: SESSION_ID,
+          childSessionId: 'sub-5',
+          label: 'Worker',
+          state: 'working',
+          started: true
+        },
+        520
+      )
+    )
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({ sessionUpdate: 'usage_update', size: 100_000, used: 1_000 }),
+        525
+      )
+    )
+
+    // Let the queued turn-open microtask attach the retry observer.
+    await Promise.resolve()
+    expect(activities.at(-1)).toEqual({
+      turnId: lane.openTurnId,
+      text: 'Waiting on 1 subagent and 1 command',
+      backgroundWait: { backgroundTasks: 1, subagents: 1, commandsOnly: true }
+    })
+
+    // Retry takes ownership of the activity slot.
+    captured.publishRetry?.({ text: 'Retrying…' })
+    expect(activities.at(-1)?.text).toBe('Retrying…')
+
+    // Routed update order: translator receives tool_call_update BEFORE slot.observeUpdate calls progress().
+    const cmdUpdate = sessionUpdate({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'cmd-5',
+      status: 'completed'
+    })
+    lane.apply(lane.translator.notification('session/update', cmdUpdate, 530))
+    slot.observeUpdate({
+      sessionId: SESSION_ID,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd-5',
+        status: 'completed'
+      }
+    })
+
+    // Retry cleared on progress, and the remaining subagent wait is immediately restored.
+    expect(activities.at(-1)).toEqual({
+      turnId: lane.openTurnId,
+      text: 'Waiting on 1 subagent',
+      backgroundWait: { backgroundTasks: 0, subagents: 1 }
+    })
+    slot.dispose()
   })
 })

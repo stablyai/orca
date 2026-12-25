@@ -58,7 +58,6 @@ export class AcpSessionLaneSlot {
   history: AcpLoadHistory | null = null
   private retryObserver: AcpTurnRetryObserver | null = null
   private retryObserverTurnId: string | null = null
-  private clearingRetryForProgress = false
   private startRetryObserverForOpenTurn: (() => void) | null = null
   private childObserver: AcpChildSessionObserver | null = null
   private unbindLaneBackpressure: (() => void) | null = null
@@ -148,7 +147,7 @@ export class AcpSessionLaneSlot {
                 lane.translator.setRetryActivityActive(activity !== null)
               }
               setActivity(activity ? { ...activity, turnId } : null)
-              if (activity === null && turnStillOpen && !this.clearingRetryForProgress) {
+              if (activity === null && turnStillOpen) {
                 const wait = lane.translator.syncBackgroundWait()
                 if (wait.length > 0) {
                   lane.apply(wait)
@@ -200,12 +199,7 @@ export class AcpSessionLaneSlot {
         notification.sessionId === this.lane?.translator.providerSessionId &&
         isRetryProgressUpdate(notification.update)
       ) {
-        this.clearingRetryForProgress = true
-        try {
-          this.retryObserver.progress()
-        } finally {
-          this.clearingRetryForProgress = false
-        }
+        this.retryObserver.progress()
       }
     }
     return isReplay

@@ -137,12 +137,12 @@ export function createAntigravityChildTranscriptEmitter(deps: {
         if (isDisposed()) {
           return false
         }
-        if (hydration === 'unobserved') {
+        if (hydration.status !== 'hydrated') {
           recordFinalDrainFailure(child)
           return false
         }
-        if (hydration === 'truncated') {
-          child.dependents.historyIncomplete = true
+        if (hydration.remainder.length > 0 && child.tail.remainder.length === 0) {
+          child.tail.remainder = hydration.remainder
         }
         child.dependentsHydrationEndOffset = undefined
       } catch {

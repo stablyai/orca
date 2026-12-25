@@ -113,7 +113,8 @@ describe('NativeChatMessageList passive background-wait activity line', () => {
 
     const line = document.querySelector('[data-native-chat-turn-activity]')
     expect(line?.textContent).toBe('Waiting on 2 subagents and 1 command')
-    expect(line?.querySelector('.animate-spin')).toBeNull()
+    expect(line?.querySelector('.lucide-clock')).not.toBeNull()
+    expect(line?.querySelector('.loading-spinner')).toBeNull()
 
     view.rerender(
       <TooltipProvider delayDuration={0}>

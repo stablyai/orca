@@ -206,6 +206,30 @@ describe('antigravity-child-dependents', () => {
       expect(child.dependents.backgroundTasks.has(taskId)).toBe(false)
       expect(child.dependents.nestedSubagents.has(GRANDCHILD_ID)).toBe(true)
     }
+
+    // Task-only stop notice clears background tasks without clearing nested subagents.
+    const extraTask = `${CHILD_ID}/task-99`
+    observeAntigravityChildDependentEntry(child.dependents, {
+      step_index: 98,
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      tool_calls: [{ name: 'run_command', args: { CommandLine: '"sleep 60"' } }]
+    })
+    observeAntigravityChildDependentEntry(child.dependents, {
+      step_index: 99,
+      type: 'GENERIC',
+      status: 'RUNNING',
+      content: `Tool is running as a background task with task id: ${extraTask}`
+    })
+    observeAntigravityChildDependentEntry(child.dependents, {
+      step_index: 100,
+      type: 'SYSTEM_MESSAGE',
+      status: 'DONE',
+      content:
+        '[Message] timestamp=2026-12-24T18:03:00Z sender=system priority=MESSAGE_PRIORITY_HIGH content=[Notice] All your background tasks have been stopped.'
+    })
+    expect(child.dependents.backgroundTasks.size).toBe(0)
+    expect(child.dependents.nestedSubagents.has(GRANDCHILD_ID)).toBe(true)
   })
 
   it('ignores daemon commands/schedules across preliminary running entries and confirms manage_task kill', () => {
@@ -226,6 +250,13 @@ describe('antigravity-child-dependents', () => {
       type: 'GENERIC',
       status: 'RUNNING',
       content: 'Starting command...'
+    })
+    // Repeated RUNNING markers for the same daemon step still preserve daemon classification.
+    observeAntigravityChildDependentEntry(dependents, {
+      step_index: 2,
+      type: 'GENERIC',
+      status: 'RUNNING',
+      content: `Tool is running as a background task with task id: ${CHILD_ID}/task-2`
     })
     observeAntigravityChildDependentEntry(dependents, {
       step_index: 2,
@@ -415,5 +446,56 @@ describe('antigravity-child-dependents', () => {
 
     await emitter.pollChildTranscript(reopened)
     expect(reopened.state).toBe('completed')
+  })
+
+  it('preserves a partial transcript line split across the seeded hydration boundary', async () => {
+    const brainDir = await mkdtemp(join(tmpdir(), 'orca-agy-split-'))
+    tempDirs.push(brainDir)
+
+    const splitLine = JSON.stringify({
+      step_index: 2,
+      type: 'GENERIC',
+      status: 'DONE',
+      content: `Created the following subagent:\n{\n  "conversationId": "${GRANDCHILD_ID}"\n}`
+    })
+    const half = Math.floor(splitLine.length / 2)
+    const transcriptPath = antigravityTranscriptPath(brainDir, CHILD_ID)
+    await mkdir(dirname(transcriptPath), { recursive: true })
+    await writeFile(transcriptPath, splitLine.slice(0, half), 'utf8')
+
+    const seededTail = emptyFileTail()
+    await seedFileTailAtEnd(transcriptPath, seededTail)
+
+    const roster = new AntigravityChildRoster(ROOT_ID)
+    roster.seedRetired(CHILD_ID, 'Teamwork', seededTail)
+    const reopened = roster.reopenSubagent(CHILD_ID)!
+    roster.resetForWork(reopened)
+
+    const emitter = createAntigravityChildTranscriptEmitter({
+      brainDir,
+      providerSessionId: ROOT_ID,
+      roster,
+      emit: () => {},
+      isDisposed: () => false,
+      isPaused: () => false
+    })
+
+    // Append the second half of the split line plus a progress reply.
+    await writeFile(
+      transcriptPath,
+      `${splitLine.slice(half)}\n${JSON.stringify({
+        step_index: 3,
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        content: 'Progress reply'
+      })}\n`,
+      { flag: 'a' }
+    )
+    reopened.repliedToParent = true
+    reopened.needsPostReplyDrain = true
+
+    await emitter.pollChildTranscript(reopened)
+    expect(reopened.state).toBe('working')
+    expect(reopened.dependents.nestedSubagents.has(GRANDCHILD_ID)).toBe(true)
   })
 })
