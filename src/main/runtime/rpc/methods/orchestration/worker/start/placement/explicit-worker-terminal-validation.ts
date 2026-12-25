@@ -2,6 +2,7 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { refuseUnmatchedWorkerSelector } from '../worker-start-selector-refusal'
 import { isPeerCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
+import { headlessCoordinatorKey } from '../../../../../../orchestration/addressing/headless-coordinator-key'
 import { isStructuredWorkerHandle } from '../../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import type {
   OrchestrationPartyIdentity as OrchestrationCallerIdentity,
@@ -137,11 +138,11 @@ export async function assertExplicitWorkerTerminalUsable(args: {
   const targetPane = runtime.getTerminalPaneKey(terminal)
   const callerPane = coordinator?.paneKey ?? runtime.getTerminalPaneKey(from)
   // Structured coordinators may have no showable terminal; compare their handle/pane identity, or session address for handle-less callers.
-  // A paired Orca's coordinator has no terminal here either; its address is its handle.
+  // A paired Orca's coordinator and a headless bot:<name> caller have no terminal here either.
   const coordinatorHandle =
     coordinator?.terminalHandle === null || isPeerCaller(coordinator)
       ? coordinator.address
-      : isStructuredWorkerHandle(from)
+      : isStructuredWorkerHandle(from) || headlessCoordinatorKey(from)
         ? from
         : (
             await refuseUnmatchedWorkerSelector({ flag: '--from', value: from }, () =>
@@ -221,11 +222,53 @@ export async function assertExplicitWorkerUsable(args: {
   from: string
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
+  senderGrantRunId?: string
 }): Promise<void> {
   const chat = chatAssigneeOf(args.terminal)
+  if (args.senderGrantRunId) {
+    refuseGrantedRunCoordinator(args.runtime, args.db, args.terminal)
+  }
   await (chat
     ? assertExplicitWorkerChatUsable({ ...args, chat })
     : assertExplicitWorkerTerminalUsable({ ...args, terminal: args.terminal.address }))
+}
+
+/** A grant covers one Run's workers, so a granted sender cannot assign a Dispatch to any Run's coordinator. */
+export function refuseGrantedRunCoordinator(
+  runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey'>,
+  db: OrchestrationDb,
+  terminal: OrchestrationParty
+): void {
+  const chat = chatAssigneeOf(terminal)
+  const target = chat
+    ? { orcaSessionId: chat, paneKey: null, terminalHandle: null }
+    : {
+        // A structured worker's handle carries its chat's session, which may coordinate too.
+        orcaSessionId: terminal.orcaSessionId,
+        paneKey: terminal.paneKey ?? runtime.getTerminalPaneKey(terminal.address),
+        terminalHandle: terminal.address
+      }
+  const [coordinated] = db.runsBoundToCoordinator(target)
+  if (coordinated) {
+    throw new OrchestrationError(
+      'terminal_is_coordinator',
+      `${terminal.address} coordinates Run ${coordinated.id}. Pass --terminal for a different agent, or omit it so worker-start creates one.`
+    )
+  }
+}
+
+/** The paired host cannot tell whether a terminal it owns coordinates a Run, so a sender never reuses one there. */
+export function refuseGrantedRemoteTerminal(
+  senderGrantRunId: string | undefined,
+  terminal: string | undefined
+): void {
+  if (senderGrantRunId && terminal) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'A Run sender cannot reuse a terminal on a paired Orca; omit --terminal. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
 }
 
 /** The same refusals for a chat named by its Orca session ID: itself, unreachable, another worktree. */

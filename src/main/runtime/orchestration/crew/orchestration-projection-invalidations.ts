@@ -32,6 +32,11 @@ export function installProjectionInvalidations(db: OrchestrationDb): void {
     },
     { table: 'coordinator_runs', mark: () => tracked("'legacy'") },
     {
+      table: 'shared_run_coordinators',
+      mark: (r: string) =>
+        tracked(`'run:' || ${r}.run_id`) + tracked(`'bound:' || ${r}.pane_suffix`)
+    },
+    {
       table: 'worker_dispatches',
       mark: (r: string) =>
         tracked(`'dispatch:' || ${r}.dispatch_id`) +

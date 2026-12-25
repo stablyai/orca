@@ -141,12 +141,12 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
       const { path, dispatchId, runId } = seed()
       shape(path, version, drop, dropCoordinator)
       const raw = new Database(path)
-      expect(resolveOrchestrationMigrationStartVersion(raw, version, 58)).toBe(resumesAt)
+      expect(resolveOrchestrationMigrationStartVersion(raw, version, 59)).toBe(resumesAt)
       raw.close()
 
       const db = new OrchestrationDb(path)
       try {
-        expect(db.db.pragma('user_version', { simple: true })).toBe(58)
+        expect(db.db.pragma('user_version', { simple: true })).toBe(59)
         expect(hasColumn(db.db, 'coordinator_runs', 'starter_person')).toBe(true)
         const row = db.getDispatchContextById(dispatchId)!
         const kept = (column: string, value: unknown): unknown =>

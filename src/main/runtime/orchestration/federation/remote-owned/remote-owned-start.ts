@@ -119,8 +119,16 @@ export async function startRemoteOwnedWorker(
   }
   const db = runtime.getOrchestrationDb()
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
-  const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
-    await prepareWorkerStart(startParams, ctx)
+  const {
+    params,
+    coordinator,
+    bindRun,
+    commitRun,
+    helperCreator,
+    taskDeps,
+    existingTask,
+    withRun
+  } = await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
@@ -135,7 +143,7 @@ export async function startRemoteOwnedWorker(
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
   const withCodeWorkTip = await prepareCodeWorkTip(ctx)
   const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
-  const { run } = bindRun()
+  const { run } = commitRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
   const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
