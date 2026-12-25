@@ -16,6 +16,11 @@ import { resolveAcpPermissionModeSpec } from './acp-launch-permission-modes'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import { noteAcpForkVersion } from '../capabilities/acp-fork-support'
 
+/** Only a skill loader reads the version; a custom agent has none, so its probe is skipped. */
+export function wantsAcpVersion(spec: AcpLaunchSpec, skillRootCount: number): boolean {
+  return skillRootCount > 0 && (isBuiltinAcpAgent(spec.agent) || !!spec.skillRoots)
+}
+
 /** Chats whose last launch skipped its check for a kept agent; a fresh spawn instead must not. */
 const skippedForKept = new Set<string>()
 

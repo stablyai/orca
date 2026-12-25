@@ -25,10 +25,10 @@
 2 src/main/artifacts/artifact-share-record-store.ts
 1 src/main/automations/external-managers/external-manager-discovery.ts
 2 src/main/bots/access/bot-access-request-watch.ts
-1 src/main/bots/bot-look-around-store.ts
-3 src/main/bots/bot-tool-credentials.ts
-1 src/main/bots/bot-tool-secret-scrub.ts
-1 src/main/bots/bot-tools-claude-sign-in-folder.ts # claudeSignInFolder moved from bot-tools-host.ts
+1 src/main/bots/look-around/bot-look-around-store.ts
+3 src/main/bots/tools/bot-tool-credentials.ts
+1 src/main/bots/tools/bot-tool-secret-scrub.ts
+1 src/main/bots/tools/bot-tools-claude-sign-in-folder.ts # claudeSignInFolder moved from bot-tools-host.ts
 1 src/main/browser-passwords/browser-password-chromium-import.ts
 2 src/main/browser-passwords/browser-password-vault-file.ts
 2 src/main/browser/agent-browser/helper-process/agent-browser-binary.ts
@@ -97,7 +97,7 @@
 1 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 3 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
 8 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-file.ts # +1 stat only before deleting a mirror login on a system logout, so an unreadable auth.json is not taken for one (#45264)
-3 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts
+4 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts # +1 readFileSync in persist to skip unchanged atomic writes/renames; stays sync so account switches cannot interleave (#55403)
 21 src/main/codex-accounts/runtime-home/credentials/system-default-auth-mirror.ts
 18 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-auth-migration.ts
@@ -129,8 +129,6 @@
 1 src/main/codex/trust/identity/codex-trust-identity.ts
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
 1 src/main/command-path/command-path-directory-worker-client.ts
-4 src/main/composio/composio-cleanup.ts
-5 src/main/composio/composio-events-ingress.ts
 2 src/main/computer/macos-native/macos-native-provider-paths.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts
 1 src/main/copilot/hook-service.ts
@@ -170,8 +168,8 @@
 5 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
 1 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
 2 src/main/daemon/process-scopes/terminal-scopes.ts
-1 src/main/daemon/providers/adapter/daemon-pty-daemon-recovery.ts
-1 src/main/daemon/providers/adapter/daemon-pty-session-inventory.ts
+1 src/main/daemon/providers/adapter/daemon-pty-adapter.ts # moved from daemon-pty-session-inventory.ts
+1 src/main/daemon/providers/adapter/daemon-pty-identity-audit.ts # moved from daemon-pty-daemon-recovery.ts
 2 src/main/daemon/pty-subprocess/spawn-preflight.ts
 1 src/main/daemon/shell-readiness/shell-ready.ts
 1 src/main/daemon/transport/client/daemon-client-token.ts
@@ -386,8 +384,8 @@
 9 src/main/runtime/host-instance-identity.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts
 5 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
+1 src/main/runtime/orchestration/db/orchestration-database.ts
 3 src/main/runtime/orchestration/db/orchestration-db-file.ts # one-shot set-aside of a corrupt database at open: copy while the failed connection is open (its close checkpoints the WAL away), remove after close
-1 src/main/runtime/orchestration/db/runtime-orchestration-database-access.ts
 2 src/main/runtime/push/push-unregister-outbox.ts
 1 src/main/runtime/rpc/methods/bots-tools.ts
 1 src/main/runtime/rpc/server/network-source-policy-store.ts

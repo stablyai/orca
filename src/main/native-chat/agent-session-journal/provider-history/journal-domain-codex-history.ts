@@ -6,14 +6,23 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalPosition } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { compareAgentJournalPositions } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+import { codexHelperRecovery } from './journal-domain-codex-recovery'
 import { helperView } from '../../../codex/history/journal-views/codex-history-helper-view'
 import type { CodexHistoryJournalView } from '../../../codex/history/journal-views/codex-history-journal-view'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { readJournalDomainEntity } from '../chat-reads/journal-domain-entity-read'
 
-export type CodexHistoryRead = { threadId: string; helper: boolean; helperCards: boolean }
+export type CodexHistoryRead = {
+  threadId: string
+  helper: boolean
+  helperCards: boolean
+  savedSpawns?: boolean
+  workingHelpers?: ReadonlyMap<string, string | null>
+  blocked?: ReadonlySet<string>
+}
 
 function cards({ db, prefix }: JournalSqlScope) {
+  const workingRuns = new Map<string, string>()
   const workingHelpers = new Map<string, string | null>()
   const settledHelpers = new Set<string>()
   // Only root cards have name memberships. Nested cards can occur on any child message.
@@ -23,22 +32,25 @@ function cards({ db, prefix }: JournalSqlScope) {
     UNION ALL SELECT item_id FROM journal_items INDEXED BY journal_items_kind
     WHERE session_id=? AND epoch=? AND hidden=0 AND kind='message' AND root=0)
     SELECT json_extract(b.value,'$.id') AS id,json_extract(b.value,'$.parentId') AS parent,
-    json_extract(b.value,'$.state') AS state
+    json_extract(b.value,'$.state') AS state,json_extract(b.value,'$.run') AS run
     FROM candidates c CROSS JOIN journal_items i ON i.session_id=? AND i.epoch=? AND i.item_id=c.item_id,
     json_each(i.payload_json,'$.body.blocks') b
     WHERE i.hidden=0 AND json_extract(b.value,'$.type')='subagent' ORDER BY i.ordinal,b.key`)
     .iterate(...prefix, ...prefix, ...prefix)) {
     const id = String(row.id)
     if (row.state === 'working') {
+      workingRuns.set(id, String(row.run ?? ''))
       workingHelpers.set(id, row.parent === null ? null : String(row.parent))
       settledHelpers.delete(id)
     } else {
       settledHelpers.add(id)
+      workingRuns.delete(id)
       workingHelpers.delete(id)
     }
   }
   return {
     workingHelpers,
+    workingRuns,
     settledHelpers,
     hadHelpers: workingHelpers.size + settledHelpers.size > 0
   }
@@ -54,7 +66,7 @@ const candidates = `SELECT rowid FROM journal_items INDEXED BY journal_items_cod
 
 export function readJournalDomainCodexHistory(
   scope: JournalSqlScope,
-  { threadId, helper, helperCards }: CodexHistoryRead
+  { threadId, helper, helperCards, savedSpawns, workingHelpers, blocked }: CodexHistoryRead
 ): CodexHistoryJournalView {
   const { db, prefix, epoch } = scope
   const presence = readJournalDomainEntity(scope, { kind: 'has-items' })
@@ -62,12 +74,14 @@ export function readJournalDomainCodexHistory(
     throw new Error('invalid-history-presence')
   }
   const { hasItems: hasRows } = presence
+  const runningTools = new Set<string>()
   const helperRunning: AgentJournalPosition[] = []
   /** A helper's turns by where their first saved row sits. */
   const helperTurnStarts = new Map<string, AgentJournalPosition>()
   const known = new Set<string>()
   const nativePromptKeys = new Set<string>()
   const lifecycles = new Set<string>()
+  const spawns = new Map<string, { id: string; label: string | null }[]>()
   const assistants = new Set<string>()
   const replySlots = new Map<string, number>()
   /** Running tool rows' turn rows (a command's own key names its item, its scope its turn). */
@@ -88,6 +102,11 @@ export function readJournalDomainCodexHistory(
     }
   }
 
+  const helperState = helperCards ? cards(scope) : undefined
+  const recovery =
+    helper || savedSpawns
+      ? codexHelperRecovery(scope, helperState?.workingHelpers, workingHelpers, blocked)
+      : null
   const source = helper
     ? `INDEXED BY journal_items_producer_attempt WHERE ${visible} AND producer_agent_id=?`
     : `WHERE rowid IN (${candidates}) AND root=1`
@@ -99,6 +118,7 @@ export function readJournalDomainCodexHistory(
     lifecycle_state,codex_turn_id,codex_thread_id,
     CASE WHEN kind='status' THEN json_extract(payload_json,'$.body.presentation') GLOB 'continued-outside*' END AS outside,
     CASE WHEN kind='turn' THEN json_extract(payload_json,'$.body.providerTurnId') END AS provider_turn,
+    ${!helper && recovery ? "CASE WHEN kind='turn' THEN json_extract(payload_json,'$.body.codexSpawnedHelpers') END AS spawned," : ''}
     CASE WHEN kind='status' THEN json_extract(payload_json,'$.body.providerFrame.provider')='codex'
     AND json_extract(payload_json,'$.body.providerFrame.kind')='item:dynamicToolCall' END AS dynamic
     FROM journal_items ${source} AND kind IN ('message','tool-call','diff','approval','question','status','turn')
@@ -110,6 +130,9 @@ export function readJournalDomainCodexHistory(
       (row.kind === 'tool-call' && row.lifecycle_state === 'running') || row.dynamic === 1
     if (refresh && helper) {
       helperRunning.push(position)
+      if (row.kind === 'tool-call') {
+        runningTools.add(itemId)
+      }
     }
     if (refresh && row.turn_item_id !== null) {
       openScopes.add(String(row.turn_item_id))
@@ -153,6 +176,16 @@ export function readJournalDomainCodexHistory(
     }
     if (row.kind === 'turn') {
       turnOfRow.set(itemId, turnId)
+      if (!helper && recovery && typeof row.spawned === 'string') {
+        const children: { id: string; label: string | null }[] = JSON.parse(row.spawned)
+        if (!children.length) {
+          refreshTurns.add(turnId)
+        }
+        const missing = children.filter(recovery.needsReplay)
+        if (missing.length) {
+          spawns.set(turnId, missing)
+        }
+      }
     }
     if (
       row.turn_id !== null &&
@@ -168,8 +201,12 @@ export function readJournalDomainCodexHistory(
     note(turnId, position)
   }
   if (helper) {
+    const { version: limited, retryAfter } = recovery!.limit(threadId)
     return helperView({
       epoch,
+      limited,
+      retryAfter,
+      snapshots: recovery?.snapshots(threadId),
       known,
       assistants,
       replySlots,
@@ -177,6 +214,7 @@ export function readJournalDomainCodexHistory(
       latestPosition,
       hasRows,
       running: helperRunning,
+      runningTools,
       starts: helperTurnStarts
     })
   }
@@ -244,7 +282,8 @@ export function readJournalDomainCodexHistory(
       ? origin
       : null
   return {
-    ...(helperCards ? cards(scope) : {}),
+    ...helperState,
+    helperQueue: recovery?.queue,
     ...(copy ? { covered: nativeCopyIds(copy) } : {}),
     origin: rawOrigin,
     epoch,
@@ -252,6 +291,7 @@ export function readJournalDomainCodexHistory(
     unresolvedIds,
     known,
     terminal: lifecycles,
+    spawns,
     assistants,
     openTools: new Set([
       ...refreshTurns,

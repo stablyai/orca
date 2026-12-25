@@ -10,27 +10,15 @@ import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspac
 
 import { workspaceSessionPatchNeedsFullNormalization } from './terminal-session-cleanup'
 
-import {
-  deleteRetiredTerminalScrollbackSnapshots,
-  setLocalWorkspaceSession
-} from './workspace-session-snapshot-publication'
-import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
-import {
-  sessionSnapshotOperationsContext,
-  type SessionSnapshotOperationsContext,
-  type SessionSnapshotOperationsRuntime
-} from './session-snapshot-operations-context'
+import type { LocalSessionPublication } from './workspace-session-snapshot-publication'
+import type { StoreRuntimeState } from '../store-runtime-state'
 
-import {
-  type SessionHostPartitionOperations,
-  resolveHostId,
-  setHostWorkspaceSession
-} from './session-host-partitions'
+import { type SessionHostPartitionOperations, resolveHostId } from './session-host-partitions'
 import { storePartitionSession } from './teammate-tab-list-stamp'
 import { withRequiredWorkspaceSessionMaps } from './workspace-session-required-maps'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
-import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import {
   membershipRewritesFor,
   withStoreRewrites,
@@ -45,16 +33,12 @@ import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/w
 import { verifyRowOrderOracle } from './session-save-scoping-oracle'
 
 export class SessionSnapshotOperations {
-  readonly [sessionSnapshotOperationsContext]: SessionSnapshotOperationsContext
-
   constructor(
-    runtime: SessionSnapshotOperationsRuntime,
-    sessions: SessionHostPartitionOperations,
-    bindingRecovery: TerminalBindingRecoveryOperations,
-    scheduling: WriteSchedulingOperations
-  ) {
-    this[sessionSnapshotOperationsContext] = { runtime, sessions, bindingRecovery, scheduling }
-  }
+    private readonly runtime: Pick<StoreRuntimeState, 'admission' | 'state'>,
+    private readonly sessions: SessionHostPartitionOperations,
+    private readonly localSession: LocalSessionPublication,
+    private readonly scheduling: WriteSchedulingOperations
+  ) {}
 
   /** `written`: the workspaces the caller changed, when it knows them; the Store's own rewrites can still widen it. */
   setWorkspaceSession(
@@ -63,8 +47,8 @@ export class SessionSnapshotOperations {
     written?: WrittenWorkspaceScope
   ): void {
     const resolved = resolveHostId(hostId)
-    const { runtime } = this[sessionSnapshotOperationsContext]
-    if (runtime.durableMutationPhase === 'rollback') {
+    const { runtime } = this
+    if (runtime.admission.mutationPhase === 'rollback') {
       this.assertSnapshotAdmission(true)
       // The fieldwise rollback already preserves newer edits; renderer rebasing would undo it.
       this.publishSession(
@@ -77,15 +61,10 @@ export class SessionSnapshotOperations {
     }
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       this.assertSnapshotAdmission(true)
-      setLocalWorkspaceSession(this, session, false, written)
+      this.localSession.publish(session, false, written)
       return
     }
-    setHostWorkspaceSession(
-      this[sessionSnapshotOperationsContext].sessions,
-      resolved,
-      session,
-      written
-    )
+    this.sessions.setHostWorkspaceSession(resolved, session, written)
   }
 
   stageWorkspaceSessionBeforeUnload(
@@ -96,15 +75,10 @@ export class SessionSnapshotOperations {
     const resolved = resolveHostId(hostId)
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       this.assertSnapshotAdmission()
-      setLocalWorkspaceSession(this, session, true, written)
+      this.localSession.publish(session, true, written)
       return
     }
-    setHostWorkspaceSession(
-      this[sessionSnapshotOperationsContext].sessions,
-      resolved,
-      session,
-      written
-    )
+    this.sessions.setHostWorkspaceSession(resolved, session, written)
   }
 
   patchWorkspaceSession(
@@ -113,7 +87,7 @@ export class SessionSnapshotOperations {
     written?: WrittenWorkspaceScope
   ): void {
     const resolved = resolveHostId(hostId)
-    const previous = this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved)
+    const previous = this.sessions.getWorkspaceSession(resolved)
     // Scalar patches skip topology work; membership patches retain stale-binding protections.
     let next: WorkspaceSessionState = {
       ...previous,
@@ -132,7 +106,7 @@ export class SessionSnapshotOperations {
       next = dropClosedTerminalTabs(next, undefined, rewrites?.worktreeIds)
     }
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
-      const { state } = this[sessionSnapshotOperationsContext].runtime
+      const { state } = this.runtime
       next = keepWslMoveFrozenSessionsForStore(next, state.workspaceSession)
     }
     const topologyChanged =
@@ -150,7 +124,7 @@ export class SessionSnapshotOperations {
     hostId?: string | null
   ): boolean {
     const resolved = resolveHostId(hostId)
-    const session = this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved)
+    const session = this.sessions.getWorkspaceSession(resolved)
     const records = session.sleepingAgentSessionsByPaneKey
     const saved = records?.[paneKey]
     if (!records || !saved || !retire(saved)) {
@@ -182,7 +156,7 @@ export class SessionSnapshotOperations {
     hostId?: string | null
   ): boolean {
     const resolved = resolveHostId(hostId)
-    const { runtime, sessions } = this[sessionSnapshotOperationsContext]
+    const { runtime, sessions } = this
     const previous = sessions.getWorkspaceSession(resolved)
     const retired = retire(previous)
     if (retired === previous) {
@@ -192,7 +166,7 @@ export class SessionSnapshotOperations {
     if (local) {
       this.assertSnapshotAdmission(true)
     }
-    if (runtime.durableMutationPhase === 'rollback') {
+    if (runtime.admission.mutationPhase === 'rollback') {
       // As setWorkspaceSession does mid-rollback: no rebasing, whole-partition scope.
       this.publishSession(
         local ? keepWslMoveFrozenSessionsForStore(retired, previous) : retired,
@@ -204,7 +178,7 @@ export class SessionSnapshotOperations {
     let next = dropClosedTerminalTabs(retired, undefined, rewrites?.worktreeIds)
     if (local) {
       next = keepWslMoveFrozenSessionsForStore(next, previous)
-      deleteRetiredTerminalScrollbackSnapshots(this, previous, next)
+      this.localSession.deleteRetiredScrollback(previous, next)
     }
     // A paired server's window saves omit revisions; fence them as the host write does.
     noteRuntimeRevisionRaises(runtime, resolved, next, previous)
@@ -235,7 +209,7 @@ export class SessionSnapshotOperations {
       }
     }
     const scope = withStoreRewrites(written, rewrites)
-    const { runtime, scheduling } = this[sessionSnapshotOperationsContext]
+    const { runtime, scheduling } = this
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       runtime.state.workspaceSession = session
     } else {
@@ -245,13 +219,12 @@ export class SessionSnapshotOperations {
       // Note the object readers will hold: a partition store wraps the session it is given.
       noteSlicedSessionPatch(
         previous,
-        this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(hostId),
+        this.sessions.getWorkspaceSession(hostId),
         [...scope.workspaces],
         scope.refs?.size ? [...scope.refs] : undefined
       )
     }
-    scheduleSave(
-      scheduling,
+    scheduling.scheduleSave(
       hostId === LOCAL_EXECUTION_HOST_ID ? ['workspaceSession'] : ['workspaceSessionsByHostId'],
       hostId,
       scope
@@ -259,11 +232,10 @@ export class SessionSnapshotOperations {
   }
 
   private assertSnapshotAdmission(allowAdmittedMutation = false): void {
-    const { runtime } = this[sessionSnapshotOperationsContext]
+    const { admission } = this.runtime
     if (
-      runtime.writesFrozen ||
-      ((runtime.profileMaintenancePending || runtime.quitFlushStarted) &&
-        !(allowAdmittedMutation && runtime.durableMutationPhase !== null))
+      admission.writesFrozen ||
+      (admission.isFinalizing && !(allowAdmittedMutation && admission.mutationPhase !== null))
     ) {
       throw new Error('Profile maintenance or finalization is blocking new terminal snapshot work')
     }

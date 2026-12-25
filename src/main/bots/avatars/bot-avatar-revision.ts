@@ -10,8 +10,8 @@ import {
   uploadAvatar
 } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
-import { BotAvatarColorSchema } from '../../../shared/bots/bot-avatar-color'
-import { BotStoredOutfitSchema } from '../../../shared/bots/bot-avatar-outfit'
+import { BotAvatarColorSchema } from '../../../shared/bots/avatars/bot-avatar-color'
+import { BotStoredOutfitSchema } from '../../../shared/bots/avatars/bot-avatar-outfit'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -19,7 +19,7 @@ import {
   type BotHomeFilesystem,
   botHomeFolder,
   writeBotHome
-} from '../bot-home'
+} from '../workspaces/bot-home'
 
 type RevisionHomes = { filesystem: BotHomeFilesystem; botsRoot: () => string }
 type AvatarUploadStore = {

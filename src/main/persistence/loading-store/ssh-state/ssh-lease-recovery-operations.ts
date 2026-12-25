@@ -19,47 +19,23 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteFlushBarrierOperations } from '../profile-writing/write-flush-barriers'
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
-import { scheduleSave } from '../profile-writing/write-scheduling'
 
-type SshLeaseRecoveryOperationsRuntime = Pick<
-  StoreRuntimeState,
-  'dirtyProfileStateDomains' | 'state'
->
-
-const sshLeaseRecoveryOperationsContext = Symbol('SshLeaseRecoveryOperations')
-type SshLeaseRecoveryOperationsContext = {
-  runtime: SshLeaseRecoveryOperationsRuntime
-  flushBarriers: WriteFlushBarrierOperations
-  bindingRecovery: TerminalBindingRecoveryOperations
-  scheduling: WriteSchedulingOperations
-}
+type SshLeaseRecoveryOperationsRuntime = Pick<StoreRuntimeState, 'changes' | 'state'>
 
 export class SshLeaseRecoveryOperations {
-  readonly [sshLeaseRecoveryOperationsContext]: SshLeaseRecoveryOperationsContext
-
   constructor(
-    runtime: SshLeaseRecoveryOperationsRuntime,
-    flushBarriers: WriteFlushBarrierOperations,
-    bindingRecovery: TerminalBindingRecoveryOperations,
-    scheduling: WriteSchedulingOperations
-  ) {
-    this[sshLeaseRecoveryOperationsContext] = {
-      runtime,
-      flushBarriers,
-      bindingRecovery,
-      scheduling
-    }
-  }
+    private readonly runtime: SshLeaseRecoveryOperationsRuntime,
+    private readonly flushBarriers: WriteFlushBarrierOperations,
+    private readonly bindingRecovery: TerminalBindingRecoveryOperations,
+    private readonly scheduling: WriteSchedulingOperations
+  ) {}
 
   getSshRemotePtyLeases(targetId?: string): SshRemotePtyLease[] {
-    return getSshRemotePtyLeasesOperation(
-      this[sshLeaseRecoveryOperationsContext].runtime.state,
-      targetId
-    )
+    return getSshRemotePtyLeasesOperation(this.runtime.state, targetId)
   }
 
   markSshRemotePtyLease(targetId: string, ptyId: string, evidence: PtyRetirementEvidence): void {
-    markSshRemotePtyLeaseOperation(getSshPtyLeaseOperations(this), targetId, ptyId, evidence)
+    markSshRemotePtyLeaseOperation(this.getSshPtyLeaseOperations(), targetId, ptyId, evidence)
   }
 
   setSshRemotePtyLeasePendingKill(
@@ -68,7 +44,7 @@ export class SshLeaseRecoveryOperations {
     pendingKill: SshPendingPtyKill | null
   ): void {
     setSshRemotePtyLeasePendingKillOperation(
-      getSshPtyLeaseOperations(this),
+      this.getSshPtyLeaseOperations(),
       targetId,
       ptyId,
       pendingKill
@@ -76,54 +52,40 @@ export class SshLeaseRecoveryOperations {
   }
 
   removeSshRemotePtyLeases(targetId: string): void {
-    removeSshRemotePtyLeasesOperation(getSshPtyLeaseOperations(this), targetId)
+    removeSshRemotePtyLeasesOperation(this.getSshPtyLeaseOperations(), targetId)
   }
-}
 
-function getSshPtyBindingCleanupOperations(
-  owner: SshLeaseRecoveryOperations
-): SshPtyBindingCleanupOperations {
-  return {
-    state: owner[sshLeaseRecoveryOperationsContext].runtime.state,
-    toComparablePtyId: (targetId, ptyId) =>
-      owner[sshLeaseRecoveryOperationsContext].bindingRecovery.getRelayPtyIdForSshLeaseComparison(
-        targetId,
-        ptyId
-      ),
-    scheduleSave: () =>
-      scheduleSave(owner[sshLeaseRecoveryOperationsContext].scheduling, WORKSPACE_SESSION_DOMAINS)
+  private getSshPtyBindingCleanupOperations(): SshPtyBindingCleanupOperations {
+    return {
+      state: this.runtime.state,
+      toComparablePtyId: (targetId, ptyId) =>
+        this.bindingRecovery.getRelayPtyIdForSshLeaseComparison(targetId, ptyId),
+      scheduleSave: () => this.scheduling.scheduleSave(WORKSPACE_SESSION_DOMAINS)
+    }
   }
-}
 
-function getSshPtyLeaseOperations(owner: SshLeaseRecoveryOperations): SshPtyLeaseOperations {
-  return {
-    state: owner[sshLeaseRecoveryOperationsContext].runtime.state,
-    toStoredPtyId: (targetId, ptyId) =>
-      owner[sshLeaseRecoveryOperationsContext].bindingRecovery.getRelayPtyIdForSshLeaseStorage(
-        targetId,
-        ptyId
-      ),
-    toComparablePtyId: (targetId, ptyId) =>
-      owner[sshLeaseRecoveryOperationsContext].bindingRecovery.getRelayPtyIdForSshLeaseComparison(
-        targetId,
-        ptyId
-      ),
-    clearBindingsForTarget: (targetId) =>
-      clearSshRemotePtyBindingsForTargetOperation(
-        getSshPtyBindingCleanupOperations(owner),
-        targetId
-      ),
-    clearBindingsForLeases: (targetId, leases) =>
-      clearSshRemotePtyBindingsForLeasesOperation(
-        getSshPtyBindingCleanupOperations(owner),
-        targetId,
-        leases
-      ),
-    flush: () => {
-      owner[sshLeaseRecoveryOperationsContext].runtime.dirtyProfileStateDomains?.add(
-        'sshRemotePtyLeases'
-      )
-      owner[sshLeaseRecoveryOperationsContext].flushBarriers.flush()
+  private getSshPtyLeaseOperations(): SshPtyLeaseOperations {
+    return {
+      state: this.runtime.state,
+      toStoredPtyId: (targetId, ptyId) =>
+        this.bindingRecovery.getRelayPtyIdForSshLeaseStorage(targetId, ptyId),
+      toComparablePtyId: (targetId, ptyId) =>
+        this.bindingRecovery.getRelayPtyIdForSshLeaseComparison(targetId, ptyId),
+      clearBindingsForTarget: (targetId) =>
+        clearSshRemotePtyBindingsForTargetOperation(
+          this.getSshPtyBindingCleanupOperations(),
+          targetId
+        ),
+      clearBindingsForLeases: (targetId, leases) =>
+        clearSshRemotePtyBindingsForLeasesOperation(
+          this.getSshPtyBindingCleanupOperations(),
+          targetId,
+          leases
+        ),
+      flush: () => {
+        this.runtime.changes.markDomains('sshRemotePtyLeases')
+        this.flushBarriers.flush()
+      }
     }
   }
 }
