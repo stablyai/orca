@@ -3,6 +3,7 @@ import { extractLarkGroupRegexErrorCode } from './lark-group-regex-copy'
 import {
   beginRegexRuleSave,
   buildRegexRuleSavePayload,
+  buildRegexRuleTogglePayload,
   closeRegexEditor,
   finishRegexRuleSave,
   INITIAL_REGEX_EDITOR_STATE,
@@ -118,14 +119,36 @@ describe('lark-group-regex-editor-state concurrent save lock and draft preservat
     const existingEditor = openRegexEditor(
       INITIAL_REGEX_EDITOR_STATE,
       { chatId: 'oc_existing', chatName: 'Existing Group' },
-      { appId: 'cli_a1b2c3d4e5f60001', chatId: 'oc_existing', enabled: true, pattern: '^old' }
+      {
+        appId: 'cli_a1b2c3d4e5f60001',
+        chatId: 'oc_existing',
+        ruleId: 'rule_v1',
+        enabled: true,
+        pattern: '^old'
+      }
     )
     const editPayload = buildRegexRuleSavePayload(existingEditor.editing!, '^new')
-    expect(editPayload).toEqual({ pattern: '^new', requireExisting: true })
+    expect(editPayload).toEqual({
+      pattern: '^new',
+      requireExisting: true,
+      expectedRuleId: 'rule_v1',
+      expectedPattern: '^old'
+    })
     expect('enabled' in editPayload).toBe(false)
+
+    const togglePayload = buildRegexRuleTogglePayload({ ruleId: 'rule_v1' }, false)
+    expect(togglePayload).toEqual({
+      enabled: false,
+      requireExisting: true,
+      expectedRuleId: 'rule_v1'
+    })
+    expect('pattern' in togglePayload).toBe(false)
 
     expect(
       extractLarkGroupRegexErrorCode(new Error('Invalid argument: lark_group_regex_rule_not_found'))
     ).toBe('rule_not_found')
+    expect(
+      extractLarkGroupRegexErrorCode(new Error('Invalid argument: lark_group_regex_rule_changed'))
+    ).toBe('rule_changed')
   })
 })

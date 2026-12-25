@@ -173,7 +173,7 @@ export class LarkRouter {
     }
     const { app, bot, mentionedBot, regexTriggered, inbound } = resolved
     const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, inbound)
-    if (!larkStillBound(this.deps, app, bot.id)) {
+    if (!larkStillBound(this.deps, resolved)) {
       if (decision.kind === 'admit') {
         decision.restoreTeammateContext()
       }
@@ -194,7 +194,7 @@ export class LarkRouter {
     if (decision.kind !== 'admit') {
       return
     }
-    if ((await this.deps.isMessageGone?.(event)) || !larkStillBound(this.deps, app, bot.id)) {
+    if ((await this.deps.isMessageGone?.(event)) || !larkStillBound(this.deps, resolved)) {
       decision.restoreTeammateContext()
       return
     }

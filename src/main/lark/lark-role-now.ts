@@ -1,4 +1,5 @@
 // Whether a waiting Feishu/Lark message may still start: its connection and its sender's role as they are now.
+import type { InboundMessage } from '../local-connectors/admission'
 import {
   localGroupAllowed,
   localSenderRole,
@@ -17,10 +18,34 @@ export function larkConnectionNow(deps: Connections, { appId, installationId }: 
   return app && bot ? { app, bot } : null
 }
 
-/** True iff the app is still bound to the exact installation and bot that admitted the event. */
-export function larkStillBound(deps: Connections, app: LarkAppCredential, botId: string): boolean {
+/** True iff the app is still bound to the installation/bot and, for unmentioned regex wakes, still eligible. */
+export function larkStillBound(
+  deps: Connections,
+  resolved: {
+    app: LarkAppCredential
+    bot: { id: string }
+    inbound?: Pick<InboundMessage, 'place' | 'author' | 'text' | 'mentioned' | 'regexTriggered'>
+  }
+): boolean {
+  const { app, bot: admittedBot, inbound } = resolved
   const now = larkConnectionNow(deps, app)
-  return now !== null && now.bot.id === botId
+  if (!now || now.bot.id !== admittedBot.id) {
+    return false
+  }
+  if (!inbound?.regexTriggered || inbound.mentioned) {
+    return true
+  }
+  const { app: liveApp, bot } = now
+  if (
+    bot.paused ||
+    !matchesBotLarkGroupRegex(bot, liveApp.appId, inbound.place.chatId, inbound.text ?? '')
+  ) {
+    return false
+  }
+  return (
+    localSenderRole(bot, 'lark', liveApp.appId, liveApp.ownerOpenId, inbound.author.id) !== null ||
+    localGroupAllowed(bot, 'lark', liveApp.appId, inbound.place.chatId)
+  )
 }
 
 /** Returns the REST client only while `app`'s installation is still the active binding for `appId`. */
@@ -37,6 +62,25 @@ export function larkClientForInstallation<T>(
   return deps.getClient(app.appId)
 }
 
+/** Returns the live REST client for `routed`'s installation (surviving client refreshes, blocking rebinds/revoked regex rules). */
+export function larkLiveDispatchClient<T>(
+  deps: {
+    getClient: (appId: string) => T | null
+    getInstallationId?: (appId: string) => string | undefined
+  },
+  router: { roleNow?: (routed: LarkRoutedMessage) => SenderRole | null } | undefined,
+  routed: LarkRoutedMessage
+): T | null {
+  const client = larkClientForInstallation(deps, routed.app)
+  if (!client) {
+    return null
+  }
+  if (routed.regexTriggered && !routed.mentionedBot && router?.roleNow?.(routed) === null) {
+    return null
+  }
+  return client
+}
+
 /** Null once the sender may no longer ask, or their app was disconnected. */
 export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): SenderRole | null {
   const now = larkConnectionNow(deps, routed.app)
@@ -50,7 +94,7 @@ export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): Sende
   if (
     routed.regexTriggered &&
     !routed.mentionedBot &&
-    (!person || !matchesBotLarkGroupRegex(bot, app.appId, chatId, routed.text))
+    (!person || bot.paused || !matchesBotLarkGroupRegex(bot, app.appId, chatId, routed.text))
   ) {
     return null
   }

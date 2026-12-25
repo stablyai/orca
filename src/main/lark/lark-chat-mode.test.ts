@@ -528,4 +528,310 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     expect(client2Ops).toEqual([])
     expect(seamCalls).toEqual([])
   })
+
+  it('continues DM/@mention dispatch on same-installation client refresh, rethrows stale errors, stops visible effects on rule/permission revocation, and isolates replyInThreadDisabled/orphan cards on rebind', async () => {
+    const stateStore = newStore()
+    let bot1 = makeBot({ id: 'bot_1', name: 'Scout 1' })
+    const bot2 = makeBot({ id: 'bot_2', name: 'Scout 2', larkGroupRegexTriggers: [] })
+    const getBot = (id: string): Bot | null =>
+      id === bot1.id ? bot1 : id === bot2.id ? bot2 : null
+    let currentApp = makeApp({ installationId: 'inst_1', botId: bot1.id })
+
+    type StubOverrides = {
+      getMessage?: (id: string) => Promise<unknown[]>
+      replyMessage?: (input: {
+        messageId: string
+        replyInThread?: boolean
+      }) => Promise<{ messageId: string; threadId?: string }>
+      addReaction?: (messageId: string) => Promise<{ reactionId: string }>
+    }
+    const makeRestStub = (ops: string[], overrides: StubOverrides = {}): LarkRestClient => {
+      const stub = {
+        authedGet: async () => ({ data: { chat_mode: 'group', group_message_type: 'chat' } }),
+        getMessage:
+          overrides.getMessage ??
+          (async (id: string) => [
+            {
+              messageId: id,
+              chatId: 'oc_grp',
+              senderId: 'ou_owner',
+              senderType: 'user',
+              msgType: 'text',
+              content: JSON.stringify({ text: 'quoted context' })
+            }
+          ]),
+        addReaction:
+          overrides.addReaction ??
+          (async (messageId: string) => {
+            ops.push(`react:${messageId}`)
+            return { reactionId: 'rx_1' }
+          }),
+        deleteReaction: async (messageId: string) => {
+          ops.push(`delReact:${messageId}`)
+        },
+        deleteMessage: async (messageId: string) => {
+          ops.push(`delMsg:${messageId}`)
+        },
+        replyMessage:
+          overrides.replyMessage ??
+          (async (input: { messageId: string; replyInThread?: boolean }) => {
+            ops.push(`reply:${input.messageId}:t=${String(input.replyInThread)}`)
+            return { messageId: `om_status_${input.messageId}`, threadId: `omt_${input.messageId}` }
+          }),
+        sendMessage: async () => {
+          ops.push('send')
+          return { messageId: 'om_sent_1' }
+        },
+        patchMessage: async () => {
+          ops.push('patch')
+        },
+        patchCardMessage: async (messageId: string) => {
+          ops.push(`patchCard:${messageId}`)
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the LarkRestClient methods exercised by LarkBridge dispatch.
+      return stub as never
+    }
+
+    // 1) Same-installation client refresh during prepareLarkDispatchInput must NOT drop DM or @mention!
+    let releaseQuoted!: () => void
+    const oldOps: string[] = []
+    const refreshedOps: string[] = []
+    const oldClient = makeRestStub(oldOps, {
+      getMessage: () =>
+        new Promise<unknown[]>((resolve) => {
+          releaseQuoted = () =>
+            resolve([
+              {
+                messageId: 'om_parent_dm',
+                chatId: 'oc_dm_1',
+                senderId: 'ou_owner',
+                senderType: 'user',
+                msgType: 'text',
+                content: JSON.stringify({ text: 'earlier' })
+              }
+            ])
+        })
+    })
+    const refreshedClient = makeRestStub(refreshedOps)
+    let activeClient: LarkRestClient | null = oldClient
+    const seamAccepted: string[] = []
+    const seamStub = {
+      watch: () => () => {},
+      start: async (
+        _host: unknown,
+        _key: unknown,
+        id: string,
+        _input: unknown,
+        prepare: () => Promise<unknown>
+      ) => {
+        const prepared = await prepare()
+        if (typeof prepared === 'object' && prepared !== null && 'outcome' in prepared) {
+          return { initial: prepared }
+        }
+        seamAccepted.push(id)
+        return { initial: { outcome: 'accepted' as const, inTurn: false } }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only watch/start exercised by LarkBridge dispatch.
+    const seam: ExternalConversationSeam = seamStub as never
+
+    let router!: LarkRouter
+    const sendOutcomes: string[] = []
+    const bridge = new LarkBridge({
+      seam: () => seam,
+      host: () => ({}),
+      stateStore,
+      getClient: (id) => (id === APP_A ? activeClient : null),
+      listConnectedAppIds: () => (activeClient ? [APP_A] : []),
+      getBotNameForApp: () => getBot(currentApp.botId)?.name ?? 'Scout',
+      getRouter: () => router,
+      getInstallationId: (id) => (id === APP_A ? currentApp.installationId : undefined),
+      onSendOutcome: (_appId, outcome) => void sendOutcomes.push(outcome),
+      now: () => NOW
+    })
+    router = new LarkRouter({
+      stateStore,
+      getApp: (id) => (id === APP_A ? currentApp : null),
+      getBot,
+      getClient: (id) => (id === APP_A ? activeClient : null),
+      onAuthorizedMessage: (msg) => bridge.dispatchInbound(msg),
+      sendNotice: async () => true,
+      now: () => NOW
+    })
+
+    const dmPending = router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_dm_refresh',
+      chatId: 'oc_dm_1',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'hello dm' }),
+      senderOpenId: 'ou_owner',
+      senderType: 'user',
+      parentId: 'om_parent_dm',
+      mentions: []
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    // Refresh REST client under the SAME installationId (e.g. credential re-save).
+    activeClient = refreshedClient
+    releaseQuoted()
+    await dmPending
+    expect(seamAccepted).toEqual(['om_dm_refresh'])
+    expect(refreshedOps.some((op) => op.startsWith('react:om_dm_refresh'))).toBe(true)
+
+    // Same-installation client refresh during a group @mention must also continue on refreshed client.
+    let releaseAtQuote!: () => void
+    const atOldClient = makeRestStub([], {
+      getMessage: () =>
+        new Promise<unknown[]>((resolve) => {
+          releaseAtQuote = () =>
+            resolve([
+              {
+                messageId: 'om_parent_at',
+                chatId: 'oc_grp',
+                senderId: 'ou_owner',
+                senderType: 'user',
+                msgType: 'text',
+                content: JSON.stringify({ text: 'earlier group msg' })
+              }
+            ])
+        })
+    })
+    const atRefreshedOps: string[] = []
+    const atRefreshedClient = makeRestStub(atRefreshedOps)
+    activeClient = atOldClient
+    const atPending = router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_at_refresh',
+      chatId: 'oc_grp',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 check this' }),
+      senderOpenId: 'ou_owner',
+      senderType: 'user',
+      parentId: 'om_parent_at',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_1', name: 'Scout' }]
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    activeClient = atRefreshedClient
+    releaseAtQuote()
+    await atPending
+    expect(seamAccepted).toEqual(['om_dm_refresh', 'om_at_refresh'])
+    expect(atRefreshedOps.some((op) => op.startsWith('reply:om_at_refresh'))).toBe(true)
+
+    // 2) Dispatch error after installation change must STILL rethrow (not swallow),
+    //    without touching the replacement installation's client, metadata, or ack reactions.
+    const inst2Ops: string[] = []
+    const inst2Client = makeRestStub(inst2Ops)
+    let failReply!: (err: Error) => void
+    const failingOldClient = makeRestStub([], {
+      replyMessage: () =>
+        new Promise((_, reject) => {
+          failReply = reject
+        })
+    })
+    currentApp = makeApp({ installationId: 'inst_old', botId: bot1.id })
+    activeClient = failingOldClient
+    const failingDispatch = bridge.dispatchInbound({
+      app: makeApp({ installationId: 'inst_old', botId: bot1.id }),
+      bot: bot1,
+      event: makeGroupMessage('om_fail_rebound'),
+      text: '告警：err',
+      role: 'member',
+      isGroup: true,
+      regexTriggered: true,
+      teammateContext: []
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    bridge.clearApp(APP_A)
+    currentApp = makeApp({ installationId: 'inst_new', botId: bot2.id })
+    activeClient = inst2Client
+    failReply(new Error('network boom'))
+    await expect(failingDispatch).rejects.toThrow('network boom')
+    expect(inst2Ops).toEqual([])
+    expect(sendOutcomes).toEqual([])
+
+    // 3) Disabling regex rule while prepareLarkDispatchInput is pending prevents visible reaction/card.
+    const revokedOps: string[] = []
+    let releaseRevokedQuote!: () => void
+    const revokedClient = makeRestStub(revokedOps, {
+      getMessage: () =>
+        new Promise<unknown[]>((resolve) => {
+          releaseRevokedQuote = () =>
+            resolve([
+              {
+                messageId: 'om_parent_rx',
+                chatId: 'oc_grp',
+                senderId: 'ou_owner',
+                senderType: 'user',
+                msgType: 'text',
+                content: JSON.stringify({ text: 'parent' })
+              }
+            ])
+        })
+    })
+    bot1 = makeBot({ id: 'bot_1', name: 'Scout 1' })
+    currentApp = makeApp({ installationId: 'inst_revoke', botId: bot1.id })
+    activeClient = revokedClient
+    const revokedPending = router.handleMessage({
+      ...makeGroupMessage('om_rx_revoked'),
+      parentId: 'om_parent_rx'
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    bot1 = {
+      ...bot1,
+      larkGroupRegexTriggers: [{ ...bot1.larkGroupRegexTriggers![0]!, enabled: false }]
+    }
+    releaseRevokedQuote()
+    await revokedPending
+    expect(revokedOps).toEqual([])
+    expect(seamAccepted).toEqual(['om_dm_refresh', 'om_at_refresh'])
+
+    // 4) Old installation reply_in_thread fallback completing after rebind must NOT write
+    //    replyInThreadDisabled for the replacement installation, and must delete its orphan card via old client.
+    const fallbackOldOps: string[] = []
+    let releasePlainFallback!: (v: { messageId: string }) => void
+    const fallbackOldClient = makeRestStub(fallbackOldOps, {
+      replyMessage: (input) => {
+        if (input.replyInThread) {
+          return Promise.reject(
+            new LarkApiError({
+              httpStatus: 400,
+              code: 230001,
+              apiMessage: 'reply_in_thread not supported',
+              path: '/open-apis/im/v1/messages/om_fb/reply'
+            })
+          )
+        }
+        return new Promise<{ messageId: string }>((resolve) => {
+          releasePlainFallback = resolve
+        })
+      }
+    })
+    bot1 = makeBot({ id: 'bot_1', name: 'Scout 1' })
+    currentApp = makeApp({ installationId: 'inst_fb_1', botId: bot1.id })
+    activeClient = fallbackOldClient
+    const fbPending = bridge.dispatchInbound({
+      app: makeApp({ installationId: 'inst_fb_1', botId: bot1.id }),
+      bot: bot1,
+      event: makeGroupMessage('om_fb'),
+      text: '告警：fallback',
+      role: 'member',
+      isGroup: true,
+      regexTriggered: true,
+      teammateContext: []
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    bridge.clearApp(APP_A)
+    stateStore.purgeApp(APP_A)
+    currentApp = makeApp({ installationId: 'inst_fb_2', botId: bot2.id })
+    activeClient = inst2Client
+    releasePlainFallback({ messageId: 'om_orphan_card' })
+    await fbPending
+    expect(bridge.replyInThreadDisabled.has(`${APP_A}:oc_grp`)).toBe(false)
+    expect(stateStore.listThreadsForApp(APP_A)).toEqual([])
+    expect(fallbackOldOps).toContain('delMsg:om_orphan_card')
+    expect(inst2Ops).toEqual([])
+  })
 })

@@ -1,5 +1,6 @@
 // Persisted per-(appId, chatId) Feishu/Lark group main-chat regex trigger rules and atomic updates.
 import * as z from 'zod'
+import { createNonSecureContextUuid } from '../identifiers/non-secure-context-uuid'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   LARK_GROUP_REGEX_MAX_PATTERN_LENGTH,
@@ -19,10 +20,18 @@ export type LarkGroupRegexUpdateErrorCode =
   | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}rules_limit`
   | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}app_not_linked`
   | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}rule_not_found`
+  | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}rule_changed`
 
 export const larkGroupRegexErrorCode = (
-  code: LarkGroupRegexErrorCode | 'rules_limit' | 'app_not_linked' | 'rule_not_found'
+  code:
+    | LarkGroupRegexErrorCode
+    | 'rules_limit'
+    | 'app_not_linked'
+    | 'rule_not_found'
+    | 'rule_changed'
 ): LarkGroupRegexUpdateErrorCode => `${LARK_GROUP_REGEX_ERROR_PREFIX}${code}`
+
+const newLarkGroupRegexRuleId = (): string => createNonSecureContextUuid()
 
 const nonBlankId = (max: number) =>
   z
@@ -41,6 +50,7 @@ export const LarkGroupRegexTriggerRuleSchema = lazyZodSchema(() =>
     appId: nonBlankId(64),
     chatId: nonBlankId(LARK_GROUP_REGEX_CHAT_ID_MAX_LENGTH),
     chatName: z.string().trim().max(LARK_GROUP_REGEX_CHAT_NAME_MAX_LENGTH).optional(),
+    ruleId: nonBlankId(64).optional(),
     enabled: z.boolean(),
     pattern: z.string().max(LARK_GROUP_REGEX_MAX_PATTERN_LENGTH)
   })
@@ -48,7 +58,7 @@ export const LarkGroupRegexTriggerRuleSchema = lazyZodSchema(() =>
 
 export type LarkGroupRegexTriggerRule = z.infer<typeof LarkGroupRegexTriggerRuleSchema>
 
-/** Atomic host mutation: `rule: null` clears `(appId, chatId)`, partial updates preserve omitted fields and refuse missing rules. */
+/** Atomic host mutation: `rule: null` clears `(appId, chatId)`, partial updates preserve omitted fields and guard stale edits. */
 export const LarkGroupRegexTriggerUpdateSchema = lazyZodSchema(() =>
   z.object({
     appId: nonBlankId(64),
@@ -58,7 +68,9 @@ export const LarkGroupRegexTriggerUpdateSchema = lazyZodSchema(() =>
       .object({
         enabled: z.boolean().optional(),
         pattern: z.string().optional(),
-        requireExisting: z.boolean().optional()
+        requireExisting: z.boolean().optional(),
+        expectedRuleId: nonBlankId(64).optional(),
+        expectedPattern: z.string().optional()
       })
       .refine(
         (value) => value.enabled !== undefined || value.pattern !== undefined,
@@ -150,9 +162,28 @@ export function applyLarkGroupRegexTriggerUpdate(
     return { ok: false, error: larkGroupRegexErrorCode('app_not_linked') }
   }
   const existing = idx === -1 ? null : current[idx]!
-  const { enabled: nextEnabled, pattern: nextPattern, requireExisting } = update.rule
-  if (!existing && (requireExisting || nextEnabled === undefined || nextPattern === undefined)) {
+  const {
+    enabled: nextEnabled,
+    pattern: nextPattern,
+    requireExisting,
+    expectedRuleId,
+    expectedPattern
+  } = update.rule
+  if (
+    !existing &&
+    (requireExisting ||
+      expectedRuleId !== undefined ||
+      expectedPattern !== undefined ||
+      nextEnabled === undefined ||
+      nextPattern === undefined)
+  ) {
     return { ok: false, error: larkGroupRegexErrorCode('rule_not_found') }
+  }
+  if (existing && expectedRuleId !== undefined && existing.ruleId !== expectedRuleId) {
+    return { ok: false, error: larkGroupRegexErrorCode('rule_not_found') }
+  }
+  if (existing && expectedPattern !== undefined && existing.pattern !== expectedPattern) {
+    return { ok: false, error: larkGroupRegexErrorCode('rule_changed') }
   }
   let pattern: string
   if (nextPattern !== undefined) {
@@ -168,10 +199,12 @@ export function applyLarkGroupRegexTriggerUpdate(
     return { ok: false, error: larkGroupRegexErrorCode('rules_limit') }
   }
   const chatName = update.chatName?.trim() || existing?.chatName
+  const ruleId = existing ? existing.ruleId : newLarkGroupRegexRuleId()
   const entry: LarkGroupRegexTriggerRule = {
     appId: update.appId,
     chatId: update.chatId,
     ...(chatName ? { chatName } : {}),
+    ...(ruleId ? { ruleId } : {}),
     enabled: nextEnabled ?? existing!.enabled,
     pattern
   }

@@ -43,6 +43,8 @@ export function openRegexEditor(
       sessionId,
       chatId: group.chatId,
       chatName: group.chatName ?? existing?.chatName ?? memberGroupName,
+      ...(existing?.ruleId ? { ruleId: existing.ruleId } : {}),
+      ...(existing ? { initialPattern: existing.pattern } : {}),
       draft: existing?.pattern ?? '',
       touched: false,
       isNew: !existing
@@ -50,12 +52,32 @@ export function openRegexEditor(
   }
 }
 
-/** Builds a host mutation that preserves live `enabled` and refuses resurrecting deleted rules when editing. */
+/** Builds a host mutation that preserves live `enabled` and guards against delete-recreate or concurrent pattern edits. */
 export function buildRegexRuleSavePayload(
-  target: Pick<LarkGroupRegexEditTarget, 'isNew'>,
+  target: Pick<LarkGroupRegexEditTarget, 'isNew' | 'ruleId' | 'initialPattern'>,
   pattern: string
 ): NonNullable<LarkGroupRegexTriggerUpdate['rule']> {
-  return target.isNew ? { enabled: true, pattern } : { pattern, requireExisting: true }
+  if (target.isNew) {
+    return { enabled: true, pattern }
+  }
+  return {
+    pattern,
+    requireExisting: true,
+    ...(target.ruleId ? { expectedRuleId: target.ruleId } : {}),
+    ...(target.initialPattern !== undefined ? { expectedPattern: target.initialPattern } : {})
+  }
+}
+
+/** Builds a host toggle mutation that preserves live `pattern` and refuses toggling a deleted or replaced rule. */
+export function buildRegexRuleTogglePayload(
+  rule: Pick<LarkGroupRegexTriggerRule, 'ruleId'>,
+  enabled: boolean
+): NonNullable<LarkGroupRegexTriggerUpdate['rule']> {
+  return {
+    enabled,
+    requireExisting: true,
+    ...(rule.ruleId ? { expectedRuleId: rule.ruleId } : {})
+  }
 }
 
 export function closeRegexEditor(state: LarkGroupRegexEditorState): LarkGroupRegexEditorState {

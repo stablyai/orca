@@ -112,11 +112,17 @@ describe('Feishu / Lark contracts and bot schema', () => {
         rule: { enabled: true, pattern: 'incident' }
       }
     })
+    const ruleIdA = addedB.larkGroupRegexTriggers?.[0]?.ruleId
+    const ruleIdB = addedB.larkGroupRegexTriggers?.[1]?.ruleId
+    expect(typeof ruleIdA).toBe('string')
+    expect(typeof ruleIdB).toBe('string')
+    expect(ruleIdA).not.toBe(ruleIdB)
     expect(addedB.larkGroupRegexTriggers).toEqual([
       {
         appId: 'cli_testapp00000001',
         chatId: 'oc_grp_a',
         chatName: 'Oncall',
+        ruleId: ruleIdA,
         enabled: true,
         pattern: '^(告警|oncall\\b)'
       },
@@ -124,6 +130,7 @@ describe('Feishu / Lark contracts and bot schema', () => {
         appId: 'cli_testapp00000002',
         chatId: 'oc_grp_b',
         chatName: 'Ops',
+        ruleId: ruleIdB,
         enabled: true,
         pattern: 'incident'
       }
@@ -172,6 +179,7 @@ describe('Feishu / Lark contracts and bot schema', () => {
         appId: 'cli_testapp00000002',
         chatId: 'oc_grp_b',
         chatName: 'Ops',
+        ruleId: ruleIdB,
         enabled: true,
         pattern: 'incident'
       }

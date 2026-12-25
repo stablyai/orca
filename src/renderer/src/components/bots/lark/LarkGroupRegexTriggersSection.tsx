@@ -28,6 +28,7 @@ import {
 import {
   beginRegexRuleSave,
   buildRegexRuleSavePayload,
+  buildRegexRuleTogglePayload,
   clearRegexEditorError,
   closeRegexEditor,
   finishRegexRuleSave,
@@ -228,10 +229,11 @@ export function LarkGroupRegexTriggersSection(props: {
                     }
                   )}
                   onCheckedChange={(checked) => {
-                    void persistRule(rule.chatId, rule.chatName, {
-                      enabled: checked,
-                      requireExisting: true
-                    })
+                    void persistRule(
+                      rule.chatId,
+                      rule.chatName,
+                      buildRegexRuleTogglePayload(rule, checked)
+                    )
                   }}
                 />
                 <Button

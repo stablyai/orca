@@ -17,7 +17,7 @@ import { sendLarkFiles } from './lark-outbound-files'
 import { asLarkAsker, noteLarkRequest, noteLarkTurn } from './lark-own-answers'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
-import { larkClientForInstallation } from './lark-role-now'
+import { larkClientForInstallation, larkLiveDispatchClient } from './lark-role-now'
 import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation } from './lark-status-card-updater'
@@ -26,7 +26,6 @@ import type { LarkInboundMessageEvent } from './lark-ws-events'
 import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
-  openLarkMessageTurn,
   type LarkTurnUi
 } from './lark-status-cards'
 import {
@@ -144,18 +143,19 @@ export class LarkBridge {
 
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {
     const seam = this.deps.seam()
-    const client = larkClientForInstallation(this.deps, routed.app)
-    if (!seam || !client) {
+    const liveClient = () => larkLiveDispatchClient(this.deps, this.deps.getRouter(), routed)
+    const initialClient = liveClient()
+    if (!seam || !initialClient) {
       return
     }
-    const stillCurrent = (): boolean => larkClientForInstallation(this.deps, routed.app) === client
     const prepared = await prepareLarkDispatchInput({
       ...this.deps,
-      client,
+      client: initialClient,
       routed,
       ensureChat: () => this.deps.host().chat?.ensure()
     })
-    if (!prepared || !stillCurrent()) {
+    const client = prepared ? liveClient() : null
+    if (!prepared || !client) {
       return
     }
     const { appId } = routed.app
@@ -168,7 +168,7 @@ export class LarkBridge {
       routed,
       stateStore: this.deps.stateStore,
       replyInThreadDisabled: this.replyInThreadDisabled,
-      isCurrent: stillCurrent,
+      isCurrent: () => liveClient() !== null,
       now: this.now()
     })
     if (!container) {
@@ -183,26 +183,21 @@ export class LarkBridge {
       !routed.isGroup || routed.mentionedBot === true || routed.regexTriggered === true
     // Decided in the queue: a step before it may be posting the card it joins.
     const openTurn = () =>
-      this.turns.run(externalId, async () =>
-        !stillCurrent()
-          ? undefined
-          : ((statusMessageId ? undefined : this.turns.joinable(externalId)) ??
-            openLarkMessageTurn(
-              this.turnUi,
-              this.deps.stateStore,
-              client,
-              routed,
-              externalId,
-              statusMessageId,
-              replyToMessageId
-            ))
-      )
+      this.turns.openOrJoin(externalId, liveClient, routed, statusMessageId, replyToMessageId)
     const card = opensStatusCard ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
     const refused = async () => turn && this.turns.refused(turn, messageId)
+    const deliverClient = liveClient()
+    if (!deliverClient) {
+      await refused()
+      if (larkClientForInstallation(this.deps, routed.app)) {
+        await this.ackReactions.clear(appId, [messageId])
+      }
+      return
+    }
     const { delivery, markAccepted } = await deliverLarkTopicTurn({
       ...this.deps,
-      client,
+      client: deliverClient,
       host: this.deps.host(),
       seam,
       containerId,

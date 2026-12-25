@@ -73,7 +73,7 @@ export async function openOrReuseLarkContainer(params: {
     containerId = routed.existingThreadId
     rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
   } else if (routed.isGroup) {
-    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
+    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled, isCurrent)
     ;({ threadId: containerId, statusMessageId } = opened)
     // A thread Lark minted here is rooted at this message, not at the quoted rootId.
     const mintedThread = !threadId && containerId !== messageId
@@ -84,6 +84,9 @@ export async function openOrReuseLarkContainer(params: {
     rootMessageId = replyToMessageId = rootId ?? messageId
   }
   if (isCurrent && !isCurrent()) {
+    if (statusMessageId) {
+      void client.deleteMessage?.(statusMessageId)?.catch(() => undefined)
+    }
     return null
   }
   if (rootMessageId) {

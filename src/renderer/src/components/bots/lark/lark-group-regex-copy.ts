@@ -14,6 +14,7 @@ export type LarkGroupRegexUiErrorCode =
   | 'rules_limit'
   | 'app_not_linked'
   | 'rule_not_found'
+  | 'rule_changed'
 
 type TranslateFn = (key: string, defaultValue: string, options?: Record<string, unknown>) => string
 
@@ -26,7 +27,8 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<LarkGroupRegexUiErrorCode
   'matches_empty',
   'rules_limit',
   'app_not_linked',
-  'rule_not_found'
+  'rule_not_found',
+  'rule_changed'
 ])
 
 /** Extracts a typed `lark_group_regex_*` code from a host RPC error if present. */
@@ -91,6 +93,11 @@ export function describeLarkGroupRegexError(
       return t(
         'bots.lark.regexTriggers.error.ruleNotFound',
         'This group regex trigger was already removed. Cancel or add it again.'
+      )
+    case 'rule_changed':
+      return t(
+        'bots.lark.regexTriggers.error.ruleChanged',
+        'This group regex trigger changed in another session. Cancel and review the latest pattern.'
       )
   }
 }

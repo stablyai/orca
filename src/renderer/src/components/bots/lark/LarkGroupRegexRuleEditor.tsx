@@ -11,6 +11,8 @@ export type LarkGroupRegexEditTarget = {
   sessionId: number
   chatId: string
   chatName?: string
+  ruleId?: string
+  initialPattern?: string
   draft: string
   touched: boolean
   isNew: boolean
