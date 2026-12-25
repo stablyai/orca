@@ -3,7 +3,7 @@ const COMMAND_MARK = /\x1b\]133;([ACD])[^\x07\x1b]*(?:\x07|\x1b\\)/g
 // eslint-disable-next-line no-control-regex -- terminal escape sequences require control chars
 const PARTIAL_COMMAND_MARK = /\x1b(?:\](?:1(?:3(?:3(?:;(?:[ACD][^\x07\x1b]{0,256}\x1b?)?)?)?)?)?)?$/
 
-/** Prompt hooks (iTerm2's) report a finished command at the first prompt too. Read as the launch
+/** Some prompt hooks report a finished command at the first prompt too. Read as the launch
  *  command's own finish, that mark ends a launch Orca has not typed yet, so it is dropped here. */
 export class LaunchPromptCommandMarks {
   private state: 'idle' | 'launch-queued' | 'prompt-drawing' = 'idle'
