@@ -12,18 +12,23 @@ const users: GitHubAssignableUser[] = ['alice', 'bob', 'carol'].map((login) => (
   avatarUrl: ''
 }))
 const selectedReviewerLogins = new Set<string>()
+const noUsers: GitHubAssignableUser[] = []
 
 function Picker({
   candidates = users,
+  seedUsers = noUsers,
+  loading = false,
   error = null
 }: {
   candidates?: GitHubAssignableUser[]
+  seedUsers?: GitHubAssignableUser[]
+  loading?: boolean
   error?: string | null
 }): React.JSX.Element {
   const rows = useReviewerPickerRows({
     author: null,
     metadataUsers: candidates,
-    reviewerSeedUsers: [],
+    reviewerSeedUsers: seedUsers,
     selectedReviewerLogins,
     reviewerInput: '',
     backfillSeedNames: false
@@ -49,7 +54,7 @@ function Picker({
           noMatches: 'No matching reviewers',
           openDetails: 'Open details'
         }}
-        loading={false}
+        loading={loading}
         error={error}
         hasReviewerMetadata
         selectedReviewerLogins={selectedReviewerLogins}
@@ -90,6 +95,22 @@ it('reveals the highlighted reviewer when wrapping in either direction without m
 
   fireEvent.mouseEnter(screen.getByRole('button', { name: 'bob' }))
   expect(scroll).toHaveBeenCalledTimes(2)
+})
+
+it('reveals a keyboard-highlighted reviewer when loading finishes', () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView')
+  const { rerender } = render(<Picker candidates={noUsers} seedUsers={users} loading />)
+  const input = screen.getByRole('textbox', { name: 'Reviewer' })
+  input.focus()
+
+  fireEvent.keyDown(input, { key: 'ArrowUp' })
+  expect(screen.queryByRole('button', { name: 'carol' })).toBeNull()
+  expect(scroll).not.toHaveBeenCalled()
+
+  rerender(<Picker candidates={noUsers} seedUsers={users} error="Could not load reviewers" />)
+  expect(scroll.mock.contexts).toEqual([screen.getByRole('button', { name: 'carol' })])
+  expect(scroll.mock.calls).toEqual([[{ block: 'nearest' }]])
+  expect(document.activeElement).toBe(input)
 })
 
 it.each([null, 'Could not load reviewers'])('does not scroll with no rows (%s)', (error) => {
