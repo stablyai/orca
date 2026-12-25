@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Ellipsis,
+  FolderInput,
   FolderPlus,
   Palette,
   Pencil,
@@ -55,7 +56,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
     return null
   }
   const { folder, siblings } = row
-  const { pins, manualOrder, edit } = menu
+  const { pins, manualOrder, edit, newBot } = menu
   const pinned = pins?.own?.has(row.id) === true
   const order = pinned ? pins.listed : siblings
   const index = order.indexOf(row.id)
@@ -72,8 +73,14 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   return (
     <>
       <PinItem id={row.id} Item={Item} />
+      {newBot && (
+        <Item onSelect={() => newBot(folder.id)}>
+          <Plus />
+          {t('bots.section.newBot', 'New bot')}
+        </Item>
+      )}
       <Item onSelect={() => edit({ kind: 'add', folder })}>
-        <Plus />
+        <FolderInput />
         {t('bots.folders.add', 'Add bots or group chats')}
       </Item>
       <Item onSelect={() => edit({ kind: 'new', keys: [], parentId: folder.id })}>

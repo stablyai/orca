@@ -52,7 +52,8 @@ export function BotFolderProvider({
   savedEntries,
   selectionForEntry,
   listRef,
-  endForReveal
+  endForReveal,
+  onNewBotInFolder
 }: {
   startWithFolder?: boolean
   children: ReactNode
@@ -63,6 +64,7 @@ export function BotFolderProvider({
   savedEntries: readonly BotSidebarSelectionEntry[]
   selectionForEntry: (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection
   listRef: RefObject<HTMLDivElement | null>
+  onNewBotInFolder?: (folderId: string) => void
   endForReveal: () => void
 }) {
   const t = useTranslate()
@@ -179,6 +181,7 @@ export function BotFolderProvider({
     return {
       layout,
       pins,
+      newBot: onNewBotInFolder,
       manualOrder: manual || unfoldsHere ? order : undefined,
       edit: (action: FolderAction) => {
         revision.current++
@@ -187,7 +190,7 @@ export function BotFolderProvider({
       move,
       moveUp: (keys: readonly string[], parentId: string) => move(keys, null, parentId)
     }
-  }, [enabled, layout, manual, order, finishFolderEdit, pins, t])
+  }, [enabled, layout, manual, order, finishFolderEdit, pins, onNewBotInFolder, t])
   return (
     <FolderMenuContext.Provider value={menu}>
       {children}

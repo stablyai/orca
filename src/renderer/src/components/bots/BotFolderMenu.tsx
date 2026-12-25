@@ -228,6 +228,7 @@ export const FolderMenuContext = createContext<{
   edit: (action: FolderAction) => void
   move: (keys: readonly string[], id: string | null) => void
   moveUp: (keys: readonly string[], parentId: string) => void
+  newBot?: (folderId: string) => void
   pins: PinMenu | null
 } | null>(null)
 

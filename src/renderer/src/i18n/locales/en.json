@@ -191,6 +191,7 @@
         "alreadyAdded": "{{distro}} is already a host.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
+        "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
         "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet."
@@ -8890,7 +8891,8 @@
           "deleteFailed": "Orca could not delete this from the Cloud.",
           "deleted": "Deleted from the Cloud",
           "moreActions": "More actions for {{name}}",
-          "deletePackage": "Delete from the Cloud"
+          "deletePackage": "Delete from the Cloud",
+          "deleteWithLinks": "Delete with all links"
         },
         "SkillSharedLinksView": {
           "loading": "Loading shared links…",
@@ -15308,6 +15310,7 @@
           "gitRefInvalid": "The version after # isn't a valid tag, branch, or commit name.",
           "gitRefNotFound": "This repository has no tag or branch named {{value0}}.",
           "gitUnreachable": "Couldn't read this repository. Check the URL and that your Git account can access it.",
+          "gitConnectionFailed": "Couldn't connect. Check the URL and your connection.",
           "resolvedLatestTag": "Installs {{value0}}, the latest version, at commit {{value1}}.",
           "resolvedTag": "Installs {{value0}} at commit {{value1}}.",
           "resolvedBranch": "Installs branch {{value0}} as it is now, at commit {{value1}}.",
@@ -24057,16 +24060,17 @@
         "openTerminal": "Answer in terminal",
         "recommended": "Recommended",
         "stepOf": "{{value0}} of {{value1}}",
-        "answered": "Answered",
-        "previous": "Previous question",
-        "nextQuestion": "Next question",
         "back": "Back",
         "skipAndSubmit": "Skip and submit",
         "questionStepLabel": "{{value0}}, {{value1}} of {{value2}}",
         "attach": "Attach files",
         "tooManyAttachments": "An answer takes up to {{count}} files.",
         "noAttachments": "This question takes a choice only, so files cannot go with it.",
-        "attachFolded": "Open the question to attach files to its answer."
+        "attachFolded": "Open the question to attach files to its answer.",
+        "backToDraft": "Back to draft",
+        "less": "Less",
+        "full": "Full",
+        "question": "Question"
       },
       "ask": {
         "awaiting": "Awaiting user input:",
@@ -25503,6 +25507,7 @@
         "workflowCount_other": "{{count}} workflows",
         "workflowsRegion": "Workflows",
         "tasksRegion": "Background tasks",
+        "doneCount": "{{count}} done",
         "workflowAgentCount": "{{done}}/{{total}} agents"
       },
       "webhookSetup": {
@@ -26755,6 +26760,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "This switch covers only this computer. Servers Orca sets up over WSL or SSH don’t send anonymous usage data themselves. Another computer running the Orca app has its own switch.",
+        "diagnosticsThisComputer": "The file covers Orca on this computer, not on {{host}}.",
         "loadFailed": "Could not load settings for this host.",
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
         "updateFailed": "Couldn't update the setting on {{host}}.",
@@ -28588,7 +28595,7 @@
       "chatBillingDetail": "pay per use",
       "chatBillingShort": "GCP",
       "loginNow": "agy's login right now",
-      "signedInUnread": "agy is signed in",
+      "signedInUnread": "Signed in",
       "unreadDetail": "Show the account to see which one. macOS may ask you to allow keychain access.",
       "showAccount": "Show account",
       "agyCli": "agy CLI",
@@ -29695,7 +29702,9 @@
       "cancelled": "Move cancelled. Nothing was moved.",
       "finishedEarlierMove": "Orca first finished an earlier move into {{distro}}. Reload the window, then start this move again.",
       "mappedDriveUnverifiable": "Orca could not check a drive letter some projects are saved on. Make sure the drive is connected, then try again.",
-      "nothingMovable": "None of these projects can move to the {{distro}} host yet. Each one says why."
+      "nothingMovable": "None of these projects can move to the {{distro}} host yet. Each one says why.",
+      "unsavedTextNotKept": "Nothing was moved, because the move could not keep the unsaved changes in these files. Save or close them, then try again:",
+      "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again."
     },
     "step": {
       "preparing": "Preparing",
@@ -29775,8 +29784,12 @@
       "cancel": "Cancel",
       "distroReplacedFoldersUnreadable": "Couldn't check which project folders are in {{distro}}, so nothing was moved. Try Move to host again.",
       "distroReplacedRegistryUnreadable": "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
+      "distroReplacedWindowNotSaved": "Nothing was moved. Check unsaved changes in every window and keep a copy of each version before trying Move to host again.",
       "distroReplacedMoveRunning": "A move to the {{distro}} host is already running. Try Move to host again when it finishes.",
       "deferred": "Finishing your move to the {{distro}} host: some terminals or chats are still busy.",
+      "waitingConnectFailed": "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
+      "waitingConnectOnLaunchOff": "Your move to the {{distro}} host is waiting because Connect on launch is off. Choose Check again to continue.",
+      "waitingTryFailed": "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
       "stuck": "An earlier move to the {{distro}} host hasn't finished settling.",
       "declined": "Moving is paused because you brought these projects back to this computer.",
       "stateLost": "Orca lost your earlier choice for {{distro}}, so it won't move these projects on its own.",
@@ -29862,6 +29875,11 @@
       "openSettings": "Open WSL hosts settings",
       "driveNoPathWhy": "Orca no longer opens Windows-drive projects through WSL, and this one has no Windows drive path Orca can open. You can remove it from Orca. Your files stay where they are.",
       "folderDriveNoPathWhy": "Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are."
+    },
+    "typingLock": {
+      "title": "Finishing the project move…",
+      "giveBackTitle": "Getting your projects ready to move again…",
+      "description": "Your unsaved text is kept. You can type again in a moment. Terminals and chats keep running."
     }
   },
   "onboarding": {
@@ -35034,6 +35052,7 @@
         "step2Title": "Add to Discord",
         "step2Desc": "Install the Orca app into a server, or share a one-time invite with a server admin.",
         "existingServers": "Already installed in",
+        "newServers": "New since your invite",
         "addToServer": "Add",
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
@@ -35437,7 +35456,6 @@
     },
     "pins": {
       "saveFailed": "Could not save pins on this device.",
-      "added": "{{name}} pinned",
       "removed": "{{name}} unpinned",
       "position": "{{name}}, {{at}} of {{count}}",
       "also": "Also pinned:",
@@ -35450,6 +35468,7 @@
       "newSubfolder": "New subfolder",
       "rename": "Rename folder",
       "icon": "Change icon",
+      "hiddenByHost": "The Hosts filter hides {{name}}.",
       "add": "Add bots or group chats",
       "delete": "Delete folder",
       "keep": "Delete “{{name}}”? Bots and group chats return to the top level. All conversations are kept.",
@@ -35987,6 +36006,7 @@
     "toolsLabel": "App tools",
     "workspaces": "Workspaces",
     "more": "More",
+    "resources": "Resources",
     "customize": "Customize",
     "pageRegion": "Page",
     "account": "Account",

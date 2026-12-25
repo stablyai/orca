@@ -4,6 +4,7 @@ import { useBotSidebarRename } from './use-bot-sidebar-rename'
 import { BotFolderRow, BotPinnedHeader } from './BotFolderRow'
 import { BotSidebarEntryWrap } from './BotSidebarEntryWrap'
 import { BotFolderProvider } from './BotFolderProvider'
+import { useSidebarBotCreation } from './use-sidebar-bot-creation'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from './sharing/use-review-folder'
 import React, { useRef, useState } from 'react'
@@ -90,18 +91,14 @@ export function SidebarBotsSectionContent({
   const { windowClaims, allBots, bots, groups, savedEntries, allEntries, order } = scoped
   const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
   const deleteGroup = useBotGroupDelete()
-  const [creation, setCreation] = useState<'new' | 'import' | null>(null)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
-  const openNewBot = (): void => {
-    setNewMenuOpen(false)
-    setCreation('new')
-  }
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
   const unresolvedClaims = windowScoped
     ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries)
     : []
   const foldersEnabled = !tabScoped
   const listRef = useRef<HTMLDivElement>(null)
+  const creation = useSidebarBotCreation({ order, listRef, setNewMenuOpen })
   const hasEntries = savedEntries.length > 0
   const showSearch = !tabScoped && (windowScoped ? savedEntries.length >= 2 : hasEntries)
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
@@ -169,7 +166,7 @@ export function SidebarBotsSectionContent({
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)
   // The focus watcher catches a newly opened search. An existing empty field leaves the row visible.
-  const busy = Boolean(search.showingResults || newMenuOpen || creation || editingGroup)
+  const busy = Boolean(search.showingResults || newMenuOpen || creation.mode || editingGroup)
   const cancelRename = !sidebarOpen || collapsed || busy || !!focusRequest || !!keyboardPreview
   const { reveal, revealId, handleRenameEntry, renameProps } = useBotSidebarRename(
     listRef,
@@ -204,6 +201,7 @@ export function SidebarBotsSectionContent({
       savedEntries={savedEntries}
       selectionForEntry={selectionForEntry}
       endForReveal={endForReveal}
+      onNewBotInFolder={creation.openNewInFolder}
     >
       <div
         data-bot-window-sidebar={windowScoped ? '' : undefined}
@@ -242,8 +240,8 @@ export function SidebarBotsSectionContent({
             newMenuOpen={newMenuOpen}
             onNewMenuOpenChange={setNewMenuOpen}
             canCreateGroup={bots.length >= 2}
-            onNewBot={openNewBot}
-            onImport={() => setCreation('import')}
+            onNewBot={creation.openNew}
+            onImport={creation.openImport}
             onNewGroup={() => setEditingGroup('new')}
           />
         ) : null}
@@ -283,7 +281,7 @@ export function SidebarBotsSectionContent({
                     <BotSidebarFilterHint focusRef={search.buttonRef} />
                   )}
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
-                    <SidebarBotsEmptyState onNewBot={openNewBot} />
+                    <SidebarBotsEmptyState onNewBot={creation.openNew} />
                   )}
                   <BotPinnedHeader list={list} onReview={review} />
                   {rows.length > 0 ? (
@@ -397,12 +395,13 @@ export function SidebarBotsSectionContent({
             </div>
           </BotsRevealProvider>
         </BotSidebarSearchHost>
-        {creation ? (
+        {creation.mode ? (
           <LazyBotCreationDialog
-            mode={creation}
-            onClose={() => setCreation(null)}
-            onCreated={onOpenBot}
-            onImport={() => setCreation('import')}
+            mode={creation.mode}
+            onClose={creation.close}
+            onOpened={onOpenBot}
+            onCreated={creation.onCreated}
+            onImport={creation.openImport}
           />
         ) : null}
         {editingGroup ? (

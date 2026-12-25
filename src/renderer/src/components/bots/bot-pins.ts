@@ -82,7 +82,7 @@ export function saveBotPins(edit: (saved: BotPins) => Partial<BotPins>): boolean
   }
 }
 
-/** Pins or unpins, with Undo until the pins change again. `opens`: nothing is listed in Pinned yet. */
+/** Pins silently; unpins with Undo until the pins change again. `opens`: nothing is listed in Pinned yet. */
 export function toggleBotPin(id: string, name: string, opens: boolean): void {
   let before = NONE.keys
   const pinned = isBotPin(id)
@@ -94,11 +94,12 @@ export function toggleBotPin(id: string, name: string, opens: boolean): void {
   if (!saved) {
     return
   }
+  if (!pinned) {
+    toast.dismiss('bot-pins')
+    return
+  }
   const own = edition
-  const message = pinned
-    ? translate('bots.pins.removed', '{{name}} unpinned', { name })
-    : translate('bots.pins.added', '{{name}} pinned', { name })
-  toast(message, {
+  toast(translate('bots.pins.removed', '{{name}} unpinned', { name }), {
     id: 'bot-pins',
     // Time to reach it from the keyboard.
     duration: 10_000,

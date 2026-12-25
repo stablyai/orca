@@ -89,7 +89,7 @@ export function useBotFolders(enabled: boolean): FolderLayout {
         if (localStorage.getItem(key) !== snapshot.raw) {
           return false
         }
-        writeLayout(snapshot.layout)
+        writeLayout(snapshot.layout, snapshot.raw)
         return true
       })
     }
@@ -119,33 +119,57 @@ async function commitWithDatabaseLock(commit: () => boolean): Promise<boolean> {
   return saved
 }
 
-async function withFolderLock(commit: () => boolean): Promise<boolean> {
-  try {
-    return navigator.locks
-      ? await navigator.locks.request(key, commit)
-      : await commitWithDatabaseLock(commit)
-  } catch {
-    toast.error(translate('bots.folders.saveFailed', 'Could not save bot folders on this device.'))
-    return false
+async function withFolderLock(commit: () => boolean, offerRetry = false): Promise<boolean> {
+  for (;;) {
+    try {
+      return navigator.locks
+        ? await navigator.locks.request(key, commit)
+        : await commitWithDatabaseLock(commit)
+    } catch {
+      const message = translate(
+        'bots.folders.saveFailed',
+        'Could not save bot folders on this device.'
+      )
+      if (!offerRetry) {
+        toast.error(message)
+        return false
+      }
+      const retry = await new Promise<boolean>((resolve) => {
+        toast.error(message, {
+          action: {
+            label: translate('settings.bots.retry', 'Retry'),
+            onClick: () => resolve(true)
+          },
+          onDismiss: () => resolve(false),
+          onAutoClose: () => resolve(false)
+        })
+      })
+      if (!retry) {
+        return false
+      }
+    }
   }
 }
 
-function writeLayout(layout: FolderLayout, onWrite?: () => void): void {
+function writeLayout(layout: FolderLayout, previous: string | null, onWrite?: () => void): void {
   if (layout.folders.length || layout.loose.length) {
     localStorage.setItem(key, serializeFolderLayout(layout))
   } else {
     localStorage.removeItem(key)
   }
   onWrite?.()
-  notifyBotFolders()
+  notifyBotFolders(previous)
 }
 
 export function saveFolders(
   edit: (layout: FolderLayout) => FolderLayout,
-  recoverOnCreate = false,
-  onWrite?: () => void
+  {
+    recoverOnCreate = false,
+    offerRetry = false,
+    onWrite
+  }: { recoverOnCreate?: boolean; offerRetry?: boolean; onWrite?: () => void } = {}
 ): Promise<boolean> {
-  return withFolderLock(() => {
+  const commit = (): boolean => {
     const raw = localStorage.getItem(key)
     let before: FolderLayout
     try {
@@ -161,9 +185,10 @@ export function saveFolders(
     if (next === before) {
       return false
     }
-    writeLayout(next, onWrite)
+    writeLayout(next, raw, onWrite)
     return true
-  })
+  }
+  return withFolderLock(commit, offerRetry)
 }
 
 export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
@@ -193,7 +218,7 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   // Saving waits for a lock; a move started right after this click must already find the fold.
   const mirror = (layout: FolderLayout) => !isWebClientLocation() && void mirrorFolders(layout)
   mirror(edit(read().layout))
-  void saveFolders(edit, false, () => advanceBotFolderFoldRevision(id)).then(
+  void saveFolders(edit, { onWrite: () => advanceBotFolderFoldRevision(id) }).then(
     (saved) => saved || mirror(read().layout)
   )
 }

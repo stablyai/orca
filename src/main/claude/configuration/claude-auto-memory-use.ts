@@ -48,12 +48,14 @@ export async function claudeAutoMemoryInUse(configDir: string, cwd: string): Pro
       join(dir, 'settings.local.json')
     ])
   ])
+  if ((await Promise.all([...settingsFiles].map(choosesAutoMemory))).includes(true)) {
+    return true
+  }
   const subagentMemoryDirs = [
     join(configDir, 'agent-memory'),
     ...projectDirs.flatMap((dir) => [join(dir, 'agent-memory'), join(dir, 'agent-memory-local')])
   ]
   const inUse = await Promise.all([
-    ...[...settingsFiles].map(choosesAutoMemory),
     ...[...claudeProjectBuckets(projectRoot)].map((bucket) =>
       holdsNotes(join(configDir, 'projects', bucket, 'memory'))
     ),
