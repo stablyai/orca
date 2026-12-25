@@ -124,7 +124,7 @@ it('re-reads a rollout that was truncated while the scanner was down', async () 
 
 it.each([
   ['unparseable JSON', () => '{not json'],
-  ['a fold of the wrong shape', (current: string) => current.replace('"v":1', '"v":"1"')]
+  ['a fold of the wrong shape', (current: string) => current.replace(/"v":(\d+)/, '"v":"$1"')]
 ])('falls back to one full read when a resume point holds %s', async (_label, corrupt) => {
   await harness.scan()
   await appendFile(harness.transcript, jsonl(rolloutTurn(20)))

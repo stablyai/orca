@@ -26,7 +26,9 @@ export const AiVaultSearchFiltersSchema = lazyZodSchema(() =>
     agents: z.array(z.enum(AI_VAULT_AGENTS)).optional(),
     scopePaths: z.array(z.string().min(1).max(4096)).max(AI_VAULT_SCOPE_PATHS_MAX_COUNT).optional(),
     since: z.string().datetime({ offset: true }).transform(sinceAsStoredInstant).optional(),
-    sort: z.enum(AI_VAULT_SEARCH_SORTS).optional()
+    sort: z.enum(AI_VAULT_SEARCH_SORTS).optional(),
+    /** Older hosts strip it and list background runs. */
+    excludeBackgroundRuns: z.boolean().optional()
   })
 )
 

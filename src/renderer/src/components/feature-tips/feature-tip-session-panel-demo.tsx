@@ -14,6 +14,7 @@ import { highlightedSearchSnippet } from '@/components/right-sidebar/ai-vault/se
 import { DEFAULT_AI_VAULT_SESSION_LIMIT } from '@/components/right-sidebar/ai-vault/session-list/ai-vault-session-limit'
 import {
   DEFAULT_AI_VAULT_GROUP,
+  DEFAULT_AI_VAULT_HIDE_BACKGROUND_RUNS,
   DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
 } from '@/components/right-sidebar/ai-vault/scope/ai-vault-view-defaults'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -34,6 +35,7 @@ const DEMO_HEADER_PROPS = {
   agents: AI_VAULT_AGENTS,
   group: DEFAULT_AI_VAULT_GROUP,
   hideEmptySessions: DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
+  hideBackgroundRuns: DEFAULT_AI_VAULT_HIDE_BACKGROUND_RUNS,
   sessionLimit: DEFAULT_AI_VAULT_SESSION_LIMIT,
   adjustmentCount: 0,
   onQueryChange: noop,
@@ -43,6 +45,7 @@ const DEMO_HEADER_PROPS = {
   onAllAgentsEnabledChange: noop,
   onGroupChange: noop,
   onHideEmptySessionsChange: noop,
+  onHideBackgroundRunsChange: noop,
   onSessionLimitChange: noop,
   onReset: noop,
   onRefresh: noop

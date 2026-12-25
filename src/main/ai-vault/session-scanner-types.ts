@@ -218,6 +218,11 @@ export type SessionAccumulator = {
   // Recoverable signal for a zero-turn transcript (see AiVaultSession).
   queuedMessageCount: number
   subagentTranscriptCount: number
+  // Unset until a record states how the session was started; false is final.
+  backgroundRun?: boolean
+  // The latest Codex turn, and the one a background run was started with.
+  codexTurnId?: string
+  codexOpeningTurnId?: string
   earliestTimestampMs: number
   latestTimestampMs: number
 }

@@ -21,6 +21,8 @@ export type SessionSearchFilters = {
   /** ISO timestamp; only sessions updated at or after it. */
   since?: string
   sort?: SessionSearchSort
+  /** Leaves out headless and scheduled runs; absent lists them. */
+  excludeBackgroundRuns?: boolean
 }
 
 export type SessionSearchRequest = {

@@ -31,6 +31,9 @@ export function sessionRowFilter(
     candidate.conditions.push(`agent IN (${filters.agents.map(() => '?').join(',')})`)
     candidate.values.push(...filters.agents)
   }
+  if (filters.excludeBackgroundRuns) {
+    candidate.conditions.push('background_run = 0')
+  }
   if (filters.since) {
     candidate.conditions.push('updated_at >= ?')
     candidate.values.push(filters.since)

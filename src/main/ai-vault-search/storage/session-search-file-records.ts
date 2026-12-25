@@ -167,7 +167,7 @@ export class SessionSearchFileRecords {
     this.updateSessionStmt ??= this.db.prepare(
       `UPDATE sessions SET agent = ?, session_id = ?, file_path = ?, codex_home = ?, title = ?,
         cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, resume_command = ?,
-        content_hash = ?, content_hash_count = ? WHERE id = ?`
+        content_hash = ?, content_hash_count = ?, background_run = ? WHERE id = ?`
     )
     this.updateSessionStmt.run(
       session.agent,
@@ -184,6 +184,7 @@ export class SessionSearchFileRecords {
       session.resumeCommand,
       contentHash.hash,
       contentHash.count,
+      session.backgroundRun ? 1 : 0,
       rowId
     )
   }

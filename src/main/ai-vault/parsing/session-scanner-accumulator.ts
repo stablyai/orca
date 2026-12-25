@@ -153,6 +153,7 @@ export function finalizeSession(
     ...(accumulator.lastUserPrompt ? { lastUserPrompt: accumulator.lastUserPrompt } : {}),
     queuedMessageCount: accumulator.queuedMessageCount,
     subagentTranscriptCount: accumulator.subagentTranscriptCount,
+    ...(accumulator.backgroundRun ? { backgroundRun: true } : {}),
     resumeCommand: buildAiVaultResumeCommand({
       agent: accumulator.agent,
       sessionId,

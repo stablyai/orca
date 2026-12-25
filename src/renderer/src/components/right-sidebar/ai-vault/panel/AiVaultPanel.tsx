@@ -98,11 +98,13 @@ export default function AiVaultPanel({
     searchSort,
     group,
     hideEmptySessions,
+    hideBackgroundRuns,
     sessionLimit,
     setSort,
     setSearchSort,
     setGroup,
     setHideEmptySessions,
+    setHideBackgroundRuns,
     setSessionLimit,
     setAgentEnabled,
     setAllAgentsEnabled,
@@ -129,7 +131,7 @@ export default function AiVaultPanel({
       }),
     [activeRepo, activeWorktree, allWorktrees, projectHostSetupProjection, repos]
   )
-  const activeProjectKey = projectScopeContext.activeProjectKey
+  const { activeProjectKey, projectLabelByKey } = projectScopeContext
   const { scope, preferredScope, handleScopeChange, collapsedGroups, toggleGroup } =
     useAiVaultPanelScope({
       activeProjectKey,
@@ -141,7 +143,6 @@ export default function AiVaultPanel({
     activeWorktreeId,
     activeProjectKey
   })
-  const projectLabelByKey = projectScopeContext.projectLabelByKey
   // Sent to the scanner so scoped views surface sessions older than the global cap.
   const scopePaths = useMemo(
     () =>
@@ -173,7 +174,8 @@ export default function AiVaultPanel({
   )
   const search = useAiVaultPanelSearch(query, agents, searchWithin, executionHostScope, {
     sort: searchSort,
-    submitted: querySubmitted
+    submitted: querySubmitted,
+    hideBackgroundRuns
   })
   const { searching, searchHits } = search
   const { listMode, stale, sessions, titleFallback, resolverSessions } =
@@ -229,6 +231,7 @@ export default function AiVaultPanel({
     hideEmptySessions: alwaysHideEmptySessions
       ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
       : hideEmptySessions,
+    hideBackgroundRuns,
     sessionLimit
   })
 
@@ -242,6 +245,7 @@ export default function AiVaultPanel({
     sessionProjectById,
     projectLabelByKey,
     hideEmptySessions,
+    hideBackgroundRuns,
     alwaysHideEmptySessions,
     searchHits,
     titleFallback,
@@ -299,6 +303,7 @@ export default function AiVaultPanel({
         agents={agents}
         group={group}
         hideEmptySessions={hideEmptySessions}
+        hideBackgroundRuns={hideBackgroundRuns}
         sessionLimit={sessionLimit}
         adjustmentCount={viewAdjustmentCount}
         searchInputRef={searchInputRef}
@@ -313,6 +318,7 @@ export default function AiVaultPanel({
         onAllAgentsEnabledChange={setAllAgentsEnabled}
         onGroupChange={setGroup}
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
+        onHideBackgroundRunsChange={setHideBackgroundRuns}
         onSessionLimitChange={setSessionLimit}
         onReset={resetViewOptions}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}

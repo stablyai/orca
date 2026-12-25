@@ -124,6 +124,12 @@ function parseFilters(raw: unknown): NonNullable<AiVaultSearchRequest['filters']
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: VALID_SORTS checks membership in AI_VAULT_SEARCH_SORTS.
     filters.sort = raw.sort as AiVaultSearchSort
   }
+  if (raw.excludeBackgroundRuns !== undefined) {
+    if (typeof raw.excludeBackgroundRuns !== 'boolean') {
+      throw new Error('Invalid search excludeBackgroundRuns filter.')
+    }
+    filters.excludeBackgroundRuns = raw.excludeBackgroundRuns
+  }
   return filters
 }
 

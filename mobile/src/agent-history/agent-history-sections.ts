@@ -24,6 +24,7 @@ export function buildMobileAgentHistorySections(
     sort: AiVaultSort
     scope: AiVaultScope
     scopeFilterPaths: readonly string[]
+    hideBackgroundRuns: boolean
   }
 ): MobileAgentHistorySection[] {
   // Until worktree.ps supplies prefixes, leave scoped tabs unfiltered rather than flash empty; memo reruns when paths arrive.
@@ -34,7 +35,8 @@ export function buildMobileAgentHistorySections(
     scope: narrowByPath ? 'workspace' : 'all',
     sort: options.sort,
     activeWorktreePaths: narrowByPath ? options.scopeFilterPaths : [],
-    hideEmptySessions: true
+    hideEmptySessions: true,
+    hideBackgroundRuns: options.hideBackgroundRuns
   })
 
   const groups = groupAiVaultSessions(filtered, 'folder')

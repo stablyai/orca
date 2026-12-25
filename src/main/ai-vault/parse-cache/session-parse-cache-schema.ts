@@ -99,6 +99,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'handed_off_title_rows_version',
     `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0 OR instr(rows.session, '"title":"The saved chat history below provides context') > 0`
+  ],
+  // Rows cached before headless and scheduled runs were marked.
+  [
+    'background_run_rows_version',
+    `instr(rows.session, '"agent":"codex"') > 0 OR instr(rows.session, '"agent":"claude"') > 0`
   ]
 ]
 

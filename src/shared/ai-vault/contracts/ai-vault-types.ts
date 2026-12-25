@@ -154,6 +154,8 @@ export type AiVaultSession = {
   queuedMessageCount: number
   // Task transcript count doubles as zero-turn recovery evidence; zero for agents without child transcripts.
   subagentTranscriptCount: number
+  /** A headless or scheduled run nobody carried on. Absent also from hosts that do not classify. */
+  backgroundRun?: boolean
   resumeCommand: string
   /** Set by resume preparation, never by a scan: replaces the agent's default command, not a user override. */
   installedAgentCommand?: string
