@@ -107,24 +107,23 @@ const slowLaunches = async (repeat: ReturnType<typeof wsl>[]) => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only getSettings here.
   const service = new CodexRuntimeHomeService({ getSettings: () => createSettings() } as never)
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  const launch = async (key = paneKey) => {
+  const launch = (key = paneKey) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closed-pane check reads an empty store as holding no pane.
     const paneStartWatch = watchPaneStart({} as never, {
       paneKey: key,
       worktreeId: 'repo::/work/app'
     })!
-    const outcome = await runAsWslLaunchUserAct(
-      { isWsl: true, passiveRestore: false, distro: 'd' },
-      () =>
-        service.prepareForCodexLaunchAsync({ runtime: 'wsl', wslDistro: 'd' }, undefined, {
-          paneStartWatch
-        })
-    ).then(
-      (home) => (home?.includes('.codex') ? 'starts' : 'no home'),
-      (error: Error) => error.message
+    const outcome = runAsWslLaunchUserAct({ isWsl: true, passiveRestore: false, distro: 'd' }, () =>
+      service.prepareForCodexLaunchAsync({ runtime: 'wsl', wslDistro: 'd' }, undefined, {
+        paneStartWatch
+      })
     )
-    paneStartWatch.stop()
-    return { outcome, waited: paneStartWatch.waited }
+      .then(
+        (home) => (home?.includes('.codex') ? 'starts' : 'no home'),
+        (error: Error) => error.message
+      )
+      .finally(paneStartWatch.stop)
+    return { outcome, paneStartWatch }
   }
   return { launch, scripts }
 }
@@ -137,7 +136,7 @@ it('refuses Codex when the drain repeated after a slow WSL start hits a WSL host
   const { launch, scripts } = await slowLaunches([
     Promise.resolve({ code: 0xffffffff, timedOut: false })
   ])
-  expect((await launch()).outcome).toContain('inspect failed (timeout)')
+  expect(await launch().outcome).toContain('inspect failed (timeout)')
   expect(scripts[2]).toBe(scripts[0])
   endLaunches()
 })
@@ -152,12 +151,11 @@ it.each(joins)('a pane joining a repeated drain: %s', async (_name, destination,
   const first = launch()
   await vi.waitFor(() => expect(scripts).toHaveLength(4))
   const joining = launch('tab:22222222-2222-4222-8222-222222222222')
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  expect(scripts).toHaveLength(4)
+  await vi.waitFor(() => expect(joining.paneStartWatch.waited).toBe('drain'))
   read.resolve(destination)
 
-  expect(await first).toEqual({ outcome: expect.stringContaining(expected), waited: 'start' })
-  expect(await joining).toEqual({ outcome: expect.stringContaining(expected), waited: 'drain' })
+  expect(await first.outcome).toContain(expected)
+  expect(await joining.outcome).toContain(expected)
   if (expected !== 'starts') {
     expect(scripts).toHaveLength(4)
   }

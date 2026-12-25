@@ -2,6 +2,7 @@
  * Reads a drain step's output: an inspect's auth payload, and a failed step without letting its
  * stdout, which can hold the auth files, escape.
  */
+import { errorMessage } from '../../../shared/errors/error-message'
 import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
 import { INSPECT_STARTED_MARKER } from './legacy-wsl-runtime-auth-drain-scripts'
 import type { LegacyWslAuthDrainStatus } from './legacy-wsl-auth-drain-outcomes'
@@ -38,7 +39,7 @@ export function refuseUnknown(
 ): Promise<void> {
   const refuse = (): never => {
     // Plain, so that a pane which joined doesn't take it for a slow start of its own and wait again.
-    throw new Error(unknownError instanceof Error ? unknownError.message : String(unknownError))
+    throw new Error(errorMessage(unknownError))
   }
   return task.then(
     (status) => {
