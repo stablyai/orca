@@ -165,8 +165,7 @@ async function applySingleLaunchOptions(
       const record = raw && (atRest || raw.lease.claimStatus === 'live') ? raw : null
       const def = record ? agents.definition(record.provider) : undefined
       const previous = record?.options ?? {}
-      const computed =
-        record && def ? computeNextLaunchOptions(previous, record.provider, def, input) : null
+      const computed = record && def ? computeNextLaunchOptions(record, def, input) : null
       if (!record || !computed) {
         return false
       }
@@ -309,7 +308,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       continue
     }
     const previous = record.options ?? {}
-    const computed = computeNextLaunchOptions(previous, record.provider, def, input)
+    const computed = computeNextLaunchOptions(record, def, input)
     if (computed) {
       let patch: LaunchPatchMeta = meta
       if (clearsToDefault(record.provider, computed.clearedKeys)) {
