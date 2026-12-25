@@ -25,10 +25,12 @@ import {
 
 const DESKTOP = 'other-desktop'
 
-const mocks = vi.hoisted(() => ({
-  streams: null as ReturnType<typeof createFakeLayoutStreams> | null,
-  owners: new Map<string, string>()
-}))
+type Mocks = {
+  streams: ReturnType<typeof createFakeLayoutStreams> | null
+  owners: Map<string, string>
+}
+
+const mocks = vi.hoisted((): Mocks => ({ streams: null, owners: new Map() }))
 
 vi.mock('../frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
