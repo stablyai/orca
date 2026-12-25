@@ -40,6 +40,7 @@ export const getRuntimeEnvironmentsSearchEntry = createLocalizedCatalog(
       ['auto.components.settings.runtime.environments.search.installKeyword', 'install server'],
       // Retain the former section name for existing users’ searches.
       ['auto.components.settings.managedServers.search.keywordFormerName', 'managed servers'],
+      ['settings.listenPort.label', 'Listening port'],
       // Index machine-name fields mounted by Share this computer.
       ...getMachineNameSearchKeywords()
     ])

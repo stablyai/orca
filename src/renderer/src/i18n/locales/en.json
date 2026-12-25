@@ -3576,6 +3576,16 @@
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
+    },
+    "listenPort": {
+      "label": "Listening port",
+      "automatic": "Automatic",
+      "invalid": "Enter a port from 1 to 65535, or leave it blank.",
+      "description": "Orca uses only this port for direct connections from paired devices. Leave it blank to use {{port}}, or another port when that one is taken.",
+      "unavailable": "Orca couldn’t listen on port {{port}}, so devices can’t connect directly. Free the port or choose another, then restart Orca.",
+      "moved": "Orca is listening on port {{port}}, not {{defaultPort}}.",
+      "restart": "Restart Orca to apply this. Devices paired on another port may need to pair again.",
+      "restartAction": "Restart"
     }
   },
   "menu": {
@@ -27370,6 +27380,12 @@
         "addressInUse": "Another process may be holding the port. Restart Orca to try again.",
         "unknown": "Restart Orca to try again."
       }
+    },
+    "listenPortUnavailable": {
+      "continueButton": "Continue",
+      "title": "Listening port unavailable",
+      "message": "Orca couldn't listen on port {{port}}.",
+      "detail": "Another app may be using it, or this computer doesn't allow it. Devices can't connect directly to this computer for now.\n\nFree the port or change Listening port in Settings → Mobile, then restart Orca."
     }
   },
   "featureTips": {

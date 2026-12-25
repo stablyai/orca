@@ -15,6 +15,7 @@ import {
   DialogTrigger
 } from '../../../ui/dialog'
 import { MachineNameField } from '../../../machine-identity/MachineNameField'
+import { ListenPortField } from '../../mobile/pairing/ListenPortField'
 import { RuntimePairingUrlGenerator } from './RuntimePairingUrlGenerator'
 import { useThisComputerName } from '../../../machine-identity/use-published-machine-name'
 import { runtimePairingLinkCache } from './runtime-pairing-link-state'
@@ -183,6 +184,7 @@ export function RuntimeShareComputerSection({
             </Button>
           </div>
         ) : null}
+        <ListenPortField />
         {editingName ? (
           <MachineNameField id="runtime-share-machine-name" />
         ) : (

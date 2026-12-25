@@ -97,6 +97,9 @@ function installRuntimeRpc(
           requirePinnedWsPort: true
         }
       : {}),
+    ...(!serveOptions && !isE2E
+      ? { listenPortSetting: state.store?.getSettings().listenPort ?? null }
+      : {}),
     webClientRoot: findBundledWebClientRoot(app.getAppPath())
   })
   state.core.runtimeRpc = runtimeRpc
@@ -199,6 +202,14 @@ async function launchDesktopMode(
       const { showRuntimeRpcStartupFailureDialog } =
         await import('../../host/electron-runtime-rpc-startup-failure-dialog')
       showRuntimeRpcStartupFailureDialog(win, runtimeRpcStartResult.error)
+    })
+  }
+  const pinnedPortError = runtimeRpc.getPinnedPortError()
+  if (pinnedPortError) {
+    void state.mainProcessI18nReady.then(async () => {
+      const { showPinnedPortUnavailableDialog } =
+        await import('../../host/electron-runtime-rpc-startup-failure-dialog')
+      await showPinnedPortUnavailableDialog(win, pinnedPortError.port)
     })
   }
   // Register before proxy await so concurrent token mints wait rather than fail provider_missing; installer requests are already guarded.

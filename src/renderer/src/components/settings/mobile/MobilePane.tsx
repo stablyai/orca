@@ -12,6 +12,7 @@ import { useMobilePairedDeviceRevocation } from './pairing/use-mobile-paired-dev
 import type { PairingNetworkInterface } from '../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { MachineNameField } from '../../machine-identity/MachineNameField'
 import { MobilePairingQrSection } from './pairing/MobilePairingQrSection'
+import { ListenPortField } from './pairing/ListenPortField'
 import { MobilePairedDevicesSection } from './pairing/MobilePairedDevicesSection'
 import { MobileAutoRestoreFitSection } from './MobileAutoRestoreFitSection'
 import { MobilePairingConnectionOptions } from '../../mobile/pairing/MobilePairingConnectionOptions'
@@ -413,6 +414,8 @@ export function MobilePane(): React.JSX.Element {
         />
 
         <WslHostsSignedOutMobileNotice visible={signedIn && connectionMode === 'automatic'} />
+
+        <ListenPortField />
       </div>
 
       <div id={MOBILE_SETTING_ANCHORS.devices} data-settings-row="" className="py-4">

@@ -1,4 +1,8 @@
-import { WebSocketTransport } from '../transports/websocket/ws-transport'
+import type { ListenPortStatus } from '../../../../shared/remote-runtime/pairing/listen-port'
+import {
+  type PinnedPortUnavailableError,
+  WebSocketTransport
+} from '../transports/websocket/ws-transport'
 import { writeWsFallbackPort } from '../transports/websocket/ws-fallback-port-store'
 import { RuntimeRpcLifecycle } from './runtime-rpc-lifecycle'
 import { WS_BIND_HOST_ALL_INTERFACES, WS_BIND_HOST_LOOPBACK } from './runtime-rpc-pairing-types'
@@ -12,6 +16,24 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
   // The host the listener answers on right now, before any widening; null until it starts.
   getBoundWebSocketHost(): string | null {
     return this.wsBoundHost
+  }
+
+  getPinnedPortError(): PinnedPortUnavailableError | null {
+    return this.pinnedPortError
+  }
+
+  /** Null for `orca serve`, whose port comes from its flags. */
+  getListenPortStatus(): ListenPortStatus | null {
+    if (this.listenPortSetting === undefined) {
+      return null
+    }
+    const listener = this.activeTransports.find((entry) => entry instanceof WebSocketTransport)
+    return {
+      pinnedPort: this.listenPortSetting,
+      defaultPort: this.defaultWsPort,
+      boundPort: listener?.resolvedPort ?? null,
+      pinnedPortUnavailable: this.pinnedPortError !== null
+    }
   }
 
   // LAN opt-in rebinds loopback and disconnects local clients; reuse their already-issued port so all endpoints can reconnect (STA-2370).
@@ -53,7 +75,8 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
       widened = await this.startWebSocketTransport({
         host: WS_BIND_HOST_ALL_INTERFACES,
         port: previousPort,
-        preferPinnedPort: true
+        preferPinnedPort: true,
+        requirePinnedPort: this.requirePinnedWsPort
       })
     } catch (error) {
       // Failed wide bind must restore loopback on the same port, retain retry state, then propagate failure; never advertise unserved LAN.
@@ -92,7 +115,8 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
       restored = await this.startWebSocketTransport({
         host: WS_BIND_HOST_LOOPBACK,
         port: previousPort,
-        preferPinnedPort: true
+        preferPinnedPort: true,
+        requirePinnedPort: this.requirePinnedWsPort
       })
     } catch (recoveryError) {
       // If loopback recovery also fails, drop dead WS metadata; Unix still serves until restart.

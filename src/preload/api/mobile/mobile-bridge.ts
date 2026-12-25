@@ -3,6 +3,7 @@ import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { DesktopPairingNotification } from '../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { MobileRelayStatusDetail } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { ListenPortStatus } from '../../../shared/remote-runtime/pairing/listen-port'
 import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { MobileRelayMintFailure } from '../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { PreloadApi } from '../../api-types'
@@ -44,6 +45,9 @@ export const mobileApi = {
         expiresAt: number | null
       }
   > => ipcRenderer.invoke('mobile:getPairingQR', args),
+
+  getListenPortStatus: (): Promise<ListenPortStatus | null> =>
+    ipcRenderer.invoke('mobile:getListenPortStatus'),
 
   getWindowsFirewallStatus: (args?: { address?: string }) =>
     ipcRenderer.invoke('mobile:getWindowsFirewallStatus', args),

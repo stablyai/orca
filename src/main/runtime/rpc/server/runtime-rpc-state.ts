@@ -48,6 +48,7 @@ import {
   DEFAULT_WS_PORT
 } from './runtime-rpc-pairing-types'
 import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
+import type { PinnedPortUnavailableError } from '../transports/websocket/ws-transport'
 import { DeclaredDesktopClients } from './pairing/declared-desktop-clients'
 import { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { ServeNetworkSourceOptions } from './serve-network-source-policy'
@@ -62,8 +63,11 @@ export class RuntimeRpcState {
   protected readonly platform: NodeJS.Platform
   protected readonly enableWebSocket: boolean
   protected readonly wsPort: number
+  protected readonly defaultWsPort: number
   protected readonly preferPinnedWsPort: boolean
   protected readonly requirePinnedWsPort: boolean
+  protected readonly listenPortSetting: number | null | undefined
+  protected pinnedPortError: PinnedPortUnavailableError | null = null
   protected readonly exposeNetworkByDefault: boolean
   protected readonly pinnedBindHost: string | null
   protected readonly serveNetworkSources: ServeNetworkSourceOptions | null
@@ -137,6 +141,7 @@ export class RuntimeRpcState {
     wsPort = DEFAULT_WS_PORT,
     preferPinnedWsPort = false,
     requirePinnedWsPort = false,
+    listenPortSetting,
     exposeNetworkByDefault = false,
     pinnedBindHost,
     serveNetworkSources,
@@ -164,9 +169,11 @@ export class RuntimeRpcState {
     this.platform = platform
     this.enableWebSocket = enableWebSocket
     this.candidateFenced = fenceUntilCommitted
-    this.wsPort = wsPort
+    this.wsPort = listenPortSetting ?? wsPort
+    this.defaultWsPort = wsPort
     this.preferPinnedWsPort = preferPinnedWsPort
-    this.requirePinnedWsPort = requirePinnedWsPort
+    this.requirePinnedWsPort = requirePinnedWsPort || typeof listenPortSetting === 'number'
+    this.listenPortSetting = listenPortSetting
     this.exposeNetworkByDefault = exposeNetworkByDefault
     this.pinnedBindHost = pinnedBindHost ?? null
     this.serveNetworkSources = serveNetworkSources ?? null

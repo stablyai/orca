@@ -133,7 +133,8 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
           console.error('[runtime] Failed to start WebSocket transport:', error)
           this.mobileSocketWiring?.dispose()
           this.mobileSocketWiring = null
-          if (error instanceof PinnedPortUnavailableError) {
+          // Serve exits on a taken pin; the desktop app keeps its CLI socket and reports the port.
+          if (error instanceof PinnedPortUnavailableError && this.listenPortSetting === undefined) {
             await socketTransport.stop().catch(() => {})
             throw error
           }
@@ -207,8 +208,12 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       // Detach listeners that failed to bind so session wiring never retains dead revocation targets.
       this.detachWebSocketWiring?.()
       this.detachWebSocketWiring = null
+      if (error instanceof PinnedPortUnavailableError) {
+        this.pinnedPortError = error
+      }
       throw error
     }
+    this.pinnedPortError = null
     this.wsBoundHost = options.host
     return {
       transport: wsTransport,
