@@ -14,10 +14,11 @@ import { snapshotDirectoryTree, snapshotPolicyFilesForPath } from './git-checkpo
 import { chunkPathspecs, listUnionLfsFilteredPaths } from './git-checkpoint-lfs-filters'
 import {
   isSafeWslHostPosixPath,
-  resolveContainedHostTarget
+  resolveContainedHostTarget,
+  toHostFsPath
 } from './git-checkpoint-path-containment'
 import type { ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
-import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
+import { isLocalLinkedWorktree, resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import {
   listCheckpointGitlinkPaths,
   listPopulatedSubmodules
@@ -290,9 +291,15 @@ export async function preflightSubmoduleCheckpoints(
       throw new Error(`Missing submodule checkpoint ref for ${subCwd}`)
     }
     // Nested worktrees share the superproject's refs, so this is its checkpoint, not theirs.
-    if (subCommitOid && subCommitOid !== commitOid) {
-      submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
+    if (!subCommitOid || subCommitOid === commitOid) {
+      continue
     }
+    // Likewise a submodule's worktree; two submodules can share a commit, so check the Git dir.
+    const hostCwd = subCwd.startsWith('/') ? toHostFsPath(subCwd, wslDistro) : subCwd
+    if (!submodules.includes(subCwd) && (await isLocalLinkedWorktree(hostCwd))) {
+      continue
+    }
+    submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
   }
   return submodulesToRestore
 }
