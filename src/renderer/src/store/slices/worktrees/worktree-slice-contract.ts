@@ -162,7 +162,7 @@ export type WorktreeSlice = {
   ) => Promise<void>
   createWorktree: (call: CreateWorktreeCall) => Promise<CreatedWorktreeResult>
   /** Register an in-flight background creation and make it the active surface. */
-  beginPendingWorktreeCreation: (entry: PendingWorktreeCreation) => void
+  beginPendingWorktreeCreation: (entry: PendingWorktreeCreation, select?: boolean) => void
   /** Merge a status patch into an existing pending entry. */
   updatePendingWorktreeCreation: (
     creationId: string,

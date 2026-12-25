@@ -1,4 +1,4 @@
-import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { OrcaHooks } from '../orca-yaml-hook-types'
 
 /** The environment recipe commands a vmRecipe trust approval covers. */
 export function getVmRecipeTrustContent(yamlHooks: OrcaHooks | null): string {
@@ -7,6 +7,9 @@ export function getVmRecipeTrustContent(yamlHooks: OrcaHooks | null): string {
       [
         `# environmentRecipes.${recipe.id}`,
         `name: ${recipe.name}`,
+        recipe.checkoutMode ? `checkoutMode: ${recipe.checkoutMode}` : null,
+        recipe.passEnv ? `passEnv: ${JSON.stringify(recipe.passEnv)}` : null,
+        recipe.timeoutSeconds ? `timeoutSeconds: ${JSON.stringify(recipe.timeoutSeconds)}` : null,
         recipe.description ? `description: ${recipe.description}` : null,
         `create: ${recipe.create}`,
         recipe.suspend ? `suspend: ${recipe.suspend}` : null,

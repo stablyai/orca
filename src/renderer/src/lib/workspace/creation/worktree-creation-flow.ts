@@ -60,7 +60,13 @@ function startWorktreeCreation(creationId: string, request: WorktreeCreationRequ
     if (!store.pendingWorktreeCreations[creationId]) {
       return
     }
-    showWorktreeCreationError(store, creationId, originView, formatWorkspaceCreateError(error))
+    showWorktreeCreationError(
+      store,
+      creationId,
+      originView,
+      formatWorkspaceCreateError(error),
+      request.ephemeralVmRecipe?.fromVmShortcut ? request : undefined
+    )
   })
 }
 
@@ -106,7 +112,8 @@ export function switchCreationToChat(creationId: string): void {
 function revealPendingCreation(
   creationId: string,
   request: WorktreeCreationRequest,
-  phase: WorktreeCreationPhase
+  phase: WorktreeCreationPhase,
+  select = true
 ): void {
   const store = useAppStore.getState()
   const indeterminate = getWorktreeCreationIndeterminate(request)
@@ -115,25 +122,33 @@ function revealPendingCreation(
     phase !== 'preparing' &&
     phase !== 'provisioning-vm'
   )
-  store.beginPendingWorktreeCreation({
-    creationId,
-    phase,
-    status: 'creating',
-    startedAt: Date.now(),
-    indeterminate,
-    loaderVisible,
-    request
-  })
+  store.beginPendingWorktreeCreation(
+    {
+      creationId,
+      phase,
+      status: 'creating',
+      startedAt: Date.now(),
+      indeterminate,
+      loaderVisible,
+      request
+    },
+    select
+  )
   seedPendingChatDraft(creationId, request)
   // Creation UI renders only in terminal view; activate it before publishing the panel.
-  if (loaderVisible) {
-    store.setActiveView('terminal')
+  if (select) {
+    if (loaderVisible) {
+      store.setActiveView('terminal')
+    }
+    store.setSidebarOpen(true)
   }
-  store.setSidebarOpen(true)
 }
 
 /** Start creation without blocking the composer; the pending panel owns preparation and errors. */
-export function runBackgroundWorktreeCreation(request: WorktreeCreationRequest): string {
+export function runBackgroundWorktreeCreation(
+  request: WorktreeCreationRequest,
+  select = true
+): string {
   const store = useAppStore.getState()
   const existingCreationId = findPendingLinkedWorkItemCreationId(
     store.pendingWorktreeCreations,
@@ -148,7 +163,7 @@ export function runBackgroundWorktreeCreation(request: WorktreeCreationRequest):
   }
   // Plain-HTTP LAN clients lack randomUUID; createBrowserUuid uses getRandomValues fallback.
   const creationId = createBrowserUuid()
-  revealPendingCreation(creationId, request, getInitialWorktreeCreationPhase(request))
+  revealPendingCreation(creationId, request, getInitialWorktreeCreationPhase(request), select)
   startWorktreeCreation(creationId, request)
   return creationId
 }
@@ -197,7 +212,7 @@ export function continueBackgroundWorktreeCreation(
 export function retryBackgroundWorktreeCreation(creationId: string): void {
   const store = useAppStore.getState()
   const entry = store.pendingWorktreeCreations[creationId]
-  if (!entry) {
+  if (!entry || (entry.request.ephemeralVmRecipe?.fromVmShortcut && entry.status !== 'error')) {
     return
   }
   if (entry.chatInputHandedOff && entry.worktreeId) {

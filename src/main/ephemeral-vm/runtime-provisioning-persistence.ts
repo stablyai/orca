@@ -87,28 +87,31 @@ export async function persistFailedEphemeralVmStart(
   args: ProvisionEphemeralVmRuntimeArgs,
   writeAhead: EphemeralVmWriteAhead,
   start: EphemeralVmRecipeStartFailure
-): Promise<void> {
+): Promise<EphemeralVmRuntimeRecord | undefined> {
   if (!start.recipeResult && !writeAhead.launched) {
     // Why: create never ran (validation failed or it was cancelled first), so no VM can exist.
     removeIfPresent(args.userDataPath, writeAhead.instanceId)
     return
   }
-  if (!start.recipeResult) {
+  if (
+    !start.recipeResult &&
+    (args.recipe.checkoutMode !== 'provisioned-root' || start.errorCode !== 'provisionCancelled')
+  ) {
     // Why: create may have allocated resources before failing; keep the row so the user can destroy it.
-    markProvisionFailed(args.userDataPath, writeAhead.instanceId, {
+    return markProvisionFailed(args.userDataPath, writeAhead.instanceId, {
       error: start.error,
       ...pickEphemeralVmFailureCode(start)
     })
-    return
   }
-  const cleaned = await cleanupFailedEphemeralVmStart(args, {
+  const recovery = await cleanupFailedEphemeralVmStart(args, {
     context: start.context,
     recipeResult: start.recipeResult,
     createdAt: writeAhead.createdAt
   })
-  if (cleaned) {
+  if (!recovery) {
     removeIfPresent(args.userDataPath, writeAhead.instanceId)
   }
+  return recovery
 }
 
 export async function persistProvisionedEphemeralVmRuntime(
@@ -120,6 +123,9 @@ export async function persistProvisionedEphemeralVmRuntime(
   try {
     return upsertEphemeralVmRuntime(args.userDataPath, {
       ...baseRuntimeRecord(args, writeAhead),
+      ...(args.fromVmShortcut && args.recipe.checkoutMode === 'provisioned-root'
+        ? { fromVmShortcut: true }
+        : {}),
       status: 'running',
       connectionMode: connection.type,
       updatedAt: args.now ?? Date.now(),
@@ -127,12 +133,12 @@ export async function persistProvisionedEphemeralVmRuntime(
     })
   } catch (error) {
     if (args.recipe.checkoutMode) {
-      const cleaned = await cleanupFailedEphemeralVmStart(args, {
+      const recovery = await cleanupFailedEphemeralVmStart(args, {
         context: start.context,
         recipeResult: start.result,
         createdAt: writeAhead.createdAt
       })
-      if (cleaned) {
+      if (!recovery) {
         removeIfPresent(args.userDataPath, writeAhead.instanceId)
       }
     }

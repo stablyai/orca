@@ -12,6 +12,7 @@ import { leaveRailPageForWorkspaces } from '../../components/app-rail/app-rail-n
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
+import { createVmWorkspaceFromShortcut } from './new-vm-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
@@ -105,8 +106,12 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   )
   unsubs.push(window.api.ui.onToggleQuickCommandsMenu(toggleQuickCommandsMenuFromShortcut))
   unsubs.push(
-    window.api.ui.onOpenNewWorkspace(() => {
-      openNewWorkspaceFromShortcut(useAppStore.getState())
+    window.api.ui.onOpenNewWorkspace((kind) => {
+      if (kind === 'vm') {
+        createVmWorkspaceFromShortcut()
+      } else {
+        openNewWorkspaceFromShortcut(useAppStore.getState())
+      }
     })
   )
   if (window.api.ui.onOpenWorkspaceBoard) {

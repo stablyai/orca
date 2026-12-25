@@ -64,12 +64,6 @@ export async function readAndConfirmRuntimeIssueCommand(
   }))
 }
 
-export async function ensureHooksConfirmed(
-  ...args: Parameters<typeof ensureHooksApproved>
-): Promise<'run' | 'skip'> {
-  return (await ensureHooksApproved(...args)).decision
-}
-
 /**
  * Re-prompt with setup content that a create or automation run skipped because it differs from
  * what was approved. Always trust approves the repo; Run once leaves trust unchanged.
@@ -213,7 +207,8 @@ export async function ensureHooksApproved(
   createSource?: SetupHooksCreateSource,
   context: HookTrustContext = 'workspace',
   review?: 'automation',
-  preinspectedHooks?: OrcaHooks | null
+  preinspectedHooks?: OrcaHooks | null,
+  requireVmRecipeInspection = false
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled() || signal?.aborted) {
@@ -258,6 +253,7 @@ export async function ensureHooksApproved(
       groupId: group?.id,
       createSource,
       preinspectedHooks,
+      requireVmRecipeInspection,
       pairing: paired.pairing
     })
     if (!content.ok) {

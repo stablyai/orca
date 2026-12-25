@@ -20,6 +20,15 @@ import {
   appendProvisioningWarnings
 } from '@/lib/workspace/creation/pending-creation-provisioning-log'
 
+export type EphemeralVmCreationRecipe = {
+  sourceRepoId: string
+  recipeId: string
+  projectId: string
+  checkoutMode?: 'orca-worktree' | 'provisioned-root'
+  fromVmShortcut?: boolean
+  approvedRecipeHash?: string
+}
+
 export async function prepareRequestForCreate(
   creationId: string,
   request: WorktreeCreationRequest
@@ -33,7 +42,7 @@ export async function prepareRequestForCreate(
 async function prepareEphemeralVmRecipeRequest(
   creationId: string,
   request: WorktreeCreationRequest,
-  recipe: NonNullable<WorktreeCreationRequest['ephemeralVmRecipe']>
+  recipe: EphemeralVmCreationRecipe
 ): Promise<WorktreeCreationRequest | null> {
   const store = useAppStore.getState()
   if (recipe.checkoutMode === 'provisioned-root' && request.sparseCheckout) {
@@ -79,6 +88,8 @@ async function prepareEphemeralVmRecipeRequest(
       recipeId: recipe.recipeId,
       projectId,
       workspaceName: request.name,
+      fromVmShortcut: recipe.fromVmShortcut,
+      approvedVmRecipeHash: recipe.approvedRecipeHash,
       ...(recipe.checkoutMode === 'provisioned-root'
         ? {
             branch: request.branchNameOverride ?? request.name,
@@ -222,18 +233,10 @@ export async function cleanupEphemeralVmRuntimeForFailedCreate(
   request: WorktreeCreationRequest,
   creationId: string
 ): Promise<void> {
-  const cleanedUp = await cleanupFailedEphemeralVmWorkspace(request, {
-    deleteProjectHostSetup: (setupId, hostId) =>
-      useAppStore.getState().deleteProjectHostSetup({ setupId, hostId }),
-    cleanupRuntime: (runtimeId) => window.api.ephemeralVm.cleanup({ runtimeId }),
-    reportSetupError: (error) =>
-      console.error('Failed to remove provisioned-root project setup:', error),
-    reportRuntimeError: (error) =>
-      console.error(
-        'Failed to clean up ephemeral VM runtime after workspace creation failed:',
-        error
-      )
-  })
+  const cleanedUp = await cleanupFailedEphemeralVmWorkspace(
+    request,
+    useAppStore.getState().deleteProjectHostSetup
+  )
   settleVmCreateCheckoutAfterCleanup(creationId, cleanedUp)
 }
 

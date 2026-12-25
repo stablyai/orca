@@ -21,21 +21,20 @@ import { ShellRecipeDriver } from '../environment-providers/shell-recipe-driver'
 
 type FailedStart = {
   context: EphemeralVmRecipeContext
-  recipeResult: EphemeralVmRecipeResult
+  recipeResult?: EphemeralVmRecipeResult
   createdAt?: number
 }
 
 export async function cleanupFailedEphemeralVmStart(
   args: ProvisionEphemeralVmRuntimeArgs,
   start: FailedStart
-): Promise<boolean> {
+): Promise<EphemeralVmRuntimeRecord | undefined> {
   const cleanupError = await getCleanupError(args, start)
   if (cleanupError === null) {
-    return true
+    return
   }
 
   const now = args.now ?? Date.now()
-  const connection = getEphemeralVmRecipeResultConnection(start.recipeResult)
   const recovery: EphemeralVmRuntimeRecord = {
     id: start.context.instanceId ?? start.context.recipeId,
     recipeId: args.recipe.id,
@@ -46,7 +45,9 @@ export async function cleanupFailedEphemeralVmStart(
     ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}),
     ...(args.workspaceName ? { workspaceName: args.workspaceName } : {}),
     status: 'cleanup_failed',
-    connectionMode: connection.type,
+    ...(start.recipeResult
+      ? { connectionMode: getEphemeralVmRecipeResultConnection(start.recipeResult).type }
+      : {}),
     cleanupStatus: args.recipe.destroyDisabled ? 'disabled' : 'failed',
     ...(args.recipe.destroyDisabled ? { cleanupDisabled: true } : {}),
     cleanupLastAttemptAt: now,
@@ -64,7 +65,7 @@ export async function cleanupFailedEphemeralVmStart(
     // Retain cleanup retry metadata even if the companion feature file is unreadable.
     upsertEphemeralVmRuntimeRollbackRecovery(args.userDataPath, recovery)
   }
-  return false
+  return recovery
 }
 
 async function getCleanupError(
@@ -75,7 +76,6 @@ async function getCleanupError(
     const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath).runDestroy({
       context: start.context,
       recipeResult: start.recipeResult,
-      signal: args.signal,
       onStdout: args.onStdout,
       onStderr: args.onStderr
     })

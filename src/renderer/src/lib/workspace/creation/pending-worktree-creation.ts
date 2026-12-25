@@ -32,6 +32,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { EnvironmentDoctorCheck } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { EphemeralVmCreationRecipe } from './ephemeral-vm-worktree-creation'
 
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
 export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching' | 'creating'
@@ -59,12 +60,7 @@ export type WorktreeCreationRequest = {
   /** Source-host commit captured before a provisioned-root recipe starts. */
   ephemeralVmExpectedRefHead?: string
   // Retain a serializable recipe so failed creates can rerun provisioning.
-  ephemeralVmRecipe?: {
-    sourceRepoId: string
-    recipeId: string
-    projectId: string
-    checkoutMode?: 'orca-worktree' | 'provisioned-root'
-  }
+  ephemeralVmRecipe?: EphemeralVmCreationRecipe
   // Capture local/runtime progress routing at submit so focus changes cannot alter Retry behavior.
   worktreeCreateProgressMode?: WorktreeCreationProgressMode
   name: string

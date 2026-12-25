@@ -27,6 +27,7 @@ import {
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 export type ProvisionEphemeralVmRuntimeArgs = {
+  fromVmShortcut?: boolean
   userDataPath: string
   repoPath: string
   recipe: OrcaVmRecipe
@@ -55,6 +56,7 @@ export type ProvisionEphemeralVmRuntimeResult =
   | {
       ok: false
       start: EphemeralVmRecipeStartFailure
+      recovery?: EphemeralVmRuntimeRecord
     }
 
 export type CleanupEphemeralVmRuntimeArgs = {
@@ -121,9 +123,9 @@ export async function provisionEphemeralVmRuntime(
       onStderr: args.onStderr
     })
     if (!start.ok) {
-      await persistFailedEphemeralVmStart(args, writeAhead, start)
+      const recovery = await persistFailedEphemeralVmStart(args, writeAhead, start)
       endEphemeralVmProvisioning(args, writeAhead)
-      return { ok: false, start }
+      return { ok: false, start, recovery }
     }
     const runtime = await persistProvisionedEphemeralVmRuntime(args, start, writeAhead)
     endEphemeralVmProvisioning(args, writeAhead)

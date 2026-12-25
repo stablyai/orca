@@ -24,8 +24,9 @@ export function selectPendingWorktreeCreationKeys(
   }
   const keys: { visible: string[]; hidden: string[] } = { visible: [], hidden: [] }
   for (const creation of Object.values(pendingWorktreeCreations)) {
+    const { ephemeralVmRecipe, repoId } = creation.request
     keys[pendingWorktreeCreationIsVisible(creation) ? 'visible' : 'hidden'].push(
-      `${creation.creationId} ${creation.request.repoId}`
+      `${creation.creationId} ${ephemeralVmRecipe?.fromVmShortcut ? ephemeralVmRecipe.sourceRepoId : repoId}`
     )
   }
   if (keys.visible.length === 0) {

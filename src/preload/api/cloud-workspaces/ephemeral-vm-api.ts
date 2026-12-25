@@ -42,6 +42,8 @@ export type EphemeralVmApi = {
     workspaceId?: string
     branch?: string
     ref?: string
+    fromVmShortcut?: boolean
+    approvedVmRecipeHash?: string
     provisionId?: string
   }) => Promise<
     | {
@@ -63,7 +65,7 @@ export type EphemeralVmApi = {
         stderr: string
         warnings: EphemeralVmRecipeResultWarning[]
       }
-    | ({ ok: false; stderr: string; stdout: string } & EphemeralVmFailure)
+    | ({ ok: false; stderr: string; stdout: string; cleanupError?: string } & EphemeralVmFailure)
   >
   cancelProvision: (args: { provisionId: string }) => Promise<{ cancelled: boolean }>
   onProvisionEvent: (

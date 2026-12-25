@@ -25,6 +25,7 @@ import {
 import { RuntimeWorkspacePortCommands } from './ports/runtime-workspace-port-commands'
 import { RuntimeWorkspaceSleepOperations } from './sleep/runtime-workspace-sleep-operations'
 import { resolveKeyedFolderWorkspaceSelection } from './catalog/workspace-selector-candidates'
+import { verifyRuntimeWorktreeInventory } from './catalog/runtime-witnessed-worktree-scan'
 const DEFAULT_WORKTREE_LIST_LIMIT = 200
 export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspaceSleepOperations {
   readonly workspacePorts = new RuntimeWorkspacePortCommands({
@@ -90,10 +91,15 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     repoSelector: string,
     connectionId?: string | null,
     sourceDefaultsSupported = true,
-    acceptRepoCatalogKind = true
+    acceptRepoCatalogKind = true,
+    verifyNow = false
   ): Promise<DetectedWorktreeListResult> {
+    const repo = await this.resolveRepoSelectorForConnection(repoSelector, connectionId)
+    if (verifyNow) {
+      return verifyRuntimeWorktreeInventory(this.requireStore(), repo)
+    }
     return this.listDetectedWorktreesForResolvedRepo(
-      await this.resolveRepoSelectorForConnection(repoSelector, connectionId),
+      repo,
       sourceDefaultsSupported,
       acceptRepoCatalogKind
     )

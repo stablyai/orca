@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import {
 import { removeTempDirs } from '../../shared/testing/remove-temp-dirs.test-support'
 import type { Store } from '../persistence/loading-store/store'
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
-import { cleanupEphemeralVmRuntime } from './runtime-service'
+import { cleanupEphemeralVmRuntime, provisionEphemeralVmRuntime } from './runtime-service'
 
 const getRecipeContextMock = vi.hoisted(() => vi.fn())
 
@@ -77,5 +77,54 @@ describe('ephemeral VM cleanup', () => {
         recipeResult: { userData: { resourceId: 'vm-1' } }
       }
     ])
+  })
+
+  it('keeps a failed provision without a result for manual cleanup', async () => {
+    const result = await provisionEphemeralVmRuntime({
+      userDataPath,
+      repoPath: userDataPath,
+      recipe: {
+        id: 'dev',
+        name: 'Dev',
+        checkoutMode: 'provisioned-root',
+        create: 'exit 1',
+        destroy: 'echo destroyed > destroyed'
+      }
+    })
+
+    expect(result.ok).toBe(false)
+    expect(existsSync(join(userDataPath, 'destroyed'))).toBe(false)
+    expect(listEphemeralVmRuntimes(userDataPath)).toMatchObject([
+      {
+        status: 'failed',
+        cleanupStatus: 'not_started',
+        recipe: { destroy: 'echo destroyed > destroyed' }
+      }
+    ])
+  })
+
+  it('lets destroy finish after the create signal has been cancelled', async () => {
+    const controller = new AbortController()
+    const result = await provisionEphemeralVmRuntime({
+      userDataPath,
+      repoPath: userDataPath,
+      recipe: {
+        id: 'dev',
+        name: 'Dev',
+        checkoutMode: 'provisioned-root',
+        create: 'echo started',
+        destroy: 'echo destroyed > destroyed'
+      },
+      signal: controller.signal,
+      onStdout: (chunk) => {
+        if (chunk.includes('started')) {
+          controller.abort()
+        }
+      }
+    })
+
+    expect(result).toMatchObject({ ok: false, start: { errorCode: 'provisionCancelled' } })
+    expect(existsSync(join(userDataPath, 'destroyed'))).toBe(true)
+    expect(listEphemeralVmRuntimes(userDataPath)).toEqual([])
   })
 })

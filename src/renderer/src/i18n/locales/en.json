@@ -9372,6 +9372,11 @@
           "removeDescriptionSsh": "This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.",
           "removeDescriptionLocal": "This only removes {{name}} from Orca. It is still on your disk.",
           "removeDescriptionVmRecipe": "This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.",
+          "confirmVmDeletion": "This permanently deletes the VM for {{name}} and its disk. All guest files and projects will be lost, including anything created or changed before shutdown, even after you confirm. Orca hasn’t checked for local files, unpushed commits on any branch, or stashes.",
+          "deleteVmTitle": "Permanently delete VM?",
+          "checkingVm": "Checking VM…",
+          "deleteVmAnyway": "Delete VM anyway",
+          "wakeBeforeDelete": "This VM is asleep. Open its workspace to wake it, then retry deletion.",
           "linkedWorkspaceWarning_one": "{{count}} workspace in this project will also be removed from Orca.",
           "linkedWorkspaceWarning_other": "{{count}} workspaces in this project will also be removed from Orca.",
           "openTerminalWarning_one": "{{count}} open terminal in this project will be closed.",
@@ -29134,6 +29139,14 @@
     "unavailable": "Unable to play this media file. The file may be unavailable or use an unsupported codec."
   },
   "workspace": {
+    "vmShortcut": {
+      "approvalFailed": "Could not confirm the VM recipe. Retry to review and approve it.",
+      "chooseRecipe": "Choose a VM recipe",
+      "creating": "Creating VM…",
+      "delete": "Delete",
+      "deleteFailed": "Delete failed VM workspace",
+      "selectProject": "Select a Git project to create a VM workspace."
+    },
     "sourceSearch": {
       "failed": "Could not search {{value0}}."
     },
@@ -30186,6 +30199,7 @@
       "worktreeNavigateUp": "Previous worktree",
       "worktreeNavigateDown": "Next worktree",
       "workspaceCreate": "Create worktree",
+      "workspaceCreateVm": "New VM Workspace",
       "workspaceRename": "Rename worktree",
       "voiceDictation": "Dictation",
       "sidebarExplorerToggle": "Show Explorer",
@@ -31372,6 +31386,8 @@
     }
   },
   "ephemeralVm": {
+    "cleanupUnconfirmed": "VM cleanup was not confirmed",
+    "openCloudVms": "Open Cloud VMs",
     "errors": {
       "repoNotFound": "Repo not found: {{repoId}}",
       "remoteRepoUnsupported": "Ephemeral VM recipes run on the local desktop host in v1.",

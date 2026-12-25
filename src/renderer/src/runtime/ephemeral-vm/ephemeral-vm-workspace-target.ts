@@ -18,9 +18,14 @@ import {
 } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
-import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import {
+  ephemeralVmCleanupErrorText,
+  ephemeralVmErrorText,
+  reportVmCleanupFailure
+} from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { useAppStore } from '@/store/index'
 
 export type PrepareEphemeralVmWorkspaceTargetArgs = {
   repoId: string
@@ -29,6 +34,8 @@ export type PrepareEphemeralVmWorkspaceTargetArgs = {
   workspaceName: string
   branch?: string
   ref?: string
+  fromVmShortcut?: boolean
+  approvedVmRecipeHash?: string
   provisionId?: string
   setupExistingFolder: (
     args: ProjectHostSetupExistingFolderArgs
@@ -62,10 +69,25 @@ export async function prepareEphemeralVmWorkspaceTarget(
     workspaceName: args.workspaceName,
     ...(args.branch ? { branch: args.branch } : {}),
     ...(args.ref ? { ref: args.ref } : {}),
+    ...(args.fromVmShortcut ? { fromVmShortcut: true } : {}),
+    ...(args.approvedVmRecipeHash ? { approvedVmRecipeHash: args.approvedVmRecipeHash } : {}),
     ...(args.provisionId ? { provisionId: args.provisionId } : {})
   })
   if (!provisioned.ok) {
-    return { ok: false, error: ephemeralVmErrorText(provisioned), stderr: provisioned.stderr }
+    const { cleanupError, stderr } = provisioned
+    const error = ephemeralVmErrorText(provisioned)
+    if (!cleanupError) {
+      return { ok: false, error, stderr }
+    }
+    // Cancelling removes the card before provisioning and cleanup have settled.
+    if (!args.provisionId || !useAppStore.getState().pendingWorktreeCreations[args.provisionId]) {
+      reportVmCleanupFailure(cleanupError)
+    }
+    return {
+      ok: false,
+      error: `${error} ${translate('ephemeralVm.cleanupUnconfirmed', 'VM cleanup was not confirmed')}: ${cleanupError} ${translate('ephemeralVm.openCloudVms', 'Open Cloud VMs')}.`,
+      stderr
+    }
   }
 
   const checkoutMode = getEphemeralVmRecipeResultCheckoutMode(provisioned.runtime.recipeResult)
@@ -185,8 +207,11 @@ function recipeWorkspaceHost(provisioned: ProvisionedVm): {
 
 async function cleanupProvisionedRuntime(runtimeId: string): Promise<void> {
   try {
-    await window.api.ephemeralVm.cleanup({ runtimeId })
-  } catch {
-    // Best effort: the caller still needs the original setup/provisioning error.
+    const cleaned = await window.api.ephemeralVm.cleanup({ runtimeId })
+    if (cleaned.status !== 'cleaned' || cleaned.cleanupStatus !== 'succeeded') {
+      throw new Error(ephemeralVmCleanupErrorText(cleaned) ?? `VM ${runtimeId} was not destroyed.`)
+    }
+  } catch (error) {
+    reportVmCleanupFailure(error)
   }
 }

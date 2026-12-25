@@ -15,6 +15,8 @@ import { evictCachedPairedHostOrcaHookTrust } from '../../runtime/repo-hooks/rem
 // oxfmt-ignore
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { destroyRecipeVmBeforeProjectRemoval } from './recipe-vm-project-removal'
+import { reportVmCleanupFailure } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import { RecipeWorkspaceRemovalError } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import { stopRuntimeProjectTerminalsBeforeRemoval } from './runtime-project-terminal-stop'
 import type { RepoSlice } from './repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
@@ -63,7 +65,8 @@ export function createRemoveProjectBody(
               get(),
               ownerRepo,
               ownerHostId,
-              getKnownRepoWorktreeIds(get(), projectId, ownerHostId)
+              getKnownRepoWorktreeIds(get(), projectId, ownerHostId),
+              options.confirmedVmRuntimeId
             )
         const vmServerDestroyed = vmDestroy !== false && (await vmDestroy)
         // Why: derive the target from the owner row's host so an SSH host removal never routes repo.rm to the focused runtime.
@@ -287,7 +290,12 @@ export function createRemoveProjectBody(
       } catch (err) {
         console.error('Failed to remove repo:', err)
         // Why: bulk and background callers aggregate their own failures, so only opted-in single-project entry points toast (#11994).
-        if (options.errorFeedback === 'toast') {
+        if (
+          err instanceof RecipeWorkspaceRemovalError &&
+          err.code === 'recipe_host_destroy_failed'
+        ) {
+          reportVmCleanupFailure(err)
+        } else if (options.errorFeedback === 'toast') {
           toastProjectRemovalFailure(err, {
             hostUnreachable,
             removeLocally: () =>

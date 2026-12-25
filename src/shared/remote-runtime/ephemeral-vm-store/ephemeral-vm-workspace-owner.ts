@@ -52,3 +52,29 @@ export function isProvisionedRootRuntime(runtime: EphemeralVmRuntimeRecord): boo
     getEphemeralVmRecipeResultCheckoutMode(runtime.recipeResult) === 'provisioned-root'
   )
 }
+
+/** A missing attachment or compatibility record cannot opt a shortcut root into legacy cleanup. */
+export function requiresShortcutRootCleanup(
+  runtime: Pick<
+    EphemeralVmRuntimeRecord,
+    'fromVmShortcut' | 'recipe' | 'cleanupDisabled' | 'cleanupStatus'
+  >
+): boolean {
+  return Boolean(
+    runtime.fromVmShortcut &&
+    runtime.recipe?.checkoutMode !== 'orca-worktree' &&
+    runtime.recipe?.destroy &&
+    !runtime.recipe.destroyDisabled &&
+    !runtime.cleanupDisabled &&
+    runtime.cleanupStatus !== 'disabled'
+  )
+}
+
+export function isShortcutRootCleanupOwner(runtime: EphemeralVmRuntimeRecord): boolean {
+  return (
+    requiresShortcutRootCleanup(runtime) &&
+    Boolean(runtime.workspaceId) &&
+    runtime.recipe?.checkoutMode === 'provisioned-root' &&
+    isProvisionedRootRuntime(runtime)
+  )
+}

@@ -81,6 +81,7 @@ export const WorktreeDetectedListParams = lazyZodSchema(() =>
   z.object({
     removalReceiptId: z.uuid().optional(),
     acceptRepoCatalogKind: z.literal(true).optional(),
+    verifyNow: z.literal(true).optional(),
     repo: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))

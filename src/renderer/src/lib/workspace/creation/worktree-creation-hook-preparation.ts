@@ -6,12 +6,13 @@ import { useAppStore } from '@/store/index'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import {
-  ensureHooksConfirmed,
+  ensureHooksApproved,
   readAndConfirmRuntimeIssueCommand
 } from '../../../runtime/repo-hooks/ensure-hooks-confirmed'
 import { confirmWorkspaceSetupDecision } from './setup/workspace-setup-trust'
 import { buildTrustedComposerIssueCommand } from './composer-issue-command'
 import { getInitialWorktreeCreationPhase } from './worktree-creation-flow-startup'
+import { translate } from '@/i18n/i18n'
 
 export async function prepareWorktreeCreationHooks(
   creationId: string,
@@ -23,18 +24,22 @@ export async function prepareWorktreeCreationHooks(
   }
 
   const trustContext = request.ephemeralVmRecipe ? 'vm' : 'workspace'
+  const shortcutRecipe = request.ephemeralVmRecipe?.fromVmShortcut === true
   const isCancelled = (): boolean => !useAppStore.getState().pendingWorktreeCreations[creationId]
-  const confirmHook = (kind: 'setup' | 'vmRecipe'): Promise<'run' | 'skip'> =>
-    ensureHooksConfirmed(
+  const confirmVmRecipe = () =>
+    ensureHooksApproved(
       useAppStore.getState,
       request.repoId,
-      kind,
+      'vmRecipe',
       preparation.executionHostId,
       undefined,
       isCancelled,
       undefined,
       undefined,
-      trustContext
+      trustContext,
+      undefined,
+      undefined,
+      shortcutRecipe
     )
   const confirmed = await confirmWorkspaceSetupDecision(
     useAppStore.getState,
@@ -71,14 +76,30 @@ export async function prepareWorktreeCreationHooks(
     })
   }
 
+  let ephemeralVmRecipe = request.ephemeralVmRecipe
   if (preparation.confirmVmRecipe) {
-    const decision = await confirmHook('vmRecipe')
+    const approval = await confirmVmRecipe()
     if (isCancelled()) {
       return null
     }
-    if (decision === 'skip') {
+    const unusableApproval =
+      approval.decision === 'run'
+        ? !approval.approvedContentHash && !approval.repoWideTrusted
+        : approval.skipReason === 'inspection-failed' || approval.skipReason === 'save-failed'
+    if (shortcutRecipe && unusableApproval) {
+      throw new Error(
+        translate(
+          'workspace.vmShortcut.approvalFailed',
+          'Could not confirm the VM recipe. Retry to review and approve it.'
+        )
+      )
+    }
+    if (approval.decision === 'skip') {
       useAppStore.getState().removePendingWorktreeCreation(creationId)
       return null
+    }
+    if (shortcutRecipe && ephemeralVmRecipe) {
+      ephemeralVmRecipe = { ...ephemeralVmRecipe, approvedRecipeHash: approval.approvedContentHash }
     }
   }
 
@@ -88,10 +109,11 @@ export async function prepareWorktreeCreationHooks(
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision,
     ...pickApprovedSetupHashes(confirmed),
+    ...(ephemeralVmRecipe ? { ephemeralVmRecipe } : {}),
     issueCommand
   }
   useAppStore.getState().updatePendingWorktreeCreation(creationId, {
-    request: prepared,
+    ...(!shortcutRecipe ? { request: prepared } : {}),
     phase: getInitialWorktreeCreationPhase(prepared)
   })
   return prepared

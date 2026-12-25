@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -15,7 +15,8 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   getRepoExecutionHostId,
   isRuntimeOwnedSshTargetId,
-  normalizeExecutionHostId
+  normalizeExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { countOpenRepoChatTabs, countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
@@ -23,6 +24,8 @@ import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-ma
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from './removal-unsaved-files'
+import { findDestructibleProjectVm } from '@/store/repos/recipe-vm-project-removal'
+import { toastProjectRemovalFailure } from '@/store/repos/repo-removal-failure-toast'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -36,15 +39,90 @@ import {
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'
 
+type VmRemovalReview = {
+  modal: Record<string, unknown>
+  runtimeId?: string
+}
+
+async function confirmProjectRemoval({
+  repoId,
+  hostId,
+  rootWorkspaceId,
+  modalData,
+  reviewedRuntimeId,
+  unsavedTargets,
+  setVmReview,
+  t
+}: {
+  repoId: string
+  hostId: ExecutionHostId | null
+  rootWorkspaceId?: string
+  modalData: Record<string, unknown>
+  reviewedRuntimeId?: string
+  unsavedTargets: ReturnType<typeof projectRemovalTargets>
+  setVmReview: (review: VmRemovalReview | null) => void
+  t: ReturnType<typeof useTranslate>
+}): Promise<void> {
+  const matchesModal = (state: ReturnType<typeof useAppStore.getState>) =>
+    state.activeModal === 'confirm-remove-folder' && state.modalData === modalData
+  if (!matchesModal(useAppStore.getState())) {
+    return
+  }
+  if (rootWorkspaceId && hostId && !reviewedRuntimeId) {
+    setVmReview({ modal: modalData })
+    let isCurrent = true
+    const unsubscribe = useAppStore.subscribe((state) => {
+      isCurrent = isCurrent && matchesModal(state)
+    })
+    try {
+      const owner = await findDestructibleProjectVm(hostId, rootWorkspaceId)
+      if (!isCurrent) {
+        return
+      }
+      if (owner?.status === 'suspended') {
+        throw new Error(
+          t(
+            'auto.components.sidebar.RemoveFolderDialog.wakeBeforeDelete',
+            'This VM is asleep. Open its workspace to wake it, then retry deletion.'
+          )
+        )
+      }
+      if (owner) {
+        setVmReview({ modal: modalData, runtimeId: owner.id })
+        return
+      }
+    } catch (error) {
+      if (isCurrent) {
+        setVmReview(null)
+        toastProjectRemovalFailure(error, { hostUnreachable: false, removeLocally: () => {} })
+      }
+      return
+    } finally {
+      unsubscribe()
+    }
+  }
+  // Require the opener’s host so same-ID rows on other hosts cannot be removed.
+  if (repoId && hostId) {
+    void appStoreActions.removeProject(repoId, {
+      hostId,
+      confirmedVmRuntimeId: reviewedRuntimeId,
+      errorFeedback: 'toast',
+      confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
+    })
+  }
+  appStoreActions.closeModal()
+}
+
 const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
   const activeModal = useAppStoreKey('activeModal')
   const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
-  const removeProject = appStoreActions.removeProject
 
   const isOpen = activeModal === 'confirm-remove-folder'
+  const [vmReview, setVmReview] = useState<VmRemovalReview | null>(null)
+  const review = vmReview?.modal === modalData ? vmReview : null
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
   const displayName = typeof modalData.displayName === 'string' ? modalData.displayName : ''
   const hostId =
@@ -72,16 +150,16 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
     )
   })
 
-  const onRecipeVmServer = useAppStore(
-    (s) =>
-      getRecipeVmSshTargetForHost(s.runtimeEnvironments, hostId) !== null ||
-      (selectWorktreesByRepo(s)[repoId] ?? []).some(
-        (worktree) =>
-          worktree.hostId === hostId && worktree.ephemeralVmCheckoutMode === 'provisioned-root'
-      )
+  const onRecipeVmServer = useAppStoreKey(
+    'runtimeEnvironments',
+    (environments) => getRecipeVmSshTargetForHost(environments, hostId) !== null
   )
 
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
+  const root = (worktreesByRepo[repoId] ?? []).find(
+    (worktree) =>
+      worktree.hostId === hostId && worktree.ephemeralVmCheckoutMode === 'provisioned-root'
+  )
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
   const unsavedTargets = useMemo(
     () =>
@@ -135,8 +213,13 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   )
 
   // Translate the whole sentence for reorderable locales, then restore emphasis at the name sentinel.
-  const description =
-    onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
+  const description = review?.runtimeId
+    ? t(
+        'auto.components.sidebar.RemoveFolderDialog.confirmVmDeletion',
+        'This permanently deletes the VM for {{name}} and its disk. All guest files and projects will be lost, including anything created or changed before shutdown, even after you confirm. Orca hasn’t checked for local files, unpushed commits on any branch, or stashes.',
+        { name: NAME_TOKEN }
+      )
+    : onRecipeVmServer || root || isRuntimeOwnedSshTargetId(sshConnectionId)
       ? t(
           'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
           'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
@@ -155,21 +238,10 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           )
   const [descriptionBeforeName, descriptionAfterName] = description.split(NAME_TOKEN)
 
-  const handleConfirm = useCallback(() => {
-    // Require the opener’s host so same-ID rows on other hosts cannot be removed.
-    if (repoId && hostId) {
-      void removeProject(repoId, {
-        hostId,
-        errorFeedback: 'toast',
-        confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
-      })
-    }
-    closeModal()
-  }, [closeModal, hostId, removeProject, repoId, unsavedTargets])
-
   const handleOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
+        setVmReview(null)
         closeModal()
       }
     },
@@ -181,9 +253,14 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       <DialogContent surface="security" className="max-w-sm sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="text-sm">
-            {t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
+            {review?.runtimeId
+              ? t(
+                  'auto.components.sidebar.RemoveFolderDialog.deleteVmTitle',
+                  'Permanently delete VM?'
+                )
+              : t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
           </DialogTitle>
-          <DialogDescription className="text-xs">
+          <DialogDescription aria-live="polite">
             {descriptionBeforeName}
             <span className="break-all font-medium text-foreground">{displayName}</span>
             {descriptionAfterName}
@@ -210,8 +287,28 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
             {t('auto.components.sidebar.RemoveFolderDialog.d36883e046', 'Cancel')}
           </Button>
-          <Button variant="destructive" onClick={handleConfirm}>
-            {t('auto.components.sidebar.RemoveFolderDialog.4dc5b5065b', 'Remove')}
+          <Button
+            key={review?.runtimeId}
+            variant="destructive"
+            disabled={Boolean(review && !review.runtimeId)}
+            onClick={() =>
+              void confirmProjectRemoval({
+                repoId,
+                hostId,
+                rootWorkspaceId: root?.id,
+                modalData,
+                reviewedRuntimeId: review?.runtimeId,
+                unsavedTargets,
+                setVmReview,
+                t
+              })
+            }
+          >
+            {review && !review.runtimeId
+              ? t('auto.components.sidebar.RemoveFolderDialog.checkingVm', 'Checking VM…')
+              : review?.runtimeId
+                ? t('auto.components.sidebar.RemoveFolderDialog.deleteVmAnyway', 'Delete VM anyway')
+                : t('auto.components.sidebar.RemoveFolderDialog.4dc5b5065b', 'Remove')}
           </Button>
         </DialogFooter>
       </DialogContent>

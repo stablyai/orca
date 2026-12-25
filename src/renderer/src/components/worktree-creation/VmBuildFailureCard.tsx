@@ -18,6 +18,7 @@ export function VmBuildFailureCard({
   onRetry,
   onEditRecipe,
   onOpenAnyway,
+  deleteFailedCreation,
   onDismiss
 }: {
   failure: VmBuildFailure | null
@@ -26,6 +27,7 @@ export function VmBuildFailureCard({
   onRetry: () => void
   onEditRecipe: () => void
   onOpenAnyway: () => void
+  deleteFailedCreation?: boolean
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -92,7 +94,12 @@ export function VmBuildFailureCard({
               </Button>
             ) : null}
             <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
-              {t('auto.components.worktree.creation.WorktreeCreationPanel.dabd226118', 'Dismiss')}
+              {!checks && deleteFailedCreation
+                ? t('workspace.vmShortcut.delete', 'Delete')
+                : t(
+                    'auto.components.worktree.creation.WorktreeCreationPanel.dabd226118',
+                    'Dismiss'
+                  )}
             </Button>
           </div>
           {checks ? (

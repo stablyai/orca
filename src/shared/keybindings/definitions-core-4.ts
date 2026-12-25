@@ -5,6 +5,14 @@ const WINDOWS_LINUX_TOGGLE_BINDINGS = ['Mod+Shift+F11', 'Mod+Shift+J']
 
 export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   {
+    id: 'workspace.createVm',
+    title: 'New VM Workspace',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'project', 'create', 'ephemeral', 'virtual machine'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'terminal.focusPreviousPane',
     title: 'Focus previous pane',
     group: 'Terminal Panes',

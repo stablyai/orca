@@ -135,7 +135,9 @@ export function VmBuildSheet({
               )}
             </span>
             <span>
-              {t('auto.components.worktree.creation.VmBuildSheet.title', 'Building your VM')}
+              {building
+                ? t('auto.components.worktree.creation.VmBuildSheet.title', 'Building your VM')
+                : t('workspace.vm.state.provisionFailed', 'VM setup failed')}
             </span>
             <span className="text-xs font-normal tabular-nums text-muted-foreground">
               {elapsedLabel}
@@ -186,6 +188,7 @@ export function VmBuildSheet({
             }
             onEditRecipe={onEditRecipe}
             onOpenAnyway={() => resolveVmEnvironmentCheckDecision(creationId, 'open-anyway')}
+            deleteFailedCreation={recipe?.fromVmShortcut}
             onDismiss={onDismiss}
           />
         </div>

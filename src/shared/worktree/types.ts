@@ -280,6 +280,8 @@ export type DetectedWorktreeListResult = {
   /** Kind served by the host. Folder catalogs cover only sessions rooted in that folder. */
   repoKind?: 'git' | 'folder'
   authoritative: boolean
+  /** Present only after a requested uncached Git inventory scan. */
+  verifiedNow?: true
   source: DetectedWorktreeListSource
   worktrees: DetectedWorktree[]
   /** Why a non-authoritative listing could not be scanned; additive, older hosts omit it. */

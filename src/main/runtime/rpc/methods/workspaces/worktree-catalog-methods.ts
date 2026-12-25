@@ -186,6 +186,16 @@ export const WORKTREE_CATALOG_METHODS = [
     share: 'not-shared',
     params: WorktreeDetectedListParams,
     handler: async (params, context) => {
+      if (params.verifyNow) {
+        // Verification cannot use the projected list: projections can omit a checkout being removed.
+        return context.runtime.listDetectedManagedWorktrees(
+          params.repo,
+          undefined,
+          true,
+          true,
+          true
+        )
+      }
       const removalReceipt = params.removalReceiptId
         ? await removalReceipts
             .get(context.runtime)
