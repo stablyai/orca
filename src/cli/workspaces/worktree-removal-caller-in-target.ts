@@ -1,5 +1,8 @@
 import {
+  canonicalExecutionHostId,
+  getConnectionExecutionHostId,
   getRepoExecutionHostId,
+  getRepoSshConnectionId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
@@ -140,30 +143,47 @@ export async function findCallerInRemovalTarget(
     : { kind: 'session', address: caller.address }
 }
 
+/** The exact repo row verified by the self-removal guard, ready to forward to `repo.rm`. */
+export type ResolvedRepoRemovalTarget = {
+  repo: string
+  repoHostId: ExecutionHostId
+}
+
 /**
  * Project removal stops every terminal and agent session owned by the repo before answering, so
- * refuse upfront if the caller runs inside a worktree belonging to that repo.
+ * refuse upfront if the caller runs inside a worktree belonging to that repo. Returns the exact
+ * resolved target whenever `repo.show` ran so `repo.rm` cannot resolve a different row later.
  */
 export async function refuseRepoRemovalFromOwnSession(
   client: RepoCallerLookupClient,
   repoSelector: string,
   env: NodeJS.ProcessEnv = process.env
-): Promise<void> {
+): Promise<ResolvedRepoRemovalTarget | undefined> {
   const caller = await resolveLocalRuntimeCaller(client, env)
   if (!caller) {
-    return
+    return undefined
   }
   const callerRepoId = splitWorktreeId(caller.worktreeId)?.repoId
   if (!callerRepoId) {
-    return
+    return undefined
   }
   const { repo: targetRepo } = (await client.call('repo.show', { repo: repoSelector })).result
-  if (callerRepoId !== targetRepo.id) {
-    return
-  }
   const targetHostId = getRepoExecutionHostId(targetRepo)
-  if (caller.executionHostId !== undefined && caller.executionHostId !== targetHostId) {
-    return
+  const resolvedTarget: ResolvedRepoRemovalTarget = {
+    repo: `id:${targetRepo.id}`,
+    repoHostId: targetHostId
+  }
+  if (callerRepoId !== targetRepo.id) {
+    return resolvedTarget
+  }
+  // Teardown fences by getRepoSshConnectionId (mapping a `runtime:` stamp with null connectionId to local).
+  const teardownHostId = getConnectionExecutionHostId(getRepoSshConnectionId(targetRepo))
+  if (
+    caller.executionHostId !== undefined &&
+    !executionHostIdsMatch(caller.executionHostId, targetHostId) &&
+    !executionHostIdsMatch(caller.executionHostId, teardownHostId)
+  ) {
+    return resolvedTarget
   }
   const targetLabel = targetRepo.path ?? targetRepo.id
   if (caller.kind === 'terminal') {
@@ -186,6 +206,10 @@ export async function refuseRepoRemovalFromOwnSession(
       nextSteps: ['Run the same command from a terminal or session outside this repo.']
     }
   )
+}
+
+function executionHostIdsMatch(a: ExecutionHostId, b: ExecutionHostId): boolean {
+  return (canonicalExecutionHostId(a) ?? a) === (canonicalExecutionHostId(b) ?? b)
 }
 
 /** For hosts without replyBeforeCallerStop: they would stop the caller before replying. */

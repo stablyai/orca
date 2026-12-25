@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RepoSelector } from '../../shared/rpc-contract/github/github-repo-target-params'
+import { RepoWithHost } from '#shared/rpc-contract/github/github-repo-target-params'
 import { findCommandSpec, parseArgs, validateCommandAndFlags } from '../arguments/args'
 import { buildAgentContext } from '../discovery/agent-context'
 import { specPaths } from '../discovery/command-spec'
@@ -88,7 +88,7 @@ describe('orca repo rm', () => {
 
     const textCall = textRun.call.mock.calls.find(([method]) => method === 'repo.rm')
     expect(textCall).toBeDefined()
-    expect(RepoSelector.parse(textCall?.[1])).toEqual({ repo: 'path:/srv/wt/project' })
+    expect(RepoWithHost.parse(textCall?.[1])).toEqual({ repo: 'path:/srv/wt/project' })
     expect(stdout).toBe('Removed path:/srv/wt/project from Orca.')
 
     const jsonRun = createClient()
@@ -107,7 +107,7 @@ describe('orca repo rm', () => {
 
     const jsonCall = jsonRun.call.mock.calls.find(([method]) => method === 'repo.rm')
     expect(jsonCall).toBeDefined()
-    expect(RepoSelector.parse(jsonCall?.[1])).toEqual({ repo: 'id:repo-1' })
+    expect(RepoWithHost.parse(jsonCall?.[1])).toEqual({ repo: 'id:repo-1' })
     expect(JSON.parse(stdout)).toEqual({
       id: 'req-1',
       ok: true,
@@ -257,6 +257,111 @@ describe('orca repo rm', () => {
       },
       'caller_terminal_in_target_repo'
     )
+
+    await runRefusalCase(
+      { ORCA_TERMINAL_HANDLE: 'term-local-runtime-repo' },
+      (method) => {
+        if (method === 'terminal.show') {
+          return { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'local' } }
+        }
+        if (method === 'repo.show') {
+          return {
+            repo: {
+              id: 'repo-1',
+              path: '/srv/repo',
+              connectionId: null,
+              executionHostId: 'runtime:env-1'
+            }
+          }
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+      'caller_terminal_in_target_repo'
+    )
+
+    await runRefusalCase(
+      { ORCA_AGENT_SESSION_ID: 'sess-local-runtime-repo' },
+      (method) => {
+        if (method === 'orchestration.partyLocation') {
+          return { location: { kind: 'chat', worktreeId: 'repo-1::/srv/repo' } }
+        }
+        if (method === 'repo.show') {
+          return {
+            repo: {
+              id: 'repo-1',
+              path: '/srv/repo',
+              connectionId: null,
+              executionHostId: 'runtime:env-1'
+            }
+          }
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+      'caller_session_in_target_repo'
+    )
+
+    await runRefusalCase(
+      { ORCA_TERMINAL_HANDLE: 'term-nested-ssh-self' },
+      (method) => {
+        if (method === 'terminal.show') {
+          return { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'ssh:box' } }
+        }
+        if (method === 'repo.show') {
+          return {
+            repo: {
+              id: 'repo-1',
+              path: '/srv/repo',
+              connectionId: 'box',
+              executionHostId: 'runtime:env-1'
+            }
+          }
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+      'caller_terminal_in_target_repo'
+    )
+  })
+
+  it('forwards the exact resolved repo id and host from repo.show to repo.rm to avoid selector TOCTOU', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.stubEnv('ORCA_TERMINAL_HANDLE', 'term-other-repo')
+
+    const { client, call } = createClient({
+      responder: (method, params) => {
+        if (method === 'terminal.show') {
+          return { terminal: { worktreeId: 'repo-2::/srv/other', executionHostId: 'local' } }
+        }
+        if (method === 'repo.show') {
+          expect(params).toEqual({ repo: 'path:/srv/repo' })
+          return {
+            repo: {
+              id: 'repo-1',
+              path: '/srv/repo',
+              connectionId: 'box',
+              executionHostId: 'ssh:box'
+            }
+          }
+        }
+        if (method === 'repo.rm') {
+          return { removed: true }
+        }
+        throw new Error(`unexpected ${method}`)
+      }
+    })
+
+    await dispatch(['repo', 'rm'], {
+      flags: new Map<string, string | boolean>([['repo', 'path:/srv/repo']]),
+      client,
+      cwd: '/tmp',
+      json: true
+    })
+
+    const rmCall = call.mock.calls.find(([method]) => method === 'repo.rm')
+    expect(rmCall).toBeDefined()
+    expect(RepoWithHost.parse(rmCall?.[1])).toEqual({
+      repo: 'id:repo-1',
+      repoHostId: 'ssh:box'
+    })
   })
 
   it('allows repo.rm for callers outside the target repo, in standalone folders, on other hosts, or via remote CLI', async () => {
@@ -264,11 +369,14 @@ describe('orca repo rm', () => {
     const cases: {
       env: Record<string, string>
       remoteEnvironment?: string
+      selector?: string
       responder: (method: string) => unknown
       expectRepoShow: boolean
+      expectedRmParams: { repo: string; repoHostId?: string }
     }[] = [
       {
         env: { ORCA_TERMINAL_HANDLE: 'term-other-repo' },
+        selector: 'name:repo',
         responder: (method) => {
           if (method === 'terminal.show') {
             return { terminal: { worktreeId: 'repo-2::/srv/other', executionHostId: 'local' } }
@@ -278,7 +386,8 @@ describe('orca repo rm', () => {
           }
           return { removed: true }
         },
-        expectRepoShow: true
+        expectRepoShow: true,
+        expectedRmParams: { repo: 'id:repo-1', repoHostId: 'local' }
       },
       {
         env: { ORCA_TERMINAL_HANDLE: 'term-folder' },
@@ -291,7 +400,8 @@ describe('orca repo rm', () => {
           }
           return { removed: true }
         },
-        expectRepoShow: false
+        expectRepoShow: false,
+        expectedRmParams: { repo: 'id:repo-1' }
       },
       {
         env: { ORCA_TERMINAL_HANDLE: 'term-ssh-host' },
@@ -304,10 +414,11 @@ describe('orca repo rm', () => {
           }
           return { removed: true }
         },
-        expectRepoShow: true
+        expectRepoShow: true,
+        expectedRmParams: { repo: 'id:repo-1', repoHostId: 'local' }
       },
       {
-        env: { ORCA_TERMINAL_HANDLE: 'term-local-caller' },
+        env: { ORCA_TERMINAL_HANDLE: 'term-local-caller-vs-nested-ssh' },
         responder: (method) => {
           if (method === 'terminal.show') {
             return { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'local' } }
@@ -317,14 +428,15 @@ describe('orca repo rm', () => {
               repo: {
                 id: 'repo-1',
                 path: '/srv/repo',
-                connectionId: null,
+                connectionId: 'box',
                 executionHostId: 'runtime:env-1'
               }
             }
           }
           return { removed: true }
         },
-        expectRepoShow: true
+        expectRepoShow: true,
+        expectedRmParams: { repo: 'id:repo-1', repoHostId: 'runtime:env-1' }
       },
       {
         env: { ORCA_TERMINAL_HANDLE: 'term-other-runtime' },
@@ -346,7 +458,8 @@ describe('orca repo rm', () => {
           }
           return { removed: true }
         },
-        expectRepoShow: true
+        expectRepoShow: true,
+        expectedRmParams: { repo: 'id:repo-1', repoHostId: 'runtime:env-1' }
       },
       {
         env: { ORCA_TERMINAL_HANDLE: 'term-local' },
@@ -357,7 +470,8 @@ describe('orca repo rm', () => {
           }
           return { removed: true }
         },
-        expectRepoShow: false
+        expectRepoShow: false,
+        expectedRmParams: { repo: 'id:repo-1' }
       }
     ]
 
@@ -371,12 +485,14 @@ describe('orca repo rm', () => {
         responder: testCase.responder
       })
       await dispatch(['repo', 'rm'], {
-        flags: new Map<string, string | boolean>([['repo', 'id:repo-1']]),
+        flags: new Map<string, string | boolean>([['repo', testCase.selector ?? 'id:repo-1']]),
         client,
         cwd: '/tmp',
         json: true
       })
-      expect(call.mock.calls.some(([method]) => method === 'repo.rm')).toBe(true)
+      const rmCall = call.mock.calls.find(([method]) => method === 'repo.rm')
+      expect(rmCall).toBeDefined()
+      expect(RepoWithHost.parse(rmCall?.[1])).toEqual(testCase.expectedRmParams)
       expect(call.mock.calls.some(([method]) => method === 'repo.show')).toBe(
         testCase.expectRepoShow
       )

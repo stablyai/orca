@@ -160,8 +160,8 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   },
   'repo rm': async ({ flags, client, json }) => {
     const repo = getRequiredStringFlag(flags, 'repo')
-    await refuseRepoRemovalFromOwnSession(client, repo)
-    const result = await client.call<{ removed: true }>('repo.rm', { repo })
+    const resolvedTarget = await refuseRepoRemovalFromOwnSession(client, repo)
+    const result = await client.call<{ removed: true }>('repo.rm', resolvedTarget ?? { repo })
     printResult(result, json, () => `Removed ${repo} from Orca.`)
   }
 }

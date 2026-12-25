@@ -2480,7 +2480,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.list': RepoList,
   'repo.removeSparsePreset': RepoSparsePresetRemove,
   'repo.reorder': RepoReorder,
-  'repo.rm': RepoSelector,
+  'repo.rm': RepoWithHost,
   'repo.saveSparsePreset': RepoSparsePresetSave,
   'repo.searchRefs': RepoSearchRefs,
   'repo.setBaseRef': RepoSetBaseRef,
