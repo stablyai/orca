@@ -12,6 +12,7 @@ import {
 } from '../../../shared/desktop-distribution/macos/shipit-process-listing'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
+import { enableShipItJob } from './macos-shipit-job'
 
 export type ShipItStagingDeps = {
   bundleId: string
@@ -158,14 +159,17 @@ export function prepareThisProcessShipItStaging(): Promise<boolean> | null {
   }
   const home = homedir()
   const bundleId = LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId
-  return prepareShipItStaging({
-    bundleId,
-    cacheDir: join(home, 'Library', 'Caches', `${bundleId}.ShipIt`),
-    coordinationDir: join(macCoordinationRoot(home), 'bundle-coordination'),
-    pid: process.pid,
-    isProcessAlive,
-    listProcesses: listProcessCommands
-  }).then(
+  const staging = enableShipItJob(bundleId).then(() =>
+    prepareShipItStaging({
+      bundleId,
+      cacheDir: join(home, 'Library', 'Caches', `${bundleId}.ShipIt`),
+      coordinationDir: join(macCoordinationRoot(home), 'bundle-coordination'),
+      pid: process.pid,
+      isProcessAlive,
+      listProcesses: listProcessCommands
+    })
+  )
+  return staging.then(
     (result) => {
       if (result.kind !== 'clean') {
         recordUpdaterLifecycle('macos_shipit_leftovers', {
