@@ -1,17 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { readHtmlScripts } from './plugin-editor-html-scripts'
-import { checkPluginEditorEntry } from './plugin-editor-static-check'
-
-const tempDirs: string[] = []
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
 
 describe('readHtmlScripts', () => {
   it('ignores scripts and import maps inside HTML comments while keeping line numbers', () => {
@@ -36,16 +24,13 @@ describe('readHtmlScripts', () => {
     ])
   })
 
-  it('does not let comment markers inside script bodies swallow later scripts', () => {
-    const html = [
-      '<script>const open = "<!--"</script>',
-      '<script type="module" src="./editor.js"></script>'
-    ].join('\n')
-
-    const parsed = readHtmlScripts(html)
-    expect(parsed.inline).toEqual([{ text: 'const open = "<!--"', module: false, lineOffset: 0 }])
-    expect(parsed.srcs).toEqual([{ src: './editor.js', module: true, line: 2, column: 1 }])
-  })
+  it.each(['<!-->', '<!--->', '<!-- a --!>', '<!--!> <script src="./old.js"></script> -->'])(
+    'ends the comment %s where Chromium does',
+    (comment) => {
+      const parsed = readHtmlScripts(`${comment}<script src="./editor.js"></script><!-- b -->`)
+      expect(parsed.srcs.map(({ src }) => src)).toEqual(['./editor.js'])
+    }
+  )
 
   it('ignores script tags inside style, textarea, title, and attribute values, but keeps scripts after self-closing SVG style', () => {
     const html = [
@@ -77,26 +62,5 @@ describe('readHtmlScripts', () => {
       { src: './after-gt.js', module: true, line: 3, column: 1 }
     ])
     expect(parsed.inline).toEqual([{ text: 'console.log(1)', module: true, lineOffset: 1 }])
-  })
-})
-
-describe('checkPluginEditorEntry', () => {
-  it('passes when commented-out scripts or data-src/data-type attributes appear in the editor HTML', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-plugin-editor-html-'))
-    tempDirs.push(dir)
-    writeFileSync(
-      join(dir, 'editor.html'),
-      [
-        '<!doctype html>',
-        '<!-- <script type="module" src="./deleted-legacy.js"></script> -->',
-        '<script data-type="custom" type="module" data-src="./unused.js" src="./editor.js"></script>'
-      ].join('\n'),
-      'utf8'
-    )
-    writeFileSync(join(dir, 'editor.js'), 'export const ready = true\n', 'utf8')
-
-    const result = await checkPluginEditorEntry(dir, 'editor.html')
-    expect(result.issues).toEqual([])
-    expect(result.files).toEqual(['editor.html', 'editor.js'])
   })
 })

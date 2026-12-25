@@ -22,6 +22,8 @@ const JS_TYPES = new Set([
   'text/x-javascript'
 ])
 
+// Chromium also ends a comment at `<!-->`, `<!--->` and `--!>`.
+const HTML_COMMENT = /<!--(?:-?>|[\s\S]*?--!?>)/y
 const HTML_SCRIPT_NAME = /script(?=[\t\n\f\r />])/iy
 const HTML_RAW_TEXT_NAME = /(style|textarea|title)(?=[\t\n\f\r />])/iy
 const HTML_ATTRIBUTE =
@@ -43,10 +45,16 @@ function readAttributes(attributes: string): Map<string, string> {
   return result
 }
 
-function findCloseTag(html: string, tag: string, from: number): RegExpExecArray | null {
-  const pattern = new RegExp(`</${tag}(?=[\\t\\n\\f\\r />])[^>]*>`, 'gi')
+function findCloseTag(
+  html: string,
+  tag: string,
+  from: number
+): { index: number; end: number } | null {
+  const pattern = new RegExp(`</${tag}(?=[\\t\\n\\f\\r />])`, 'gi')
   pattern.lastIndex = from
-  return pattern.exec(html)
+  const index = pattern.exec(html)?.index ?? -1
+  const gt = index === -1 ? -1 : html.indexOf('>', index)
+  return gt === -1 ? null : { index, end: gt + 1 }
 }
 
 function importsOf(json: string): HtmlImportMap {
@@ -82,11 +90,11 @@ export function readHtmlScripts(html: string): {
       break
     }
     if (html.startsWith('<!--', lt)) {
-      const close = html.indexOf('-->', lt + 4)
-      if (close === -1) {
+      HTML_COMMENT.lastIndex = lt
+      if (!HTML_COMMENT.test(html)) {
         break
       }
-      i = close + 3
+      i = HTML_COMMENT.lastIndex
       continue
     }
     if (!/[a-z]/i.test(html[lt + 1] ?? '')) {
@@ -118,7 +126,7 @@ export function readHtmlScripts(html: string): {
           inline.push({ text: body, module, lineOffset: lineColumn(html, bodyStart).line - 1 })
         }
       }
-      i = close.index + close[0].length
+      i = close.end
       continue
     }
     // Why skip `/>`: in inline SVG `<style/>` is self-closing and must not swallow later scripts.
@@ -129,7 +137,7 @@ export function readHtmlScripts(html: string): {
       if (!close) {
         break
       }
-      i = close.index + close[0].length
+      i = close.end
       continue
     }
     i = tagEnd + 1
