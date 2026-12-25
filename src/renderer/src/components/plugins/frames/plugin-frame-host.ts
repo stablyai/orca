@@ -16,7 +16,7 @@ import {
   type PluginRequest,
   type PluginResponse
 } from '../../../../../shared/plugins/frames/plugin-protocol'
-import type { PluginEditorCaller } from '../../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginEditorCaller } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../shared/plugins/declarative/plugin-declarative-message-names'
 import {
   createPanelControlMessageBudget,

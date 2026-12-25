@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import type { PluginCapability } from '../../../../shared/plugins/capabilities/plugin-capabilities'
+import type { PluginCapability } from '#shared/plugins/capabilities/plugin-capabilities'
 import {
   pluginEditorCallerSchema,
   type PluginPanelCaller
-} from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+} from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 
 export type PluginPanelSessionBinding = {
   pluginKey: string

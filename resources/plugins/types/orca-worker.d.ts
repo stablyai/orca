@@ -42,8 +42,8 @@ declare module 'orca/worker' {
     contributionId: string
     /** Opaque id of this custom editor tab, stable when switching away and back. */
     documentId?: string
-    /** A workspace file opened in this editor, available to workers with workspace:read.
-     *  workspaceId and hostId match workspace.list; path is relative to that workspace. */
+    /** Optional location for workers with workspace:read. Resolve the relative path only if
+     *  one workspace.list row matches workspaceId and hostId (null if no host was recorded). */
     document?: { workspaceId: string; path: string; hostId: string | null }
   }
   /** `signal` aborts when the request times out or its panel closes. */

@@ -4,7 +4,7 @@ import type {
   PluginFrameEntry,
   PluginFrameTheme
 } from '../../../shared/plugins/frames/plugin-frame-bridge'
-import type { PluginEditorCaller } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginEditorCaller } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
