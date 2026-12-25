@@ -30,6 +30,8 @@ export type WorkerModelWaitNotice = {
   toolReturnedAt?: number
   /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
   onStallRecorded?: (clear: () => void) => void
+  /** Receives a disposer that puts back the progress note this retry replaced. */
+  onRetryRecorded?: (clear: () => void) => void
 }
 
 export const WORKER_MODEL_WAIT_MS = 10 * 60_000
@@ -113,12 +115,21 @@ export function reportWorkerModelWait(
     const { dispatch } = target
     // A provider retry is informational: record it passively on the dispatch without waking the coordinator.
     if (notice.kind === 'retrying') {
-      if (db.dispatches.getDispatchContextById(dispatchId)?.status !== 'dispatched') {
+      const before = db.dispatches.getDispatchContextById(dispatchId)
+      if (before?.status !== 'dispatched') {
         return false
       }
-      db.workerProgress.recordWorkerProgress({
+      const recorded = db.workerProgress.recordWorkerProgress({
         dispatchId,
         note: modelWaitRetryProgressNote(notice.lastSeen)
+      })
+      notice.onRetryRecorded?.(() => {
+        db.workerProgress.recordWorkerProgress({
+          dispatchId,
+          note: before.progress_note,
+          at: before.progress_updated_at ?? undefined,
+          replaces: recorded
+        })
       })
       return true
     }
