@@ -69,7 +69,7 @@ export type SpawnDeferredSleep = {
   requestedPaneWake: RetainedWake | null
   pendingSpawnDeferral: SpawnDeferralReason | null
   deferredSpawn: DeferredSpawn | null
-  keepUnrunResumeHandle: (startupOverride: PendingStartupCommand | null | undefined) => void
+  keepPaneResumeHandle: (startupOverride: PendingStartupCommand | null | undefined) => void
   enterSpawnDeferredSleep: (
     reason: SpawnDeferralReason,
     startupOverride: PendingStartupCommand | null | undefined,
@@ -85,7 +85,10 @@ export type SpawnDeferredSleep = {
 type SpawnDeferredSleepSession = MainPaneStartThenAttachSession &
   SpawnDeferredSleep &
   HiddenAgentResumeDeferral &
-  Pick<ConnectPanePtySession, 'spawnColdRestoreAgentResume' | 'tabGeneration'>
+  Pick<
+    ConnectPanePtySession,
+    'spawnColdRestoreAgentResume' | 'tabGeneration' | 'worktreeConnectionId'
+  >
 
 /** A restore the host kept asleep: the pane shows a sleeping overlay and retries when opened. */
 export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): void {
@@ -94,8 +97,8 @@ export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): v
   session.pendingSpawnDeferral = null
   session.deferredSpawn = null
 
-  /** Keeps the resume handle of a restore the host did not run, so a later restore tries again. */
-  session.keepUnrunResumeHandle = (
+  /** Saves this pane's resume handle while main has no other copy, so a later restore can use it. */
+  session.keepPaneResumeHandle = (
     startupOverride: PendingStartupCommand | null | undefined
   ): void => {
     const captured = startupOverride?.resumeSource?.record
@@ -120,7 +123,7 @@ export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): v
     retry?: () => Promise<string | null>
   ): void => {
     releaseDeferredCwdFence(session)
-    session.keepUnrunResumeHandle(startupOverride)
+    session.keepPaneResumeHandle(startupOverride)
     session.deferredSpawn?.request?.release()
     session.deferredSpawn = {
       reason,

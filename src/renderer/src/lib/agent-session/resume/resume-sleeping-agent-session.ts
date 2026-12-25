@@ -136,8 +136,12 @@ function activeOrQueuedResumeClaimsProviderSession(
     }
   }
 
+  // An SSH pane's own record is the only copy of its session until its first hook.
+  const ownTabId =
+    samePaneOwnsRecovery && record.connectionId ? parsePaneKey(record.paneKey)?.tabId : undefined
   for (const [tabId, claim] of Object.entries(state.automaticAgentResumeClaimsByTabId)) {
     if (
+      tabId !== ownTabId &&
       worktreeTabIds.has(tabId) &&
       claim.worktreeId === record.worktreeId &&
       claim.launchAgent === record.agent &&

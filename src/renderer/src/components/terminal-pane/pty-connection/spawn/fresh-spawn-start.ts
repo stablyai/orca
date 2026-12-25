@@ -11,7 +11,6 @@ import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/laun
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
-import { retireStartedSweptRecord } from '@/lib/agent-session/resume/sleep-record-retirement'
 import { runPaneResumeAttempt } from '../startup/in-place-resume-hold'
 import type {
   PendingStartupCommand,
@@ -28,6 +27,7 @@ import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/c
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
+import { settleStartedSweptRecord } from './swept-record-start-settlement'
 
 export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
   const startFreshSpawn = (
@@ -198,7 +198,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
             void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
           }
           if (accepted) {
-            retireStartedSweptRecord(sweptRecord, connectResult)
+            settleStartedSweptRecord(session, sweptRecord, connectResult)
           } else {
             // A rejected reattach ends this spawn; nothing later clears the fence.
             starts.releaseDeferredCwdFence(session)
@@ -218,13 +218,13 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           connectResult?.agentResumeRefused === 'unverifiable' &&
           !activeStartup?.resumeSource?.record
         ) {
-          session.keepUnrunResumeHandle(startupOverride)
+          session.keepPaneResumeHandle(startupOverride)
         }
         if (!resolvedPtyId) {
           cleanupUnbound()
           return null
         }
-        retireStartedSweptRecord(sweptRecord, connectResult)
+        settleStartedSweptRecord(session, sweptRecord, connectResult)
         if (connectResult?.startupCwdFallback?.kind === 'worktree') {
           writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
             foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
