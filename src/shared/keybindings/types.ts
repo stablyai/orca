@@ -12,6 +12,7 @@ export type KeybindingScope =
   | 'chat'
   | 'settings'
   | 'botItem'
+  | 'botGroup'
 
 export type KeybindingContext = 'app' | 'terminal' | 'browser'
 
@@ -137,6 +138,7 @@ export type KeybindingActionId =
   | 'botItem.back'
   | 'botItem.previous'
   | 'botItem.next'
+  | 'botGroup.newThread'
   | PluginKeybindingActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>

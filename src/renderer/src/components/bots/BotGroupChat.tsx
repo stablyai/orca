@@ -46,6 +46,7 @@ import { useBotGroupReaders } from './groups/use-bot-group-readers'
 import { BotGroupMessageList } from './BotGroupMessageList'
 import { botErrorText } from './bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
+import { useBotGroupRoomNewThreadShortcut } from './use-bot-group-new-thread-shortcut'
 import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
@@ -222,6 +223,7 @@ export function BotGroupChat({
     },
     [roomScope, group, localBots]
   )
+  useBotGroupRoomNewThreadShortcut(surface.rootRef, group, isVisible && isFocusedGroup)
 
   const { jumpToLatest, scrollMessageToTop } = follow
   // This visit takes a notification click's request from the tab, so leaving the room ends it.

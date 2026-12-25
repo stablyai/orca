@@ -30,7 +30,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PluginTrust } from '../presentation/plugin-access-profile'
 import { pluginTrustLabel, pluginTrustWarnings } from '../presentation/plugin-consent-copy'
 import { PluginConsentProvenance, type PluginConsentSource } from './PluginConsentProvenance'
-import { shadowedKeybindingTitles } from '../presentation/plugin-keybinding-conflicts'
+import { conflictingPluginShortcuts } from '../presentation/plugin-keybinding-conflicts'
 import { PluginVmRecipeConsentPreview } from './PluginVmRecipeConsentPreview'
 import type { PluginPageReplacement, PluginPageShortcut } from '../state/use-plugin-page-model'
 import { builtInActionTitle } from '../page/PluginCommandReplacementRow'
@@ -118,15 +118,12 @@ export function PluginInstallConsent({
     isFloatingWorkspaceInSettings(settings)
   )
   const platform = getShortcutPlatform()
-  const conflicts = (shortcuts ?? []).flatMap((shortcut) => {
-    const replaced = shadowedKeybindingTitles(
-      shortcut.key,
-      platform,
-      overrides,
-      inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
-    )
-    return replaced.length > 0 ? [{ ...shortcut, replaced }] : []
-  })
+  const conflicts = conflictingPluginShortcuts(
+    shortcuts ?? [],
+    platform,
+    overrides,
+    inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
+  )
   const disclosedReplacements = (replacements ?? []).filter((replacement) =>
     isPluginReplacedActionDisclosed(replacement.action, floatingWorkspaceInSettings)
   )
@@ -367,7 +364,10 @@ function ConsentNotices({
         </p>
       ) : null}
       {conflicts.map((conflict) => (
-        <p key={conflict.key} className="flex items-start gap-1.5 text-status-warning-text">
+        <p
+          key={`${conflict.command}:${conflict.key}`}
+          className="flex items-start gap-1.5 text-status-warning-text"
+        >
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>
             {t(
