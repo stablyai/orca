@@ -1,5 +1,5 @@
 type Box = { top: number; bottom: number; left: number; right: number }
-export type GrabSegment = { top: number; height: number }
+export type GrabSegment = { top: number; height: number; left?: number }
 
 // Why: keep a press on the row's edge pixel with the row.
 const ROW_SLACK_PX = 1
@@ -12,7 +12,8 @@ const ROW_SLACK_PX = 1
 export function getThinSeamGrabSegments(
   seam: Box,
   rows: readonly Box[],
-  reachPx: number
+  reachPx: number,
+  leftGaps: readonly Box[] = []
 ): GrabSegment[] {
   const gaps = rows
     .filter((row) => rowReachesSeam(seam, row, reachPx))
@@ -35,7 +36,40 @@ export function getThinSeamGrabSegments(
   if (length > from) {
     segments.push({ top: from, height: length - from })
   }
-  return segments
+  // Clip only the reverse reach beside left-hand controls; the seam and right reach stay live.
+  if (!leftGaps.length) {
+    return segments
+  }
+  const clipped: GrabSegment[] = []
+  // Left groups touching this edge are in top-to-bottom tree order.
+  let index = 0
+  for (const segment of segments) {
+    let start = segment.top
+    const end = start + segment.height
+    for (; index < leftGaps.length; index++) {
+      const gap = leftGaps[index]!
+      if (gap.top >= seam.top + end) {
+        break
+      }
+      const top = Math.max(start, gap.top - seam.top)
+      const bottom = Math.min(end, gap.bottom - seam.top)
+      if (bottom <= top) {
+        continue
+      }
+      if (top > start) {
+        clipped.push({ top: start, height: top - start })
+      }
+      clipped.push({ top, height: bottom - top, left: 0 })
+      start = bottom
+      if (start === end) {
+        break
+      }
+    }
+    if (start < end) {
+      clipped.push({ top: start, height: end - start })
+    }
+  }
+  return clipped
 }
 
 /** Whether a rendered tab row reaches into the seam's grab band (the seam plus `reachPx` to its right). */
@@ -46,6 +80,11 @@ export function rowReachesSeam(seam: Box, row: Box, reachPx: number): boolean {
 export function sameGrabSegments(a: readonly GrabSegment[], b: readonly GrabSegment[]): boolean {
   return (
     a.length === b.length &&
-    a.every((segment, index) => segment.top === b[index].top && segment.height === b[index].height)
+    a.every(
+      (segment, index) =>
+        segment.top === b[index].top &&
+        segment.height === b[index].height &&
+        segment.left === b[index].left
+    )
   )
 }

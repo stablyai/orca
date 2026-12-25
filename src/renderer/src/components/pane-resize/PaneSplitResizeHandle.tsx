@@ -25,7 +25,7 @@ const KEY_STEP = 0.02
 const KEY_BIG_STEP = 0.1
 
 /**
- * Keeps a vertical 1px seam's grab segments off the tab rows rendered at its right edge. Reads real
+ * Keeps a vertical 1px seam's grab segments off adjacent tab rows and terminal scrollbars. Reads real
  * row bounds, so nested seams and live drags of inner splits (which resize groups) stay exact.
  */
 function useTabRowGrabSegments(
@@ -37,8 +37,9 @@ function useTabRowGrabSegments(
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup disconnects the one observer that measure() re-targets.
   useLayoutEffect(() => {
     const handle = handleRef.current
+    const firstPane = handle?.previousElementSibling
     const secondPane = handle?.nextElementSibling
-    if (!enabled || !handle || !secondPane) {
+    if (!enabled || !handle || !firstPane || !secondPane) {
       setSegments(null)
       return
     }
@@ -64,15 +65,31 @@ function useTabRowGrabSegments(
     })
     // Why only groups holding a row in reach: an inner split elsewhere in the pane resizes groups
     // none of this seam's rows sit in. Re-targeted on every measure, as rows come into or leave reach.
+    const leftRows = firstPane.querySelectorAll(TAB_ROW_SELECTOR)
     const observedGroups = new Set<Element>()
     const sizes = new Map<Element, number>()
     const measure = (): void => {
       const seam = handle.getBoundingClientRect()
       const rows = Array.from(secondPane.querySelectorAll(TAB_ROW_SELECTOR))
       const boxes = rows.map((row) => row.getBoundingClientRect())
-      const next = getThinSeamGrabSegments(seam, boxes, reachPx)
-      setSegments((previous) => (previous && sameGrabSegments(previous, next) ? previous : next))
       const attached = new Set<Element>()
+      const leftGaps: DOMRect[] = []
+      for (const row of leftRows) {
+        const group = row.parentElement
+        const box = row.getBoundingClientRect()
+        if (group && box.right >= seam.left) {
+          attached.add(group)
+          if (!observedGroups.has(group)) {
+            surfaces.observe(group, { attributeFilter: ['data-active-terminal-surface'] })
+          }
+          // The retained xterm scrollbar runs down the right edge of its group's body.
+          leftGaps.push(
+            group.hasAttribute('data-active-terminal-surface') ? group.getBoundingClientRect() : box
+          )
+        }
+      }
+      const next = getThinSeamGrabSegments(seam, boxes, reachPx, leftGaps)
+      setSegments((previous) => (previous && sameGrabSegments(previous, next) ? previous : next))
       for (const [index, row] of rows.entries()) {
         if (row.parentElement && rowReachesSeam(seam, boxes[index]!, reachPx)) {
           attached.add(row.parentElement)
@@ -92,10 +109,15 @@ function useTabRowGrabSegments(
         }
       }
     }
+    // Switching tabs can expose a terminal scrollbar without resizing the group.
+    const surfaces = new MutationObserver(measure)
     observer.observe(handle)
     observer.observe(secondPane)
     measure()
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      surfaces.disconnect()
+    }
   }, [enabled, handleRef, layoutKey])
   return segments
 }
@@ -161,7 +183,7 @@ export function ResizeHandle({
   ratio: number
   /** A tab-group seam: a 1px line whose invisible grab area reaches past it (main.css .is-gutter). */
   gutter?: boolean
-  /** Vertical seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
+  /** Vertical seams: keep the grab area off adjacent tab rows and terminal scrollbars. */
   avoidTabRows?: boolean
   /** Px the second pane keeps (its CSS min-width), so the seam tracks the pointer and commits the painted ratio. */
   secondPaneMinWidth?: number
@@ -184,15 +206,20 @@ export function ResizeHandle({
     []
   )
 
-  const onPointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
+  const onResizeDown = useCallback(
+    (event: React.MouseEvent<HTMLDivElement> | React.PointerEvent<HTMLDivElement>) => {
+      // Remote desktops can change mouse pointer IDs mid-drag. Let Chromium send mousedown.
+      const pointer = 'pointerId' in event ? event : null
+      if (pointer?.pointerType === 'mouse' || event.button !== 0) {
+        return
+      }
       event.preventDefault()
       // Why: a second pointer must not steal or finalize the active gesture.
       if (activeResizeCleanupRef.current) {
         return
       }
       const handle = event.currentTarget
-      // Canceling pointerdown suppresses mousedown, so release keyboard focus here.
+      // Preventing the press's default action leaves keyboard focus on the handle.
       if (document.activeElement === handle) {
         handle.blur()
       }
@@ -207,7 +234,9 @@ export function ResizeHandle({
       }
       onResizeStart()
       setDragging(true)
-      handle.setPointerCapture(event.pointerId)
+      if (pointer) {
+        handle.setPointerCapture(pointer.pointerId)
+      }
       // Why: a guest page under the first move takes the gesture before capture activates; keep guests click-through.
       const releaseWebviewDragPassthrough = acquireWebviewsDragPassthrough()
       const startRect = container.getBoundingClientRect()
@@ -220,7 +249,7 @@ export function ResizeHandle({
         measureSplitRatio(firstPane, secondPane, isHorizontal)
       let draggedRatio: number | null = null
 
-      const followPointer = (pointerEvent: PointerEvent): void => {
+      const followPointer = (pointerEvent: MouseEvent): void => {
         // Why: read the container each event so a mid-drag move or resize (sidebar, window, dock) keeps the seam under the pointer.
         const rect = container.getBoundingClientRect()
         const availablePx = (isHorizontal ? rect.width : rect.height) - handleSize
@@ -249,25 +278,34 @@ export function ResizeHandle({
         secondPane.style.flex = `${1 - clamped} 1 0%`
       }
 
-      const onPointerMove = (moveEvent: PointerEvent): void => {
-        // Why: Linux Chromium delivers pointermove while hasPointerCapture() reports false; own by pointerId only.
-        if (moveEvent.pointerId !== event.pointerId) {
-          return
+      const ownsGesture = (next: MouseEvent): boolean => {
+        if (!(next instanceof PointerEvent)) {
+          return !pointer
         }
-        // Why: a release outside the window can arrive as a buttonless move instead of pointerup.
-        if (moveEvent.buttons === 0) {
-          cleanup()
-          return
-        }
-        followPointer(moveEvent)
+        return pointer
+          ? next.pointerId === pointer.pointerId && next.pointerType === pointer.pointerType
+          : next.pointerType === 'mouse' && next.button === 0
       }
 
-      let cleaned = false
+      const onMove = (moveEvent: MouseEvent): void => {
+        if (ownsGesture(moveEvent)) {
+          // Releasing the primary button while another stays down produces a move, not pointerup.
+          if ((moveEvent.buttons & 1) === 0) {
+            cleanup()
+          } else {
+            followPointer(moveEvent)
+          }
+        }
+      }
+
+      const listeners = new AbortController()
+      const options = { signal: listeners.signal }
       const cleanup = (updateDragging = true): void => {
-        if (cleaned) {
+        if (listeners.signal.aborted) {
           return
         }
-        cleaned = true
+        listeners.abort()
+        activeResizeCleanupRef.current = null
         releaseWebviewDragPassthrough()
         onResizeEnd?.()
         if (draggedRatio !== null) {
@@ -277,26 +315,16 @@ export function ResizeHandle({
           setDragging(false)
         }
         try {
-          if (handle.hasPointerCapture(event.pointerId)) {
-            handle.releasePointerCapture(event.pointerId)
+          if (pointer && handle.hasPointerCapture(pointer.pointerId)) {
+            handle.releasePointerCapture(pointer.pointerId)
           }
         } catch {
           // Best effort: unmount cleanup can run after Chromium has already dropped capture.
         }
-        window.removeEventListener('pointermove', onPointerMove)
-        window.removeEventListener('pointerup', onPointerUp)
-        window.removeEventListener('pointercancel', onPointerCancel)
-        handle.removeEventListener('lostpointercapture', onLostPointerCapture)
-        window.removeEventListener('blur', onWindowBlur)
-        document.removeEventListener('visibilitychange', onVisibilityChange)
-        window.removeEventListener('pointerdown', onNextPointerDown, true)
-        if (activeResizeCleanupRef.current === cleanup) {
-          activeResizeCleanupRef.current = null
-        }
       }
 
-      const onPointerUp = (upEvent: PointerEvent): void => {
-        if (upEvent.pointerId !== event.pointerId) {
+      const onUp = (upEvent: MouseEvent): void => {
+        if (!ownsGesture(upEvent) || (!pointer && upEvent.button !== 0)) {
           return
         }
         // Why: the layout may have shifted since the last move; commit where the pointer actually released.
@@ -306,39 +334,27 @@ export function ResizeHandle({
         cleanup()
       }
 
-      const onPointerCancel = (cancelEvent: PointerEvent): void => {
-        if (cancelEvent.pointerId === event.pointerId) {
+      const onCancel = (cancelEvent: PointerEvent): void => {
+        if (ownsGesture(cancelEvent)) {
           cleanup()
         }
       }
 
-      const onLostPointerCapture = (lostEvent: PointerEvent): void => {
-        if (lostEvent.pointerId === event.pointerId) {
-          cleanup()
-        }
+      window.addEventListener(pointer ? 'pointermove' : 'mousemove', onMove, options)
+      window.addEventListener(pointer ? 'pointerup' : 'mouseup', onUp, options)
+      if (pointer) {
+        window.addEventListener('pointercancel', onCancel, options)
+        handle.addEventListener('lostpointercapture', onCancel, options)
       }
-
-      // Why: a release outside a blurred or hidden window may never arrive; end the gesture so guests take input again.
-      const onWindowBlur = (): void => cleanup()
-      // Why: a new press of the same pointer anywhere proves the old release was missed; end it before the press is handled.
-      const onNextPointerDown = (downEvent: PointerEvent): void => {
-        if (downEvent.pointerId === event.pointerId) {
-          cleanup()
-        }
-      }
+      // Recover a missed release on a fresh press, never on a compatibility mousedown.
+      window.addEventListener('pointerdown', onCancel, { capture: true, signal: listeners.signal })
+      window.addEventListener('blur', () => cleanup(), options)
       const onVisibilityChange = (): void => {
         if (document.visibilityState === 'hidden') {
           cleanup()
         }
       }
-
-      window.addEventListener('pointermove', onPointerMove)
-      window.addEventListener('pointerup', onPointerUp)
-      window.addEventListener('pointercancel', onPointerCancel)
-      handle.addEventListener('lostpointercapture', onLostPointerCapture)
-      window.addEventListener('blur', onWindowBlur)
-      document.addEventListener('visibilitychange', onVisibilityChange)
-      window.addEventListener('pointerdown', onNextPointerDown, true)
+      document.addEventListener('visibilitychange', onVisibilityChange, options)
       activeResizeCleanupRef.current = cleanup
     },
     [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
@@ -406,7 +422,6 @@ export function ResizeHandle({
   )
   const percentCap = useSecondPaneMinPercentCap(handleRef, secondPaneMinWidth, isHorizontal)
   const valueNow = Math.min(Math.round(ratio * 100), percentCap ?? 100)
-  // Horizontal seams reach up, away from the tab strip below, so they need no gaps.
   const grabSegments = gutter ? (tabRowSegments ?? WHOLE_SEAM) : null
 
   return (
@@ -428,7 +443,8 @@ export function ResizeHandle({
       )}
       aria-valuenow={valueNow}
       aria-valuetext={`${valueNow}%`}
-      onPointerDown={onPointerDown}
+      onPointerDown={onResizeDown}
+      onMouseDown={onResizeDown}
       onKeyDown={onKeyDown}
     >
       {grabSegments?.map((style, index) => (
