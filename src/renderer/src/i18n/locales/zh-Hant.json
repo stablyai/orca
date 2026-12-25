@@ -8864,7 +8864,8 @@
           "deleteFailed": "Orca 無法從雲端刪除此內容。",
           "deleted": "已從雲端刪除",
           "moreActions": "{{name}} 的更多操作",
-          "deletePackage": "從雲端刪除"
+          "deletePackage": "從雲端刪除",
+          "deleteWithLinks": "連同所有連結一起刪除"
         },
         "SkillSharedLinksView": {
           "loading": "正在載入共用連結…",
@@ -17283,11 +17284,11 @@
             "a1f2c8d901": "檢視"
           },
           "SourceControl": {
+            "1406954883": "清除所有備註...",
             "memberPushSkipped": "已在本機提交。另一項操作正在進行中，請在操作完成後推送。",
             "memberReviewChanged": "存放庫已變更。請重新整理並檢查變更後再試一次。",
             "incompleteTaskIndex": "原始碼控制無法顯示所有變更。請縮小變更範圍並重新整理，再進行提交。",
             "createPrIntentReviewStaged": "請檢查已暫存的變更，然後再按一次「建立 PR」。",
-            "1406954883": "清除所有備註...",
             "conflictsSection": "衝突",
             "cc05b2d088": "在檔案總管中開啟",
             "03194cfff4": "本機工作階段狀態源自你在此處開啟的衝突。",
@@ -24029,9 +24030,6 @@
         "openTerminal": "在終端機中回答",
         "recommended": "推薦",
         "stepOf": "第 {{value0}} 個，共 {{value1}} 個",
-        "answered": "已回答",
-        "previous": "上一個問題",
-        "nextQuestion": "下一個問題",
         "back": "返回",
         "skipAndSubmit": "略過並提交",
         "questionStepLabel": "{{value0}}，第 {{value1}} 個，共 {{value2}} 個",
