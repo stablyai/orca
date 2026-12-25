@@ -1,7 +1,7 @@
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -12,7 +12,7 @@ import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
-import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
+import { antigravityChatSignIn } from '../../../antigravity/chat/antigravity-chat-account'
 import type {
   AccountSwitchSettings,
   AccountSwitchStatePatch

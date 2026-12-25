@@ -83,6 +83,7 @@ const EMPTY_ROLLOUT_PROJECTION: CodexRolloutProjection = {
 class CodexRolloutEventCollector {
   private readonly accumulator = codexUsageAggregation.createAccumulator()
   private readonly ownedEventKeys = new Set<string>()
+  private readonly rootSessionIds = new Map<string, string | null>()
   private hasDeferredClaims = false
 
   constructor(
@@ -97,6 +98,7 @@ class CodexRolloutEventCollector {
       return
     }
     this.ownedEventKeys.add(parsed.eventKey)
+    this.rootSessionIds.set(parsed.sessionId, parsed.rootSessionId)
     const attributed = attributeCodexUsageEvent(parsed, this.resolveWorktree)
     if (attributed) {
       this.accumulator.add(attributed)
@@ -108,8 +110,13 @@ class CodexRolloutEventCollector {
     for (const eventKey of this.ownedEventKeys) {
       this.options.commitEventKey?.(eventKey)
     }
+    const { sessions, dailyAggregates } = this.accumulator.finalize()
     return {
-      ...this.accumulator.finalize(),
+      sessions: sessions.map((session) => ({
+        ...session,
+        rootSessionId: this.rootSessionIds.get(session.sessionId) ?? null
+      })),
+      dailyAggregates,
       ownedEventKeys: [...this.ownedEventKeys],
       hasDeferredClaims: this.hasDeferredClaims
     }
@@ -142,6 +149,7 @@ function createParseContext(
   if (resume) {
     return {
       sessionId: resume.sessionId,
+      rootSessionId: resume.rootSessionId ?? null,
       sessionCwd: resume.sessionCwd,
       currentCwd: resume.currentCwd,
       currentModel: resume.currentModel,
@@ -152,6 +160,7 @@ function createParseContext(
   }
   return {
     sessionId: defaultSessionId(filePath),
+    rootSessionId: null,
     sessionCwd: null,
     currentCwd: null,
     currentModel: null,

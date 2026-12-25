@@ -6,12 +6,12 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { isDrvfsLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import {
-  isDrvfsLinuxPath,
-  resolveWslRepoWorktreeBasePath
-} from '../../../../shared/file-access/wsl-paths'
+  wslMoveMappedRepoPaths,
+  wslMoveOutsideFolders
+} from '../../../../shared/wsl-move/wsl-move-repo-folders'
 import {
-  toWslDistroUncPath,
   wslMoveSourcePathToLinux,
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
@@ -49,6 +49,8 @@ export type WslMoveScopeDrives = {
   windowsGitRefusals?: ReadonlyMap<string, WslMoveScopeRefusal>
   /** Letters Windows didn't answer for that may map into this distro. */
   unverifiableLetters?: readonly string[]
+  /** Letters whose lookup hasn't finished: a Worktree location there waits for the answer. */
+  pendingLetters?: readonly string[]
 }
 
 export type WslMoveScope = {
@@ -57,10 +59,12 @@ export type WslMoveScope = {
   refused: (WslMoveRefusedProject & { reason: WslMoveScopeRefusal })[]
 }
 
-type WslMoveScopeState = {
+export type WslMoveScopeState = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
+  /** The distro whose Git makes a repo's worktrees; undefined for Git for Windows. */
+  gitDistroOf?: (repo: Repo) => string | undefined
 }
 
 export function collectWslMoveScope(
@@ -73,9 +77,30 @@ export function collectWslMoveScope(
   const toLinux = (path: string): string | null =>
     wslMoveSourcePathToLinux(path, distro, mappedDrives)
   // Listed, not dropped: the drive may well map here, so the user should check it again.
-  const unverifiable = (path: string): boolean =>
-    drives.unverifiableLetters?.includes(/^([A-Za-z]):[\\/]/.exec(path)?.[1].toUpperCase() ?? '') ??
-    false
+  const onLetter = (path: string, letters: readonly string[] | undefined): boolean =>
+    letters?.includes(/^([A-Za-z]):[\\/]/.exec(path)?.[1].toUpperCase() ?? '') ?? false
+  const unverifiable = (path: string): boolean => onLetter(path, drives.unverifiableLetters)
+  const pending = (path: string): boolean => onLetter(path, drives.pendingLetters)
+  const outsideRefusal = (
+    repo: Repo
+  ): Omit<WslMoveScope['refused'][number], 'kind' | 'id'> | null => {
+    const outside = wslMoveOutsideFolders(repo, distro, mappedDrives, state.gitDistroOf?.(repo))
+    const folders = outside?.folders.filter((path) => !unverifiable(path)) ?? []
+    const base = outside?.worktreeLocation
+    const worktreeLocation = base && !pending(base) ? base : undefined
+    if (!worktreeLocation && folders.length === 0) {
+      return outside?.folders.length || pending(repo.worktreeBasePath ?? '')
+        ? { reason: 'mapped-drive-unverifiable' }
+        : null
+    }
+    // Changing the setting is enough when nothing else is outside, so the host isn't offered then.
+    const hostPath = folders.length > 0 ? toLinux(repo.path) : null
+    return {
+      reason: 'mixed-locations',
+      outsideFolders: { ...(worktreeLocation ? { worktreeLocation } : {}), folders },
+      ...(hostPath ? { hostPath } : {})
+    }
+  }
   for (const repo of state.repos) {
     const paths = wslMoveMappedRepoPaths(repo, mappedDrives)
     const local = getRepoExecutionHostId(repo) === 'local'
@@ -93,8 +118,13 @@ export function collectWslMoveScope(
     if (!paths.some((path) => toLinux(path) !== null)) {
       continue
     }
-    const reason = refusalFor(paths, toLinux, !local) ?? git ?? null
-    if (reason) {
+    const { worktreeBasePath: _location, ...folders } = repo
+    const own = refusalFor(wslMoveMappedRepoPaths(folders, mappedDrives), toLinux, !local)
+    const outside = own === null || own === 'mixed-locations' ? outsideRefusal(repo) : null
+    const reason = own ?? git ?? null
+    if (outside) {
+      scope.refused.push({ kind: 'repo', id: repo.id, ...outside })
+    } else if (reason) {
       scope.refused.push({ kind: 'repo', id: repo.id, reason })
     } else {
       scope.repoIds.push(repo.id)
@@ -124,39 +154,6 @@ export function collectWslMoveScope(
   return scope
 }
 
-export function wslMoveRepoPaths(repo: Repo): string[] {
-  return wslMoveMappedRepoPaths(repo, [])
-}
-
-/** Every folder a repo names; relative and Linux bases resolve against its share spelling. */
-export function wslMoveMappedRepoPaths(
-  repo: Repo,
-  mappedDrives: readonly WslMappedDrive[]
-): string[] {
-  const repoPath = toWslDistroUncPath(repo.path, mappedDrives)
-  const base = repo.worktreeBasePath
-    ? resolveWslRepoWorktreeBasePath(repoPath, repo.worktreeBasePath)
-    : undefined
-  return [
-    repo.path,
-    // Resolve relative bases before checking distro ownership.
-    ...(base ? [isRelative(base) ? posixJoinUnc(repoPath, base) : base] : []),
-    ...(repo.folderUpgradeGitRootPath ? [repo.folderUpgradeGitRootPath] : []),
-    ...(repo.customWorktreeVisibilitySources ?? []).map((source) => source.rootPath),
-    ...(repo.externalWorktreeInboxBaselinePaths ?? []),
-    ...(repo.importedExternalWorktreePaths ?? [])
-  ]
-}
-
-/** Drive-relative C:trees stays on Windows. */
-function isRelative(path: string): boolean {
-  return !/^(?:[A-Za-z]:|[\\/])/.test(path)
-}
-
-function posixJoinUnc(repoUnc: string, relative: string): string {
-  return `${repoUnc.replace(/[\\/]+$/, '')}/${relative.replace(/\\/g, '/')}`
-}
-
 function refusalFor(
   paths: readonly string[],
   toLinux: (path: string) => string | null,
@@ -164,6 +161,11 @@ function refusalFor(
 ): WslMoveScopeRefusal | null {
   if (remote) {
     return 'not-local'
+  }
+  const own = toLinux(paths[0])
+  // Its drive path is its way back, wherever its other folders are.
+  if (own !== null && isDrvfsLinuxPath(own.toLowerCase())) {
+    return 'windows-drive'
   }
   const linuxPaths: string[] = []
   for (const path of paths) {

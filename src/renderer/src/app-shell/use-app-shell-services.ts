@@ -17,7 +17,7 @@ import { useCodexThreadNamesRefresh } from '../components/native-chat/session/st
 import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
 import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
 import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
-import { useBotHomeTabPlacement } from '../components/bots/bot-home-tab-placement'
+import { useBotHomeTabPlacement } from '../components/bots/home-chat/bot-home-tab-placement'
 import { useUnsavedEditorHostReport } from '../runtime/workspace-cleanup/unsaved-editor-host-report'
 
 /** Keep subscriptions above surfaces that unmount or never appear on Landing. */

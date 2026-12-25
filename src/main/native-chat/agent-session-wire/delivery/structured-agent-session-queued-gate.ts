@@ -43,9 +43,9 @@ export function canSteerStructuredQueuedMessage(
     stopping: boolean
     adapter: StructuredAgentSessionAdapter
   },
-  card: QueuedMessageRow
+  card: QueuedMessageRow,
+  effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
 ): boolean {
-  const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
   return Boolean(
     input.record &&
     input.work &&

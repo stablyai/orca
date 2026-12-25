@@ -1,5 +1,5 @@
 // What a full host's slots are doing: how long each side of a splice has said nothing, and which
-// slot a device may take back from itself (host-relay-phones.ts).
+// slot a device may take back from itself (host-relay/phone-slots.ts).
 //
 // The edge cannot ask a phone whether it is alive: a splice carries only end-to-end encrypted frames,
 // and the runtime offers no ping a hibernating object could send. A phone that only watches a busy
@@ -7,7 +7,7 @@
 // 0.0.30-0.0.64 and a phone's shared-agent links never do, so a splice silent both ways can still be
 // live. Taking it back is safe because only its own device may, and a device dials again only to
 // replace the connection it had.
-import type { Conn } from './host-relay-base'
+import type { Conn } from './host-relay/host-connections'
 import type { CredentialReservation } from './edge-backend'
 import type { GuardAttachment } from './splice-state'
 
