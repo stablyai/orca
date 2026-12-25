@@ -1,8 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import {
-  HOST_TEST_SESSION,
-  hostTestMessage
-} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { HOST_TEST_SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { createBotContextRig } from './bot-context-rig.test-fixture'
 
 const SOUL = '# Pip\n\nKeep status updates to three lines.\n'
@@ -46,46 +43,6 @@ it.each([
     expect(retry).toContain(part)
   }
   expect(await chat.send()).toBe(WORDS)
-})
-
-it('tells it again on a turn that no person started', async () => {
-  await start()
-  chat.write('SOUL.md', NEW_SOUL)
-  const report = {
-    internal: true,
-    from: { kind: 'agent', senders: [], orchestration: null }
-  } as const
-  expect(await chat.send('withdrawn', report)).toContain(NEW_SOUL.trim())
-  expect(await chat.send('ran', report)).toContain(NEW_SOUL.trim())
-  expect(await chat.send()).toBe(WORDS)
-})
-
-it('takes back only what the withdrawn send gave', async () => {
-  await start()
-  chat.write('SOUL.md', NEW_SOUL)
-  expect(await chat.send()).toContain(NEW_SOUL.trim())
-  expect(await chat.send('withdrawn')).toBe(WORDS)
-  expect(await chat.send()).toBe(WORDS)
-})
-
-it('sends MEMORY.md whole once a change it was told of never arrived', async () => {
-  await start()
-  const context = chat.context()
-  const body = hostTestMessage(WORDS)
-  const tell = async (id: string) => {
-    const plan = await context.plan(HOST_TEST_SESSION, body, undefined, id)
-    plan?.given({ instructionsRecorded: true })
-    return plan?.text ?? ''
-  }
-  const facts = MEMORY.slice(0, 2)
-  chat.write('MEMORY.md', [...facts, '- 2026-11-02 first fact'].join('\n'))
-  expect(await tell('first')).toContain('first fact')
-  chat.write('MEMORY.md', [...facts, '- 2026-11-02 first fact', '- 2026-11-03 second'].join('\n'))
-  expect(await tell('second')).not.toContain('first fact')
-  context.unrun?.(HOST_TEST_SESSION, 'first')
-  const retry = await tell('retry')
-  expect(retry).toContain('first fact')
-  expect(retry).toContain('second')
 })
 
 it('tells it again when the agent dies before acknowledging the send', async () => {

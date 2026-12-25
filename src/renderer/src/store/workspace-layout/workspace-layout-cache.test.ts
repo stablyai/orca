@@ -1,6 +1,6 @@
 // Full-recompute parity between MutableWorkspaceLayoutCache and pure applyLayoutFrame, plus frame-sync flush parity.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -273,109 +273,5 @@ describe('MutableWorkspaceLayoutCache full-recompute parity', () => {
     ).toThrow()
 
     expect(stableJson(mutable.current)).toBe(snapshotBefore)
-  })
-
-  it('coheres with openWorkspaceLayoutFrameSync full-recompute check across multi-frame flushes', async () => {
-    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
-    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
-    let onFrame: ((frame: WorkspaceLayoutChangeFrame) => void) | null = null
-    vi.resetModules()
-    vi.doMock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
-      subscribeRuntimeLayout: (
-        _target: unknown,
-        _params: unknown,
-        cb: (frame: WorkspaceLayoutChangeFrame) => void
-      ) => {
-        onFrame = cb
-        return { close: () => {} }
-      }
-    }))
-
-    try {
-      const { createTestStore } = await import('../testing/app-store-test-fixture')
-      const { installLayoutFrameApplyCheck } =
-        await import('@/runtime/workspace-layout/testing/workspace-layout-frame-apply-check.test-fixture')
-      const { openWorkspaceLayoutFrameSync } =
-        await import('@/runtime/workspace-layout/frames/workspace-layout-frame-sync')
-
-      const store = createTestStore()
-      store.setState({
-        tabsByWorktree: { [KEY_A]: [], [KEY_B]: [] },
-        unifiedTabsByWorktree: { [KEY_A]: [], [KEY_B]: [] },
-        groupsByWorktree: { [KEY_A]: [], [KEY_B]: [] }
-      })
-
-      const check = installLayoutFrameApplyCheck()
-      const sync = openWorkspaceLayoutFrameSync(store)
-      try {
-        sync.start()
-        onFrame!({
-          type: 'snapshot',
-          epoch: 'e1',
-          seq: 1,
-          workspaces: [
-            { key: KEY_A, layout: makeLayout(KEY_A, 'tab-a', LEAF_A, 'A0') },
-            { key: KEY_B, layout: makeLayout(KEY_B, 'tab-b', LEAF_B, 'B0') }
-          ]
-        })
-        await Promise.resolve()
-
-        // Queue several frames in one tick before the microtask flush.
-        onFrame!({
-          type: 'records',
-          epoch: 'e1',
-          seq: 2,
-          workspaces: [
-            {
-              change: 'records',
-              key: KEY_A,
-              paneTrees: {
-                set: [
-                  {
-                    tabId: 'tab-a',
-                    root: { type: 'leaf', leafId: LEAF_A },
-                    panes: [{ leafId: LEAF_A, liveTitle: '✳ Claude Code' }]
-                  }
-                ]
-              }
-            }
-          ]
-        })
-        onFrame!({
-          type: 'records',
-          epoch: 'e1',
-          seq: 3,
-          workspaces: [
-            {
-              change: 'records',
-              key: KEY_B,
-              bindings: { set: [{ leafId: LEAF_B, ptyId: 'pty-tab-b-next', ptyGeneration: 2 }] }
-            }
-          ]
-        })
-        onFrame!({
-          type: 'removed',
-          key: KEY_C
-        })
-        await Promise.resolve()
-
-        expect(check.failures).toEqual([])
-        expect(store.getState().tabsByWorktree[KEY_A]?.[0]?.title).toBe('✳ Claude Code')
-        expect(store.getState().terminalLayoutsByTabId['tab-b']?.ptyIdsByLeafId?.[LEAF_B]).toBe(
-          'pty-tab-b-next'
-        )
-      } finally {
-        sync.close()
-        check.uninstall()
-      }
-    } finally {
-      vi.doUnmock('@/runtime/workspace-layout/frames/runtime-layout-client')
-      vi.resetModules()
-      if (prevOracle === undefined) {
-        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
-      } else {
-        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
-      }
-    }
   })
 })

@@ -31,7 +31,10 @@ const APP_RAIL_ROLLOUT_KEYS = [
 ] as const
 
 export class LoadedCohortMigrationOperations {
-  constructor(private readonly runtime: Pick<StoreRuntimeState, 'loadNeedsSave'>) {}
+  constructor(
+    private readonly runtime: Pick<StoreRuntimeState, 'loadNeedsSave'> &
+      Partial<Pick<StoreRuntimeState, 'leaveUsageSharingUnset'>>
+  ) {}
 
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
@@ -291,19 +294,23 @@ export class LoadedCohortMigrationOperations {
     const installId = existing?.installId
     const validId = isTelemetryInstallId(installId)
     const inherited = parseOnboardingAgentSurfaceCohort(existing?.onboardingAgentSurfaceCohort)
+    const resolvedExistedBefore =
+      typeof existing?.existedBeforeTelemetryRelease === 'boolean'
+        ? existing.existedBeforeTelemetryRelease
+        : fileExistedOnLoad
+    const savedChoice = typeof existing?.optedIn === 'boolean' || existing?.optedIn === null
+    // Absent, not null: a desktop that opens this profile later still applies its own default.
+    const leaveUnset =
+      !savedChoice && !resolvedExistedBefore && this.runtime.leaveUsageSharingUnset === true
     // Partial telemetry blocks still require migration unless all invariants hold.
     if (
       typeof existing?.existedBeforeTelemetryRelease === 'boolean' &&
       validId &&
       existing.onboardingAgentSurfaceCohort === inherited &&
-      (existing.optedIn === true || existing.optedIn === false || existing.optedIn === null)
+      (savedChoice || leaveUnset)
     ) {
       return state
     }
-    const resolvedExistedBefore =
-      typeof existing?.existedBeforeTelemetryRelease === 'boolean'
-        ? existing.existedBeforeTelemetryRelease
-        : fileExistedOnLoad
     this.runtime.loadNeedsSave = true
     return {
       ...state,
@@ -313,12 +320,7 @@ export class LoadedCohortMigrationOperations {
           ...existing,
           existedBeforeTelemetryRelease: resolvedExistedBefore,
           // Preserve explicit true, false and null; only absence uses the cohort default.
-          optedIn:
-            existing?.optedIn === true || existing?.optedIn === false || existing?.optedIn === null
-              ? existing.optedIn
-              : resolvedExistedBefore
-                ? null
-                : true,
+          ...(savedChoice || leaveUnset ? {} : { optedIn: resolvedExistedBefore ? null : true }),
           installId: validId ? installId : randomUUID(),
           onboardingAgentSurfaceCohort: validId
             ? inherited

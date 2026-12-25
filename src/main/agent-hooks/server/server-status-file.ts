@@ -91,6 +91,7 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
         ? this.restoredTurnBoot(enrichedPayload)
         : enrichedPayload.payload.state !== 'done' &&
             enrichedPayload.providerSession &&
+            !enrichedPayload.attachedFrom &&
             !enrichedPayload.isReplay
           ? currentSystemBootId()
           : null
@@ -100,7 +101,18 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
         agentPresence: toSavedAgentPresence(persistedPayload.agentPresence),
         payload: persistedStatus,
         ...(launchTokenHash ? { launchTokenHash } : {}),
-        ...(enrichedPayload.executionHost === 'shared' ? { executionHost: 'shared' as const } : {})
+        ...(enrichedPayload.attachedFrom
+          ? {
+              // The client may end unseen, so a restart keeps its status and proves the session again.
+              providerSession: undefined,
+              attachedFrom: {
+                ...enrichedPayload.attachedFrom,
+                agentPresence: toSavedAgentPresence(enrichedPayload.attachedFrom.agentPresence)
+              }
+            }
+          : enrichedPayload.executionHost === 'shared'
+            ? { executionHost: 'shared' as const }
+            : {})
       }
       const commitment = this.toAuthorityEvidence(persistedPayload, launchTokenHash)
       if (commitment && !conflictedCommitments.has(paneKey)) {
