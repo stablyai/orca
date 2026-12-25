@@ -28,13 +28,13 @@ describe('terminal path helpers', () => {
     const spaced = (lineText: string) =>
       extractTerminalFileLinkReadings(lineText)
         .repoRootGuesses.filter((link) => link.pathText.includes(' '))
-        .map((link) => link.pathText)
+        .map(({ pathText, startIndex, endIndex }) => [pathText, startIndex, endIndex])
 
-    expect(spaced('+++ b/docs/Release Notes.md\t')).toEqual(['docs/Release Notes.md'])
-    expect(spaced('rename to notes../v1..v2 log.md')).toEqual(['notes../v1..v2 log.md'])
+    expect(spaced('+++ b/docs/Release Notes.md\t')).toEqual([['docs/Release Notes.md', 6, 27]])
+    expect(spaced('rename to notes../v1..v2 log.md')).toEqual([['notes../v1..v2 log.md', 10, 31]])
     expect(spaced('diff --git a/my dir/a b.txt b/my dir/a b.txt')).toEqual([
-      'my dir/a b.txt',
-      'my dir/a b.txt'
+      ['my dir/a b.txt', 13, 27],
+      ['my dir/a b.txt', 30, 44]
     ])
     for (const lineText of [
       'diff --git a/old top.md b/new top.md',
