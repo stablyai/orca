@@ -1,12 +1,10 @@
 import { OrcaRuntimeWithHasRecentTerminalOutputPath } from '../output/terminal-output-path'
+import { pickMostRecentActor } from './mobile-subscriber-picks'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeFileCommandSurface } from '../../construction/runtime-file-command-surface'
 
 export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWithHasRecentTerminalOutputPath {
   abstract getMobileDisplayMode(ptyId: string): 'auto' | 'desktop'
-  protected abstract pickMostRecentActor(
-    inner: Map<string, { clientId: string; lastActedAt: number }>
-  ): { clientId: string; lastActedAt: number } | null
   protected abstract setDriver(ptyId: string, next: RuntimeTerminalDriverState): void
   abstract applyRemoteDesktopLayout(ptyId: string, takeBack?: boolean): Promise<boolean>
   protected abstract getAutoRestoreFitMs(): number | null
@@ -128,7 +126,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
         continue
       }
       const inner = this.mobileSubscribers.get(ptyId)
-      const next = inner ? this.pickMostRecentActor(inner) : null
+      const next = inner ? pickMostRecentActor(inner) : null
       if (!next) {
         continue
       }
