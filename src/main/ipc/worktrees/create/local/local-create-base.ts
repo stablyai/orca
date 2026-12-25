@@ -1,5 +1,4 @@
 import type { WorktreeCreateBaseFallback } from '../../../../../shared/worktree/create-types'
-import { gitExecFileAsync } from '../../../../git/command-runner/git-exec-file'
 import { resolveLocalGitUsername } from '../../../../git/repositories/git-username'
 import { readDefaultBaseRefWithLocalGit } from '../../../../git/refs/resolution/repo-default-base-ref'
 import {
@@ -66,11 +65,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
     args.branchNameOverride || hasGitCompanion(anchorMemberPlan)
       ? Promise.resolve(settings)
       : usernamePromise.then((username) =>
-          withStoredBranchPrefixCase(
-            (argv) => gitExecFileAsync(argv, gitExecOptions),
-            settings,
-            username
-          )
+          withStoredBranchPrefixCase(repo.path, create.gitOptions, settings, username)
         )
   // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
   const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length

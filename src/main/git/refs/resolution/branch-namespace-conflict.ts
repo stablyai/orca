@@ -38,6 +38,7 @@ export function getBranchAncestorNames(branchName: string): string[] {
   return ancestors
 }
 
+/** Checks every spelling in `branchNames`; the first is the branch being created. */
 export function buildRemoteBranchConflictRefs(
   remoteNames: readonly string[],
   branchNames: readonly string[],
@@ -55,7 +56,7 @@ export function buildRemoteBranchConflictRefs(
         continue
       }
       // Matching the checkout base is allowed even when multiple remotes carry the same branch.
-      if (isAllowedRemoteBaseRef(ref, allowedBaseRef)) {
+      if (branchName === branchNames[0] && isAllowedRemoteBaseRef(ref, allowedBaseRef)) {
         return []
       }
       refs.add(ref)

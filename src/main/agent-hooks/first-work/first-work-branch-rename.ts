@@ -239,7 +239,7 @@ async function runAutoRename(
       const branchSettings =
         companions.length > 0
           ? settings
-          : await withStoredBranchPrefixCase(exec, settings, username)
+          : await withStoredBranchPrefixCase(worktreePath, {}, settings, username)
       // Models may echo the configured prefix; strip it before capping words and adding the prefix ourselves.
       const slug = sanitizeBranchSlug(
         generated.rawOutput,

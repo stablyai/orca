@@ -1,5 +1,4 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { withStoredBranchPrefixCase } from '../../../workspaces/creation/stored-branch-prefix'
 import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
@@ -72,8 +71,8 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
     args.request.branchNameOverride || args.hasGitCompanion
       ? args.settings
       : await withStoredBranchPrefixCase(
-          (argv) =>
-            gitExecFileAsync(argv, { cwd: args.repo.path, ...args.localWorktreeGitOptions }),
+          args.repo.path,
+          args.localWorktreeGitOptions,
           args.settings,
           args.username
         )

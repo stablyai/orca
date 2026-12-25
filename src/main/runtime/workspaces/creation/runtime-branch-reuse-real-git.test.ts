@@ -313,5 +313,22 @@ describe('derived branch namespace conflicts with real Git', () => {
     await git(f.repoPath, 'update-ref', 'refs/remotes/origin/Team/Foo/three', 'HEAD')
     await git(f.repoPath, 'pack-refs', '--all')
     expect((await f.candidate({ ...request, name: 'three' })).branchName).toBe('team/foo/three-2')
+    // Git stores new refs in the folder on disk, even when packed refs use the configured spelling.
+    await git(f.repoPath, 'branch', 'Team/Foo/packed')
+    await git(f.repoPath, 'pack-refs', '--all')
+    await git(f.repoPath, 'branch', 'TEAM/foo/loose')
+    expect((await f.candidate({ ...request, name: 'four' })).branchName).toBe('TEAM/foo/four')
+
+    // A create from the remote's own `feature/nested` keeps updating that branch.
+    const own = await fixture('origin', { branchPrefix: 'custom', branchPrefixCustom: 'feature' })
+    await git(own.repoPath, 'config', 'core.ignorecase', 'true')
+    await git(own.repoPath, 'branch', 'Feature/old')
+    const fromOwnBase = { branchNameOverride: undefined, branchIntent: undefined }
+    expect((await own.candidate({ ...fromOwnBase, name: 'other' })).branchName).toBe(
+      'Feature/other'
+    )
+    expect((await own.candidate({ ...fromOwnBase, name: 'nested' })).branchName).toBe(
+      'feature/nested'
+    )
   })
 })
