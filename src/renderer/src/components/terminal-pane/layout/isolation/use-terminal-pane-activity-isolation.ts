@@ -6,28 +6,18 @@ import {
 } from '../expand/expanded-pane-layout'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { resolvePaneKeyForManager } from '@/lib/pane-manager/pane-key-resolution'
-import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
 export function useTerminalPaneActivityIsolation({
-  activityIsolationSnapshotRef,
-  containerRef,
-  isolatedPaneKey,
-  managerRef,
-  terminalManager,
-  paneCount,
-  pendingPaneSizeRefreshFrameIdsRef,
-  tabId
-}: Pick<
-  TerminalPaneMountedController,
-  | 'activityIsolationSnapshotRef'
-  | 'containerRef'
-  | 'isolatedPaneKey'
-  | 'managerRef'
-  | 'terminalManager'
-  | 'paneCount'
-  | 'pendingPaneSizeRefreshFrameIdsRef'
-  | 'tabId'
->): void {
+  tabSurface,
+  paneHost,
+  expansion,
+  mount
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'expansion' | 'mount'>): void {
+  const { isolatedPaneKey, tabId } = tabSurface
+  const { containerRef, managerRef, paneCount } = paneHost
+  const { activityIsolationSnapshotRef, pendingPaneSizeRefreshFrameIdsRef } = expansion
+  const { terminalManager } = mount
   useLayoutEffect(() => {
     if (!terminalManager || managerRef.current !== terminalManager) {
       return

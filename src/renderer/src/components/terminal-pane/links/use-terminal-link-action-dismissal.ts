@@ -1,15 +1,14 @@
 import { useEffect } from 'react'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useTerminalLinkActionDismissal({
-  closeTerminalLinkActions,
-  isActive,
-  isRendererVisible,
-  paneLayoutRevision
-}: Pick<
-  TerminalPaneCloseController,
-  'closeTerminalLinkActions' | 'isActive' | 'isRendererVisible' | 'paneLayoutRevision'
->): void {
+  tabSurface,
+  paneHost,
+  linkAction
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'linkAction'>): void {
+  const { isActive, isRendererVisible } = tabSurface
+  const { paneLayoutRevision } = paneHost
+  const { closeTerminalLinkActions } = linkAction
   useEffect(() => {
     closeTerminalLinkActions()
   }, [closeTerminalLinkActions, isActive, isRendererVisible, paneLayoutRevision])

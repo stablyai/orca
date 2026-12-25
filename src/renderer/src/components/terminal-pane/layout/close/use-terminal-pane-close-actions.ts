@@ -12,31 +12,40 @@ import { resolveLeafCloseCopyKind } from '../../../terminal/tab-lifecycle/termin
 import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/terminal-close-ptys'
 import { probePtyRunningWork } from '../../../terminal/tab-lifecycle/pty-running-work-probe'
 import { clearPaneTerminalError } from '../../errors/terminal-error-accumulation'
-import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { retireUnboundIpcTerminalPane } from './retire-unbound-ipc-terminal-pane'
 import { capturePendingTerminalPaneClose } from './terminal-pane-close-admission'
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import { noteAgentLaunchPaneClosedByUser } from '../../../../lib/agent-session/launch/pane/agent-launch-pane-closes'
 import { sendUserPaneCloseToLayoutOwner } from './layout-owner-pane-close-command'
 import type { TerminalTabCloseIntent } from '../../../terminal/tab-lifecycle/terminal-tab-close-intent'
-import type { useTerminalPaneTabDetachActions } from '../detach/use-terminal-pane-tab-detach-actions'
 
-export function useTerminalPaneCloseActions(controller: TerminalPaneBindingController) {
+export function useTerminalPaneCloseActions({
+  tabSurface,
+  paneHost,
+  dialogs,
+  errors,
+  storeActions,
+  bannerActions,
+  ptyBindings
+}: Pick<
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'dialogs'
+  | 'errors'
+  | 'storeActions'
+  | 'bannerActions'
+  | 'ptyBindings'
+>) {
   const confirmedCloseRef = useRef<(() => void) | null>(null)
-  const {
-    clearSessionRestoredBannerForPane,
-    managerRef,
-    onCloseTab,
-    paneTransportsRef,
-    pendingCloseConfirmation,
-    setPendingCloseConfirmation,
-    setTerminalErrorsByPaneId,
-    syncPanePtyLayoutBinding,
-    syncPanePtyLayoutBindingForLeaf,
-    tabId,
-    updateSettings,
-    worktreeId
-  } = controller
+  const { onCloseTab, tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { pendingCloseConfirmation, setPendingCloseConfirmation } = dialogs
+  const { setTerminalErrorsByPaneId } = errors
+  const { updateSettings } = storeActions
+  const { clearSessionRestoredBannerForPane } = bannerActions
+  const { syncPanePtyLayoutBinding, syncPanePtyLayoutBindingForLeaf } = ptyBindings
   // The window's half of a split pane's close: its transport, status and pane go.
   const closePaneLocally = useCallback(
     (paneId: number, committedLeafId: string | undefined, reason: TerminalTabCloseIntent) => {
@@ -156,7 +165,11 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
         return
       }
       const transport = paneTransportsRef.current.get(paneId)
-      const pending = capturePendingTerminalPaneClose(controller, paneId, useAppStore.getState)
+      const pending = capturePendingTerminalPaneClose(
+        { tabSurface, paneHost },
+        paneId,
+        useAppStore.getState
+      )
       const ptyId = transport?.getPtyId() ?? pending?.ptyId
       if (!ptyId) {
         executeClosePane(paneId, 'user')
@@ -277,14 +290,9 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
   return {
     closePaneLocally,
     executeClosePane,
-    getCloseDialogCopyKind,
     handleRequestClosePane,
     handleSearchSelectedText,
     handleConfirmClose,
     handleCancelClose
   }
 }
-
-export type TerminalPaneCloseController = TerminalPaneBindingController &
-  ReturnType<typeof useTerminalPaneCloseActions> &
-  ReturnType<typeof useTerminalPaneTabDetachActions>

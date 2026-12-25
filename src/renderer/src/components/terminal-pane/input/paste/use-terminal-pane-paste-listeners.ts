@@ -1,18 +1,19 @@
 import { useEffect } from 'react'
 import { createTerminalPanePasteExecution } from './terminal-pane-paste-execution'
 import { registerTerminalPanePasteListeners } from './terminal-pane-paste-listeners'
-import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
-export function useTerminalPanePasteListeners(controller: TerminalPaneMountedController): void {
-  const {
-    terminalManager,
-    containerRef,
-    forceBracketedMultilineTextPaste,
-    isActive,
-    keybindings,
-    tabId,
-    worktreeId
-  } = controller
+export function useTerminalPanePasteListeners({
+  tabSurface,
+  paneHost,
+  errors,
+  config,
+  mount
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'errors' | 'config' | 'mount'>): void {
+  const { isActive, tabId, worktreeId } = tabSurface
+  const { containerRef } = paneHost
+  const { forceBracketedMultilineTextPaste, keybindings } = config
+  const { terminalManager } = mount
 
   useEffect(() => {
     if (!isActive || !terminalManager) {
@@ -28,10 +29,16 @@ export function useTerminalPanePasteListeners(controller: TerminalPaneMountedCon
       : navigator.userAgent.includes('Windows')
         ? 'win32'
         : 'linux'
-    const execution = createTerminalPanePasteExecution(controller, shortcutPlatform)
+    const execution = createTerminalPanePasteExecution(
+      { tabSurface, paneHost, errors, config },
+      shortcutPlatform
+    )
     return registerTerminalPanePasteListeners({
+      tabSurface,
+      paneHost,
+      errors,
+      config,
       container,
-      controller,
       execution,
       isMac,
       shortcutPlatform

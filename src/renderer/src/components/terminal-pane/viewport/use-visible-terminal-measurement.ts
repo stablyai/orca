@@ -1,22 +1,16 @@
 import { useLayoutEffect } from 'react'
 import { isTerminalZeroDimensionsDiagnostic } from '../../../../../shared/terminal/viewport/terminal-zero-dimensions-diagnostic'
 import { mapPaneTerminalErrors } from '../errors/terminal-error-accumulation'
-import type { TerminalPaneStoreController } from '../controller/use-terminal-pane-store-bindings'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useVisibleTerminalMeasurement({
-  isVisible,
-  setShouldMeasureHiddenStartup,
-  setTerminalError,
-  setTerminalErrorsByPaneId,
-  shouldMeasureHiddenStartup
-}: Pick<
-  TerminalPaneStoreController,
-  | 'isVisible'
-  | 'setShouldMeasureHiddenStartup'
-  | 'setTerminalError'
-  | 'setTerminalErrorsByPaneId'
-  | 'shouldMeasureHiddenStartup'
->) {
+  tabSurface,
+  errors,
+  launch
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'errors' | 'launch'>) {
+  const { isVisible } = tabSurface
+  const { setTerminalError, setTerminalErrorsByPaneId } = errors
+  const { setShouldMeasureHiddenStartup, shouldMeasureHiddenStartup } = launch
   useLayoutEffect(() => {
     if (isVisible && shouldMeasureHiddenStartup) {
       setShouldMeasureHiddenStartup(false)

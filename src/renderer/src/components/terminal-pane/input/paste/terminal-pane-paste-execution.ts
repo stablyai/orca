@@ -27,7 +27,7 @@ import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
 } from '../../../../../../shared/clipboard/clipboard-paste-content'
-import type { TerminalPaneCloseController } from '../../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import {
   reportUnpastedClipboardEventFiles,
   requestNativePasteForUnreadWindowsClipboard
@@ -36,18 +36,18 @@ import {
 export type TerminalPanePasteExecution = ReturnType<typeof createTerminalPanePasteExecution>
 
 export function createTerminalPanePasteExecution(
-  controller: TerminalPaneCloseController,
+  {
+    tabSurface,
+    paneHost,
+    errors,
+    config
+  }: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'errors' | 'config'>,
   shortcutPlatform: NodeJS.Platform
 ) {
-  const {
-    cwd,
-    forceBracketedMultilineTextPaste,
-    managerRef,
-    paneTransportsRef,
-    setTerminalError,
-    tabId,
-    worktreeId
-  } = controller
+  const { cwd, tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { setTerminalError } = errors
+  const { forceBracketedMultilineTextPaste } = config
   const isPanePasteTargetMounted = (
     pane: ManagedPane,
     transport: PtyTransport | undefined,
