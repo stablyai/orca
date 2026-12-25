@@ -221,7 +221,7 @@ describe('paired-server worker Dispatch usage', () => {
     const db = new OrchestrationDb(':memory:')
     dbs.push(db)
     const settle = (handle: string, createdAt: number, completedAt: number | null): string => {
-      const task = db.createTask({ runId: 'run_legacy_local', spec: `task ${createdAt}` })
+      const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `task ${createdAt}` })
       const { id } = createRootDispatch(db, task.id, handle)
       db.db
         .prepare(
