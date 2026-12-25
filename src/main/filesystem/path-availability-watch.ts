@@ -2,6 +2,7 @@ import { watch, type FSWatcher, type Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-deleted-directory-watch'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
@@ -50,8 +51,14 @@ function parentWatch(parent: string): ParentWatch | undefined {
     return existing
   }
   const children = new Map<string, Set<PendingPath>>()
+  const isParentDeleted = watchedDirectoryDeletionCheck(parent)
   try {
-    const nativeWatch = watch(parent, { persistent: false }, (_type, name) => {
+    const nativeWatch = watch(parent, { persistent: false }, (type, name) => {
+      if (isParentDeleted(type, name)) {
+        // Closing ends libuv's re-arm loop; waiting paths re-arm on a surviving ancestor.
+        releaseWatch()
+        return
+      }
       const affected = name === null ? children.values() : [children.get(name) ?? []]
       for (const entries of affected) {
         for (const entry of entries) {
@@ -61,7 +68,7 @@ function parentWatch(parent: string): ParentWatch | undefined {
     })
     const current = { watch: nativeWatch, children }
     parentWatches.set(parent, current)
-    nativeWatch.on('error', () => {
+    const releaseWatch = (): void => {
       nativeWatch.close()
       if (parentWatches.get(parent) !== current) {
         return
@@ -74,7 +81,8 @@ function parentWatch(parent: string): ParentWatch | undefined {
         }
       }
       children.clear()
-    })
+    }
+    nativeWatch.on('error', releaseWatch)
     return current
   } catch {
     return undefined

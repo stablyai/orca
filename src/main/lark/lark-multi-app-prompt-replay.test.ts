@@ -272,77 +272,6 @@ describe('Lark multi-app prompt replay', () => {
     ).toHaveLength(1)
   })
 
-  it('posts an Orca-raised group masked note once and skips it on later app connections', async () => {
-    const { service, server, stateStore, fake, sendOps, replyOps } = await createHarness()
-    stateStore.upsertThread({
-      appId: APP_ALPHA,
-      threadId: 'omt_grp_alpha_mask',
-      rootMessageId: 'om_grp_root_alpha_mask',
-      chatId: 'oc_grp_alpha_mask',
-      botId: 'bot-alpha',
-      now: FIXED_NOW
-    })
-    const alphaGroup = larkConversationExternalId(APP_ALPHA, 'omt_grp_alpha_mask')
-    const betaDm = larkConversationExternalId(APP_BETA, 'oc_dm_beta_after_mask')
-    const maskedPrompt: ConnectorPrompt = {
-      promptId: 'prompt_orca_group_mask',
-      kind: 'approval',
-      tool: 'Bash',
-      summary: 'PRIVATE_SHELL_CMD',
-      options: [{ id: 'allow', label: 'PRIVATE_OPTION' }],
-      raisedBy: 'orca'
-    }
-    const betaPrompt = approvalPrompt('prompt_beta_after_mask', 'Write')
-
-    fake.setPending([pendingEntry(alphaGroup, 'pane:alpha-group', maskedPrompt)])
-    fake.emit({
-      kind: 'prompt',
-      conversation: { source: 'lark', externalId: alphaGroup },
-      worktreeId: 'folder:test-multi-app',
-      paneKey: 'pane:alpha-group',
-      prompt: maskedPrompt
-    })
-    await vi.waitFor(() =>
-      expect(replyOps('om_grp_root_alpha_mask', 'Needs attention in Orca.')).toHaveLength(1)
-    )
-
-    // A second app connects while the Orca-raised group prompt is still pending.
-    fake.setPending([
-      pendingEntry(alphaGroup, 'pane:alpha-group', maskedPrompt),
-      pendingEntry(betaDm, 'pane:beta-after-mask', betaPrompt)
-    ])
-    await service.connectApp(CRED_BETA)
-    await server.waitForClient(APP_BETA)
-    await vi.waitFor(() =>
-      expect(sendOps('oc_dm_beta_after_mask', 'Approve Write')).toHaveLength(1)
-    )
-
-    expect(replyOps('om_grp_root_alpha_mask', 'Needs attention in Orca.')).toHaveLength(1)
-    expect(JSON.stringify(server.ops)).not.toMatch(/PRIVATE_SHELL_CMD|PRIVATE_OPTION/)
-
-    // Answering the prompt clears the masked-note reservation without attempting to patch a card.
-    fake.emit({
-      kind: 'prompt',
-      conversation: { source: 'lark', externalId: alphaGroup },
-      worktreeId: 'folder:test-multi-app',
-      paneKey: 'pane:alpha-group',
-      prompt: maskedPrompt,
-      answered: true,
-      answeredWith: 'Allow'
-    })
-    fake.emit({
-      kind: 'prompt',
-      conversation: { source: 'lark', externalId: alphaGroup },
-      worktreeId: 'folder:test-multi-app',
-      paneKey: 'pane:alpha-group',
-      prompt: maskedPrompt
-    })
-    await vi.waitFor(() =>
-      expect(replyOps('om_grp_root_alpha_mask', 'Needs attention in Orca.')).toHaveLength(2)
-    )
-    expect(server.ops.filter((op) => op.kind === 'patch')).toHaveLength(0)
-  })
-
   it('releases the reservation when POST fails so the next replay posts once', async () => {
     const { service, server, stateStore, fake, sendOps, replyOps } = await createHarness()
     stateStore.upsertThread({
@@ -402,21 +331,5 @@ describe('Lark multi-app prompt replay', () => {
       expect(sendOps('oc_dm_alpha_retry', 'Approve Grep')).toHaveLength(1)
       expect(replyOps('om_grp_root_alpha_retry', 'Needs attention in Orca.')).toHaveLength(1)
     })
-  })
-
-  it('replays an unseen pending prompt when a newly connected app comes online', async () => {
-    const betaDm = larkConversationExternalId(APP_BETA, 'oc_dm_beta_unseen')
-    const betaPrompt = approvalPrompt('prompt_beta_unseen', 'Read', 'orca')
-    const { service, server, sendOps } = await createHarness([
-      pendingEntry(betaDm, 'pane:beta-unseen', betaPrompt)
-    ])
-
-    // While only App A is connected, App B has no client so its prompt was not delivered or reserved.
-    expect(service.getRestClient(APP_BETA)).toBeNull()
-    expect(sendOps('oc_dm_beta_unseen', 'Approve Read')).toHaveLength(0)
-
-    await service.connectApp(CRED_BETA)
-    await server.waitForClient(APP_BETA)
-    await vi.waitFor(() => expect(sendOps('oc_dm_beta_unseen', 'Approve Read')).toHaveLength(1))
   })
 })

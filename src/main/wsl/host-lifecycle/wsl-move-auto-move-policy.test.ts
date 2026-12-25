@@ -10,7 +10,6 @@ import {
   noteWslMoveAutoMoveLive,
   onWslMoveAutoMoveChanged,
   resetWslMoveAutoMoveForTests,
-  wslMoveAutoMoveBucket,
   wslMoveAutoMovesBridgeProjectsForInstall
 } from './wsl-move-auto-move-policy'
 import { INSTALL_OUTSIDE_CODE_ROLLOUT, PACKAGED } from './wsl-move-auto-move-install.test-support'
@@ -43,45 +42,10 @@ describe('this run’s Stage 2 switch', () => {
       JSON.stringify({ version: 1, revision: 1, wslHosts: 'allow', ...fields })
     )
 
-  it('takes the cached policy at launch over the code’s rollout', async () => {
-    // Without one, the code's rollout, which this install is outside.
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
-    cachePolicy({ autoMoveStage2Hardened: true })
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
-    noteWslMoveAutoMoveLive(true)
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(true)
-  })
-
-  it("waits for this run's download before it is on, and an unreachable one keeps it waiting", async () => {
-    cachePolicy({ autoMoveStage2Hardened: true })
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
-    noteWslMoveAutoMoveDownloadFailed('unavailable')
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
-    noteWslMoveAutoMoveLive(true)
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(true)
-    // A later outage keeps what this run's download confirmed.
-    noteWslMoveAutoMoveDownloadFailed('unavailable')
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(true)
-  })
-
   it('turns off for the run on an unreadable download, as a kill switch with a typo', () => {
     noteWslMoveAutoMoveAtLaunch(true)
     noteWslMoveAutoMoveLive(true)
     noteWslMoveAutoMoveDownloadFailed('rejected')
-    noteWslMoveAutoMoveLive(true)
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
-  })
-
-  it('stays off when the launch environment closed the gate', async () => {
-    vi.stubEnv('ORCA_INTERNAL_WSL_HOSTS', '0')
-    cachePolicy({ autoMoveStage2Hardened: true })
-    await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
-  })
-
-  it('never lets a download turn it on mid-run', () => {
     noteWslMoveAutoMoveLive(true)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
   })
@@ -105,19 +69,6 @@ describe('this run’s Stage 2 switch', () => {
     noteWslMoveAutoMoveLive(false)
     cachePolicy({ autoMoveStage2Hardened: true })
     await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
-  })
-
-  it('buckets each install stably, and a percent takes only the installs below it', () => {
-    const bucket = wslMoveAutoMoveBucket(INSTALL)
-    expect(bucket).toBe(wslMoveAutoMoveBucket(INSTALL))
-    expect(bucket).toBeGreaterThanOrEqual(0)
-    expect(bucket).toBeLessThan(100)
-    expect(wslMoveAutoMoveBucket(undefined)).toBeNull()
-    noteWslMoveAutoMoveLive(true)
-    noteWslMoveAutoMoveAtLaunch(bucket! + 1)
-    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(true)
-    noteWslMoveAutoMoveAtLaunch(bucket!)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
   })
 })

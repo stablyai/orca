@@ -208,7 +208,9 @@ export async function subscribeRuntimeEnvironmentForDocument(
         },
         () => transportIsCurrent() && !setupController.signal.aborted,
         setupController.signal,
-        args.background || args.wake ? { background: args.background, wake: args.wake } : undefined,
+        args.background || args.wake || args.personAsked
+          ? { background: args.background, wake: args.wake, personAsked: args.personAsked }
+          : undefined,
         relayed ? relayedWslExecutionHost(relayed) : undefined
       )
     } catch (error) {

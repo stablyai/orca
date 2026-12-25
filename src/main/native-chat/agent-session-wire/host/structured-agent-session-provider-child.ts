@@ -3,7 +3,7 @@
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionEndedChild,
@@ -49,6 +49,18 @@ export function markProviderChildStarted(
     }
     child.phase = 'ready'
     session.workChanged?.()
+  }
+  return child !== null
+}
+
+export function noteProviderChildStartingMcpServers(
+  session: ChildBearer,
+  identity: StructuredAgentSessionProviderChildIdentity,
+  names: readonly string[]
+): boolean {
+  const child = matchingChild(session, identity)
+  if (child) {
+    child.startingMcpServers = names
   }
   return child !== null
 }

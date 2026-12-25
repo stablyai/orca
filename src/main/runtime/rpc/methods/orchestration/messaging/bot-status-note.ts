@@ -3,14 +3,14 @@
 import {
   BOT_ITEM_OPEN_STATUSES,
   isOpenBotItemStatus
-} from '../../../../../../shared/bots/bot-items'
+} from '../../../../../../shared/bots/items/bot-items'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
-import { botRequestRefusal, botNotFound } from '../../../../../bots/bot-request-policy'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botRequestRefusal, botNotFound } from '../../../../../bots/requests/bot-request-policy'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItemRecord } from '../../../../../bots/bot-items-schema'
-import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
+import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
+import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'

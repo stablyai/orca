@@ -1,9 +1,14 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshRepoReadoption, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 
 import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
 import { isLegacyConfigImportTarget } from '../../../shared/remote-runtime/ssh/ssh-target-source'
-import { loadUserSshConfigWithText, sshConfigHostsToTargets } from '../config/ssh-config-parser'
+import {
+  loadUserSshConfigText,
+  parseUserSshConfig,
+  sshConfigHostsToTargets
+} from '../config/ssh-config-parser'
 
 import type { SshConfigHost } from '../config/ssh-config-parser'
 import { findSshRouteDuplicates, sshRouteSnapshotFingerprint } from './ssh-target-route-resolution'
@@ -42,14 +47,14 @@ export class SshConnectionStore {
   /** Retain removed-target labels so pinned orphan workspaces can still show friendly host names. */
   listRemovedTargetLabels(): Record<string, string> {
     const labels: Record<string, string> = {}
-    for (const tombstone of this.store.getRemovedSshTargetTombstones()) {
+    for (const tombstone of this.store.parts.sshTargets.getRemovedSshTargetTombstones()) {
       labels[tombstone.oldTargetId] = tombstone.label
     }
     return labels
   }
 
   listSuppressedSshConfigAliases(): string[] {
-    return this.store.getDeletedSshConfigAliases()
+    return this.store.parts.sshTargets.getDeletedSshConfigAliases()
   }
 
   getTarget(id: string): SshTarget | undefined {
@@ -64,11 +69,11 @@ export class SshConnectionStore {
       source: target.source ?? 'manual',
       id: `ssh-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       // New registration generations must invalidate earlier automation fences.
-      generation: this.store.allocateSshTargetGeneration()
+      generation: this.store.parts.sshTargets.allocateSshTargetGeneration()
     }
     // Explicit re-add reclaims the alias from passive-sync tombstones.
     this.reclaimAlias(full.configHost ?? full.label)
-    this.store.addSshTarget(full)
+    this.store.parts.sshTargets.addSshTarget(full)
     // Readopt orphaned workspaces with exact migrations so clients prune only proven stale rows.
     this.lastRepoReadoptions = readoptOrphanedWorkspacesForTarget(this.store, full)
     return full
@@ -90,15 +95,15 @@ export class SshConnectionStore {
       owner: { type: 'on-demand-runtime', runtimeId },
       source: 'manual',
       // Preserve generation when updating a live registration.
-      generation: existing?.generation ?? this.store.allocateSshTargetGeneration(),
+      generation: existing?.generation ?? this.store.parts.sshTargets.allocateSshTargetGeneration(),
       ...(existing?.lastRequiredPassphrase !== undefined
         ? { lastRequiredPassphrase: existing.lastRequiredPassphrase }
         : {})
     }
     if (existing) {
-      return this.store.updateSshTarget(id, next) ?? next
+      return this.store.parts.sshTargets.updateSshTarget(id, next) ?? next
     }
-    this.store.addSshTarget(next)
+    this.store.parts.sshTargets.addSshTarget(next)
     return next
   }
 
@@ -115,21 +120,20 @@ export class SshConnectionStore {
   updateTarget(id: string, updates: Partial<Omit<SshTarget, 'id'>>): SshTarget | null {
     const existing = this.store.getSshTarget(id)
     // Endpoint/runtime edits must restart selection, not replay an old ladder rung.
-    const changed = (key: 'remoteRuntime' | 'host' | 'port' | 'configHost'): boolean =>
-      key in updates && existing?.[key] !== updates[key]
+    const changed = (
+      key: 'remoteRuntime' | 'host' | 'port' | 'configHost' | 'identityFile'
+    ): boolean => key in updates && existing?.[key] !== updates[key]
     const resetsRuntime =
       changed('remoteRuntime') || changed('host') || changed('port') || changed('configHost')
     const clearsIdentityFileNone =
       typeof updates.identityFile === 'string' && updates.identityFile.trim().length > 0
-    const nextUpdates =
-      resetsRuntime || clearsIdentityFileNone
-        ? {
-            ...updates,
-            ...(resetsRuntime ? { remoteRuntimeResolution: undefined } : {}),
-            ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {})
-          }
-        : updates
-    const updated = this.store.updateSshTarget(id, nextUpdates)
+    const nextUpdates = {
+      ...updates,
+      ...(resetsRuntime ? { remoteRuntimeResolution: undefined } : {}),
+      ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {}),
+      ...(changed('identityFile') ? { identityFiles: undefined } : {})
+    }
+    const updated = this.store.parts.sshTargets.updateSshTarget(id, nextUpdates)
     if (updated) {
       // Explicit edits also reclaim tombstoned aliases.
       this.reclaimAlias(updated.configHost ?? updated.label)
@@ -143,11 +147,13 @@ export class SshConnectionStore {
       const alias = target.configHost ?? target.label
       if (alias) {
         // Suppress passive resurrection while keeping the alias available for explicit picker re-add.
-        this.store.addDeletedSshConfigAlias(alias)
+        this.store.parts.sshTargets.addDeletedSshConfigAlias(alias)
       }
-      this.store.addRemovedSshTargetTombstone(buildRemovedSshTargetTombstone(target, Date.now()))
+      this.store.parts.sshTargets.addRemovedSshTargetTombstone(
+        buildRemovedSshTargetTombstone(target, Date.now())
+      )
     }
-    this.store.removeSshTarget(id)
+    this.store.parts.sshTargets.removeSshTarget(id)
   }
 
   private reclaimAlias(alias: string | undefined): void {
@@ -156,9 +162,9 @@ export class SshConnectionStore {
       return
     }
     // Lift all case variants, including tombstones saved before normalization.
-    for (const stored of this.store.getDeletedSshConfigAliases()) {
+    for (const stored of this.store.parts.sshTargets.getDeletedSshConfigAliases()) {
       if (normalizeSshConfigAlias(stored) === normalized) {
-        this.store.removeDeletedSshConfigAlias(stored)
+        this.store.parts.sshTargets.removeDeletedSshConfigAlias(stored)
       }
     }
   }
@@ -174,10 +180,10 @@ export class SshConnectionStore {
       // Explicit Import clears tombstones; passive on-open sync preserves them.
       const restoredAliases = new Set<string>()
       if (options?.reAdopt) {
-        for (const alias of this.store.getDeletedSshConfigAliases()) {
+        for (const alias of this.store.parts.sshTargets.getDeletedSshConfigAliases()) {
           restoredAliases.add(normalizeSshConfigAlias(alias))
         }
-        this.store.clearDeletedSshConfigAliases()
+        this.store.parts.sshTargets.clearDeletedSshConfigAliases()
       }
       const snapshot = await this.buildSshRouteSnapshot()
       const routeDuplicates = new Set(snapshot.duplicateOf.keys())
@@ -199,7 +205,7 @@ export class SshConnectionStore {
     const snapshot = this.latestRouteSnapshot
     return snapshot &&
       Date.now() - snapshot.builtAt < ROUTE_SNAPSHOT_TTL_MS &&
-      snapshot.fingerprint === this.routeSnapshotFingerprint(loadUserSshConfigWithText().text)
+      snapshot.fingerprint === this.routeSnapshotFingerprint(loadUserSshConfigText())
       ? snapshot
       : null
   }
@@ -219,13 +225,13 @@ export class SshConnectionStore {
     return sshRouteSnapshotFingerprint({
       configText,
       targets: this.listTargets(),
-      deletedAliases: this.store.getDeletedSshConfigAliases()
+      deletedAliases: this.store.parts.sshTargets.getDeletedSshConfigAliases()
     })
   }
 
   private async buildSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    const config = loadUserSshConfigWithText()
-    const fingerprint = this.routeSnapshotFingerprint(config.text)
+    const configText = loadUserSshConfigText()
+    const fingerprint = this.routeSnapshotFingerprint(configText)
     const latest = this.latestRouteSnapshot
     if (
       latest?.fingerprint === fingerprint &&
@@ -233,7 +239,8 @@ export class SshConnectionStore {
     ) {
       return latest
     }
-    const plan = this.planSshConfigImport(config.hosts)
+    const configHosts = parseUserSshConfig(configText)
+    const plan = this.planSshConfigImport(configHosts)
     const inserts = plan.candidates.filter(({ alias }) => !plan.syncableByAlias.has(alias))
     const duplicateOf = await findSshRouteDuplicates(
       inserts,
@@ -242,7 +249,7 @@ export class SshConnectionStore {
     )
     this.latestRouteSnapshot = {
       fingerprint,
-      configHosts: config.hosts,
+      configHosts,
       duplicateOf,
       builtAt: Date.now()
     }
@@ -256,7 +263,9 @@ export class SshConnectionStore {
   } {
     // Normalize aliases consistently with picker, duplicate checks and tombstones.
     const deletedAliases = new Set(
-      this.store.getDeletedSshConfigAliases().map((alias) => normalizeSshConfigAlias(alias))
+      this.store.parts.sshTargets
+        .getDeletedSshConfigAliases()
+        .map((alias) => normalizeSshConfigAlias(alias))
     )
     // Reconcile config/recognizable legacy imports by alias; manual aliases stay reserved.
     const syncableByAlias = new Map<string, SshTarget>()
@@ -309,6 +318,7 @@ export class SshConnectionStore {
           port: candidate.port,
           username: candidate.username,
           identityFile: candidate.identityFile,
+          identityFiles: candidate.identityFiles,
           identityFileNone: candidate.identityFileNone,
           identityAgent: candidate.identityAgent,
           identitiesOnly: candidate.identitiesOnly,
@@ -320,12 +330,12 @@ export class SshConnectionStore {
         const isDirty =
           existing.source !== 'ssh-config' ||
           (Object.keys(nextFields) as (keyof typeof nextFields)[]).some(
-            (key) => existing[key] !== nextFields[key]
+            (key) => !isDeepStrictEqual(existing[key], nextFields[key])
           )
         if (!isDirty) {
           continue
         }
-        const updated = this.store.updateSshTarget(existing.id, {
+        const updated = this.store.parts.sshTargets.updateSshTarget(existing.id, {
           ...nextFields,
           source: 'ssh-config'
         })
@@ -339,9 +349,9 @@ export class SshConnectionStore {
         const inserted: SshTarget = {
           ...candidate,
           source: 'ssh-config',
-          generation: this.store.allocateSshTargetGeneration()
+          generation: this.store.parts.sshTargets.allocateSshTargetGeneration()
         }
-        this.store.addSshTarget(inserted)
+        this.store.parts.sshTargets.addSshTarget(inserted)
         // New ids may reclaim orphaned workspaces; in-place updates retain their repo links.
         readoptions.push(...readoptOrphanedWorkspacesForTarget(this.store, inserted))
         changed.push(inserted)

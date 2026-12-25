@@ -4,9 +4,13 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
-import { useAppStore } from '@/store/index'
+import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
-import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
+import {
+  selectWslHostAwaitingUserConnect,
+  wslHostConnectKeys
+} from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
@@ -88,17 +92,22 @@ export function TerminalPaneLazyOverlays({
   } = controller
   // WSL hosts off and this host not connected yet: the pane's error is a wait on the user's Connect.
   const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
-  const awaitingConnect = useAppStore((s) =>
-    selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
+  const awaitingConnect = useAppStoreFieldsWhen(
+    ownerEnvironmentId !== null,
+    wslHostConnectKeys,
+    (state) => selectWslHostAwaitingUserConnect(state, ownerEnvironmentId),
+    false
   )
-  // Read only while an error shows: a share project's missing distro gets its own next steps.
-  const wslBridgeDistro = useAppStore((s) => {
-    const worktree =
-      visibleTerminalError && controller.worktreeId
-        ? findWorktreeById(s, controller.worktreeId)
-        : null
-    return worktree ? (parseWslUncPath(worktree.path)?.distro ?? null) : null
-  })
+  const errorWorktreeId = visibleTerminalError ? controller.worktreeId : null
+  const wslBridgeDistro = useAppStoreFieldsWhen(
+    Boolean(errorWorktreeId),
+    ['activeWorktreeId', 'activeWorkspaceExecutionHostId', 'repos', 'worktreesByRepo'],
+    (state) => {
+      const worktree = errorWorktreeId ? findWorktreeById(state, errorWorktreeId) : null
+      return worktree ? (parseWslUncPath(worktree.path)?.distro ?? null) : null
+    },
+    null
+  )
   // Why an effect: the pane's server lives on its transport, a ref render can't read.
   const [connectTarget, setConnectTarget] = useState<string | null>(null)
   const activePaneId = activePane?.id
@@ -149,7 +158,7 @@ export function TerminalPaneLazyOverlays({
                         // Why the held pane's own retry: the card keeps "Retrying…" until it is known.
                         return (
                           transport?.retryPaneOwner?.() ??
-                          Promise.resolve(transport?.retryRecovery?.() ?? false)
+                          Promise.resolve(transport?.retryRecovery?.(true) ?? false)
                         )
                       }
                     : undefined
@@ -180,7 +189,11 @@ export function TerminalPaneLazyOverlays({
           <Suspense fallback={null}>
             <TerminalSearch
               isOpen={searchOpen}
-              onClose={() => setSearchOpen(false)}
+              onClose={() => {
+                // Before the bar unmounts its focused control, which would drop focus on <body>.
+                focusPanePreservingOverlays(activePane)
+                setSearchOpen(false)
+              }}
               searchAddon={
                 searchOpen
                   ? (activePane.searchAddon ?? null)

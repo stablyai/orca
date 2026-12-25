@@ -6,7 +6,7 @@ import { CONNECTOR_LIMITS } from '../../../cloud/packages/connector-contract/src
 import type { Bot } from '../../shared/bot-types'
 import { soulSpecialty } from '../../shared/bot-roster'
 import { SerialRerun } from '../../shared/concurrency/serial-rerun'
-import { botHomeFolder, localBotHomeFilesystem } from '../bots/bot-home'
+import { botHomeFolder, localBotHomeFilesystem } from '../bots/workspaces/bot-home'
 
 export type ConnectorBotPurposesDeps = {
   bots: () => readonly Pick<Bot, 'id' | 'folder' | 'shares'>[]

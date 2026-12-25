@@ -1,10 +1,12 @@
 import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cursorWorkspaceSlug } from '../../../../shared/agent-launch/cursor-workspace-slug'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { readJsonObjectIfExists } from '../../discovery/session-json-file'
 import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
@@ -12,7 +14,7 @@ import type { AiVaultScanOptions } from '../../session-scanner-types'
 
 export type CursorDesktopProjectRoots = Pick<
   AiVaultScanOptions,
-  'cursorProjectsDir' | 'cursorWorkspaceStorageDir'
+  'cursorProjectsDir' | 'cursorWorkspaceStorageDir' | 'platform'
 >
 
 type CursorDesktopProjectIndex = {
@@ -29,30 +31,90 @@ const cursorDesktopProjectIndexCache = new BoundedMap<string, CursorDesktopProje
   maxEntries: 8
 })
 
+/** Default Cursor Desktop workspaceStorage path on macOS, Windows, and Linux. */
+export function defaultCursorWorkspaceStorageDir(
+  platform: NodeJS.Platform = process.platform,
+  homeDir: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  if (platform === 'darwin') {
+    return posix.join(
+      homeDir,
+      'Library',
+      'Application Support',
+      'Cursor',
+      'User',
+      'workspaceStorage'
+    )
+  }
+  if (platform === 'win32') {
+    const appData = resolveAbsoluteDirOverride(
+      readEnvironmentVariable(env, 'APPDATA', 'win32'),
+      win32.join(homeDir, 'AppData', 'Roaming'),
+      'win32'
+    )
+    return win32.join(appData, 'Cursor', 'User', 'workspaceStorage')
+  }
+  const configHome = resolveAbsoluteDirOverride(
+    env.XDG_CONFIG_HOME,
+    posix.join(homeDir, '.config'),
+    platform
+  )
+  return posix.join(configHome, 'Cursor', 'User', 'workspaceStorage')
+}
+
+function stripTrailingSeparators(value: string, platform: NodeJS.Platform): string {
+  const root = (platform === 'win32' ? win32 : posix).parse(value).root
+  const stripped = platform === 'win32' ? value.replace(/[\\/]+$/, '') : value.replace(/\/+$/, '')
+  return stripped.length < root.length ? root : stripped
+}
+
+function normalizeWorkspaceFolder(folder: string, platform: NodeJS.Platform): string {
+  const trimmed = stripTrailingSeparators(folder, platform)
+  return platform === 'win32'
+    ? trimmed.replace(/^[a-z](?=:[/\\])/, (drive) => drive.toUpperCase())
+    : trimmed
+}
+
+function caseKey(value: string, platform: NodeJS.Platform): string {
+  return platform === 'win32' ? value.toLowerCase() : value
+}
+
+function extractProjectSlug(
+  transcriptPath: string,
+  projectsRoot: string,
+  platform: NodeJS.Platform
+): string | null {
+  const root = stripTrailingSeparators(projectsRoot, platform)
+  const normalizedRoot = platform === 'win32' ? root.replace(/\\/g, '/') : root
+  const normalizedPath = platform === 'win32' ? transcriptPath.replace(/\\/g, '/') : transcriptPath
+  const prefix = normalizedRoot.endsWith('/') ? normalizedRoot : `${normalizedRoot}/`
+  if (!caseKey(normalizedPath, platform).startsWith(caseKey(prefix, platform))) {
+    return null
+  }
+  const [slug, transcriptDir] = normalizedPath.slice(prefix.length).split('/')
+  return slug && transcriptDir === CURSOR_TRANSCRIPTS_DIR ? slug : null
+}
+
 /** Local Cursor Desktop records the project folder for transcripts without a cwd. */
 export function createCursorDesktopProjectResolver(roots: CursorDesktopProjectRoots) {
-  const storageDir =
-    roots.cursorWorkspaceStorageDir ??
-    (process.platform === 'darwin'
-      ? join(homedir(), 'Library', 'Application Support', 'Cursor', 'User', 'workspaceStorage')
-      : null)
-  const projectsPrefix = (roots.cursorProjectsDir ?? DEFAULT_CURSOR_PROJECTS_DIR) + sep
+  const platform = roots.platform ?? process.platform
+  const storageDir = roots.cursorWorkspaceStorageDir ?? defaultCursorWorkspaceStorageDir(platform)
+  const projectsRoot = roots.cursorProjectsDir ?? DEFAULT_CURSOR_PROJECTS_DIR
   let folderBySlug: Promise<Map<string, string | null>> | undefined
   return async (transcriptPath: string, signal?: AbortSignal): Promise<string | null> => {
-    if (!storageDir || !transcriptPath.startsWith(projectsPrefix)) {
+    const slug = extractProjectSlug(transcriptPath, projectsRoot, platform)
+    if (!slug) {
       return null
     }
-    const [slug, transcriptDir] = transcriptPath.slice(projectsPrefix.length).split(sep)
-    if (!slug || transcriptDir !== CURSOR_TRANSCRIPTS_DIR) {
-      return null
-    }
-    folderBySlug ??= readCursorDesktopProjectIndex(storageDir, signal)
-    return (await waitForAiVaultScan(folderBySlug, signal)).get(slug) ?? null
+    folderBySlug ??= readCursorDesktopProjectIndex(storageDir, platform, signal)
+    return (await waitForAiVaultScan(folderBySlug, signal)).get(caseKey(slug, platform)) ?? null
   }
 }
 
 async function readCursorDesktopProjectIndex(
   storageDir: string,
+  platform: NodeJS.Platform,
   signal?: AbortSignal
 ): Promise<Map<string, string | null>> {
   // A storage dir is named by a hash of its folder and never rewrites workspace.json, so only
@@ -61,15 +123,23 @@ async function readCursorDesktopProjectIndex(
     (rootStat) => String(rootStat.mtimeMs),
     () => 'missing'
   )
-  const cached = cursorDesktopProjectIndexCache.get(storageDir)
+  const cacheKey = `${platform}\0${storageDir}`
+  const cached = cursorDesktopProjectIndexCache.get(cacheKey)
   if (cached?.signature === signature) {
     return cached.folderBySlug
   }
-  const names = (await readdir(storageDir, { withFileTypes: true }).catch(() => []))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
+  if (signature === 'missing') {
+    const empty = new Map<string, string | null>()
+    cursorDesktopProjectIndexCache.set(cacheKey, { signature, folderBySlug: empty })
+    return empty
+  }
+  const entries = await readdir(storageDir, { withFileTypes: true }).catch(() => null)
+  if (!entries) {
+    return new Map()
+  }
+  const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
   const folders = await mapWithConcurrency(names, WORKSPACE_RECORD_READ_CONCURRENCY, (name) =>
-    readWorkspaceFolder(join(storageDir, name, 'workspace.json'), signal)
+    readWorkspaceFolder(join(storageDir, name, 'workspace.json'), platform, signal)
   )
   const folderBySlug = new Map<string, string | null>()
   for (const folder of folders) {
@@ -77,17 +147,21 @@ async function readCursorDesktopProjectIndex(
       continue
     }
     // Deleted folders still count: a hyphen in one name can collide with a separator in another.
-    const slug = cursorWorkspaceSlug(folder)
-    if (folderBySlug.get(slug) !== folder) {
-      folderBySlug.set(slug, folderBySlug.has(slug) ? null : folder)
+    const slug = caseKey(cursorWorkspaceSlug(folder), platform)
+    const existing = folderBySlug.get(slug)
+    if (existing === undefined) {
+      folderBySlug.set(slug, folder)
+    } else if (existing !== null && caseKey(existing, platform) !== caseKey(folder, platform)) {
+      folderBySlug.set(slug, null)
     }
   }
-  cursorDesktopProjectIndexCache.set(storageDir, { signature, folderBySlug })
+  cursorDesktopProjectIndexCache.set(cacheKey, { signature, folderBySlug })
   return folderBySlug
 }
 
 async function readWorkspaceFolder(
   recordPath: string,
+  platform: NodeJS.Platform,
   signal?: AbortSignal
 ): Promise<string | null> {
   const folder = extractString((await readJsonObjectIfExists(recordPath, signal))?.folder)
@@ -95,7 +169,10 @@ async function readWorkspaceFolder(
     return null
   }
   try {
-    return fileURLToPath(folder)
+    return normalizeWorkspaceFolder(
+      fileURLToPath(folder, { windows: platform === 'win32' }),
+      platform
+    )
   } catch {
     return null
   }

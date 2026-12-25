@@ -27,7 +27,8 @@ export async function searchBaseRefDetails(
   query: string,
   limit = REPO_SEARCH_REFS_DEFAULT_LIMIT,
   includeQualifiedRefs = true,
-  git: LocalGitExecOptions = {}
+  git: LocalGitExecOptions = {},
+  options: { rejectOnFailure?: boolean } = {}
 ): Promise<BaseRefSearchResult[]> {
   if (!isRepoSearchRefsRequestLimit(limit)) {
     return []
@@ -39,7 +40,7 @@ export async function searchBaseRefDetails(
     return await searchBranchRefSnapshot(path, query, clampRepoSearchRefsScanLimit(limit), git)
   } catch (err) {
     // A stopped WSL distro is the user's to see, not an empty branch list.
-    if (err instanceof WslDistroStoppedError) {
+    if (options.rejectOnFailure || err instanceof WslDistroStoppedError) {
       throw err
     }
     console.warn('[searchBaseRefs] branch snapshot failed', { path, err })

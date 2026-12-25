@@ -5,7 +5,7 @@ import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusI
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { NativeChatEventIcon } from '@/components/native-chat/messages/events/NativeChatEventRow'
 import { Button } from '@/components/ui/button'
-import { ActivityRowButton } from './ActivityRowButton'
+import { ActivityRowButton } from './work/ActivityRowButton'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useNow } from '@/lib/window-activity/use-now'

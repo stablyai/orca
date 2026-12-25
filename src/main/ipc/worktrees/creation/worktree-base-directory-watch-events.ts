@@ -14,7 +14,8 @@ import {
 import type { WorktreeBaseSubscription } from './worktree-base-directory-poller'
 import type { WorktreeWatcherFailureRefreshCooldown } from './worktree-watcher-failure-refresh-cooldown'
 import { invalidateSparseCheckoutCacheForRepoId } from '../listing/register-sparse-checkout-cache-invalidation'
-import { runWorktreeChangeInvalidators } from '../listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
+import { recheckWatchedRepoGitRemote } from '../listing/watched-worktree-catalog-notification'
 import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 
 export type ActiveWatch = WorktreeBaseNotificationWatch & {
@@ -64,6 +65,7 @@ export function handleLocalWatchEvents(
     for (const repoId of watch.repos.keys()) {
       invalidateSparseCheckoutCacheForRepoId(repoId)
       runWorktreeChangeInvalidators(repoId)
+      recheckWatchedRepoGitRemote(repoId)
     }
     const refresh = (): void => {
       if (!watch.disposed && hasLiveFullWindowOrFallback(watch.mainWindow)) {
@@ -80,6 +82,11 @@ export function handleLocalWatchEvents(
   if (hasGitCommonSparseConfigEvent(watch, events)) {
     for (const repoId of watch.repos.keys()) {
       invalidateSparseCheckoutCacheForRepoId(repoId)
+    }
+  }
+  if (hasSharedGitConfigEvent(watch, events)) {
+    for (const repoId of watch.repos.keys()) {
+      recheckWatchedRepoGitRemote(repoId)
     }
   }
   invalidateGitStatusRefResolutionForPaths(
@@ -105,8 +112,22 @@ export function handleWatchOverflow(
   for (const repoId of watch.repos.keys()) {
     invalidateSparseCheckoutCacheForRepoId(repoId)
     runWorktreeChangeInvalidators(repoId)
+    recheckWatchedRepoGitRemote(repoId)
   }
   scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })
+}
+
+function hasSharedGitConfigEvent(
+  watch: Pick<ActiveWatch, 'kind' | 'path'>,
+  events: readonly { path: string }[]
+): boolean {
+  return (
+    watch.kind === 'git-common' &&
+    events.some(({ path }) => {
+      const parts = pathRelativeToWorktreeWatchRoot(watch.path, path)
+      return parts?.length === 1 && parts[0] === 'config'
+    })
+  )
 }
 
 /**

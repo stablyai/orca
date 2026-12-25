@@ -10,7 +10,7 @@ import {
   botItemMailOwner,
   isBotItemMailSource,
   type BotItemOwner
-} from '../../../../../../shared/bots/bot-item-owner'
+} from '../../../../../../shared/bots/items/bot-item-owner'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import {
   NATIVE_CHAT_INLINE_CHIP,

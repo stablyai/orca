@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
-import { botItemWalkOf } from '../../../src/shared/bots/bot-item-walk'
+import type { BotItem } from '../../../src/shared/bots/items/bot-items'
+import { botItemWalkOf } from '../../../src/shared/bots/items/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { GroupItemsDictationHost, type GroupItemsDictation } from './bot-group-items-dictation-host'
@@ -23,10 +24,10 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { hostBotsKey } from './host-bots-read'
-import type { PhoneBot } from './host-bots-operations'
+import { hostBotsKey } from './core/host-bots-read'
+import type { PhoneBot } from './core/host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
 import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
 import { MobileBotItemRow } from './items/MobileBotItemRow'
@@ -36,10 +37,10 @@ import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
 import { createWorkerApprovalScope } from './items/worker-approval-stream-store'
 import { HeldWorkerApprovalStreams } from './items/MobileBotWorkerApprovalAnswers'
 import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-you-held-answers'
-import { needsYouItemKey, openPhoneAsk } from './items/phone-needs-you-asks'
+import { needsYouItemKey, openPhoneAsk, type PhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
-import { MobileBotGroupItemsFilter } from './MobileBotGroupItemsFilter'
+import { MobileBotGroupItemsFilter, MobileBotGroupScopeChip } from './MobileBotGroupItemsFilter'
 import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-openers'
 import { memberItemReads, useMobileBotGroupItems } from './use-mobile-bot-group-items'
 import { mobileGroupOwnerBadge, useMobileGroupSources } from './phone-group-item-source'
@@ -114,7 +115,8 @@ export function MobileBotGroupItems({
     memberIds,
     now
   })
-  const { group, members, scope, botIds, needsYouOnly, groups, ownerOf, asks, isUnseen } = read
+  const { group, members, scope, botIds, needsYouOnly, groups, ownerOf, asks, askBots, isUnseen } =
+    read
   const { allRead, failed, fresh, filterOn, clearFilter, closedTotal, moreClosed, retry } = read
   const working = groups.working.length
   // Only while the drawer shows: a closed one stays mounted under the room.
@@ -146,8 +148,26 @@ export function MobileBotGroupItems({
     const target = itemChatTarget(item, chatId)
     open.chat(ownerOf.get(item.uid), target.chatId, target.home)
   }
-  const askBots = new Map(asks.map(({ ask, bot }) => [ask.key, bot]))
   const { itemSourceOf, askSourceOf } = useMobileGroupSources(read, t)
+
+  const ownerOfAsk = (ask: PhoneAsk) => {
+    const bot = askBots.get(ask.key)
+    return mobileGroupOwnerBadge(bot, bot ? askSourceOf(ask, bot) : undefined)
+  }
+  const openAsk = useCallback(
+    (ask: PhoneAsk) => {
+      const bot = askBots.get(ask.key)
+      openPhoneAsk(ask, {
+        chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
+        // Opening an item or closing the drawer meanwhile drops a late lookup.
+        worker: (worker) =>
+          open.worker(worker, () => showing.current.visible && showing.current.item === null),
+        // The group lists no access requests.
+        access: () => {}
+      })
+    },
+    [askBots, open]
+  )
 
   let body: ReactNode
   if (!online) {
@@ -237,28 +257,12 @@ export function MobileBotGroupItems({
               key={id}
               botName={group?.name ?? ''}
               asks={asks.map(({ ask }) => ask)}
-              ownerOf={(ask) => {
-                const bot = askBots.get(ask.key)
-                return mobileGroupOwnerBadge(bot, bot ? askSourceOf(ask, bot) : undefined)
-              }}
+              ownerOf={ownerOfAsk}
               items={visibleGroups.needs_you}
               now={now}
               disabled={failed}
               renderItem={(item, answers) => row(item, id, answers)}
-              onOpenAsk={(ask) => {
-                const bot = askBots.get(ask.key)
-                openPhoneAsk(ask, {
-                  chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
-                  // Opening an item or closing the drawer meanwhile drops a late lookup.
-                  worker: (worker) =>
-                    open.worker(
-                      worker,
-                      () => showing.current.visible && showing.current.item === null
-                    ),
-                  // The group lists no access requests.
-                  access: () => {}
-                })
-              }}
+              onOpenAsk={openAsk}
               client={client}
               hostName={hostName}
               showToast={showToast}
@@ -318,6 +322,7 @@ export function MobileBotGroupItems({
           />
         }
       />
+      {scope === 'all' ? <MobileBotGroupScopeChip onRemove={() => read.setScope('group')} /> : null}
       <ScrollView
         style={styles.root}
         contentContainerStyle={styles.scrollContent}

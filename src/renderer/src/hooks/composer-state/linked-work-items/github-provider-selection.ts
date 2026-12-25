@@ -1,40 +1,7 @@
-import type { ComposerModel } from '../composer-model'
-
-type GitHubProviderSelectionInput = Pick<
-  ComposerModel,
-  | 'applyLinkedWorkItem'
-  | 'baseBranchNamesWorkspace'
-  | 'branchAutoNameRef'
-  | 'eligibleRepos'
-  | 'handleBaseBranchPrSelect'
-  | 'isProjectGroupTarget'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'selectedRepo'
-  | 'selectedRepoGitHubSourceContext'
-  | 'setBaseBranch'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setPushTarget'
-  | 'setStartFromResetHint'
-  | 'settings'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
   buildGitHubWorkspaceSource as toGitHubLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName
@@ -49,19 +16,30 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { SmartGitHubPrStartPointSelection } from './source-selection-decisions'
 
-export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) {
+export function useGitHubProviderSelection(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'githubSourceApplication'
+    | 'branchStartPointActions'
+  >
+) {
+  const { eligibleRepos } = groups.composerTargetStore
+  const { isProjectGroupTarget, selectedRepo } = groups.runtimeTargetSelection
   const {
-    applyLinkedWorkItem,
-    baseBranchNamesWorkspace,
-    branchAutoNameRef,
-    eligibleRepos,
-    handleBaseBranchPrSelect,
-    isProjectGroupTarget,
-    lastAutoNameRef,
     linkedWorkItem,
     name,
-    selectedRepo,
     selectedRepoGitHubSourceContext,
+    setLinkedTaskSourceContext,
+    setLinkedWorkItem,
+    setName
+  } = groups.sourceContextState
+  const {
+    baseBranchNamesWorkspace,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -71,13 +49,12 @@ export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) 
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
     setPushTarget,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
+  const { applyLinkedWorkItem } = groups.githubSourceApplication
+  const { handleBaseBranchPrSelect } = groups.branchStartPointActions
 
   const handleSmartGitHubItemSelect = useCallback(
     (item: GitHubWorkItem): void => {

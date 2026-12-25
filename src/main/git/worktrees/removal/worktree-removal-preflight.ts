@@ -41,6 +41,55 @@ export class WorktreeStatusRefusal extends Error {
   }
 }
 
+function checkoutExecution(
+  worktreePath: string,
+  host: GitExecOptions,
+  adminDirectory?: string
+): GitExecOptions {
+  return adminDirectory
+    ? {
+        ...host,
+        env: { ...process.env, GIT_DIR: join(worktreePath, '.git'), GIT_WORK_TREE: worktreePath }
+      }
+    : host
+}
+
+export async function assertRemovableSubmodules(
+  worktreePath: string,
+  mayForce: boolean,
+  gitOptions: GitWorktreeExecOptions,
+  adminDirectory?: string
+): Promise<void> {
+  const { hostWorktreePath, execution: host } = removalCheckExecution(worktreePath, gitOptions)
+  const execution = checkoutExecution(worktreePath, host, adminDirectory)
+  let gitDir: string | undefined
+  let hasSubmodule: boolean
+  try {
+    gitDir = adminDirectory ?? (await resolveGitDir(worktreePath, gitOptions))
+    hasSubmodule = await containsSubmoduleCheckout(hostWorktreePath, execution, gitDir)
+  } catch (error) {
+    if (execution.signal?.aborted) {
+      throw error
+    }
+    if (gitDir) {
+      try {
+        await lstat(gitDir)
+      } catch (statError) {
+        if (getErrorCode(statError) === 'ENOENT') {
+          throw statError
+        }
+      }
+    }
+    throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+  }
+  if (
+    hasSubmodule &&
+    (!mayForce || !(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, host)))
+  ) {
+    throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+  }
+}
+
 export async function assertWorktreeCleanForRemoval(
   worktreePath: string,
   force = false,
@@ -52,45 +101,11 @@ export async function assertWorktreeCleanForRemoval(
     return
   }
 
-  const { hostWorktreePath, execution: hostExecution } = removalCheckExecution(
-    worktreePath,
-    gitOptions
-  )
-  const execution = adminDirectory
-    ? {
-        ...hostExecution,
-        env: { ...process.env, GIT_DIR: join(worktreePath, '.git'), GIT_WORK_TREE: worktreePath }
-      }
-    : hostExecution
   if (force) {
-    let gitDir: string | undefined
-    let hasSubmodule: boolean
-    try {
-      gitDir = adminDirectory ?? (await resolveGitDir(worktreePath, gitOptions))
-      hasSubmodule = await containsSubmoduleCheckout(hostWorktreePath, execution, gitDir)
-    } catch (error) {
-      if (execution.signal?.aborted) {
-        throw error
-      }
-      if (gitDir) {
-        try {
-          await lstat(gitDir)
-        } catch (statError) {
-          if (getErrorCode(statError) === 'ENOENT') {
-            throw statError
-          }
-        }
-      }
-      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
-    }
-    if (
-      hasSubmodule &&
-      !(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, hostExecution))
-    ) {
-      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
-    }
-    return
+    return assertRemovableSubmodules(worktreePath, true, gitOptions, adminDirectory)
   }
+  const { hostWorktreePath, execution: host } = removalCheckExecution(worktreePath, gitOptions)
+  const execution = checkoutExecution(worktreePath, host, adminDirectory)
   // Native Windows deletion bypasses Git, so Git's refusal must hold here, before any status read.
   if (
     adminDirectory &&

@@ -28,7 +28,8 @@ function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect):
   return (
     update.sessionUpdate === 'plan' ||
     (dialect.structuredPlanTasks === true && update.sessionUpdate === 'plan_update') ||
-    update.sessionUpdate === 'tool_call'
+    // Not `tool_call`: one step starts several calls at once, right after its usage_update.
+    (dialect.usageEndsModelStep === true && update.sessionUpdate === 'usage_update')
   )
 }
 
@@ -102,14 +103,14 @@ export function translatePreparedAcpSessionUpdate(
   context: AcpPreparedSessionUpdateContext
 ): ProviderTimelineEvent[] {
   const { standard, turn, at, join } = input
+  const { update } = standard
+  // Keep the envelope's turn and usage events, but don't switch text channels for a placeholder.
+  if (context.dialect.isPlaceholderThought?.(update)) {
+    return []
+  }
   const running = context.running()
-  const prepared = context.ownership.prepareUpdate({
-    turn,
-    update: standard.update,
-    running,
-    join,
-    numbersMessages: context.numbersMessages
-  })
+  const { numbersMessages } = context
+  const prepared = context.ownership.prepareUpdate({ turn, update, running, join, numbersMessages })
   const emitted = acpSessionUpdate(standard, turn, at, {
     tools: context.ownership.tools,
     usage: context.usage,
@@ -167,7 +168,6 @@ export function acpSessionUpdate(
     advancesPastRunningExecute(update, context.dialect)
       ? context.tools.background(turn, join.join, {
           executeOnly: true,
-          excludeCallId: update.sessionUpdate === 'tool_call' ? update.toolCallId : undefined,
           liveInTurn: true,
           at
         })
@@ -293,9 +293,12 @@ export function acpSessionUpdate(
       ]
     }
     case 'usage_update':
-      return context.usage
-        ? context.usage.update(acpWindowUsage(update, at), join.join)
-        : [{ type: 'context.usage', usage: acpWindowUsage(update, at), ...join }]
+      return [
+        ...prefix,
+        ...(context.usage
+          ? context.usage.update(acpWindowUsage(update, at), join.join)
+          : [{ type: 'context.usage' as const, usage: acpWindowUsage(update, at), ...join }])
+      ]
     case 'available_commands_update':
     case 'current_mode_update':
     case 'config_option_update':

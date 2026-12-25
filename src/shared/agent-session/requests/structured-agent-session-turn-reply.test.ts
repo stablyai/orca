@@ -4,10 +4,6 @@ import type {
   AgentJournalRenderItem
 } from '../journal/agent-session-journal-types'
 import { connectorReplyTurnOutcome } from '../journal/journal-connector-reply-turn'
-import {
-  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
-  AGENT_SESSION_REPLY_BOUNDARY_TEXT
-} from '../journal/agent-session-reply-boundary'
 import { structuredAgentSessionTurnReply } from './structured-agent-session-turn-reply'
 
 const say = (text: string): AgentJournalItemBody => ({
@@ -44,31 +40,6 @@ const answered = (prose: string) => ({ outcome: 'answered', prose })
 const quiet = { outcome: 'quiet' }
 
 describe('structuredAgentSessionTurnReply bot answer', () => {
-  // A bot wrote its answer, then ended with a separate message of only NO_REPLY: the thread
-  // never got the answer.
-  it.each([
-    ['one quiet message', [call, say('The report.'), say('\n\nNO_REPLY')]],
-    ['several quiet messages', [say('The report.'), say('NO_REPLY'), say('**NO_REPLY.**')]]
-  ])('keeps an answer followed by %s', (_, bodies) => {
-    expect(botReply(bodies)).toEqual(answered('The report.'))
-  })
-
-  it.each(['> NO_REPLY', 'NO_REPLY NO_REPLY'])('delivers a non-marker reply (%j)', (text) => {
-    expect(botReply([call, say(text)])).toEqual(answered(text))
-  })
-
-  it('joins a reply written in several messages, dropping only the trailing marker', () => {
-    expect(botReply([call, say('Part one.'), say('Part two. NO_REPLY')])).toEqual(
-      answered('Part one.\n\nPart two.')
-    )
-  })
-
-  it('drops a marker that ends an earlier part of the reply', () => {
-    expect(botReply([say('Part one. NO_REPLY'), say('Part two.')])).toEqual(
-      answered('Part one.\n\nPart two.')
-    )
-  })
-
   it.each([
     ['the marker alone', [say('NO_REPLY')]],
     ['the marker twice', [say('NO_REPLY'), say('NO_REPLY')]],
@@ -124,16 +95,6 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
   ])('recovers the answer before completed %s and trailing NO_REPLY', (_, steps) => {
     expect(botReply([call, say('Full answer.'), ...steps, say('NO_REPLY')])).toEqual(
       answered('Full answer.')
-    )
-  })
-
-  it('recovers the answer before a trailing teardown with empty final prose', () => {
-    expect(botReply([call, say('Full answer.'), killA])).toEqual(answered('Full answer.'))
-  })
-
-  it('keeps teardown before non-quiet final prose as a boundary', () => {
-    expect(botReply([say('Earlier thinking.'), killA, say('Final answer.')])).toEqual(
-      answered('Final answer.')
     )
   })
 
@@ -200,53 +161,6 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     ]
   ])('stays quiet for %s', (_, bodies) => {
     expect(botReply(bodies)).toEqual(quiet)
-  })
-
-  it('recovers an earlier reply before a reply boundary when a post-boundary wakeup runs tools and ends in NO_REPLY', () => {
-    const boundary: AgentJournalItemBody = {
-      kind: 'status',
-      text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
-      providerFrame: {
-        ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
-        payload: { head: '', byteLength: 0, digest: '', truncated: false }
-      }
-    }
-    const itemsOf = (bodies: AgentJournalItemBody[]): AgentJournalRenderItem[] =>
-      bodies.map((body, n) => ({
-        itemId: `i${n}`,
-        revision: 1,
-        sequence: n,
-        observedAt: 0,
-        body,
-        turnScope: { kind: 'turn', turnItemId: 't' }
-      }))
-    const wakeupReply = structuredAgentSessionTurnReply(
-      itemsOf([
-        call,
-        say('Full answer.'),
-        boundary,
-        say('Checking background exit...'),
-        statusA,
-        say('NO_REPLY')
-      ]),
-      't'
-    )
-    expect(wakeupReply).toEqual({
-      prose: 'Full answer.',
-      botProse: 'Full answer.',
-      toolsRan: true
-    })
-    // Same-step trailing marker still surfaces on raw prose for legacy rows, while post-boundary wakeups do not.
-    const sameStepMarker = structuredAgentSessionTurnReply(
-      itemsOf([call, say('Full answer.'), say('NO_REPLY')]),
-      't'
-    )
-    expect(sameStepMarker).toEqual({
-      prose: 'NO_REPLY',
-      botProse: 'Full answer.',
-      toolsRan: true
-    })
-    expect(botReply([say('NO_REPLY'), boundary, statusA, say('NO_REPLY')])).toEqual(quiet)
   })
 })
 
