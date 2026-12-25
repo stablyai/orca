@@ -37,7 +37,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       agent: () => this.getPaneAgentForTuiIdle(ptyId),
       readScreen: () => this.terminalScreens.readCaughtUpRuled(ptyId),
       tailText,
-      clearStamp: () => this.clearWaitBlockedStamp(ptyId)
+      clearStamp: () => this.waitBlockedChecks.clearStamp(ptyId)
     })
   }
 
@@ -98,7 +98,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     const join = this.readHookRowJoinForPty(ptyId)
     return isClaudeDialogHoldingPane({
       row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
-      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
+      respawnedAt: this.agentPromptLifecycles.explicitStatusFloor(ptyId),
       readScreenLines: () => this.terminalScreens.readLines(ptyId),
       readTrustedScreenLines: () =>
         agent === 'claude' ? (this.readCurrentTrustedScreen(ptyId)?.lines ?? null) : null
@@ -188,7 +188,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       isAntigravityMailGuardTarget({
         paneAgent: isTuiAgent(agent) ? agent : null,
         foregroundAgent: pty.foregroundAgent,
-        title: pty.lastOscTitle ?? this.getTrackedDisplayTitleForPty(ptyId)
+        title: pty.lastOscTitle ?? this.terminalTitles.display(ptyId)
       })
     )
   }
@@ -205,7 +205,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     return hasAntigravityInteractiveSignalHold({
       pty: this.ptysById.get(ptyId),
       getHookJoin: () => this.readHookRowJoinForPty(ptyId),
-      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
+      respawnedAt: this.agentPromptLifecycles.explicitStatusFloor(ptyId)
     })
   }
 

@@ -115,7 +115,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
           return
         }
         this.terminalCwds.recordOutput(ptyId, rendered.data)
-        this.recordRecentPtyOutput(ptyId, rendered.data)
+        this.recentPtyOutputs.append(ptyId, rendered.data)
         // Resize to renderer's dims so the seed reflows correctly into the
         // emulator's grid, then resize back to PTY dims (if known) so live
         // writes use the correct cell layout.
@@ -138,7 +138,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
         state.ownership.seedOwner(undefined, {
           alternateScreen: state.emulator.isAlternateScreen
         })
-        const seedTitle = this.getTrackedRawTitleForPty(ptyId) ?? rendered.lastTitle
+        const seedTitle = this.terminalTitles.raw(ptyId) ?? rendered.lastTitle
         if (seedTitle) {
           state.emulator.setLastTitle(seedTitle)
           this.applySeededAgentStatus(ptyId, seedTitle)

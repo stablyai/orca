@@ -148,7 +148,10 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
 
     const pty =
       (leaf.ptyId ? this.ptysById.get(leaf.ptyId) : undefined) ?? sleptAgent?.pty ?? undefined
-    const processTitle = getLatestLeafTitle(this.getLeafDisplayRecord(leaf), tab?.title ?? null)
+    const processTitle = getLatestLeafTitle(
+      this.terminalTitles.leafDisplayRecord(leaf),
+      tab?.title ?? null
+    )
     const paneTitle = this.getSavedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId)
     // Demote only controller-proven local absence; remote inventory gaps are unknown, and hasPty rescues spawn/list races.
     const provenAbsent =

@@ -2,15 +2,12 @@ import { PtyControllerListings } from '../terminal/lifecycle/pty-controller-list
 import { RuntimeAgentStatusSources } from './runtime-agent-status-sources'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ClaudeAccountSelectedHandler } from '../../../shared/agent-accounts/managed-account-types'
-
 import type * as Calls from './runtime-host-service-calls'
 import type { RuntimeConstructionBindings as HostBindings } from './runtime-construction-dependencies'
-
 import type {
   LegacyWorkerTerminalAdoption,
   LegacyWorkerTerminalRollback
 } from '../orchestration/terminal-authority/legacy-worker-terminal-surface'
-
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 import {
@@ -20,11 +17,8 @@ import {
 import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../shared/execution-host/execution-host'
 import { RuntimePreservedBranchCleanup } from '../repositories/runtime-preserved-branch-cleanup'
 import type * as CompatibilityAuthority from '../orchestration/terminal-authority/orchestration-compatibility-authority'
-
-import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
 import { RuntimeLegacyWorkerTerminalRecoveryPersistence } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence'
 import { RuntimeLegacyWorkerTerminalRecoveryController } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-controller'
-
 import { RuntimeAccountController } from '../agent-session/environment/runtime-account-controller'
 import { createLazyMobileSpeechOwners } from '../speech/lazy-mobile-speech-owners'
 import { RuntimeProjectHostSetupController } from '../repositories/runtime-project-host-setup-controller'
@@ -84,10 +78,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly onClaudeTerminalEvidence!: HostBindings['onClaudeTerminalEvidence'] | null
 
-  protected terminalSideEffectLocalConsumerAvailable = false
-
-  protected terminalSideEffectConsumerAvailable = false
-
   readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown' {
     return readRunTerminalClientUse(this, ptyId)
   }
@@ -143,15 +133,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     | null
 
   protected readonly agentSessionClaimSigner!: HostBindings['agentSessionClaimSigner']
-
-  protected readonly agentPromptLifecycleByPtyId = new Map<
-    string,
-    { status: AgentStatus | null; workingSequence: number; updatedAt: number }
-  >()
-
-  protected readonly agentPromptPermissionSequenceByPtyId = new Map<string, number>()
-
-  protected readonly agentPromptExplicitStatusFloorByPtyId = new Map<string, number>()
 
   protected readonly orchestrationCompatibilitySshAttachments = new Map<
     string,

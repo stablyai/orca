@@ -16,7 +16,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
     paneOfPty: (pty) => this.paneOfPty(pty),
     tabWorkspaceOf: (pty) => this.tabWorkspaceOf(pty),
     titleOf: (pty) =>
-      this.getPtyManualTitle(pty) ?? getLatestPtyTitle(this.getPtyDisplayRecord(pty)),
+      this.getPtyManualTitle(pty) ?? getLatestPtyTitle(this.terminalTitles.ptyDisplayRecord(pty)),
     getNotifier: () => this.notifier
   })
 

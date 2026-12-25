@@ -143,12 +143,12 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     terminal: RuntimeTerminalAgentStatusSnapshot
     lifecycle: { status: AgentStatus | null; updatedAt: number } | null | undefined
   } {
-    const clear = this.getPtyTitleDisplayClear(ptyId)
+    const clear = this.terminalTitles.displayClear(ptyId)
     const snapshot = this.terminalAgentStatus.getSnapshot(handle, ptyId, clear)
     return {
       terminal:
         waitTextOverride === undefined ? snapshot : { ...snapshot, waitText: waitTextOverride },
-      lifecycle: getDisplayPromptLifecycle(this.agentPromptLifecycleByPtyId.get(ptyId), clear)
+      lifecycle: getDisplayPromptLifecycle(this.agentPromptLifecycles.get(ptyId), clear)
     }
   }
 
@@ -168,7 +168,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       launchArgs: pty.launchConfig?.agentArgs,
       titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
       hasExplicitIdleTitle: hasExplicitIdleTitle(pty),
-      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
+      respawnedAt: this.agentPromptLifecycles.explicitStatusFloor(ptyId),
       lastInputAt: this.terminalRunFacts.readLastInputAt(ptyId),
       tailIncludes: (text) => retainedTailIncludes(pty.tailBuffer, pty.tailPartialLine, text),
       resolveBlockedText: (state, row) =>
@@ -246,7 +246,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       return this.resolveAuthoritativeTerminalWaitPermission(
         this.getTerminalAgentStatusSnapshot(handle, ptyId),
         { status: state === 'done' ? 'idle' : state, updatedAt: row.receivedAt },
-        this.agentPromptLifecycleByPtyId.get(ptyId)
+        this.agentPromptLifecycles.get(ptyId)
       )
     } catch {
       // A handle that no longer targets this PTY has no text to judge.

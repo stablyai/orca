@@ -10,7 +10,6 @@ import type {
 } from '../query/terminal-identity-read-context'
 import type { CrewRuntimeReaders } from '../../orchestration/crew/crew-runtime-watch'
 import { createCrewNotifiedTerminalIdentity } from '../identity/terminal-identity-crew-notice'
-import type { WaitBlockedCheckState } from '../wait/wait-blocked-check-state'
 import { OrcaRuntimeWithStopRequestedPtyIds } from '../../construction/runtime-service-state'
 import { RuntimeSubscriptionRegistry } from '../../client/runtime-subscription-registry'
 import { RuntimeMobileNotificationController } from '../../push/notifications/runtime-mobile-notification-controller'
@@ -33,9 +32,9 @@ import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-
 import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import {
   advancePartialEscapeTailWithState,
-  GROUND_PARTIAL_ESCAPE_TAIL_STATE,
-  type PartialEscapeTailState
+  GROUND_PARTIAL_ESCAPE_TAIL_STATE
 } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import type { PartialEscapeTailState } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
@@ -174,10 +173,6 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     ptyId: string,
     snapshot: { value: number }
   ): number
-  protected abstract preferTrackedLastTitle<T extends { lastTitle?: string }>(
-    ptyId: string,
-    snapshot: T
-  ): T
   abstract getTerminalSize(ptyId: string): { cols: number; rows: number } | null
 
   protected readonly providerBuffers = new ProviderTerminalBuffers({
@@ -186,7 +181,8 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     isCurrentGeneration: (ptyId, generation) => this.isCurrentGeneration(ptyId, generation),
     adoptModeTracker: (ptyId, tracker) => this.providerModeTrackersByPtyId.set(ptyId, tracker),
     translateSequence: (ptyId, value) => this.translateProviderSnapshotSequence(ptyId, { value }),
-    preferTrackedLastTitle: (ptyId, snapshot) => this.preferTrackedLastTitle(ptyId, snapshot)
+    preferTrackedLastTitle: (ptyId, snapshot) =>
+      this.terminalTitles.preferForSnapshot(ptyId, snapshot)
   })
 
   protected readonly terminalScreens = new TerminalScreens(
@@ -219,9 +215,6 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected ptyLifecycleGenerationById = new Map<string, number>()
 
   protected nextPtyLifecycleGeneration = 1
-
-  // Coalesce tail scans without losing the final chunk in a burst.
-  protected waitBlockedCheckStateByPtyId = new Map<string, WaitBlockedCheckState>()
 
   // OSC 9999 status frames can span PTY chunks.
   protected agentStatusOscProcessorsByPtyId = new Map<

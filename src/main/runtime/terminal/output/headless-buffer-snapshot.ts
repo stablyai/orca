@@ -100,7 +100,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
           : snapshot.pendingEscapeTailAnsi
       const data = snapshot.rehydrateSequences + snapshot.snapshotAnsi
       return data.length > 0 || opts.includeEmpty === true
-        ? this.preferTrackedLastTitle(ptyId, {
+        ? this.terminalTitles.preferForSnapshot(ptyId, {
             data,
             frameRestoreAnsi: snapshot.frameRestoreAnsi,
             cols: snapshot.cols,

@@ -25,7 +25,6 @@ import type {
   LiveTerminalPlacementPorts
 } from '../../terminal/adoption/unshown-live-terminal-placement'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
-import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { readShutdownReconnectFacts } from '../../terminal/recovery/runtime-shutdown-reconnect-facts'
 import type { ShutdownReconnectFacts } from '../../terminal/recovery/shutdown-reconnect-facts'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -57,7 +56,6 @@ export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabas
     worktreeId: string
   ): WorkspaceSessionPartitionId
   protected abstract getTerminalTopologyRevision(worktreeId: string): number
-  protected abstract getPtyDisplayRecord(pty: RuntimePtyWorktreeRecord): RuntimePtyWorktreeRecord
   abstract notifyMobileSessionTabsChanged(worktreeId?: string): void
   protected abstract adoptTerminalOrphansFromInventoryUnderMutation(
     ...args: Parameters<OrphanAdoption['adoptTerminalOrphansFromInventoryUnderMutation']>
@@ -113,7 +111,7 @@ export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabas
     adoptOrphans: (request, workspace, inventory) =>
       this.adoptTerminalOrphansFromInventoryUnderMutation(request, workspace, inventory),
     getPty: (ptyId) => this.ptysById.get(ptyId),
-    getDisplayRecord: (pty) => this.getPtyDisplayRecord(pty),
+    getDisplayRecord: (pty) => this.terminalTitles.ptyDisplayRecord(pty),
     getNotifier: () => this.notifier
   })
 

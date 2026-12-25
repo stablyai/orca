@@ -263,7 +263,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       hasChildProcesses: (ptyId) =>
         this.ptyController!.hasChildProcesses?.(ptyId) ?? Promise.resolve(false),
       subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
-      readRecentOutput: (ptyId) => this.recentPtyOutputById.get(ptyId)?.read(),
+      readRecentOutput: (ptyId) => this.recentPtyOutputs.read(ptyId),
       write: (ptyId, data, inputKind) => this.ptyController?.write(ptyId, data, inputKind)
     }
   }

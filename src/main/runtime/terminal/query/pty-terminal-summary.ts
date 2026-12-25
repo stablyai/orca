@@ -70,7 +70,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     const recorded = this.paneOfPty(pty)
     const pane = parsePaneKey(recorded.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty.ptyId, recorded, this.ptySurfaceTopology())
-    const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
+    const processTitle = getLatestPtyTitle(this.terminalTitles.ptyDisplayRecord(pty))
     const title = orphaned
       ? unshownPtyTitle(this, pty, processTitle, this.store)
       : (this.getPtyManualTitle(pty) ?? processTitle)

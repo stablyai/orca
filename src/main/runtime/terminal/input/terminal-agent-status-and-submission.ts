@@ -112,7 +112,7 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
       } else if (verdict === null || verdict === 'unverifiable') {
         this.confirmLegacyPtyAgentExit(ptyId, recoverCompletedHook, verdict === 'unverifiable')
       } else if (verdict === 'exited' && !recoverCompletedHook) {
-        this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-exited' })
+        this.terminalSideEffects.record(ptyId, { kind: 'agent-exited' })
       } else if (verdict === 'live') {
         this.restoreDisprovedAgentExit(ptyId)
       } else {
@@ -164,7 +164,7 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
       if (keepOnSilence) {
         this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.restoreLastAgentExit()
       } else if (!recoverCompletedHook) {
-        this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-exited' })
+        this.terminalSideEffects.record(ptyId, { kind: 'agent-exited' })
       }
       return
     }
@@ -212,7 +212,7 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
         typeof result.process === 'string'
       if (!keepOnSilence || answered) {
         if (!recoverCompletedHook) {
-          this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-exited' })
+          this.terminalSideEffects.record(ptyId, { kind: 'agent-exited' })
         }
       } else {
         this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.restoreLastAgentExit()
@@ -260,12 +260,12 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
     this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
     const outputSequence = this.getPtyOutputSequence(ptyId)
     const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
-    const explicitFloor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
-    const nativeLifecycle = this.agentPromptLifecycleByPtyId.get(ptyId)
+    const explicitFloor = this.agentPromptLifecycles.explicitStatusFloor(ptyId)
+    const nativeLifecycle = this.agentPromptLifecycles.get(ptyId)
     // Compare against main's projected baseline, which held a stale-working clear.
     const lifecycle = getDisplayPromptLifecycle(
       nativeLifecycle,
-      this.getPtyTitleDisplayClear(ptyId)
+      this.terminalTitles.displayClear(ptyId)
     )
     const ptyStatus =
       lifecycle || explicitFloor === undefined
@@ -295,7 +295,7 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
         : (explicit?.status ?? ptyStatus ?? null)
     return {
       generation: this.getPtyLifecycleGeneration(ptyId),
-      permissionSequence: this.agentPromptPermissionSequenceByPtyId.get(ptyId) ?? 0,
+      permissionSequence: this.agentPromptLifecycles.permissionSequence(ptyId),
       workingSequence: nativeLifecycle?.workingSequence ?? 0,
       // A prompt starts the main agent's turn; child work can hold the row working across it.
       explicitWorkingStartedAt:
@@ -317,7 +317,7 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
 
   protected getFreshExplicitAgentStatusForPty(handle: string, ptyId: string) {
     const explicit = this.getFreshExplicitAgentStatusForHandle(handle, ptyId)
-    const floor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
+    const floor = this.agentPromptLifecycles.explicitStatusFloor(ptyId)
     return explicit && (floor === undefined || explicit.updatedAt > floor) ? explicit : null
   }
 }

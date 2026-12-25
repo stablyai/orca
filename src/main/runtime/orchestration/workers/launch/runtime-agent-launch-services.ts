@@ -32,7 +32,7 @@ export abstract class RuntimeAgentLaunchServices extends OrcaRuntimeWithCreateAg
   private readonly setupTerminals = new SetupTerminalCompletion({
     getPtyIdForHandle: (handle) => this.getTerminalPtyIdForHandle(handle),
     completionTokens: this.setupCompletionTokenByPtyId,
-    readRecentOutput: (ptyId) => this.recentPtyOutputById.get(ptyId)?.read(),
+    readRecentOutput: (ptyId) => this.recentPtyOutputs.read(ptyId),
     subscribeToTerminalData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
     waitForTerminal: (handle, options) => this.waitForTerminal(handle, options)
   })

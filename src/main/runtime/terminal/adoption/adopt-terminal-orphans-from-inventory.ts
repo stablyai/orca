@@ -94,7 +94,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         paneOf: (pty) => this.paneOfPty(pty),
         getLeaves: (ptyId) => this.getLeavesForPty(ptyId),
         getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
-        getDisplayTitle: (pty) => getLatestPtyTitle(this.getPtyDisplayRecord(pty)),
+        getDisplayTitle: (pty) => getLatestPtyTitle(this.terminalTitles.ptyDisplayRecord(pty)),
         replayPersistedSurface: (pty) => {
           recordPtySurface(this.terminalIdentity, pty)
           if (claimant === 'client') {

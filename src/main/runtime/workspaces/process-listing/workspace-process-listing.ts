@@ -93,7 +93,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       session,
       getPaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
       paneOf: (pty) => this.paneOfPty(pty),
-      getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
+      getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId),
       getSummary
     })
     ps.applyRuntimeWorktreePsUnverifiableTerminals({

@@ -67,7 +67,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.graphStatus = remaining.status
     if (remaining.status === 'ready') {
       this.graphReloadLifecycle.settleActive('cancelled')
-      this.setTerminalSideEffectConsumerAvailable(true)
+      this.terminalSideEffects.setConsumerAvailable(true)
       this.refreshWritableFlags()
     }
     this.windowPublishers.refreshSurfacesAfterDrop(surfaces)
@@ -116,7 +116,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.graphStatus = 'reloading'
     const revision = this.graphReloadLifecycle.begin(windowId)
     this.windowPublishers.markReloading(windowId, revision)
-    this.setTerminalSideEffectConsumerAvailable(false)
+    this.terminalSideEffects.setConsumerAvailable(false)
     this.rememberDetachedPreAllocatedLeaves()
     // A null incarnation is safe within one graph diff, but cannot prove a same-id PTY survived a renderer reload.
     for (const [ptyId, retained] of this.handleByPtyIncarnation) {
@@ -155,7 +155,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
       )
       this.graphStatus = 'ready'
       this.windowPublishers.markReady(windowId)
-      this.setTerminalSideEffectConsumerAvailable(true)
+      this.terminalSideEffects.setConsumerAvailable(true)
       for (const leaf of this.leaves.values()) {
         this.adoptPreAllocatedHandle(leaf)
       }
@@ -176,7 +176,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     if (windowId !== this.authoritativeWindowId) {
       if (publisher && this.graphStatus !== 'ready') {
         this.graphStatus = 'ready'
-        this.setTerminalSideEffectConsumerAvailable(true)
+        this.terminalSideEffects.setConsumerAvailable(true)
         this.refreshWritableFlags()
       }
       return
@@ -187,7 +187,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
       this.pendingHeadlessPromotionWindowId = null
     }
     this.graphStatus = 'ready'
-    this.setTerminalSideEffectConsumerAvailable(windowId !== HEADLESS_RUNTIME_WINDOW_ID)
+    this.terminalSideEffects.setConsumerAvailable(windowId !== HEADLESS_RUNTIME_WINDOW_ID)
     this.refreshWritableFlags()
   }
 
@@ -268,7 +268,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
       this.terminalIdentity.advanceRendererEpoch()
     }
     this.graphStatus = 'unavailable'
-    this.setTerminalSideEffectConsumerAvailable(false)
+    this.terminalSideEffects.setConsumerAvailable(false)
     this.authoritativeWindowId = null
     this.rememberDetachedPreAllocatedLeaves()
     for (const [ptyId, handle] of this.handleByPtyId) {

@@ -47,7 +47,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
         this.headlessTerminals.get(ptyId)?.providerOwnsScrollback === true,
       serializeHeadless: (ptyId, opts) => this.serializeHeadlessTerminalBuffer(ptyId, opts),
       getCwd: (ptyId) => this.terminalCwds.cwdOf(ptyId),
-      preferTrackedLastTitle: (ptyId, snapshot) => this.preferTrackedLastTitle(ptyId, snapshot)
+      preferTrackedLastTitle: (ptyId, snapshot) =>
+        this.terminalTitles.preferForSnapshot(ptyId, snapshot)
     },
     this.providerBuffers
   )
@@ -195,7 +196,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     const seededSequence = this.getPtyOutputSequence(ptyId)
     this.headlessTerminals.set(ptyId, state)
     this.terminalCwds.recordOutput(ptyId, data)
-    this.recordRecentPtyOutput(ptyId, data)
+    this.recentPtyOutputs.append(ptyId, data)
     state.writeChain = state.writeChain
       .then(async () => {
         if (this.headlessTerminals.get(ptyId) !== state) {
@@ -316,12 +317,12 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       // Why: live bytes outrank the seed — only never-written records take it,
       // so a same-run remount reattach cannot re-apply history it already has.
       if (applyRestoredTerminalTailSeedToTargets(pty, this.getLeavesForPty(ptyId), seed)) {
-        this.primeWaitBlockedBaselineFromSeededTail(ptyId)
+        this.waitBlockedChecks.primeBaselineFromSeededTail(ptyId)
       }
     }
     if (restore.lastTitle) {
       // Why: mirror renderer hydration — a title main already tracked live outranks the payload's persisted one.
-      this.applySeededAgentStatus(ptyId, this.getTrackedRawTitleForPty(ptyId) ?? restore.lastTitle)
+      this.applySeededAgentStatus(ptyId, this.terminalTitles.raw(ptyId) ?? restore.lastTitle)
       // Why: an adopting runtime may already have published this tab under its default title.
       this.touchMobileSessionSnapshotsForPty(ptyId)
     }

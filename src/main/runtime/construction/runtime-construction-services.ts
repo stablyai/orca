@@ -3,7 +3,6 @@ import type { TabListRef } from '../../bots/team-share/teammate-rules'
 import { RuntimeAgentStatusReadContract } from './runtime-agent-status-read-contract'
 import type { TerminalIdentityReadContext as IdentityRead } from '../terminal/query/terminal-identity-read-context'
 import type * as Calls from './runtime-host-service-calls'
-
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type {
   RuntimePtyWorktreeRecord,
@@ -19,7 +18,6 @@ import type { TerminalScreens } from '../terminal/output/terminal-screens'
 import type * as Handles from '../terminal/identity/terminal-handle-records'
 import type { TerminalWaiter } from '../terminal/wait/terminal-waiter'
 import type { OrchestrationCompatibilityTerminalAuthority as Authority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
-import type { TitleDisplayClear } from '../workspaces/process-listing/runtime-worktree-status-projection'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
@@ -42,11 +40,15 @@ import type { OrchestrationMailboxPointerSubmitTarget } from '../orchestration/m
 import type { OrchestrationPointerPty } from '../orchestration/mailbox/terminal-pointer/mailbox-pointer-delivery-contract'
 import type { StructuredPointerTarget } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-
 import type * as PtyControllerContract from '../terminal/lifecycle/runtime-pty-controller-contract'
 import type { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { PtyPane, PtyPaneSource } from '../terminal/surface/pty-pane-query'
+import type { TrackedTerminalTitles } from '../terminal/output/tracked-terminal-titles'
+import type { WaitBlockedChecks } from '../terminal/wait/wait-blocked-checks'
+import type { TerminalSideEffects } from '../terminal/output/terminal-side-effects'
+import type { AgentPromptLifecycles } from '../terminal/input/agent-prompt-lifecycles'
+import type { ShellCommandMarks } from '../terminal/output/shell-command-marks'
 
 export abstract class RuntimeConstructionServices extends RuntimeAgentStatusReadContract {
   abstract getOrchestrationDb(): OrchestrationDb
@@ -149,12 +151,12 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     waiterTimeoutMs: number,
     agent: TuiAgent | null
   ): void
-  protected abstract getPtyTitleDisplayClear(
-    ptyId: string | null | undefined
-  ): TitleDisplayClear | null
-  protected abstract flushPendingWaitBlockedCheck(ptyId: string): void
+  protected abstract readonly terminalTitles: TrackedTerminalTitles
+  protected abstract readonly shellCommandMarks: ShellCommandMarks
+  protected abstract readonly waitBlockedChecks: WaitBlockedChecks
+  protected abstract readonly terminalSideEffects: TerminalSideEffects
+  protected abstract readonly agentPromptLifecycles: AgentPromptLifecycles
   protected abstract makeDecorativeTitleGateKey(rawTitle: string, normalizedTitle: string): string
-  protected abstract refreshTerminalSideEffectConsumerAvailability(): void
   protected abstract resolveNativeChatLaunchDraftOwner(handle: string): {
     tabId: string
     worktreeId: string
@@ -216,7 +218,6 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     }
   ): void
   protected abstract wslDistroByPtyId: Map<string, string>
-  protected abstract runAfterPendingTerminalSideEffectFacts(ptyId: string, run: () => void): void
   protected abstract emitTerminalAgentStatusEvents(
     ptyId: string,
     chunk: Pick<ProcessedAgentStatusChunk, 'payloads'> & Partial<ProcessedAgentStatusChunk>,
@@ -226,14 +227,6 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     }
   ): void
   protected abstract getPrimaryLeafForPty(ptyId: string): RuntimeLeafRecord | null
-  protected abstract readonly agentPromptLifecycleByPtyId: Map<
-    string,
-    {
-      status: AgentStatus | null
-      workingSequence: number
-      updatedAt: number
-    }
-  >
   abstract isTerminalRunningAgent(
     handle: string,
     options?: RuntimeTerminalAgentPresenceOptions
@@ -263,7 +256,6 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   ): boolean
   abstract isSetupTerminalRunning(handle: string): boolean
   protected abstract getWorkspaceSessionForWorktree(id: string): WorkspaceSessionState | null
-  protected abstract getTrackedDisplayTitleForPty(ptyId: string): string | null
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   abstract notifyMessageArrived(handle: string, type?: string, escalationId?: string): void
   protected abstract resolveGitWorktreeSelector(

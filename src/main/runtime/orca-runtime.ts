@@ -291,7 +291,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   private readonly workspaceLayoutStream = new WorkspaceLayouts.WorkspaceLayoutStream({
     store: () => this.store,
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
-    liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
+    liveTitle: (ptyId) => this.terminalTitles.display(ptyId) || null,
     routeListingToken: () => this.getTwinRepoRouteListingToken(),
     isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
     refreshRetainedSourceExclusions: (inv) => this.refreshRetainedSourcePartitionExclusions(inv),

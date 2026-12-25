@@ -11,7 +11,6 @@ import {
   parsePaneKey
 } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { RecentPtyOutputBuffer } from './recent-pty-output-buffer'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import { resolveLocalProjectRuntimeForWorktreeId } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import type { AgentDetectionHost } from '../../../preflight/workspace-agent-detection'
@@ -226,15 +225,6 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
   resolveTerminalFileUriHostname(handle: string): string | null {
     const ptyId = this.resolveLeafForHandle(handle)?.ptyId
     return ptyId ? (this.terminalCwds.fileUriHostnameOf(ptyId) ?? null) : null
-  }
-
-  protected recordRecentPtyOutput(ptyId: string, data: string): void {
-    let recentOutputBuffer = this.recentPtyOutputById.get(ptyId)
-    if (!recentOutputBuffer) {
-      recentOutputBuffer = new RecentPtyOutputBuffer()
-      this.recentPtyOutputById.set(ptyId, recentOutputBuffer)
-    }
-    recentOutputBuffer.append(data)
   }
 
   // Why: remote clients cannot resolve this runtime's WSL project preference,
