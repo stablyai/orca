@@ -125,7 +125,7 @@ __orca_osc133_epilogue() {
   # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __orca_adopt_outer_debug_trap
   unset __orca_in_prompt_command
-  trap '__orca_osc133_preexec' DEBUG
+  trap '__orca_osc133_preexec "$_"' DEBUG
   # Readline renders PS1 after entering raw mode; prompt hooks still run in cooked mode.
   if [[ -n "$__orca_ready_marker" ]]; then
     # Attached ble.sh (0.3+) discards Bash's own prompt output and owns the TTY, so print directly.
@@ -151,7 +151,7 @@ __orca_had_functrace=""
 set +T
 __orca_debug_trap_spec="$(trap -p DEBUG)"
 [[ -z "$__orca_had_functrace" ]] || set -T
-if [[ -n "$__orca_debug_trap_spec" && "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec' DEBUG" ]]; then
+if [[ -n "$__orca_debug_trap_spec" && "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec"* ]]; then
   __orca_debug_trap_command="\${__orca_debug_trap_spec#trap -- }"
   __orca_debug_trap_command="\${__orca_debug_trap_command% DEBUG}"
   eval "__orca_user_debug_trap=$__orca_debug_trap_command"
@@ -162,7 +162,7 @@ unset __orca_prompt_command_normalized
 # Arm DEBUG after setup so rcfile commands cannot emit a fake lifecycle before the first prompt.
 unset __orca_want_markers
 __orca_initial_prompt=1
-trap '__orca_osc133_preexec' DEBUG
+trap '__orca_osc133_preexec "$_"' DEBUG
 unset __orca_initializing_wrapper
 else
 unset __orca_want_markers
