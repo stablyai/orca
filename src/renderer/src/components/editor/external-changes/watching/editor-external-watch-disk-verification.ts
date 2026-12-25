@@ -24,6 +24,8 @@ export type EditorExternalWatchNotification = {
   allowLocalWindowsWslAliases?: true
   /** Set when a single-file watch reported this change; `worktreePath` is then the file's folder. */
   documentPath?: string
+  /** Set when the change matched tabs under several spellings; only those on this one reload. */
+  tabSpelling?: string
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }
@@ -37,7 +39,7 @@ export function scheduleDebouncedEditorExternalReload(
   notification: EditorExternalWatchNotification
 ): void {
   // Why the whole path for a file watch: its relative path is a bare name that same-named files share.
-  const key = `${notification.worktreeId}::${notification.runtimeEnvironmentId ?? 'client'}::${notification.documentPath ?? notification.relativePath}`
+  const key = `${notification.worktreeId}::${notification.runtimeEnvironmentId ?? 'client'}::${notification.documentPath ?? notification.relativePath}::${notification.tabSpelling ?? ''}`
   const armed = pendingExternalReloads.has(key)
   pendingExternalReloads.set(key, notification)
   if (armed) {

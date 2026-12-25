@@ -8,8 +8,8 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
-import { botErrorMessage } from '../bot-presentation'
+import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   teamSharePeople,
   teamShareSuggestions,

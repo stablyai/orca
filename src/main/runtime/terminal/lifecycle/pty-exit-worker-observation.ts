@@ -1,8 +1,7 @@
-import { OrcaRuntimeWithOnClientDisconnected } from '../layout/terminal-client-disconnect'
+import { OrcaRuntimeWithTerminalSizes } from '../layout/terminal-sizes-runtime'
 import { PtyExitFacts } from './pty-exit-facts'
-import { PtyExitListeners } from './pty-exit-listeners'
 import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
-import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
+import type { TerminalModelWait } from '../../../agent-hooks/server/turns/terminal-model-waits'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   type TerminalExitCause,
@@ -19,6 +18,7 @@ import {
   releaseEndedExternalWorkerTerminals,
   type TerminalExitFacts
 } from '../../orchestration/workers/lifecycle/external-worker-terminal-exit'
+import { closeStoppedWorkerTerminals } from '../../rpc/methods/orchestration/worker/release/worker-bound-terminal-close'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-presence-report'
 import { CoordinatorPaneRetirement } from './coordinator-pane-retirement'
@@ -26,7 +26,7 @@ import { agentExitEnding, CLOSED_WORKER_GONE } from './agent-exit-ending'
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
-export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithOnClientDisconnected {
+export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithTerminalSizes {
   abstract resolveTerminalPane(paneKey: string): RuntimeTerminalResolvePane
 
   protected readonly ptyExitFacts = new PtyExitFacts(
@@ -39,20 +39,15 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithOnC
     this.intentionalPtyStops
   )
 
-  protected readonly coordinatorPanes = new CoordinatorPaneRetirement(
+  readonly coordinatorPanes = new CoordinatorPaneRetirement(
     {
       getExistingDb: () => this.getExistingOrchestrationDb(),
       getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
-      getLeaves: () => this.leaves.values()
+      getLeaves: () => this.leaves.values(),
+      getProviderSessionRows: () => this.getAgentProviderSessionRows()
     },
     this.ptyExitFacts
   )
-
-  protected readonly ptyExitListeners = new PtyExitListeners({
-    hasRecord: (ptyId) => this.ptysById.has(ptyId),
-    isKnownExited: (ptyId) => this.isPtyKnownExited(ptyId),
-    getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId)
-  })
 
   private readonly terminalWorkerModelWait = new TerminalWorkerModelWait({
     getDb: () => this._orchestrationDb,
@@ -122,14 +117,17 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithOnC
       const taker = named && named !== exited.ptyId ? this.ptysById.get(named) : undefined
       const moved =
         taker?.connected &&
-        db.getActiveDispatchForTerminal(handle, paneKey ?? undefined)?.process_incarnation
+        db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey ?? undefined)
+          ?.process_incarnation
       if (taker && moved && matchesProcessIncarnation(taker.ptyId, taker.incarnationId, moved)) {
         return
       }
     }
     // Its pane is starting again in place (daemon loss or restart-with-resume): the Dispatch waits for it.
     const respawning = (options.paneRespawning || options.replacedWithResume) && paneKey
-    const dispatch = respawning ? db.getActiveDispatchForTerminal(handle, paneKey) : undefined
+    const dispatch = respawning
+      ? db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
+      : undefined
     if (
       respawning &&
       dispatch &&
@@ -160,28 +158,30 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithOnC
     const gone = isDeliberateTerminalExit(cause)
       ? { ...CLOSED_WORKER_GONE, lastOutput }
       : { reason: 'exited' as const, cause: errorContext, lastOutput }
-    const settledLocally = observeTerminalWorkerExit(
-      db,
-      this.getRuntimeId(),
-      {
-        handle,
-        paneKey: paneKey ?? undefined,
-        processIncarnation,
-        error: errorContext,
-        options: { workerProcessExited: true, terminationReason: cause.kind },
-        processExited: true,
-        processDeathCertified,
-        gone
-      },
-      this.workerTurnStopReportDeps
-    )
-    if (!settledLocally && paneKey) {
-      observeRemoteWorkerExit(
-        db,
-        { handle, paneKey, processIncarnation, gone },
-        this.workerTurnStopReportDeps
-      )
+    this.observeWorkerExit(db, {
+      handle,
+      paneKey: paneKey ?? undefined,
+      processIncarnation,
+      error: errorContext,
+      options: { workerProcessExited: true, terminationReason: cause.kind },
+      processExited: true,
+      processDeathCertified,
+      gone
+    })
+  }
+
+  /** Tells the Dispatch the worker runs here, or else its Run home. Returns whether one runs here. */
+  private observeWorkerExit(db: OrchestrationDb, exit: TerminalWorkerExit): boolean {
+    const deps = this.workerTurnStopReportDeps
+    const settledLocally = observeTerminalWorkerExit(db, this.getRuntimeId(), exit, {
+      ...deps,
+      closeStoppedWorkerTerminals: (dispatchId) =>
+        void closeStoppedWorkerTerminals(this, db, dispatchId)
+    })
+    if (!settledLocally && exit.paneKey) {
+      observeRemoteWorkerExit(db, { ...exit, paneKey: exit.paneKey }, deps)
     }
+    return settledLocally
   }
 
   /** Codex outlives a failed reconnect, so no PTY exit will ever settle its dispatch (#24791). */
@@ -274,9 +274,13 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithOnC
         if (handle === undefined) {
           continue
         }
-        const active = db.getActiveDispatchForTerminal(handle, paneKey)
-        const attachment = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
-        const state = active ? db.getWorkerDispatch(active.id)?.state : attachment?.state
+        const active = db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
+        const attachment = paneKey
+          ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
+          : undefined
+        const state = active
+          ? db.workerDispatches.getWorkerDispatch(active.id)?.state
+          : attachment?.state
         if (
           ending.startDecides &&
           (state === 'starting' ||
@@ -286,31 +290,18 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithOnC
           return
         }
         const processIncarnation = this.getTerminalProcessIncarnation(handle)
-        const gone = { ...ending.gone, lastOutput }
-        const settled = observeTerminalWorkerExit(
-          db,
-          this.getRuntimeId(),
-          {
-            handle,
-            paneKey,
-            processIncarnation,
-            error: ending.error,
-            // The terminal and worktree stay up for inspection; workerProcessExited bypasses the active-worker guard for this ended session.
-            options: { workerProcessExited: true, ...ending.options },
-            processExited: false,
-            gone
-          },
-          this.workerTurnStopReportDeps
-        )
+        const settled = this.observeWorkerExit(db, {
+          handle,
+          paneKey,
+          processIncarnation,
+          error: ending.error,
+          // The terminal and worktree stay up for inspection; workerProcessExited bypasses the active-worker guard for this ended session.
+          options: { workerProcessExited: true, ...ending.options },
+          processExited: false,
+          gone: { ...ending.gone, lastOutput }
+        })
         if (settled) {
           return
-        }
-        if (paneKey) {
-          observeRemoteWorkerExit(
-            db,
-            { handle, paneKey, processIncarnation, gone },
-            this.workerTurnStopReportDeps
-          )
         }
       }
     } catch (error) {

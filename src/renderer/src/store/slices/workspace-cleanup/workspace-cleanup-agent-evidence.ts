@@ -1,4 +1,4 @@
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { AppState } from '../../types'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import {
@@ -6,7 +6,8 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import { activeDispatchesByTab, resolveDispatchOwner } from './workspace-cleanup-dispatches'
+import { resolveDispatchOwner } from './workspace-cleanup-dispatch-owner'
+import { activeDispatchesByTab } from './workspace-cleanup-dispatches'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -193,12 +194,7 @@ export function getWorkspaceCleanupAgentEvidence(
         owner?.entry.terminalHandle ||
         (ptyIds.length === 1 ? ptyIds[0] : undefined)
       const hostId = owner
-        ? resolveActivityExecutionHostId(
-            { worktreeId, tab: owner.tab },
-            owner.entry,
-            ptyId,
-            hosts()
-          )
+        ? resolveActivityExecutionHostId(owner.tab.id, owner.entry, ptyId, hosts().get(worktreeId))
         : undefined
       recordAgent(hostId, isLive)
     }

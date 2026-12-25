@@ -15,7 +15,7 @@ import {
   isWatcherSubscribeTimeoutFailure,
   isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
-} from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type {
   LocalWatcherInstallResult,
   LocalWatcherInstallToken
@@ -39,7 +39,7 @@ import {
   waitForWatcherCrashFuseCooldown,
   type WaitForLocalWatcherRetry
 } from './filesystem-watcher-local-capacity'
-import { crashFuseCooldownMs } from '../watcher-process/supervision/parcel-watcher-crash-fuse'
+import { crashFuseCooldownMs } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 import { setBoundedMapEntry } from '../../../runtime/repositories/remote-fetch-cache'
 import {
   noteWslDistroMayHaveStopped,

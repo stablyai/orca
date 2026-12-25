@@ -22,7 +22,7 @@ import {
 import {
   decodeTrimmedUtf8Buffer,
   joinLeafPath
-} from '../../../ipc/worktrees/creation/packed-refs-parser'
+} from '../../../git/refs/resolution/packed-refs-parser'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.

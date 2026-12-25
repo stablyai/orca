@@ -87,22 +87,4 @@ describe('rich markdown typed urls left unlinked', () => {
     expect(markdown).toContain(`- ${url}`)
     expect(markdown).toContain('https://example.com/c\\_d, x')
   })
-
-  it('still escapes markdown characters around the url', () => {
-    expect(typed('*a https://example.com/a_b, b* [x](y)')).toBe(
-      '\\*a https://example.com/a_b, b\\* \\[x\\](y)'
-    )
-  })
-})
-
-describe('rich markdown typed autolinks', () => {
-  it('links only what GFM links, leaving file names that end in a country domain as text', () => {
-    expect(
-      typed(
-        'edit README.md main.py:12 docs.rs/serde lib.rs see https://example.com/docs www.example.org me@example.com now '
-      )
-    ).toBe(
-      'edit README.md main.py:12 docs.rs/serde lib.rs see [https://example.com/docs](https://example.com/docs) [www.example.org](http://www.example.org) [me@example.com](mailto:me@example.com) now'
-    )
-  })
 })

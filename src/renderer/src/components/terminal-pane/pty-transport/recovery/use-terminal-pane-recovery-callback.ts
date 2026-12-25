@@ -1,11 +1,12 @@
 import { useRef } from 'react'
 import { updateTerminalRemoteRuntimeRecoveryUiState } from '../remote-runtime/recovery/terminal-remote-runtime-recovery-ui-state'
 import type { PtyTransportRecoveryState } from '../pty-transport-types'
-import type { TerminalPaneFoundation } from '../../controller/use-terminal-pane-foundation'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
 export function useTerminalPaneRecoveryCallback({
-  setPtyRecoveryStatesByPaneId
-}: Pick<TerminalPaneFoundation, 'setPtyRecoveryStatesByPaneId'>) {
+  paneProcess
+}: Pick<TerminalPaneGroups, 'paneProcess'>) {
+  const { setPtyRecoveryStatesByPaneId } = paneProcess
   const onPtyRecoveryStateRef = useRef(
     (paneId: number, state: PtyTransportRecoveryState | null) => {
       setPtyRecoveryStatesByPaneId((previous) =>

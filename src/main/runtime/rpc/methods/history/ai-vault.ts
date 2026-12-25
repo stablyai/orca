@@ -135,7 +135,8 @@ export const AI_VAULT_METHODS = [
             force: params.force,
             scopePaths: params.scopePaths,
             scopeOnly: params.scopeOnly,
-            includeAntigravityIdeSessions: params.includeAntigravityIdeSessions
+            includeAntigravityIdeSessions: params.includeAntigravityIdeSessions,
+            includeArchived: params.includeArchived
           },
           signal
         )

@@ -4,9 +4,9 @@ import path from 'node:path'
 const OUTPUT_DIR = 'source'
 
 // xterm relies on both decorator settings; the compiler reads them from the nearest tsconfig.
+// No `target` or `lib`: if `lib` differs from the entry point's, `--aot` ignores every type here.
 const TSCONFIG = {
   compilerOptions: {
-    target: 'es2022',
     module: 'preserve',
     moduleResolution: 'bundler',
     noEmit: true,
@@ -14,8 +14,7 @@ const TSCONFIG = {
     skipLibCheck: true,
     experimentalDecorators: true,
     useDefineForClassFields: false,
-    types: [],
-    lib: ['es2022', 'dom']
+    types: []
   }
 }
 
