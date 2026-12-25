@@ -12,6 +12,22 @@ import type {
   RichMarkdownContextMenuTableTarget
 } from '../../../shared/editor/markdown/rich-markdown-context-menu'
 
+export type AppMenuItem = {
+  id?: string
+  type: string
+  label: string
+  enabled: boolean
+  checked: boolean
+  accelerator?: string
+  submenu?: AppMenuItem[]
+}
+
+/** Where an item was in the snapshot; `index` counts visible items. */
+export type AppMenuStep = { index: number; label: string; id?: string }
+
+/** `path` runs from the top-level menu down to the item; the keys are those held during the click. */
+export type AppMenuClick = { path: AppMenuStep[]; ctrlKey: boolean; shiftKey: boolean }
+
 export type UiWindowApi = {
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   /** One clipboard read for a whole paste: text, copied files, link HTML and image presence. */
@@ -97,7 +113,10 @@ export type UiWindowApi = {
   isWindowShown?: () => Promise<boolean>
   onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
   requestClose: () => void
-  popupMenu: () => void
+  /** Native application menu for the themed titlebar "⋯" dropdown (Windows/Linux). */
+  getAppMenu: () => Promise<AppMenuItem[]>
+  /** Main drops a click whose path no longer matches the menu. */
+  activateAppMenuItem: (click: AppMenuClick) => void
   openSettings: () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
   confirmWindowClose: () => void
