@@ -30,6 +30,8 @@ export type WorkerModelWaitNotice = {
   toolReturnedAt?: number
   /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
   onStallRecorded?: (clear: () => void) => void
+  /** Receives a disposer that clears this retry's progress note once the retry is over. */
+  onRetryRecorded?: (clear: () => void) => void
 }
 
 export const WORKER_MODEL_WAIT_MS = 10 * 60_000
@@ -116,9 +118,12 @@ export function reportWorkerModelWait(
       if (db.getDispatchContextById(dispatchId)?.status !== 'dispatched') {
         return false
       }
-      db.recordWorkerProgress({
+      const recorded = db.recordWorkerProgress({
         dispatchId,
         note: modelWaitRetryProgressNote(notice.lastSeen)
+      })
+      notice.onRetryRecorded?.(() => {
+        db.recordWorkerProgress({ dispatchId, note: null, replaces: recorded })
       })
       return true
     }

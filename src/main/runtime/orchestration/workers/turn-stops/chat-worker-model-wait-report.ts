@@ -1,3 +1,4 @@
+import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import {
   reportWorkerModelWait,
@@ -114,5 +115,48 @@ export function reportChatWorkerModelWait(
   } catch (error) {
     console.warn('[orchestration] chat model-wait report failed', sessionId, error)
     return false
+  }
+}
+
+/** The progress note of a provider retry, kept only while the provider is retrying. */
+export class ChatWorkerRetryNote {
+  private recorded = false
+  private readonly clears = new Set<() => void>()
+
+  record(
+    deps: ChatWorkerModelWaitDeps,
+    sessionId: string,
+    state: ChatWorkerModelWaitReportState,
+    stretchKey: string,
+    lastSeen: string
+  ): void {
+    this.recorded ||= reportChatWorkerModelWait(deps, sessionId, state, {
+      kind: 'retrying',
+      stretchKey,
+      lastSeen,
+      onRetryRecorded: (clear) => this.clears.add(clear)
+    })
+  }
+
+  /** Only a model answer ends a retry: a person's message or a notice can arrive during one. */
+  endIfAnswered(body: AgentJournalItemBody): void {
+    if (
+      body.kind === 'tool-call' ||
+      (body.kind === 'message' && (body.role === 'assistant' || body.role === 'reasoning'))
+    ) {
+      this.end()
+    }
+  }
+
+  end(): void {
+    this.recorded = false
+    for (const clear of this.clears) {
+      try {
+        clear()
+      } catch (error) {
+        console.warn('[orchestration] clearing a retry note failed', error)
+      }
+    }
+    this.clears.clear()
   }
 }
