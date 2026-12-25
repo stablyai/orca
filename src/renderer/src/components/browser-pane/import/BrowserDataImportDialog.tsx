@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FileUp, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -129,14 +129,24 @@ function BrowserDataImportDialogOpen({
   const [topError, setTopError] = useState<string | null>(null)
 
   const fetchCallbackRef = useRef(onFetchDetectedBrowsers)
+  const [searchFailed, setSearchFailed] = useState(false)
 
-  useEffect(() => {
+  const searchForBrowsers = useCallback(async (): Promise<void> => {
     if (fetchCallbackRef.current) {
       fetchCallbackRef.current()
-    } else {
-      void useAppStore.getState().fetchDetectedBrowsers()
+      return
     }
-  }, [])
+    setSearchFailed(false)
+    await useAppStore.getState().fetchDetectedBrowsers()
+    // Settling without a result means the search itself never ran.
+    if (mountedRef.current && !useAppStore.getState().detectedBrowsersLoaded) {
+      setSearchFailed(true)
+    }
+  }, [mountedRef])
+
+  useEffect(() => {
+    void searchForBrowsers()
+  }, [searchForBrowsers])
 
   const selectedOption =
     phase === 'importing' && activeRun
@@ -301,6 +311,8 @@ function BrowserDataImportDialogOpen({
                 options={options}
                 selectedOption={selectedOption}
                 detectedBrowsersLoaded={detectedBrowsersLoaded}
+                searchFailed={searchFailed}
+                onRetrySearch={() => void searchForBrowsers()}
                 disabled={phase === 'importing'}
                 onSelectKey={setSelectedKey}
               />

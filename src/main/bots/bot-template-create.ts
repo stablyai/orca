@@ -2,16 +2,16 @@
 // template's package from this host's own catalog: the skills the owner kept, schedules turned off, and
 // a setup note offering its event automations and connectors in its first chat.
 import type { Bot } from '../../shared/bot-types'
-import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
-import { botTemplate, type BotTemplate } from '../../shared/bots/bot-templates'
+import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/sharing/bot-package'
+import { botTemplate, type BotTemplate } from '../../shared/bots/create/bot-templates'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
 import type { BotController, BotOrigin } from './bot-controller'
 import {
   applyBotPackage,
   type BotPackageApply,
   type BotPackageApplyDeps
-} from './bot-package-apply'
-import { BOT_TEMPLATE_SKILL_TEXT } from './bot-template-skill-text'
+} from './sharing/bot-package-apply'
+import { BOT_TEMPLATE_SKILL_TEXT } from './bot-template-skills/bot-template-skill-text'
 
 export type BotTemplateCreateParams = BotCreateParams & {
   fromTemplate: NonNullable<BotCreateParams['fromTemplate']>

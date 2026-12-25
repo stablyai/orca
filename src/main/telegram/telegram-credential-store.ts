@@ -18,6 +18,7 @@ import {
   restrictCredentialFileToOwner,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const TelegramBotCredentialSchema = lazyZodSchema(() =>
   z
@@ -78,10 +79,6 @@ export type TelegramBotCredentialPatch = Partial<
 
 export function defaultTelegramCredentialStorePath(userDataPath?: string): string {
   return join(connectorStateFolder('telegram', userDataPath), 'bots.enc')
-}
-
-function isEnoentError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 export class TelegramCredentialStore {
@@ -228,7 +225,7 @@ export class TelegramCredentialStore {
       try {
         await unlink(this.filePath)
       } catch (error) {
-        if (!isEnoentError(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
       }

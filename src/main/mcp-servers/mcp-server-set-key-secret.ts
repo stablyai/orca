@@ -8,6 +8,7 @@ import {
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
 import { providerRelayRoute } from '../provider-relay/provider-relay-route'
+import { hasErrorCode, isFileMissing } from '../../shared/errors/errno-code'
 
 const SECRET_FILE = 'mcp-server-set-key.sealed'
 const SECRET_HEX = /^[0-9a-f]{64}$/
@@ -88,9 +89,6 @@ export function _resetMcpServerSetKeySecretForTests(): void {
   inFlightDaemonKey = null
 }
 
-const hasCode = (error: unknown, code: string): boolean =>
-  error instanceof Error && 'code' in error && error.code === code
-
 function sealingStore(): SecretStore | null {
   if (!hasSecretStore()) {
     return null
@@ -109,7 +107,7 @@ async function readSealed(store: SecretStore, path: string): Promise<Buffer | nu
   try {
     sealed = await readFile(path)
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return null
     }
     throw error
@@ -143,7 +141,7 @@ async function loadSecret(): Promise<Buffer | null> {
     await link(staging, path)
     return fresh
   } catch (error) {
-    if (!hasCode(error, 'EEXIST')) {
+    if (!hasErrorCode(error, 'EEXIST')) {
       throw error
     }
     const winner = await readSealed(store, path)

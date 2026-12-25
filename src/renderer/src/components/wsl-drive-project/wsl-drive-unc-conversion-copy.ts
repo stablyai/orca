@@ -1,6 +1,7 @@
 /** Plain-language copy for why a UNC Windows-drive project can't be converted right now. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { wslUncDrivePathToWindows } from '../../../../shared/file-access/wsl-paths'
 import type { WslWorktreeRepairBlockedRecord } from '../../../../shared/wsl-move/wsl-worktree-repair-types'
 import type {
   WslDriveUncConversionBlocker,
@@ -127,9 +128,12 @@ function singleMessage(
   drivePath: string,
   context: WslDriveUncCopyContext
 ): string {
+  // A project converts as one, so the refused repo may not be the one the user picked.
+  const refusedPath = blocker.kind === 'not-convertible' && context.repoPath?.(blocker.id)
+  const path = (refusedPath && wslUncDrivePathToWindows(refusedPath, context.distro)) || drivePath
   return (
-    (context.offline ? offlineBlockerMessage(blocker, drivePath, context) : null) ??
-    blockerMessage(blocker, drivePath, context.distro)
+    (context.offline ? offlineBlockerMessage(blocker, path, context) : null) ??
+    blockerMessage(blocker, path, context.distro)
   )
 }
 

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const BASH_CANDIDATES = ['/bin/bash', '/usr/bin/bash']
 
@@ -84,7 +85,7 @@ export function reexecServeUnderInitReaper(deps: ServeInitReaperDeps): ServeInit
       command.env
     )
   } catch (error) {
-    deps.warn(`${NO_REAPER_WARNING} (${error instanceof Error ? error.message : String(error)})`)
+    deps.warn(`${NO_REAPER_WARNING} (${errorMessage(error)})`)
     return 'unavailable'
   }
   return 'reexec'

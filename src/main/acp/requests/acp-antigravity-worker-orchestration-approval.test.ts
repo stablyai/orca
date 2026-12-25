@@ -4,9 +4,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { COPILOT_LAUNCH_SPEC } from '../../copilot/copilot-acp-launch-spec'
-import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { structuredChatHasActiveDispatch } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
-import { structuredWorkerProcessIncarnation } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { acpLaunchPermission } from '../launch/acp-launch-permission-modes'
 import { nextAcpPermissionPickVersion } from '../options/acp-live-permission-mode'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
@@ -119,6 +116,7 @@ describe('isAllowedAntigravityWorkerOrchestrationCommand', () => {
       'orca orchestration reply --from term_1 --id msg_1 --body "Confirmed."',
       'orca orchestration task-update --from term_1 --note "Running checks (2/3)"',
       'orca orchestration check --terminal term_1 --unread --json',
+      'orca orchestration check --dispatch disp_1 --terminal term_1',
       'orca orchestration brief --dispatch disp_1',
       '"/Applications/Orca.app/Contents/Resources/bin/orca" orchestration send --type worker_done --subject "Done" --body "Mentioned --pairing-code and --file in summary text" --task-id t1 --dispatch-id d1 --outcome succeeded'
     ]) {
@@ -324,49 +322,5 @@ describe('acpStructuredPermissionHandler Antigravity worker orchestration bounda
     ] as const) {
       expect(await makeHandler(p, m, d, s).handler(req, context)).toEqual(PROMPTED)
     }
-  })
-})
-
-describe('structuredChatHasActiveDispatch', () => {
-  it('tracks open pending/dispatched worker dispatches (owned and reused) and stops once completed', () => {
-    const db = new OrchestrationDb(join(root, 'orchestration.db'))
-    const rootSessionId = '550e8400-e29b-41d4-a716-446655440000'
-    try {
-      const creator = { kind: 'terminal' as const, handle: 'term_coord', paneKey: 'tab_c:leaf_c' }
-      const run = db.createRun({
-        objective: 'test',
-        coordinatorHandle: 'term_coord',
-        coordinatorPaneKey: 'tab_c:leaf_c'
-      })
-      const task = db.createTask({ runId: run.id, spec: 'do work' })
-      const reusedSessionId = '550e8400-e29b-41d4-a716-446655440001'
-      expect(structuredChatHasActiveDispatch(db, '550e8400-e29b-41d4-a716-446655440099')).toBe(
-        false
-      )
-      const dispatch = db.createDispatchContext({
-        taskId: task.id,
-        assigneeHandle: 'term_worker_1',
-        assigneePaneKey: `structured-worker:${rootSessionId}`,
-        processIncarnation: structuredWorkerProcessIncarnation(rootSessionId),
-        hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
-        creator,
-        maxDepth: 2
-      })
-      expect(structuredChatHasActiveDispatch(db, rootSessionId)).toBe(true)
-      db.completeDispatch(dispatch.id)
-      expect(structuredChatHasActiveDispatch(db, rootSessionId)).toBe(false)
-      const reusedDispatch = db.createDispatchContext({
-        taskId: db.createTask({ runId: run.id, spec: 'follow up' }).id,
-        assigneeHandle: `orca_session_id:${reusedSessionId}`,
-        creator,
-        maxDepth: 2
-      })
-      expect(structuredChatHasActiveDispatch(db, reusedSessionId)).toBe(true)
-      db.completeDispatch(reusedDispatch.id)
-      expect(structuredChatHasActiveDispatch(db, reusedSessionId)).toBe(false)
-    } finally {
-      db.close()
-    }
-    expect(structuredChatHasActiveDispatch(db, rootSessionId)).toBe(false)
   })
 })

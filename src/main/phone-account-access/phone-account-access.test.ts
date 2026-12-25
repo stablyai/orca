@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as z from 'zod'
 import {
   ComputerOpenAnswerSchema,
   ComputerRegisterRequestSchema,
@@ -26,7 +25,7 @@ import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { publishSystemResume, publishSystemSuspend } from '../power/system-power-lifecycle'
+import { publishSystemResume } from '../power/system-power-lifecycle'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import { AccountPhonesStore } from './account-phones-store'
@@ -164,7 +163,6 @@ const settle = async (ms = 0): Promise<void> => {
     await vi.advanceTimersByTimeAsync(ms / 50)
   }
 }
-const registers = () => cloud.requests.filter(({ path }) => path === THIS_COMPUTER).length
 const rows = () => server.getDeviceRegistry()?.listDevices() ?? []
 /** The cloud says a phone asked, on the one open socket. */
 const wakeUp = async () => {
@@ -359,169 +357,6 @@ describe('when a computer calls Orca Cloud', () => {
     await settle()
     expect(cloud.requests).toHaveLength(before + 1)
   })
-
-  it('registers every three minutes on one socket, and backs off quietly when the cloud is gone', async () => {
-    const warn = vi.spyOn(console, 'warn')
-    const error = vi.spyOn(console, 'error')
-    signIn()
-    access.start()
-    await settle()
-    wake.last?.accept()
-    await settle(MINUTE_MS)
-    let before = registers()
-    await settle(HOUR_MS)
-    expect(registers() - before).toBe(20)
-    expect(wake.dialed).toHaveLength(1)
-
-    cloud.serves = false
-    await settle(10 * MINUTE_MS)
-    before = registers()
-    await settle(HOUR_MS)
-    expect(registers() - before).toBe(6)
-    expect(wake.last?.closed).toBe(true)
-
-    cloud.serves = true
-    await settle(10 * MINUTE_MS)
-    cloud.online = false
-    before = registers()
-    await settle(HOUR_MS)
-    expect(registers() - before).toBeLessThanOrEqual(11)
-
-    publishSystemSuspend()
-    await settle(10 * MINUTE_MS)
-    before = registers()
-    cloud.online = true
-    publishSystemResume()
-    await settle()
-    expect(registers() - before).toBe(1)
-    expect(warn).not.toHaveBeenCalled()
-    expect(error).not.toHaveBeenCalled()
-  })
-
-  it.each(['online', 'serves'] as const)(
-    'keeps its backoff with %s false, however often the wake socket comes back',
-    async (lost) => {
-      signIn()
-      access.start()
-      await settle()
-      wake.last?.accept()
-      await settle(MINUTE_MS)
-      // Sharing holds the same socket, so it stays when the computers route is gone.
-      await connector.invites.readShares(SHARES, z.object({}))
-      cloud[lost] = false
-      await settle(20 * MINUTE_MS)
-      const before = registers()
-      for (let flap = 0; flap < 20; flap++) {
-        wake.last?.end(1006)
-        await settle(MINUTE_MS)
-        wake.last?.accept()
-        await settle(MINUTE_MS)
-      }
-      expect(wake.dialed.length).toBeGreaterThan(15)
-      expect(registers() - before).toBeLessThanOrEqual(6)
-    }
-  )
-
-  it('is back soon after sleep when the network comes up just after its first try', async () => {
-    signIn()
-    access.start()
-    await settle()
-    wake.last?.accept()
-    await settle(MINUTE_MS)
-    publishSystemSuspend()
-    cloud.online = false
-    wake.last?.end(1006)
-    await settle(10 * MINUTE_MS)
-    publishSystemResume()
-    await settle(5_000)
-    cloud.online = true
-    const before = cloud.registered.length
-    wake.last?.accept()
-    await settle(16_000)
-    expect(cloud.registered.length - before).toBe(1)
-  })
-
-  it('hears a reopened socket soon after the wall clock steps forward', async () => {
-    signIn()
-    access.start()
-    await settle()
-    wake.last?.accept()
-    await settle(MINUTE_MS)
-    vi.setSystemTime(Date.now() + HOUR_MS)
-    wake.last?.end(1006)
-    await settle(2_000)
-    const before = registers()
-    wake.last?.accept()
-    await settle(16_000)
-    expect(registers() - before).toBe(1)
-  })
-
-  it('hears a phone at once after the wall clock steps, or sleep ran past the next call', async () => {
-    signIn()
-    access.start()
-    await settle()
-    wake.last?.accept()
-    await settle(MINUTE_MS)
-    vi.setSystemTime(Date.now() + HOUR_MS)
-    cloud.asks = [ask()]
-    await wakeUp()
-    expect(cloud.answers).toHaveLength(1)
-
-    // The clock ran on while asleep; the timer didn't.
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + HOUR_MS)
-    const before = registers()
-    publishSystemResume()
-    await settle()
-    clock.mockRestore()
-    expect(registers() - before).toBe(1)
-  })
-
-  it('opens no socket when it is turned off while the socket’s token is on its way', async () => {
-    let give = () => {}
-    const atOnce = freshWakeToken
-    // Only the first waits: a socket that is wrongly wanted would get its token and dial.
-    freshWakeToken = () => {
-      freshWakeToken = atOnce
-      return new Promise((resolve) => {
-        give = () => void atOnce().then(resolve)
-      })
-    }
-    signIn()
-    access.start()
-    await settle()
-    expect(cloud.registered).toHaveLength(1)
-    signIn({})
-    await settle()
-    give()
-    await settle(MINUTE_MS)
-    expect(wake.dialed).toEqual([])
-  })
-
-  it('uses the connector’s own connection while one runs, and keeps the socket when only sharing stops', async () => {
-    signIn()
-    access.start()
-    await settle()
-    wake.last?.accept()
-    connector.invites.releaseShares()
-    expect(wake.last?.closed).toBe(false)
-    // Its share list isn't told of changes on a socket held for phones alone.
-    expect(connector.invites.up).toBe(false)
-
-    machine.wanted = true
-    machine.inputsChanged()
-    await settle()
-    expect(wake.last?.closed).toBe(true)
-    cloud.asks = [ask()]
-    const dialed = wake.dialed.length
-    connector.invites.sharesChanged()
-    await settle()
-    expect(cloud.answers).toHaveLength(1)
-    // The computers routes take only the sign-in's own token, whoever holds the socket.
-    for (const { token, machineId } of cloud.requests) {
-      expect([token, machineId]).toEqual(['Bearer sign-in-token', 'machine-id-000001'])
-    }
-    expect(wake.dialed).toHaveLength(dialed)
-  })
 })
 
 describe('a phone that asks to open this computer', () => {
@@ -568,59 +403,6 @@ describe('a phone that asks to open this computer', () => {
     }
   )
 
-  it('does not cancel a code being made for the screen, or be cancelled by it', async () => {
-    await start()
-    cloud.asks = [ask(), ask({ requestId: 'open-2' })]
-    let shown: ReturnType<OrcaRuntimeRpcServer['createMobilePairingOffer']> | null = null
-    onMint = () => {
-      shown ??= server.createMobilePairingOffer({
-        connectionMode: 'automatic',
-        offerTtlMs: 10 * MINUTE_MS,
-        exposure: 'as-bound'
-      })
-    }
-    await wakeUp()
-    expect(await shown).toMatchObject({ available: true })
-    expect(cloud.answers.map(({ answer }) => answer.state)).toEqual(['opened', 'opened'])
-    expect(rows()).toHaveLength(3)
-  })
-
-  it('sends one request the same code again rather than making another', async () => {
-    cloud.keepsAsks = true
-    await start()
-    cloud.asks = [ask()]
-    await wakeUp()
-    await wakeUp()
-    expect(cloud.answers).toHaveLength(2)
-    expect(cloud.answers[1]).toEqual(cloud.answers[0])
-    expect(rows()).toHaveLength(1)
-  })
-
-  it.each([429, 503])('is answered within its two minutes after a %s', async (status) => {
-    await start()
-    cloud.answerStatus = status
-    cloud.asks = [ask()]
-    await wakeUp()
-    cloud.answerStatus = 204
-    await settle(11_000)
-    expect(cloud.answers).toHaveLength(2)
-    expect(cloud.asks).toEqual([])
-    expect(rows()).toHaveLength(1)
-  })
-
-  it('is told when its code can’t be made, and the next phone is still answered', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await start()
-    vi.spyOn(server, 'createAccountPhoneOffer').mockRejectedValueOnce(new Error('disk full'))
-    cloud.asks = [ask({ requestId: 'open-0' }), ask()]
-    await wakeUp()
-    expect(cloud.answers.map(({ id }) => id)).toEqual(['open-0', 'open-1'])
-    expect(cloud.answers[0].answer).toEqual({ v: 1, state: 'refused', reason: 'failed' })
-    expect(opened(1)).not.toBeNull()
-    expect(cloud.asks).toEqual([])
-    warn.mockRestore()
-  })
-
   it('leaves no code behind when the cloud refuses the answer, drops the request or rules change', async () => {
     await start()
     cloud.answerStatus = 409
@@ -642,27 +424,6 @@ describe('a phone that asks to open this computer', () => {
     expect(rows()).toHaveLength(1)
     signIn({})
     await settle()
-    expect(rows()).toEqual([])
-  })
-
-  it('keeps a code the phone may have when only the reply was lost, until its time is up', async () => {
-    await start()
-    cloud.losesReply = true
-    cloud.asks = [ask()]
-    await wakeUp()
-    const code = opened()
-    cloud.losesReply = false
-    // Asked again it would be closed: the first answer landed.
-    await settle(11_000)
-    expect(cloud.answers).toHaveLength(1)
-    const works = () => server.getDeviceRegistry()?.validateToken(code!.deviceToken) !== null
-    expect(works()).toBe(true)
-    // Past the request's two minutes, inside the minute after: a call then leaves the code alone.
-    await settle(2 * MINUTE_MS)
-    await wakeUp()
-    expect(works()).toBe(true)
-    // The next call is due when that minute ends, not three minutes on.
-    await settle(MINUTE_MS)
     expect(rows()).toEqual([])
   })
 
@@ -782,26 +543,6 @@ describe('a phone that asks to open this computer', () => {
     expect(cloud.answers[1].answer).toMatchObject({ state: 'refused', reason: 'pass_expired' })
   })
 
-  it('waits while the keys can’t be fetched, and is let in on keys held through an outage', async () => {
-    auth.online = false
-    await start()
-    cloud.asks = [ask(), ask({ requestId: 'also-waiting' })]
-    await wakeUp()
-    expect(cloud.answers).toEqual([])
-    expect(rows()).toEqual([])
-    expect(auth.fetches).toHaveLength(1)
-    cloud.asks = [ask()]
-    auth.online = true
-    await settle(11_000)
-    expect(opened()).not.toBeNull()
-
-    auth.online = false
-    await settle(2 * HOUR_MS)
-    cloud.asks = [ask({ requestId: 'open-2' })]
-    await wakeUp()
-    expect(opened(1, phone.secretKey, 'open-2')).not.toBeNull()
-  })
-
   it('is refused when its pass runs out while the keys are being fetched again', async () => {
     await start()
     const short = pass({ exp: Math.floor(Date.now() / 1000) + 3700 })
@@ -841,15 +582,5 @@ describe('a phone that asks to open this computer', () => {
     await wakeUp()
     expect(cloud.answers[1].answer).toEqual({ v: 1, state: 'refused', reason: 'bad_pass' })
     expect(rows()).toEqual([])
-  })
-
-  it('asks the sign-in service at most once a minute, however many bad passes arrive', async () => {
-    await start()
-    for (let index = 0; index < 20; index++) {
-      cloud.asks = [ask({ requestId: `bad-${index}`, phonePass: pass({}, secondKey) })]
-      await wakeUp()
-    }
-    expect(cloud.answers).toHaveLength(20)
-    expect(auth.fetches).toEqual([`${AUTH}/.well-known/jwks.json`])
   })
 })

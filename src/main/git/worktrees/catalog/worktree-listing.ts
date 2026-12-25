@@ -10,6 +10,7 @@ import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir
 import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
 import { toWslExecutionSpace, wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   isSameRepoCommonDir,
   readCommonDirMarker,
@@ -51,25 +52,6 @@ export async function listWorktreeGraph(
       return []
     }
     console.warn(`[git/worktree] listWorktreeGraph failed for ${repoPath}:`, err)
-    return []
-  }
-}
-
-export async function listWorktreesUnshared(
-  repoPath: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<GitWorktreeInfo[]> {
-  try {
-    const worktrees = await readTranslatedWorktreeGraph(repoPath, options)
-    const visibleWorktrees = options.includeCreatePreparations
-      ? worktrees
-      : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-    return await annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
-  } catch (err) {
-    if (await isTrueEmptyWorktreeListing(repoPath, err)) {
-      return []
-    }
-    console.warn(`[git/worktree] listWorktrees failed for ${repoPath}:`, err)
     return []
   }
 }
@@ -162,7 +144,7 @@ async function readRepoCommonDirFromDisk(
     if (isDefinitiveAbsence(error)) {
       return undefined
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw new Error(`repo common dir unverifiable: could not read ${dotGit}: ${reason}`, {
       cause: error
     })

@@ -62,13 +62,6 @@ let tabMembershipCache: TabMembershipCache | null = null
 let paneWorktreeProjectionCache: PaneWorktreeProjectionCache | null = null
 let orchestrationIndexCache: OrchestrationIndexCache | null = null
 
-export function releaseWorktreeAgentOrchestrationIndexCache(): void {
-  runtimeEntriesCache = null
-  tabMembershipCache = null
-  paneWorktreeProjectionCache = null
-  orchestrationIndexCache = null
-}
-
 /** Key on live attribution for exact runtime pane keys, preserving early SSH rows and ignoring stale entry.paneKey fields. */
 function projectPaneWorktreeIds(
   runtimeSource: OrchestrationIndexState['runtimeAgentOrchestrationByPaneKey'],

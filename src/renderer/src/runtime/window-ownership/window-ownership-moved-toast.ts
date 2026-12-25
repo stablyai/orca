@@ -22,14 +22,14 @@ function activeWorkspaceIdentityOfStore(): WorkspaceIdentity | null {
   return workspaceIdentityForRenderer(state.activeWorktreeId, state.activeWorkspaceExecutionHostId)
 }
 
-/** Show reparent (W6) and move-failure toasts for multi-window ownership changes; closing/moving back is silent. */
+/** Show reparent and move-failure toasts for multi-window ownership changes; closing/moving back is silent. */
 export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void {
   const ownership = window.api.ownership
   if (!ownership?.onMoved) {
     return
   }
 
-  // Track the selected workspace just before ownership changes so W6 can still toast after selection sync switches away.
+  // Track the selected workspace just before ownership changes so the reparent toast can still show after selection sync switches away.
   let displacedActiveWorkspace: WorkspaceIdentity | null = null
 
   unsubs.push(
@@ -77,7 +77,7 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
   unsubs.push(
     ownership.onMoved((notice) => {
       const thisKey = currentWindowKey()
-      // W6: when re-parenting moves the selected workspace out of this window, tell the user where it went.
+      // When re-parenting moves the selected workspace out of this window, tell the user where it went.
       if (
         notice.reason !== 'reparent' ||
         notice.fromWindowKey !== thisKey ||
@@ -123,7 +123,10 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
   if (ownership.onMoveFailed) {
     unsubs.push(
       ownership.onMoveFailed((notice) => {
-        toast.error(moveFailedMessage(notice))
+        // Main may report one failed move twice.
+        toast.error(moveFailedMessage(notice), {
+          id: `window-move-failed:${notice.targetWindowKey}`
+        })
       })
     )
   }

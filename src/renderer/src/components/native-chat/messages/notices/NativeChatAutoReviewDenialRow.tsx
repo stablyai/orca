@@ -2,7 +2,6 @@ import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { AgentSessionAutoReviewApprovalResult } from '../../../../../../shared/agent-session/requests/approvals/agent-session-auto-review-approval'
 import type { CodexAutoReviewDenial } from '../../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
@@ -42,11 +41,10 @@ export function NativeChatAutoReviewDenialRow({
     }
     setPending(true)
     // The answer is set before the guard clears, so the row never shows Approve again in between.
-    await callRuntimeRpc<AgentSessionAutoReviewApprovalResult>(
-      owner.target,
-      'agentSession.approveAutoReviewDenial',
-      { sessionId: owner.sessionId, itemId }
-    )
+    await callRuntimeRpc(owner.target, 'agentSession.approveAutoReviewDenial', {
+      sessionId: owner.sessionId,
+      itemId
+    })
       .then(
         ({ status }) =>
           setAnswer(

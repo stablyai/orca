@@ -5,6 +5,7 @@ import {
   onQueuedRestartPaneBound,
   selectReadyAccountRestartPtyIds
 } from './pane-account-restart-readiness'
+import { callOffRestartTypedIn } from '@/lib/provider-accounts/restart-typing-hold'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
 import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
@@ -62,6 +63,9 @@ export function useReadyPaneAccountRestarts({
           continue
         }
         focusOnRestart = verification.focusOnRestart
+      }
+      if (callOffRestartTypedIn(ptyId, { worktreeId, tabId, leafId: pane.leafId })) {
+        continue
       }
       const agent = consumePendingPaneAccountRestart(ptyId)
       const startup = agent ? buildAccountRestartStartup(agent, pane.leafId) : null

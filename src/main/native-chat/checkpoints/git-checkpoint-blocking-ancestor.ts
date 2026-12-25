@@ -1,11 +1,11 @@
 import { lstat, stat } from 'node:fs/promises'
-import { fsErrorCode } from './git-checkpoint-attributes-guard'
 import {
   buildCheckpointEnv,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 type AncestorKind = 'dir' | 'dirLink' | 'nonDir' | 'missing'
 
@@ -18,7 +18,7 @@ async function ancestorKind(hostPath: string): Promise<AncestorKind> {
   try {
     info = await lstat(hostPath)
   } catch (error) {
-    return fsErrorCode(error) === 'ENOENT' ? 'missing' : 'dir'
+    return isFileMissing(error) ? 'missing' : 'dir'
   }
   if (info.isDirectory()) {
     return 'dir'

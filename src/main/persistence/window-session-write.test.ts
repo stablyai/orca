@@ -195,8 +195,6 @@ const FIELDS: {
     })),
   localOnlyScrollbackByTabId: (ws) => by(ws, tab, (w) => ({ [leaf(w)]: 'scrollback' })),
   remoteSessionIdsByTabId: (ws) => by(ws, tab, (w) => `${w.n}-session`),
-  desktopRelayOwnerByTabId: () => ({}),
-  desktopRelayAdoptionVersion: () => undefined,
   browserPagesByWorkspace: (ws) =>
     by(
       ws,
@@ -509,7 +507,6 @@ describe('a window save', () => {
   it('saves and loads a paired-server partition byte-identically', async () => {
     const pairedSave: WorkspaceSessionState = {
       ...ownSave(),
-      desktopRelayOwnerByTabId: undefined,
       terminalSurfaceTombstonesByPaneKey: {},
       terminalTopologyRevisionByRepoId: {}
     }

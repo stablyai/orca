@@ -74,7 +74,7 @@ const MOBILE_BOT_CARDS: NativeChatPhoneBotCardRenderers<
     <MobileBotToolAddedCard added={added} timestamp={timestamp} fontScale={fontScale} />
   ),
   webhook: (directive, { fontScale }) => (
-    <MobileBotWebhookCard directive={directive} fontScale={fontScale} />
+    <MobileBotWebhookCard key={directive.hookId} directive={directive} fontScale={fontScale} />
   )
 }
 

@@ -2,7 +2,7 @@
 // except rename, which also admits rename-only clients (requireRenameStructuredHost).
 // Legacy tab restore may still install the host for fallback rows; that never admits agentSession calls.
 
-import { assertBotGroupSessionAccess } from '../../../../../bots/bot-group-session-access'
+import { assertBotGroupSessionAccess } from '../../../../../bots/groups/bot-group-session-access'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'

@@ -23,7 +23,7 @@ import { getWorkItemDetails } from '../../../github/work-items/work-item-details
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
@@ -41,7 +41,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
     query?: string,
     page?: number,
     noCache?: boolean,
-    /** A client's Tasks Refresh, search or single-repo open; anything else is passive (E9). */
+    /** A client's Tasks Refresh, search or single-repo open; anything else is passive. */
     options: { wakeWslDistro?: boolean } = {}
   ): Promise<ListWorkItemsResult<MainWorkItem>> {
     const repo = await this.deps.resolveRepo(repoSelector)
@@ -70,7 +70,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
     limit?: number,
     page?: number,
     noCache?: boolean,
-    /** A client's Tasks Refresh, search or single-repo open; anything else is passive (E9). */
+    /** A client's Tasks Refresh, search or single-repo open; anything else is passive. */
     options: { wakeWslDistro?: boolean } = {}
   ): Promise<ListWorkItemsBatchResult<MainWorkItem>> {
     const repo = await this.deps.resolveRepo(repoSelector)
@@ -99,7 +99,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
   ): Promise<Awaited<ReturnType<typeof listIssues>>['items']> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const localGitArgs = this.deps.getLocalGitArgs(repo)
-    // No client marks this a user act, so it never starts a stopped WSL distro (E9).
+    // No client marks this a user act, so it never starts a stopped WSL distro.
     const result = await readGitHubRepoPathUnlessWslStopped(
       repo.path,
       localGitArgs[0]?.wslDistro,
@@ -128,7 +128,8 @@ export class RuntimeGitHubRepositoryQueryCommands {
       type,
       getRepoRoutingConnectionId(repo),
       this.deps.getLocalGitArgs(repo)[0] ?? {},
-      repo.issueSourcePreference
+      repo.issueSourcePreference,
+      { rejectOnFailure: true }
     )
   }
 
@@ -137,7 +138,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
     ownerRepo: { owner: string; repo: string; host?: string },
     number: number,
     type: 'issue' | 'pr',
-    options: { preview?: boolean } = {}
+    options: { preview?: boolean; speculative?: boolean } = {}
   ): Promise<Awaited<ReturnType<typeof getWorkItemByOwnerRepo>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return getWorkItemByOwnerRepo(

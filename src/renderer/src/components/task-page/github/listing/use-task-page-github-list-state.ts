@@ -65,7 +65,7 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
   const paginationGenerationRef = useRef(0)
   // Why: entering Tasks with fresh cache still verifies remote status once, reconciled into existing rows to avoid a full table shuffle.
   const landingGitHubRefreshKeysRef = useRef<ReadonlySet<string>>(new Set())
-  // The list a settled landing read answered; only a changed one is the user's act (E9).
+  // The list a settled landing read answered; only a changed one is the user's act, which may start a stopped WSL distro.
   const settledLandingIntentRef = useRef<string | null>(null)
   // Why: split the display budget across repos so one provider page maps to one UI page without truncating rows later pages can't return.
   const githubPerRepoPageLimit = getTaskPagePerRepoLimit(

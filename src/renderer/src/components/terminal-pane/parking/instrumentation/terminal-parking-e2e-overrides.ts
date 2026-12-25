@@ -3,7 +3,6 @@ import {
   TERMINAL_TAB_COLD_PARK_DELAY_MS,
   type TerminalColdParkPolicyOverrides
 } from '../retention/terminal-hidden-view-parking'
-import '../output-watchers/terminal-parked-tab-watchers'
 import { getParkedTerminalWatcherTabIds } from '../output-watchers/terminal-parked-watcher-registry'
 import { resolveTabScrollbackBuffers } from '../../snapshots/leaf-scrollback-resolution'
 import { useAppStore } from '@/store/index'

@@ -7,8 +7,9 @@ import {
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
-import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
+import { quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
+import { isFileMissing } from '../../../../../shared/errors/errno-code'
 
 // Phones recheck auth on every frame and request; one stat a second bounds a disk revoke's lag.
 const EXTERNAL_EDIT_CHECK_INTERVAL_MS = 1000
@@ -265,7 +266,7 @@ function readRawRegistry(registryPath: string): string | null {
   try {
     return readFileSync(registryPath, 'utf-8')
   } catch (error) {
-    return isMissingFileError(error) ? null : `\u0000unreadable:${String(error)}`
+    return isFileMissing(error) ? null : `\u0000unreadable:${String(error)}`
   }
 }
 
@@ -279,6 +280,6 @@ function fileStamp(registryPath: string): string {
     return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
   } catch (error) {
     // Never equal to a real stamp, so the file appearing or vanishing is noticed.
-    return isMissingFileError(error) ? 'missing' : 'unstattable'
+    return isFileMissing(error) ? 'missing' : 'unstattable'
   }
 }

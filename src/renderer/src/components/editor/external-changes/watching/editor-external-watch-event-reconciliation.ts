@@ -10,7 +10,7 @@ import { getRecentSelfWrite } from '@/components/editor/external-changes/editor-
 import {
   hasActiveEditorPathMoves,
   isActiveMoveSourcePath
-} from '@/components/editor/file-ownership/editor-path-move-inflight'
+} from '@/lib/editor/file-operations/editor-path-move-inflight'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {

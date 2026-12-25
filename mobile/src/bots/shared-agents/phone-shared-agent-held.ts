@@ -10,12 +10,12 @@ import {
   sharedBotHeldChat,
   sharedBotHeldChatId,
   type SharedBotHeldChat
-} from '../../../../src/shared/bots/shared-bot-held-routing'
+} from '../../../../src/shared/bots/shared-with-me/shared-bot-held-routing'
 import {
   newSharedBotChatId,
   type SharedBotHeldState,
   type SharedBotHeldView
-} from '../../../../src/shared/bots/shared-bot-hosts'
+} from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import type { RpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import { MAX_HELD_MESSAGE_CHARS } from '../../../../src/shared/connector-share-contract'
 import type { SharedHostLink } from '../../../../src/shared/remote-runtime/relay/client/shared-host-relay-link'

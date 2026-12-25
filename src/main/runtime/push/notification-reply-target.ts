@@ -6,7 +6,7 @@ import type { MobileNotificationEvent } from './notifications/runtime-mobile-not
 import {
   botItemUidOfPaneKey,
   botGroupIdOfRoomPaneKey
-} from '../../../shared/bots/bot-notification-pane-keys'
+} from '../../../shared/bots/chats/bot-notification-pane-keys'
 
 export function notificationReplyTarget(
   runtime: OrcaRuntimeService,

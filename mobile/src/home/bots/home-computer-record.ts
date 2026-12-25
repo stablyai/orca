@@ -1,8 +1,8 @@
 // A paired computer's answers as Home draws them: each computer's latest good answer, fresh or kept.
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import type { KeptComputerAnswer, KeptComputerBots } from '../../bots/kept-computer-bots'
-import { hostBotsKey } from '../../bots/host-bots-read'
+import type { KeptComputerAnswer, KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HomeComputerBots } from './home-bots-query'
 
 /** How Home holds a computer's answer: read on this connection, kept while it may answer again, or

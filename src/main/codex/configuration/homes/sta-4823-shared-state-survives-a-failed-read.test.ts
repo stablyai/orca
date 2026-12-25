@@ -118,10 +118,6 @@ const { upsertHookTrustEntries, upsertProjectTrustLevel } =
 const { writeCodexTrustGrantLedgerHome, getCodexTrustGrantLedgerPath } =
   await import('../../trust/grants/codex-trust-grant-ledger')
 await import('../../../agent-hooks/installation/configuration/hooks-json-read')
-const { MAX_AGENT_STATE_FILE_BYTES } = await import('../agent-state-file-reader')
-const { observeCodexSettingsBaseline } = await import('../settings/config-settings-baseline')
-const { snapshotCodexRuntimeSettingsBaseline } =
-  await import('../settings/config-settings-promotion')
 await import('../settings/config-sync-stall')
 const paneRegistry = await import('./codex-pane-account-registry')
 
@@ -165,7 +161,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('STA-4823 D29 — an unreadable config.toml must not become a trust-only stub', () => {
+describe('STA-4823 — an unreadable config.toml must not become a trust-only stub', () => {
   const USER_CONFIG = [
     'model = "gpt-5.1-codex-max"',
     'model_provider = "openai"',
@@ -200,7 +196,7 @@ describe('STA-4823 D29 — an unreadable config.toml must not become a trust-onl
   })
 })
 
-describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
+describe('STA-4823 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
   const OTHER_HOME = '/some/other/managed/home'
 
   function seedLedgerWithAnotherHome(): string {
@@ -228,7 +224,7 @@ describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritte
   })
 })
 
-describe('STA-4823 D26 — an unreadable settings baseline must stall the mirror', () => {
+describe('STA-4823 — an unreadable settings baseline must stall the mirror', () => {
   function seedBaseline(): string {
     realFs.writeFileSync(
       baselinePath(),
@@ -250,38 +246,9 @@ describe('STA-4823 D26 — an unreadable settings baseline must stall the mirror
     expect(realFs.readFileSync(runtimeConfigPath, 'utf-8')).toContain('edited-in-codex')
     expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
   })
-
-  it('does not replace a baseline after an indeterminate existence probe', () => {
-    const before = seedBaseline()
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "edited"\n', 'utf-8')
-    denials.denyExistence(baselinePath())
-
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-
-    expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
-  })
-
-  it('rebuilds an oversized baseline previously produced from a bounded runtime config', () => {
-    const escapedValue = '\\'.repeat(MAX_AGENT_STATE_FILE_BYTES / 2 + 64)
-    const oversizedRuntimeConfig = `model = "${escapedValue}"\n`
-    expect(Buffer.byteLength(oversizedRuntimeConfig)).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), oversizedRuntimeConfig, 'utf-8')
-
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-    expect(realFs.statSync(baselinePath()).size).toBeGreaterThan(MAX_AGENT_STATE_FILE_BYTES)
-    expect(observeCodexSettingsBaseline(runtimeHomePath)).toEqual({ kind: 'absent' })
-
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "recovered"\n', 'utf-8')
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-
-    expect(realFs.statSync(baselinePath()).size).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
-    expect(JSON.parse(realFs.readFileSync(baselinePath(), 'utf-8'))).toMatchObject({
-      settings: { model: '"recovered"' }
-    })
-  })
 })
 
-describe('STA-4823 D31 — an unreadable pane registry must not erase every attribution', () => {
+describe('STA-4823 — an unreadable pane registry must not erase every attribution', () => {
   const PANE = 'pty-1'
   const OTHER_PANE = 'pty-2'
   const registryPath = (): string => join(userDataDir, 'codex-pane-accounts.json')

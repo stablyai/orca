@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -14,6 +15,8 @@ type BrowserDataImportSourceSelectProps = {
   options: readonly BrowserImportSourceOption[]
   selectedOption: BrowserImportSourceOption | null
   detectedBrowsersLoaded: boolean
+  searchFailed: boolean
+  onRetrySearch: () => void
   disabled: boolean
   onSelectKey: (key: string) => void
 }
@@ -22,12 +25,26 @@ export function BrowserDataImportSourceSelect({
   options,
   selectedOption,
   detectedBrowsersLoaded,
+  searchFailed,
+  onRetrySearch,
   disabled,
   onSelectKey
 }: BrowserDataImportSourceSelectProps): React.JSX.Element {
   const t = useTranslate()
   const fromLabelId = useId()
   if (options.length === 0 || !selectedOption) {
+    if (searchFailed && !detectedBrowsersLoaded) {
+      return (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-border/80 bg-card/60 px-4 py-5 text-center">
+          <p className="text-xs text-muted-foreground">
+            {t('browser.import.detectFailed', "Couldn't look for installed browsers.")}
+          </p>
+          <Button type="button" variant="outline" size="xs" onClick={onRetrySearch}>
+            {t('browser.import.retry', 'Retry')}
+          </Button>
+        </div>
+      )
+    }
     return (
       <div className="rounded-xl border border-border/80 bg-card/60 px-4 py-5 text-center">
         <p className="text-xs text-muted-foreground">

@@ -47,7 +47,10 @@ import { useTranslate } from '@/i18n/use-translate'
 export const MarkdownPreviewDocIndexContext = React.createContext(getMarkdownDocumentIndex([]))
 
 function hasMermaidCodeClass(value: unknown): boolean {
-  return typeof value === 'string' && /language-mermaid/.test(value)
+  return (
+    typeof value === 'string' &&
+    (/language-mermaid/.test(value) || /^language-mermaid(?:\s|$)/i.test(value))
+  )
 }
 
 function mermaidLinkHref(event: React.MouseEvent): string | undefined {
@@ -98,7 +101,7 @@ const annotatedBlockComponents = {
           onModifierClick={onModifierClick}
         />
       ) : (
-        <CodeBlockCopyButton {...props} wrapInPre={!classes.some(hasMermaidCodeClass)}>
+        <CodeBlockCopyButton {...props} wrapInPre={!hasMermaidCodeClass(classes.join(' '))}>
           {children}
         </CodeBlockCopyButton>
       )

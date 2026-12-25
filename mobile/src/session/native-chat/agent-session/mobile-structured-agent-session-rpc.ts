@@ -1,5 +1,5 @@
 import type { AgentSessionMutationResult } from '../../../../../src/shared/agent-session/agent-session-wire'
-import { SHARED_BOT_HOST_ERRORS } from '../../../../../src/shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import { RpcRefusedError } from '../../../transport/rpc/rpc-refused-error'
 import type {
   AgentSessionWireRefusalCode,

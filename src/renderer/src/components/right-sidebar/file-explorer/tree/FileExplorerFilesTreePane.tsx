@@ -15,6 +15,7 @@ import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import type { useFileExplorerTreePaneState } from './use-file-explorer-tree-pane-state'
+import { useFileExplorerShownReadError } from './use-file-explorer-shown-read-error'
 import type { WslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 
@@ -58,12 +59,11 @@ export function FileExplorerFilesTreePane({
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
-  const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  const rootCache = displayRootPath ? tree.shownDirCache[displayRootPath] : undefined
   const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
-    canOpenWorkspaceFileBrowserForPath,
     statusByRelativePath,
     folderStatusByRelativePath,
     deletion,
@@ -108,7 +108,8 @@ export function FileExplorerFilesTreePane({
   const isEmptyState = visibleRowCount === 0 && !inlineInput
   const isRootLoading = !rootCache || (!!displayRootPath && loadingDirPaths.has(displayRootPath))
   const isLoading = isEmptyState && isRootLoading
-  const treeError = displayRootPath ? (rootCache?.error ?? null) : rootError
+  const shownReadError = useFileExplorerShownReadError()
+  const treeError = shownReadError(displayRootPath ? (rootCache?.error ?? null) : rootError)
   const hasError = isEmptyState && !isLoading && treeError !== null
   const showTree = !isEmptyState
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.
@@ -203,9 +204,8 @@ export function FileExplorerFilesTreePane({
           deleteShortcutLabel={deletion.deleteShortcutLabel}
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
-          dirCache={tree.dirCache}
+          dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
-          canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}

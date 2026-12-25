@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/file-access/cross-platform-path'
 import { resolveCreatePathAlias } from '../../../workspaces/creation/worktree-create-in-flight'
 import { withoutWin32Namespace } from '../../../runtime/repositories/win32-namespaced-project-path'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type ClaimedCloneTarget = {
   canCleanup: boolean
@@ -15,6 +16,16 @@ export type ClaimedCloneTarget = {
 }
 
 type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>
+
+// A github.com repository is exactly owner/name, so anything after that belongs to a web page.
+// Git resolves dot segments itself, so an address holding one is left alone.
+const GITHUB_PAGE_URL =
+  /^(?!\S*\/\.\.?(?:[/?#]|$))(https?:\/\/(?:www\.)?github\.com\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
+
+/** The repository address for a pasted github.com page (pull request, branch, tab); other URLs are unchanged. */
+export function cloneUrlFromGitHubPage(url: string): string {
+  return GITHUB_PAGE_URL.exec(url)?.[1] ?? url
+}
 
 /** Path part of a clone source: scp-style host prefixes removed, URL schemes kept. */
 function cloneSourcePath(url: string): { path: string; windows: boolean } {
@@ -120,7 +131,7 @@ export async function claimCloneTarget(clonePath: string): Promise<ClaimedCloneT
       ownedDirectoryIdentity: cloneDirectoryIdentity(await lstat(clonePath))
     }
   } catch (error) {
-    if (isErrnoCode(error, 'EEXIST')) {
+    if (hasErrorCode(error, 'EEXIST')) {
       return { canCleanup: false, ownedDirectoryIdentity: null }
     }
     throw error
@@ -150,7 +161,7 @@ export async function cleanupClaimedCloneTarget(
       return
     }
   } catch (error) {
-    if (strict && !isErrnoCode(error, 'ENOENT')) {
+    if (strict && !isFileMissing(error)) {
       throw error
     }
     return
@@ -174,8 +185,4 @@ function isSameCloneDirectoryIdentity(
   b: CloneDirectoryIdentity
 ): boolean {
   return a.dev === b.dev && a.ino === b.ino && a.birthtimeMs === b.birthtimeMs
-}
-
-function isErrnoCode(error: unknown, code: string): boolean {
-  return error instanceof Error && (error as NodeJS.ErrnoException).code === code
 }

@@ -11,8 +11,8 @@ import {
   formatBotItemNumber,
   type BotItem,
   type BotItemStatus
-} from '../../../../../shared/bots/bot-items'
-import type { BotItemSearchMatch } from '../../../../../shared/bots/bot-items-search'
+} from '../../../../../shared/bots/items/bot-items'
+import type { BotItemSearchMatch } from '../../../../../shared/bots/items/bot-items-search'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
@@ -22,16 +22,16 @@ import {
   type BotItemGroups
 } from '../../../../../shared/bots/bot-item-groups'
 import { botErrorMessage } from '../bot-presentation'
-import { BotPanelSectionHeader } from '../BotPanelSection'
-import { useBotPanelFold, type BotPanelFoldId } from '../use-bot-panel-fold'
-import { BotNeedsYouSection, type BotNeedsYouAsks } from '../BotNeedsYouSection'
+import { BotPanelSectionHeader } from '../panel/BotPanelSection'
+import { useBotPanelFold, type BotPanelFoldId } from '../panel/use-bot-panel-fold'
+import { BotNeedsYouSection, type BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { botNeedsYouCount } from '../../../../../shared/bots/bot-now'
-import { NEEDS_YOU_CAP } from '../../../../../shared/bots/needs-you-fold'
+import { NEEDS_YOU_CAP } from '../../../../../shared/bots/needs-you/needs-you-fold'
 import { shownRowCount } from '../../../../../shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
 import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemSelectionPill } from './BotItemSelectionPill'
-import { botItemGroupName } from '../../../../../shared/bots/bot-item-status-name'
+import { botItemGroupName } from '../../../../../shared/bots/items/bot-item-status-name'
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'

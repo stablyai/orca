@@ -117,7 +117,7 @@ function retryReclaimAfterFailure(environmentId: string, error: unknown): void {
     return
   }
   if (
-    // A WSL host stopped idle stays down until a person asks for it (E9).
+    // A WSL host stopped idle stays down until a person asks for it.
     hasRuntimeRpcErrorCode(error, RUNTIME_IDLE_STOPPED_ERROR_CODE) ||
     !hostsPageHere(source.readState(), environmentId) ||
     !source.isInContact(environmentId)

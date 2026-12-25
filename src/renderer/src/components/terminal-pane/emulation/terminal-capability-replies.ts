@@ -8,7 +8,7 @@ import {
 } from '../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import { isTerminalPixelSizeQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { readTerminalMouseEncoding } from '../../../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
-import { guardParserHandler } from './terminal-parser-handler-guard'
+import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
 import { parseSgrMouseReport } from '../input/pointer/terminal-pointer-input-sequences'
 import { installProgramStatusQueryResponder } from '../../../../../shared/program-status/query-responder'
 import { terminalThemeColorSchemeReport } from '../appearance/terminal-view-attributes-publisher'

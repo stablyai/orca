@@ -37,7 +37,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
   onPausedOutputDropped?: () => void
   /** A complete, authoritative pushed snapshot replaced missing output. */
   onOutputGapRecovered?: () => void
-  onEnd?: (verdict: TerminalStreamEndVerdict) => void
+  /** `onChannel`: ended on a binary channel, so by a host whose `exited` is a recorded exit. */
+  onEnd?: (verdict: TerminalStreamEndVerdict, onChannel: boolean) => void
   onError?: (message: string) => void
   onFitOverrideChanged?: (event: {
     mode: 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit'
@@ -55,6 +56,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
 
 export type RemoteTerminalTransportCloseEvent = {
   recoverable: boolean
+  /** Why it is permanent, for a stream refused before it subscribed (`onError` tells the others). */
+  refusal?: string
   retryWithBackoff?: boolean
   /** This stream stopped answering while the shared connection may be healthy. */
   stalled?: true

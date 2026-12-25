@@ -1,5 +1,8 @@
 import type { OpenInMainWindowRequest } from '../../../../shared/window-ownership/main-window-view-request'
-import { openBotAutomation, openBotAutomations } from '@/components/bots/bot-automation-open'
+import {
+  openBotAutomation,
+  openBotAutomations
+} from '@/components/bots/automations/bot-automation-open'
 import { isSettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { openSkillsAfterSettings } from './open-skills-after-settings'

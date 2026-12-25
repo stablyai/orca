@@ -9,11 +9,11 @@ import type {
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
-} from '../host-env/types'
+} from '../../../pty/host-env/types'
 
 import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
 import type { finishPtyShutdown } from '../provider/liveness'
-import type { ResolvedPtyHost } from '../provider/registry'
+import type { ResolvedPtyHost } from '../../../providers/pty/registry'
 import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env-types'
 
 export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {

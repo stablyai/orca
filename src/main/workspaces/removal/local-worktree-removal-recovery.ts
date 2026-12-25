@@ -5,10 +5,7 @@ import {
   CheckoutIdentityRefusal
 } from '../../../shared/worktree/removal/removal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
-import {
-  formatWorktreeRemovalError,
-  isOrphanedWorktreeError
-} from '../../ipc/worktrees/paths/worktree-logic'
+import { formatWorktreeRemovalError, isOrphanedWorktreeError } from '../paths/worktree-logic'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import {
   normalizeLocalBranchRef,

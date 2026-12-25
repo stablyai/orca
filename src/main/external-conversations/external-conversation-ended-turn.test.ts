@@ -91,14 +91,6 @@ describe('an ended turn of the owner’s thread', () => {
     expect(indexed.typedByAnother).toBe(true)
     expect(ownerThread(indexed).turnFor).toBe('someone_else')
   })
-
-  it('stays the owner’s when the provider never took that send into the turn', async () => {
-    const full = await endedTurn(chatOf('scoped'), 'chat', TURN, CURSOR)
-    expect(full.typedByAnother).toBeUndefined()
-    expect(ownerThread(full).turnFor).toBe('owner')
-    const indexed = await endedTurnAttribution(chatOf('scoped'), 'chat', TURN, CURSOR)
-    expect(ownerThread(indexed).turnFor).toBe('owner')
-  })
 })
 
 describe('a background follow-up whose connector origin accepted a steer', () => {

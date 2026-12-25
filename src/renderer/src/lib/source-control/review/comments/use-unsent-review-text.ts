@@ -1,0 +1,85 @@
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
+import type { GitHubPRReviewEvent } from '../../../../../../shared/github/pull-requests/pr-review-submission'
+
+type UnsentReviewText = { body: string; verdict: GitHubPRReviewEvent; sending: boolean }
+
+const EMPTY: UnsentReviewText = { body: '', verdict: 'COMMENT', sending: false }
+
+// Session memory, like the New issue draft; its own store because it changes on every keystroke.
+const unsentTexts = new KeyedEntityStore<UnsentReviewText>()
+
+function read(key: string): UnsentReviewText {
+  return unsentTexts.get(key) ?? EMPTY
+}
+
+function write(key: string, patch: Partial<UnsentReviewText>): void {
+  unsentTexts.set(key, { ...read(key), ...patch })
+}
+
+/** Why: a verdict left without words must not wait, already picked, for the next visit. */
+export function discardBlankReviewText(key: string): void {
+  const { body, sending } = read(key)
+  if (!sending && !body.trim()) {
+    unsentTexts.delete(key)
+  }
+}
+
+function discardLeftBlank(key: string): void {
+  if (unsentTexts.keyListenerCount(key) === 0) {
+    discardBlankReviewText(key)
+  }
+}
+
+/** Resolves true once the text went out and nothing newer was typed over it. */
+async function send(key: string, post: () => Promise<boolean>): Promise<boolean> {
+  const { body, sending } = read(key)
+  if (sending) {
+    return false
+  }
+  write(key, { sending: true })
+  let sent = false
+  try {
+    sent = (await post()) && read(key).body === body
+  } finally {
+    if (sent) {
+      unsentTexts.delete(key)
+    } else if (unsentTexts.has(key)) {
+      write(key, { sending: false })
+      discardLeftBlank(key)
+    }
+  }
+  return sent
+}
+
+function useSubscribe(key: string) {
+  return useCallback(
+    (listener: () => void) => {
+      const unsubscribe = unsentTexts.subscribeKey(key, listener)
+      return () => {
+        unsubscribe()
+        discardLeftBlank(key)
+      }
+    },
+    [key]
+  )
+}
+
+export function useHasUnsentReviewText(key: string): boolean {
+  return useSyncExternalStore(useSubscribe(key), () => unsentTexts.has(key))
+}
+
+/** One text box; its unsent text outlives the box. `edited` is false until something is typed. */
+export function useUnsentReviewText(key: string) {
+  const text = useSyncExternalStore(useSubscribe(key), () => read(key))
+  const actions = useMemo(
+    () => ({
+      setBody: (body: string) => write(key, { body }),
+      setVerdict: (verdict: GitHubPRReviewEvent) => write(key, { verdict }),
+      send: (post: () => Promise<boolean>) => send(key, post),
+      discard: () => unsentTexts.delete(key)
+    }),
+    [key]
+  )
+  return { ...text, edited: text !== EMPTY, ...actions }
+}

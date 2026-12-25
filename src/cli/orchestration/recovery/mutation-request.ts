@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { RuntimeClientError } from '../../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import { readRetryRequestFlag } from './retry-request-flag'
 import { orchestrationMutationRecoveryError } from './orchestration-mutation-recovery'
@@ -15,7 +15,7 @@ export async function callOrchestrationMutation<TResult>(
   flags: Map<string, string | boolean>,
   method: string,
   params: unknown,
-  options?: { timeoutMs?: number; orchestrationCapability?: string },
+  options?: Pick<RuntimeCallOptions, 'timeoutMs' | 'orchestrationCapability' | 'requestSelection'>,
   retryBudgetMs = 0
 ) {
   // Reuse one request id so retries replay the mutation instead of applying it twice.
@@ -75,7 +75,8 @@ export async function callOrchestrationMutation<TResult>(
         {
           // Only a fresh id that never got past the contract check is known not to have run.
           unsent: !retryRequest && !sentError && isRequestUnsent(error),
-          flags
+          flags,
+          method
         }
       )
     }

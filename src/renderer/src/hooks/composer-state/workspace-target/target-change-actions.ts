@@ -5,7 +5,6 @@ type TargetChangeActionsInput = Pick<
   ComposerModel,
   | 'baseBranch'
   | 'branchAutoNameRef'
-  | 'decisions'
   | 'folderSourceRepos'
   | 'hostOptions'
   | 'linkedWorkItem'
@@ -53,12 +52,12 @@ import {
 } from '@/lib/workspace/creation/project-host-setup-options'
 import { useAppStore } from '@/store/index'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+import { retargetGitHubPrStartPointSelection } from '../composer-decisions'
 
 export function useTargetChangeActions(input: TargetChangeActionsInput) {
   const {
     baseBranch,
     branchAutoNameRef,
-    decisions,
     folderSourceRepos,
     hostOptions,
     linkedWorkItem,
@@ -90,7 +89,6 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
     smartSourceSelectionRef,
     userSelectedHostRef
   } = input
-  const { retargetGitHubPrStartPointSelection } = decisions
 
   const handleRepoChange = useCallback(
     (
@@ -188,7 +186,6 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
       baseBranch,
       linkedWorkItem,
       repoId,
-      retargetGitHubPrStartPointSelection,
       setRepoId,
       branchAutoNameRef,
       setBaseBranch,

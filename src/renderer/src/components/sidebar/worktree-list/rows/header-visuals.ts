@@ -83,7 +83,7 @@ const OTHER_WINDOWS_GROUP_META = {
   icon: AppWindow
 } as const
 
-type SidebarHeaderVisual = {
+export type SidebarHeaderVisual = {
   icon: React.ComponentType<{ className?: string }>
   tone: string
   /** Set for headers the builder leaves unnamed: Pinned, All and the PR lanes. */

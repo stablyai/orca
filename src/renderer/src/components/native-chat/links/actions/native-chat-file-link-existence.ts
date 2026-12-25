@@ -19,6 +19,7 @@ import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence
 } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-existence'
+import { wslMovedChatPathText, type WslMovedChatFolder } from './wsl-moved-chat-folder'
 import { nativeChatRootName } from '../../../../../../shared/native-chat/file-access/native-chat-root-name'
 
 export const NativeChatFileLinkExistenceContext = createContext<NativeChatFileLinkExistence | null>(
@@ -28,6 +29,8 @@ export const NativeChatFileLinkExistenceContext = createContext<NativeChatFileLi
 export type NativeChatFileLinkHost = FileLinkHost & {
   /** The workspace's SSH connection; undefined while the store cannot name its host yet. */
   connectionId: string | null | undefined
+  /** The chat ran here before its project moved: its Windows paths are checked at their Linux ones. */
+  wslMove?: WslMovedChatFolder
 }
 
 export function createNativeChatFileLinkExistence(
@@ -43,7 +46,12 @@ export function createNativeChatFileLinkExistence(
 
   const checker = createNativeChatFileLinkChecker<FileLinkTarget>({
     lookup: (link) => {
-      const target = resolveFileLinkTarget(link, host)
+      const target = resolveFileLinkTarget(
+        host.wslMove
+          ? { ...link, pathText: wslMovedChatPathText(link.pathText, host.wslMove) }
+          : link,
+        host
+      )
       if (target?.isKnownWorktreeRoot) {
         return { kind: 'linked' }
       }
@@ -77,7 +85,9 @@ export function createNativeChatFileLinkExistence(
   })
   return {
     ...checker,
-    windowsHost: isWindowsFileLinkHost(host.cwd ?? host.worktreePath, host.worktreePath),
+    windowsHost: host.wslMove
+      ? isWindowsFileLinkHost(host.wslMove.oldRoot, host.wslMove.oldRoot)
+      : isWindowsFileLinkHost(host.cwd ?? host.worktreePath, host.worktreePath),
     rootName: nativeChatRootName(host.cwd ?? host.worktreePath)
   }
 }

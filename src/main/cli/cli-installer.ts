@@ -1,6 +1,7 @@
 import { mkdir, unlink } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   pruneAppImageExtractedRoots,
   removeAppImageInstalledPayloads
@@ -214,10 +215,7 @@ export class CliInstaller extends CliPathRegistration {
     try {
       await removeLinuxBareOrcaDispatcher(this.homePath)
     } catch (error) {
-      console.warn(
-        '[cli] Could not remove the bare orca dispatcher:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[cli] Could not remove the bare orca dispatcher:', errorMessage(error))
     }
   }
 

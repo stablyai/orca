@@ -1,5 +1,5 @@
-import { createInterface } from 'node:readline'
 import { extname, join } from 'node:path'
+import { readTranscriptLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import {
   openTranscriptReadStream,
   wslGatedReaddir,
@@ -192,7 +192,7 @@ async function readFirstCwd(
   signal?: AbortSignal
 ): Promise<string | null> {
   const input = openTranscriptReadStream(filePath, { encoding: 'utf-8' }, 'scan', signal)
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   let read = 0
   try {
     throwIfAiVaultScanCancelled(signal)
@@ -211,8 +211,7 @@ async function readFirstCwd(
     recordRefusal(issues, filePath, err, agent)
     return null
   } finally {
-    // readline.close() leaves its input open; destroy the stream after early exits and read failures.
-    lines.close()
+    // Destroy the stream after early exits and read failures.
     input.destroy()
   }
   return null

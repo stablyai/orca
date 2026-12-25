@@ -12,7 +12,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { countIo, expectIoAtScale } from '../../shared/testing/operation-count.test-support'
-import { newBotRecord } from '../bots/bot-new-record'
+import { newBotRecord } from '../bots/create/bot-new-record'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 // Bun snapshots named imports, so route them through the same objects countIo instruments.

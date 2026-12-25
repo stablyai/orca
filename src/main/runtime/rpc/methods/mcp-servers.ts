@@ -20,8 +20,8 @@ import {
   McpServersList
 } from '../../../../shared/rpc-contract/mcp-servers-params'
 import { botToolProblems } from '../../../bots/bot-tools-host'
-import { listProjectBoundBotHomeKeys } from '../../../bots/bot-project-session-context'
-import { botToolsEpoch } from '../../../bots/bot-tools-revision'
+import { listProjectBoundBotHomeKeys } from '../../../bots/workspaces/bot-project-session-context'
+import { botToolsEpoch } from '../../../bots/tools/bot-tools-revision'
 import {
   cancelHostListHealthChecks,
   joinHostListHealthCheck
@@ -306,6 +306,7 @@ export const MCP_SERVER_METHODS = [
     requires: ['unshownPlacement'],
     ...notShared('workspace'),
     params: McpServerSessions,
-    handler: (_params, context) => onHost(context, () => context.runtime.restartMcpStaleTerminals())
+    handler: (_params, context) =>
+      onHost(context, () => context.runtime.mcpStaleTerminals.restartIdle())
   })
 ]

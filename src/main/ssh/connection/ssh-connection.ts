@@ -15,7 +15,10 @@ import {
   isPassphraseError
 } from './reconnect/ssh-reconnect-error-classification'
 import type { SshExecOptions } from './ssh-exec-options'
-import { isCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
+import {
+  createCancelledConnectAttemptError,
+  isCancelledConnectAttemptError
+} from './reconnect/ssh-connect-attempt-cancellation'
 import type { FileUploadSession } from '../../providers/filesystem/provider-contract'
 import {
   openSshExecChannel,
@@ -149,6 +152,9 @@ export class SshConnection extends SshConnectionAttempt {
 
         if (attempt < INITIAL_RETRY_ATTEMPTS - 1) {
           await sleep(INITIAL_RETRY_DELAY_MS)
+          if (!this.isCurrentConnectAttempt(connectGeneration)) {
+            throw createCancelledConnectAttemptError()
+          }
         }
       }
     }

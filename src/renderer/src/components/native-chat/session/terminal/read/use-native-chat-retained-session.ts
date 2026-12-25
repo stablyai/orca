@@ -47,11 +47,13 @@ export function useNativeChatRetainedSession(
   })
   const sourceTrimHistory = session.trimHistory
   const trimHistory = useCallback(() => {
+    if (sourceTrimHistory?.() === false) {
+      return
+    }
     retentionRef.current.capture(
       identity,
       boundNativeChatWindow(messages, NATIVE_CHAT_INITIAL_LIMIT)
     )
-    sourceTrimHistory?.()
   }, [identity, messages, sourceTrimHistory])
   if (messages === session.messages && readPhase === session.readPhase) {
     return session

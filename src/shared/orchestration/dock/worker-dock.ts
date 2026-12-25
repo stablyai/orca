@@ -57,7 +57,9 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     settlement: z.string().nullable(),
     resultId: z.string().nullable(),
     stoppable: z.boolean(),
-    ownerActionsAvailable: z.boolean().default(true)
+    ownerActionsAvailable: z.boolean().default(true),
+    /** Where a live worker reports its status, so a client can follow it there. Absent from older hosts. */
+    paneKey: z.string().optional()
   })
 )
 export type WorkerDockEntry = z.infer<typeof WorkerDockEntry>

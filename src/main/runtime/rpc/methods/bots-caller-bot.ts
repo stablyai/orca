@@ -1,5 +1,5 @@
 import type { Bot } from '../../../../shared/bot-types'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../core'
 

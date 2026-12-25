@@ -4,6 +4,7 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 export const TERMINAL_SET_PANE_TITLE_COMMAND_SPEC: CommandSpec = {
   path: ['terminal', 'set-pane-title'],
   summary: 'Set or clear the title of one terminal pane',
+  rootHelp: { section: 'Terminals' },
   usage: 'orca terminal set-pane-title [--terminal <handle>] --title <text> [--json]',
   allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'title'],
   notes: [

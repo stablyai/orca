@@ -3,8 +3,28 @@ import { terminalDisplayModeSet } from '../mobile-session-terminal-operations'
 import { useMobileNativeChatTerminalStream } from '../../../session/native-chat/conversation/use-mobile-native-chat-terminal-stream'
 import type { MobileSessionTerminalSubscriptionModel } from './use-mobile-session-terminal-subscription'
 
+type MobileSessionTerminalStreamDisplayScope = Pick<
+  MobileSessionTerminalSubscriptionModel,
+  | 'client'
+  | 'activeHandle'
+  | 'coveredStreamRevision'
+  | 'terminalModes'
+  | 'deviceTokenRef'
+  | 'viewportRef'
+  | 'getTerminalPaneViewport'
+  | 'terminalUnsubsRef'
+  | 'subscribingHandlesRef'
+  | 'leaseOnlyHandlesRef'
+  | 'webReadyHandlesRef'
+  | 'activeSessionTab'
+  | 'nativeChatInputLeaseReady'
+  | 'showNativeChat'
+  | 'unsubscribeTerminal'
+  | 'subscribeToTerminal'
+>
+
 export function useMobileSessionTerminalStreamDisplay(
-  scope: MobileSessionTerminalSubscriptionModel
+  scope: MobileSessionTerminalStreamDisplayScope
 ) {
   const {
     client,

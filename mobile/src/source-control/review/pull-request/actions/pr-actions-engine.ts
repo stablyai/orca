@@ -159,7 +159,7 @@ export class PrActionsEngine {
     this.setError(outcome.error)
   }
 
-  /** `expectedHeadSha`: the PR head the user saw when choosing to merge; GitHub refuses if it moved. */
+  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved, except a GitLab rebase. */
   async merge(method?: GitHubPRMergeMethod, expectedHeadSha?: string | null): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg

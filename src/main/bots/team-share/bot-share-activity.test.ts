@@ -4,7 +4,7 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import { chatPaneKey as structuredAgentSessionStatusPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../bot.test-fixture'
-import { readBotActivity, type BotActivityHost } from '../bot-activity-host'
+import { readBotActivity, type BotActivityHost } from '../work/bot-activity-host'
 import { botShareActivityHost } from './bot-share-activity'
 
 const bot = makeTestBot({

@@ -9,24 +9,24 @@ import * as ipc from '../child-lifecycle/parcel-watcher-child-messaging'
 import * as recovery from './parcel-watcher-child-recovery'
 import { resetWatcherChildRegistryForTest } from '../child-lifecycle/parcel-watcher-child-registry'
 import { WatcherSupervisorCapacityWait } from './parcel-watcher-supervisor-capacity-wait'
-import { WatcherProcessCrashFuse } from './parcel-watcher-crash-fuse'
+import { WatcherProcessCrashFuse } from '../../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 import { WatcherDeliveryHealthMonitor } from '../event-delivery/parcel-watcher-delivery-health'
 import {
   type PendingWatcherUnsubscribe,
   resolvePendingWatcherUnsubscribes
 } from './parcel-watcher-host-subscriptions'
 import { cancelPendingWatcherSubscribe } from './parcel-watcher-pending-cancellation'
-import type { WatcherProcessFailure } from '../parcel-watcher-process-failure'
+import type { WatcherProcessFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type {
   WatcherProcessSubscribeOptions,
   WatcherToHostMessage
-} from '../parcel-watcher-process-protocol'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks,
   WatcherProcessSubscription,
   WatcherProcessSubscriptionRecord
-} from '../parcel-watcher-process-subscription'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import type { WatcherProcessSupervisorOptions } from './parcel-watcher-process-supervisor-options'
 import {
   sendWatcherSubscribe,

@@ -105,21 +105,6 @@ function readStructuredAgentJournalTurns(
   return { byAnchor, byTurnId }
 }
 
-export function selectStructuredAgentTurnTimings(
-  items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[] = []
-): ReadonlyMap<string, StructuredAgentTurnTiming | null> {
-  return readStructuredAgentJournalTurns(items, submissions).byAnchor
-}
-
-/** Null timing on older hosts without a host start lets surfaces fall back to local observation. */
-export function selectStructuredAgentRunningTurnTiming(
-  items: readonly AgentJournalRenderItem[],
-  turnId: string
-): StructuredAgentTurnTiming | null {
-  return readStructuredAgentJournalTurns(items).byTurnId.get(turnId) ?? null
-}
-
 /** The turn's opening send still awaits the host's answer, so its clock has not started. */
 export function structuredAgentTurnOpeningSendPending(
   turnKey: string | undefined,

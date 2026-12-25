@@ -11,13 +11,13 @@ import {
   isSafeAntigravityConversationId
 } from './antigravity-brain-paths'
 import { readSwarmMembersFile } from './antigravity-swarm-members'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const DB_SFX = ['', '-wal', '-shm', '-journal'] as const
 const BUSY_ERR = 'Antigravity conversation is changing in another process; try again in a moment.'
-const hasCode = (e: unknown, ...c: readonly string[]) =>
-  typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
 const statSafe = <T>(p: Promise<T>): Promise<T | null> =>
-  p.catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
+  p.catch((e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reject(e)))
 
 const snapDb = async (dir: string, id: string) =>
   (
@@ -194,7 +194,7 @@ export async function stageAntigravitySessionMigration(
         try {
           await fs.copyFile(src, tmp, constants.COPYFILE_EXCL)
         } catch (e) {
-          if (hasCode(e, 'ENOENT')) {
+          if (isFileMissing(e)) {
             gone = true
             break
           }

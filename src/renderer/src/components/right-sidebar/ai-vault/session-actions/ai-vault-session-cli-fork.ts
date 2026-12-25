@@ -30,7 +30,6 @@ import {
 } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { isResumableTuiAgent } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 
 /** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
@@ -41,10 +40,13 @@ export function aiVaultSessionCliForkWorktreeId(
   if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
     return null
   }
+  // A copy made through the chat is of what it runs now, never of a conversation it has left.
+  const copiesThroughChat =
+    agentForksThroughChat(session.agent) && session.structuredSession.agent === undefined
   const providerSession = getAiVaultAgentProviderSession(session)
   return providerSession &&
     isResumableTuiAgent(session.agent) &&
-    (agentForksThroughChat(session.agent) || getAgentForkArgv(session.agent, providerSession))
+    (copiesThroughChat || getAgentForkArgv(session.agent, providerSession))
     ? resume.worktreeId
     : null
 }

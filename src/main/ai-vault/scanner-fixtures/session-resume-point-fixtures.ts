@@ -2,7 +2,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setActiveSink } from '../../observability/tracer'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { isolatedScanRoots, writeJsonlFile } from './session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../session-scanner'
 import {
@@ -12,6 +11,7 @@ import {
 } from '../parse-cache/session-parse-cache-persistence'
 import { resetSessionParseCacheForTests } from '../parse-cache/session-parse-cache-store'
 import { setResumePointMinBytesForTests } from '../parse-cache/session-resume-points'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const RESUME_SESSION_ID = '019f0000-1111-7222-8333-444444444444'
 const BIG_OUTPUT = 'tool output '.repeat(20_000)
@@ -79,7 +79,7 @@ export async function createResumeHarness(
   const spans: Record<string, unknown>[] = []
   setActiveSink({
     push: (value) => {
-      if (isRecord(value)) {
+      if (isPlainRecord(value)) {
         spans.push(value)
       }
     },
@@ -108,7 +108,7 @@ export async function createResumeHarness(
       spans.length = 0
       const result = await scanAiVaultSessions({ ...roots, unlimited: true })
       const scanSpan = spans.find((span) => span.name === 'aiVault.scan')
-      return { result, stats: isRecord(scanSpan?.attributes) ? scanSpan.attributes : {} }
+      return { result, stats: isPlainRecord(scanSpan?.attributes) ? scanSpan.attributes : {} }
     },
     async restart(cacheDir = root) {
       await flushSessionParseCachePersist()

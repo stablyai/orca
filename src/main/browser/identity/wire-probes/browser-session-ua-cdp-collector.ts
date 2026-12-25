@@ -1,6 +1,6 @@
 import WebSocket from 'ws'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type BrowserSessionUaCdpRequest = Readonly<{
   targetType: string
@@ -18,7 +18,7 @@ type PendingRequest = {
 }
 
 function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return isRecord(value) ? value : undefined
+  return isPlainRecord(value) ? value : undefined
 }
 
 function readString(record: Record<string, unknown> | undefined, key: string): string | undefined {

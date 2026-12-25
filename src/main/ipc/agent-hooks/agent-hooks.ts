@@ -23,7 +23,7 @@ import { createAgentPaneAuthorityOwnership } from './agent-pane-authority-owners
 import {
   enrichAgentStatusIpcPayload,
   type AgentStatusRuntimeEnrichment
-} from './agent-status-ipc-boundary'
+} from '../../agent-hooks/observations/agent-status-ipc-boundary'
 
 export type AgentHookIpcRegistrar = IpcHandleRegistrar &
   AgentStatusNotifyRegistrar & {

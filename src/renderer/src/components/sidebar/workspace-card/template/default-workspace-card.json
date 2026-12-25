@@ -66,6 +66,7 @@
                 "marker": "=!place.deleteQuickAction ? null : vars.newStyle ? 'delete-covers-status' : 'delete-covers-end'"
               },
               "children": [
+                { "el": "LineProject", "when": "place.compactLine" },
                 { "el": "LineAgent", "when": "place.compactLine" },
                 {
                   "el": "RepoChip",
@@ -190,6 +191,7 @@
             { "el": "DeleteQuickAction", "when": "place.deleteQuickAction" }
           ]
         },
+        { "el": "LineProjectName", "when": "place.compactLine" },
         {
           "el": "Row",
           "when": "vars.hasMetaRow",

@@ -9,6 +9,7 @@ import {
   wslBridgeOfflineDrivePath,
   wslBridgeOfflineProjectRepoIds
 } from '@/components/wsl-move/wsl-bridge-offline'
+import { useWslMoveRefusesRepo } from '@/components/wsl-move/use-wsl-move-refuses-repo'
 import { appStoreActions } from '@/store/actions'
 
 /**
@@ -25,6 +26,7 @@ export function RepoWslBridgeOfflineIndicator({
   drive: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const cannotMove = useWslMoveRefusesRepo(drive ? null : repo, distro)
   const drivePath = drive ? wslBridgeOfflineDrivePath(repo.path) : null
   const remove = (): void =>
     useAppStore.getState().openModal('confirm-remove-folder', {
@@ -35,6 +37,7 @@ export function RepoWslBridgeOfflineIndicator({
   return (
     <WslBridgeOfflineIndicator
       distro={distro}
+      cannotMove={cannotMove}
       drive={
         drive
           ? {
@@ -67,11 +70,17 @@ export function RepoWslBridgeOfflineIndicator({
                   'Orca no longer opens Windows-drive projects through WSL, and opening them at their drive path is paused for now. You can remove this project from Orca. Your files stay where they are.'
                 )
               : step === 'convert'
-                ? t(
-                    'wslMove.offline.wsl1',
-                    '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.',
-                    { distro, command: wslSetVersion2Command(distro) }
-                  )
+                ? cannotMove
+                  ? t(
+                      'wslMove.offline.wsl1CannotMove',
+                      '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then open this menu again to see how to use this project on its host, or remove it from Orca.',
+                      { distro, command: wslSetVersion2Command(distro) }
+                    )
+                  : t(
+                      'wslMove.offline.wsl1',
+                      '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.',
+                      { distro, command: wslSetVersion2Command(distro) }
+                    )
                 : step === 'restart'
                   ? t(
                       'wslMove.offline.restartWhy',
@@ -82,11 +91,17 @@ export function RepoWslBridgeOfflineIndicator({
                         'wslMove.offline.pausedWhy',
                         'Orca no longer opens WSL projects from Windows, and moves to WSL hosts are paused for now. You can remove this project from Orca. Your files stay where they are.'
                       )
-                    : t(
-                        'wslMove.offline.why',
-                        'Orca no longer opens WSL projects from Windows. Move this project to the {{distro}} host to keep using it, or remove it from Orca. Your files stay where they are.',
-                        { distro }
-                      )
+                    : step === 'cannotMove'
+                      ? t(
+                          'wslMove.offline.cannotMoveWhy',
+                          'Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are.',
+                          { distro }
+                        )
+                      : t(
+                          'wslMove.offline.why',
+                          'Orca no longer opens WSL projects from Windows. Move this project to the {{distro}} host to keep using it, or remove it from Orca. Your files stay where they are.',
+                          { distro }
+                        )
       }
       only={() => ({ kind: 'repo', id: repo.id })}
       onRemove={remove}

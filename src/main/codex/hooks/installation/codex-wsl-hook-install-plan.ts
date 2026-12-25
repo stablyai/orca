@@ -144,7 +144,7 @@ function scheduleWslLinuxPathCanonicalization(
   )
 }
 
-// A background probe must not start a stopped distro (E9); a user act for it passes the gate.
+// A background probe must not start a stopped distro; a user act for it passes the gate.
 async function runCanonicalizeExec(distro: string, args: string[]): Promise<string> {
   const blocked = await blockedWslDistroForExec(distro)
   if (blocked) {

@@ -82,12 +82,6 @@ type ResolveSourceControlAiInput = {
   prCreationProductDefaults?: SourceControlAiPrCreationDefaults
 }
 
-export type ResolveSourceControlAiPrCreationDefaultsInput = {
-  settings: Pick<GlobalSettings, 'commitMessageAi' | 'sourceControlAi'>
-  repo?: Pick<Repo, 'sourceControlAi'> | null
-  prCreationProductDefaults?: SourceControlAiPrCreationDefaults
-}
-
 const COMMAND_TEMPLATE_EMPTY = {
   commitMessage: 'commandTemplateEmptyCommitMessage',
   pullRequest: 'commandTemplateEmptyPullRequest',

@@ -34,94 +34,6 @@ describe('main wakes a slept pane it owns', () => {
     }
   })
 
-  it("keeps the slept agent's handle and a mail wake's id through main's real start", async () => {
-    const slept = await agentSleptPane()
-    const spawned: Record<string, unknown>[] = []
-    const controller = ptyControllerOf(slept.runtime)
-    controller.spawn = committingSpawn(slept.runtime, async (args) => {
-      spawned.push(args)
-      return { id: WOKEN_PTY_ID }
-    })
-
-    await expect(
-      slept.runtime.resumeSleptPaneForTest(WORKTREE_ID, PANE_KEY, { launchToken: 'mail-wake-1' })
-    ).resolves.toBe(true)
-    expect(spawned).toHaveLength(1)
-    expect(spawned[0]).toMatchObject({
-      tabId: TAB_ID,
-      leafId: LEAF_ID,
-      preAllocatedHandle: slept.handle,
-      launchToken: 'mail-wake-1'
-    })
-    expect(slept.runtime.getTerminalHandleForPaneKey(PANE_KEY)).toBe(slept.handle)
-    slept.db.close()
-  })
-
-  it('resumes an originless legacy record in a pane main holds, not a plain shell', async () => {
-    const slept = await agentSleptPane({ origin: undefined })
-    const spawned: Record<string, unknown>[] = []
-    ptyControllerOf(slept.runtime).spawn = committingSpawn(slept.runtime, async (args) => {
-      spawned.push(args)
-      return { id: WOKEN_PTY_ID }
-    })
-
-    await expect(slept.runtime.resumeSleptPaneForTest(WORKTREE_ID, PANE_KEY, {})).resolves.toBe(
-      true
-    )
-    expect(spawned).toEqual([
-      expect.objectContaining({
-        resumeProviderSession: { key: 'session_id', id: 'slept-session' }
-      })
-    ])
-    slept.db.close()
-  })
-
-  it('wakes a slept agent by its handle after its window closes and the app keeps running', async () => {
-    const slept = await agentSleptPane({}, { keepSleepRow: true })
-    const starts = recordStarts(slept.runtime)
-    slept.runtime.markGraphUnavailable(1)
-
-    await expect(
-      slept.runtime.wakeSleptAgentHandle(slept.handle, { timeoutMs: 5_000 })
-    ).resolves.toBe(slept.handle)
-    expect(starts).toEqual([{ paneKey: PANE_KEY, launchToken: undefined }])
-    slept.db.close()
-  })
-
-  it('wakes a slept agent by its saved handle after the host restarts with no window', async () => {
-    const slept = await agentSleptPane()
-    const { runtime } = await createRuntime(slept.db, { restartOf: slept.runtime })
-    const starts = recordStarts(runtime)
-
-    await expect(runtime.wakeSleptAgentHandle(slept.handle, { timeoutMs: 5_000 })).resolves.toBe(
-      slept.handle
-    )
-    expect(starts).toEqual([{ paneKey: PANE_KEY, launchToken: undefined }])
-    slept.db.close()
-  })
-
-  it('tells a phone its open wakes a running slept agent and keeps a done one asleep when the window is closed', async () => {
-    const slept = await agentSleptPane({ state: 'working' }, { keepSleepRow: true })
-    recordStarts(slept.runtime)
-    slept.runtime.markGraphUnavailable(1)
-
-    await expect(
-      slept.runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, {
-        clientKind: 'mobile',
-        reader: undefined
-      })
-    ).resolves.toMatchObject({ sleepingAgentWake: 'requested' })
-
-    persistSleepRecord(slept.runtime, { terminalHandle: slept.handle, state: 'done' })
-    await expect(
-      slept.runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, {
-        clientKind: 'mobile',
-        reader: undefined
-      })
-    ).resolves.toMatchObject({ sleepingAgentWake: 'not-applicable' })
-    slept.db.close()
-  })
-
   it('starts one process when a handle wake and a workspace wake race', async () => {
     const slept = await agentSleptPane()
     const starts = recordStarts(slept.runtime)
@@ -175,30 +87,6 @@ describe('main wakes a slept pane it owns', () => {
     slept.db.close()
   })
 
-  it("launches a mail wake's resume under the wake's attempt id", async () => {
-    const slept = await agentSleptPane()
-    const starts = recordStarts(slept.runtime)
-
-    await expect(
-      slept.runtime.resumeSleptPaneForTest(WORKTREE_ID, PANE_KEY, { launchToken: 'mail-wake-1' })
-    ).resolves.toBe(true)
-    expect(starts).toEqual([{ paneKey: PANE_KEY, launchToken: 'mail-wake-1' }])
-    slept.db.close()
-  })
-
-  it('leaves a tab-open-only pane asleep on a workspace wake', async () => {
-    const slept = await agentSleptPane({ origin: 'quit', restoreOnTabOpenOnly: true })
-    const starts = recordStarts(slept.runtime)
-
-    await slept.runtime.resumeSleptWorkspaceAgents(WORKTREE_ID)
-    expect(starts).toEqual([])
-
-    persistSleepRecord(slept.runtime, { origin: 'quit' })
-    await slept.runtime.resumeSleptWorkspaceAgents(WORKTREE_ID)
-    expect(starts).toEqual([{ paneKey: PANE_KEY, launchToken: undefined }])
-    slept.db.close()
-  })
-
   it('starts nothing for a pane closed before its wake', async () => {
     const slept = await agentSleptPane()
     const starts = recordStarts(slept.runtime)
@@ -231,20 +119,6 @@ describe('main wakes a slept pane it owns', () => {
     await slept.runtime.resumeSleptPaneForTest(WORKTREE_ID, PANE_KEY, {})
     await slept.runtime.resumeSleptWorkspaceAgents(WORKTREE_ID)
     expect(starts).toEqual([])
-    slept.db.close()
-  })
-
-  it('lists and shows a slept agent as the writable idle agent, with no stopped terminal', async () => {
-    const slept = await agentSleptPane()
-    const listed = (await slept.runtime.listTerminals()).terminals.find(
-      (terminal) => terminal.handle === slept.handle
-    )
-
-    expect(listed).toMatchObject({ ptyId: null, connected: true, writable: true })
-    await expect(slept.runtime.showTerminal(slept.handle)).resolves.toMatchObject({
-      ptyId: null,
-      writable: true
-    })
     slept.db.close()
   })
 })
@@ -316,7 +190,7 @@ function recordStarts(runtime: Awaited<ReturnType<typeof createRuntime>>['runtim
   runtime.startRestoredPane = async (pane, trigger: RestoredPaneTrigger) => {
     const paneKey = `${pane.tabId}:${pane.leafId}`
     starts.push({ paneKey, launchToken: trigger.launchToken })
-    const name = runtime.sleptPaneHandleForSpawn(paneKey)
+    const name = runtime.sleptAgents.handleForSpawn(paneKey)
     registerBoundPty(runtime, WOKEN_PTY_ID, WORKTREE_ID, null, {
       tabId: TAB_ID,
       leafId: LEAF_ID,

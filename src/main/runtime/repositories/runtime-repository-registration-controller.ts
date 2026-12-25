@@ -23,6 +23,7 @@ import {
   type WslHostWindowsDriveRefusal
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
 import { withoutWin32Namespace } from './win32-namespaced-project-path'
 
@@ -188,7 +189,7 @@ export class RuntimeRepositoryRegistrationController {
       // An optional field: older clients read only `error`.
       return error instanceof WslHostWindowsDriveRefusalError
         ? { error: error.message, windowsDriveRefusal: error.data }
-        : { error: error instanceof Error ? error.message : String(error) }
+        : { error: errorMessage(error) }
     }
     const { getClonePathComparisonKey, getSavedProjectPathKeys } =
       await import('../../git/repositories/cloning/repo-clone-path')
@@ -229,7 +230,7 @@ export class RuntimeRepositoryRegistrationController {
         createdDir = true
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return repoCreateFailure('prepareDirectoryFailed', { detail: message })
     }
 
@@ -278,6 +279,19 @@ export class RuntimeRepositoryRegistrationController {
     invalidateAuthorizedRootsCache()
     this.invalidate(repo.id)
     return { repo: store.getRepo(repo.id) ?? repo }
+  }
+
+  /** Root of the repository that `folderPath` is the root or a tracked folder of, by Add project's rule. */
+  async findGitRepoRoot(folderPath: string): Promise<string | null> {
+    const path = withoutWin32Namespace(folderPath.trim())
+    const folder = isAbsolute(path) ? await stat(path).catch(() => null) : null
+    if (!folder?.isDirectory()) {
+      return null
+    }
+    await awaitWindowsHostGitEnvironmentReady({ cwd: path })
+    const { findEnclosingGitRepoRootAsync } =
+      await import('../../git/repositories/discovery/enclosing-git-repo')
+    return findEnclosingGitRepoRootAsync(path)
   }
 
   /** Read on this host so a paired client suggests this host's Workspace Directory, not its own. */

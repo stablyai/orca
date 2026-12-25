@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderPlus, Plus } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
@@ -145,6 +145,15 @@ export function SidebarHeaderActions({
     },
     [onWorkspaceBoardMenuOpenChange]
   )
+  // Menus unmounted while open never report their close, which would leave the board ignoring Escape.
+  useEffect(() => {
+    const openMenus = openMenusRef.current
+    return () => {
+      if (openMenus.options || openMenus.addProject) {
+        onWorkspaceBoardMenuOpenChange(false)
+      }
+    }
+  }, [onWorkspaceBoardMenuOpenChange])
 
   const actionsPinned = optionsOpen || addProjectOpen || keptHintOpen
   const reveal = cn(

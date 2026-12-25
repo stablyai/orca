@@ -1,5 +1,5 @@
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { sayNativeChatApprovalTranslated } from '@/components/native-chat/prompts/native-chat-interactive-prompt'
 import type { Translate } from '@/i18n/use-translate'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'

@@ -6,9 +6,10 @@ import type {
 import type { NativeChatBlock } from '../../../native-chat/native-chat-types'
 import { parseOrcaSessionAddress } from '../../identity/orca-session-address'
 import { isTerminalHandle } from '../../../terminal/terminal-handle-prefix'
-import { BOT_ITEM_MAIL_SENDER } from '../../../bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../bots/items/bot-item-mail-sender'
 import { BACKGROUND_WAKE_SENDER } from '../../../orchestration/mailbox/background-wake-sender'
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
+import { createMailSenderLookup, mailSenderKey } from './mail-message-sender'
 import { agentMessageSavedKind } from './agent-message-presentation'
 import { mailPayloadDisplayText } from './mail-payload-display-text'
 
@@ -187,19 +188,24 @@ export function foldedMailCard(
     return null
   }
   const rawText = blocks.length === 1 && blocks[0]?.type === 'text' ? blocks[0].text : null
-  const senderByAddress = new Map<string, AgentMessageSender>()
-  for (const sender of from.senders) {
-    if (!senderByAddress.has(sender.party.address)) {
-      senderByAddress.set(sender.party.address, sender)
-    }
-  }
+  const senderFor = createMailSenderLookup(from.senders)
   const distinctSenders: AgentMessageSender[] = []
-  const seenAddresses = new Set<string>()
+  const firstByAddress = new Map<string, AgentMessageSender>()
+  let extraSenderKeys: Set<string> | undefined
   const items: FoldedMailItem[] = mail.map((member) => {
-    const sender = senderByAddress.get(member.from) ?? fallbackSender(member.from)
-    if (!seenAddresses.has(member.from)) {
-      seenAddresses.add(member.from)
+    const first = firstByAddress.get(member.from)
+    const sender = senderFor(member) ?? first ?? fallbackSender(member.from)
+    if (!first) {
       distinctSenders.push(sender)
+      firstByAddress.set(member.from, sender)
+    } else if (first !== sender) {
+      // At a reused address, only distinct visible identities need their own icon.
+      const key = mailSenderKey(sender)
+      if (!extraSenderKeys?.has(key) && key !== mailSenderKey(first)) {
+        extraSenderKeys ??= new Set()
+        extraSenderKeys.add(key)
+        distinctSenders.push(sender)
+      }
     }
     const fields = extractMailItemFields(rawText, member, shortened)
     return {

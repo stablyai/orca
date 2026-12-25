@@ -6,7 +6,8 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { extractString } from '../../../../shared/text/trimmed-string'
-import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
 import { asRecord } from '../../parsing/session-record-fields'
 import {
@@ -233,7 +234,7 @@ export function handleOrcaJournalSqliteRequest(
     return {
       id: request.id,
       ok: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
       ...slowSnapshotField(maxSnapshotMs)
     }
   }

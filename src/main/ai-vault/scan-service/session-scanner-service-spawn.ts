@@ -85,12 +85,23 @@ export function aiVaultServiceExecArgv(options: {
   ]
 }
 
+function resolveAiVaultServiceBunRuntimePath(): string | null {
+  return isBunAotExecutable() ? process.execPath : resolveReadyDesktopBunAotRuntimePath()
+}
+
+/** Windows shows its app-starting cursor whenever fork() launches the GUI Electron executable. */
+export function canWakeAiVaultServiceInBackground(): boolean {
+  return (
+    process.platform !== 'win32' ||
+    process.versions.electron === undefined ||
+    resolveAiVaultServiceBunRuntimePath() !== null
+  )
+}
+
 export function spawnAiVaultServiceProcess(
   options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
 ): ChildProcess {
-  const internalRuntimeExec = isBunAotExecutable()
-    ? process.execPath
-    : resolveReadyDesktopBunAotRuntimePath()
+  const internalRuntimeExec = resolveAiVaultServiceBunRuntimePath()
   const usesDesktopBunAot = !isBunAotExecutable() && internalRuntimeExec !== null
   const healthProbe = startBunAotHelperHealthProbe('scanner', internalRuntimeExec !== null)
   const child = internalRuntimeExec
@@ -170,6 +181,7 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
 function getSharedClient(): AiVaultScannerServiceClient {
   sharedClient ??= new AiVaultScannerServiceClient({
     processFactory: spawnAiVaultServiceProcess,
+    canWakeInBackground: canWakeAiVaultServiceInBackground,
     resolveSessionSearchRoots: localSessionSearchScanRoots,
     init: () => ({
       sessionParseCache: getSessionParseCachePersistenceOptions(),

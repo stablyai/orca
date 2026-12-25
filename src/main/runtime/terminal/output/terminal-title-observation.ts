@@ -13,11 +13,6 @@ import { jcodePaneTitleStatus } from '../../../../shared/agent-status/title/prov
 const PERMISSION_HOOK_LEAD_MS = 5_000
 
 export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWithGetUnpersistedTrackedTitleForPty {
-  protected abstract collectPaneKeysForPty(ptyId: string): Set<string>
-  protected abstract recordAgentPromptLifecycleState(
-    ptyId: string,
-    status: AgentStatus | null
-  ): void
   protected abstract nextTitleObservationSequence(): number
   protected abstract setPtyManagementTitleFromObservedTitle(
     pty: RuntimePtyWorktreeRecord,
@@ -29,17 +24,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     pty: RuntimePtyWorktreeRecord,
     title: string
   ): boolean
-  protected abstract getPendingForegroundAgentRefreshForTitle(
-    ptyId: string,
-    titleObservedAt: number
-  ): Promise<boolean> | undefined
-  protected abstract delayPtyBackedMobileSnapshotForForegroundAgent(
-    ptyId: string,
-    titleObservedAt: number,
-    foregroundRefresh: Promise<boolean>
-  ): void
   protected abstract deliverPendingMessagesForPty(ptyId: string): void
-  protected abstract clearAgentPromptCorrelationForPty(ptyId: string): void
   protected abstract collectAgentStatusPaneKeysForPty(ptyId: string): Set<string>
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   protected abstract markPaneLiveTitlesDirty(ref: string): void
@@ -50,7 +35,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     if (!this.onClaudeTerminalEvidence || this.ptysById.get(ptyId)?.connectionId) {
       return
     }
-    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
+    for (const paneKey of this.ptyPaneKeys.collect(ptyId)) {
       this.onClaudeTerminalEvidence(paneKey, evidence)
     }
   }
@@ -120,10 +105,12 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       : identityOnlyTitle
         ? null
         : normalizedTitle
-    const agentStatus =
+    const agentStatus = this.screenIdle.settle(
+      ptyId,
       status ?? (identityOnlyTitle ? null : this.classifyPtyTitleStatus(ptyId, rawTitle))
+    )
     // Why before retiring the clear: the lifecycle counts a turn from the status the clear showed.
-    this.recordAgentPromptLifecycleState(ptyId, agentStatus)
+    this.agentPromptLifecycles.record(ptyId, agentStatus)
     let ptyRecordChanged = false
     let ptyInputEdge = false
     const pty = this.ptysById.get(ptyId)
@@ -209,13 +196,13 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       } else if (shouldDelayMobileSnapshot) {
         // Why: same-status compatible title changes can arrive before the
         // foreground owner probe settles; publishing them would flicker.
-        foregroundRefresh = this.getPendingForegroundAgentRefreshForTitle(ptyId, observedAt)
+        foregroundRefresh = this.ptyForegroundAgent.getPending(ptyId, observedAt)
       }
       if (foregroundRefresh && shouldDelayMobileSnapshot) {
         // Why: report "unchanged" so the per-chunk batch skips the mobile
         // snapshot fan-out; the delayed publish fires when the probe settles.
         ptyRecordChanged = false
-        this.delayPtyBackedMobileSnapshotForForegroundAgent(ptyId, observedAt, foregroundRefresh)
+        this.ptyForegroundAgent.delaySnapshot(ptyId, observedAt, foregroundRefresh)
       }
     }
     if (agentStatus === 'working' || agentStatus === 'permission') {
@@ -262,7 +249,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     this.onTitleAgentStatusChanged()
     const foregroundRefresh = this.ptyForegroundAgent.refresh(ptyId, observedAt)
     if (this.shouldDelayPtyBackedMobileSnapshotForForegroundAgent(pty, normalizedTitle)) {
-      this.delayPtyBackedMobileSnapshotForForegroundAgent(ptyId, observedAt, foregroundRefresh)
+      this.ptyForegroundAgent.delaySnapshot(ptyId, observedAt, foregroundRefresh)
       return false
     }
     return true
@@ -271,12 +258,13 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
   /** Cancel the per-PTY title tracker (stale-title timer included) on PTY
    *  teardown so it cannot fire into pruned records. */
   protected disposePtyTitleTracker(ptyId: string): void {
+    this.commandCodeCompletion.cancel(ptyId)
     this.observeClaudeTerminalEvidence(ptyId, { kind: 'reset' })
     this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.dispose()
     this.ptyTitleTrackersByPtyId.delete(ptyId)
     this.ptyForegroundAgent.forget(ptyId)
     this.openCodeRunLifetime.forgetPty(ptyId)
-    this.commandStartedAtByPtyId.delete(ptyId)
+    this.shellCommandMarks.forget(ptyId)
     this.mobileSessionTabsAgentStatusHeartbeat.removePty(ptyId)
     this.clientEvents.clearPtyTitleGate(ptyId)
     // Its tracker may have held the pane's only shown title; the flush reads it after teardown.
@@ -287,13 +275,12 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     // Reused PTY ids must not inherit predecessor title/parser state.
     this.disposePtyTitleTracker(ptyId)
     this.oscTitleScanTailByPtyId.delete(ptyId)
-    this.clearPtyEscapeTail(ptyId)
-    this.osc7ScanTailByPtyId.delete(ptyId)
+    this.escapeTails.clear(ptyId)
+    this.terminalCwds.dropPartialReport(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
-    this.agentPromptLifecycleByPtyId.delete(ptyId)
-    this.agentPromptPermissionSequenceByPtyId.delete(ptyId)
-    this.clearAgentPromptCorrelationForPty(ptyId)
-    this.clearWaitBlockedCheckState(ptyId)
+    this.agentPromptLifecycles.forgetTurns(ptyId)
+    this.agentPromptCorrelation.clearForPty(ptyId)
+    this.waitBlockedChecks.forget(ptyId)
     const pty = this.ptysById.get(ptyId)
     if (pty) {
       pty.lastOscTitle = null
@@ -307,6 +294,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       // Why: the prior process's live frames say nothing about the replacement,
       // so the seed a same-id restore applies must not inherit its authority.
       pty.lastAgentStatusObservedLive = false
+      pty.screenIdleAgent = null
       pty.lastAgentStatusStartedAtEpochMs = null
       pty.lastAgentStatusWorkingStartedAtEpochMs = null
       pty.lastAgentStatusEndedTurn = false
@@ -328,19 +316,6 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     }
     this.markPaneLiveTitlesDirty(ptyId)
     this.reconcileAgentStatusForEndedProcessFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
-    this.primeWaitBlockedBaselineFromSeededTail(ptyId)
-  }
-
-  protected refreshTerminalSideEffectConsumerAvailability(): void {
-    const nextAvailable =
-      this.terminalSideEffectLocalConsumerAvailable ||
-      this.countTerminalSideEffectConsumingClientEventListeners() > 0
-    if (nextAvailable === this.terminalSideEffectConsumerAvailable) {
-      return
-    }
-    this.terminalSideEffectConsumerAvailable = nextAvailable
-    for (const entry of this.ptyTitleTrackersByPtyId.values()) {
-      entry.tracker.setTransientSideEffectScanningEnabled(nextAvailable)
-    }
+    this.waitBlockedChecks.primeBaselineFromSeededTail(ptyId)
   }
 }

@@ -402,7 +402,7 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
     expect(existsSync(middle.path)).toBe(true)
     expect(existsSync(outer.path)).toBe(true)
 
-    // 2. Owner decision (C): removing A while grandchild C runs under a KEPT B is allowed.
+    // 2. Removing A while grandchild C runs under a KEPT B is allowed.
     const keptA = addWorktree('kept-a')
     const keptB = addWorktree('kept-b')
     const keptC = addWorktree('kept-c')

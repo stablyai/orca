@@ -3,7 +3,7 @@ import {
   broadcastToFullWindowsOrFallback,
   type BroadcastableWindow
 } from '../../host/full-window-broadcast-port'
-import { wakeFolderRepoGitUpgradeWatch } from '../worktrees/listing/folder-repo-git-upgrade-wake'
+import { wakeFolderRepoGitUpgradeWatch } from '../../workspaces/catalog/folder-repo-git-upgrade-wake'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 
 type RepoRemoteClientNotifier = Pick<

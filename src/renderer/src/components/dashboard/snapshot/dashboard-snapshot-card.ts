@@ -7,8 +7,8 @@ import type {
   DashboardCard,
   DashboardCardSubagent
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { DashboardAgentRow } from '../rows/dashboard-agent-row'
-import { dashboardCardParentPaneKey } from '../rows/agent-row-lineage'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { dashboardCardParentPaneKey } from '@/lib/agent-status/presentation/agent-row-lineage'
 import { lastEnteredDoneAt } from '../rows/agent-finished-timestamp'
 import { dashboardRowBucketProjection, readAgentRowTurnRecords } from '../rows/dashboard-row-bucket'
 import { resolveDashboardCardTerminalInput } from './dashboard-card-terminal-input'
@@ -17,13 +17,14 @@ import type { DashboardCardContext } from './dashboard-card-context'
 import {
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
-} from './dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import {
   boundedLabel,
   boundedLabelOrUndefined,
   nonEmpty,
   rowConversationName,
-  rowTask
+  rowTask,
+  type ShownTabTitles
 } from './dashboard-card-labels'
 import type { DashboardSnapshotInput } from './build-dashboard-snapshot'
 import type { selectTerminalLayoutsForWorktree } from '../../sidebar/workspace-card/activity/worktree-agent-row-selectors'
@@ -39,6 +40,7 @@ export function buildDashboardSnapshotCard(args: {
   clientHost: DashboardClientHost
   terminalLayoutsByTabId: ReturnType<typeof selectTerminalLayoutsForWorktree>
   paneTitlesByTabId: ReturnType<typeof selectRuntimePaneTitlesForWorktree>
+  shownTabTitles: ShownTabTitles | undefined
 }): DashboardCard {
   const {
     state,
@@ -49,7 +51,8 @@ export function buildDashboardSnapshotCard(args: {
     subagents,
     clientHost,
     terminalLayoutsByTabId,
-    paneTitlesByTabId
+    paneTitlesByTabId,
+    shownTabTitles
   } = args
   const { worktree } = workspace
   const worktreeId = worktree.id
@@ -122,7 +125,7 @@ export function buildDashboardSnapshotCard(args: {
     workspaceStatusColor: context?.workspaceStatus.color,
     hasReview: context ? context.hasReview || context.review !== undefined : undefined,
     review: context?.review,
-    subagents: subagents,
+    subagents,
     lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
     lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
     startedAt: row.startedAt,
@@ -147,7 +150,8 @@ export function buildDashboardSnapshotCard(args: {
         terminalLayoutsByTabId[row.tab.id],
         paneTitlesByTabId[row.tab.id],
         state.chatNames,
-        state.unifiedTabsByWorktree
+        state.unifiedTabsByWorktree,
+        shownTabTitles
       )
     ),
     ...(terminalInput ? { terminalInput } : {})

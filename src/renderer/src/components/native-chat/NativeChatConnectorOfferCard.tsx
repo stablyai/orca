@@ -6,10 +6,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useCardBot } from '@/lib/bot-catalog'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
-import { connectorDescription } from '../bots/bot-connector-descriptions'
+import { connectorDescription } from '../bots/connectors/bot-connector-descriptions'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
-import { BOT_CONNECTORS, connectorAddAccessLabel, connectorAdded } from '../bots/bot-connectors'
-import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
+import {
+  BOT_CONNECTORS,
+  connectorAddAccessLabel,
+  connectorAdded
+} from '../bots/connectors/bot-connectors'
+import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
 import {
   connectorOfferWorkspace,
@@ -17,7 +21,7 @@ import {
   type ConnectorOffer,
   type ConnectorOfferSource,
   type LinkedOfferSource
-} from '../../../../shared/bots/bot-connector-offer'
+} from '../../../../shared/bots/connectors/bot-connector-offer'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   NativeChatCardActions,
@@ -27,10 +31,13 @@ import {
 import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 import { NativeChatGoogleOfferCard } from './NativeChatGoogleOfferCard'
 import { notReaching, ServerSignInOffer, SignInOffer } from './NativeChatSignInOffer'
-import { OrcaCloudSignInLine, orcaCloudSignInReason } from '../bots/orca-cloud-sign-in'
-import { useOrcaCloudNeedsSignIn } from '../bots/orca-cloud-signed-out'
-import { BotConnectorsHostNotice, useServerNoticeState } from '../bots/BotConnectorsHostNotice'
-import { useBotHostLabel } from '../bots/use-bot-host-label'
+import { OrcaCloudSignInLine, orcaCloudSignInReason } from '../bots/connectors/orca-cloud-sign-in'
+import { useOrcaCloudNeedsSignIn } from '../bots/connectors/orca-cloud-signed-out'
+import {
+  BotConnectorsHostNotice,
+  useServerNoticeState
+} from '../bots/connectors/BotConnectorsHostNotice'
+import { useBotHostLabel } from '../bots/hosts/use-bot-host-label'
 import { GhSignedOutLine, useGhSignedOutHost } from '../bots/github/GhSignedOutLine'
 
 type OfferProps = {

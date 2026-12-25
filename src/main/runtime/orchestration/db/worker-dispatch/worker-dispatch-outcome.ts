@@ -157,7 +157,8 @@ export function failWorkerStart(
   this: OrchestrationDb,
   dispatchId: string,
   stage: string,
-  reason: string
+  reason: string,
+  options: { terminationReason?: string } = {}
 ): WorkerDispatchRow {
   const ownsTransaction = !this.db.isTransaction
   if (ownsTransaction) {
@@ -180,6 +181,7 @@ export function failWorkerStart(
       projection: {
         failure_count: failureCount,
         last_failure: reason,
+        termination_reason: options.terminationReason ?? dispatch.termination_reason,
         completed_at: now,
         capability_revoked_at: dispatch.capability_revoked_at ?? now
       }

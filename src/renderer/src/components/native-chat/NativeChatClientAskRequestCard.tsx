@@ -6,12 +6,12 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { onPeerMailReturned } from '@/lib/peer-mail-returned-window-event'
-import { usePairedServerHosts } from '@/components/bots/use-paired-server-client-mentions'
-import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { usePairedServerHosts } from '@/components/bots/hosts/use-paired-server-client-mentions'
+import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useBots } from '@/lib/bot-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { useHeldPairedServerAskState } from '@/components/bots/use-paired-server-asks'
-import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
+import { useHeldPairedServerAskState } from '@/components/bots/hosts/use-paired-server-asks'
+import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
 import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import { clientAskCardTarget } from './client-ask-card-target'
@@ -25,7 +25,7 @@ import {
   botRequestCardRereads,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../shared/bots/bot-request-card'
+} from '../../../../shared/bots/requests/bot-request-card'
 
 const NOT_READ: BotRequestCardReading = { outcome: null, answer: null, mailIds: [] }
 
@@ -43,7 +43,7 @@ function useClientAskReading(
     }
     let live = true
     const read = () =>
-      void callRuntimeRpc<BotRequestCardReading>(target, 'bots.request.outcome', {
+      void callRuntimeRpc(target, 'bots.request.outcome', {
         messageId,
         onClient: true
       })

@@ -13,7 +13,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 /**
  * The WSL hosts with visible work: the active workspace's, and those of workspaces focused earlier
  * in this window that still have tabs (their panes stay mounted). Saved tabs alone never count, and
- * a launch boots none: the focused host connects only if its distro already runs (E9).
+ * a launch boots none: the focused host connects only if its distro already runs.
  */
 export function selectWslHostsWithVisibleWork(
   state: AppState,

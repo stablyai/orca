@@ -9,7 +9,7 @@ import {
   type HostProcessEntryKind,
   withLiveHostProcessToken
 } from './host-process-token'
-import { stripInheritedOrcaIdentityEnv } from './inherited-orca-identity-env'
+import { stripInheritedOrcaIdentityEnv } from '../../../pty/host-env/inherited-orca-identity-env'
 
 export type { HostProcessBootstrap, HostProcessEntryKind }
 

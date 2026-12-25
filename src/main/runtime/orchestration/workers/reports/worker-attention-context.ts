@@ -47,12 +47,14 @@ export function projectWorkerAttentionContext(args: {
     interrupted:
       args.facts.terminationReason === 'operator_close' ||
       args.facts.terminationReason === 'signaled',
+    neverAttached: args.facts.neverAttached,
     liveness: projectLiveness(
       {
         workerState: args.facts.workerState,
         workerStage: args.facts.workerStage,
         dispatchStatus: args.facts.dispatchStatus,
         terminationReason: args.facts.terminationReason,
+        neverAttached: args.facts.neverAttached,
         resource:
           args.facts.hostScope === undefined
             ? null

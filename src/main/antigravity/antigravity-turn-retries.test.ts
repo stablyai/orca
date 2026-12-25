@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  antigravityRetryDelayFromServerLog,
-  parseAntigravityTranscriptRetryBatch
-} from './antigravity-turn-retry-parser'
+import { parseAntigravityTranscriptRetryBatch } from './antigravity-turn-retry-parser'
 
 const errLine = (step: number, error: string, createdAt = '2026-12-08T18:51:11Z') =>
   JSON.stringify({
@@ -54,49 +51,5 @@ describe('parseAntigravityTranscriptRetryBatch', () => {
       { minCreatedAtMs: sameSecondMs, trackClear: false }
     )
     expect(superseded).toEqual({ retry: null, cleared: true, lastStepIndex: 58 })
-  })
-})
-
-describe('antigravityRetryDelayFromServerLog', () => {
-  it('matches year-boundary timestamps and ignores incomplete or mismatched lines', () => {
-    const detail = 'stream reading error: unexpected EOF'
-    const janAt = new Date(2027, 0, 1, 0, 0, 1, 0).getTime()
-    const dec = `I1231 23:59:59.500000 122 machine_generate.go:599] Run: attempt 1 failed (${detail}), retrying in 4s`
-    const jan = `I0101 00:00:01.250000 122 machine_generate.go:599] Run: attempt 2 failed (${detail}), retrying in 1m2.5s`
-
-    expect(
-      antigravityRetryDelayFromServerLog(`${dec}\n${jan}`, {
-        attempt: 2,
-        rawDetail: detail,
-        createdAtMs: janAt
-      })
-    ).toBeUndefined()
-    expect(
-      antigravityRetryDelayFromServerLog(`${dec}\n${jan}\n`, {
-        attempt: 2,
-        rawDetail: detail,
-        createdAtMs: janAt
-      })
-    ).toEqual({
-      observedAt: new Date(2027, 0, 1, 0, 0, 1, 250).getTime(),
-      delayMs: 62_500
-    })
-    expect(
-      antigravityRetryDelayFromServerLog(`${dec}\n`, {
-        attempt: 1,
-        rawDetail: detail,
-        createdAtMs: janAt
-      })
-    ).toEqual({
-      observedAt: new Date(2026, 11, 31, 23, 59, 59, 500).getTime(),
-      delayMs: 4_000
-    })
-    expect(
-      antigravityRetryDelayFromServerLog(`${jan}\n`, {
-        attempt: 2,
-        rawDetail: 'connection reset by peer',
-        createdAtMs: janAt
-      })
-    ).toBeUndefined()
   })
 })

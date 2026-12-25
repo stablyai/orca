@@ -8,6 +8,7 @@ import type {
   BrowserPageTabShortcut
 } from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
+import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import { browserFindSubscriptions } from '../../renderer/renderer-runtime'
 import type { PreloadApi } from '../../api-types'
 import type { UiActivateWorktreePayload } from './ui-activate-worktree-payload'
@@ -166,8 +167,8 @@ export const uiTabAndBrowserCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:appMenuPaste', listener)
   },
-  onAppMenuSelectionAction: (callback: (action: 'copy' | 'select-all') => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, action: 'copy' | 'select-all'): void =>
+  onAppMenuSelectionAction: (callback: (action: AppMenuSelectionAction) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, action: AppMenuSelectionAction): void =>
       callback(action)
     return subscribeToIpc('ui:appMenuSelectionAction', listener)
   },

@@ -1,6 +1,8 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { currentRemoteAttempt } from '../../../../orchestration/db/remote-owned/remote-placements'
+import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   buildWindowsDispatchBriefPointerForTarget,
@@ -34,6 +36,7 @@ import {
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
@@ -230,6 +233,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               kind: 'terminal',
               runtime,
               handle: to,
+              refuseComposerDraft: true,
               turn
             })
           }
@@ -237,7 +241,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         } catch (err) {
           // Unknown delivery may still be running; keep Dispatch open for its report or explicit abandon.
           if (!(err instanceof OrchestrationError && err.code === 'operation_unknown')) {
-            db.failDispatch(ctx.id, err instanceof Error ? err.message : String(err))
+            db.failDispatch(ctx.id, errorMessage(err))
           }
           throw err
         }
@@ -262,10 +266,16 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     share: 'not-shared',
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
-    handler: (params, { runtime }) => {
+    handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
       if (!params.task) {
         throw new Error('Missing --task')
+      }
+      // A paired retry can supersede a failed local dispatch. Preamble previews stay local.
+      const remote = !params.preamble && currentRemoteAttempt(db, params.task)
+      if (remote) {
+        const { dispatch } = await remoteWorkerShow(runtime, remote)
+        return { dispatch }
       }
       const ctx = db.getDispatchContext(params.task)
 

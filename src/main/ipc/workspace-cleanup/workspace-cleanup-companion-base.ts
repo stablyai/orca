@@ -15,7 +15,7 @@ function projectMemberBaseCandidates(
   { memberId }: TaskFolderMemberCheckout,
   { projectId }: Worktree
 ): string[] {
-  const project = projectId ? store.getProjects?.().find(({ id }) => id === projectId) : undefined
+  const project = projectId ? store.getProjects().find(({ id }) => id === projectId) : undefined
   const member = project?.members?.find(({ id }) => id === memberId)
   return taskFolderBaseCandidates(
     member?.defaultBaseBranch,

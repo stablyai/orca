@@ -10,9 +10,11 @@ import {
   buildPosixHookPayloadCapture,
   POSIX_HOOK_BOUNDED_STDIN,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation/commands/windows-native-hook-executable'
+import { getAntigravityNoOpStdout } from './hook-events'
 
 // Matches ANTIGRAVITY_HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
 const ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE = 17
@@ -62,8 +64,9 @@ export function getManagedScript(
       ') else if /I not "%ORCA_ANTIGRAVITY_EVENT%"=="PreToolUse" (',
       '  echo {}',
       ')',
+      buildWindowsCmdPaneEarlyExitLine(),
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      ...buildWindowsHookCoordinateGuardLines(),
       // The native reader skips an Electron start, whose cost under load hit agy's 10 s kill (#41298).
       // Drop its stdout: an older copy prints {}, which agy reads as deny. Only the handled code
       // proves this build read stdin; an older copy (0) or a failed start falls back to Node, and a
@@ -138,6 +141,7 @@ export function getWindowsWrapperScript(eventName: string): string {
     '@echo off',
     // Preserve literal ! characters in the percent-expanded hooks path.
     'setlocal DisableDelayedExpansion',
+    buildWindowsCmdPaneEarlyExitLine({ fallbackStdout: getAntigravityNoOpStdout(eventName) }),
     `set "ORCA_ANTIGRAVITY_EVENT=${eventName}"`,
     'set "ORCA_ANTIGRAVITY_CORE=%~dp0antigravity-hook.cmd"',
     'if not exist "%ORCA_ANTIGRAVITY_CORE%" goto :missing_core',
@@ -148,7 +152,7 @@ export function getWindowsWrapperScript(eventName: string): string {
     ') else if /I not "%ORCA_ANTIGRAVITY_EVENT%"=="PreToolUse" (',
     '  echo {}',
     ')',
-    ...buildWindowsHookEnvironmentGuardLines(),
+    ...buildWindowsHookCoordinateGuardLines(),
     'exit /b 0',
     ''
   ].join('\r\n')

@@ -2,10 +2,10 @@
 import {
   assertBotItemCloseAllowed,
   inspectBotItemCloseGuard
-} from '../../../bots/bot-item-close-guard'
+} from '../../../bots/items/bot-item-close-guard'
 import { assertBotItemCloseForceArgs, linkWords } from '../../../bots/bot-items-input'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import { assertBotItemOwnerWrite } from '../../../bots/items/bot-items-tables'
 import type { RpcContext } from '../core'
 import type { BotItemWriter } from './bots-items-caller'
 

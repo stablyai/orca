@@ -10,6 +10,7 @@ import {
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -102,6 +103,38 @@ export async function runScheduledOccurrence(
 
   const run = await ctx.runs.createRun(automation, scheduledFor)
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
+}
+
+/** Retries an occurrence whose agent failed to start, while it is still the latest and within Grace. */
+export async function retryScheduledStart(
+  ctx: AutomationTriggerRunContext,
+  automation: Automation,
+  scheduledFor: number,
+  now: number
+): Promise<void> {
+  if (
+    ctx.store.getLatestAutomationOccurrence(automation, now) !== scheduledFor ||
+    missedBeyondGrace({
+      automation,
+      scheduledFor,
+      now,
+      wakeGateDelayMs: ctx.wakeGateDelayMs,
+      spreadMs: ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
+    })
+  ) {
+    return
+  }
+  const target = ctx.resolveTarget(automation)
+  // A refusal records nothing: the failed run already shows, and a later tick asks again.
+  if (await ctx.describeRefusal(target)) {
+    return
+  }
+  // Run now may have started during that check.
+  if (scheduledStartRetryDue(ctx.store.listAutomationRuns(automation.id), now) !== scheduledFor) {
+    return
+  }
+  const run = await ctx.runs.createRun(automation, scheduledFor)
+  ctx.launch(automation, run, target)
 }
 
 const EARLIER_RUN_QUEUED = automationRunFailure('earlierRunQueued')

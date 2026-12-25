@@ -1,4 +1,4 @@
-import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../../providers/pty/registry'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
 import { settleServeDesktopActivation } from '../serve-launch/serve-desktop-activation'
 import { isServeOnOwnVirtualDisplay } from '../linux-display/ensure-virtual-display'

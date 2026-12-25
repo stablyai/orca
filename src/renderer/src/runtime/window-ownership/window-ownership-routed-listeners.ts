@@ -1,4 +1,6 @@
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
+import { takeLinkOpenOrder } from '@/lib/links/link-open-request'
+import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import type { WindowWorkspaceRef } from '../../../../shared/window-ownership/window-claims'
 import type { OwnershipAgentLaunchRequest } from '../../../../shared/window-ownership/window-ownership-contracts'
@@ -16,32 +18,54 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
     'bot-open-routing'
   )
   unsubs.push(handlers.dispose)
+  // Main keeps no copy of what it sends here, so a load failure must say so, not reload it away.
+  const applyBotOpen = (request: BotOpenRequest, openOrder: number): void =>
+    handlers.runConsumed(
+      (module) => module.applyBotOpenRequest(request, openOrder),
+      showOpenRequestFailedToast
+    )
+  // Main pushes live opens only once it has answered the pull below, but a push can overtake that
+  // answer, so live opens wait for it and the older buffered one is applied first.
+  const consumePending = ownership?.consumePendingBotOpen
+  let heldOpens: [BotOpenRequest, number][] | null = consumePending ? [] : null
   if (ownership?.onBotOpen) {
     unsubs.push(
-      ownership.onBotOpen(
-        handlers.bind((module, request: BotOpenRequest) => void module.applyBotOpenRequest(request))
-      )
+      ownership.onBotOpen((request) => {
+        const open: [BotOpenRequest, number] = [request, takeLinkOpenOrder()]
+        if (heldOpens) {
+          heldOpens.push(open)
+        } else {
+          applyBotOpen(...open)
+        }
+      })
     )
   }
   if (ownership?.onMoveRemoteFolderToNewWindow) {
     unsubs.push(
-      ownership.onMoveRemoteFolderToNewWindow(
-        handlers.bind(
-          (module, ref: WindowWorkspaceRef) => void module.handleMoveRemoteFolderToNewWindow(ref)
+      ownership.onMoveRemoteFolderToNewWindow((ref: WindowWorkspaceRef) =>
+        handlers.runConsumed(
+          (module) => module.handleMoveRemoteFolderToNewWindow(ref),
+          showOpenRequestFailedToast
         )
       )
     )
   }
-  const consumePending = ownership?.consumePendingBotOpen
   if (consumePending) {
+    const pendingOrder = takeLinkOpenOrder()
     void consumePending()
       .then((pending) => {
         if (pending) {
-          // Main already removed it, so this must run even if this install was disposed meanwhile.
-          handlers.runConsumed((module) => module.applyBotOpenRequest(pending))
+          applyBotOpen(pending, pendingOrder)
         }
       })
       .catch(() => {})
+      .finally(() => {
+        const held = heldOpens ?? []
+        heldOpens = null
+        for (const open of held) {
+          applyBotOpen(...open)
+        }
+      })
   }
 }
 

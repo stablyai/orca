@@ -7,7 +7,6 @@ import type { TerminalTab } from '../../../../../../shared/workspace-layout/term
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import '../../../sidebar/workspace-card/activity/worktree-card-empty-inputs'
 import { branchDisplayName } from '../../../sidebar/workspace-card/identity/worktree-branch-display'
 import { findRepoForHost } from '../../../../store/repos/repo-host-identity'
 import { getHostedReviewCacheKey } from '../../../../store/slices/hosted-review/hosted-review-cache-identity'

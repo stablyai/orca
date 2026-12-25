@@ -19,7 +19,7 @@ export type GitExecOptions = {
   /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted (defaults true for reads). */
   optionalLocksDisabled?: boolean
   signal?: AbortSignal
-  /** Cancels admission only; a running child still finishes. */
+  /** Cancels the fetch lock and admission waits only; a running child still finishes. */
   admissionSignal?: AbortSignal
   /** Rechecks owner eligibility after admission, before starting the child. */
   canStart?: () => boolean
@@ -28,6 +28,7 @@ export type GitExecOptions = {
   /** Like canStart, awaited once admitted; it must not run Git itself, which could wait on this slot. */
   beforeStart?: () => Promise<boolean>
   wslDistro?: string
+  wslCheckpointIdentity?: boolean
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true
   preferWslDirectGit?: boolean

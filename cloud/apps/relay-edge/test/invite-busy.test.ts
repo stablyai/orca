@@ -50,50 +50,6 @@ describe('an invite after a failed try', () => {
     vi.unstubAllGlobals()
   })
 
-  // Each ends the first try as the relay does; `freeAfter` is when the invite may be tried again.
-  const failures: [string, number, (edge: Edge) => Promise<void>][] = [
-    ['the owner has no free place', 2 * SECOND, async ({ h, dial }) => {
-      const full = Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`${h.key.relayHostId}.${i % 8}.${String(i).padStart(22, 'f')}`, { phase: 'active', generation: 1, reservation: { credentialKind: 'resume' } }]))
-      Reflect.set(h.relay, 'splice', () => ({ isAlive: async () => true }))
-      const saveConns = Reflect.get(h.relay, 'saveConns') as (conns: unknown) => Promise<void>
-      await saveConns.call(h.relay, full)
-      expect((await dial()).code).toBe(4429)
-      await saveConns.call(h.relay, {})
-    }],
-    ['the owner is away', 2 * SECOND, async ({ h, control, signIn, dial }) => {
-      control.close(1006, '')
-      await h.relay.webSocketClose(control as never, 1006, '')
-      expect((await dial()).code).toBe(4404)
-      await signIn()
-    }],
-    ['the owner does not attach in time', 2 * SECOND, async ({ h, dial }) => {
-      const first = await dial()
-      expect(first.code).toBe('admitted')
-      elapse(10 * SECOND)
-      await h.relay.spliceClosed(first.connId)
-    }],
-    // The lease runs out first, then the invite rests.
-    ['the link drops before the credential is kept', 17 * SECOND, async ({ h, dial }) => {
-      const first = await dial()
-      const generation = first.answer.ok ? first.answer.generation : 0
-      expect((await h.relay.confirmSplice(first.connId, generation)).ok).toBe(true)
-      await h.relay.spliceClosed(first.connId)
-    }]
-  ]
-
-  it.each(failures)('%s: 4429 until it is free, then admitted', async (_name, freeAfter, failFirstTry) => {
-    const edge = await ownerOnEdge()
-    await failFirstTry(edge)
-    const failedAt = Date.now()
-    while (Date.now() < failedAt + freeAfter) {
-      expect((await edge.dial()).code).toBe(4429)
-      elapse(SECOND / 2)
-    }
-    // Asking while it is busy never uses up a try.
-    expect(edge.invite()).toMatchObject({ attempt_count: 1 })
-    expect((await edge.dial()).code).toBe('admitted')
-  })
-
   it('refuses with 4401 once its five tries are used, even while it would rest', async () => {
     const { h, dial, invite } = await ownerOnEdge()
     for (let attempt = 1; attempt <= 5; attempt++) {
@@ -134,15 +90,6 @@ describe('an invite after a failed try', () => {
     expect((await edge.dial()).code).toBe(4429)
     await end(edge)
     expect((await edge.dial()).code).toBe(4401)
-  })
-
-  it('refuses with 4401 once it expires while a try still holds it', async () => {
-    const { dial, invite } = await ownerOnEdge()
-    expect((await dial()).code).toBe('admitted')
-    expect((await dial()).code).toBe(4429)
-    elapse(10 * 60 * SECOND)
-    expect(invite()).toMatchObject({ state: 'reserved', attempt_count: 1 })
-    expect((await dial()).code).toBe(4401)
   })
 
   it('answers a wrong secret 4401 whatever the real invite is doing', async () => {

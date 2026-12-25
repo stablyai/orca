@@ -11,6 +11,8 @@ import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../../agent-hooks/server/agent-hook-server'
 
 const SESSION = testOrcaSessionId('5d2b8c41-7e6a-4f13-9b0d-2c4e6a8f1b37')
 const MINUTE = 60_000

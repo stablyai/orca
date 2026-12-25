@@ -143,7 +143,7 @@ ORCA_MOBILE_WS_URL=ws://127.0.0.1:6768 pnpm exec tsx scripts/repro-terminal-colo
   <deviceToken> <serverPublicKeyB64> "id:<worktreeId>"
 ```
 
-The script captures `terminal.subscribe` snapshots in an A → B → A sequence and writes raw snapshots to `mobile/terminal-color-repro/`. If the two A snapshots have different `sgrColor` counts, the desktop snapshot changed during the switch. If they match, the ANSI color data is still present and the bug is in mobile replay/rendering.
+The script captures `terminal.subscribe` snapshots in an A → B → A sequence and writes raw snapshots to a `terminal-color-repro/` folder here. If the two A snapshots have different `sgrColor` counts, the desktop snapshot changed during the switch. If they match, the ANSI color data is still present and the bug is in mobile replay/rendering.
 
 ## Validation
 
@@ -160,10 +160,8 @@ pnpm typecheck:node
 
 `pnpm typecheck` reads `tsconfig.json`, which excludes test files so Metro never bundles them.
 `tsconfig.test.json` puts them back, and `pnpm run typecheck:tests` shows their errors in full.
-`check:tests-typecheck` is the gate over it: a ratchet against `tests-typecheck-baseline.txt`, the
-127 test files that do not typecheck yet. It fails when a file that checks today stops checking,
-and when a baseline entry starts checking (prune it with
-`node scripts/check-tests-typecheck-ratchet.mjs --prune`). The list may only shrink.
+`check:tests-typecheck` is the gate over it: it fails when any test file stops typechecking. Its
+baseline, `tests-typecheck-baseline.txt`, lists files allowed to fail; it is empty and may not grow.
 
 The same gate censuses the program first: every `*.test.ts(x)` on disk must be in it, or named in
 the script's `TESTS_OUTSIDE_PROGRAM` with a reason. Without that, a test excluded from
@@ -177,7 +175,7 @@ UI copy goes through `src/i18n`, with the same call shape and languages as deskt
 - In components and hooks: `const t = useMobileTranslation()`, then `t('area.thing.label', 'English text')`.
   The function changes with the language, so list it in memo and callback dependencies.
 - In helpers and imperative code (alerts, notifications): `translate(key, fallback, options)` from
-  `src/i18n/mobile-i18n`, called when the text is shown, never at module scope.
+  `src/i18n/mobile-i18n.ts`, called when the text is shown, never at module scope.
 - Counts: `count === 1 ? t('x.files_one', '{{count}} file', { count }) : t('x.files_other', '{{count}} files', { count })`.
 - Dates and numbers: pass `getUiIntlLocale()` to `Intl` formatters instead of `undefined`.
 - Keep identity separate from display text: never compare or key on a translated string.
@@ -248,12 +246,12 @@ To force a crash on any build, tap the version line in **Settings → About** se
 
 Mobile and desktop talk over a versioned protocol. Because mobile updates lag desktop by 24-48h via the App Store, both sides exchange version numbers on `status.get` so a genuinely incompatible combo can hard-block instead of silently misbehaving.
 
-Constants live in two files (Metro can't resolve outside `mobile/`):
+Constants live in two files, which must be kept aligned by hand:
 
 - `src/shared/remote-runtime/protocol/protocol-version.ts` — `RUNTIME_PROTOCOL_VERSION`, `MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION`
 - `mobile/src/transport/connection/protocol-version.ts` — `MOBILE_PROTOCOL_VERSION`, `MIN_COMPATIBLE_DESKTOP_VERSION`
 
-Today all four are set so `evaluateCompat` always returns `{ kind: 'ok' }` — nothing blocks. The wire format is in place to flip a switch when needed.
+`evaluateCompat` blocks a pairing when either side is older than the other's minimum.
 
 ### When to bump
 
@@ -302,23 +300,67 @@ Read on every request, so behaviour can be flipped mid-session without a restart
 
 ## Connecting to Real Orca
 
-1. Start Orca desktop with WebSocket transport enabled
+1. Start Orca desktop
 2. In Orca, go to Settings > Mobile and scan the QR code with this app
-3. The QR encodes the connection endpoint, device token, and TLS fingerprint
+3. The QR encodes the connection endpoint, device token, and the desktop's public key for encryption
 
-## Project Structure
+## Map Of The Code
 
-```
-mobile/
-├── app/                   # Expo Router screens (file-based routing)
-│   ├── _layout.tsx        # Root layout with navigation stack
-│   ├── index.tsx          # Home screen — paired hosts list
-│   └── pair-scan.tsx      # QR code scanning screen
-├── src/
-│   ├── terminal/          # Terminal WebView and xterm bridge
-│   └── transport/         # WebSocket RPC client
-├── scripts/
-│   ├── test-subscribe.ts  # Desktop streaming repro without a phone
-│   └── mock-server.ts     # Standalone mock WebSocket server
-└── assets/                # App icons and splash screen
-```
+### Two kinds of screen
+
+Pairing, Home and Settings are **native** screens, built into the app. Almost everything about one computer (`app/h/[hostId]/…`: the workspace list, sessions, files, tasks) is a **page**: web code that the paired computer serves, so it updates with the desktop app instead of the app store.
+
+`src/mobile-web-shell/` is the native frame around a page. It downloads the page from the computer, keeps copies on the phone, shows it in a WebView (`modules/orca-mobile-web-shell/`) and passes messages between the two. The desktop side is [`mobile-web-bundle.ts`](../src/main/runtime/rpc/methods/mobile-delivery/mobile-web-bundle.ts), which serves what `pnpm build:mobile-web` built.
+
+A page route therefore has two files:
+
+- [`tasks.tsx`](app/h/[hostId]/tasks.tsx) is the native one. It only checks the route and renders `MobileWebShellScreen`.
+- [`tasks.web.tsx`](app/h/[hostId]/tasks.web.tsx) runs inside the page and renders the real screen from `src/`. It cannot import the shell, which does not load in a browser.
+
+Elsewhere in `src/`, a `.web.ts` sibling is the page's version of a module, such as [`client-context.web.tsx`](src/transport/connection/client-context.web.tsx).
+
+After changing code that runs in a page, run `pnpm build:mobile-web` from the repository root. Metro reloads only the native side.
+
+### How a host read flows
+
+1. The feature declares the RPC and how to read its reply with [`defineRpcOperation`](src/transport/rpc/rpc-operation.ts), for example in [`mcp-server-operations.ts`](src/mcp-servers/mcp-server-operations.ts).
+2. It wraps the read with [`defineHostQuery`](src/query/host-query.ts): a cache family, plus the desktop events that make it stale.
+3. The screen calls `useHostQuery` with the client from [`useHostClient`](src/transport/connection/host-client-hooks.ts). A write uses [`useHostMutation`](src/query/host-mutation.ts).
+4. In a page, that client is the [bridge](src/mobile-web-shell/bridge/bridge-rpc-client.ts). It hands the call to the [shell](src/mobile-web-shell/host-bridge/bridge-host.ts), which uses the app's own connection. Native screens use that connection directly.
+5. `src/transport/` sends it, encrypted, on the LAN or through the relay. The desktop refuses a method that has no [phone route](../src/main/runtime/rpc/server/runtime-rpc-mobile-method-routing.ts).
+
+An older desktop may not have the method or field, so decide what the screen shows then.
+
+### Where things live
+
+| You need                                                 | Look in                                                                                                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Routes                                                   | `app/`: native screens at the top, one computer's screens under `app/h/[hostId]/`                                                                                  |
+| A feature's screens, hooks and logic                     | Its own folder in `src/`, such as `src/tasks/` or `src/session/`                                                                                                   |
+| Shared components                                        | `src/components/`: rows in `list/`, sheets in `sheets/` and `bottom-drawer/`, buttons and switches in `controls/` and `nav-bar/`                                   |
+| Colors, spacing, type sizes                              | [`src/theme/mobile-theme.ts`](src/theme/mobile-theme.ts), read with `themedStyleSheet` and `useThemedStyles` from [`themed-styles.ts`](src/theme/themed-styles.ts) |
+| Wrappers over the keyboard, clipboard, haptics and so on | `src/platform/`                                                                                                                                                    |
+| Our own native modules                                   | `modules/`                                                                                                                                                         |
+| The page's entry point                                   | `web-entry/`                                                                                                                                                       |
+
+What the phone saves:
+
+- **Phone settings** use AsyncStorage: shared ones in `src/storage/`, a feature's own beside the feature (terminal ones are in `src/terminal/preferences/`), never in the route file. For an on/off or one-of-a-few choice, use [`createStoredPreference`](src/storage/create-stored-preference.ts), as in [`usage-percentage-display-preference.ts`](src/accounts/usage/usage-percentage-display-preference.ts); it shares one live value with every reader. For a value its own screen loads and saves, use [`createStoredSetting`](src/storage/create-stored-setting.ts).
+- **Settings a page also uses** need their key in up to three lists in [`page-storage-keys.ts`](src/mobile-web-shell/page-storage/page-storage-keys.ts): `PAGE_STORAGE_EXACT_KEYS` lets a page read and write it; `NEGOTIATED_PAGE_STORAGE_KEYS` hides it from older pages, which reject a key they do not know; and `TERMINAL_SETTINGS_STORAGE_KEYS`, despite its name, sends any later change to a page that is already open. Save such a setting with `persistMirrored` (pass it to `createStoredSetting` as `write`); `createStoredPreference` already does.
+- **Settings the computer keeps** (such as how long a terminal stays phone-sized) are read and saved over RPC.
+- **Copies of a computer's data** go in `src/device-store/`, which encrypts them. Set `persist` on the host query rather than writing there yourself.
+- **Pairing secrets** go in the system keychain, through `src/host-credentials/`.
+
+### Adding a screen
+
+For a native screen, add `app/<name>.tsx` and a `Stack.Screen` in [`app/_layout.tsx`](app/_layout.tsx). Keep the screen itself in `src/`, so the route file is one line like [`appearance-settings.tsx`](app/appearance-settings.tsx). A settings screen uses the frame in [`settings-screen-frame.tsx`](src/settings/settings-screen-frame.tsx) and a row in [`mobile-settings-menu-items.ts`](src/settings/mobile-settings-menu-items.ts).
+
+For a page about one computer:
+
+1. Build the screen in its feature folder in `src/`.
+2. Add the two route files under `app/h/[hostId]/`, copying `tasks.tsx` and `tasks.web.tsx`.
+3. Add its title to [`host-stack-screens.ts`](src/navigation/host-stack-screens.ts), above the catch-all.
+4. Declare the route and what it may ask the phone to do in [`mobile-web-page-routes.mjs`](../config/scripts/build/mobile-web-app/mobile-web-page-routes.mjs). Without this the phone does not open it. A required grant that an older app lacks blocks the whole page, so make new ones optional.
+5. Add a scenario that opens the route to [`mobile-web-session-scenarios.mjs`](../config/scripts/mobile-web-app/session/mobile-web-session-scenarios.mjs), or a waiver if the mock server cannot answer it yet. CI fails on a declared route with neither.
+6. If `pnpm build:mobile-web` (from the repo root) reports too many chunks, run [`measure-mobile-web-app-chunk-sweep.mjs`](../config/scripts/build/mobile-web-app/measure-mobile-web-app-chunk-sweep.mjs) and update `MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP` in [`verify-mobile-web-app-bundle.mjs`](../config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs).
+7. Give any new RPC method a phone route.

@@ -2,7 +2,10 @@ import {
   onWatcherChildCapacityAvailable,
   WatcherChildCapacityError
 } from '../child-lifecycle/parcel-watcher-child-registry'
-import { watcherHostFailure, WatcherProcessFailure } from '../parcel-watcher-process-failure'
+import {
+  watcherHostFailure,
+  WatcherProcessFailure
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { PromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
 
 type CapacityWaitState = {

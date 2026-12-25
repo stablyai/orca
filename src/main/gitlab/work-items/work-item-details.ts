@@ -180,26 +180,23 @@ async function fetchMRDetails(
   })()
   const rawPipeline = mrRaw.head_pipeline ?? mrRaw.pipeline
   const pipelineId = rawPipeline?.id
-  const pipelineJobs =
+  const pipelineJobsRead =
     typeof pipelineId === 'number'
-      ? await fetchPipelineJobs(
-          repoPath,
-          projectRef,
-          pipelineId,
-          connectionId,
-          localGitOptions
-        ).catch((error: unknown) => {
-          // A partial job list must fail the read so Checks and the dialog keep what they showed.
-          if (error instanceof GitLabIncompletePaginationError) {
-            throw error
+      ? fetchPipelineJobs(repoPath, projectRef, pipelineId, connectionId, localGitOptions).catch(
+          (error: unknown) => {
+            // A partial job list must fail the read so Checks and the dialog keep what they showed.
+            if (error instanceof GitLabIncompletePaginationError) {
+              throw error
+            }
+            return []
           }
-          return []
-        })
+        )
       : undefined
   // Checks needs pipeline/discussion data without the dialog's optional review enrichment.
   const includeReviewDetails = options.includeReviewDetails !== false
   // A failed file read leaves files unset so it never poses as an MR with no changed files.
-  const [reviewers, approvalState, files] = await Promise.all([
+  const [pipelineJobs, reviewers, approvalState, files] = await Promise.all([
+    pipelineJobsRead,
     includeReviewDetails
       ? fetchMRReviewers(repoPath, projectRef, iid, connectionId, localGitOptions).catch(() =>
           (mrRaw.reviewers ?? []).map(mapGitLabUser).filter((u): u is GitLabAssignableUser => !!u)

@@ -25,7 +25,7 @@ export function applyGitStatusUpstreamRefWatchRequest(
     }
     const signal = abortSignalWithTimeout(bindingSignal, UPSTREAM_REF_RESOLUTION_TIMEOUT_MS)
     requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-    // Sent after each accepted status: its Git would boot a stopped WSL distro (E9).
+    // Sent after each accepted status: its Git would boot a stopped WSL distro.
     await assertWslUncPathRunning(args.worktreePath)
 
     const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)

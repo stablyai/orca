@@ -142,7 +142,7 @@ export const BOT_TEAM_SHARES_METHODS = [
         botId,
         shareId
       )
-      await context.runtime.endUnsharedTeammateWorkspaces()
+      await context.runtime.teammateWorkspaceEnding.endUnshared()
       console.info('[bots] person removed from the share list', {
         botId,
         shareId,

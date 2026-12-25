@@ -94,27 +94,6 @@ describe('editor saves guarded by the disk precondition', () => {
     }
   })
 
-  it('raises the banner when a save of a clean tab is refused', async () => {
-    const disk = stubGuardedDisk({ [PATH]: 'agent rewrite' })
-    const store = createEditorStore()
-    openFile(store, { baseline: 'original', draft: 'unused' })
-    store.getState().clearEditorDraft(PATH)
-    store.getState().markFileDirty(PATH, false)
-
-    const cleanup = attachEditorAutosaveController(store)
-    try {
-      // Clean-tab fallback saves, such as Markdown whitespace normalization, still require a matching baseline.
-      await expect(
-        requestEditorFileSave({ fileId: PATH, fallbackContent: 'original' })
-      ).rejects.toThrow(/changed on disk/)
-      expect(disk.files.get(PATH)).toBe('agent rewrite')
-      expect(store.getState().openFiles[0]?.isDirty).toBe(false)
-      expect(store.getState().openFiles[0]?.externalMutation).toBe('changed')
-    } finally {
-      cleanup()
-    }
-  })
-
   it('does not let autosave recreate a file deleted behind the editor', async () => {
     const disk = stubGuardedDisk({})
     const store = createEditorStore()

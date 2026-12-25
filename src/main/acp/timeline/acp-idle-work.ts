@@ -1,5 +1,10 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AcpIdleWorkChange } from '../acp-dialects/acp-dialect'
+
+export type AcpIdleWorkChange = {
+  open?: readonly string[]
+  settled?: readonly string[]
+  clearPrefixes?: readonly string[]
+}
 
 // Tracks dialect-reported background work with open order so wait snapshots only clear prior keys.
 export class AcpIdleWork {

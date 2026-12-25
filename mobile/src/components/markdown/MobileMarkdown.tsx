@@ -76,7 +76,7 @@ type Props = {
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
 function renderRemoteImage(href: string, alt: string, width?: number): ReactNode {
   return /^https:\/\//i.test(href) ? (
-    <MobileMarkdownRemoteImage uri={href} alt={alt} width={width} />
+    <MobileMarkdownRemoteImage key={href} uri={href} alt={alt} width={width} />
   ) : null
 }
 

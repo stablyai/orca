@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import { openBotAutomation } from '@/components/bots/bot-automation-open'
+import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
 import { botResultsPlace } from '../../../../shared/automation-bot-target'
 import {
@@ -22,7 +22,7 @@ import {
   updateAutomationForTarget,
   type AutomationHostTarget
 } from '@/components/automations/hosts/automation-host-client'
-import { botAutomationWhenParts } from '../../../../shared/bots/bot-automation-when'
+import { botAutomationWhenParts } from '../../../../shared/bots/automations/bot-automation-when'
 import type {
   Automation,
   AutomationBotResultsTo

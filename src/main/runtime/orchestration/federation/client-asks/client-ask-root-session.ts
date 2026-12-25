@@ -1,7 +1,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { resolveOrchestrationParty } from '../../addressing/orchestration-party'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,

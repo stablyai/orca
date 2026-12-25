@@ -1,4 +1,4 @@
-import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
+import { revealTerminalPaneUntilShown } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '../../../store/index'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -24,10 +24,10 @@ function toWindowTabId(target: TerminalPaneRevealTarget): string {
 
 export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
-    window.api.ui.onRevealTerminalPane(({ requestId, ...target }) => {
+    window.api.ui.onRevealTerminalPane(async ({ requestId, ...target }) => {
       let revealed = false
       try {
-        revealed = revealTerminalPane({ ...target, tabId: toWindowTabId(target) })
+        revealed = await revealTerminalPaneUntilShown({ ...target, tabId: toWindowTabId(target) })
       } catch (error) {
         console.error('Failed to reveal terminal pane:', error)
       } finally {

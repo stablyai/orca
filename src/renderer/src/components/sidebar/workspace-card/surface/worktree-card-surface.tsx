@@ -1,5 +1,5 @@
 import React from 'react'
-import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/BotRowText'
+import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/sidebar/rows/BotRowText'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'

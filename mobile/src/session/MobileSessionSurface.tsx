@@ -3,19 +3,28 @@ import { View } from 'react-native'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
-import { MobileSessionContentRow } from './MobileSessionContentRow'
-import { MobileSessionHeader } from './MobileSessionHeader'
-import { MobileSessionSheets } from './MobileSessionSheets'
-import { MobileWorkerAutoCloseStrip } from './tabs/MobileWorkerAutoCloseStrip'
+import {
+  MobileSessionContentRow,
+  type MobileSessionContentRowController
+} from './MobileSessionContentRow'
+import { MobileSessionHeader, type MobileSessionHeaderController } from './MobileSessionHeader'
+import { MobileSessionSheets, type MobileSessionSheetsController } from './MobileSessionSheets'
+import {
+  MobileWorkerAutoCloseStrip,
+  type MobileWorkerAutoCloseStripController
+} from './tabs/MobileWorkerAutoCloseStrip'
 import {
   BotChatOpenContext,
   BotItemNumberOpenContext,
   BotItemOpenContext,
   BotPanelOpenContext
-} from '../bots/bot-item-open'
+} from '../bots/items/bot-item-open'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { MobileSessionSidebar } from './tabs/MobileSessionSidebar'
+import {
+  MobileSessionSidebar,
+  type MobileSessionSidebarController
+} from './tabs/MobileSessionSidebar'
 import { MobileSessionSidebarStage } from './tabs/MobileSessionSidebarStage'
 import { useMobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
@@ -26,13 +35,43 @@ import {
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 
-export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
+type MobileSessionSurfaceController = Pick<
+  MobileSessionController,
+  | 'setMobileSessionRootRef'
+  | 'itemsOnPhone'
+  | 'openBotPanel'
+  | 'routeBot'
+  | 'openItemNumber'
+  | 'sessionTabs'
+  | 'activeSessionTabId'
+  | 'switchSessionTab'
+  | 'openNativeSession'
+  | 'worktreeId'
+  | 'presentedConnState'
+  | 'connectionEscalated'
+  | 'showConnectionRetry'
+  | 'activeSessionTab'
+  | 'worktreeName'
+  | 'terminalSummary'
+> &
+  MobileSessionSidebarController &
+  MobileSessionHeaderController &
+  MobileWorkerAutoCloseStripController &
+  MobileSessionContentRowController &
+  MobileSessionSheetsController
+
+export function MobileSessionSurface({
+  controller
+}: {
+  controller: MobileSessionSurfaceController
+}) {
   const styles = useThemedStyles(stylesSheet)
   const { setMobileSessionRootRef } = controller
   const layout = useResponsiveLayout()
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller
   const latestChatTabScope: BotChatTabScope = {
-    homeChatId: routeBot?.bot.chatSessionId,
+    client: controller.client,
+    routeBot,
     sessionTabs: controller.sessionTabs,
     activeSessionTabId: controller.activeSessionTabId,
     switchSessionTab: controller.switchSessionTab,

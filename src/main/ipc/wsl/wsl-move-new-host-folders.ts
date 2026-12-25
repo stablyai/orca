@@ -1,4 +1,4 @@
-/** R38: which moved projects' folders a replaced distro still has, read through its running host. */
+/** Which moved projects' folders a replaced distro still has, read through its running host. */
 import { Readable } from 'node:stream'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from '../../wsl/orcad/wsl-orcad-host-transport'

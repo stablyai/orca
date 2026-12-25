@@ -182,6 +182,7 @@ export function useMobileSourceControlNextStep({
             prNumber: readyPr.pr.number,
             provider,
             baseRef: readyPr.pr.conflictSummary?.baseRef ?? readyPr.pr.baseRefName ?? null,
+            baseRemote: readyPr.pr.conflictSummary?.baseRemote,
             files: readyPr.pr.conflictSummary?.files ?? [],
             worktreeId
           })

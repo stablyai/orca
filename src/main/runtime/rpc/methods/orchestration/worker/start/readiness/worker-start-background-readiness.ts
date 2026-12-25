@@ -1,5 +1,8 @@
 import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
-import { readTerminalStartFailure } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import {
+  readTerminalStartFailure,
+  terminalExitError
+} from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
@@ -219,7 +222,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       }
       if (!wait.blockedReason) {
         await start.fail(
-          new Error(`Agent did not become ready (${wait.status}).`),
+          terminalExitError(`Agent did not become ready (${wait.status}).`, wait.exitCause),
           'agent_readiness'
         )
         return

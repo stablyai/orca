@@ -21,7 +21,7 @@ export async function readIngress(config: EdgeConfig, request: Request): Promise
   const header = request.headers.get(INGRESS_HEADER)
   if (!header) { return null }
   if (!header.startsWith('v1s ')) { return verifyIngressHeader(header, config.ingressSecrets) }
-  const { tokens, origins, sourceCidrs } = config.ingressToken
+  const { tokens, origins } = config.ingressToken
   const parts = header.split(' ')
   if (tokens.length === 0 || parts.length !== 4) { return null }
   const [, name, origin, token] = parts as [string, string, string, string]

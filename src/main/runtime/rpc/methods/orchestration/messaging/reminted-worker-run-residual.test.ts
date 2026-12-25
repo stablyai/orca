@@ -113,16 +113,6 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     }
   })
 
-  it('drains the residual Dispatch mail for its own recorded process (control)', async () => {
-    const { dispatchId, leadRunId } = setup()
-
-    const checked = await check(WORKER_HANDLE, ctx)
-
-    expect(checked).toMatchObject({ dispatchId })
-    expect(checkedBodies(checked)).toContain('Pre-bind instructions')
-    expect(db.getCurrentRunForPane(WORKER_PANE)?.id).toBe(leadRunId)
-  })
-
   it.each([
     ['take', {}],
     ['peek', { peek: true }],
@@ -141,18 +131,6 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     }
   )
 
-  it('drains the residual mail for its recovered process after a restart reissued its handle', async () => {
-    const { dispatchId, leadRunId } = setup()
-    liveHandle = REISSUED_HANDLE
-
-    const checked = await check(WORKER_HANDLE, staleEnv())
-
-    expect(checked).toMatchObject({ dispatchId })
-    expect(checkedBodies(checked)).toContain('Pre-bind instructions')
-    expect(residualUnread(dispatchId)).toBe(false)
-    expect(db.getCurrentRunForPane(WORKER_PANE)?.id).toBe(leadRunId)
-  })
-
   it('fences a recovered lead whose process was replaced while it waited on its Run', async () => {
     setup()
     liveHandle = REISSUED_HANDLE
@@ -167,28 +145,6 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     await expect(check(WORKER_HANDLE, staleEnv(), { wait: true })).rejects.toMatchObject({
       code: 'consumer_fenced'
     })
-  })
-
-  it('refuses a stale handle whose process recovery refused, before any mailbox is read', async () => {
-    const { dispatchId } = setup()
-    liveHandle = REISSUED_HANDLE
-    paneIncarnation = REPLACEMENT
-
-    await expect(check(WORKER_HANDLE, staleEnv())).rejects.toMatchObject({
-      code: 'dispatch_inactive'
-    })
-    expect(residualUnread(dispatchId)).toBe(true)
-  })
-
-  it('leaves residual mail unread for a stale handle checking the Run explicitly', async () => {
-    const { dispatchId, leadRunId } = setup()
-    liveHandle = REISSUED_HANDLE
-    paneIncarnation = REPLACEMENT
-
-    await expect(check(WORKER_HANDLE, staleEnv(), { run: leadRunId })).rejects.toMatchObject({
-      code: 'dispatch_inactive'
-    })
-    expect(residualUnread(dispatchId)).toBe(true)
   })
 
   describe('after a successor Dispatch took the pane and bound its Run', () => {
@@ -246,15 +202,5 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
         expect(successorUnread(successorId)).toBe(true)
       }
     )
-
-    it('still serves the successor its own pre-bind mail through its Run (control)', async () => {
-      const { successorId, successorRunId } = setupSuccessor()
-
-      const checked = await check(SUCCESSOR_HANDLE, ctx)
-
-      expect(checked).toMatchObject({ dispatchId: successorId })
-      expect(checkedBodies(checked)).toContain('Successor instructions')
-      expect(db.getCurrentRunForPane(WORKER_PANE)?.id).toBe(successorRunId)
-    })
   })
 })

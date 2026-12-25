@@ -62,7 +62,7 @@ export function wireSplice(input: {
 }): (code?: number, reason?: string) => void {
   let closed = false
   const timers = new Set<ReturnType<typeof setTimeout>>()
-  const cleanups: Array<() => void> = []
+  const cleanups: (() => void)[] = []
 
   const close = (
     code: number = RELAY_CLOSE_CODE.PEER_DROPPED,

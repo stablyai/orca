@@ -1,6 +1,10 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
-import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
+import type {
+  BotItemActor,
+  BotItemLinkKind,
+  BotItemStatus
+} from '../../shared/bots/items/bot-items'
 import {
   eventRecordOf,
   itemRecordOf,
@@ -8,20 +12,20 @@ import {
   optionalInteger,
   statusOf,
   text
-} from './bot-items-rows'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
-import { BotItemsTables } from './bot-items-tables'
-import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
-import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
+} from './items/bot-items-rows'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
+import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './items/bot-items-schema'
+import { BotItemsTables } from './items/bot-items-tables'
+import { BOT_ITEM_OWNER_VIEWER } from './items/bot-item-author'
+import { readBotItemViewRows, type BotItemViewRows } from './items/bot-items-view-rows'
 import {
   readActiveBotItemCleanupHolds,
   type BotItemsCleanupHoldsQuery,
   type BotItemsCleanupHoldsResult
-} from './bot-items-cleanup-holds-read'
-import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
-import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
-import { readItemSlackOrigin } from './bot-item-slack-intents'
+} from './items/bot-items-cleanup-holds-read'
+import { readNextWaitingCheckBackAt } from './items/bot-item-waiting-check-back-sql'
+import { readChatsHoldingItems, readOpenChatBotItems } from './items/bot-items-open-chat-read'
+import { readItemSlackOrigin } from './items/bot-item-slack-intents'
 
 import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
 

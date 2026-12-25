@@ -14,11 +14,11 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { isBotItemSnoozed, type BotItem } from '../../../../../shared/bots/bot-items'
+import { isBotItemSnoozed, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemSnoozePresetName,
   botItemSnoozePresets
-} from '../../../../../shared/bots/bot-item-snooze'
+} from '../../../../../shared/bots/items/bot-item-snooze'
 import { botErrorMessage } from '../bot-presentation'
 import { botItemsByBot, snoozeBotItems } from './use-bot-items'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'

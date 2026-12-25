@@ -64,11 +64,11 @@ export function formatRebaseBaseRef(baseRef: string): string {
     .replace(/^remotes\//, '')
 }
 
-/** A rebase target names a remote branch; a local refs/heads base is not fetchable. */
+/** A rebase target names a remote branch; a local branch or tag ref is not fetchable. */
 export function isRemoteRebaseBaseRef(baseRef: string | null | undefined): boolean {
   if (!baseRef) {
     return false
   }
   const trimmed = baseRef.trim()
-  return !trimmed.startsWith('refs/heads/') && formatRebaseBaseRef(trimmed).includes('/')
+  return !/^refs\/(?!remotes\/)/.test(trimmed) && formatRebaseBaseRef(trimmed).includes('/')
 }

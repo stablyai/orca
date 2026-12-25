@@ -141,7 +141,10 @@ export async function launchRelayedAcpAgent(
   }
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let floor = Number.POSITIVE_INFINITY
-  const { turns, continuation, ackFloor } = acpRelayFloors(Boolean(spec.dialect.childSessionStop))
+  const { turns, continuation, ackFloor } = acpRelayFloors(
+    Boolean(spec.dialect.childSessionStop),
+    spec.dialect.messageRowId
+  )
   const { markers, note } = acpRelayLaunchIdentity(spec, launch, input.launchAccountKey)
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,

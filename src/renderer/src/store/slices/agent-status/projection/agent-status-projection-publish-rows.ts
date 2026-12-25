@@ -1,5 +1,5 @@
 import type { AppState } from '../../../types'
-import { compareWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-order'
+import { compareWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-row-order'
 import { placeEvictionCandidate } from './agent-status-projection-capacity'
 import { agentTypeToIconAgent } from '../../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
@@ -8,7 +8,7 @@ import { EMPTY_KEYS } from './agent-status-projection-types'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 import type { ProjectionTopology } from './agent-status-projection-topology'
 import type { ProjectionRows } from './agent-status-projection-rows'
-import { agentRowEntriesEqual } from '@/components/sidebar/workspace-card/activity/worktree-agent-live-index-patch'
+import { agentRowEntriesEqual } from '@/store/slices/agent-status/projection/worktree-agent-live-index-patch'
 
 function hasPaneKey(rows: readonly { paneKey: string }[], targetKey: string): boolean {
   for (let i = 0; i < rows.length; i += 1) {

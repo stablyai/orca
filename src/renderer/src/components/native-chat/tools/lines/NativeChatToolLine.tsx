@@ -142,7 +142,11 @@ export function NativeChatToolLine({
             mcpIdentity={block.mcpIdentity}
             rowWord={name}
             input={block.input}
-            className={failed ? 'text-destructive/70' : 'text-chat-foreground-faint'}
+            className={
+              failed
+                ? 'text-destructive opacity-70 forced-colors:opacity-100'
+                : 'text-chat-foreground-faint'
+            }
           />
         ) : (
           /* Translated result labels identify no tool category; reserve an empty slot for alignment. */

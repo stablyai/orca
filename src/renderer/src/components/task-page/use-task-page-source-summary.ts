@@ -150,4 +150,3 @@ export function useTaskPageSourceSummary(model: TaskPageSourceAvailabilityPrelud
   nextModel.githubEmptyState = githubEmptyState
   return nextModel
 }
-export type TaskPageSourceSummaryModel = ReturnType<typeof useTaskPageSourceSummary>

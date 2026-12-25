@@ -1,4 +1,3 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { createHash, randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,6 +7,7 @@ import {
   writePaneAccountSnapshot
 } from './terminal-pane-account-storage'
 import { getOrcaUserDataPath } from '../../../codex/configuration/homes/codex-home-paths'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type TerminalPaneAccountProvider = 'claude' | 'antigravity' | 'codex'
 
@@ -63,7 +63,7 @@ const sameRecord = (
   )
 
 function parseRecord(raw: unknown): TerminalPaneAccountRecord | null {
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const { provider, paneKey, incarnationId, accountId, launchTokenHash, sessionId } = raw
@@ -111,10 +111,10 @@ function parseRegistry(base: string, journal: string): Panes {
   const parsed = base && parseJson(base)
   // A downgrade may replace the snapshot without knowing about the journal.
   generation =
-    isRecord(parsed) && typeof parsed.generation === 'string'
+    isPlainRecord(parsed) && typeof parsed.generation === 'string'
       ? parsed.generation
       : createHash('sha256').update(base).digest('hex')
-  if (isRecord(parsed) && isRecord(parsed.panes)) {
+  if (isPlainRecord(parsed) && isPlainRecord(parsed.panes)) {
     for (const [id, value] of Object.entries(parsed.panes)) {
       const record = parseRecord(value)
       if (record) {

@@ -110,7 +110,7 @@ function refusalFor(
     reason === 'permission'
       ? [
           'connector_refused',
-          `${s} refused ${name}: ask your owner to check the app's file permissions in ${s}.`
+          `${s} refused ${name}${refusalEnding(detail)} Ask your owner to check the app's file permissions in ${s}.`
         ]
       : reason === 'unreachable'
         ? [

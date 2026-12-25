@@ -20,6 +20,7 @@ import {
   PointerSensorListenerBag,
   shouldActivateTabDragFromDistanceSample,
   subtractCoordinates,
+  TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS,
   type PointerCoordinates
 } from './tab-drag-pointer-constraints'
 
@@ -150,6 +151,13 @@ export class TabDragPointerSensor implements SensorInstance {
 
   private handleMove(event: PointerEvent): void {
     if (this.ended) {
+      return
+    }
+    // Why: a press whose release never reached the page must not start a drag. A started drag keeps going: macOS can report no button on the last move before its release.
+    if (!this.activated && (event.buttons & 1) === 0) {
+      if (event.timeStamp - this.props.event.timeStamp >= TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS) {
+        this.handleCancel()
+      }
       return
     }
     const coordinates = getPointerCoordinates(event)

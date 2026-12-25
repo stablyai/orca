@@ -34,7 +34,6 @@ export function sessionTerminalDisplayModeMountAdapters(
             terminalUnsubsRef: { current: new Map() },
             subscribingHandlesRef: { current: new Set() },
             leaseOnlyHandlesRef: { current: new Set() },
-            initializedHandlesRef: { current: new Set() },
             webReadyHandlesRef: { current: new Set([HANDLE]) },
             activeSessionTab: { id: 'tab-1', type: 'terminal' },
             nativeChatInputLeaseReady: false,

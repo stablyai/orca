@@ -2,8 +2,11 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 
 function speaks(row: NativeChatMessage): boolean {
+  if (row.role !== 'assistant') {
+    return false
+  }
   const { hasText, hasImages } = deriveNativeChatRowContent(row.blocks)
-  return row.role === 'assistant' && (hasText || hasImages)
+  return hasText || hasImages
 }
 
 /** Copy and ⋯ wait for each turn to settle, then sit under its last words only: a reply no later
@@ -22,16 +25,16 @@ export function mobileNativeChatReplyActionIndices(
     if (turnKey === undefined) {
       if (row.role === 'user') {
         laterKeylessSpeaker = false
-      } else if (speaks(row)) {
-        if (!laterKeylessSpeaker && !inLiveWorkingTurn(index)) {
+      } else if (!laterKeylessSpeaker && speaks(row)) {
+        if (!inLiveWorkingTurn(index)) {
           indices.add(index)
         }
         laterKeylessSpeaker = true
       }
       continue
     }
-    if (speaks(row)) {
-      if (!seenTurns.has(turnKey) && !inLiveWorkingTurn(index)) {
+    if (!seenTurns.has(turnKey) && speaks(row)) {
+      if (!inLiveWorkingTurn(index)) {
         indices.add(index)
       }
       seenTurns.add(turnKey)
@@ -48,17 +51,23 @@ export function mobileNativeChatSettledReplyActions(
   isWorking: boolean
 ): ReadonlySet<number> {
   const indices = mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn)
-  const newest = Math.max(-1, ...indices)
-  // A person's message or a newer reply after it means the live reply is past it, and keeps it settled.
-  const passed = rows
-    .slice(newest + 1)
-    .some(
-      (row) =>
-        row.role === 'user' ||
-        (row.role === 'assistant' && deriveNativeChatRowContent(row.blocks).hasText)
-    )
-  if (!isWorking || newest < 0 || passed) {
+  if (!isWorking) {
     return indices
+  }
+  // We add replies from newest to oldest.
+  const [newest] = indices
+  if (newest === undefined) {
+    return indices
+  }
+  // A person's message or a newer reply after it keeps it settled.
+  for (let index = newest + 1; index < rows.length; index += 1) {
+    const row = rows[index]!
+    if (
+      row.role === 'user' ||
+      (row.role === 'assistant' && deriveNativeChatRowContent(row.blocks).hasText)
+    ) {
+      return indices
+    }
   }
   const settled = new Set(indices)
   settled.delete(newest)

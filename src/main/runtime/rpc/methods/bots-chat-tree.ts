@@ -1,6 +1,6 @@
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { BotChatOrigin, BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
-import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   BotChatAdoptContinuedHome,
   BotChatSearch,
@@ -11,9 +11,9 @@ import {
   readSharedBotChatTreeParts,
   runtimeBotChatTreeHost,
   type BotChatTreeParts
-} from '../../../bots/bot-chat-tree-host'
-import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
-import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
+} from '../../../bots/chat-tree/bot-chat-tree-host'
+import { readBotOwnWork } from '../../../bots/chats/bot-own-chat-panes'
+import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/chats/bot-chat-search-host'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { defineMethod, notShared } from '../core'
 import {
@@ -26,7 +26,7 @@ import {
   botChatTreeForViewer,
   hostChatId,
   type BotChatTreeViewer
-} from '../../../bots/bot-chat-tree-viewer'
+} from '../../../bots/chat-tree/bot-chat-tree-viewer'
 import type { RpcContext } from '../core'
 import type { BotChatHostWork } from '../../../bots/team-share/bot-share-chats'
 

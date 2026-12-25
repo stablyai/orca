@@ -36,7 +36,7 @@ export const AGENT_CONVERSATION_METHODS = [
     handler: async (params, { runtime }): Promise<AgentListResult> =>
       projectAgentConversationList(
         await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId, {
-          includeSidebarHidden: true
+          agentInventory: true
         }),
         params
       )

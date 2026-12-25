@@ -115,10 +115,7 @@ const mailboxScopes: Partial<Record<(typeof mutations)[number], MailboxScope>> =
 /** Wake after the synchronous outer mutation; nested writes coalesce and rolled-back reads compare equal. */
 export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationPrototype }): void {
   const prototype = ctor.prototype
-  if (
-    !hasDomainMethod(prototype, 'getOrCreateLocalMutationCallerFingerprint') ||
-    !hasDomainMethod(prototype, 'insertMessage')
-  ) {
+  if (!hasDomainMethod(prototype, 'insertMessage')) {
     throw new Error('Crew notifications require installed orchestration methods')
   }
   if (hasDomainMethod(prototype, 'requestWorkerTerminalRelease')) {
@@ -165,15 +162,6 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
       }
       return result
     }
-  }
-  const sourceIdentity = prototype.getOrCreateLocalMutationCallerFingerprint
-  prototype.getOrCreateLocalMutationCallerFingerprint = function (this: OrchestrationDb) {
-    const known = this.localMutationCallerFingerprint
-    const result = sourceIdentity.call(this)
-    if (!known) {
-      this.crewChanges.notify()
-    }
-    return result
   }
   const insert = prototype.insertMessage
   prototype.insertMessage = function (this: OrchestrationDb, message) {

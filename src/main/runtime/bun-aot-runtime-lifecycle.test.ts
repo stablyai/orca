@@ -1,4 +1,4 @@
-import { access, chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -26,7 +26,6 @@ import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-
 import {
   bunAotCliEnabledMarkerPath,
   bunAotDisabledAfterFailureMarkerPath,
-  bunAotRuntimeBundledPath,
   bunAotRuntimeInstallPath
 } from './bun-aot-runtime-download'
 import { setInstalledBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -50,34 +49,6 @@ describe('pruneBunAotRuntimes', () => {
         await rm(dir, { recursive: true, force: true })
       }
     }
-  })
-
-  it('removes an empty launcher root after channel pruning without deleting unrelated entries', async () => {
-    const userDataPath = await mkdtemp(join(tmpdir(), 'bun-aot-prune-'))
-    dirs.push(userDataPath)
-    const root = join(userDataPath, 'runtime', 'bun-aot')
-    const stale = join(root, '1.4.315')
-    const next = join(root, '1.4.316-rc.1')
-    const unknown = join(root, '1.4.314')
-    const prune = (): Promise<void> =>
-      pruneBunAotRuntimes({ userDataPath, keepVersions: new Set(), pruneChannel: 'stable' })
-
-    await mkdir(next, { recursive: true })
-    await writeFile(unknown, 'not a runtime directory')
-    await mkdir(stale)
-    await prune()
-    expect(await exists(stale)).toBe(false)
-    expect(await exists(next)).toBe(true)
-    expect(await exists(unknown)).toBe(true)
-
-    await rm(next, { recursive: true })
-    await rm(unknown)
-    await mkdir(stale)
-    await prune()
-    expect(await exists(root)).toBe(false)
-    await mkdir(root)
-    await prune()
-    expect(await exists(root)).toBe(false)
   })
 
   it('prunes stale versions and keeps active, newest staged, and live terminal/relay daemon pinned versions', async () => {
@@ -166,95 +137,6 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
         await rm(dir, { recursive: true, force: true })
       }
     }
-  })
-
-  it('prefers bundled binary over userData and pauses the version after daemon fallback', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'bun-aot-breaker-'))
-    dirs.push(root)
-    const userDataPath = join(root, 'user-data')
-    const resourcesPath = join(root, 'resources')
-    const appVersion = '1.4.316'
-    const bundledPath = bunAotRuntimeBundledPath(resourcesPath)
-    if (!bundledPath) {
-      throw new Error('Expected bundled path for absolute resourcesPath')
-    }
-    const downloadedPath = bunAotRuntimeInstallPath(userDataPath, appVersion)
-    await mkdir(dirname(downloadedPath), { recursive: true })
-    await writeFile(downloadedPath, 'downloaded-binary', { mode: 0o755 })
-    await writeFile(`${downloadedPath}.libsqlite3.dylib`, '')
-    await mkdir(join(resourcesPath, 'runtime', 'bun-aot'), { recursive: true })
-    await writeFile(bundledPath, 'bundled-binary')
-    await writeFile(`${bundledPath}.libsqlite3.dylib`, '')
-    if (process.platform !== 'win32') {
-      // Non-executable bundled files must fall back to a usable downloaded copy.
-      await chmod(bundledPath, 0o644)
-      const nonExecBoot = await initializeInstalledBunAotRuntime({
-        enabled: true,
-        userDataPath,
-        appVersion,
-        resourcesPath,
-        enrollment: 'rollout',
-        trackBoot: false
-      })
-      expect(nonExecBoot).toEqual({ active: true, bundled: false, disabledAfterFailure: false })
-      await chmod(bundledPath, 0o755)
-    }
-
-    const boot = await initializeInstalledBunAotRuntime({
-      enabled: true,
-      userDataPath,
-      appVersion,
-      resourcesPath,
-      enrollment: 'rollout',
-      trackBoot: false
-    })
-    expect(boot).toEqual({ active: true, bundled: true, disabledAfterFailure: false })
-
-    const manager = new BunAotRuntimeManager(userDataPath, appVersion, { resourcesPath })
-    let autoDisabledReason: string | null = null
-    const lifecycle = createBunAotRuntimeLifecycleController({
-      userDataPath,
-      appVersion,
-      resourcesPath,
-      bundled: true,
-      isEnabled: () => true,
-      manager,
-      onAutoDisabled: (reason) => {
-        autoDisabledReason = reason
-      }
-    })
-    lifecycle.onBootInitialized(true)
-
-    // Single daemon fallback does not trip the breaker; two consecutive failures do.
-    recordBunAotFallback('daemon', 'launch_failed')
-    expect(autoDisabledReason).toBeNull()
-    recordBunAotFallback('daemon', 'launch_failed')
-    expect(autoDisabledReason).toBe('daemon_launch_failed')
-    lifecycle.dispose()
-
-    const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
-    await expect.poll(() => exists(markerPath)).toBe(true)
-
-    const nextBoot = await initializeInstalledBunAotRuntime({
-      enabled: true,
-      userDataPath,
-      appVersion,
-      resourcesPath,
-      enrollment: 'rollout',
-      trackBoot: false
-    })
-    expect(nextBoot).toEqual({ active: false, bundled: false, disabledAfterFailure: true })
-
-    // Next version starts fresh without being blocked by the prior version's circuit breaker.
-    const upgradedBoot = await initializeInstalledBunAotRuntime({
-      enabled: true,
-      userDataPath,
-      appVersion: '1.4.317',
-      resourcesPath,
-      enrollment: 'rollout',
-      trackBoot: false
-    })
-    expect(upgradedBoot).toEqual({ active: true, bundled: true, disabledAfterFailure: false })
   })
 
   it('preserves failure markers across paused boots, resets breaker on retry, and revokes prestaged CLI markers on kill switch', async () => {

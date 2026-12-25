@@ -28,11 +28,7 @@ import {
 } from '../worker/follow-up/worker-follow-up-choice'
 import { assertSameItem } from './worker-follow-up-item'
 
-export {
-  assertFollowUpForItem,
-  dropWorkingWorkerSameItem,
-  splitForItem
-} from './worker-follow-up-item'
+export { assertFollowUpForItem, splitForItem, workingWorkerIsOnItem } from './worker-follow-up-item'
 
 export type WorkerFollowUpPlan =
   | { kind: 'steer'; dispatchId: string }

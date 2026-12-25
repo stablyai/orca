@@ -1,3 +1,5 @@
+import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+
 /**
  * Shell to page, a frame: the app is leaving the foreground. iOS sends a page `visibilitychange`
  * only once the app reaches the background, and a swipe-kill from the app switcher can stop it
@@ -34,15 +36,10 @@ export function hasPendingInactiveWork(): boolean {
 }
 
 // Dictation and restored sends can change a draft without a DOM input event.
-const starts = new Set<() => void>()
+const starts = createListenerSet()
 
-export function onPendingInactiveWork(listener: () => void): () => void {
-  starts.add(listener)
-  return () => starts.delete(listener)
-}
+export const onPendingInactiveWork = starts.subscribe
 
 export function emitPendingInactiveWork(): void {
-  for (const listener of starts) {
-    listener()
-  }
+  starts.notify()
 }

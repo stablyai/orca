@@ -25,7 +25,7 @@ import {
   type EditorReloadDeps,
   type EditorReloadOutcome
 } from './editor-reload-tab-state'
-import { flushEditorFrames } from '../../save/flush/editor-pending-flush'
+import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 // A dirty model is never reloaded: a differing disk raises the conflict banner instead.
 

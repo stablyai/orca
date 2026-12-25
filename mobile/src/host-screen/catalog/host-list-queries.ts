@@ -69,7 +69,7 @@ const storedRelayHostSchema = z.looseObject({
   relay: z.string()
 })
 
-/** Agent attention (running, needs input) is only ever shown from a live read (K1), so rows keep none on disk. */
+/** Agent attention (running, needs input) is only ever shown from a live read, so rows keep none on disk. */
 function withoutAgentState(row: Worktree): Worktree {
   const {
     status: _status,

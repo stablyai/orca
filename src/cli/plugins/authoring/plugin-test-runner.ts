@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runProcess } from '@orca/process-host'
 import { getPackagedAppRoot } from '../../runtime/app-launch/packaged-cli-interpreter'
+import { createPluginChildEnv } from './plugin-child-env'
 import { selectPluginTestNode, type PluginTestNode } from './plugin-test-node'
 
 /** Plugin test files `orca plugin test` runs. */
@@ -104,7 +105,6 @@ export async function runPluginTests(options: {
   const testing = pluginTestingFiles(options.appRoot)
   const selected = pluginTestRunner(options.dir)
   const node = options.node ?? (await selectPluginTestNode())
-  const env = { ...process.env, ...node.env, ORCA_PLUGIN_TEST_ROOT: options.dir }
   let args: string[]
   if (selected.runner === 'vitest' && selected.entry) {
     const configDir = join(options.dir, '.orca', 'test')
@@ -125,13 +125,18 @@ export async function runPluginTests(options: {
       ...options.files
     ]
   }
-  const result = await runProcess({
-    program: node.program,
-    args,
-    cwd: options.dir,
-    env,
-    timeoutMs: null,
-    stdio: ['ignore', options.quietStdout ? 2 : 'inherit', 'inherit']
-  })
-  return { runner: selected.runner, code: result.code ?? 1, node: node.source }
+  const child = await createPluginChildEnv({ ...process.env, ...node.env })
+  try {
+    const result = await runProcess({
+      program: node.program,
+      args,
+      cwd: options.dir,
+      env: { ...child.env, ORCA_PLUGIN_TEST_ROOT: options.dir },
+      timeoutMs: null,
+      stdio: ['ignore', options.quietStdout ? 2 : 'inherit', 'inherit']
+    })
+    return { runner: selected.runner, code: result.code ?? 1, node: node.source }
+  } finally {
+    await child.cleanup()
+  }
 }

@@ -1,14 +1,14 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { mobileNativeChatWithoutLeadingName } from '../tool-results/mobile-native-chat-step-words'
 import { memo, useContext, useMemo } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { ArrowUpRight, ListTodo } from 'lucide-react-native'
+import { View } from 'react-native'
+import { ListTodo } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   botItemMailOwner,
   isBotItemMailSource,
   resolveBotItemOwnerName
-} from '../../../../../../src/shared/bots/bot-item-owner'
+} from '../../../../../../src/shared/bots/items/bot-item-owner'
 import {
   agentMessageSendersShown,
   type AgentMessageSource
@@ -24,13 +24,12 @@ import {
   foldedMailCard,
   foldedMailSenderLabel
 } from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
+import { mailSenderKey } from '../../../../../../src/shared/agent-session/view/messages/mail-message-sender'
 import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
-import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
-import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessageTime'
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import {
   MobileAgentMessageOpenContext,
@@ -44,8 +43,9 @@ import {
   mobileAgentMailNames,
   useMobileAgentMailSenderNames
 } from './MobileAgentMailRow'
-import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
+import { MobileAgentMessageOpenSender } from './MobileAgentMessageOpenSender'
 import { MobileFoldedMailCard } from './MobileFoldedMailCard'
+import { MobileMergedAgentMessages } from './MobileMergedAgentMessages'
 import { MobileAgentMessageSheetBody } from './MobileAgentMessageSheetBody'
 import { mobileAgentMessageSheetTitle } from './mobile-agent-message-sheet-text'
 import {
@@ -54,8 +54,6 @@ import {
   mobileAgentMessageUnnamed
 } from './mobile-agent-message-row-labels'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-
-type Sender = AgentMessageSource['senders'][number]
 
 // Mail from or about a worker this chat launched.
 const WORKER_HEADINGS: ReadonlySet<string> = new Set([
@@ -213,8 +211,8 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                   several ? (
                     <View style={styles.senders}>
                       {shown.map((each) => (
-                        <OpenSender
-                          key={each.party.address}
+                        <MobileAgentMessageOpenSender
+                          key={mailSenderKey(each)}
                           from={from}
                           sender={each}
                           unnamed={unnamed}
@@ -229,40 +227,15 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                 }
                 attachments={attachments}
                 status={status}
-                merged={merged.map((earlier) => {
-                  const earlierHeading = earlier.from && agentMessageHeading(earlier.from, earlier)
-                  const earlierText = mobileNativeChatDisplayCopyText(earlier)
-                  return (
-                    <View key={earlier.id} style={styles.mergedEntry}>
-                      <View style={styles.mergedMeta}>
-                        {earlierHeading && mobileAgentMessageLead(earlierHeading, t) !== words ? (
-                          <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
-                            {mobileAgentMessageLead(earlierHeading, t, true)}
-                          </Text>
-                        ) : null}
-                        {earlier.agentStartItems?.length ? (
-                          <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
-                            {`${t('chat.agentMessage.row.forItems', 'for')} ${earlier.agentStartItems
-                              .map((item) => item.title)
-                              .join(', ')}`}
-                          </Text>
-                        ) : null}
-                        <MobileNativeChatMessageTime
-                          timestamp={earlier.timestamp}
-                          fontScale={fontScale}
-                        />
-                      </View>
-                      {earlierText.trim() ? (
-                        <MobileNativeChatMarkdown
-                          content={earlierText}
-                          rangeSelectable
-                          {...prose}
-                          onLongPress={onLongPress}
-                        />
-                      ) : null}
-                    </View>
-                  )
-                })}
+                merged={
+                  <MobileMergedAgentMessages
+                    merged={merged}
+                    newerLead={words}
+                    prose={prose}
+                    fontScale={fontScale}
+                    onLongPress={onLongPress}
+                  />
+                }
                 canCopy={canCopy}
                 opener={
                   opensSender && !several && sender && openChat
@@ -286,57 +259,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   )
 })
 
-/** Opens the sender's chat or terminal, where this phone can open one. */
-function OpenSender({
-  from,
-  sender,
-  unnamed,
-  fontScale,
-  dispatchId,
-  recipient = false,
-  close
-}: {
-  from: AgentMessageSource
-  sender: Sender
-  unnamed: string
-  fontScale: number
-  dispatchId?: string
-  /** The name stands alone for who received it; German says "an Eule". */
-  recipient?: boolean
-  /** The sheet it sits in, closed before the sender's chat opens. */
-  close: (after?: () => void) => void
-}): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const open = useContext(MobileAgentMessageOpenContext)
-  const name = useMobileAgentMessageName(sender, dispatchId)
-  if (!open || !agentMessageSenderCanOpen(sender)) {
-    return null
-  }
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('chat.agentMessage.open', 'Open {{name}}', {
-        name: name ?? t('session.agentMessageAttribution.unnamedSender', 'an agent')
-      })}
-      onPress={() => close(() => open(from, sender))}
-      style={({ pressed }) => [styles.named, pressed && pressedStyle]}
-    >
-      <Text numberOfLines={1} style={[styles.namedText, chatMetaType(fontScale)]}>
-        {recipient
-          ? t('chat.agentMessage.recipientName', '{{name}}', { name: name ?? unnamed })
-          : (name ?? unnamed)}
-      </Text>
-      <ArrowUpRight size={14 * fontScale} color={colors.textPrimary} />
-    </Pressable>
-  )
-}
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  mergedEntry: { gap: spacing.xs },
-  mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  mergedWords: { color: colors.textMuted, flexShrink: 1 },
+const stylesSheet = themedStyleSheet(() => ({
   // Its 44 pt links reach up to the row, so they add little height and cover no text.
   senders: {
     flexDirection: 'row',
@@ -344,14 +267,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     columnGap: spacing.sm,
     marginTop: -spacing.sm,
     marginBottom: -spacing.sm
-  },
-  named: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs,
-    minWidth: 44,
-    minHeight: 44,
-    maxWidth: '100%'
-  },
-  namedText: { flexShrink: 1, color: colors.textPrimary }
+  }
 }))

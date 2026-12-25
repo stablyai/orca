@@ -1,15 +1,16 @@
 import { onDesktopSidebarFeedInstalled } from './desktop-sidebar-feed'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // Bounds an id main never lists, such as a create cancelled before main opened it.
 const ENDED_LIMIT_MS = 10_000
 
 let ended: ReadonlySet<string> = new Set()
 let detachSettlement: (() => void) | null = null
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function publish(next: ReadonlySet<string>): void {
   ended = next
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 function keep(listed: (creationId: string) => boolean): void {
@@ -28,10 +29,7 @@ export function endWindowCreation(creationId: string): void {
   setTimeout(() => keep((id) => id !== creationId), ENDED_LIMIT_MS)
 }
 
-export function subscribeEndedCreations(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeEndedCreations = listeners.subscribe
 
 export function readEndedCreations(): ReadonlySet<string> {
   return ended

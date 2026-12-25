@@ -162,15 +162,13 @@ export function resolveTerminalOptionShortcutAction(
     const character =
       (event.code ? context.layoutCharacterForCode?.(event.code, false) : undefined) ??
       pc101CharacterForCode(event.code)
-    if (shouldActAsMeta) {
-      if (character) {
-        return {
-          type: 'sendInput',
-          data: `\x1b${character}`,
-          ...(configuredSideOwnsDeadKey && (flags & KITTY_REPORT_EVENT_TYPES) !== 0
-            ? { consumeOptionKeyUp: true }
-            : {})
-        }
+    if (shouldActAsMeta && character) {
+      return {
+        type: 'sendInput',
+        data: `\x1b${character}`,
+        ...(configuredSideOwnsDeadKey && (flags & KITTY_REPORT_EVENT_TYPES) !== 0
+          ? { consumeOptionKeyUp: true }
+          : {})
       }
     }
     const wordKey = event.code ? READLINE_OPTION_WORD_KEYS.get(event.code) : undefined

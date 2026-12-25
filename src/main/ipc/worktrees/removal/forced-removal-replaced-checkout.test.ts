@@ -8,7 +8,7 @@ import type * as Preflight from '../../../git/worktrees/removal/worktree-removal
 import type * as GitdirIdentity from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktree-preflight'
+import { prepareRegisteredLocalWorktreeRemoval } from '../../../workspaces/removal/registered-local-worktree-preflight'
 
 const race = vi.hoisted(
   (): { submoduleCheck?: Promise<unknown>; replaceCheckout?: () => void } => ({})

@@ -25,6 +25,7 @@ import {
   waitForInFlightRecovery,
   type LazyChunkRecoveryAttemptOutcome
 } from './lazy-chunk-recovery-reload'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
 
@@ -111,7 +112,7 @@ export async function loadChunkWithRetry<T>(
     }
   }
 
-  const failureMessage = lastError instanceof Error ? lastError.message : String(lastError)
+  const failureMessage = errorMessage(lastError)
   const reloadGuardState = readChunkReloadGuardState()
 
   if (canRecover?.() === false) {
@@ -217,6 +218,28 @@ export function lazyWithRetry<T extends AnyComponent>(
   options?: LazyWithRetryOptions
 ): LazyExoticComponent<T> {
   return lazy(() => loadLazyWithRetry(factory, options))
+}
+
+/** Only the first load may reload the window. Boundary retries just fetch the missing chunk. */
+export function lazyWithLocalRetry<T extends AnyComponent>(
+  factory: LazyFactory<T>,
+  options?: Pick<LazyWithRetryOptions, 'reloadKey'>
+): LazyMount<T> {
+  let loaded: T | null = null
+  let firstLoad = true
+  return createLazyMount(
+    () => loaded,
+    async (canRecover) => {
+      const allowReload = firstLoad
+      firstLoad = false
+      const module = await loadLazyWithRetry(factory, {
+        ...options,
+        canRecover: () => allowReload && canRecover()
+      })
+      loaded = module.default
+      return module
+    }
+  )
 }
 
 export type PreloadableLazyComponent<T extends AnyComponent> = ComponentType<ComponentProps<T>> & {

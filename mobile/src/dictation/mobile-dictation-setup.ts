@@ -3,7 +3,7 @@ import {
   hostDictationErrorMessage
 } from '../../../src/shared/speech/dictation/host-dictation-error-messages'
 import { translate, type Translate } from '../i18n/mobile-i18n'
-import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from '../hooks/mobile-dictation-pending-audio-budget'
+import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from './recording/mobile-dictation-pending-audio-budget'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'

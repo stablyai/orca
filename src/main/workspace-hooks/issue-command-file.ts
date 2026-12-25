@@ -122,7 +122,7 @@ async function readIssueCommandAsync(repoPath: string): Promise<ResolvedIssueCom
 }
 
 /**
- * `readIssueCommand` that never starts a stopped WSL distro for a background read (E9): its
+ * `readIssueCommand` that never starts a stopped WSL distro for a background read: its
  * `\\wsl.localhost` touch is refused with the unreachable result. `wakeWslDistro` is a launch, a
  * user act that may start it.
  */

@@ -15,8 +15,8 @@ import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktr
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { disposeStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
-import { releaseRecordedStructuredAgentSessionSends } from './structured/delivery/structured-agent-session-pending-sends'
-import { chatTabsShowingConversation } from './status/structured-agent-session-tabs'
+import { releaseRecordedStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { releaseUnusedStructuredReadOwner } from './structured/read/structured-agent-session-read-owner-registry'
 
 type TabsByWorktree = Record<string, Tab[]>

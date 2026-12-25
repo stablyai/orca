@@ -22,7 +22,7 @@ export function resolveWorkspaceForBrowserPage(browserPageId: string): Workspace
 
 /** Resolve the window key that owns a browser page; defaults to main when unmapped. */
 export function resolveOwnerWindowKeyForBrowserPage(browserPageId: string): string {
-  // Single-window fast path: avoid scanning layout partitions when no non-main claims exist (F10).
+  // Single-window fast path: avoid scanning layout partitions when no non-main claims exist.
   if (!hasNonMainWorkspaceOwner()) {
     return MAIN_WINDOW_KEY
   }

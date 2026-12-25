@@ -13,6 +13,7 @@ import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive
 } from '../archives/worker-output-archive'
+import { isStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
 import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
@@ -119,18 +120,21 @@ export function observeWorkerEnd(
 ): void {
   // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
   const state = db.getWorkerDispatch?.(dispatch.id)
-  if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
-    if (end.processExited) {
-      db.settleWorkerStop(dispatch.id)
+  const stopInFlight = state?.state === 'stopping' && state.runtime_epoch === runtimeId
+  // An unproven turn keeps its stop's outcome whenever the exit arrives, even one that leaves the pane open.
+  if (stopInFlight || (state && isStopTurnUnproven(state))) {
+    if (end.processExited || !stopInFlight) {
+      db.settleWorkerStop(dispatch.id, end)
       bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
+  const bounceKind = end.gone.closedBy ? 'closed' : 'ended'
   // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
   if (isWorkerStopRequested(state?.state)) {
     db.failDispatch(dispatch.id, end.error, end.options)
-    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, 'ended')
+    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, bounceKind)
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
@@ -151,7 +155,7 @@ export function observeWorkerEnd(
       },
       deps
     )
-    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, 'ended')
+    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, bounceKind)
     deps.usageLimitStall?.release(dispatch.id)
   } finally {
     if (!sent) {
@@ -178,7 +182,15 @@ export function armPendingGoneReportRetry(
       isPotentiallyLiveRemoteAttachment(db.getRemoteDispatchAttachment(dispatchId))
     )
   }
-  if (deps.retryGoneReport && hasPendingReport()) {
+  // A failing read must not lose the retry: each try reads again and backs off.
+  const mayHavePendingReport = () => {
+    try {
+      return hasPendingReport()
+    } catch {
+      return true
+    }
+  }
+  if (deps.retryGoneReport && mayHavePendingReport()) {
     deps.retryGoneReport(
       dispatchId,
       async () =>

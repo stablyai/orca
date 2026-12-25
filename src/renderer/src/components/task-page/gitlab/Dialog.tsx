@@ -14,9 +14,19 @@ export function TaskPageGitLabDialog({
     handleUseGitLabItem,
     setGitlabReloads
   } = model
+  const repoId =
+    gitlabDialogItem?.repoId ?? gitlabDialogSourceContext?.repoId ?? gitlabDialogRepo?.id
   const refreshList = useCallback(
-    () => setGitlabReloads((n) => ({ ...n, itemsChanged: n.itemsChanged + 1 })),
-    [setGitlabReloads]
+    () =>
+      setGitlabReloads((n) => {
+        const itemsChanged = n.itemsChanged + 1
+        const changedRepos = new Map(n.changedRepos)
+        if (repoId) {
+          changedRepos.set(repoId, itemsChanged)
+        }
+        return { ...n, itemsChanged, changedRepos }
+      }),
+    [setGitlabReloads, repoId]
   )
   return (
     <GitLabItemDialog

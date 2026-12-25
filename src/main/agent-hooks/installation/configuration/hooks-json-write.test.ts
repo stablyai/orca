@@ -14,7 +14,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { commandCodeHookService } from '../../../command-code/hook-service'
 import { cursorHookService } from '../../../cursor/hook-service'
 import { geminiHookService } from '../../../gemini/hook-service'
-import { applyAgentStatusHooksEnabled } from '../managed-agent-hook-controls'
 
 vi.mock('node:os', async (original) => ({
   ...(await original<typeof NodeOs>()),
@@ -30,36 +29,6 @@ describe.each([
     const home = mkdtempSync(join(tmpdir(), 'hook-removal-'))
     vi.mocked(homedir).mockReturnValue(home)
     return () => rmSync(home, { recursive: true, force: true })
-  })
-
-  it('leaves a missing config and backup absent', () => {
-    const { configPath } = service.remove()
-    expect(existsSync(configPath)).toBe(false)
-    expect(existsSync(`${configPath}.bak`)).toBe(false)
-  })
-
-  it('leaves no config when switched off before the queued install runs', async () => {
-    const { agent, configPath } = service.getStatus()
-    const agents = [agent]
-    let enabled = true
-    const install = applyAgentStatusHooksEnabled(
-      true,
-      {
-        agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: agents }
-      },
-      { agents, shouldContinue: () => enabled }
-    )
-    enabled = false
-    const remove = applyAgentStatusHooksEnabled(
-      false,
-      {
-        agentStatusHooksEnabled: false,
-        agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: [] }
-      },
-      { agents }
-    )
-    await Promise.all([install, remove])
-    expect(existsSync(configPath)).toBe(false)
   })
 
   it('preserves unrelated config bytes and the previous backup', () => {

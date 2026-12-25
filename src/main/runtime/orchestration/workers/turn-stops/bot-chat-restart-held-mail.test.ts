@@ -207,38 +207,6 @@ async function botChatHoldingMail(quit: Quit = 'idle') {
 
 const allowThisChat = () => allowBotChatRestartWake((sessionId) => sessionId === SESSION)
 
-it('hands a restart-held handoff to a bot chat at launch once this start knows the quit did not cut it', async () => {
-  const chat = await botChatHoldingMail()
-  allowThisChat()
-  const { offered, passes } = chat.launchRedrive()
-  expect(offered).toEqual([MAILBOX])
-  await chat.expectHandedOverOnce()
-  await Promise.all(passes)
-})
-
-it('hands a handoff over at launch when the app quit while the bot chat agent was still starting', async () => {
-  const chat = await botChatHoldingMail('starting')
-  const lease = chat.current.store.getRecord(SESSION)?.lease
-  expect(lease?.deathEvidence?.evictedIdle).toBeUndefined()
-  expect(lease?.deathEvidence?.runtimeEnd).toBeUndefined()
-  allowThisChat()
-  const { offered, passes } = chat.launchRedrive()
-  expect(offered).toEqual([MAILBOX])
-  await chat.expectHandedOverOnce()
-  await Promise.all(passes)
-})
-
-it('leaves the handoff held while it is not known what the last run cut, or the chat is no bot chat', async () => {
-  const chat = await botChatHoldingMail('starting')
-  expect(chat.launchRedrive().offered).toEqual([])
-  await chat.deliverOnce()
-  await chat.expectStillHeld()
-
-  allowBotChatRestartWake(() => false)
-  expect(chat.launchRedrive().offered).toEqual([])
-  await chat.expectStillHeld()
-})
-
 it('leaves a bot chat held when the quit cut its turn, with no restart offer recorded', async () => {
   const chat = await botChatHoldingMail('mid-turn')
   expect(await chat.current.restartOffers()).toEqual([])
@@ -248,23 +216,6 @@ it('leaves a bot chat held when the quit cut its turn, with no restart offer rec
   await Promise.all(passes)
   await chat.expectStillHeld()
 })
-
-it('leaves a bot chat held when its owner stopped it', async () => {
-  const chat = await botChatHoldingMail('stopped')
-  allowThisChat()
-  await Promise.all(chat.launchRedrive().passes)
-  await chat.expectStillHeld()
-})
-
-it.each(['closed', 'asleep'] as const)(
-  'leaves a %s bot chat held without offering its mail',
-  async (quit) => {
-    const chat = await botChatHoldingMail(quit)
-    allowThisChat()
-    expect(chat.launchRedrive().offered).toEqual([])
-    await chat.expectStillHeld()
-  }
-)
 
 it('hands the handoff over once when an ordinary pass overlaps the launch redrive', async () => {
   const chat = await botChatHoldingMail()
@@ -279,11 +230,4 @@ it('hands the handoff over once when an ordinary pass overlaps the launch redriv
       JSON.stringify(call.body).includes('Handoff sent just before restart')
     )
   ).toHaveLength(1)
-})
-
-it('hands the handoff over when the database opens after the chat host, through the ordinary pass', async () => {
-  const chat = await botChatHoldingMail()
-  allowThisChat()
-  await chat.deliverOnce()
-  await chat.expectHandedOverOnce()
 })

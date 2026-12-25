@@ -3,7 +3,7 @@ import { isXtermHelperTextarea } from '@/components/terminal-pane/input/focus/re
 import {
   isTextEntryElement,
   refreshTerminalImeInputContext
-} from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
+} from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 
 /** The element that has focus now, if it is one worth returning to after a dialog closes. */
 export function currentFocusTarget(): HTMLElement | null {

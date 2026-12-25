@@ -1,4 +1,4 @@
-import { SquareSplitHorizontal, SquareSplitVertical } from 'lucide-react'
+import { Columns2, Rows2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,10 +15,10 @@ export function TerminalPaneSplitButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const splitRight = side === 'right'
-  const SplitIcon = splitRight ? SquareSplitHorizontal : SquareSplitVertical
+  const SplitIcon = splitRight ? Columns2 : Rows2
   const splitLabel = splitRight
-    ? t('auto.components.terminal.pane.TerminalContextMenu.20e565d865', 'Split Terminal Right')
-    : t('auto.components.terminal.pane.TerminalContextMenu.98bccf4fa2', 'Split Terminal Down')
+    ? t('auto.components.terminal.pane.TerminalContextMenu.20e565d865', 'Split Pane Right')
+    : t('auto.components.terminal.pane.TerminalContextMenu.98bccf4fa2', 'Split Pane Down')
   return (
     <Tooltip>
       <TooltipTrigger asChild>

@@ -1,17 +1,17 @@
 // `bots.asks`: the calling bot's newest asks across its chats, each with whether it was answered,
 // answered but not delivered, or cancelled and why.
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotAskRow } from '../../../../shared/bots/bot-ask-row'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import type { BotAskRow } from '../../../../shared/bots/needs-you/bot-ask-row'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { BotAsks } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
-} from '../../../bots/bot-background-run-records'
-import { requireStructuredHost } from '../../../bots/bot-structured-host'
-import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
+} from '../../../bots/automations/bot-background-run-records'
+import { requireStructuredHost } from '../../../bots/hosts/bot-structured-host'
+import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/access/bot-of-caller'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {

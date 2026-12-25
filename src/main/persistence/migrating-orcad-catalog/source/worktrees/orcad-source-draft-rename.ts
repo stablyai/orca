@@ -6,6 +6,12 @@ import type {
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
+  foldRepeatedEditorFiles,
+  unsavedDraftFiles
+} from '../../../../../shared/workspace-session/repeated-editor-files'
+import { EDITOR_DRAFT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
+import {
   createOrcadMigrationSourceScope,
   orcadMigrationOwnerMatchesScope,
   orcadMigrationPartitionScope,
@@ -13,10 +19,16 @@ import {
 } from '../catalog/orcad-source-scope'
 import { orcadMigrationSessionPartitions } from '../sessions/orcad-source-session-partitions'
 
+/** One record per unsaved text, so a file may repeat. */
 export type OrcadMigrationSourceDrafts = Record<string, PersistedOpenFile[]>
 
+/** Whether another host owns this file or any unsaved text stranded on it. */
 export function isHostBoundOpenFile(file: PersistedOpenFile): boolean {
-  return file.externalSshTargetId !== undefined || Boolean(file.runtimeEnvironmentId)
+  return (
+    file.externalSshTargetId !== undefined ||
+    Boolean(file.runtimeEnvironmentId) ||
+    file.strandedDrafts?.some(isHostBoundOpenFile) === true
+  )
 }
 
 export function collectOrcadMigrationSourceDrafts(
@@ -32,7 +44,7 @@ export function collectOrcadMigrationSourceDrafts(
   const partitions = orcadMigrationSessionPartitions(state, sourceScope).sort(
     ([a], [b]) => Number(b === sourceScope.hostId) - Number(a === sourceScope.hostId)
   )
-  const drafts = new Map<string, Map<string, PersistedOpenFile>>()
+  const drafts = new Map<string, PersistedOpenFile[]>()
   for (const [partitionId, session] of partitions) {
     const scope = orcadMigrationPartitionScope(sourceScope, partitionId)
     for (const [ownerKey, files] of Object.entries(session.openFilesByWorktree ?? {})) {
@@ -40,19 +52,14 @@ export function collectOrcadMigrationSourceDrafts(
         continue
       }
       const key = unqualifyOrcadMigrationOwnerKey(ownerKey)
-      for (const file of files) {
-        if (file.dirtyDraftContent === undefined || isHostBoundOpenFile(file)) {
-          continue
-        }
-        const byPath = drafts.get(key) ?? new Map<string, PersistedOpenFile>()
-        drafts.set(key, byPath)
-        if (!byPath.has(file.filePath)) {
-          byPath.set(file.filePath, { ...structuredClone(file), worktreeId: key })
-        }
+      const texts = unsavedDraftFiles(files).filter((file) => !isHostBoundOpenFile(file))
+      if (texts.length > 0) {
+        const moved = texts.map((file) => ({ ...structuredClone(file), worktreeId: key }))
+        drafts.set(key, [...(drafts.get(key) ?? []), ...moved])
       }
     }
   }
-  return Object.fromEntries([...drafts].map(([key, byPath]) => [key, [...byPath.values()]]))
+  return Object.fromEntries(drafts)
 }
 
 /** Existing destination records win so discarded drafts cannot revive. */
@@ -71,7 +78,7 @@ export function withRenamedOrcadMigrationDrafts(
       .filter((file) => !heldPaths.has(file.filePath))
       .map((file) => ({ ...file, runtimeEnvironmentId: destinationEnvironmentId }))
     if (added.length > 0) {
-      openFilesByWorktree[key] = [...held, ...added]
+      openFilesByWorktree[key] = [...held, ...foldRepeatedEditorFiles(added)]
       changed = true
     }
   }
@@ -88,7 +95,7 @@ export function withoutOrcadMigrationDrafts(session: WorkspaceSessionState): Wor
     openFilesByWorktree: Object.fromEntries(
       Object.entries(session.openFilesByWorktree).map(([key, files]) => [
         key,
-        files.map(({ dirtyDraftContent: _draft, lastKnownDiskSignature: _base, ...file }) => file)
+        files.map((file) => omitStoredFields(file, EDITOR_DRAFT_FIELDS))
       ])
     )
   }

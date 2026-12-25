@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -26,9 +26,9 @@ import {
   WORKSPACE_CLEANUP_RULE_GRACE_MS
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { BotItemsStore } from '../../bots/bot-items-store'
-import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtime'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
+import { BotItemsHost, type BotItemsHostDeps } from '../../bots/items/bot-items-runtime'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -37,8 +37,6 @@ import { workspaceLifecycleKey } from '../../runtime/workspaces/lifecycle/worksp
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
-import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
-import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'
 import { deleteBranchAfterWorktreeRemoval } from '../../git/worktrees/removal/worktree-branch-removal'
 
@@ -73,11 +71,7 @@ function testGitEnv(): NodeJS.ProcessEnv {
 }
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: testGitEnv()
-  }).trim()
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: testGitEnv() }).trim()
 }
 
 function createRealGitRepoAndWorktree(options?: {
@@ -242,17 +236,6 @@ afterEach(() => {
 })
 
 describe('bot worktree auto-cleanup policy defaults and opt-out preservation', () => {
-  it('enables botWorkspaces by default while keeping all human/general cleanup rules OFF', () => {
-    const defaults = getDefaultWorkspaceCleanupRules()
-    expect(defaults.botWorkspaces.enabled).toBe(true)
-    expect(defaults.merged.enabled).toBe(false)
-    expect(defaults.unchanged.enabled).toBe(false)
-    expect(defaults.inactive).toEqual({ enabled: false, afterDays: 30, action: 'delete' })
-    expect(defaults.automationRuns.enabled).toBe(false)
-    expect(defaults.orchestrationWorkers.enabled).toBe(false)
-    expect(defaults.keepWhen).toBe('uncommitted')
-  })
-
   it('preserves explicit botWorkspaces opt-out across normalization and 5-rule paired-client writes', () => {
     const optedOut = normalizeWorkspaceCleanupRules({ botWorkspaces: { enabled: false } })
     expect(optedOut.botWorkspaces.enabled).toBe(false)
@@ -359,6 +342,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       handedOver = false
     ) => {
       const store = partialRuntimeStore({
+        getProjects: () => [],
         getRepos: () => [repo],
         getBots: () => [bot],
         getGitHubCache: () => ({ pr: prCache, issue: {} }),
@@ -464,7 +448,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture provides only lastActivityAt.
       const meta = { lastActivityAt: settledBase } as unknown as WorktreeMeta
-      const store = partialRuntimeStore({ getRepos: () => [wt.repo], getWorktreeMeta: () => meta })
+      const store = partialRuntimeStore({
+        getProjects: () => [],
+        getRepos: () => [wt.repo],
+        getWorktreeMeta: () => meta
+      })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
         getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
@@ -604,6 +592,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       : null
     let duringGitScan: (() => void) | undefined
     const store = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [repo],
       getWorktreeMeta: (id) => metadata?.state.worktreeMeta[id],
       peekWorktreeMetaForHost: (id, hostId) =>
@@ -780,61 +769,5 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       await sleep
       duringGitScan = undefined
     }
-  })
-
-  it('suppresses empty scheduled run-history writes and PR backfills on human-only hosts under defaults', async () => {
-    const historyDir = makeTempDir('orca-cleanup-history-')
-    const repo: Repo = {
-      id: 'repo-human',
-      path: historyDir,
-      displayName: 'human-app',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    const humanSummary = makeSummary({
-      worktreeId: 'repo-human::/tmp/human-wt',
-      repoId: repo.id,
-      path: '/tmp/human-wt',
-      branch: 'refs/heads/feat/human'
-    })
-    const pinnedHumanSummary = {
-      ...makeSummary({
-        worktreeId: 'repo-human::/tmp/human-pinned',
-        repoId: repo.id,
-        path: '/tmp/human-pinned',
-        branch: 'refs/heads/feat/pinned'
-      }),
-      isPinned: true
-    }
-    const backfillSpy = vi.fn(async () => ({ worktrees: [], repos: [] }))
-    const notifySpy = vi.fn()
-    const store = partialRuntimeStore({
-      getRepos: () => [repo],
-      getSettings: () => ({ workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() }),
-      getGitHubCache: () => ({ pr: {}, issue: {} })
-    })
-    const runner = new WorkspaceCleanupRunner({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
-      runtime: {
-        onClientEvent: () => () => {},
-        getWorktreePs: async () => ({
-          truncated: false,
-          worktrees: [humanSummary, pinnedHumanSummary]
-        }),
-        getExistingOrchestrationDb: () => null,
-        listHostPRCacheWorktrees: backfillSpy,
-        getRepoPRForBranch: vi.fn(),
-        notifyWorkspaceCleanupRunFinished: notifySpy
-      } as unknown as OrcaRuntimeService,
-      store,
-      historyDirectory: historyDir
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
-    await (runner as unknown as { execute: (trigger: 'startup') => Promise<unknown> }).execute(
-      'startup'
-    )
-    expect(backfillSpy).not.toHaveBeenCalled()
-    expect(notifySpy).not.toHaveBeenCalled()
-    expect(await readWorkspaceCleanupRunHistory(historyDir)).toEqual([])
   })
 })

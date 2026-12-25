@@ -191,7 +191,8 @@ export async function isCodexAccountHistoryCleanlyLinked(
 
   const linked = await Promise.all(
     [...directoriesToCheck].map((name) =>
-      isLinkedDirectory(join(args.accountHome, name), join(args.storeHome, name))
+      // A link this process can't follow is left to the full pass.
+      isLinkedDirectory(join(args.accountHome, name), join(args.storeHome, name)).catch(() => false)
     )
   )
   if (!linked.every(Boolean)) {

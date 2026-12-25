@@ -1,5 +1,5 @@
-import type { BotWriteTurn } from '../../../bots/bot-owner-writes'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import type { BotWriteTurn } from '../../../bots/access/bot-owner-writes'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { readBotTurn } from './orchestration/messaging/bot-recipient'
 

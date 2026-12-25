@@ -11,6 +11,10 @@ export type DiscoveryResult =
   | { kind: 'shell'; shell: string; gitBashPath: string | null; fallback: string | null }
   | { kind: 'registry'; reads: RegistryPathRead[] }
 
+// Types only: a constant shared at runtime would pull a server chunk into the worker.
+export type HelperPing = 'helper-ping'
+export type HelperPong = 'helper-pong'
+
 export type WorkerThreadGitEnvRecipe = {
   optionalLocksDisabled?: true
   nonInteractive?: true

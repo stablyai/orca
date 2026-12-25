@@ -21,10 +21,10 @@ import {
   type BotPackageConnector,
   type BotPackageV1,
   type BotShareLeftOut
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { assertBotHomePresent, botHomeFolder } from '../bot-home'
-import { localSkillProjects } from '../bot-skill-projects'
+import { assertBotHomePresent, botHomeFolder } from '../workspaces/bot-home'
+import { localSkillProjects } from '../skills/bot-skill-projects'
 import { ownPath, validPartName, type Home } from './bot-share-own-path'
 import { readShareSkills, type BotShareSkill } from './bot-share-skills'
 import {
@@ -32,8 +32,8 @@ import {
   type BotShareSkillListing,
   type BotShareSkillsRead
 } from './bot-share-skill-reads'
-import { botToolCredentialHeaderNames } from '../bot-tool-credentials'
-import { botToolsPath, readBotToolServers } from '../bot-tools-file'
+import { botToolCredentialHeaderNames } from '../tools/bot-tool-credentials'
+import { botToolsPath, readBotToolServers } from '../tools/bot-tools-file'
 import { landingLine } from './bot-package-transport'
 import { stripPngMetadata } from './png-metadata-strip'
 import { InvalidArgumentError } from '../../runtime/rpc/core'

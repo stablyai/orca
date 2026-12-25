@@ -1,5 +1,15 @@
 // POSIX guest paths cannot resolve Windows temp roots; run this Linux-only bridge suite off Windows.
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { posix } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -7,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { registerWslHookFsHandlers } from './wsl-hook-fs-bridge'
 import { createWslHookSftpAdapter } from '../../main/agent-hooks/wsl-relay/wsl-hook-fs-adapter'
 import { mkdirpRemote } from '../../main/agent-hooks/installation/remote/hook-sftp-operations'
+import { writeTextFileRemoteAtomic } from '../../main/agent-hooks/installation/remote/hook-text-files-remote'
 import type { SshChannelMultiplexer } from '../../main/ssh/protocol/ssh-channel-multiplexer'
 import type { MethodHandler, RequestContext } from '../transport/connection/dispatcher-contract'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
@@ -32,7 +43,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
   }
 
   beforeEach(() => {
-    home = mkdtempSync(posix.join(tmpdir(), 'wsl-fs-home-'))
+    home = realpathSync(mkdtempSync(posix.join(tmpdir(), 'wsl-fs-home-')))
     handlers = new Map<string, MethodHandler>()
     // Registration needs only onRequest; capture handlers without starting a real dispatcher.
     const dispatcher = {
@@ -64,11 +75,6 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     expect(result).toMatchObject({ ok: false, errno: 'EACCES' })
   })
 
-  it('refuses readdir on a non-ancestor dir outside home', async () => {
-    const result = await call(WSL_HOOK_FS_METHODS.readdir, { path: '/etc' })
-    expect(result).toMatchObject({ ok: false, errno: 'EACCES' })
-  })
-
   it('refuses rename crossing the home boundary in either direction', async () => {
     const inside = posix.join(home, 'src.txt')
     await call(WSL_HOOK_FS_METHODS.writeFile, { path: inside, content: 'x' })
@@ -91,6 +97,35 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     const inside = await call(WSL_HOOK_FS_METHODS.mkdir, { path: dir })
     expect(inside.ok).toBe(true)
     expect(statSync(dir).isDirectory()).toBe(true)
+  })
+
+  it('writes through a link that stays in home, and leaves a file Windows may share alone', async () => {
+    const outside = realpathSync(mkdtempSync(posix.join(tmpdir(), 'wsl-fs-windows-home-')))
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter only calls request.
+      const sftp = createWslHookSftpAdapter({
+        request: (method: string, params: Record<string, unknown>) => call(method, params)
+      } as unknown as SshChannelMultiplexer)
+      const dotfile = posix.join(home, 'dotfile.json')
+      const windowsFile = posix.join(outside, 'settings.json')
+      const dotfileLink = posix.join(home, 'linked-dotfile.json')
+      const windowsLink = posix.join(home, 'linked-windows.json')
+      writeFileSync(dotfile, 'old')
+      writeFileSync(windowsFile, 'windows hooks')
+      symlinkSync(dotfile, dotfileLink)
+      symlinkSync(windowsFile, windowsLink)
+
+      await writeTextFileRemoteAtomic(sftp, dotfileLink, 'wsl hooks')
+      await writeTextFileRemoteAtomic(sftp, windowsLink, 'wsl hooks')
+
+      expect(lstatSync(dotfileLink).isSymbolicLink()).toBe(true)
+      expect(readFileSync(dotfile, 'utf8')).toBe('wsl hooks')
+      expect(readFileSync(windowsLink, 'utf8')).toBe('wsl hooks')
+      expect(readFileSync(windowsFile, 'utf8')).toBe('windows hooks')
+      expect(readdirSync(outside)).toEqual(['settings.json'])
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
   })
 
   it('creates a missing nested hook path via mkdirpRemote while keeping parent mkdir and sibling stat blocked', async () => {

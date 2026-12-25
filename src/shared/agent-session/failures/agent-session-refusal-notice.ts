@@ -275,19 +275,6 @@ export function agentSessionWriteNoticeParts(
   return [notDone]
 }
 
-/** A send nobody can confirm: the host's own reason first when it gave one, never "not sent". */
-export function agentSessionUnconfirmedSendParts(
-  thrownRefusal: AgentSessionWriteFailure | null | undefined
-): AgentSessionWriteNoticePart[] {
-  const cause = thrownRefusal
-    ? agentSessionWriteNoticeParts(thrownRefusal, 'composer-send').filter(
-        (part) =>
-          part !== 'notDoneSend' && part !== 'tryAgainComposerSend' && part !== 'outcomeUnknown'
-      )
-    : []
-  return [...cause, 'sendOutcomeLost']
-}
-
 /** A message over the host's size bound, caught before it is sent: what to do instead of resending. */
 export const AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS = [
   'notDoneSend',
@@ -320,11 +307,6 @@ export function agentSessionRefusalNotice(
   return agentSessionWriteNoticeEnglish(
     agentSessionWriteNoticeParts(agentSessionRefusalFailure(refusal), write, context)
   )
-}
-
-/** English, for a write whose request failed without a refusal. */
-export function agentSessionWriteFailureNotice(write: AgentSessionWriteKind): string {
-  return agentSessionWriteNoticeEnglish(agentSessionWriteNoticeParts({ kind: 'failed' }, write))
 }
 
 /** Word history-read refusals by code/details; unknown codes say only that history did not load. */

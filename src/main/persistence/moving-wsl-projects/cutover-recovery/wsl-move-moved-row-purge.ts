@@ -1,5 +1,5 @@
 /**
- * Slice 9e: a finished move's retained local rows leave once the move has stayed `retained` for the
+ * A finished move's retained local rows leave once the move has stayed `retained` for the
  * grace period and its host has itself listed the project. Only the row goes. Its chats, sessions,
  * worktree metadata and lineage stay keyed by the same id, where the moved-chat record finds them,
  * and the journal keeps the move. A same-id row of any other host is never touched.
@@ -12,7 +12,10 @@ import type {
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import {
+  wslMoveJournalKey,
+  wslMoveRewriteDrives
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import { isLocalWslMoveRow, wslMoveHostDistro } from '../quiescence/wsl-move-scope-guard'
 import {
   canProveRepoIdsNotWslMoved,
@@ -23,7 +26,7 @@ import { wslMoveRowKey, wslMoveScopeRefs, type WslMoveRowRef } from './wsl-move-
 import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/project-host-compatibility'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 
-/** Owner decision (a): per move, counted in the `retained` phase. */
+/** Per move, counted in the `retained` phase. */
 export const WSL_MOVED_ROW_PURGE_GRACE_MS = 14 * 24 * 60 * 60 * 1000
 
 export type WslMovedRowPurgeHost = {
@@ -38,11 +41,11 @@ export type WslMovedRowPurgeInput = {
   cutovers: readonly Readonly<WslMoveCutover>[]
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
-  /** Saved WSL hosts with the catalog each last answered itself; never asked here (E9). */
+  /** Saved WSL hosts with the catalog each last answered itself; never asked here. */
   hosts: readonly WslMovedRowPurgeHost[]
   /** Journal keys of distros replaced, gone or awaiting a re-take: their saved answers may be stale. */
   unsettledDistroKeys: ReadonlySet<string>
-  /** R38: the GUID a replaced distro's host was accepted under, by the move it holds. */
+  /** The GUID a replaced distro's host was accepted under, by the move it holds. */
   acceptedDistroGuids: ReadonlyMap<string, string>
   now: number
 }
@@ -153,7 +156,7 @@ export function wslMovedRowPurgeVerdicts(
       return 'unsettled'
     }
     // Until downgrade targets pass the floor (#74345), which keeps a mapped-drive or folder move's chats; remove then.
-    if ((owner.mappedDrives?.length ?? 0) > 0) {
+    if (wslMoveRewriteDrives(owner).length > 0) {
       return 'mapped_drive'
     }
     if (ref.kind === 'folder') {

@@ -20,7 +20,6 @@ import {
   resolveOwner,
   runtimeEnvironmentIdForWorkspaceOwner
 } from '@/lib/workspace/ownership/resolve-owner'
-import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'

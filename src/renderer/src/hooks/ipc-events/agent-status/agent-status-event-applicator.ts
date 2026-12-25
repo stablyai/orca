@@ -258,7 +258,7 @@ export function createAgentStatusEventApplicator(
     }
     if (options?.batch) {
       if (!options.batch.transaction.apply(update)) {
-        // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator (F4).
+        // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator.
         if (data.ownerWindowClosed === true && resolvedPayload.state === 'working') {
           options.batch.notificationEffects.push(applyPostCommitNotification)
           return 'applied'
@@ -268,17 +268,16 @@ export function createAgentStatusEventApplicator(
       options.batch.notificationEffects.push(applyPostCommitNotification)
       if (
         terminalTitle &&
-        shouldApplyResolvedAgentTerminalTitleToTab(store, paneKey, tabTitle, terminalTitle)
+        shouldApplyResolvedAgentTerminalTitleToTab(store, paneKey, tabTitle, terminalTitle) &&
+        ownerTabId
       ) {
-        if (ownerTabId) {
-          options.batch.tabTitlesByTabId.set(ownerTabId, terminalTitle)
-          if (titleUsesTabTitle) {
-            const titleChanges = !title || !isDecorativeAgentTitleFrameChange(title, terminalTitle)
-            options.batch.projectedTitlesByTabId.set(ownerTabId, {
-              title: titleChanges ? terminalTitle : title,
-              identityTitle: titleChanges ? terminalTitle : identityTitle
-            })
-          }
+        options.batch.tabTitlesByTabId.set(ownerTabId, terminalTitle)
+        if (titleUsesTabTitle) {
+          const titleChanges = !title || !isDecorativeAgentTitleFrameChange(title, terminalTitle)
+          options.batch.projectedTitlesByTabId.set(ownerTabId, {
+            title: titleChanges ? terminalTitle : title,
+            identityTitle: titleChanges ? terminalTitle : identityTitle
+          })
         }
       }
     } else {

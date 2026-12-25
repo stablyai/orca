@@ -112,7 +112,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   })
   const addToChatAction = editorInstance.addAction({
     id: 'orca.addSelectionToChat',
-    label: translate('components.native-chat.addSelectionToChat', 'Add to chat'),
+    label: translate('components.native-chat.addSelectionToChat', 'Add to Chat'),
     precondition: 'editorHasSelection',
     contextMenuGroupId: '9_cutcopypaste',
     contextMenuOrder: 5,

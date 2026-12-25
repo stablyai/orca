@@ -75,7 +75,7 @@ export function getLocalGitOptionsForRepo(
   store: RuntimeStore,
   repo: Repo | undefined
 ): LocalProjectWorktreeGitOptions {
-  if (!repo || typeof store.getProjects !== 'function' || typeof store.getSettings !== 'function') {
+  if (!repo || typeof store.getSettings !== 'function') {
     return {}
   }
   // Match project Git/terminal runtime even for Windows-spelled paths.
@@ -87,7 +87,7 @@ export function getLocalGitOptionsForRegisteredWorktree(
   worktreePath: string,
   resolvedWorktreePath: string
 ): LocalProjectWorktreeGitOptions {
-  if (typeof store.getProjects !== 'function' || typeof store.getSettings !== 'function') {
+  if (typeof store.getSettings !== 'function') {
     return {}
   }
 

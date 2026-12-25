@@ -1,4 +1,4 @@
-import { ipcMain, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { watch, type FSWatcher } from 'node:fs'
 import type {
@@ -144,10 +144,7 @@ async function startWatch(
   }
 }
 
-export function registerLocalLogTailHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerLocalLogTailHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'fs:readLocalLogTail',
     async (_event, args: LocalLogTailReadArgs): Promise<LocalLogTailReadResult> => {

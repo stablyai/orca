@@ -1,7 +1,7 @@
 import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
 import { useState } from 'react'
-import { useBotActivity } from '@/components/bots/use-bot-activity'
-import { lookNow } from '@/components/bots/bot-up-next-actions'
+import { useBotActivity } from '@/components/bots/work/use-bot-activity'
+import { lookNow } from '@/components/bots/automations/bot-up-next-actions'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { formatAutomationDateTime } from '@/components/automations/automation-page-parts'
 import { Button } from '@/components/ui/button'
@@ -25,11 +25,11 @@ import {
   type BotLookAround,
   type LookAroundEvery,
   type UpNextState
-} from '../../../../../shared/bots/bot-look-around'
-import { lookAroundEveryLabel } from '../../../../../shared/bots/bot-look-around-every-label'
+} from '../../../../../shared/bots/look-around/bot-look-around'
+import { lookAroundEveryLabel } from '../../../../../shared/bots/look-around/bot-look-around-every-label'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
-import { lookAroundLine } from '@/components/bots/bot-settings-row-states'
+import { lookAroundLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import {
   SettingsRow,
   SettingsSubsectionHeader,

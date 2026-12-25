@@ -42,7 +42,7 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       projects_wsl_windows_drive: countBucketSchema,
       /**
        * Windows-drive WSL repos with a linked worktree WSL Git made: Git for Windows can't take
-       * them over (D1c). Optional, so older builds' payloads still validate.
+       * them over. Optional, so older builds' payloads still validate.
        */
       projects_wsl_windows_drive_wsl_worktrees: countBucketSchema.optional(),
       projects_wsl_git: countBucketSchema,
@@ -60,7 +60,8 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       /** The bridge offline for this run; a percent rollout says whether it reaches this install. */
       wsl_bridge_offline: z.enum(['off', 'on', 'rollout_in', 'rollout_out']).optional(),
       /**
-       * Movable bridge projects (`\\wsl.localhost` paths run from Windows, not on `/mnt/<x>`).
+       * Movable bridge projects (`\\wsl.localhost` paths run from Windows, not on `/mnt/<x>`, and
+       * from builds that send `bridge_projects_unknown_drive`, drives mapped to one).
        * `bridge_projects` and the version and move-state buckets count unmoved ones only;
        * `bridge_projects_moved` counts those a move took (by the move journal). Move state `none`
        * is the set the move prompt is offered for. The move states are omitted while the move
@@ -68,6 +69,8 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
        */
       bridge_projects: countBucketSchema.optional(),
       bridge_projects_moved: countBucketSchema.optional(),
+      /** Unmoved projects on a drive whose target isn't known: `bridge_projects` can't count them. */
+      bridge_projects_unknown_drive: countBucketSchema.optional(),
       bridge_projects_wsl1: countBucketSchema.optional(),
       bridge_projects_wsl2: countBucketSchema.optional(),
       bridge_projects_move_none: countBucketSchema.optional(),
@@ -98,6 +101,12 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       move_journal_readable: z.boolean().optional(),
       move_journals_precommit: countBucketSchema.optional(),
       move_journals_committed_unretained: countBucketSchema.optional(),
+      /**
+       * Workspaces on a Windows drive whose saved tabs a finished move sent to the host under their
+       * Windows path, so neither side shows them. From the move records alone: tabs reopened or
+       * folders deleted since still count. Omitted while the journal is unreadable.
+       */
+      moved_drive_workspaces_with_tabs: countBucketSchema.optional(),
       moved_chat_record: z.enum(['ok', 'missing', 'damaged', 'version', 'entry', 'io']).optional(),
       moved_row_purge: z
         .enum([

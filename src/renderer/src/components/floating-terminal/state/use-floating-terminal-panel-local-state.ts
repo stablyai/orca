@@ -6,7 +6,7 @@ import type {
   FloatingTerminalPanelBoundsSource,
   FloatingTerminalPanelCommittedBounds
 } from '../geometry/floating-terminal-panel-bounds'
-import { readPersistedFloatingTerminalPanelViewState } from './floating-terminal-panel-view-state'
+import { readPersistedFloatingTerminalPanelViewState } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 import {
   isOrchestrationSetupEnabled,
   isOrchestrationSetupDismissed

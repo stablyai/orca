@@ -112,6 +112,8 @@ export type CommitMessageModelCapability = {
   contextWindowTokens?: number
   /** The versioned model an alias row runs; absent from an older remote host. */
   resolvedModel?: string
+  /** Outside the agent's own model scope in the asking workspace; pickers list it only when current or searched. */
+  hidden?: boolean
 }
 
 export type CommitMessageAgentCapability = {

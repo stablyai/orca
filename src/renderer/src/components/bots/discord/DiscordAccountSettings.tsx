@@ -19,7 +19,7 @@ import {
   discordGuildDefaultBot
 } from '../../../../../shared/connector-bot-discord-contract'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { notifyDiscordKeptOnOtherComputer } from './BotDiscordCard'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 

@@ -22,6 +22,7 @@ export function normalizeAgentStatusEvent(
     lastAssistantMessageIsToolOutput: data.lastAssistantMessageIsToolOutput,
     interrupted: data.interrupted,
     sessionBoundary: data.sessionBoundary,
+    hasEarlierTurns: data.hasEarlierTurns,
     turnCompletedAt: data.turnCompletedAt,
     subagents: data.subagents,
     mainAgent: data.mainAgent

@@ -12,7 +12,6 @@ import type { StructuredAgentSessionHostSession } from '../host/structured-agent
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { failedProviderChildStart } from '../host/structured-agent-session-provider-child'
 import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
@@ -107,17 +106,6 @@ export async function recordStructuredAgentSessionStartFailure(
   if (clientMessageId) {
     settleRestartSelection(owner, clientMessageId)
   }
-}
-
-export async function acceptedNoLaterThan(
-  journal: Pick<StructuredAgentSessionHostSession['journal'], 'reads'>,
-  cursor: AgentJournalCursor
-): Promise<(submission: AgentJournalSubmission) => boolean> {
-  const current = await journal.reads.cursor()
-  return (submission) =>
-    current.epoch === cursor.epoch &&
-    submission.acceptedSequence !== undefined &&
-    submission.acceptedSequence <= cursor.sequence
 }
 
 /** A direct attach's failed open, recorded for the oldest queued send. Reading that send and

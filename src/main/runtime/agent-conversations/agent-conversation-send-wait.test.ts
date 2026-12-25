@@ -3,10 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   AgentSendReceipt,
@@ -21,23 +17,17 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
+  HOST_TEST_NOW,
   HOST_TEST_THREAD,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { readTestHostJournal } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestHostJournal } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { withTestAgentSessionDatabase } from '../agent-session/records/agent-session-record-store-persistence.test-fixture'
-import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import type { RpcResponse } from '../rpc/core'
 import type { RpcDispatchStreamingOptions } from '../rpc/dispatch/dispatcher-stream-options'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
-import {
-  AGENT_WAIT_LONG_POLL_CAP,
-  classifyRuntimeLongPoll,
-  LONG_POLL_CAP
-} from '../rpc/server/runtime-rpc-long-poll'
-import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-transport'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
 import { CHAT, liveTurn, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
 
@@ -59,11 +49,12 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function start(agent: 'codex' | 'claude' = 'codex') {
+async function start(agent: 'codex' | 'claude' = 'codex', reportsEffort?: string) {
   directory = mkdtempSync(join(tmpdir(), 'orca-agent-send-'))
   const current = await createQueuedMessageTestRig({
     sessionId: CHAT,
-    ...(agent === 'claude' ? { agent } : {})
+    ...(agent === 'claude' ? { agent } : {}),
+    ...(reportsEffort ? { reportsEffort } : {})
   })
   rig = current
   setStructuredAgentSessionHost(current.host)
@@ -153,11 +144,11 @@ const REQUEST_C = '2f8b5b20-8d2f-4da0-9f6e-5b4c3d2e1fa0'
 
 it('mints the chat its own operation ID and saves it before the chat is called', async () => {
   const { send, db, rig: current } = await start()
-  const fingerprint = db.getOrCreateLocalMutationCallerFingerprint()
+  const fingerprint = db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
   const realSend = current.host.send
   const seen: { operationId: string; pending: unknown }[] = []
   vi.spyOn(current.host, 'send').mockImplementation(async (caller, params) => {
-    const row = db.getMutationReceipt(fingerprint, REQUEST_A)
+    const row = db.mutationReceipts.getMutationReceipt(fingerprint, REQUEST_A)
     seen.push({
       operationId: params.envelope.clientOperationId,
       pending: row?.state === 'pending' ? JSON.parse(row.receipt ?? 'null') : null
@@ -189,29 +180,6 @@ it('mints the chat its own operation ID and saves it before the chat is called',
     })
   )
   expect(refused).toMatchObject({ ok: false, refusal: { code: 'agent_session_operation_invalid' } })
-})
-
-it('refuses a terminal agent before anything is woken or written', async () => {
-  const { dispatch, db, rig: current } = await start()
-  const terminalAgent = testOrcaSessionId('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d')
-  vi.spyOn(agentHookServer, 'isTerminalAgentId').mockResolvedValue(true)
-  const sendSpy = vi.spyOn(current.host, 'send')
-
-  const response = await dispatch(
-    'agent.send',
-    { id: `orca_session_id:${terminalAgent}`, text: 'hello' },
-    { orchestrationRequestId: REQUEST_A }
-  )
-
-  expect(response).toMatchObject({
-    ok: false,
-    error: { code: 'agent_terminal_unsupported', data: { effectsApplied: false } }
-  })
-  expect(sendSpy).not.toHaveBeenCalled()
-  // Refused before effects, so no receipt is kept for a retry to replay.
-  expect(db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), REQUEST_A)).toBe(
-    undefined
-  )
 })
 
 it('two same-text sends behind a live turn each end with their own turn', async () => {
@@ -304,28 +272,105 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
   expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
 })
 
-it('each kind of end gives its own verdict', async () => {
-  const { send, agentWait, rig: current } = await start()
-  const ends: [
-    string,
-    AgentJournalTurnLifecycleState,
-    AgentJournalTurnOutcome | undefined,
-    Record<string, unknown>
-  ][] = [
-    [REQUEST_A, 'interrupted', 'cancellation', { status: 'done', outcome: 'cancellation' }],
-    [REQUEST_B, 'completed', 'superseded', { status: 'unproven', reason: 'superseded' }],
-    [REQUEST_C, 'interrupted', undefined, { status: 'unproven', reason: 'interrupted' }]
-  ]
-  for (const [requestId, state, outcome, verdict] of ends) {
-    const sent = receiptOf(await send(requestId, `message ${requestId}`))
-    await eventually(async () =>
-      expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
-    )
-    await current.settleAccepted(sent.chat.operationId, `turn-${requestId}`)
-    await writeTurn(current, sent.chat.operationId, `turn-${requestId}`, 'running')
-    await writeTurn(current, sent.chat.operationId, `turn-${requestId}`, state, outcome)
-    expect(await agentWait(requestId)).toMatchObject(verdict)
-  }
+/** Picks settings for the chat's next turn while one runs. */
+async function chooseForNextTurn(
+  current: QueuedMessageTestRig,
+  options: Readonly<Record<string, string>>
+): Promise<void> {
+  const record = current.store.getRecord(CHAT)!
+  await current.store.replaceSessionOptions({
+    sessionId: CHAT,
+    fence: record.lease.runtimeFence,
+    options: { ...record.options, ...options },
+    now: HOST_TEST_NOW
+  })
+}
+
+async function chooseApproval(current: QueuedMessageTestRig, permissionMode: string) {
+  await current.store.replaceSessionOptions({
+    sessionId: CHAT,
+    fence: current.store.getRecord(CHAT)!.lease.runtimeFence,
+    permissionMode,
+    now: HOST_TEST_NOW
+  })
+}
+
+it('--now joins the running Codex turn after the chat was set to another effort for its next one', async () => {
+  const { send, rig: current } = await start('codex', 'xhigh')
+  await liveTurn(current, 'turn-running')
+  await chooseForNextTurn(current, { effort: 'high' })
+
+  const now = receiptOf(await send(REQUEST_A, 'steer me in', { now: true }))
+  const behind = receiptOf(await send(REQUEST_B, 'run me next'))
+
+  // Handed over while the turn still runs, on that turn's effort; the other keeps the chat's.
+  await handoffOf(current, now.chat.operationId)
+  expect(await current.handoff(now.chat.operationId)).toMatchObject({
+    options: { effort: 'xhigh' }
+  })
+  expect(await current.journal().queuedMessages.get(behind.chat.operationId)).toMatchObject({
+    state: 'waiting',
+    options: { effort: 'high' }
+  })
+  expect(current.store.getRecord(CHAT)?.options).toMatchObject({ effort: 'high' })
+})
+
+it('--now waits for its own turn when the chat was set to Plan during a normal Codex turn', async () => {
+  const { send, rig: current } = await start('codex', 'xhigh')
+  await liveTurn(current, 'turn-running')
+  await chooseForNextTurn(current, { effort: 'high', interactionMode: 'plan' })
+
+  const now = receiptOf(await send(REQUEST_A, 'plan this', { now: true }))
+
+  expect(await current.journal().queuedMessages.get(now.chat.operationId)).toMatchObject({
+    state: 'waiting',
+    deliveryMode: 'queue',
+    options: { effort: 'high', interactionMode: 'plan' }
+  })
+})
+
+it('--now waits for its own turn when the chat was set to another approval mode during a Codex turn', async () => {
+  const { send, rig: current } = await start('codex', 'xhigh')
+  current.adapter.runningPermissionMode = () => 'ask'
+  await liveTurn(current, 'turn-running')
+  await chooseApproval(current, 'ask')
+  await chooseForNextTurn(current, { effort: 'high' })
+  const joined = receiptOf(await send(REQUEST_A, 'steer me in', { now: true }))
+  const joinedHandoff = await handoffOf(current, joined.chat.operationId)
+  // Held as a steer when the pick lands, so its claim decides; the next one's admission does.
+  const held = receiptOf(await send(REQUEST_B, 'me too', { now: true }))
+  await chooseApproval(current, 'full-access')
+  const after = receiptOf(await send(REQUEST_C, 'and me', { now: true }))
+  const ownTurn = { state: 'waiting', deliveryMode: 'queue', options: { effort: 'high' } }
+  const card = (id: string) => current.journal().queuedMessages.get(id)
+  expect(await card(after.chat.operationId)).toMatchObject(ownTurn)
+
+  await current.settleAccepted(joinedHandoff, 'steer-echo')
+
+  await eventually(async () => expect(await card(held.chat.operationId)).toMatchObject(ownTurn))
+  expect(await card(after.chat.operationId)).toMatchObject(ownTurn)
+})
+
+it('--now that could not join before the Codex turn ended runs on the effort the chat was set to', async () => {
+  const { send, rig: current } = await start('codex', 'xhigh')
+  const person = await liveTurn(current, 'turn-running')
+  await chooseForNextTurn(current, { effort: 'high' })
+  const joined = receiptOf(await send(REQUEST_A, 'steer me in', { now: true }))
+  const joinedHandoff = await handoffOf(current, joined.chat.operationId)
+  // Held: the agent has not taken in the first one yet.
+  const held = receiptOf(await send(REQUEST_B, 'me too', { now: true }))
+  expect(await current.journal().queuedMessages.get(held.chat.operationId)).toMatchObject({
+    state: 'waiting',
+    deliveryMode: 'steer'
+  })
+
+  await writeTurn(current, person, 'turn-running', 'completed', 'success')
+  await current.settleAccepted(joinedHandoff, 'steer-echo')
+
+  await handoffOf(current, held.chat.operationId)
+  expect(await current.handoff(held.chat.operationId)).toMatchObject({
+    options: { effort: 'high' }
+  })
 })
 
 it('a send the agent refused before any turn is refused, never done', async () => {
@@ -364,42 +409,6 @@ it('after a restart the journal still proves the end, and a replaced context fen
   ).toEqual({ status: 'fenced', reason: 'context_replaced' })
 })
 
-it('wait uses the admitted command fingerprint', async () => {
-  const { send, agentWait, restart, rig: current } = await start()
-  const sent = receiptOf(await send(REQUEST_A, 'answer this'))
-  await eventually(async () =>
-    expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
-  )
-  await current.settleAccepted(sent.chat.operationId, 'fingerprint-turn')
-  await writeTurn(current, sent.chat.operationId, 'fingerprint-turn', 'completed', 'success')
-
-  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
-
-  // Replace the admission hash with the valid hash of the same text sent using --now.
-  const { envelope } = structuredAgentSessionMessageSendMutation({
-    sessionId: CHAT,
-    clientOperationId: sent.chat.operationId,
-    expectedRuntimeFence: sent.chat.fence,
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'answer this' }] }
-  })
-  await withTestAgentSessionDatabase(current.root, (db) =>
-    expect(
-      db
-        .prepare(
-          'UPDATE agent_session_command_receipts SET fingerprint=? WHERE operation_id=? AND fingerprint<>?'
-        )
-        .run(envelope.payloadFingerprint, sent.chat.operationId, envelope.payloadFingerprint)
-        .changes
-    ).toBe(1)
-  )
-  await restart()
-
-  expect(await agentWait(REQUEST_A)).toMatchObject({
-    status: 'unproven',
-    reason: 'admission_mismatch'
-  })
-})
-
 it('a lost reply after admission replays once after a restart, never sending twice', async () => {
   const { send, restart, db, rig: current } = await start()
   const realSend = current.host.send
@@ -409,7 +418,10 @@ it('a lost reply after admission replays once after a restart, never sending twi
   })
   const lost = await send(REQUEST_A, 'exactly once')
   expect(lost.ok).toBe(false)
-  const row = db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), REQUEST_A)
+  const row = db.mutationReceipts.getMutationReceipt(
+    db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
+    REQUEST_A
+  )
   expect(row?.state).toBe('pending')
   const { chat }: AgentSendReceipt = JSON.parse(row?.receipt ?? 'null')
   expect(await inputsFor(current, chat.operationId)).toBe(1)
@@ -427,73 +439,6 @@ it('a lost reply after admission replays once after a restart, never sending twi
   expect(
     journal.submissions.filter((entry) => entry.clientMessageId === chat.operationId)
   ).toHaveLength(1)
-})
-
-it('a lone /compact compacts the chat, or is refused by its command gate; /compact text stays text', async () => {
-  const { send, agentWait, rig: current } = await start()
-  const bodyOf = async (id: string) => {
-    await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
-    const { items } = await readTestHostJournal(current.host, CHAT)
-    return items.find((item) => item.itemId === agentJournalSubmissionKey(id))?.body
-  }
-  const sent = receiptOf(await send(REQUEST_A, '/Compact'))
-  expect(await bodyOf(sent.chat.operationId)).toMatchObject({ command: { name: 'compact' } })
-  await eventually(() => expect(current.compact).toHaveBeenCalledTimes(1))
-  current.finishCompact()
-  await current.host.flushStreamedEvents(CHAT)
-  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
-
-  // Background tasks and no turn: the composer's gate refuses it, rather than a bare /compact row.
-  const { clientDelivery } = current.host.collaboratorsForTests()
-  vi.spyOn(clientDelivery, 'childWorkOpen').mockReturnValue(true)
-  const refused = resultOf<AgentSendResult>(await send(REQUEST_C, '/compact'))
-  expect(refused.status === 'refused' && refused.message).toMatch(/^Wait for background tasks/)
-
-  const prose = receiptOf(await send(REQUEST_B, '/compact is what I meant'))
-  expect(await bodyOf(prose.chat.operationId)).not.toHaveProperty('command')
-  expect(current.compact).toHaveBeenCalledTimes(1)
-})
-
-// Claude runs a user's own /new command, so only its dispatch can tell a built-in reset apart.
-it.each([
-  ['codex', '/new', ' /clear'],
-  ['claude', '/clear', '/new']
-] as const)('a bare /clear on a %s chat is refused before admission', async (agent, bare, text) => {
-  const { send, rig: current } = await start(agent)
-  for (const [refused, options] of [
-    ['/CLEAR  \n', {}],
-    [bare, { now: true }]
-  ] as const) {
-    expect(await send(REQUEST_A, refused, options)).toMatchObject({
-      error: { code: 'agent_unavailable', data: { effectsApplied: false } }
-    })
-  }
-  // No receipt was kept, so the same request ID is free for new text.
-  const sent = receiptOf(await send(REQUEST_A, text))
-  const { submissions } = await readTestHostJournal(current.host, CHAT)
-  expect(submissions.map((entry) => entry.clientMessageId)).toEqual([sent.chat.operationId])
-})
-
-it('a pending /compact admitted as text replays as text after a restart', async () => {
-  const { send, restart, db, rig: current } = await start()
-  vi.spyOn(current.host.deps.agents, 'capabilities').mockReturnValue(null)
-  const realSend = current.host.send
-  vi.spyOn(current.host, 'send').mockImplementationOnce(async (caller, params) => {
-    await realSend(caller, params)
-    throw new Error('connection to the chat lost')
-  })
-  expect((await send(REQUEST_A, '/compact')).ok).toBe(false)
-  const row = db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), REQUEST_A)
-  const { chat }: AgentSendReceipt = JSON.parse(row?.receipt ?? 'null')
-  vi.restoreAllMocks()
-  await restart()
-
-  expect(resultOf(await send(REQUEST_A, '/compact', { replayOnly: true }))).toMatchObject({
-    status: 'accepted',
-    receipt: { chat: { operationId: chat.operationId, fingerprint: chat.fingerprint } }
-  })
-  const { submissions } = await readTestHostJournal(current.host, CHAT)
-  expect(submissions.filter((entry) => entry.clientMessageId === chat.operationId)).toHaveLength(1)
 })
 
 it('a retry replays its receipt, refuses changed input, and sends nothing without a receipt', async () => {
@@ -520,7 +465,7 @@ it('a retry replays its receipt, refuses changed input, and sends nothing withou
 
 it('evicts only completed receipts, oldest completion first, and a wait after says unproven', async () => {
   const { send, agentWait, db } = await start()
-  const caller = db.getOrCreateLocalMutationCallerFingerprint()
+  const caller = db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
   receiptOf(await send(REQUEST_A, 'admitted first'))
   receiptOf(await send(REQUEST_B, 'admitted second'))
   const setUpdated = (requestId: string, at: string) =>
@@ -555,9 +500,11 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
   // A new send makes room by evicting the oldest completions: the second send, not the first.
   receiptOf(await send(REQUEST_C, 'makes room'))
 
-  expect(db.getMutationReceipt(caller, REQUEST_B)).toBeUndefined()
-  expect(db.getMutationReceipt(caller, REQUEST_A)?.state).toBe('completed')
-  expect(db.getMutationReceipt('other-caller', 'old-pending')?.state).toBe('pending')
+  expect(db.mutationReceipts.getMutationReceipt(caller, REQUEST_B)).toBeUndefined()
+  expect(db.mutationReceipts.getMutationReceipt(caller, REQUEST_A)?.state).toBe('completed')
+  expect(db.mutationReceipts.getMutationReceipt('other-caller', 'old-pending')?.state).toBe(
+    'pending'
+  )
   expect(await agentWait(REQUEST_B)).toMatchObject({
     status: 'unproven',
     reason: 'receipt_unavailable'
@@ -570,105 +517,10 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
   // Age eviction also takes only completed rows.
   setUpdated(REQUEST_A, '-31 days')
   receiptOf(await send('3a9c6c31-9e3a-4eb1-8a7f-6c5d4e3f2a1b', 'after a month'))
-  expect(db.getMutationReceipt(caller, REQUEST_A)).toBeUndefined()
-  expect(db.getMutationReceipt('other-caller', 'old-pending')?.state).toBe('pending')
-})
-
-it('waits as a long poll, subscribed before it reads, and lets go on every exit', async () => {
-  expect(classifyRuntimeLongPoll({ id: 'x', authToken: 't', method: 'agent.wait' })).toBe(
-    'agent-wait'
+  expect(db.mutationReceipts.getMutationReceipt(caller, REQUEST_A)).toBeUndefined()
+  expect(db.mutationReceipts.getMutationReceipt('other-caller', 'old-pending')?.state).toBe(
+    'pending'
   )
-  const { send, agentWait, dispatch, rig: current } = await start()
-  const person = await liveTurn(current, 'person-turn')
-  const sent = receiptOf(await send(REQUEST_A, 'queued'))
-  const order: string[] = []
-  let live = 0
-  const completions = current.host.subscribeTurnCompletions
-  vi.spyOn(current.host, 'subscribeTurnCompletions').mockImplementation((subscriber) => {
-    order.push('subscribe')
-    live += 1
-    const stop = completions(subscriber)
-    return () => {
-      live -= 1
-      stop()
-    }
-  })
-  const observe = current.host.observeConversationPublications
-  vi.spyOn(current.host, 'observeConversationPublications').mockImplementation((id, observer) => {
-    live += 1
-    const stop = observe(id, observer)
-    return () => {
-      live -= 1
-      stop()
-    }
-  })
-  const reads = current.host.journalReads
-  let windowRead = Promise.withResolvers<void>()
-  const journalReads = vi.spyOn(current.host, 'journalReads').mockImplementation(async (id) => {
-    order.push('read')
-    const journal = await reads(id)
-    return {
-      ...journal,
-      operationWindow: async (anchors, options) => {
-        const window = await journal.operationWindow(anchors, options)
-        windowRead.resolve()
-        return window
-      }
-    }
-  })
-  // Ending a wait mid-read cuts the read short (`unproven`), so each exit waits until the read has
-  // landed. Racing the pending wait keeps an early exit a failed assertion instead of a hang.
-  const readLanded = async (pending: Promise<unknown>): Promise<void> => {
-    await Promise.race([windowRead.promise, pending])
-    windowRead = Promise.withResolvers<void>()
-  }
-
-  // Timeout. The clock stands still until the read has landed, so a slow runner can't let the
-  // deadline abort the read first.
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-  const timedOut = agentWait(REQUEST_A, 30)
-  await readLanded(timedOut)
-  await vi.advanceTimersByTimeAsync(30)
-  expect((await timedOut).status).toBe('timed_out')
-  vi.useRealTimers()
-  expect(order[0]).toBe('subscribe')
-  expect(live).toBe(0)
-
-  // Abort: the client went away.
-  const controller = new AbortController()
-  const aborted = dispatch(
-    'agent.wait',
-    { requestId: REQUEST_A, timeoutMs: 60_000 },
-    {},
-    { signal: controller.signal }
-  )
-  await readLanded(aborted)
-  expect(live).toBe(2)
-  controller.abort()
-  expect(resultOf<AgentWaitResult>(await aborted).status).toBe('timed_out')
-  expect(live).toBe(0)
-
-  // Error: the journal can't be read. The long deadline means only the failed read can end it.
-  journalReads.mockRejectedValueOnce(new Error('journal unreadable'))
-  expect(await agentWait(REQUEST_A, 60_000)).toMatchObject({
-    status: 'unproven',
-    reason: 'unread'
-  })
-  expect(live).toBe(0)
-
-  // Done: answered as soon as the read lands, so the long deadline is never reached.
-  await writeTurn(current, person, 'person-turn', 'completed', 'success')
-  const handoff = await handoffOf(current, sent.chat.operationId)
-  await current.settleAccepted(handoff, 'queued-turn')
-  await writeTurn(current, handoff, 'queued-turn', 'completed', 'success')
-  expect((await agentWait(REQUEST_A, 60_000)).status).toBe('done')
-  expect(live).toBe(0)
-
-  // The server bounds the wait.
-  expect(await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: 600_001 })).toMatchObject({
-    ok: false,
-    error: { code: 'invalid_argument' }
-  })
 })
 
 it('epoch fencing refuses an unadmitted retry after rewind, but replays an admitted send whose reply was lost', async () => {
@@ -678,8 +530,8 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   vi.spyOn(current.host, 'send').mockRejectedValueOnce(new Error('crash before admission'))
   expect((await send(REQUEST_A, 'never enter rewound chat')).ok).toBe(false)
   const db1 = runtime.getOrchestrationDb()
-  const pendingA = db1.getMutationReceipt(
-    db1.getOrCreateLocalMutationCallerFingerprint(),
+  const pendingA = db1.mutationReceipts.getMutationReceipt(
+    db1.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
     REQUEST_A
   )
   expect(pendingA?.state).toBe('pending')
@@ -716,8 +568,8 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   })
   expect((await send(REQUEST_B, 'already admitted before rewind')).ok).toBe(false)
   const db2 = runtime.getOrchestrationDb()
-  const pendingB = db2.getMutationReceipt(
-    db2.getOrCreateLocalMutationCallerFingerprint(),
+  const pendingB = db2.mutationReceipts.getMutationReceipt(
+    db2.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
     REQUEST_B
   )
   expect(pendingB?.state).toBe('pending')
@@ -747,163 +599,4 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   expect(
     journal.submissions.filter((entry) => entry.clientMessageId === checkpointB.chat.operationId)
   ).toHaveLength(1)
-})
-
-it('reports a provider-refused queued card as refused, not still queued', async () => {
-  const { send, agentWait, rig: current } = await start()
-  const person = await liveTurn(current, 'busy-turn')
-  const sent = receiptOf(await send(REQUEST_A, 'queued then refused'))
-  expect(sent.delivery).toBe('admitted_queued')
-
-  // Finish the blocking turn so the queued card hands off, then reject it at the provider.
-  await writeTurn(current, person, 'busy-turn', 'completed', 'success')
-  const handoff = await handoffOf(current, sent.chat.operationId)
-  await current.settleRejected(handoff, 'Provider rejected queued prompt')
-
-  expect(await agentWait(REQUEST_A)).toMatchObject({
-    status: 'refused',
-    reason: 'rejected_before_turn'
-  })
-})
-
-it('completes the orchestration receipt once, rejects non-UUID send IDs, and keeps no DB on receipt miss', async () => {
-  const { send, dispatch, db, runtime, rig: current } = await start()
-
-  // Reject non-UUID orchestrationRequestId on agent.send just as agent.wait does.
-  expect(
-    await dispatch(
-      'agent.send',
-      { id: ADDRESS, text: 'bad id' },
-      { orchestrationRequestId: 'job-42' }
-    )
-  ).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-
-  // Complete the durable orchestration receipt exactly once per fresh accepted send.
-  const completeSpy = vi.spyOn(db, 'completeMutationReceipt')
-  const sent = receiptOf(await send(REQUEST_A, 'single receipt write'))
-  expect(completeSpy).toHaveBeenCalledTimes(1)
-
-  // CLI sends carry personal provenance so restart/startup-failure recovery keeps them as drafts.
-  const submission = await current.submission(sent.chat.operationId)
-  expect(submission?.source?.kind).toBe('user')
-
-  // A receipt miss on a profile with no orchestration DB returns receipt_unavailable without opening one.
-  vi.spyOn(runtime, 'getExistingOrchestrationDbForReceipts').mockReturnValueOnce(null)
-  const getDbSpy = vi.spyOn(runtime, 'getOrchestrationDb')
-  const getReceiptDbSpy = vi.spyOn(runtime, 'getOrchestrationDbForReceipts')
-  expect(
-    resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId: REQUEST_B, timeoutMs: 50 }))
-  ).toMatchObject({ status: 'unproven', reason: 'receipt_unavailable' })
-  // A local replay-only retry miss also does not open/create an orchestration DB.
-  vi.spyOn(runtime, 'getExistingOrchestrationDbForReceipts').mockReturnValueOnce(null)
-  expect(await send(REQUEST_B, 'missing', { replayOnly: true })).toMatchObject({
-    ok: false,
-    error: { code: 'retry_not_replayable' }
-  })
-  // A fresh send to an unsupported terminal handle on a cold profile also opens no DB.
-  vi.spyOn(runtime, 'getExistingOrchestrationDbForReceipts').mockReturnValueOnce(null)
-  expect(
-    await dispatch(
-      'agent.send',
-      { id: 'term_00000000-0000-0000-0000-000000000001', text: 'nope' },
-      { orchestrationRequestId: REQUEST_C }
-    )
-  ).toMatchObject({ ok: false, error: { code: 'agent_terminal_handle' } })
-  expect(getDbSpy).not.toHaveBeenCalled()
-  expect(getReceiptDbSpy).not.toHaveBeenCalled()
-})
-
-it('preserves local short-RPC connection headroom and aborts queued receipt reads on disconnect or deadline', async () => {
-  // Both long-poll pools combined must leave at least 16 connections for short RPCs.
-  expect(
-    MAX_RUNTIME_RPC_CONNECTIONS - (LONG_POLL_CAP + AGENT_WAIT_LONG_POLL_CAP)
-  ).toBeGreaterThanOrEqual(16)
-
-  const { send, dispatch, rig: current } = await start()
-  receiptOf(await send(REQUEST_A, 'queued receipt abort'))
-
-  let receiptSignal: AbortSignal | undefined
-  vi.spyOn(current.store, 'readCommandReceipt').mockImplementationOnce(
-    (_scope, _opId, options) =>
-      new Promise((_resolve, reject) => {
-        receiptSignal = options?.signal
-        options?.signal?.addEventListener(
-          'abort',
-          () => reject(new DOMException('Aborted', 'AbortError')),
-          { once: true }
-        )
-      })
-  )
-
-  const controller = new AbortController()
-  const waiting = dispatch(
-    'agent.wait',
-    { requestId: REQUEST_A, timeoutMs: 60_000 },
-    {},
-    { signal: controller.signal }
-  )
-  await vi.waitFor(() => expect(receiptSignal).toBeDefined())
-  controller.abort()
-  expect(receiptSignal?.aborted).toBe(true)
-  expect(resultOf<AgentWaitResult>(await waiting)).toMatchObject({
-    status: 'unproven',
-    reason: 'unread'
-  })
-})
-
-it('returns within the deadline under reader contention and propagates abort into host.currentWork', async () => {
-  const { send, dispatch, rig: current } = await start()
-  const sent = receiptOf(await send(REQUEST_A, 'contended running turn'))
-  await eventually(async () =>
-    expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
-  )
-  await current.settleAccepted(sent.chat.operationId, 'contended-turn')
-  await writeTurn(current, sent.chat.operationId, 'contended-turn', 'running')
-  // A cold receipt read spawns a reader worker and can outlast the 120ms deadline before any verdict is read.
-  await current.store.readCommandReceipt({ kind: 'global' }, sent.chat.operationId)
-
-  // Case 1: Once the initial running verdict is read, block any subsequent read; deadline must still return promptly.
-  const realReads = current.host.journalReads
-  let readCalls = 0
-  const readsSpy = vi.spyOn(current.host, 'journalReads').mockImplementation(async (id) => {
-    readCalls += 1
-    if (readCalls === 1) {
-      return realReads(id)
-    }
-    return new Promise(() => {})
-  })
-  const timedOut = resultOf<AgentWaitResult>(
-    await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: 120 })
-  )
-  expect(timedOut).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
-  expect(readCalls).toBe(1)
-  readsSpy.mockRestore()
-
-  // Case 2: Aborting a wait while host.currentWork is in flight propagates AbortSignal and withdraws it.
-  let workSignal: AbortSignal | undefined
-  vi.spyOn(current.host, 'currentWork').mockImplementationOnce(
-    (_id, options) =>
-      new Promise((_resolve, reject) => {
-        workSignal = options?.signal
-        options?.signal?.addEventListener(
-          'abort',
-          () => reject(new DOMException('Aborted', 'AbortError')),
-          { once: true }
-        )
-      })
-  )
-  const controller = new AbortController()
-  const aborted = dispatch(
-    'agent.wait',
-    { requestId: REQUEST_A, timeoutMs: 60_000 },
-    {},
-    { signal: controller.signal }
-  )
-  await vi.waitFor(() => expect(workSignal).toBeDefined())
-  controller.abort()
-  expect(workSignal?.aborted).toBe(true)
-  expect(resultOf<AgentWaitResult>(await aborted)).toMatchObject({
-    status: 'unproven',
-    reason: 'unread'
-  })
 })

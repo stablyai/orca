@@ -15,6 +15,8 @@ import { buildMobileDiffIdentity } from './diff-state/mobile-diff-review-state'
 import type { MobileDiffReviewInitialTarget } from './diff-state/mobile-diff-review-positioning'
 import { useMobileDiffReviewSnapshot } from './diff-loading/use-mobile-diff-review-snapshot'
 import { useMobileDiffReviewDiffLoading } from './diff-loading/use-mobile-diff-review-diff-loading'
+import { reviewDiffOpenKey } from './diff-loading/mobile-diff-review-open-intent'
+import { noteUserOpen } from '../../query/user-open-intent'
 import { canOpenMobileBranchCompareDiff } from '../branches/mobile-branch-compare'
 import {
   NO_REVIEW_SHEETS,
@@ -145,8 +147,14 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   }, [applyViewed, screenState, worktreeId])
 
   const filteredQueue = useMemo(() => filterMobileDiffReviewQueue(queue, filter), [filter, queue])
+  const notePick = useCallback(() => {
+    // A pick made offline is spent, so the reconnect's read stays passive.
+    if (client && connState === 'connected') {
+      noteUserOpen(reviewDiffOpenKey(worktreeId))
+    }
+  }, [client, connState, worktreeId])
   const { currentIndex, currentItem, selectIndex, selectKey, moveSelection } =
-    useMobileDiffReviewSelection(filteredQueue, initialTarget)
+    useMobileDiffReviewSelection(filteredQueue, initialTarget, notePick)
   const reviewedCount = useMemo(
     () => filteredQueue.filter((item) => item.isReviewed).length,
     [filteredQueue]

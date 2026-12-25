@@ -19,12 +19,49 @@ import {
   TERMINAL_FOCUS_OUT_SEQUENCE
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
 import { isCodexPaneStale } from './codex-pane-stale'
-import { installTerminalSelectionFitGuard } from '../../viewport/terminal-selection-fit-guard'
+import {
+  installTerminalSelectionFitGuard,
+  type TerminalSelectionFitGuard
+} from '../../viewport/terminal-selection-fit-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { InterruptInputIntent } from '../agent-identity/interrupt-input-intent'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { recordAdmittedTerminalUserInput } from '@/diagnostics/telemetry/telemetry'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { IDisposable } from '@xterm/xterm'
 
-export function installPtyInputForward(session: ConnectPanePtySession): void {
+export type PtyInputForward = {
+  terminalSelectionFitGuard: TerminalSelectionFitGuard | null
+  forwardPtyInput: (data: string, wasUserInput?: boolean) => void
+  sequencedInterruptStatusBaseline: AgentStatusEntry | null | undefined
+  interruptStatusBaselineSequence: number
+  onDataDisposable: { hasUserInputSignal: boolean; dispose: () => void }
+  imeCompositionRouteDisposable: IDisposable
+}
+
+type PtyInputForwardSession = PaneSessionBase &
+  PtyInputForward &
+  InterruptInputIntent &
+  Pick<
+    ConnectPanePtySession,
+    | 'interruptedLine'
+    | 'sendDesktopQueryReplyImmediate'
+    | 'isNativeWindowsConpty'
+    | 'suppressNativeWindowsIdleCodexFocusReports'
+    | 'captureAgentPreReadyInput'
+    | 'noteTerminalInputForPty'
+    | 'predictiveEcho'
+    | 'claimViewportForUserActivity'
+    | 'cancelSuspendedShellCommandInference'
+    | 'markAcceptedTerminalInputSent'
+    | 'observeAcceptedShellCommandInput'
+    | 'observeTitleOnlyInterrupt'
+    | 'requestRecoveryForUndeliverableInput'
+    | 'scheduleForegroundGridDriftCheck'
+  >
+
+export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {

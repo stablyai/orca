@@ -242,7 +242,8 @@ export function createPlainNodeEntryGuardPlugin(
         if (entries.includes('daemon-entry')) {
           await smokeLoadDaemonEntry(outputDir, smokeTimings)
         }
-        if (cliNames.length) {
+        // electron-vite dev builds main once without --watch, so watchMode stays false (#72649).
+        if (cliNames.length && process.env.NODE_ENV_ELECTRON_VITE !== 'development') {
           await smokeLoadCliEntriesPreserveEnv(outputDir, cliNames, smokeTimings)
         }
       }

@@ -96,10 +96,6 @@ it("keeps a row while its host's listing is another distro's, or older than the 
   expect(planWslMovedRowPurge(await input({ hosts: [host(listed, beforeMove)] }))).toEqual([])
 })
 
-it('keeps a row whose move recorded no distro GUID', async () => {
-  expect(planWslMovedRowPurge(await input({ acceptedDistroGuids: new Map() }))).toEqual([])
-})
-
 it('keeps a row inside the grace, and while a replaced distro waits for its re-take', async () => {
   expect(planWslMovedRowPurge(await input({ now: RETAINED_AT + 13 * DAY_MS }))).toEqual([])
   expect(

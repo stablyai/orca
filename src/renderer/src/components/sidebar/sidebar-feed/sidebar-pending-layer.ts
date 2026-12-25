@@ -25,6 +25,7 @@ import {
   refreshDesktopSidebarFeed,
   type DesktopSidebarFeed
 } from './desktop-sidebar-feed'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // The row fields a sidebar drag, pin or rename writes, named alike in metadata and main's rows.
 const ROW_WRITE_FIELDS = [
@@ -72,12 +73,12 @@ export type SidebarRowWrite = {
 
 let layer: SidebarPendingLayer = { writes: [], created: [] }
 let lastOpId = 0
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let detachSettlement: (() => void) | null = null
 
 function publish(next: SidebarPendingLayer): void {
   layer = next
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 function targets(entry: PendingRow, id: string, hostId: ExecutionHostId | null): boolean {
@@ -327,10 +328,7 @@ export function overlaySidebarPendingLayer(
   return { ...domains, workspaces, pairedServerRows }
 }
 
-export function subscribeSidebarPendingLayer(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeSidebarPendingLayer = listeners.subscribe
 
 export function readSidebarPendingLayer(): SidebarPendingLayer {
   return layer

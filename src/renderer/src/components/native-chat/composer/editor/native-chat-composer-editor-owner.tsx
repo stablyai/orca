@@ -1,4 +1,4 @@
-import { Editor, type EditorOptions } from '@tiptap/core'
+import { createDocument, Editor, type EditorOptions } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, Selection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
@@ -135,23 +135,19 @@ class ComposerEditors {
         existing.historyPaths = createNativeChatPastedTextHistory(scope)
         // A scope keeps its claim, so an applied draft position does not move a restored caret again.
         existing.selection = saved?.selection ?? new EditorSelection()
-        const view = mountedEditorView(existing.editor)
+        const { editor } = existing
+        const doc = createDocument(options.content ?? '', editor.schema)
         existing.swapping = true
         try {
-          if (view && options.content && typeof options.content === 'object') {
-            const nextDoc = existing.editor.schema.nodeFromJSON(options.content)
-            view.updateState(
-              EditorState.create({
-                schema: existing.editor.schema,
-                doc: nextDoc,
-                plugins: existing.editor.state.plugins,
-                selection: restoredSelection(nextDoc, saved)
-              })
-            )
-          } else {
-            existing.editor.commands.setContent(options.content ?? '', { emitUpdate: false })
-            selectRestored(existing.editor, saved)
-          }
+          // A fresh state, never a transaction: undo must not bring back the last chat's draft.
+          // Unmounted, Tiptap's stand-in view keeps this state for the next mount.
+          editor.view.updateState(
+            EditorState.create({
+              doc,
+              plugins: editor.state.plugins,
+              selection: restoredSelection(doc, saved)
+            })
+          )
         } finally {
           existing.swapping = false
         }

@@ -126,6 +126,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     !auth || savedChatAuthUsesAgyLogin(auth)
       ? readAntigravityConfiguredModel(env)
       : Promise.resolve(undefined),
+  configuredModelNamesEffort: true,
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },

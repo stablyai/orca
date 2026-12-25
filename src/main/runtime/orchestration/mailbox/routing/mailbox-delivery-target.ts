@@ -1,10 +1,15 @@
-import { mergeDeferredReservedTypes } from '../terminal-pointer/mailbox-pointer-state'
+import {
+  mergeDeferredReservedTypes,
+  type DeferredReservedTypesByMailbox
+} from '../terminal-pointer/mailbox-pointer-state'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationMailboxTerminal } from './mailbox-owner'
 
 export type ForegroundShellProbe = {
   incarnationId: string | null
   read: () => Promise<boolean>
+  /** Mail stays unread after this read, with the types each mailbox reserves for another path. */
+  onHeld?: (reservedByMailbox: DeferredReservedTypesByMailbox) => void
 }
 
 type ReservedTypes = ReadonlySet<string> | undefined
@@ -16,6 +21,8 @@ type ProbeDeferral = {
   joinedInFlight: boolean
   /** This read was forced by joiners; its own joiners don't force another, so a stream of deliveries can't loop. */
   forced: boolean
+  /** Set while a probe that can hold the mail (`onHeld`) reads: its verdict isn't on the terminal yet. */
+  holdVerdict?: Promise<unknown>
 }
 
 type OrchestrationMailboxDeliveryTargetDependencies = {
@@ -101,6 +108,15 @@ export class OrchestrationMailboxDeliveryTarget {
         }
   }
 
+  isProbing(ptyId: string): boolean {
+    return this.probeDeferrals.has(ptyId)
+  }
+
+  /** Resolves once the terminal's running probe, if it can hold mail, has its verdict. */
+  async waitForHoldVerdict(ptyId: string): Promise<void> {
+    await this.probeDeferrals.get(ptyId)?.holdVerdict?.catch(() => undefined)
+  }
+
   /** Type only after async proof that the PTY exists and its agent, not a shell, is in front:
    *  the agent's status outlives its exit, so mail would run in the shell it left.
    *  `redeliver(mailbox, reprobe, reservedTypes)` types at once, or probes again when the proof went stale. */
@@ -148,15 +164,22 @@ export class OrchestrationMailboxDeliveryTarget {
     queueMicrotask(() => {
       deferral.started = true
     })
-    void Promise.all([
+    const reads = Promise.all([
       probeAbsence ? this.deps.isLeafPtyProvenAbsent(ptyId) : false,
       probeShell ? probeShell.read() : false
     ])
+    if (probeShell?.onHeld) {
+      deferral.holdVerdict = reads
+    }
+    void reads
       .then(([absent, shellInFront]) => {
         // Any delivery after the read may be the agent's return edge; a shell verdict keeps mail
         // unread only when none joined.
         if (absent || (shellInFront && !deferral.joinedInFlight)) {
           this.probeDeferrals.delete(ptyId)
+          if (!absent) {
+            probeShell?.onHeld?.(deferral.mailboxes)
+          }
           return
         }
         // Stays registered until the timer turn, so an arrival in between joins rather than racing it.

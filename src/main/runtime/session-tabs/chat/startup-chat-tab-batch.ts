@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
-import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { isWslMoveChatTabChangeRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
 import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
@@ -23,7 +23,6 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   chatTabLayoutCommand,
-  resolveVisibleActiveGroupId,
   type ChatTabChange,
   type ChatTabLayoutCommand
 } from './agent-session-tab-layout'
@@ -104,7 +103,7 @@ export function buildPartitionChatTabBatches(
   for (const queued of changes) {
     const { worktreeId, change, eligible } = queued
     const kind = 'open' in change ? 'openAgentSessionTab' : 'closeTabs'
-    if (isWslMoveWorkspaceSessionFrozen(worktreeId)) {
+    if (isWslMoveChatTabChangeRefused(worktreeId, 'close' in change)) {
       console.warn(`[agent-session-tabs] ${kind} refused:`, 'wsl_move_in_progress')
       continue
     }
@@ -138,13 +137,13 @@ export function buildPartitionChatTabBatches(
         if (eligible && !eligible()) {
           return null
         }
-        const effectiveActiveGroupId = resolveVisibleActiveGroupId(
+        return chatTabLayoutCommand(
+          workspace,
           activeGroupId,
           worktreeId,
           change,
           routing.ownerPlacementVisibilityFor
         )
-        return chatTabLayoutCommand(workspace, effectiveActiveGroupId, worktreeId, change)
       },
       admitClose: (session, command) => {
         const tab = session.unifiedTabs?.[worktreeId]?.find(
@@ -197,7 +196,7 @@ export async function applyQueuedChatTabBatch(
   return true
 }
 
-/** Queue main-owned chat-tab entries together, or apply them directly on windowless hosts with the switch off. */
+/** Queue every entry's chat-tab changes together. */
 export function applyWindowlessChatTabEntries(
   entries: readonly { worktreeId: string; changes: readonly ChatTabChange[] }[],
   eligible: ((change: ChatTabChange) => boolean) | undefined,

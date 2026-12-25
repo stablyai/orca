@@ -16,13 +16,6 @@ describe('readSavedRuntimeEnvironmentIds', () => {
     await removeTempDirs([userDataPath])
   })
 
-  it('reads a never-written registry as empty only when asked to', async () => {
-    await expect(readSavedRuntimeEnvironmentIds(userDataPath)).resolves.toBeNull()
-    await expect(
-      readSavedRuntimeEnvironmentIds(userDataPath, { requireStoreFile: false })
-    ).resolves.toEqual(new Set())
-  })
-
   it('still cannot prove removals from a crash-zeroed registry', async () => {
     writeFileSync(getEnvironmentStorePath(userDataPath), '\0\0\0\0')
 

@@ -2,20 +2,14 @@
 import { getMarkdownFenceRanges } from './markdown-fence-scanner'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
 import { replaceInlineLinks } from './markdown-inline-links'
+import { decodeURIComponentOrOriginal } from '../text/lenient-uri-decoding'
 
 const MAX_NESTING_PASSES = 4
 const WEB_LINK_PROTOCOL_RE = /^(?:https?:\/\/|mailto:)/i
 const FILE_SCHEME_RE = /^file:(?:\/\/(?:localhost)?)?/i
+const WINDOWS_DRIVE_PREFIX_RE = /^\/([A-Za-z]:(?:\/|$))/
 const FILE_AUTOLINK_RE = /<(file:\/\/[^\s<>]+)>/gi
 const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
-
-function safeDecode(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
 
 function stripQueryAndHash(value: string): string {
   const q = value.indexOf('?')
@@ -50,7 +44,12 @@ function normalizePath(target: string): string {
     trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
   const withoutScheme = unwrapped.replace(FILE_SCHEME_RE, '')
   const withoutSuffix = stripQueryAndHash(withoutScheme)
-  return trimTrailingSlashes(safeDecode(withoutSuffix).replaceAll('\\', '/'))
+  const decoded = decodeURIComponentOrOriginal(withoutSuffix).replaceAll('\\', '/')
+  return trimTrailingSlashes(decoded.replace(WINDOWS_DRIVE_PREFIX_RE, '$1'))
+}
+
+function canonicalizeWindowsDrive(path: string): string {
+  return /^[A-Za-z]:(?:\/|$)/.test(path) ? path[0]!.toLowerCase() + path.slice(1) : path
 }
 
 function fileNameFromTarget(target: string): string {
@@ -67,8 +66,8 @@ function isPathLikeLabel(label: string, target: string): boolean {
   if (FILE_SCHEME_RE.test(trimmed)) {
     return true
   }
-  const normalizedLabel = normalizePath(trimmed)
-  const normalizedTarget = normalizePath(target)
+  const normalizedLabel = canonicalizeWindowsDrive(normalizePath(trimmed))
+  const normalizedTarget = canonicalizeWindowsDrive(normalizePath(target))
   return normalizedLabel.includes('/') && normalizedLabel === normalizedTarget
 }
 

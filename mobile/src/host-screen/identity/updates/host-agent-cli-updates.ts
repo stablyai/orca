@@ -43,6 +43,7 @@ import {
   type HostEntry,
   type InFlightCheck
 } from './host-agent-cli-updates-state'
+import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
 
 export type { HostAgentCliUpdates }
 
@@ -51,7 +52,7 @@ const CHECK_REUSE_MS = 10_000
 
 // Kept per paired computer while the app runs, so leaving Edit computer never orphans a run.
 const entries = new Map<string, HostEntry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function entryFor(hostId: string): HostEntry {
   let entry = entries.get(hostId)
@@ -73,7 +74,7 @@ function write(
   const updated = next(entry.state)
   if (updated !== entry.state) {
     entry.state = updated
-    listeners.forEach((listener) => listener())
+    listeners.notify()
   }
 }
 
@@ -306,7 +307,7 @@ export function forgetHostAgentCliUpdates(hostId: string): void {
     clearHostUpdateEventState(entry.events)
   }
   if (entries.delete(hostId)) {
-    listeners.forEach((listener) => listener())
+    listeners.notify()
   }
 }
 
@@ -318,12 +319,7 @@ export function forgetDoneHostAgentCliUpdates(hostId: string): void {
   }
 }
 
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useHostAgentCliUpdates(hostId: string): HostAgentCliUpdates {
   const read = (): HostAgentCliUpdates => entries.get(hostId)?.state ?? EMPTY_HOST_AGENT_CLI_UPDATES
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(listeners.subscribe, read, read)
 }

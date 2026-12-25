@@ -11,6 +11,7 @@ import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isAutosavePausedForNonUtf8File, type PausedFile } from './editor-non-utf8-autosave-pause'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 
 export const ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT = 'orca:editor-quiesce-file-saves'
 export const ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT = 'orca:editor-external-file-change'
@@ -72,6 +73,8 @@ export type EditorSaveAndCloseDetail = {
   tabId?: string
   /** Called at once when the tab stays open, so a waiting dialog needn't time out. */
   onNotClosed?: (reason: 'blocked-stale' | 'not-utf8' | 'not-saved') => void
+  /** Set when only the window closes: called once nothing here is left to save, and the tab stays open. */
+  onSavedOpen?: () => void
 }
 
 export type EditorSaveFileDetail = EditorSaveFileTarget & {
@@ -123,6 +126,7 @@ export function isAutosaveSuspendedForFile(
   return (
     file.externalMutation === 'changed' ||
     file.pendingOwnerMigration === true ||
+    isEditDroppedOnClose(file.id) ||
     isAutosavePausedForNonUtf8File(file, state)
   )
 }

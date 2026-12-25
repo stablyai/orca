@@ -13,7 +13,7 @@ import { broadcastSshTargetRemoved } from './ssh-renderer-broadcast'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 import { clearHostSettingOverride } from '../../../shared/execution-host/host-setting-overrides'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { forgetPortForwardRestoreState } from './ssh-managed-port-forward-restore'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {

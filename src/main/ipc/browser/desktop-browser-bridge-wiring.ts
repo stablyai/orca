@@ -9,7 +9,6 @@ import {
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { DesktopBrowserBridgeHostFiles } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribePreparedRemoteRuntimeTransport } from '../runtime-environments/shared-host-folder-scope'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
@@ -144,7 +143,7 @@ export function installDesktopBrowserBridge(options: {
     settings: persistedStore,
     targets: getSshTargetRegistryStore(),
     endHostActivity: (targetId) =>
-      getLoadedBrowserHub()?.browserManager.endAgentCommandsFromHost(targetId)
+      getLoadedBrowserHub()?.browserManager.control.endAgentCommandsFromHost(targetId)
   })
   registerDesktopBrowserBridgeHostControlIpc(hostControlDeps)
   let dispatcher: RpcDispatcher | null = null

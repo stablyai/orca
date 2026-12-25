@@ -13,7 +13,7 @@ import {
 import { reconcileCodexAccountHomeHook } from '../../codex/hooks/reconciliation/codex-account-home-hook'
 import { stopCodexStateDbBackfillRecoveries } from '../../codex/history/index/codex-state-db-backfill-recovery'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import type { GetSelectedCodexHomePath } from '../../ipc/pty/host-env/types'
+import type { GetSelectedCodexHomePath } from '../../pty/host-env/types'
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 
@@ -48,7 +48,7 @@ export function orcadCodexAccountHomes(
       return home
     }
     const isEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
-    // R42, COMPAT(wsl-bridge): the bridge's panes share these homes; off skips until D4 drops it.
+    // COMPAT(wsl-bridge): the bridge's panes share these homes, so off skips until the bridge is removed.
     if (isEnabled() || !isWslHostOrcadProcess()) {
       await reconcileCodexAccountHomeHook(home, isEnabled, context?.launchesCodex === true)
     }

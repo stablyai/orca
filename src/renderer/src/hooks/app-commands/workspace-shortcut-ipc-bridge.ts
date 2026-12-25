@@ -8,7 +8,7 @@ import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-cli
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '../../store/index'
-import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
+import { leaveRailPageForWorkspaces } from '../../components/app-rail/app-rail-navigation'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
@@ -29,14 +29,8 @@ export function openWorkspaceBoardFromShortcut(): void {
     return
   }
   runBuiltInOrReplacement('workspace.openBoard', () => {
-    const toggleBoard = (): void => {
-      window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
-    }
-    if (showWorkspaceListThen(useAppStore, toggleBoard)) {
-      return
-    }
-    store.setSidebarOpen(true)
-    toggleBoard()
+    leaveRailPageForWorkspaces(useAppStore)
+    window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
   })
 }
 
@@ -61,7 +55,8 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
     emitCmdJRowIndexJump(index)
     return
   }
-  if (store.activeView !== 'terminal') {
+  // Why: main already consumed the key, so a dialog can't claim it; don't switch workspaces behind it.
+  if (store.activeView !== 'terminal' || isModalBackdropShown()) {
     return
   }
   const visibleTargets = getVisibleWorktreeShortcutTargets()

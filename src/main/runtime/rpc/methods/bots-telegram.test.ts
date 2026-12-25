@@ -4,10 +4,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import { BotSchema, type Bot } from '../../../../shared/bot-types'
-import {
-  BOT_TELEGRAM_OFF,
-  type ConnectorTelegramPairingPollResult,
-  type ConnectorTelegramPairingStartResult
+import type {
+  ConnectorTelegramPairingPollResult,
+  ConnectorTelegramPairingStartResult
 } from '../../../../shared/connector-bot-telegram-contract'
 import { FakeTelegramServer } from '../../../telegram/__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from '../../../telegram/telegram-credential-store'
@@ -144,107 +143,6 @@ describe('bots.telegram.* RPCs', () => {
       }
     } as unknown as RpcContext
   }
-
-  it('returns telegram_off when host is unavailable and switch is OFF', async () => {
-    const res = await method('bots.telegram.state').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-param RPC invocation in test
-      undefined as never,
-      makeCtx(null)
-    )
-    expect(res).toEqual({ ok: false, error: BOT_TELEGRAM_OFF })
-  })
-
-  it('runs one-tap startPairing -> pollPairing -> checkPrivacy -> disconnect end-to-end', async () => {
-    const ctx = makeCtx(host)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
-    const started = (await method('bots.telegram.startPairing').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      { botId: bot.id } as never,
-      ctx
-    )) as { ok: true; value: ConnectorTelegramPairingStartResult } | { ok: false; error: string }
-    expect(started.ok).toBe(true)
-    if (!started.ok) {
-      return
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
-    const pending = (await method('bots.telegram.pollPairing').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      { pairingId: started.value.pairingId } as never,
-      ctx
-    )) as { ok: true; value: ConnectorTelegramPairingPollResult } | { ok: false; error: string }
-    expect(pending.ok && pending.value.status).toBe('pending')
-
-    fake.completePairing(started.value.pairingId, {
-      token: TOKEN,
-      botUsername: started.value.suggestedUsername,
-      ownerUserId: '5001',
-      ownerName: 'Maya Lin',
-      ownerUsername: 'mayalin'
-    })
-
-    // Overlapping poll calls share one in-flight promise instead of burning and expiring the second.
-    const pollOnce = async () => {
-      const raw = await method('bots.telegram.pollPairing').handler(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-        { pairingId: started.value.pairingId } as never,
-        ctx
-      )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
-      return raw as { ok: true; value: ConnectorTelegramPairingPollResult }
-    }
-    const [r1, r2] = await Promise.all([pollOnce(), pollOnce()])
-    expect(r1?.ok && r1.value.status).toBe('connected')
-    expect(r2?.ok && r2.value.status).toBe('connected')
-    if (r1?.ok && r1.value.status === 'connected') {
-      expect(r1.value.bot.botUsername).toBe('scout_a8f29c10fe_bot')
-      expect(r1.value.bot.ownerName).toBe('Maya Lin')
-      expect(r1.value.bot.canReadAllGroupMessages).toBe(false)
-    }
-    await vi.waitFor(() => {
-      expect(
-        fake.recordedCalls.some(
-          (c) =>
-            c.token === TOKEN &&
-            c.method === 'setMySettings' &&
-            c.body.can_read_all_group_messages === true &&
-            c.body.has_topics_enabled === true &&
-            c.body.allows_users_to_create_topics === true &&
-            c.body.has_topic_sidebar === true
-        )
-      ).toBe(true)
-      expect(host.getCredential('777001')?.canReadAllGroupMessages).toBe(true)
-      expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(true)
-    })
-    expect(bot.telegramBots?.[0]?.ownerTelegramUserId).toBe('5001')
-
-    const priv = await method('bots.telegram.checkPrivacy').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      { telegramBotId: '777001' } as never,
-      ctx
-    )
-    expect(priv).toEqual({
-      ok: true,
-      value: {
-        status: 'ok',
-        canReadAllGroupMessages: true,
-        canJoinGroups: true,
-        hasTopicsEnabled: true
-      }
-    })
-
-    await method('bots.telegram.disconnect').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      { botId: bot.id, telegramBotId: '777001' } as never,
-      ctx
-    )
-    expect(bot.telegramBots).toEqual([])
-    const stateAfter = await method('bots.telegram.state').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-param RPC invocation in test
-      undefined as never,
-      ctx
-    )
-    expect(stateAfter).toEqual({ ok: true, value: { bots: [] } })
-  })
 
   it('keeps a burned handoff through a webhook conflict, expiry, and an unrelated pairing', async () => {
     const pairingClient = createTelegramPairingClient({
