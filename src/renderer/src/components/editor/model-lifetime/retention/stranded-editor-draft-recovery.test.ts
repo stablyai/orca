@@ -232,12 +232,18 @@ it('waits for a list that is still loading', async () => {
   await vi.waitFor(() => expect(recovered()).toEqual({ early: 'here::/other' }))
 })
 
+const besideItsFile = {
+  ...draft(''),
+  dirtyDraftContent: undefined,
+  strandedDrafts: [draft('waiting')]
+}
 it.each([
-  ['nothing runs', []],
-  ['a terminal runs', ['pty']]
+  ['beside its file while nothing runs', [], besideItsFile],
+  ['beside its file while a terminal runs', ['pty'], besideItsFile],
+  ['alone while a terminal runs', ['pty'], draft('waiting')]
 ])(
-  'opens a waiting text once in a second window that reads its workspace again at startup while %s',
-  async (_, ptyIds) => {
+  'opens a waiting text once in a second window that reads its workspace again at startup, saved %s',
+  async (_, ptyIds, savedFile) => {
     const ws = 'here::/other'
     useAppStore.setState({
       tabsByWorktree: { [ws]: [makeTab({ id: 'term', worktreeId: ws })] },
@@ -246,7 +252,7 @@ it.each([
     const saved = () => ({
       ...getDefaultWorkspaceSession(),
       openFilesByWorktree: {
-        [ws]: [{ ...draft(''), dirtyDraftContent: undefined, strandedDrafts: [draft('waiting')] }]
+        [ws]: [savedFile]
       }
     })
     Object.assign(window.api, { ownership: { windowKey: 'win-2' } })
@@ -264,7 +270,7 @@ it.each([
     )
     // Without an active workspace an earlier test's subscription does not open it first.
     useAppStore.setState({ activeWorktreeId: null })
-    useAppStore.getState().hydrateEditorSession(saved())
+    useAppStore.setState({ strandedEditorDrafts: { [ws]: [draft('waiting')] } })
     recoverStrandedEditorDrafts()
     useAppStore.setState({ activeWorktreeId: 'here::/main' })
     await settle()
@@ -274,6 +280,7 @@ it.each([
     await settle()
     rehydrator.dispose()
     expect(created).toEqual(['/other'])
+    expect(recovered()).toMatchObject({ waiting: ws })
   }
 )
 
