@@ -6,11 +6,12 @@ import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { APPSHOT_SETTINGS_TARGET_ID, getAppshotSearchEntries } from './computer-use-search'
 import {
-  nativeChatAppshotSupported,
-  normalizeNativeChatAppshotShortcut
-} from '#shared/native-chat/appshot/native-chat-appshot'
+  APPSHOT_SETTINGS_TARGET_ID,
+  appshotSettingsAvailable,
+  getAppshotSearchEntries
+} from './computer-use-search'
+import { normalizeNativeChatAppshotShortcut } from '#shared/native-chat/appshot/native-chat-appshot'
 
 /** macOS Appshot: opt-in global shortcut that attaches the front window to the last used chat. */
 export function AppshotSettings({ disabled }: { disabled: boolean }): React.JSX.Element | null {
@@ -29,8 +30,7 @@ export function AppshotSettings({ disabled }: { disabled: boolean }): React.JSX.
       void updateSettings({ nativeChatAppshotShortcut: next })
     }
   }
-  const platform = window.api.platform?.get()
-  if (!platform || !nativeChatAppshotSupported(platform.platform, platform.osRelease ?? '')) {
+  if (!appshotSettingsAvailable()) {
     return null
   }
   const [entry] = getAppshotSearchEntries()

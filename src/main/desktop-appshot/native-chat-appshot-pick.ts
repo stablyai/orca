@@ -1,10 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { NativeChatAppshotPayload } from '../../shared/native-chat/appshot/native-chat-appshot'
-import {
-  AGENT_IMAGE_MAX_BYTES,
-  AGENT_IMAGE_MAX_LONG_EDGE
-} from '../../shared/clipboard/clipboard-image'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { NativeChatAppshotPayload } from '#shared/native-chat/appshot/native-chat-appshot'
+import { AGENT_IMAGE_MAX_BYTES, AGENT_IMAGE_MAX_LONG_EDGE } from '#shared/clipboard/clipboard-image'
 
 /** The helper draws a window within the limits a chat image is saved under (`DesktopCrop`). */
 const MAX_PNG_BASE64 = Math.ceil(AGENT_IMAGE_MAX_BYTES / 3) * 4

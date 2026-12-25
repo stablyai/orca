@@ -84,6 +84,14 @@ describe('NativeChatAppshotController', () => {
     closed.controller.apply({ nativeChatAppshotEnabled: true })
     await closed.controller.trigger()
     expect(closed.deps.notifyNoChat).toHaveBeenCalledTimes(1)
+
+    const failed = setup({
+      send: vi.fn(() => false),
+      pick: vi.fn(() => Promise.reject(new Error('helper failed')))
+    })
+    failed.controller.apply({ nativeChatAppshotEnabled: true })
+    await failed.controller.trigger()
+    expect(failed.deps.notifyNoChat).toHaveBeenCalledTimes(1)
   })
 
   it.each<[string, (controller: NativeChatAppshotController) => void]>([

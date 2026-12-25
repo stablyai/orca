@@ -19,7 +19,7 @@ import {
   NATIVE_CHAT_APPSHOT_CHANNEL,
   NATIVE_CHAT_COMPOSER_USED_CHANNEL,
   nativeChatAppshotSupported
-} from '../../shared/native-chat/appshot/native-chat-appshot'
+} from '#shared/native-chat/appshot/native-chat-appshot'
 import { NativeChatAppshotController } from './native-chat-appshot-controller'
 import { NativeChatAppshotRecipient } from './native-chat-appshot-recipient'
 

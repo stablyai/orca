@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   normalizeNativeChatAppshotShortcut,
   type NativeChatAppshotPayload,
   type NativeChatAppshotUnavailableReason
-} from '../../shared/native-chat/appshot/native-chat-appshot'
+} from '#shared/native-chat/appshot/native-chat-appshot'
 import { nativeChatAppshotPayloadFromPick } from './native-chat-appshot-pick'
 
 type AppshotSettings = Pick<
@@ -95,8 +95,9 @@ export class NativeChatAppshotController {
         this.deps.notifyNoChat()
       }
     } catch (error) {
-      if (!controller.signal.aborted) {
-        this.deps.send({ kind: 'unavailable', reason: unavailableReason(error) })
+      const failure = { kind: 'unavailable', reason: unavailableReason(error) } as const
+      if (!controller.signal.aborted && !this.deps.send(failure)) {
+        this.deps.notifyNoChat()
       }
     } finally {
       this.running = null

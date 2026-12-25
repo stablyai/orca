@@ -2,6 +2,7 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 import { getAccountsPaneSearchEntries } from '@/components/settings/accounts/accounts-search'
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents/agents-search'
 import {
+  appshotSettingsAvailable,
   getAppshotSearchEntries,
   getComputerUsePaneSearchEntries
 } from '@/components/settings/computer-use/computer-use-search'
@@ -36,7 +37,6 @@ import type { SettingsNavigationBuildOptions } from './settings-navigation-build
 export function buildCapabilitySettingsSections(
   {
     isLocalWindowsHost,
-    isMac,
     isWebClient,
     isLinearConnected,
     mcpServersAvailable = false,
@@ -133,7 +133,7 @@ export function buildCapabilitySettingsSections(
             icon: MousePointerClick,
             searchEntries: [
               ...getComputerUsePaneSearchEntries(),
-              ...(isMac ? getAppshotSearchEntries() : [])
+              ...(appshotSettingsAvailable() ? getAppshotSearchEntries() : [])
             ],
             group: 'capabilities'
           },
