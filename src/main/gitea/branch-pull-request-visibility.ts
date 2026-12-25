@@ -1,6 +1,6 @@
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { requestJsonAtBase } from './api-request'
-import { isOpenOrDraft, ownedBranchPullRequests } from './pull-request-head-ownership'
+import { findOwnedBranchPullRequest } from './pull-request-head-ownership'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import {
   getHostedReviewLocalGitOptions,
@@ -86,55 +86,49 @@ export async function findVisibleBranchPullRequest(
 ): Promise<RawGiteaPullRequest | undefined> {
   const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
   const localGitOptions = getHostedReviewLocalGitOptions(options)
-  const owned = await ownedBranchPullRequests(pulls, {
+  const raw = await findOwnedBranchPullRequest(pulls, {
     repoPath,
     branchName,
     linkedPRNumber,
     connectionId,
     localGitOptions
   })
-  const active = owned.find(isOpenOrDraft)
-  if (active) {
-    return active
+  if (!raw) {
+    return undefined
   }
-  for (const raw of owned) {
-    const state = mapGiteaPullRequestState(raw)
-    if (
-      !options.creationBaseBranch &&
-      (await shouldHideNonOpenReviewOnDefaultBranch({
-        state,
-        reviewNumber: raw.number ?? null,
-        linkedReviewNumber: linkedPRNumber,
-        branchName,
-        repoPath,
-        connectionId,
-        localGitOptions
-      }))
-    ) {
-      continue
-    }
-    if (state !== 'merged' || linkedPRNumber != null) {
-      return raw
-    }
-    const commitsPath = `${pullsPath}/${encodeURIComponent(String(raw.number))}/commits`
-    // Forgejo and older Gitea can list the live branch tip unless the branch was deleted.
-    const headRef = raw.head?.ref?.trim()
-    const frozenRef = headRef !== branchName && headRef === `refs/pull/${raw.number}/head`
-    const stale = await isStaleMergedReview({
-      memos: staleMergedReviewMemos,
-      reviewHead: frozenRef ? raw.head?.sha?.trim() || null : null,
-      baseBranchName: raw.base?.ref?.trim() || undefined,
-      commitsKey: JSON.stringify([apiBase, commitsPath]),
-      readCommits: () => readPullRequestCommits(apiBase, commitsPath),
+  const state = mapGiteaPullRequestState(raw)
+  if (
+    !options.creationBaseBranch &&
+    (await shouldHideNonOpenReviewOnDefaultBranch({
+      state,
+      reviewNumber: raw.number ?? null,
+      linkedReviewNumber: linkedPRNumber,
+      branchName,
       repoPath,
       connectionId,
-      localGitOptions,
-      currentHeadOid: options.currentHeadOid,
-      userRefresh: options.userRefresh
-    })
-    if (!stale) {
-      return raw
-    }
+      localGitOptions
+    }))
+  ) {
+    return undefined
   }
-  return undefined
+  if (state !== 'merged' || linkedPRNumber != null) {
+    return raw
+  }
+  const commitsPath = `${pullsPath}/${encodeURIComponent(String(raw.number))}/commits`
+  // Forgejo and older Gitea can list the live branch tip unless the branch was deleted.
+  const headRef = raw.head?.ref?.trim()
+  const frozenRef = headRef !== branchName && headRef === `refs/pull/${raw.number}/head`
+  const stale = await isStaleMergedReview({
+    memos: staleMergedReviewMemos,
+    reviewHead: frozenRef ? raw.head?.sha?.trim() || null : null,
+    baseBranchName: raw.base?.ref?.trim() || undefined,
+    commitsKey: JSON.stringify([apiBase, commitsPath]),
+    readCommits: () => readPullRequestCommits(apiBase, commitsPath),
+    repoPath,
+    connectionId,
+    localGitOptions,
+    currentHeadOid: options.currentHeadOid,
+    userRefresh: options.userRefresh
+  })
+  return stale ? undefined : raw
 }

@@ -254,3 +254,27 @@ it('retries an unproven rebase once its short retention ends', async () => {
   expect(await lookup()).toMatchObject({ number: 16, state: 'merged' })
   vi.useRealTimers()
 })
+
+it('judges only the latest use of a long-lived branch, whatever the listing order', async () => {
+  const currentHead = 'f'.repeat(40)
+  const merged = Array.from({ length: 40 }, (_, i) => ({
+    number: 100 + i,
+    head: { ref: 'feature', sha: currentHead }
+  }))
+  readHead.mockResolvedValue(currentHead)
+  const requests = serve(merged, [OLD_HEAD])
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toBeNull()
+  expect(requests).toEqual(['/api/v1/repos/team/repo/pulls/139/commits'])
+
+  serve(
+    [
+      { number: 200, head: { ref: 'feature', sha: currentHead } },
+      { number: 201, head: { ref: 'refs/pull/201/head', label: 'feature', sha: currentHead } }
+    ],
+    [OLD_HEAD]
+  )
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+    number: 201,
+    state: 'merged'
+  })
+})
