@@ -1,17 +1,16 @@
-// Where a new bot request sits in its chain, kept on its record for tracing: a turn a request opened
-// continues that request's chain; one a person opened keeps its own, whatever is steered in after. An item made in a turn records the same chain as its origin.
+// The chain a turn's sends and items record: the request's that opened the turn, else the turn's own.
 import { createHash } from 'node:crypto'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { requestStartOf } from '../../../../../bots/bot-items-rows'
-import type { BotItemOrigin } from '../../../../../../shared/bots/bot-item-origin'
+import {
+  botRequestStartOf,
+  type BotItemOrigin,
+  type BotRequestStart
+} from '../../../../../../shared/bots/bot-item-origin'
 import { actsForOwner } from '../../../../../../shared/bots/bot-acts-for'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
-
-/** How a chain's request started; it goes with the chain's key (BotItemOrigin). */
-export type BotRequestStart = Omit<BotItemOrigin, 'rootKey'>
 
 export type BotRequestChain = {
   /** The new request's hop: 1 from a turn that took no request, one past the deepest one it took. */
@@ -55,7 +54,7 @@ function recordedStart(record: string): BotRequestStart {
     const parsed: unknown = JSON.parse(record)
     const start =
       typeof parsed === 'object' && parsed !== null && 'start' in parsed ? parsed.start : null
-    return requestStartOf(start) ?? UNKNOWN_REQUEST_START
+    return botRequestStartOf(start) ?? UNKNOWN_REQUEST_START
   } catch {
     return UNKNOWN_REQUEST_START
   }
@@ -63,8 +62,7 @@ function recordedStart(record: string): BotRequestStart {
 
 /** An earlier request the chain joins in place of its own. */
 export type BotRequestJoins = {
-  /** `item add --from-item`: the request the named item was made for. Only the key is joined; who
-   *  started the request, when and their words stay this chain's own. */
+  /** `item add --from-item`: the named item's request, joined by its key alone. */
   fromItemKey?: string
 }
 

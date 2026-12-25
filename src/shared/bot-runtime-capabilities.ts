@@ -181,9 +181,9 @@ export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1'
 // so clients enable the time picker only where this is advertised.
 export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as const
 
-// Host files an item under the request one of its bot's own items was made for (bots.items.add `fromItem`); an
-// older host drops the field and makes the item on its own, so the CLI sends it only where advertised.
-export const BOTS_ITEM_FROM_ITEM_RUNTIME_CAPABILITY = 'bots.item-from-item.v1' as const
+// Host records item origins: `fromItem` on `bots.items.add` and `rootKey` on `bots.items.list`, which an
+// older host drops, so the CLI sends them only where advertised.
+export const BOTS_ITEM_ORIGINS_RUNTIME_CAPABILITY = 'bots.item-origins.v1' as const
 
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
@@ -232,5 +232,5 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
   BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY,
   BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY,
-  BOTS_ITEM_FROM_ITEM_RUNTIME_CAPABILITY
+  BOTS_ITEM_ORIGINS_RUNTIME_CAPABILITY
 ] as const

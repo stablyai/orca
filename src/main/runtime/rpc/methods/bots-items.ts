@@ -48,9 +48,9 @@ import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import {
   botItemCountsForClient,
   botItemEventsForClient,
-  botItemsForClient,
   botItemStatusesForClient
 } from './bots-items-waiting-compat'
+import { fullItemView, fullItemViews } from './bots-items-full-view'
 
 const LIST = defineMethod({
   name: 'bots.items.list',
@@ -89,10 +89,8 @@ const LIST = defineMethod({
     return {
       botId: bot.id,
       botName: bot.name,
-      items: botItemsForClient(await runtime.botItems.views(rows), context),
+      items: await fullItemViews(context, await runtime.botItems.views(rows)),
       counts: botItemCountsForClient(page.counts, context),
-      // Tells the CLI this host applied the filter.
-      ...(params.rootKey !== undefined ? { rootKey: params.rootKey } : {}),
       ...(more ? { nextCursor: `${last.lastActivityAt}:${last.number}` } : {})
     }
   }
@@ -114,7 +112,7 @@ const SHOW = defineMethod({
     }
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.eventsPage, BOT_ITEM_LIMITS.eventsPage)
     const view = await runtime.botItems.showView(record, after, limit + 1)
-    const [item] = botItemsForClient([view.item], context)
+    const [item] = await fullItemViews(context, [view.item])
     const { events } = view
     const page = events.slice(0, limit)
     const last = page.at(-1)
@@ -195,8 +193,8 @@ async function runReassign(
     }
   }
   if (out.unchanged) {
-    const [shown] = botItemsForClient(await runtime.botItems.views([item]), context)
-    return { item: shown!, eventId: null, unchanged: true as const }
+    const shown = await fullItemView(context, item)
+    return { item: shown, eventId: null, unchanged: true as const }
   }
   const updated = (await store.get(item.uid)) ?? item
   if (writerSessionId) {
@@ -205,14 +203,14 @@ async function runReassign(
   const prev = out.previousOwnerBotId
   const moved = prev && prev !== updated.ownerBotId
   runtime.botItems.changed(moved ? [{ uid: updated.uid, ownerBotId: prev }, updated] : [updated])
-  const [shown] = botItemsForClient(await runtime.botItems.views([updated]), context)
+  const shown = await fullItemView(context, updated)
   if (writerSessionId && out.eventId !== null) {
-    await noteBotItemWrite(store, writerSessionId, updated, out.eventId, shown!.links)
+    await noteBotItemWrite(store, writerSessionId, updated, out.eventId, shown.links)
   }
   if (out.eventId !== null && target.kind === 'bot') {
     await runtime.botItems.sendOwedMail()
   }
-  return { item: shown!, eventId: out.eventId === null ? null : botItemEventId(out.eventId) }
+  return { item: shown, eventId: out.eventId === null ? null : botItemEventId(out.eventId) }
 }
 
 const REASSIGN = defineMethod({

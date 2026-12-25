@@ -184,7 +184,7 @@ async function turnRequestOrigin(
  *  made before Orca recorded it). Another bot's item is refused, so no bot files its work under a
  *  request it never served. */
 export async function fromItemOf(
-  store: Pick<BotItemsRemote, 'byNumber' | 'get' | 'originsOf'>,
+  store: Pick<BotItemsRemote, 'byNumber' | 'get' | 'madeFacts'>,
   ref: string,
   botId: string
 ): Promise<{ uid: string; rootKey?: string }> {
@@ -192,7 +192,7 @@ export async function fromItemOf(
   if (item.ownerBotId !== botId) {
     throw new BotItemError('invalid_argument', '--from-item names one of your own items.')
   }
-  const rootKey = (await store.originsOf([item.uid]))[item.uid]?.rootKey
+  const rootKey = (await store.madeFacts([item.uid])).origins[item.uid]?.rootKey
   return rootKey ? { uid: item.uid, rootKey } : { uid: item.uid }
 }
 

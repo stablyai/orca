@@ -1,7 +1,6 @@
 // #49022 rebased onto #53390: `bot item add` in the bot's own chat reads its calling turn once, and
 // takes where its work started, whom it acts for and the request it acts on all from that read. Only
 // a turn that read can't settle (a worker's report woke it) is read again, as the send path reads it.
-// The tally is the chat host's journal window reads.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   AgentJournalRenderItem,
@@ -12,6 +11,7 @@ import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { addItem } from './bots-items-add'
+import { countIo } from '../../../../shared/testing/operation-count.test-support'
 import { createOrchestrationRpcHarness } from './orchestration/rpc-test-harness'
 
 const HOME = 'orca_session_id:home'
@@ -69,28 +69,28 @@ const TYPED_IN_ORCA = {
 const harness = createOrchestrationRpcHarness()
 let store: BotItemsStore
 let turns: AgentJournalRenderItem[][]
-let windowReads = 0
+let io: ReturnType<typeof countIo>
 beforeEach(() => {
   store = BotItemsStore.open(':memory:')
-  windowReads = 0
+  io = countIo()
+  const reads = {
+    promptItem: async () => null,
+    // The newest `latestTurns` turns, as the journal's index reads them.
+    operationWindow: async ({ latestTurns }: { latestTurns: number }) => ({
+      complete: latestTurns >= turns.length,
+      snapshot: { items: turns.slice(-latestTurns).flat(), submissions: [TYPED_IN_ORCA] }
+    })
+  }
+  io.spy('rpc', reads, 'operationWindow')
   const host = {
     deps: { store: { getConversation: () => null, listConversations: () => [] } },
-    journalReads: async () => ({
-      promptItem: async () => null,
-      // The newest `latestTurns` turns, as the journal's index reads them.
-      operationWindow: async ({ latestTurns }: { latestTurns: number }) => {
-        windowReads += 1
-        return {
-          complete: latestTurns >= turns.length,
-          snapshot: { items: turns.slice(-latestTurns).flat(), submissions: [TYPED_IN_ORCA] }
-        }
-      }
-    })
+    journalReads: async () => reads
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the journal reads an add makes.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
 })
 afterEach(() => {
+  io.restore()
   setStructuredAgentSessionHost(null)
   harness.cleanup()
   store.dispose()
@@ -116,10 +116,11 @@ async function add(): Promise<string> {
 
 it('reads the calling turn once for whom an item acts for and the request it came from', async () => {
   turns = [OWNER_TURN]
+  let before = io.read()
   const uid = await add()
-  expect(windowReads).toBe(1)
+  expect(io.delta(before).rpc).toBe(1)
   expect(store.madeActsFor(uid)).toEqual([{ kind: 'owner' }])
-  expect(store.originsOf([uid])[uid]).toEqual({
+  expect(store.madeFacts([uid]).origins[uid]).toEqual({
     rootKey: `${HOME}:u1`,
     kind: 'owner',
     at: 1000,
@@ -128,9 +129,9 @@ it('reads the calling turn once for whom an item acts for and the request it cam
 
   // A turn only a worker's report woke: read again as a send reads it, back to the owner's turn.
   turns = [OWNER_TURN, REPORT_TURN]
-  windowReads = 0
+  before = io.read()
   const later = await add()
-  expect(windowReads).toBe(2)
+  expect(io.delta(before).rpc).toBe(2)
   expect(store.madeActsFor(later)).toBeNull()
-  expect(store.originsOf([later])[later]?.rootKey).toBe(`${HOME}:u1`)
+  expect(store.madeFacts([later]).origins[later]?.rootKey).toBe(`${HOME}:u1`)
 })

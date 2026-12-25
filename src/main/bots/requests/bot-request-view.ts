@@ -8,7 +8,7 @@ import type { BotRequestConversation, BotWakingPlace } from '../access/bot-reque
 import type { AutomationTriggeredBy, BotRequestAsker } from '../../../shared/bots/bot-acts-for'
 import type { BotRequestPurpose } from './bot-request-policy'
 import type { BotGroupPeerScope } from '../../../shared/bots/bot-group-schema'
-import type { BotItemOrigin } from '../../../shared/bots/bot-item-origin'
+import type { BotRequestStart } from '../../../shared/bots/bot-item-origin'
 import { clipAtWord } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   pairedSenderName,
@@ -53,7 +53,7 @@ export type BotRequestRecord = BotRequestCommandOrigin & {
   request: string | null
   /** How the chain started (who, when, the owner's own words), carried on by every request it
    *  sends; the receiving bot's items record it as their origin. Absent on older hosts' records. */
-  start?: Omit<BotItemOrigin, 'rootKey'>
+  start?: BotRequestStart
   conversation: BotRequestConversation | null
   /** What started the sending automation's conversation, for the record. */
   triggeredBy?: AutomationTriggeredBy

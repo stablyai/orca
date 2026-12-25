@@ -64,7 +64,7 @@ const made = (botId: string, origin?: BotItemOrigin) =>
 const remote = {
   byNumber: async (n: number) => store.byNumber(n),
   get: async (uid: string) => store.get(uid),
-  originsOf: async (uids: readonly string[]) => store.originsOf(uids)
+  madeFacts: async (uids: readonly string[]) => store.madeFacts(uids)
 }
 
 it("joins only one of the bot's own items' requests, by its key", async () => {
@@ -149,7 +149,7 @@ it("keeps the named item's key, with an unknown start, when the calling turn can
       typeof addItem
     >[1]
   )
-  expect(store.originsOf([item.uid])[item.uid]).toEqual({
+  expect(store.madeFacts([item.uid]).origins[item.uid]).toEqual({
     rootKey: BOARD.rootKey,
     kind: 'bot',
     at: null,

@@ -1,33 +1,56 @@
 import type { BotItemDescriptionFields } from './bot-item-description-snippet'
 
-/** The request an item was made for: display data for grouping items, never instructions.
- *  `kind`, `at` and `request` describe the request, not the turn that made the item: they travel
- *  with `rootKey`, so every item and bot request on one key carries the same three, except an item
- *  made `--from-item` and what it led to, which join the key but keep the three of the request
- *  their turn acts on. */
+/** `bot`: a request recorded before Orca kept how it started, or a turn Orca couldn't read. */
+export const BOT_ITEM_ORIGIN_KINDS = ['owner', 'person', 'group', 'automation', 'bot'] as const
+
+/** The request an item was made for: display data for grouping items, never instructions. */
 export type BotItemOrigin = {
-  /** The chain key bot requests record (`bot_requests.root_key`), shared by the items one request
-   *  led to, across bots. Opaque: compare it, don't parse it. */
+  /** The request's `bot_requests.root_key`, shared across bots. Opaque: compare it, don't parse it. */
   rootKey: string
-  /** Who or what started the request: the owner, someone else (a teammate through a connector), a
-   *  group room, an automation, or `bot` for a request whose record was written before Orca kept
-   *  how it started, or an item whose turn Orca couldn't read. A send no bot's turn made (a terminal agent, another computer's agent) counts
-   *  as started by whom it acts for: `owner`, or `person`, with no time or words. */
-  kind: 'owner' | 'person' | 'group' | 'automation' | 'bot'
-  /** When the request started (epoch ms): when the message that started it arrived; null unknown. */
+  /** Who or what started the request, not the turn that made the item. */
+  kind: (typeof BOT_ITEM_ORIGIN_KINDS)[number]
+  /** When the message that started the request arrived (epoch ms); null unknown. */
   at: number | null
-  /** The owner's own words that started the request, cut to 500 UTF-16 code units: only a message
-   *  the owner typed at the host's own window. Null for a paired device's or anyone else's words, an
-   *  automation's prompt or event, Orca's own prompts, or none recorded. */
+  /** Only words the owner typed at the host's own window, cut to 500 UTF-16 code units; else null. */
   request: string | null
 }
 
-/** An item's description, and where it came from. */
-export type BotItemDescriptionAndOriginFields = BotItemDescriptionFields & {
-  /** Kept on its `made` event; null for items made before Orca recorded it, absent from older hosts. */
+/** How a request started; it goes with the request's key. */
+export type BotRequestStart = Omit<BotItemOrigin, 'rootKey'>
+
+/** Where an item came from; absent from older hosts and from lists' summaries. */
+export type BotItemOriginFields = {
+  /** Null for items made before Orca recorded it. */
   origin?: BotItemOrigin | null
-  /** The item its maker named (`add --from-item`, one of the maker's own; for an item made `--for`
-   *  another bot, the sending bot's); null when none was named. Its origin keeps that item's
-   *  `rootKey`, but the kind, time and words of the request its turn acts on. */
+  /** The maker's own item `add --from-item` named: the origin joins its `rootKey` alone. */
   fromItem?: { uid: string } | null
+}
+
+/** Joined here, not on `BotItem`: bot-items.ts is at its line limit. */
+export type BotItemDescriptionAndOriginFields = BotItemDescriptionFields & BotItemOriginFields
+
+/** A stored start, as an item's origin and a bot request's record keep it; null unreadable. */
+export function botRequestStartOf(value: unknown): BotRequestStart | null {
+  if (typeof value !== 'object' || value === null || !('kind' in value)) {
+    return null
+  }
+  const kind = BOT_ITEM_ORIGIN_KINDS.find((entry) => entry === value.kind)
+  if (!kind) {
+    return null
+  }
+  const at = 'at' in value ? value.at : null
+  const request = 'request' in value ? value.request : null
+  return {
+    kind,
+    at: typeof at === 'number' && Number.isFinite(at) ? at : null,
+    request: typeof request === 'string' && request ? request : null
+  }
+}
+
+/** A `made` event's origin; null when it has none. */
+export function botItemOriginOf(value: unknown): BotItemOrigin | null {
+  const start = botRequestStartOf(value)
+  const rootKey =
+    typeof value === 'object' && value !== null && 'rootKey' in value ? value.rootKey : null
+  return start && typeof rootKey === 'string' && rootKey ? { rootKey, ...start } : null
 }

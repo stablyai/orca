@@ -9,7 +9,6 @@ import { botItemQuestionPairing } from '../../shared/bots/bot-item-question-answ
 import type SyncDatabase from '../sqlite/sync-database'
 import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { BotItemError } from './bot-item-error'
-import type { BotItemMadeFacts } from './bot-items-made-facts'
 import {
   itemColumns,
   eventRecordOf,
@@ -23,7 +22,7 @@ import {
 } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
-export type BotItemViewRows = Partial<BotItemMadeFacts> & {
+export type BotItemViewRows = {
   items: BotItemRecord[]
   links: Record<string, BotItemLinkRecord[]>
   questions: Record<string, BotItemEventRecord>

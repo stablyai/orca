@@ -1,7 +1,6 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
 import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
-import type { BotItemOrigin } from '../../shared/bots/bot-item-origin'
 import {
   eventRecordOf,
   itemRecordOf,
@@ -287,17 +286,13 @@ export class BotItemsReads extends BotItemsTables {
     return closes
   }
 
-  /** The request each item's `made` event records; none for items made before Orca recorded it. */
-  originsOf(uids: readonly string[]): Record<string, BotItemOrigin> {
-    return this.madeFacts(uids).origins
-  }
-
-  private madeFacts(uids: readonly string[]): BotItemMadeFacts {
+  /** The request and `--from-item` each item's `made` event records; no entry for one without. */
+  madeFacts(uids: readonly string[]): BotItemMadeFacts {
     return botItemMadeFactsOf(this.db.prepare(BOT_ITEM_MADE_FACTS_SQL).all(JSON.stringify(uids)))
   }
 
-  /** What item views need, for many items in one round trip: rows, links, Needs you questions, waits,
-   *  origins and the newest event anyone but the owner made. */
+  /** What item views need, for many items in one round trip: rows, links, Needs you questions, waits
+   *  and the newest event anyone but the owner made. */
   viewRows(
     uids: readonly string[],
     /** Also each open item's waiting ask, which reads its events: for its own view only. */
@@ -306,18 +301,15 @@ export class BotItemsReads extends BotItemsTables {
     viewer = BOT_ITEM_OWNER_VIEWER,
     includeLinks = true
   ): BotItemViewRows {
-    return {
-      ...readBotItemViewRows(
-        this.db,
-        uids,
-        (item) => this.waitingAsk(item),
-        withWaitingAsks,
-        viewer,
-        this.canMutateSchema,
-        includeLinks
-      ),
-      ...this.madeFacts(uids)
-    }
+    return readBotItemViewRows(
+      this.db,
+      uids,
+      (item) => this.waitingAsk(item),
+      withWaitingAsks,
+      viewer,
+      this.canMutateSchema,
+      includeLinks
+    )
   }
 
   showRows(
