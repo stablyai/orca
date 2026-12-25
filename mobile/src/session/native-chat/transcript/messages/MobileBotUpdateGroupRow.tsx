@@ -13,7 +13,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import type { MobileBotUpdateGroup } from '../projection/mobile-bot-update-groups'
+import { isUnfinishedRun, type MobileBotUpdateGroup } from '../projection/mobile-bot-update-groups'
 import { mobileBotUpdateSummary } from '../projection/mobile-bot-update-summary'
 import { MobileAgentMessageSenderMark } from '../agent-messages/MobileAgentMessageSenderMark'
 import { useMobileAgentMessageView } from '../agent-messages/mobile-agent-message-context'
@@ -172,7 +172,7 @@ function MobileBotUpdateSheet({
               {day ? (
                 <SectionHeader title={day} accessibilityLabel={day} first={index === 0} />
               ) : null}
-              <ListedUpdate at={row.timestamp} time={time}>
+              <ListedUpdate at={row.timestamp} failed={isUnfinishedRun(row)} time={time}>
                 {renderMember(row)}
               </ListedUpdate>
             </Fragment>
@@ -205,19 +205,26 @@ function dayLabels(
 
 function ListedUpdate({
   at,
+  failed,
   time,
   children
 }: {
   at: number | null
+  failed: boolean
   time: MobileMessageTime
   children: ReactNode
 }) {
-  const label = useMemo(
-    () => (at === null ? { short: '', full: '' } : { short: time.clock(at), full: time.full(at) }),
-    [at, time]
+  // Kept, so a reply streaming behind the sheet redraws no row.
+  const listed = useMemo(
+    () => ({
+      short: at === null ? '' : time.clock(at),
+      full: at === null ? '' : time.full(at),
+      failed
+    }),
+    [at, failed, time]
   )
   return (
-    <MobileNativeChatListedTimeContext value={label}>{children}</MobileNativeChatListedTimeContext>
+    <MobileNativeChatListedTimeContext value={listed}>{children}</MobileNativeChatListedTimeContext>
   )
 }
 

@@ -14,10 +14,12 @@ import {
 } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 
-/** Set by a sheet that lists rows: a row's detail goes under its title and this time at its end. Null in the chat. */
+/** Set by a sheet that lists rows: a row's detail goes under its title and this time at its end. Null in the chat.
+ *  `failed`: the detail says what went wrong, so it wraps rather than cuts. */
 export const MobileNativeChatListedTimeContext = createContext<{
   short: string
   full: string
+  failed: boolean
 } | null>(null)
 
 export type MobileNativeChatNotificationRowProps = {
@@ -118,7 +120,10 @@ export function MobileNativeChatNotificationRow({
               {title}
             </Text>
             {preview || warning ? (
-              <Text numberOfLines={1} style={[styles.listedDetail, chatMetaType(fontScale)]}>
+              <Text
+                numberOfLines={listed.failed || warning ? undefined : 1}
+                style={[styles.listedDetail, chatMetaType(fontScale)]}
+              >
                 {preview}
                 {preview && warning ? ' · ' : null}
                 {warning ? <Text style={styles.warning}>{warning}</Text> : null}
@@ -146,7 +151,7 @@ export function MobileNativeChatNotificationRow({
               styles.trailing,
               chatMetaType(fontScale),
               // The title's line height, so it sits on the title's first line.
-              listed && { lineHeight: rowType.lineHeight }
+              listed && [styles.listedTime, { lineHeight: rowType.lineHeight }]
             ]}
           >
             {trailing || listed?.short}
@@ -202,9 +207,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.xsm
   },
   // At least 44 pt on its own, so no target reaches into the next row's.
-  listed: { alignItems: 'flex-start', marginVertical: 0, paddingVertical: spacing.sm },
+  listed: {
+    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    rowGap: 0,
+    marginVertical: 0,
+    paddingVertical: spacing.sm
+  },
   listedOneLine: { paddingVertical: spacing.md },
-  listedWords: { flex: 1, minWidth: 0, gap: spacing.xxs },
+  // Large text that would leave the words less than this puts the time under them.
+  listedWords: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0, gap: spacing.xxs },
+  listedTime: { marginStart: 'auto' },
   listedDetail: { color: colors.textMuted },
   dimmed: { opacity: feedback.pressedOpacity },
   glyph: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center', justifyContent: 'center' },
