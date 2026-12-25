@@ -11,7 +11,11 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { settleWorkerRestUnreported } from '../../db/worker-presence/worker-presence-store'
 import { reportLostBackgroundWait } from './chat-worker-provider-death'
 import { chatWorkerDispatches, type ChatWorkerRunLiveness } from './chat-worker-error-escalation'
-import { heldTurnFinished, wakeChatWorkerAfterBackgroundExit } from './chat-worker-background-wake'
+import {
+  chatStillRestsSince,
+  heldTurnFinished,
+  wakeChatWorkerAfterBackgroundExit
+} from './chat-worker-background-wake'
 import {
   ChatWorkerBackgroundFallbacks,
   recordedBackgroundWait
@@ -85,7 +89,7 @@ export class WorkerBackgroundWaits {
   }
 
   /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on.
-   *  A chat wait with no status row stays recorded; the returned check asks whether its agent died. */
+   *  A chat still at rest on that turn stays recorded; the returned check asks whether its agent died. */
   arm(
     db: OrchestrationDb,
     dispatchId: string,
@@ -97,20 +101,15 @@ export class WorkerBackgroundWaits {
     }
     const row = recorded.paneKey ? this.deps.readHookRow(recorded.paneKey) : null
     if (!rowsShowWait(row ? [row] : [], recorded)) {
-      if (
-        recorded.chat &&
-        recorded.fallbackPending &&
-        recorded.paneKey &&
-        (!row || (row.structuredHost && heldTurnFinished(row, recorded.since)))
-      ) {
-        this.fallbacks.rearmAfterRestart(
-          recorded.paneKey,
-          { since: recorded.since, commands: recorded.commands },
-          dispatchId
-        )
-        return undefined
-      }
-      if (recorded.chat && !row && recorded.paneKey) {
+      if (recorded.chat && recorded.paneKey && chatStillRestsSince(row, recorded.since)) {
+        if (recorded.fallbackPending) {
+          this.fallbacks.rearmAfterRestart(
+            recorded.paneKey,
+            { since: recorded.since, commands: recorded.commands },
+            dispatchId
+          )
+          return undefined
+        }
         return () => reportLostBackgroundWait(db, dispatchId, this.deps, liveness)
       }
       settleWorkerRestUnreported(db, dispatchId)

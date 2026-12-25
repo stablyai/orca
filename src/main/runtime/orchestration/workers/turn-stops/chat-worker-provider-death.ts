@@ -1,4 +1,5 @@
 import type { StructuredAgentSessionIdleDeath } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { chatWorkerDispatches, type ChatWorkerRunLiveness } from './chat-worker-error-escalation'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
@@ -7,6 +8,7 @@ import {
   settleWorkerRestUnreported
 } from '../../db/worker-presence/worker-presence-store'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { chatStillRestsSince } from './chat-worker-background-wake'
 import { recordedBackgroundWait } from './chat-worker-background-fallback'
 import { readUsageLimitStall } from './chat-worker-usage-limit-stall-read'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
@@ -17,11 +19,13 @@ import {
   observeWorkerEnd
 } from '../lifecycle/worker-exit-observation'
 
-/** An unseeded wait alone says nothing about the agent the terminal host may still hold. */
+/** A wait with no live row says nothing about the agent the terminal host may still hold. */
 export async function reportLostBackgroundWait(
   db: OrchestrationDb,
   dispatchId: string,
-  deps: WorkerTurnStopReportDeps & { readHookRow: (paneKey: string) => unknown },
+  deps: WorkerTurnStopReportDeps & {
+    readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
+  },
   liveness?: ChatWorkerRunLiveness
 ): Promise<void> {
   const wait = recordedBackgroundWait(db, dispatchId)
@@ -32,7 +36,11 @@ export async function reportLostBackgroundWait(
   }
   // A replay, another turn or a stop can supersede the wait while the host answers.
   const current = readWorkerPresence(db, dispatchId)
-  if (!current?.report || current.generation !== generation || deps.readHookRow(wait.paneKey)) {
+  if (
+    !current?.report ||
+    current.generation !== generation ||
+    !chatStillRestsSince(deps.readHookRow(wait.paneKey), wait.since)
+  ) {
     return
   }
   const worker = chatWorkerDispatches(sessionId, db).find((w) => w.dispatch.id === dispatchId)
