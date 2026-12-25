@@ -1,11 +1,10 @@
 import { flattenRetainedSlice } from '../../../../../shared/text/flatten-retained-slice'
 import { resolveSynchronizedOutputSafeSplit } from '../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
-import {
-  noteCharsLeftAfterTake,
-  type QueueEntry,
-  type QueuedWrite,
-  type TerminalOutputBeforeWrite,
-  type TerminalOutputParsedCallback
+import type {
+  QueueEntry,
+  QueuedWrite,
+  TerminalOutputBeforeWrite,
+  TerminalOutputParsedCallback
 } from './pane-terminal-output-queue-registry'
 import { recordTerminalOutputQueueDebugPressure } from './pane-terminal-output-scheduler-debug'
 
@@ -120,7 +119,6 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
   if (entry.queuedChars < 0) {
     entry.queuedChars = 0
   }
-  noteCharsLeftAfterTake(entry.terminal, entry.queuedChars)
   recordTerminalOutputQueueDebugPressure()
   const assembledData = dataParts ? dataParts.join('') : data
   return assembledData

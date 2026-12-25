@@ -12,12 +12,12 @@ import {
   HIGH_PRIORITY_MAX_WRITES_PER_DRAIN,
   LARGE_BACKLOG_CHARS,
   MAX_WRITES_PER_DRAIN,
-  clearOutputHeldDuringWrite,
   isMessageChannelDrainEnabled,
   markTerminalOutputDrainStarted,
   queuedByTerminal,
   scheduleDrain,
   setTerminalOutputDrainRunner,
+  terminalsWithDetachedOutput,
   type QueueEntry
 } from './pane-terminal-output-queue-registry'
 
@@ -86,7 +86,7 @@ export function drainQueuedOutputImpl(): void {
     }
 
     const writeKind = writeQueuedChunk(entry)
-    clearOutputHeldDuringWrite(entry.terminal)
+    terminalsWithDetachedOutput.delete(entry.terminal)
     if (writeKind) {
       writes++
       if (terminalOutputSchedulerDebugEnabled) {

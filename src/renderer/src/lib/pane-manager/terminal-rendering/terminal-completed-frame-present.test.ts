@@ -123,12 +123,16 @@ it.each([
   tui.terminal.dispose()
 })
 
-it('never shows a clear that a soft reset leaves outside any frame', async () => {
+it('lets only the first frame to open follow the finished one', async () => {
   const tui = await tuiThatLostAPaint()
-  // The first open spends this display frame's paint; the reset closes that frame without a close marker.
-  await tui.write(`${OPEN}${CLEAR}\x1b[!p`)
-  tui.nextDisplayFrame()
-  await tui.write(`${OPEN}frame 4`)
+  await tui.write(`${OPEN}frame 3`)
+  await tui.write(CLOSE)
+  // A soft reset ends the frame without a close marker; a later display frame lifts the paint limit.
+  tui.terminal.parser.registerCsiHandler({ intermediates: '!', final: 'p' }, () => {
+    tui.nextDisplayFrame()
+    return false
+  })
+  await tui.write(`${OPEN}${CLEAR}\x1b[!p\x1b[?25;2026h`)
   expect(tui.shown()).toBe('frame 2')
   tui.terminal.dispose()
 })

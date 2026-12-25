@@ -194,7 +194,7 @@ export function writeTerminalOutputImpl(
       scheduleDrain(0)
       return
     }
-    flushTerminalOutputImpl(terminal, { writeFollows: true })
+    flushTerminalOutputImpl(terminal)
     if (terminalOutputSchedulerDebugEnabled) {
       terminalOutputSchedulerDebugState.foregroundWriteCount++
     }

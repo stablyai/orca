@@ -19,6 +19,7 @@ import {
   fireQueuedAckCredits,
   queuedByTerminal,
   scheduleDrain,
+  terminalsWithDetachedOutput,
   type QueueEntry,
   type TerminalOutputParsedCallback
 } from './pane-terminal-output-queue-registry'
@@ -117,6 +118,9 @@ export function writeQueuedChunk(entry: QueueEntry): 'foreground' | 'background'
   const queuedWrite = takeQueuedChunk(entry, BACKGROUND_CHUNK_CHARS)
   if (!queuedWrite) {
     return null
+  }
+  if (entry.queuedChars > 0) {
+    terminalsWithDetachedOutput.add(entry.terminal)
   }
   const pacer = entry.highPriority ? makeParseClockPacer() : undefined
   const ackCreditsParsed = registerTerminalOutputAckCredits(entry.terminal, queuedWrite.ackCredits)

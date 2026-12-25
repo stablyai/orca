@@ -120,27 +120,11 @@ export const FOREGROUND_BACKLOG_WARNING =
 export const ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY = (): boolean => true
 
 export const queuedByTerminal = new Map<ForegroundTerminalOutputTarget, QueueEntry>()
-// xterm may parse inside a write while its caller still holds later output outside the queue map.
-const outputHeldDuringWrite = new WeakMap<object, { chars: number; writeFollows: boolean }>()
-
-export function noteCharsLeftAfterTake(terminal: object, chars: number): void {
-  const writeFollows = outputHeldDuringWrite.get(terminal)?.writeFollows === true
-  outputHeldDuringWrite.set(terminal, { chars, writeFollows })
-}
-
-export function noteWriteFollowsFlush(terminal: object): void {
-  outputHeldDuringWrite.set(terminal, { chars: 0, writeFollows: true })
-}
-
-export function clearOutputHeldDuringWrite(terminal: object): void {
-  outputHeldDuringWrite.delete(terminal)
-}
+// Drain and flush detach an entry while writing it, and xterm may parse inside that write.
+export const terminalsWithDetachedOutput = new WeakSet<object>()
 
 export function hasQueuedTerminalOutput(terminal: ForegroundTerminalOutputTarget): boolean {
-  const held = outputHeldDuringWrite.get(terminal)
-  return (
-    queuedByTerminal.has(terminal) || (held !== undefined && (held.writeFollows || held.chars > 0))
-  )
+  return queuedByTerminal.has(terminal) || terminalsWithDetachedOutput.has(terminal)
 }
 setTerminalOutputDebugQueueReader(() => queuedByTerminal.values())
 const backlogRecoveryByTerminal = new WeakMap<

@@ -21,28 +21,26 @@ import {
 import { discardDetachedQueueEntry, hasQueuedChunks } from './pane-terminal-output-queue-backlog'
 import { clearForegroundRelease, isEntryDrainable } from './pane-terminal-foreground-queue-state'
 import {
-  clearOutputHeldDuringWrite,
-  noteWriteFollowsFlush,
   BACKGROUND_CHUNK_CHARS,
   discardTerminalOutput,
   fireQueuedAckCredits,
   queuedByTerminal,
   requestRegisteredTerminalBacklogRecovery,
-  scheduleDrain
+  scheduleDrain,
+  terminalsWithDetachedOutput
 } from './pane-terminal-output-queue-registry'
 import type { ForegroundTerminalOutputTarget } from './pane-terminal-foreground-render-settle'
 
 export function flushTerminalOutputImpl(
   terminal: ForegroundTerminalOutputTarget,
-  options?: { maxChars?: number; writeFollows?: boolean }
+  options?: { maxChars?: number }
 ): void {
-  if (options?.writeFollows && queuedByTerminal.has(terminal)) {
-    noteWriteFollowsFlush(terminal)
-  }
+  // The caller may hold the next write too.
+  terminalsWithDetachedOutput.add(terminal)
   try {
     flushQueuedEntry(terminal, options)
   } finally {
-    clearOutputHeldDuringWrite(terminal)
+    terminalsWithDetachedOutput.delete(terminal)
   }
 }
 
