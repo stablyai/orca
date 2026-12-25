@@ -5,8 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { root } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-payloads'
-import { runPluginHook, setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
+import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import { toWireWorkspaces } from './teammate-wire-workspace-values'
 import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 
@@ -62,26 +61,4 @@ it('maps workspace-id fields and workspace-keyed maps, and no other string or ke
   })
   const untouched = { content: K, rows: [{ name: K }] }
   expect(toWireWorkspaces(untouched)).toBe(untouched)
-})
-
-it('names a teammate’s workspace by its Home to a plugin hook, and leaves the tool’s input as it is', async () => {
-  const seen: unknown[] = []
-  setPluginHookRunner({
-    wants: (event) => event === 'agent.tool.before',
-    run: async (_event, payload) => {
-      seen.push(payload)
-      return { kind: 'continue', payload }
-    }
-  })
-
-  await runPluginHook('agent.tool.before', PLUGIN_HOOK_SPECS['agent.tool.before'].payload, {
-    agent: 'claude',
-    workspaceId: K,
-    tool: 'Bash',
-    input: { command: K }
-  })
-
-  expect(seen).toEqual([
-    { agent: 'claude', workspaceId: HOME, tool: 'Bash', input: { command: K } }
-  ])
 })

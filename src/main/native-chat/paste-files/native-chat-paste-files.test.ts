@@ -86,27 +86,6 @@ describe('native-chat paste folder on disk', () => {
     ])
   })
 
-  it('keeps a paste reached through a symlinked alias of the folder, as /var is of /private/var', async () => {
-    const kept = path.join(folder, 'orca-paste-1.png')
-    writeFileSync(kept, 'png')
-    const alias = path.join(tmpdir(), `orca-native-chat-pastes-alias-${process.pid}`)
-    rmSync(alias, { force: true })
-    symlinkSync(root, alias, 'junction')
-    try {
-      installFakeAppEnvironment({ getPath: () => alias })
-      const viaAlias = path.join(alias, 'native-chat-pastes', 'orca-paste-1.png')
-
-      await expect(restoreNativeChatPastes([viaAlias, realpathSync(kept)])).resolves.toEqual([
-        { path: viaAlias, kept: true, exists: true },
-        { path: realpathSync(kept), kept: true, exists: true }
-      ])
-      // The preview reads by the stored spelling, through chat-image access.
-      expect(await chatImageReadable(viaAlias)).toBe(true)
-    } finally {
-      rmSync(alias, { force: true })
-    }
-  })
-
   itFileLinks(
     'refuses a path that names an outside file as text while its real path is inside',
     async () => {

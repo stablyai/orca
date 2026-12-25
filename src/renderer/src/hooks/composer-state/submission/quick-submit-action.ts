@@ -183,6 +183,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
           setupDecision: setupDecision ?? 'inherit',
           agent: requestedAgent,
+          showChatWhilePreparing: options?.launchChoice?.route === 'structured-native-chat',
           pendingFirstAgentMessageRename: false,
           note: '',
           startupPlan: null,

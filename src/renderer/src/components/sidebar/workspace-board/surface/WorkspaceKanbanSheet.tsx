@@ -7,7 +7,8 @@ import {
 } from '../../../../app-shell/chrome/workspace-chrome-metrics'
 import { resolveSidebarDrawerLeftEdge } from '../../chrome/sidebar-drawer-left-edge'
 import { useAppStore } from '@/store/index'
-import { selectWorkspaceListLeft } from '@/components/app-rail/app-rail-layout'
+import { selectAppRailWidth, selectWorkspaceListLeft } from '@/components/app-rail/app-rail-layout'
+import { useWorkspaceListPeeking } from '@/components/app-rail/workspace-list-peek'
 import { trackWorkspaceBoardBounds, workspaceBoardSheetWidth } from './workspace-board-sheet-bounds'
 
 type WorkspaceKanbanSheetProps = {
@@ -35,9 +36,12 @@ export default function WorkspaceKanbanSheet({
   sidebarWidth,
   statusBarVisible
 }: WorkspaceKanbanSheetProps): React.JSX.Element {
-  const railWidth = useAppStore(selectWorkspaceListLeft)
+  const listPeeking = useWorkspaceListPeeking()
+  // Only a board opened from the peeking list holds it out; one opened without it must not trap a later peek.
+  const [openedFromList] = React.useState(listPeeking)
+  const railWidth = useAppStore(listPeeking ? selectWorkspaceListLeft : selectAppRailWidth)
   const { left: drawerLeft, leftCss: drawerLeftCss } = resolveSidebarDrawerLeftEdge({
-    sidebarOpen,
+    sidebarOpen: sidebarOpen || listPeeking,
     sidebarWidth,
     railWidth
   })
@@ -95,6 +99,7 @@ export default function WorkspaceKanbanSheet({
         }}
         data-contextual-tour-target="workspace-board-surface"
         data-workspace-board-sheet=""
+        data-workspace-board-from-list={openedFromList ? '' : undefined}
         data-workspace-board-drag-preview={dragPreview ? 'true' : undefined}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => event.preventDefault()}

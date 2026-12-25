@@ -7,7 +7,7 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { JournalExecutionOutputProbe } from '../native-chat/agent-session-journal/journal-lifecycle-reads'
+import type { JournalExecutionOutputProbe } from '../native-chat/agent-session-journal/item-lifecycle/journal-lifecycle-reads'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { AntigravityJournalView } from './antigravity-transcript-journal-view'
 import type { CompactRootJournalItem } from './antigravity-transcript-journal-turns'

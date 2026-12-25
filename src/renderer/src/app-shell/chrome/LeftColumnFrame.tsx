@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import { AppRailEdgeLip } from '@/components/app-rail/AppRailEdgeLip'
 import { useAppRailAutoHide } from '@/components/app-rail/use-app-rail-auto-hide'
+import { setWorkspaceListPeeking } from '@/components/app-rail/workspace-list-peek'
 import { cn } from '@/lib/class-names'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 
@@ -12,7 +13,7 @@ const OPEN_LIST_SURFACE_SELECTOR = [
   // Only under the pointer: a card open beside a resting pointer must not keep a list the shortcut collapsed.
   '[data-slot="hover-card-content"][data-state="open"]:hover',
   '[data-slot="dialog-content"][data-state="open"]',
-  '[data-workspace-board-sheet]',
+  '[data-workspace-board-from-list]',
   '[data-agent-dashboard-sheet]'
 ].join(',')
 
@@ -73,6 +74,11 @@ export function LeftColumnFrame({
     columnRef,
     isHeld
   )
+  const listShown = lipShown && peeking
+  useLayoutEffect(() => {
+    setWorkspaceListPeeking(listShown)
+    return () => setWorkspaceListPeeking(false)
+  }, [listShown])
   return (
     <div
       ref={columnRef}

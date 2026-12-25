@@ -1,5 +1,5 @@
 /**
- * The general migration's per-distro state (D3a-2), as main publishes it. Read only while WSL
+ * The general migration's per-distro state, as main publishes it. Read only while WSL
  * hosts are on in this window: with them off nothing subscribes and no IPC is made. A toast
  * marks a live change to done or parked, never a state that was already there on load.
  */
