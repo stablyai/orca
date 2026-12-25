@@ -38,6 +38,44 @@ describe('saved agent status between batched saves', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
+  it('saves authority changes immediately but only the restarted turn ahead of the batch', () => {
+    const prompt = (launchToken: string) =>
+      server.ingestRemote(
+        {
+          paneKey: PANE,
+          worktreeId: 'wt-1',
+          source: 'claude',
+          hookEventName: 'UserPromptSubmit',
+          launchToken,
+          providerSession: { key: 'session_id', id: '11111111-1111-4111-8111-111111111111' },
+          payload: { agentType: 'claude', state: 'working', prompt: launchToken }
+        },
+        'ssh'
+      )
+    const others = Array.from({ length: 30 }, (_, i) => GOOD_PANE.replace('good', String(i)))
+    for (const pane of others) {
+      report(pane, 'working', 'first')
+    }
+    vi.advanceTimersByTime(0)
+    prompt('original')
+    vi.advanceTimersByTime(0)
+    expect(saved(PANE).prompt).toBe('original')
+    server.retirePaneAuthority(PANE)
+    vi.advanceTimersByTime(0)
+    expect(saved(PANE)).toEqual({})
+
+    for (const pane of others) {
+      report(pane, 'working', 'pending')
+    }
+    prompt('restart')
+    vi.advanceTimersByTime(1_000)
+    const { entries } = JSON.parse(readSavedStatus(lastStatusPath()))
+    expect(entries[PANE].payload.prompt).toBe('restart')
+    for (const pane of others) {
+      expect(entries[pane].payload.prompt).toBe('first')
+    }
+  })
+
   it('retries a failed batched save as a batch', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     report(PANE, 'working', 'turn one')
