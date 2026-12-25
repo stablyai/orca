@@ -33,6 +33,29 @@ export type BotToolEditorWords = {
   nameTaken: (name: string) => string
 }
 
+const addressChanged = (from: BotToolDraft, to: BotToolDraft): boolean =>
+  from.mode !== to.mode ||
+  from.url !== to.url ||
+  from.command !== to.command ||
+  from.args !== to.args
+
+function useToolSaving(onSavingChange?: (saving: boolean) => void) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = (saving: Promise<void>): void => {
+    setBusy(true)
+    onSavingChange?.(true)
+    setError(null)
+    void saving
+      .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
+      .finally(() => {
+        setBusy(false)
+        onSavingChange?.(false)
+      })
+  }
+  return { busy, error, setError, save }
+}
+
 export function BotToolEditor({
   heading,
   context,
@@ -74,8 +97,7 @@ export function BotToolEditor({
   const [touched, setTouched] = useState(false)
   const [pending, setPending] = useState(false)
   const [expanded, setExpanded] = useState(Boolean(saved ?? initial))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { busy, error, setError, save } = useToolSaving(onSavingChange)
   const [pasteError, setPasteError] = useState<string | null>(null)
   // A paste naming several servers, and the names left checked.
   const [found, setFound] = useState<BotToolServer[] | null>(null)
@@ -159,17 +181,6 @@ export function BotToolEditor({
     setPending(false)
     setSource('')
     setReadText('')
-  }
-  const save = (saving: Promise<void>): void => {
-    setBusy(true)
-    onSavingChange?.(true)
-    setError(null)
-    void saving
-      .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
-      .finally(() => {
-        setBusy(false)
-        onSavingChange?.(false)
-      })
   }
   const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
   const canSubmit =
@@ -263,7 +274,6 @@ export function BotToolEditor({
               onUsePaste={() => apply(source)}
               onKeepDetails={() => {
                 clearSource()
-                setPasteError(null)
                 setExpanded(true)
               }}
             />
@@ -297,11 +307,7 @@ export function BotToolEditor({
                 draft={draft}
                 focusName={Boolean(saved)}
                 onChange={(next) => {
-                  if (
-                    (['mode', 'url', 'command', 'args'] as const).some(
-                      (key) => next[key] !== draft[key]
-                    )
-                  ) {
+                  if (addressChanged(draft, next)) {
                     clearSource()
                   }
                   setDraft(next)
