@@ -144,14 +144,14 @@ export function WslMoveOrchestratorStatusLine({
     <>
       {notFoundLine}
       <div className="flex gap-2 text-xs" data-testid="wsl-move-orchestrator-status">
-        {line.kind === 'deferred' || (line.kind === 'host-not-connected' && !line.detail) ? (
+        {line.kind === 'deferred' || (line.kind === 'waiting' && !line.detail) ? (
           <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         ) : (
           <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         )}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-muted-foreground">{line.text}</div>
-          {line.kind === 'host-not-connected' && line.detail ? (
+          {line.kind === 'waiting' && line.detail ? (
             <div title={line.detail} className="line-clamp-3 wrap-anywhere text-muted-foreground">
               {line.detail}
             </div>

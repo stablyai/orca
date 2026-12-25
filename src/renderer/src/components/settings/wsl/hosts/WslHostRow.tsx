@@ -40,6 +40,7 @@ import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
 } from '../../../wsl-move/wsl-move-orchestrator-status'
+import { wslFailureWithoutCommand } from '../../../wsl-move/wsl-failure-reason'
 import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveHostRowOffer } from '../../../wsl-move/WslMoveHostRowOffer'
 import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
@@ -162,6 +163,9 @@ export function WslHostRow({
   const distro = environment.orcadDeployment.distro
   const leftoverServerFiles = !unavailableLabel && hasLeftoverServerFiles(status)
   const moveRecord = wslMoveOrchestratorRecordFor(moveRecords, distro)
+  const rawDetail = shown?.detail ? wslHostStatusDetailMessage(shown) : null
+  // Its set-aside steps need the whole text.
+  const detail = leftoverServerFiles || !rawDetail ? rawDetail : wslFailureWithoutCommand(rawDetail)
   const moveHost: WslMoveLineHost = {
     connection: ready
       ? 'connected'
@@ -169,15 +173,11 @@ export function WslHostRow({
         ? 'connecting'
         : 'off',
     connectOnLaunch,
-    // Its set-aside steps need the whole text, so it stays in the row's own line.
-    failure: leftoverServerFiles
-      ? null
-      : shown?.detail
-        ? wslHostStatusDetailMessage(shown)
-        : undefined
+    // The set-aside steps stay in the row's own line.
+    failure: leftoverServerFiles ? null : (detail ?? undefined)
   }
   const moveStatus = unavailableLabel ? null : wslMoveOrchestratorLine(moveRecord, t, moveHost)
-  const moveSaysWhy = moveStatus?.kind === 'host-not-connected' && moveStatus.detail !== undefined
+  const moveSaysWhy = !ready && moveStatus?.kind === 'waiting' && moveStatus.detail !== undefined
   // A done record still shows the projects a replaced distro's host could not re-take.
   const moveLine =
     !unavailableLabel && (moveStatus !== null || hasOpenWslMoveNewDistroProjects(moveRecord))
@@ -232,9 +232,7 @@ export function WslHostRow({
             : deferred && !leftoverServerFiles && (shown === status || confirmingUpdate)
               ? wslHostDeferredUpdateLine(deferred, t, confirmingUpdate)
               : `${unavailableLabel ?? getWslHostRowDetail(shown, t)}${
-                  !unavailableLabel && shown?.detail && !moveSaysWhy
-                    ? ` — ${wslHostStatusDetailMessage(shown)}`
-                    : ''
+                  !unavailableLabel && detail && !moveSaysWhy ? ` — ${detail}` : ''
                 }`}
         </span>
       }

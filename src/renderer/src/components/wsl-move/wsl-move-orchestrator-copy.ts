@@ -5,11 +5,12 @@ import type {
   WslMoveNewHostFailure,
   WslMoveOrchestratorRecord
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslFailureWithoutCommand } from './wsl-failure-reason'
 
 export type WslMoveOrchestratorLine =
   | { kind: 'deferred'; text: string }
-  /** The user's move waits for its host to connect; `detail`: why the last try failed. */
-  | { kind: 'host-not-connected'; text: string; detail?: string }
+  /** The user's move waits for its host or its next try; `detail`: why the last try failed. */
+  | { kind: 'waiting'; text: string; detail?: string }
   | { kind: 'stuck'; text: string }
   | { kind: 'declined'; text: string }
   | { kind: 'paused'; text: string }
@@ -34,11 +35,10 @@ export function wslMoveOrchestratorLine(
   if (!record || !state) {
     return null
   }
-  const notConnected =
-    host && host.connection !== 'connected' ? hostNotConnectedLine(record, host, t) : null
-  if (notConnected) {
+  const waiting = host ? waitingLine(record, host, t) : null
+  if (waiting) {
     // The row's status shows the connecting; the move goes on by itself after it.
-    return host?.connection === 'connecting' ? null : notConnected
+    return host?.connection === 'connecting' ? null : waiting
   }
   if (state.kind === 'deferred') {
     return {
@@ -174,47 +174,52 @@ export function wslMoveOrchestratorLine(
 }
 
 /** Before "still busy", which may be long over: until the host connects, nothing checks it again. */
-function hostNotConnectedLine(
+function waitingLine(
   record: WslMoveOrchestratorRecord,
   host: WslMoveLineHost,
   t: Translate
 ): WslMoveOrchestratorLine | null {
   const { state, distro } = record
-  if (
-    !record.userAsked ||
-    (state.kind !== 'pending' && state.kind !== 'deferred' && state.kind !== 'backoff')
-  ) {
+  if (!record.userAsked) {
     return null
   }
-  if (state.kind === 'backoff' && state.reason === 'wsl_move_host_unavailable') {
-    const detail = host.failure === undefined ? state.error : host.failure
+  const connected = host.connection === 'connected'
+  if (state.kind === 'backoff') {
+    const connectFailed = !connected && state.reason === 'wsl_move_host_unavailable'
+    const detail =
+      connectFailed && host.failure !== undefined
+        ? host.failure
+        : state.error && wslFailureWithoutCommand(state.error)
     return {
-      kind: 'host-not-connected',
-      text: t(
-        'wslMove.orchestrator.waitingConnectFailed',
-        "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
-        { distro }
-      ),
-      ...(detail ? { detail } : {})
-    }
-  }
-  if (host.connectOnLaunch) {
-    return null
-  }
-  return {
-    kind: 'host-not-connected',
-    text:
-      state.kind === 'backoff'
+      kind: 'waiting',
+      text: connectFailed
         ? t(
-            'wslMove.orchestrator.waitingTryFailed',
-            "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
+            'wslMove.orchestrator.waitingConnectFailed',
+            "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
             { distro }
           )
         : t(
-            'wslMove.orchestrator.waitingConnectOnLaunchOff',
-            'Your move to the {{distro}} host is waiting because Connect on launch is off. Choose Check again to continue.',
+            'wslMove.orchestrator.waitingTryFailed',
+            "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
             { distro }
-          )
+          ),
+      ...(detail ? { detail } : {})
+    }
+  }
+  if (
+    connected ||
+    host.connectOnLaunch ||
+    (state.kind !== 'pending' && state.kind !== 'deferred')
+  ) {
+    return null
+  }
+  return {
+    kind: 'waiting',
+    text: t(
+      'wslMove.orchestrator.waitingConnectOnLaunchOff',
+      'Your move to the {{distro}} host is waiting because Connect on launch is off. Choose Check again to continue.',
+      { distro }
+    )
   }
 }
 

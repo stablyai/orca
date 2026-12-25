@@ -1,5 +1,6 @@
 // Move… on a bridge card never fails silently: a refusal or a thrown WSL error ends in a toast.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { shortWslFailureReason } from './wsl-failure-reason'
 
 const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
@@ -20,7 +21,7 @@ vi.mock('../sidebar/host-admission/wsl/add-wsl-host-distro', () => ({
 }))
 vi.mock('./wsl-move-entry', () => ({ openWslMoveDialogFor: mocks.openWslMoveDialogFor }))
 
-const { moveWslBridgeDistro, shortWslFailureReason } = await import('./wsl-bridge-move-distro')
+const { moveWslBridgeDistro } = await import('./wsl-bridge-move-distro')
 
 const RAW =
   'Command "sed -n \'s/.*"publicKeyB64".*/\\1/p\' < "$HOME/.orca/orca-e2ee-keypair.json"" failed (exit 4294967295): Catastrophic failure\r\nError code: Wsl/Service/E_UNEXPECTED'

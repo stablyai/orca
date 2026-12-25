@@ -114,6 +114,16 @@ describe("a WSL host row while the user's own move waits for its host", () => {
     expect(screen.getByTestId('wsl-move-orchestrator-status').textContent).toContain('no server')
   })
 
+  it('leaves the failed command out of the reason', () => {
+    const raw = 'Command "mkdir -p "$HOME/.orca"" failed (exit 1): mkdir: Permission denied'
+    for (const record of [waiting(refused), null]) {
+      renderRow(record, hostIn('failed', raw))
+      expect(document.body.textContent).toContain('mkdir: Permission denied')
+      expect(document.body.textContent).not.toContain('Command "')
+      cleanup()
+    }
+  })
+
   it('does not blame Connect on launch for a try that failed on a connected host', () => {
     renderRow(
       waiting({ kind: 'backoff', nextAttemptAt: 1, reason: 'wsl_move_pause_failed', retries: 1 })
