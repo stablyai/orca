@@ -35800,7 +35800,7 @@
     "accessRequest": "{{name}} hat Zugriff angefordert",
     "accessContext": "Zugriffsanfrage · {{source}}",
     "caughtUp": "Alles erledigt",
-    "caughtUpDetail": "Agenten, die auf dich warten, Bots mit Aufgaben für dich und abgeschlossene Arbeit erscheinen hier. Laufende Agenten bleiben auf ihren Arbeitsbereichskarten.",
+    "caughtUpDetail": "Agent-Meldungen erscheinen hier.",
     "itemNeedsYou": "Braucht dich",
     "itemNoLongerNeedsYou": "Braucht dich nicht mehr",
     "accessContextExpires": "Zugriffsanfrage · {{source}} · Läuft ab in {{left}}",
