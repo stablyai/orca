@@ -16,7 +16,8 @@ export function resolveRemoteActionError(kind: RemoteOpKind, error: unknown): st
     isSyncPushStage: kind === 'sync' && isSyncPushStageError(error),
     isFetch: kind === 'fetch',
     isFastForward: kind === 'fast_forward',
-    isRebase: kind === 'rebase'
+    isRebase: kind === 'rebase',
+    isPull: kind === 'pull'
   })
 }
 

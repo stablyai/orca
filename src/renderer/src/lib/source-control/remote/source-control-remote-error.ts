@@ -4,6 +4,12 @@ import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protoco
 import { extractPublishFailureDetail, truncateDetail } from './source-control-remote-error-detail'
 import {
   GIT_AUTHENTICATION_FAILED_MESSAGE,
+  GIT_DIVERGENT_PULL_POLICY_MESSAGE,
+  GIT_NETWORK_ERROR_MESSAGE,
+  GIT_NO_UPSTREAM_MESSAGE,
+  GIT_PULL_POLICY_FAST_FORWARD_COMMAND,
+  GIT_PULL_POLICY_MERGE_COMMAND,
+  GIT_PULL_POLICY_REBASE_COMMAND,
   PUSH_TRACKING_FAILURE_PREFIX,
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
@@ -48,6 +54,7 @@ export type RemoteOperationErrorOptions = {
   isFetch?: boolean
   isFastForward?: boolean
   isRebase?: boolean
+  isPull?: boolean
 }
 
 export class SyncRequiresReviewError extends Error {
@@ -77,6 +84,33 @@ export function isSyncPushStageError(error: unknown): boolean {
   return (
     error instanceof Error && (error as SyncPushStageMarkedError)[SYNC_PUSH_STAGE_ERROR] === true
   )
+}
+
+function translateMainRemoteErrorSentence(message: string): string | null {
+  if (message.includes(GIT_NETWORK_ERROR_MESSAGE)) {
+    return translate(
+      'sourceControl.remoteError.networkError',
+      'Network error. Check your connection.'
+    )
+  }
+  if (message.includes(GIT_NO_UPSTREAM_MESSAGE)) {
+    return translate(
+      'sourceControl.remoteError.noUpstream',
+      'Branch has no upstream. Publish the branch first.'
+    )
+  }
+  if (message.includes(GIT_DIVERGENT_PULL_POLICY_MESSAGE)) {
+    return translate(
+      'sourceControl.remoteError.divergentPullPolicy',
+      'Pull needs a Git pull policy for divergent branches. Configure one for this repository or host, then try again: {{mergeCommand}} (merge), {{rebaseCommand}} (rebase), or {{fastForwardCommand}} (fast-forward only).',
+      {
+        mergeCommand: GIT_PULL_POLICY_MERGE_COMMAND,
+        rebaseCommand: GIT_PULL_POLICY_REBASE_COMMAND,
+        fastForwardCommand: GIT_PULL_POLICY_FAST_FORWARD_COMMAND
+      }
+    )
+  }
+  return null
 }
 
 function unconcludedMergeMessage(operation: PullLikeOperation): string {
@@ -138,7 +172,8 @@ const OPERATION_PRECEDENCE = [
   ...PUSH_LIKE_OPERATION_PRECEDENCE,
   ['isFetch', 'fetch'],
   ['isFastForward', 'fastForward'],
-  ['isRebase', 'rebase']
+  ['isRebase', 'rebase'],
+  ['isPull', 'pull']
 ] as const satisfies OperationPrecedence<RemoteOperation>
 
 const PULL_LIKE_OPERATION_PRECEDENCE = [
@@ -273,6 +308,12 @@ export function resolveRemoteOperationErrorMessage(
   // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
   if (isPushLikeOperation(operation)) {
     return remoteAccessFailedMessage(operation, extractPublishFailureDetail(message))
+  }
+
+  // Why: main's own sentences, matched whole like the auth message; the detail is not truncated so the git config commands stay intact.
+  const mainSentenceDetail = translateMainRemoteErrorSentence(message)
+  if (mainSentenceDetail) {
+    return operationFailedWithDetail(operation ?? 'pull', mainSentenceDetail)
   }
 
   if (operation) {
