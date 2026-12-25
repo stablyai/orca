@@ -19,7 +19,7 @@ describe('uploadLarkFileKey', () => {
       for (const name of ['clip.mp4', 'voice.opus', 'doc.pdf']) {
         const path = join(dir, name)
         writeFileSync(path, 'x')
-        await uploadLarkFileKey(client as never, { path, name }, false)
+        await uploadLarkFileKey(client, { path, name }, false)
       }
       // mp4/opus keys are media/audio resources; msg_type "file" needs "stream".
       expect(seen).toEqual(['stream', 'stream', 'pdf'])
