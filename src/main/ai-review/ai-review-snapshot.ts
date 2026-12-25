@@ -5,6 +5,7 @@ import { isProcessAlive } from '../daemon/endpoint/identity/daemon-process-inspe
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
 import { AiReviewDiffError } from './ai-review-diff'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type AiReviewSnapshotCheckout = { dir: string; dispose: () => Promise<void> }
 
@@ -61,8 +62,6 @@ export async function checkoutAiReviewSnapshot(
     return { dir, dispose }
   } catch (error) {
     await dispose()
-    throw new AiReviewDiffError(
-      `Could not check out snapshot ${treeOid}: ${error instanceof Error ? error.message : String(error)}`
-    )
+    throw new AiReviewDiffError(`Could not check out snapshot ${treeOid}: ${errorMessage(error)}`)
   }
 }

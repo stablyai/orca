@@ -14,6 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { getAiReviewSettingsSearchEntry } from './commit-message-ai-search'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 // Literal syntax the user types, not prose to translate.
 const PROMPT_PLACEHOLDERS = ['range', 'files', 'untracked', 'patch']
@@ -93,7 +94,7 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
       .then(
         () => true,
         (error: unknown) => {
-          toast.error(error instanceof Error ? error.message : String(error))
+          toast.error(errorMessage(error))
           return false
         }
       )

@@ -10,6 +10,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const CALL_TIMEOUT_MS = 30_000
 
@@ -21,7 +22,7 @@ export function aiReviewErrorMessage(error: unknown): string {
       'Update Orca on the host this workspace runs on to review with AI.'
     )
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 export async function listAiReviewers(

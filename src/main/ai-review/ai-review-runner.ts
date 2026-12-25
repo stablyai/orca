@@ -21,6 +21,7 @@ import { resolveAiReviewer } from './ai-review-reviewers'
 import { finishAiReviewRun, updateAiReviewer } from './ai-review-run-registry'
 import type { AiReviewHost, AiReviewTarget } from './ai-review-host'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+import { errorMessage } from '../../shared/errors/error-message'
 
 const REVIEW_TIMEOUT_MS = 10 * 60_000
 const WORKSPACE_REPLACED = 'The workspace was replaced while the review ran.'
@@ -186,7 +187,7 @@ async function runReviewer(
   try {
     saved = await writeReviewerFindings(ctx, reviewerId, resolved.label, findings, diff)
   } catch (error) {
-    fail(`Findings could not be saved: ${error instanceof Error ? error.message : String(error)}`)
+    fail(`Findings could not be saved: ${errorMessage(error)}`)
     return
   }
   if (saved === null) {
@@ -241,14 +242,14 @@ export async function executeAiReviewRun(
         runReviewer(ctx, reviewerId, prompt, diff).catch((error: unknown) =>
           updateAiReviewer(worktreeId, ctx.runId, reviewerId, {
             state: 'failed',
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage(error),
             finishedAt: Date.now()
           })
         )
       )
     )
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     for (const reviewerId of reviewerIds) {
       updateAiReviewer(worktreeId, ctx.runId, reviewerId, {
         state: 'failed',
