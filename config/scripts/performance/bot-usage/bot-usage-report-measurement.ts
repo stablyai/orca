@@ -2,7 +2,6 @@ import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { codexUsageAggregation } from '../../../../src/main/codex-usage/codex-usage-aggregation'
 import { CodexUsageStore } from '../../../../src/main/codex-usage/store'
-import { createTestUsageStoreHost } from '../../../../src/main/usage/usage-store-host-test-fixture'
 import { stopUsageScanWorker } from '../../../../src/main/usage/scan-worker/usage-scan-worker-spawn'
 import { UsageCacheSnapshotWriter } from '../../../../src/main/usage/cache/usage-cache-snapshot-writer'
 import { Worker } from 'node:worker_threads'
@@ -122,9 +121,14 @@ async function main() {
   if (mode === 'load') {
     gc()
     const baseline = memory()
-    const store = new CodexUsageStore(
-      createTestUsageStoreHost({ userDataPath: join(root, variant) })
-    )
+    const store = new CodexUsageStore({
+      userDataPath: join(root, variant),
+      signal: new AbortController().signal,
+      readCatalog: async () => ({ repoIds: [], worktreesByRepo: [] }),
+      claudeProfileDirs: async () => [],
+      openCodeAccountDataDirs: async () => [],
+      telemetry: { isEnabled: async () => false, capture: async () => true }
+    })
     const start = performance.now()
     await store.whenLoaded()
     const loadMs = performance.now() - start
