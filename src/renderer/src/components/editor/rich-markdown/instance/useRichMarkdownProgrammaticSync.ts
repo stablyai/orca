@@ -6,7 +6,10 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { syncDocLinkMenu, type DocLinkMenuState } from '../doc-links/rich-markdown-commands'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
-import { setClampedRichMarkdownSelection } from '../viewport/rich-markdown-selection-restore'
+import {
+  readRichMarkdownSelection,
+  setClampedRichMarkdownSelection
+} from '../viewport/rich-markdown-selection-restore'
 import { syncSlashMenu } from '../commands/rich-markdown-slash-commands'
 import type { SlashMenuState } from '../commands/rich-markdown-slash-command-primitives'
 import {
@@ -187,7 +190,7 @@ function applyExternalRichMarkdownContent(
 ): void {
   try {
     const hadFocus = editor.isFocused
-    const { anchor, head } = editor.state.selection
+    const selection = readRichMarkdownSelection(editor)
     // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
     editor
       .chain()
@@ -207,7 +210,7 @@ function applyExternalRichMarkdownContent(
     originalSourceRef.current = content
     baseCanonicalRef.current = editor.getMarkdown()
     // Replacing the document moves the caret to its end, also in a view without focus.
-    setClampedRichMarkdownSelection(editor, { anchor, head })
+    setClampedRichMarkdownSelection(editor, selection)
     if (hadFocus) {
       editor.commands.focus()
     }
