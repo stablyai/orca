@@ -226,7 +226,11 @@ describe('buildMarkdownHeadingSections', () => {
       '<pre title="a/>b">',
       '# literal',
       '</pre>',
-      '# Notes'
+      '# Notes',
+      '<script src=https://example.com/>',
+      '# literal',
+      '</script>',
+      '# License'
     ])
 
     expect(sections.map(({ title }) => title)).toEqual([
@@ -234,7 +238,8 @@ describe('buildMarkdownHeadingSections', () => {
       'Usage',
       'Props',
       'API',
-      'Notes'
+      'Notes',
+      'License'
     ])
   })
 })
