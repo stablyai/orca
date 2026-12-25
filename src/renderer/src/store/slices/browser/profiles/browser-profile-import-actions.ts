@@ -1,6 +1,5 @@
 import type { BrowserSlice } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserDetectProfilesResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -120,7 +119,7 @@ export function createBrowserProfileImportActions(
           const browsers =
             clientHostBrowsers ??
             (
-              await callRuntimeRpc<BrowserDetectProfilesResult>(
+              await callRuntimeRpc(
                 { kind: 'environment', environmentId: runtimeEnvironmentId },
                 'browser.profileDetectBrowsers',
                 undefined,

@@ -4,7 +4,7 @@ import {
   runtimeTargetEnvironmentId,
   runtimeTargetForOwnerEnvironment
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { onWorkspaceCleanupRunFinished } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
+import { onWorkspaceCleanupRunFinished } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import { onCodexHistorySizeChanged } from '@/lib/codex-history-size-changed-window-event'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -70,7 +70,7 @@ export function useCodexHistoryDiskUsage(
     const consumerId = createNonSecureContextUuid()
     let current = true
     let settled = false
-    void callRuntimeRpc<CodexHistoryDiskUsage>(
+    void callRuntimeRpc(
       target,
       'workspaceCleanup.codexHistoryDiskUsage',
       { consumerId },

@@ -16,10 +16,10 @@ import {
   type BotItemFilter,
   type BotItemGroupId
 } from '../../../../src/shared/bots/bot-item-groups'
-import { mergeBotItemsByUid } from '../../../../src/shared/bots/bot-item-merge'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
-import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/bot-item-walk'
-import { botItemGroupName } from '../../../../src/shared/bots/bot-item-status-name'
+import { mergeBotItemsByUid } from '../../../../src/shared/bots/items/bot-item-merge'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/items/bot-item-walk'
+import { botItemGroupName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,

@@ -17,7 +17,7 @@ import {
   formatBotItemNumber,
   type BotItem,
   type BotItemStatus
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import { useBotItemOffline } from './bot-item-offline-context'
 
 /** A Waiting move asking what it waits on, the items it moves, and the line to start from (a wait being

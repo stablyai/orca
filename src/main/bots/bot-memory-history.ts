@@ -7,6 +7,7 @@ import { z } from 'zod'
 import {
   type BotMemoryChange,
   type BotMemoryLine,
+  botMemoryLineKey,
   isEmptyBotMemoryChange
 } from '../../shared/bot-memory-lines'
 import {
@@ -14,7 +15,7 @@ import {
   type BotMemoryAuthor,
   type BotMemoryHistoryRow,
   BotMemoryHistoryRowSchema
-} from '../../shared/bots/bot-memory-history'
+} from '../../shared/bots/soul-memory/bot-memory-history'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import {
   removeStaleOwnerOnlyStaging,
@@ -110,20 +111,46 @@ export function botMemoryHistoryFiles(
   }
 }
 
+/** `lines` with nothing secret-looking, and whether they can still be put back. A fact's further
+ *  copies never cost the row its Undo: one under a secret goes under the copy before it instead,
+ *  and one that holds a secret itself is left out. */
+function redactedLines(lines: readonly BotMemoryLine[]): {
+  kept: BotMemoryLine[]
+  whole: boolean
+} {
+  const copies = new Map<string | null, string>()
+  const kept: BotMemoryLine[] = []
+  let whole = true
+  for (const entry of lines) {
+    const line = redactSecretLike(entry.line)
+    const after = entry.after === null ? null : redactSecretLike(entry.after)
+    const clean = line === entry.line && after === entry.after
+    const key = botMemoryLineKey(entry)
+    const copy = copies.get(key)
+    if (clean || copy === undefined) {
+      kept.push({ line, after })
+      whole &&= clean
+    } else if (line === entry.line) {
+      kept.push({ line, after: copy })
+    } else {
+      continue
+    }
+    copies.set(key, line)
+  }
+  return { kept, whole }
+}
+
 /** A row keeps nothing secret-looking: such lines are redacted, and then can't be undone. */
 function redacted(
   by: BotMemoryAuthor,
   change: BotMemoryChange
 ): Pick<BotMemoryHistoryRow, 'by' | 'change' | 'undoable'> {
-  const clean = ({ line, after }: BotMemoryLine): BotMemoryLine => ({
-    line: redactSecretLike(line),
-    after: after === null ? null : redactSecretLike(after)
-  })
-  const kept = { added: change.added.map(clean), removed: change.removed.map(clean) }
+  const added = redactedLines(change.added)
+  const removed = redactedLines(change.removed)
   return {
     by: by.kind === 'chat' && by.source ? { ...by, source: redactSecretLike(by.source) } : by,
-    change: kept,
-    undoable: JSON.stringify(kept) === JSON.stringify(change)
+    change: { added: added.kept, removed: removed.kept },
+    undoable: added.whole && removed.whole
   }
 }
 

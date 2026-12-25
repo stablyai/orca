@@ -115,6 +115,10 @@ export const uiStateAndMenuCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:toggleFloatingTerminal', listener)
   },
+  onWindowShortcutConsumed: (callback: () => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent) => callback()
+    return subscribeToIpc('ui:windowShortcutConsumed', listener)
+  },
   onTerminalShortcutCaptured: (
     callback: (data: { actionId: KeybindingActionId }) => void
   ): (() => void) => {

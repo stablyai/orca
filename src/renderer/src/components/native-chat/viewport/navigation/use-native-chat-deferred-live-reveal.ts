@@ -47,7 +47,7 @@ export function useNativeChatDeferredLiveReveal(args: {
     }
     pendingRef.current = null
     startHistoryJump(
-      { kind: 'item', id: pending.id, budget: { pages: pending.maxPages } },
+      { kind: 'item', unfold: true, id: pending.id, budget: { pages: pending.maxPages } },
       (result) => {
         if (result !== 'landed') {
           pending.onFailed?.()
@@ -66,11 +66,14 @@ export function useNativeChatDeferredLiveReveal(args: {
         returnToLive()
         return controller.signal
       }
-      startHistoryJump({ kind: 'item', id, budget: { pages: maxPages } }, (result) => {
-        if (result !== 'landed') {
-          onFailed?.()
+      startHistoryJump(
+        { kind: 'item', unfold: true, id, budget: { pages: maxPages } },
+        (result) => {
+          if (result !== 'landed') {
+            onFailed?.()
+          }
         }
-      })
+      )
       return controller.signal
     },
     [beginNavigation, readerLeavesEnd, returnToLive, startHistoryJump]

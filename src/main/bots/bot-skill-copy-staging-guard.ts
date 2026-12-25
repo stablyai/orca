@@ -1,7 +1,7 @@
 // Destination directory containment verification and orphan pruning for bot skill copies.
 import { lstat, realpath, rm, rmdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
+import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/sharing/bot-package'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { renameWithWindowsRetry } from '../filesystem/windows-rename-retry'
 import {

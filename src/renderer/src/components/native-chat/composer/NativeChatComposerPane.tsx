@@ -305,7 +305,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         ...picker,
         structuredTransport,
         sendStructured,
-        ptyCommandRouting: { ...ptyCommandRouting, setActiveSuggestion },
+        ptyCommandRouting: { ...ptyCommandRouting, setActiveSuggestion, textareaRef },
         setNotice,
         submission: { ...submission, goalActive: goalMode.active }
       })

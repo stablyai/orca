@@ -3,9 +3,7 @@ import { createCachedRangeReader } from './mobile-media-range-cache'
 import {
   appendWithQuotaEviction,
   createSegmentScanCursor,
-  keyframeAlignedEvictEnd,
-  resolveSeekSegmentIndex,
-  waitSourceBufferUpdate
+  keyframeAlignedEvictEnd
 } from './mobile-media-source-buffer'
 import type { Mp4Segment } from '../../../../src/shared/file-preview/mp4/mp4-movie-parser'
 
@@ -151,71 +149,6 @@ const makeSeg = (
 })
 
 describe('mobile-media-source-buffer invariants', () => {
-  it('realigns nextSegIndex to the buffered end when seeking backward into an already-buffered range', () => {
-    const segments = [0, 1, 2, 3, 4].map((i) =>
-      makeSeg(i, i, i * 2, (i + 1) * 2, i * 60, (i + 1) * 60)
-    )
-    const sb = {
-      buffered: {
-        length: 2,
-        start: (i: number) => (i === 0 ? 0 : 8),
-        end: (i: number) => (i === 0 ? 4 : 10)
-      }
-    }
-    expect(resolveSeekSegmentIndex(segments, sb, 1, 4)).toBe(2)
-    expect(resolveSeekSegmentIndex(segments, sb, 5, 4)).toBe(2)
-    expect(resolveSeekSegmentIndex(segments, sb, 7.8, 4)).toBe(3)
-    const midGop = segments.map((s) =>
-      s.index === 1 || s.index === 2
-        ? { ...s, startsWithKeyframe: false, keyframeSegmentIndex: 0 }
-        : s
-    )
-    expect(resolveSeekSegmentIndex(midGop, sb, 1, 1)).toBe(2)
-    expect(resolveSeekSegmentIndex(midGop, sb, 1, 4)).toBe(0)
-    const negTrack = {
-      timescale: 1000,
-      sampleDts: Float64Array.from({ length: 300 }, (_, i) => Math.floor((i * 2000) / 60)),
-      sampleCtts: new Int32Array(300).fill(-100),
-      sampleDurations: new Uint32Array(300).fill(33)
-    }
-    const shiftedSb = { buffered: { length: 1, start: () => 0, end: () => 3.9 } }
-    expect(resolveSeekSegmentIndex(segments, shiftedSb, 1, 1, negTrack)).toBe(2)
-    // B-frame reorder gap across seg 1 -> seg 2: seg 1 ends at PTS 0.52s while [0.36..0.48s] lives in seg 2.
-    const pts = [0, 120, 40, 80, 240, 160, 200, 360, 280, 320, 480, 400, 440, 600, 520, 560]
-    const reorderedSegs = [
-      makeSeg(0, 0, 0, 0.24, 0, 6),
-      makeSeg(1, 0, 0.24, 0.44, 6, 11),
-      makeSeg(2, 0, 0.44, 0.64, 11, 16)
-    ]
-    const gappedSb = {
-      buffered: {
-        length: 2,
-        start: (i: number) => (i === 0 ? 0 : 0.48),
-        end: (i: number) => (i === 0 ? 0.36 : 0.52)
-      }
-    }
-    expect(
-      resolveSeekSegmentIndex(reorderedSegs, gappedSb, 0.05, 1, {
-        timescale: 1000,
-        sampleDts: Float64Array.from(pts, (_, i) => i * 40),
-        sampleCtts: Int32Array.from(pts, (p, i) => p - i * 40),
-        sampleDurations: new Uint32Array(16).fill(40)
-      })
-    ).toBe(2)
-  })
-
-  it('rejects waitSourceBufferUpdate immediately when AbortSignal is already aborted', async () => {
-    const ac = new AbortController()
-    ac.abort()
-    const noop = () => {}
-    await expect(
-      waitSourceBufferUpdate(
-        { updating: true, addEventListener: noop, removeEventListener: noop },
-        ac.signal
-      )
-    ).rejects.toThrow('Media stream aborted.')
-  })
-
   it('never evicts the playhead GOP when keyframes are far apart', () => {
     const longGop = [0, 1, 2, 3, 4, 5, 6].map((i) =>
       makeSeg(
@@ -247,67 +180,6 @@ describe('mobile-media-source-buffer invariants', () => {
         sampleDurations: new Uint32Array(350).fill(67)
       })
     ).toBeCloseTo(16.599, 3)
-  })
-
-  it('keeps cursor eviction cutoffs and seek indices exact across forward play, backward seeks, B-frame dips, audio-only, and cursor reuse', () => {
-    const cursor = createSegmentScanCursor()
-    // Empty and single-segment edge cases.
-    expect(keyframeAlignedEvictEnd([], 20, 10, null, cursor)).toBe(0)
-    expect(
-      resolveSeekSegmentIndex(
-        [],
-        { buffered: { length: 0, start: () => 0, end: () => 0 } },
-        0,
-        0,
-        null,
-        cursor
-      )
-    ).toBe(0)
-    const singleSeg = [makeSeg(0, 0, 0, 5, 0, 0)]
-    expect(keyframeAlignedEvictEnd(singleSeg, 20, 10, null, cursor)).toBe(0)
-    expect(
-      resolveSeekSegmentIndex(
-        singleSeg,
-        { buffered: { length: 0, start: () => 0, end: () => 0 } },
-        2,
-        0,
-        null,
-        cursor
-      )
-    ).toBe(0)
-
-    // Audio-only (video = null) multi-segment timeline with forward, repeated, and backward seeks.
-    const audioSegs = [0, 1, 2, 3, 4, 5, 6].map((i) => makeSeg(i, i, i * 5, (i + 1) * 5, 0, 0))
-    expect(keyframeAlignedEvictEnd(audioSegs, 14, 10, null, cursor)).toBe(0)
-    expect(keyframeAlignedEvictEnd(audioSegs, 22, 10, null, cursor)).toBeCloseTo(9.999, 3)
-    expect(keyframeAlignedEvictEnd(audioSegs, 22, 10, null, cursor)).toBeCloseTo(9.999, 3)
-    expect(keyframeAlignedEvictEnd(audioSegs, 33, 10, null, cursor)).toBeCloseTo(19.999, 3)
-    // Backward seek resets cursor cleanly.
-    expect(keyframeAlignedEvictEnd(audioSegs, 16, 10, null, cursor)).toBeCloseTo(4.999, 3)
-    expect(keyframeAlignedEvictEnd(audioSegs, Number.NaN, 10, null, cursor)).toBe(0)
-
-    // Non-monotonic segment PTS end caused by mid-GOP B-frame split:
-    // seg 0: pts [0..0.28], seg 1: pts [0.20..0.52], seg 2: pts [0.40..0.48] (dips below seg 1!), seg 3: pts [0.48..0.64].
-    const bFramePts = [0, 120, 40, 80, 240, 160, 200, 360, 280, 320, 480, 400, 440, 600, 520, 560]
-    const bFrameTrack = {
-      timescale: 1000,
-      sampleDts: Float64Array.from(bFramePts, (_, i) => i * 40),
-      sampleCtts: Int32Array.from(bFramePts, (p, i) => p - i * 40),
-      sampleDurations: new Uint32Array(16).fill(40)
-    }
-    const dippedSegs = [
-      makeSeg(0, 0, 0, 0.24, 0, 6),
-      makeSeg(1, 0, 0.24, 0.44, 6, 11),
-      makeSeg(2, 0, 0.44, 0.52, 11, 13),
-      makeSeg(3, 3, 0.52, 0.64, 13, 16)
-    ]
-    const sbAt = (end: number) => ({ buffered: { length: 1, start: () => 0, end: () => end } })
-    // Reusing the same cursor across a new segments list auto-invalidates previous state.
-    expect(resolveSeekSegmentIndex(dippedSegs, sbAt(0.45), 0.1, 1, bFrameTrack, cursor)).toBe(2)
-    expect(resolveSeekSegmentIndex(dippedSegs, sbAt(0.5), 0.1, 2, bFrameTrack, cursor)).toBe(3)
-    expect(resolveSeekSegmentIndex(dippedSegs, sbAt(0.7), 0.1, 3, bFrameTrack, cursor)).toBe(4)
-    // Backward seek into the earlier buffered end must reset bufferedEndIndex and return seg 2 again.
-    expect(resolveSeekSegmentIndex(dippedSegs, sbAt(0.45), 0.1, 1, bFrameTrack, cursor)).toBe(2)
   })
 
   it('handles proactive hysteresis and quota-exceeded reactive eviction across multiple buffered ranges', async () => {

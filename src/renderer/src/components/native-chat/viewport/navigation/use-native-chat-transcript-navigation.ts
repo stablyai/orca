@@ -65,7 +65,8 @@ export function useNativeChatNavigation({
   scrollMessageToTop,
   readerLeavesEnd,
   readerAtEnd,
-  scrollToBottom
+  scrollToBottom,
+  expandFoldedItem
 }: {
   request: NativeChatNavigationRequest
   rail: { items: readonly NativeChatRailItem[]; onActivate: (id: string) => void }
@@ -92,6 +93,8 @@ export function useNativeChatNavigation({
   readerLeavesEnd: () => void
   readerAtEnd: () => boolean
   scrollToBottom: () => void
+  /** Opens the closed turn that hides this message; false when none does. */
+  expandFoldedItem?: (itemId: string) => boolean
 }) {
   const { issue, cancelRailJump, nextRequestId } = request
   const { sessionId, returnToLive, readPhase } = session
@@ -104,6 +107,9 @@ export function useNativeChatNavigation({
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
+        if (target.unfold && expandFoldedItem?.(target.id)) {
+          return 'unfolding'
+        }
         const pending = journalItems?.find((item) => item.itemId === target.id)?.body
         if (
           (pending?.kind === 'approval' || pending?.kind === 'question') &&

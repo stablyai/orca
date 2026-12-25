@@ -5,7 +5,7 @@ import { isPausedActionTour } from './contextual-tour-start-gates'
 import {
   getNextVisibleContextualTourStepIndex,
   hasContextualTourTarget
-} from '../../../components/contextual-tours/contextual-tour-gate'
+} from '@/lib/contextual-tours/contextual-tour-gate'
 
 export function getContextualTourProgressionForFeatureInteraction(
   state: AppState,

@@ -30,7 +30,7 @@ type DialogRepoItem = {
   repoPath: string
   repoId: string
   origin: GitHubItemDialogProjectOrigin
-  /** The row click that opened it (E9). */
+  /** The row click that opened it; its read may start a stopped WSL distro. */
   openAct: GitHubItemOpenAct
 }
 

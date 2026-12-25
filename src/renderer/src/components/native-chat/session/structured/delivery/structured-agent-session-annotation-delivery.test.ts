@@ -22,8 +22,8 @@ import {
   prepareStructuredLaunchPromptForCreate,
   stageStructuredLaunchPrompt
 } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
-import { getStructuredAgentSessionPendingSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
-import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
+import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 
 describe('structured agent session annotation delivery handoff', () => {
   beforeEach(() => {

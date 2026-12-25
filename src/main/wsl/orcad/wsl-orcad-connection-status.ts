@@ -48,6 +48,8 @@ export type WslOrcadConnectionStatus =
       reasonCode?: string
       reasonParams?: WslHostCopyParams
       terminals: 'exited' | 'unverifiable'
+      /** Offer "Set aside old server files…". */
+      leftoverServerFiles?: true
       /** A connect the host deferred: what Update or Force would retry, since nothing serves. */
       deferredUpdate?: WslHostDeferredUpdate
     }
@@ -88,6 +90,8 @@ export type WslOrcadConnectIntent = {
   intent?: WslHostUpdateIntent
   /** Update past live terminals, pinned to the build the user saw deferred. */
   pastLiveTerminals?: WslHostPastLiveTerminals
+  /** The user's "Set aside and connect": the launch may move the last server's files aside. */
+  setAsideLeftovers?: boolean
   /** Only reconnect a distro confirmed running; a runtime call must never boot one. */
   noBoot?: boolean
   /** A poll or runtime call, not the user's act: never launches past a held lasting refusal. */

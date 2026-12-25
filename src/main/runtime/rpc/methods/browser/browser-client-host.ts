@@ -80,7 +80,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           fileChannelProtocolVersion: params.fileChannelProtocolVersion,
           teammate: callerScope?.kind === 'bot-share'
         },
-        () => runtime.markClientHostedPagesReconciled(pairedDeviceId)
+        () => runtime.hostedPageLists.pagesReconciled(pairedDeviceId)
       )
       let releaseCommandDelivery = (): void => {}
       let resolveDisconnected = (): void => {}
@@ -151,7 +151,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           pages: getRuntimeBrowserPageRegistry(runtime),
           notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
+            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
           signal: initializationSignal
         })
         const modern = handle.lease.hostCapabilities?.includes(
@@ -172,7 +172,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           releaseUnrecoverablePage: (page) =>
             releaseRuntimeBrowserClientPageRecord(runtime, page.browserPageId, page.placement),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
+            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
           adoptedPageIds: new Set(adoption.adoptedPageIds),
           claimedPageIds: new Set(adoption.claimedPageIds),
           signal: initializationSignal
@@ -284,7 +284,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       }
       const accepted = pages.updatePageMetadata(params.browserPageId, placement, params)
       if (accepted) {
-        runtime.notifyBrowserPageList(page)
+        runtime.notifyBrowserPageList(page, 'metadata')
       }
       return { accepted }
     }

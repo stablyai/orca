@@ -2,7 +2,7 @@
 import { useMemo, useRef } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
-import { BotChatStatusSlot } from '../../../bots/BotChatOriginIcon'
+import { BotChatStatusSlot } from '../../../bots/chats/BotChatOriginIcon'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import type {

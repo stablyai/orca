@@ -1,5 +1,5 @@
 import { withdrawUnrecordedSend } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-withdraw-unrecorded-send'
-import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 // A client that lost a send's reply asks here instead of searching the history pages it loaded.
 
 import {

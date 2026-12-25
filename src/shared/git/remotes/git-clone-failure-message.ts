@@ -3,12 +3,27 @@ import { stripCredentialsFromMessage } from './git-remote-error'
 import { iterateLinesFromEnd } from '../../text/line-iteration'
 
 // Noninteractive clones cannot prompt and use keys on the destination host; users may otherwise compare failures to successful client-local clones.
-const CLONE_HOST_NOTE =
+// Exported so the renderer can swap each sentence for its translation; Git's own line stays as Git wrote it.
+export const CLONE_HOST_NOTE =
   'The clone runs non-interactively (BatchMode=yes) on the machine that will hold the repository, using the SSH keys and agent on that machine rather than the ones on this computer.'
-const CLONE_KEY_HINT = `${CLONE_HOST_NOTE} A passphrase-protected key cannot prompt there, so load it into an agent on that machine (ssh-add) and retry.`
-const CLONE_HOST_KEY_HINT = `${CLONE_HOST_NOTE} It has not trusted this host key yet — connect once from a shell on that machine to record it in its known_hosts.`
-const CLONE_HTTPS_SIGN_IN_HINT =
-  "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+export const CLONE_SSH_PASSPHRASE_HINT =
+  'A passphrase-protected key cannot prompt there, so load it into an agent on that machine (ssh-add) and retry.'
+export const CLONE_HOST_KEY_TRUST_HINT =
+  'It has not trusted this host key yet — connect once from a shell on that machine to record it in its known_hosts.'
+const CLONE_KEY_HINT = `${CLONE_HOST_NOTE} ${CLONE_SSH_PASSPHRASE_HINT}`
+const CLONE_HOST_KEY_HINT = `${CLONE_HOST_NOTE} ${CLONE_HOST_KEY_TRUST_HINT}`
+export const CLONE_HTTPS_SIGN_IN_HINT =
+  "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+
+// Exported so the renderer can recognise this message and translate it around the path, which it keeps exactly as given.
+export const CLONE_DESTINATION_EXISTS_LEAD = 'Destination already exists and is not empty'
+export const CLONE_DESTINATION_EXISTS_ADVICE =
+  '. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+
+function formatCloneDestinationExistsMessage(destination: string | null): string {
+  const target = destination ? `: ${destination}` : ''
+  return `${CLONE_DESTINATION_EXISTS_LEAD}${target}${CLONE_DESTINATION_EXISTS_ADVICE}`
+}
 
 /** Git's or GCM's refusal to prompt for an HTTPS sign-in under the clone's prompt guard. */
 const HTTPS_SIGN_IN_PROMPT_REFUSED =
@@ -82,8 +97,7 @@ function formatGitCloneFailureLine(line: string, options: { clonePath?: string |
   )
   if (destinationMatch || /repository exists/i.test(line)) {
     const destination = options.clonePath?.trim() || destinationMatch?.[1] || null
-    const target = destination ? `: ${destination}` : ''
-    return `Destination already exists and is not empty${target}. Clone into a different folder name, delete the existing folder, or add the existing repository instead.`
+    return formatCloneDestinationExistsMessage(destination)
   }
   return line
 }

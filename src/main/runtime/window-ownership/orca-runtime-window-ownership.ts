@@ -27,6 +27,7 @@ import {
   watchFallbackOwnershipRows,
   type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
+import { reconcileServerProjects } from './server-project-rows'
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -45,7 +46,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     {
       onQuitAborted: () =>
         resumeQuitAbortedRuntimeProjection(this, this.getOwnershipLayoutStream(), () =>
-          this.restoreHeadlessGraphIfDetached()
+          this.graphLifecycle.headlessFallback.restoreIfDetached()
         )
     }
   )
@@ -100,7 +101,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           this.getOwnershipLayoutStream().publishOwnerChange(workspaces)
           this.remoteServerLayouts.publishOwnerChange(workspaces)
         },
-        reportedEditorFiles: (key, id) => this.windowPublishers.views.editorFilesForWindow(key, id),
+        reportedEditorFiles: (key, id) =>
+          this.graphAuthority.publishers.views.editorFilesForWindow(key, id),
         isOutdatedHost: this.remoteServerLayouts.isOutdatedHost,
         ...this.splitWorkspaces.layoutPort()
       },
@@ -165,14 +167,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       const unsubBotsOff = watchBotsDisabledForOwnership({
         onClientEvent: (listener, options) => this.onClientEvent(listener, options),
         isBotsEnabled: () => this.bots.enabled(),
-        onBotsDisabled: () => {
-          void this.windowOwnership.dropAllBotClaims()
-        }
+        onBotsDisabled: () => void this.windowOwnership.dropAllBotClaims()
       })
       // Claim pruning and the strip-chip rebroadcast run after layout writes, only while windows hold claims.
       const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
-      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
+      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted((environmentId) => {
+        onCommitted()
+        reconcileServerProjects(this.windowOwnership, environmentId)
+      })
       stopMembershipWatches = () => {
         this.resolvedWorktrees.onInvalidate = undefined
         unsubRows?.()
@@ -238,17 +241,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         (key) => this.resolveWorkspaceIdentity(key),
         command
       ) ??
-      this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
+      this.applyPlacingAwaitedChat(command, this.splitWorkspaces.withOwnerPlacement(command, run))
     )
   }
 
   protected override ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
     this.splitWorkspaces.withOwnerPlacement(command, undefined).visibility
-
-  protected abstract applyRoutedLayoutCommand(
-    command: WindowLayoutCommand,
-    run?: RuntimeLayoutApplyRun
-  ): Promise<LayoutApplyReply>
 
   hasLayoutSubscription(windowKey: string): boolean {
     return (this.layoutReadyWindowCounts.get(windowKey) ?? 0) > 0
@@ -301,7 +299,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
     resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
-  override focusLaunchedChatInHostWindow(
+  /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
+   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+  focusLaunchedChatInHostWindow(
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }

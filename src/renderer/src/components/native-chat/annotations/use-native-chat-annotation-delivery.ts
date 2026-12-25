@@ -19,7 +19,24 @@ import {
 
 type DeliveryCard = { messageId: string; state: 'waiting' | 'returned'; text?: string }
 
-export async function withdrawAnnotationSend(
+export function structuredChatAnnotationSurface({
+  tabId,
+  target,
+  sessionId
+}: {
+  tabId: string
+  target: RuntimeClientTarget
+  sessionId: string
+}) {
+  return {
+    tabId,
+    sessionId,
+    annotationScopeKey: JSON.stringify(['structured', target, sessionId]),
+    withdrawUnrecordedSend: (id: string) => withdrawAnnotationSend(target, sessionId, id)
+  }
+}
+
+async function withdrawAnnotationSend(
   target: RuntimeClientTarget,
   sessionId: string,
   clientMessageId: string
