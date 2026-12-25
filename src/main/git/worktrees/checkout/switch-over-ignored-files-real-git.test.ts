@@ -1,0 +1,95 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { getStatus } from '../../source-control/status/status-read'
+import { BranchSwitchRefusedError, switchBranchGuarded } from './branch-switch'
+import { checkoutBranch } from './checkout'
+import { parseCheckoutOverwriteRefusal } from './checkout-skipped-paths'
+
+installRealWorkerThreadChildProcesses()
+
+let repo = ''
+
+function git(...args: string[]): string {
+  return execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
+}
+
+function switchToFeat() {
+  return switchBranchGuarded(
+    repo,
+    'feat',
+    {},
+    {
+      getStatus: () => getStatus(repo, { includeLineStats: false }),
+      checkout: (branch) => checkoutBranch(repo, branch),
+      getAgentBlocker: async () => null
+    }
+  )
+}
+
+// `main` ignores *.env and cache/; `feat` tracks local.env and a file named cache.
+beforeEach(() => {
+  repo = mkdtempSync(join(tmpdir(), 'orca-switch-ignored-'))
+  git('init', '-q')
+  git('symbolic-ref', 'HEAD', 'refs/heads/main')
+  git('config', 'user.email', 'dev@example.invalid')
+  git('config', 'user.name', 'Dev')
+  git('config', 'core.autocrlf', 'false')
+  git('config', 'core.hooksPath', join(repo, '.git', 'no-hooks'))
+  writeFileSync(join(repo, '.gitignore'), '*.env\ncache/\n')
+  git('add', '.')
+  git('commit', '-q', '-m', 'base')
+  git('checkout', '-q', '-b', 'feat')
+  writeFileSync(join(repo, 'local.env'), 'SHARED=1\n')
+  writeFileSync(join(repo, 'cache'), 'a file\n')
+  git('add', '-f', 'local.env', 'cache')
+  git('commit', '-q', '-m', 'track ignored paths')
+  git('checkout', '-q', 'main')
+})
+
+afterEach(() => {
+  rmSync(repo, { recursive: true, force: true })
+})
+
+describe('switching to a branch that tracks a path ignored here', () => {
+  it.each([
+    {
+      ignored: 'local.env',
+      refusal:
+        'The following untracked working tree files would be overwritten by checkout: local.env'
+    },
+    {
+      ignored: 'cache/entry',
+      refusal: 'Updating the following directories would lose untracked files in them: cache'
+    }
+  ])('refuses with the path Git names and keeps $ignored', async ({ ignored, refusal }) => {
+    mkdirSync(join(repo, 'cache'), { recursive: true })
+    writeFileSync(join(repo, ignored), 'MINE=1\n')
+
+    await expect(switchToFeat()).rejects.toThrow(new BranchSwitchRefusedError(refusal))
+    expect(git('branch', '--show-current')).toBe('main')
+    expect(readFileSync(join(repo, ignored), 'utf8')).toBe('MINE=1\n')
+  })
+
+  it('switches when no ignored file is in the way, and leaves the others alone', async () => {
+    writeFileSync(join(repo, 'other.env'), 'MINE=1\n')
+    expect((await switchToFeat()).branch).toBe('feat')
+    expect(readFileSync(join(repo, 'other.env'), 'utf8')).toBe('MINE=1\n')
+  })
+})
+
+it.each([
+  [
+    'error: The following untracked working tree files would be removed by checkout:\r\n\ta.env\r\n\tb c.env\r\nPlease move or remove them before you switch branches.\r\nAborting\r\n',
+    'The following untracked working tree files would be removed by checkout: a.env, b c.env'
+  ],
+  [
+    'error: Your local changes to the following files would be overwritten by checkout:\n\tapp.ts\nPlease commit your changes or stash them before you switch branches.\nAborting\n',
+    null
+  ]
+])('reads the refusal in %j', (stderr, refusal) => {
+  expect(parseCheckoutOverwriteRefusal(stderr)).toBe(refusal)
+})

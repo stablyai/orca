@@ -208,8 +208,7 @@ function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservati
         queued: true,
         reason:
           "The task is waiting as a card in the chat's queue and is sent when the queue reaches " +
-          'it. If the worker then reports, this Dispatch settles normally. worker-abandon ' +
-          'settles the Dispatch but does not remove the card from the chat.'
+          'it. If the worker then reports, this Dispatch settles normally.'
       }
   }
 }

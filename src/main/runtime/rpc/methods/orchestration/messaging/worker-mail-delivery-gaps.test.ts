@@ -128,7 +128,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const deliverPeer = (id: string, keep?: true) =>
       storePeerMailForAgent(
         s.runtime,
-        { ...peer, messageId: id, ...(keep ? { keepLegacyAttachedRouting: true } : {}) },
+        { ...peer, messageId: id, ...(keep ? { noSenderToRefuse: true } : {}) },
         () => null
       )
     await expectRefused(deliverPeer('msg_peer_direct'), 'recipient_unreachable')

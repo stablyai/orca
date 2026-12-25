@@ -52,6 +52,7 @@ import {
   withoutPtyBindings
 } from '../terminal-state/wsl-move-session-rewrite'
 import { wslMoveChatCount } from './wsl-move-scope-counts'
+import type { WslMoveStayingFolder } from './wsl-move-drive-workspaces'
 import { withWslMoveWorktreeVisibility } from './wsl-move-worktree-visibility'
 
 export type WslMoveManifestExportRequest = {
@@ -77,6 +78,7 @@ export type WslMoveManifestExportRequest = {
   driveFolders?: readonly WslMoveDriveFolder[]
   /** Workspace folders the host doesn't list; their rows stay here. */
   unmovedPaths?: readonly string[]
+  stayingFolders?: readonly WslMoveStayingFolder[]
 }
 
 export type WslMoveManifestExport = {
@@ -204,7 +206,11 @@ export function exportWslMoveManifest(
   catalog.repositories = withWslMoveWorktreeVisibility(
     repos,
     store.getSettings(),
-    withoutWslMoveWorkspacesAt(inspection.payload, unmoved)
+    {
+      worktreeMeta: inspection.payload.worktreeMeta,
+      workspaceSession: withoutWslMoveWorkspacesAt(inspection.payload, unmoved).workspaceSession
+    },
+    request.stayingFolders
   )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
   // Chats stay here with their records, so a tab for one on the host could never open. A folder
