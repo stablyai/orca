@@ -5,7 +5,6 @@ import {
   classifyAgentPaneConversation,
   projectAgentPaneConversation
 } from '../../../store/slices/agent-status/conversation/agent-pane-conversation'
-import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { withMirroredEvidenceReceipt } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { agentEntryCompletionAt } from '../../../../../shared/agent-status/lifecycle/agent-completion-time'
@@ -29,7 +28,9 @@ import {
   hostAgentStatusPiercesClientAuthority,
   isMirroredAgentPaneKeyForTabs,
   agentPaneKeysForTabs,
-  remapHostAgentStatus
+  hostAttestsEntry,
+  remapHostAgentStatus,
+  withHostFacts
 } from './agent-status-primitives'
 import {
   retirePaneLaunchNote,
@@ -98,6 +99,7 @@ export function buildMirroredAgentStatusPatch(
     }
   }
   const nextByPaneKey = new Map<string, AgentStatusEntry>()
+  const hostByPaneKey = new Map<string, AgentStatusEntry>()
   for (const surface of terminalSurfaceTabs) {
     const retainedSurface = retainedSurfaceByHostTabAndPrunedLeafId
       ?.get(surface.parentTabId)
@@ -115,6 +117,7 @@ export function buildMirroredAgentStatusPatch(
       existing,
       now
     )
+    hostByPaneKey.set(entry.paneKey, entry)
     // Retain fresher OSC state while remapping authoritative host identity.
     const hostIdentityPredatesCurrentTurn =
       existing !== undefined &&
@@ -160,19 +163,7 @@ export function buildMirroredAgentStatusPatch(
           }
         : entry
     // The host owns the launch fact and the user-end mark whichever writer wins presentation.
-    const accepted =
-      nextEntry === entry
-        ? entry
-        : withHostOrcaSessionId(
-            {
-              ...withHostProgramStatus(nextEntry, entry.programStatus),
-              ...(entry.launchAttested !== undefined
-                ? { launchAttested: entry.launchAttested }
-                : {}),
-              resumeRetired: entry.resumeRetired
-            },
-            entry
-          )
+    const accepted = nextEntry === entry ? entry : withHostFacts(nextEntry, entry)
     const source = { ...accepted, isReplay: true }
     const conversation = classifyAgentPaneConversation(
       state,
@@ -239,9 +230,10 @@ export function buildMirroredAgentStatusPatch(
       { ...entry, isReplay: true }
     )
     const existing = nextAgentStatusByPaneKey.get(paneKey)
+    const host = hostByPaneKey.get(paneKey) ?? entry
     // The host's retirement of this pane's launch ends the client's copies of its note.
-    if (retiresLaunch(existing, entry)) {
-      Object.assign(retirement, retirePaneLaunchNote({ ...state, ...retirement }, entry))
+    if (retiresLaunch(existing && hostAttestsEntry(existing, host) ? existing : undefined, host)) {
+      Object.assign(retirement, retirePaneLaunchNote({ ...state, ...retirement }, host))
     }
     if (
       agentStatusEntryEqual(existing, entry) &&
@@ -284,7 +276,13 @@ export function buildMirroredAgentStatusPatch(
     retirement.sleepingAgentSessionsByPaneKey ?? state.sleepingAgentSessionsByPaneKey,
     nextByPaneKey
   )
-  if (!changed && nextConversations === originalConversations && !sleepingAgentSessionsByPaneKey) {
+  if (
+    !changed &&
+    !retirement.agentLaunchConfigByPaneKey &&
+    !retirement.sleepingAgentSessionsByPaneKey &&
+    nextConversations === originalConversations &&
+    !sleepingAgentSessionsByPaneKey
+  ) {
     return null
   }
 
@@ -298,26 +296,4 @@ export function buildMirroredAgentStatusPatch(
     ...retirement,
     ...(sleepingAgentSessionsByPaneKey ? { sleepingAgentSessionsByPaneKey } : {})
   }
-}
-
-// Why host-only: client OSC writes have no facet channel, so the host's facet is the current one.
-function withHostProgramStatus(
-  entry: AgentStatusEntry,
-  programStatus: AgentStatusEntry['programStatus']
-): AgentStatusEntry {
-  const { programStatus: _clientFacet, ...rest } = entry
-  return programStatus ? { ...rest, programStatus } : rest
-}
-
-/** Only the host names its agents: for the same conversation its stamp wins, including no stamp
- *  (a settled miss clearing a pending null); the client never mints or keeps one across keys. */
-function withHostOrcaSessionId(next: AgentStatusEntry, host: AgentStatusEntry): AgentStatusEntry {
-  if (
-    !host.providerSession ||
-    !agentProviderSessionsEqual(host.agentType, host.providerSession, next.providerSession)
-  ) {
-    return next
-  }
-  const { orcaSessionId: _client, ...rest } = next
-  return host.orcaSessionId !== undefined ? { ...rest, orcaSessionId: host.orcaSessionId } : rest
 }
