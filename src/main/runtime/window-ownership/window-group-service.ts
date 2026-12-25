@@ -139,6 +139,10 @@ export class WindowGroupOwnership {
     return groupOwnership.ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
   }
 
+  /** Every window drawing part of the workspace: its owner first, then its tab windows. */
+  windowsDrawing = (ws: WorkspaceIdentity): string[] =>
+    groupOwnership.windowsDrawing(this.state, ws)
+
   /** True while some group of the workspace is in a tab window. */
   isSplitWorkspace(ws: WorkspaceIdentity): boolean {
     return this.state.appliedGroups.has(ws)
@@ -321,22 +325,10 @@ export class WindowGroupOwnership {
     return false
   }
 
-  /** Split workspaces' layouts, skipping any mid-transfer (its steps briefly leave groups in between). */
-  private settledLayouts(): Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>> {
-    const layouts = new Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>()
-    for (const ws of this.state.appliedGroups.keys()) {
-      if (this.state.isTransferring(ws)) {
-        continue
-      }
-      // A workspace gone from a loaded layout has no groups, so its claims drop.
-      const layout =
-        this.read(ws) ?? (this.ports().layout.hasLayoutPartition?.(ws) ? { groups: [] } : undefined)
-      if (layout) {
-        layouts.set(ws, layout)
-      }
-    }
-    return layouts
-  }
+  private settledLayouts = () =>
+    groupOwnership.settledGroupLayouts(this.state, (ws) =>
+      this.ports().layout.hasLayoutPartition?.(ws)
+    )
 
   /** The one layout reader; a commit inside a layout write points it at the written layout. */
   private read(ws: WorkspaceIdentity): WorkspaceLayout | undefined {

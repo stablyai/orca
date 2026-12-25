@@ -9,9 +9,9 @@ import {
   type MaterializedTaskFolder
 } from '../../../../workspaces/creation/worktree-create-task-folder'
 import { resolveWorktreeCreateDisplayNameRequest } from '../../../../workspaces/creation/worktree-display-name'
-import { attributedSparsePresetId } from '../../../repos/sparse-preset-attribution'
-import { normalizeSparseDirectories } from '../../../repos/sparse-checkout-directories'
-import { releaseForgottenWorktreePaths } from '../../removal/forgotten-worktree-paths'
+import { attributedSparsePresetId } from '../../../../workspaces/creation/sparse-preset-attribution'
+import { normalizeSparseDirectories } from '../../../../workspaces/creation/sparse-checkout-directories'
+import { releaseForgottenWorktreePaths } from '../../../../workspaces/removal/forgotten-worktree-paths'
 import {
   registerCreatedWorktreeRoot,
   registerWorktreeRootsForRepo
@@ -34,7 +34,7 @@ export function resolveLocalCreateSparseCheckout({
     throw new Error('Sparse checkout requires at least one repo-relative directory.')
   }
   const presetId = attributedSparsePresetId(
-    () => store.getSparsePresets(repo.id),
+    () => store.parts.sparsePresets.getSparsePresets(repo.id),
     repo.id,
     args.sparseCheckout?.presetId,
     directories
