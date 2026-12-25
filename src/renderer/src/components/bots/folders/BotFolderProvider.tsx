@@ -15,7 +15,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
-import { moveBotPin, toggleBotPin } from '../bot-pins'
+import { isBotPin, moveBotPin, toggleBotPin } from '../bot-pins'
 import { moveToFolder } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from '../sidebar/rows/bot-sidebar-virtual-scroll'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
@@ -136,7 +136,12 @@ export function BotFolderProvider({
       filedIn: (id: string) => grouped?.byKey.get(id)?.id,
       toggle: (id: string) => {
         const at = rows.findIndex((row) => row.id === id)
-        toggleBotPin(id, nameOf(id), !listed.length)
+        const unpins = isBotPin(id)
+        if (toggleBotPin(id, !listed.length)) {
+          setPosition(
+            unpins ? t('bots.pins.removed', '{{name}} unpinned', { name: nameOf(id) }) : ''
+          )
+        }
         keepRowFocus(listRef.current, [id, (rows[at + 1] ?? rows[at - 1])?.id])
       },
       shift: (id: string, step: number) => {
