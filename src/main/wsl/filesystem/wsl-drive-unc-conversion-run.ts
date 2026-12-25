@@ -1,5 +1,5 @@
 /**
- * Starts converting UNC Windows-drive projects to their drive paths (D1c): check them, put their
+ * Starts converting UNC Windows-drive projects to their drive paths: check them, put their
  * terminals to sleep through the mover's pause (gate, then Sleep keeping each shell's folder),
  * journal the conversion and restart. The next startup rewrites everything before the window
  * opens (wsl-drive-unc-conversion-startup.ts); the woken panes reattach to their renamed sessions.
