@@ -7,10 +7,8 @@ import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/p
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
-import {
-  createPureClientFreezeController,
-  flushPureClientDesktopOverlays
-} from './pure-client-freeze-controller'
+import { createPureClientFreezeController } from './pure-client-freeze-controller'
+import { flushPureClientDesktopOverlays } from './pure-client-overlay-flush'
 
 const ENV_ID = 'env-overlay-sync'
 const HOST_ID = toRuntimeExecutionHostId(ENV_ID)

@@ -5,8 +5,8 @@ import {
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomeOfSession } from '../../../shared/bots/bot-home-of'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
 import {

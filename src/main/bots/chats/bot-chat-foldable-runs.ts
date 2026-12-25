@@ -1,5 +1,5 @@
 // The one place that decides which runs a bot's Chats list may fold; every client reads its answer.
-import { chatIsGoing } from '../../../shared/bots/bot-chat-tree'
+import { chatIsGoing } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import type { BotChatHostTree } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { JournalRunOnlyChat } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-run-only-chats'
