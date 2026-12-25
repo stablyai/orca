@@ -1,5 +1,5 @@
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
-import { readJournalDomainClaudeIdentities } from '../native-chat/agent-session-journal/journal-sql-claude-identities'
+import { readJournalDomainClaudeIdentities } from '../native-chat/agent-session-journal/provider-history/journal-sql-claude-identities'
 import type { openRunJournal } from './bot-run-background-work.test-fixture'
 
 /** A translator that knows only what the journal has saved, as after Orca restarts. */

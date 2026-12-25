@@ -147,12 +147,12 @@ it('drives headless worktree.ps and session-tab unread across turns, marks, and 
     sortAt: 1000,
     title: 'O'
   }
-  r.runtime.setAgentListPublication({ publishedAt: 1500, verdicts: { [paneKey]: verdict } })
+  r.runtime.agentList.set({ publishedAt: 1500, verdicts: { [paneKey]: verdict } })
   expect([await ps('owner-phone'), await ps('mate-phone')]).toEqual([verdict, verdict])
   await vi.waitFor(() => expect(unread()).toEqual([]))
-  r.runtime.withholdAgentList()
+  r.runtime.agentList.withhold()
   expect(await ps('owner-phone')).toBeUndefined()
-  r.runtime.setAgentListPublication(null)
+  r.runtime.agentList.set(null)
   expect(await ps('owner-phone')).toMatchObject({ listed: true, unread: true })
   expect(await ps('mate-phone')).toBeUndefined()
   await vi.waitFor(() => expect(unread()).toEqual([O]))
@@ -301,14 +301,14 @@ it('scopes agentListChanged botIds to the changed bot without leaking private bo
     sortAt: 1000,
     title: 'Agent'
   }
-  r.runtime.setAgentListPublication({
+  r.runtime.agentList.set({
     publishedAt: 1500,
     verdicts: { [bot1Pane]: baseVerdict, [unrelatedTermPane]: baseVerdict }
   })
   await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(4))
   expect(agentListEvents(ownerReplies).at(-1)).toEqual({ type: 'agentListChanged' })
 
-  r.runtime.setAgentListPublication({
+  r.runtime.agentList.set({
     publishedAt: 1600,
     verdicts: {
       [bot1Pane]: baseVerdict,
@@ -318,7 +318,7 @@ it('scopes agentListChanged botIds to the changed bot without leaking private bo
   await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(5))
   expect(agentListEvents(ownerReplies).at(-1)).toEqual({ type: 'agentListChanged', botIds: [] })
 
-  r.runtime.setAgentListPublication({
+  r.runtime.agentList.set({
     publishedAt: 1700,
     verdicts: {
       [bot1Pane]: { ...baseVerdict, unread: true },
@@ -332,7 +332,7 @@ it('scopes agentListChanged botIds to the changed bot without leaking private bo
   })
   expect(await bot1Unread()).toBe(true)
 
-  r.runtime.setAgentListPublication(null)
+  r.runtime.agentList.set(null)
   await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(7))
   expect(agentListEvents(ownerReplies).at(-1)).toEqual({ type: 'agentListChanged' })
 })

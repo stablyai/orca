@@ -17,6 +17,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { readSlack, type PhoneSlackView } from './use-phone-bot-slack'
 import {
   slackOrcaWorkspace,
+  type SlackAdminPress,
   type SlackAdminStep as AdminStep,
   type SlackOrcaStep as OrcaStep
 } from '../../../../src/shared/bots/slack-orca-setup'
@@ -184,10 +185,11 @@ export function SlackAdminStep(props: {
   step: AdminStep
   botName: string
   online: boolean
-  onSetUp: (teamId: string, ask?: true) => void
+  onSetUp: (teamId: string, press?: SlackAdminPress) => void
 }) {
   const t = useMobileTranslation()
-  const { teamId, approval } = props.step
+  const { teamId, approval, checked } = props.step
+  const press = { needed: 'ask', requested: 'check', denied: undefined } as const
   const [words, label] = {
     needed: [
       t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
@@ -196,7 +198,9 @@ export function SlackAdminStep(props: {
       t('bots.slack.admin.ask', 'Ask your admin')
     ],
     requested: [
-      t('bots.slack.admin.asked', 'Your Slack admin has been notified.'),
+      checked
+        ? t('bots.slack.admin.noAnswer', 'Your Slack admin hasn’t answered yet.')
+        : t('bots.slack.admin.asked', 'Your Slack admin has been notified.'),
       t('bots.slack.admin.check', 'Check again')
     ],
     denied: [
@@ -209,13 +213,13 @@ export function SlackAdminStep(props: {
   }[approval]
   return (
     <>
-      <SettingsNote alert={approval === 'denied'}>{words}</SettingsNote>
+      <SettingsNote alert={checked || approval === 'denied'}>{words}</SettingsNote>
       <SettingsSection>
         <ListRow
           title={label}
           accent
           disabled={!props.online}
-          onPress={() => props.onSetUp(teamId, approval === 'needed' || undefined)}
+          onPress={() => props.onSetUp(teamId, press[approval])}
         />
       </SettingsSection>
     </>

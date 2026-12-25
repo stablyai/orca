@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { HOST_COPY } from '../../../../src/shared/host-copy/host-copy'
-import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { translate } from '../../i18n/mobile-i18n'
 import { commitMobileHostedReviewStagedChanges } from '../review/creation/mobile-hosted-review-git-preparation'
 import { hostedReviewCreateFailureText } from '../review/creation/hosted-review-create-failure-text'
@@ -28,8 +29,9 @@ Object.assign(
   JSON.parse(readFileSync(new URL('../../i18n/locales/zh-Hant.json', import.meta.url), 'utf8'))
 )
 
-function computerAnswering(result: unknown): UnvalidatedRpcRequestPort {
+function computerAnswering(result: unknown): RpcClient {
   return {
+    ...createFakeRpcClient(),
     sendRequest: async (method) => ({ id: method, ok: true, result, _meta: { runtimeId: 'r1' } })
   }
 }

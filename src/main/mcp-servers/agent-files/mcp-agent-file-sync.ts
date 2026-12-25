@@ -112,7 +112,12 @@ async function syncAgentFile(
     .filter(([path, record]) => record.agent === agent && path !== location.path)
     .map(([path]) => path)
   for (const path of retired) {
-    await syncFile(path, edit, new Map(), deps)
+    try {
+      await syncFile(path, edit, new Map(), deps)
+    } catch (error) {
+      // Its record stays, so the next sync tries again; the file the agent reads now can't wait on it.
+      deps.log(`[mcp-servers] couldn't take Orca's entries out of ${path}: ${String(error)}`)
+    }
   }
   // Reuse a known record only if no other file operation has intervened.
   const current = retired.length === 0 ? files[location.path] : undefined

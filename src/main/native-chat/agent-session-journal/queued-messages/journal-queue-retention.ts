@@ -1,4 +1,4 @@
-import type { JournalKeyedRead } from '../journal-keyed-storage'
+import type { JournalKeyedRead } from '../in-memory/journal-keyed-storage'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 

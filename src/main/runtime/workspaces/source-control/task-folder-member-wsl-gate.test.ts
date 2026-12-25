@@ -1,5 +1,5 @@
 // A Task Folder status poll is no user act: a member in a stopped WSL distro reports the refusal
-// without Git or a 9P touch. The user's commit may start it, and the next poll then reads (E9).
+// without Git or a 9P touch. The user's commit may start it, and the next poll then reads.
 import type * as FsPromises from 'node:fs/promises'
 import type * as NodePath from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'

@@ -8,7 +8,7 @@ import {
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   queueBrowserFocusRequest,
   type BrowserFocusRequestDetail
-} from '../../../components/browser-pane/host-guest/input/browser-focus'
+} from '@/lib/browser/navigation/browser-focus'
 import {
   resolveModalReturnFocusAction,
   type ModalReturnFocusSurface

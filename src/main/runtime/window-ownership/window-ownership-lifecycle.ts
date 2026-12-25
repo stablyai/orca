@@ -60,7 +60,7 @@ export function applyRestoreReserveToState(
   state.claimByWorkspace = claimByWorkspace
   state.syncParentWindowKeys(roots)
   state.applied = desired
-  // §8 step 2: reserve claimed groups too, so the owner never draws or attaches a claimed tab.
+  // Reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
   state.publishStateChanged(ports)
 }
@@ -100,7 +100,7 @@ function commitImmediateNewProjectWorkspaces(
 }
 
 /**
- * Synchronous fast-path (F8): newly created workspaces in a live popped-out project that have no
+ * Synchronous fast-path: newly created workspaces in a live popped-out project that have no
  * prior `applied` owner and no bound PTYs commit immediately without a main-window quiesce await.
  * Returns true if any non-immediate changes or stale claims still need async reconciliation.
  */
@@ -174,9 +174,9 @@ export async function runFinishRestore(params: {
       skipCloseWindows: true
     })
   }
-  // Reconcile restored project windows whose rows arrived before they opened (F2).
+  // Reconcile restored project windows whose rows arrived before they opened.
   await runMembershipReconcile({ state, ports, quiesceTimeoutMs })
-  // §8 step 3: claims on groups the read layout no longer has drop.
+  // Claims on groups the read layout no longer has drop.
   params.groups?.noteLayoutCommitted()
 }
 
@@ -254,7 +254,7 @@ export async function runMembershipReconcile(params: {
   )
   const parentChanged = state.syncParentWindowKeys(roots)
   const diff = diffWorkspaceOwners(state.applied, desired)
-  // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce (F8/R3).
+  // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce.
   const committedImmediate = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
   state.rememberAppliedClaims(claimByWorkspace, diff)
   const hasRemainingLiveChange =

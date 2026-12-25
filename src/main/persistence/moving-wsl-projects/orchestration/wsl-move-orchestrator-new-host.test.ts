@@ -19,7 +19,7 @@ import {
   useNewHostRig
 } from './wsl-move-orchestrator-new-host.test-support'
 
-describe('R38 Move to a replaced distro’s host, through the real plan and registry', () => {
+describe('Move to a replaced distro’s host, through the real plan and registry', () => {
   const { rig, chain, rowOf, start, moveToHost, hostGuid } = useNewHostRig()
 
   it('accepts a host holding everything under the registry’s new GUID, so the offer settles', async () => {

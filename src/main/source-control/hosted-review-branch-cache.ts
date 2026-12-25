@@ -150,7 +150,7 @@ function lookupUnavailableReason(key: string): string | null {
   return lookupCapacityRefusal(key)
 }
 
-/** Deadline detaches uninterruptible work and releases callers; adopt a later answer only if still current so a host can recover in-session (P1-D). */
+/** Deadline detaches uninterruptible work and releases callers; adopt a later answer only if still current so a host can recover in-session. */
 function startLookup(
   key: string,
   scope: string,

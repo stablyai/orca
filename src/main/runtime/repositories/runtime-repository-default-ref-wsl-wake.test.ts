@@ -1,4 +1,4 @@
-// A paired client's default-branch read never starts a stopped distro (E9); only its Retry does.
+// A paired client's default-branch read never starts a stopped distro; only its Retry does.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 import {

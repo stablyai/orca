@@ -86,6 +86,7 @@
     "build:orcad:bun-aot": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --aot",
     "build:cli:bun-aot": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/cli-distribution/build-cli-bun-aot.mjs",
     "build:desktop:bun-aot": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs",
+    "build:desktop:daemon-jit": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/desktop-build/build-daemon-jit-runtime.mjs",
     "build:desktop:bun-aot-core": "pnpm run build:desktop:bun-aot --core",
     "build:orcad-template": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/template/build-orcad-template.mjs",
     "build:orcad-prebuilds": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs",
@@ -321,7 +322,7 @@
     "devalue": "6.0.4",
     "diff": "9.0.0",
     "dompurify": "3.5.1",
-    "electron": "45.8.0",
+    "electron": "45.8.2",
     "electron-builder": "26.15.3",
     "electron-updater": "^6.8.12",
     "electron-vite": "^6.0.0",
@@ -415,6 +416,7 @@
     "transcribe-cpp": "0.6.0"
   },
   "lint-staged": {
+    "cloud/**/*.{ts,tsx,js,jsx,mjs,mts,cts}": "oxlint --no-error-on-unmatched-pattern",
     "{*.{ts,tsx,js,jsx,mjs,mts,cts},!(cloud)/**/*.{ts,tsx,js,jsx,mjs,mts,cts}}": [
       "oxlint --no-error-on-unmatched-pattern",
       "oxlint --config config/oxlint-js-plugins.json --no-error-on-unmatched-pattern",
