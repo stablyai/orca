@@ -1,5 +1,7 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { withStatusWrite } from './bots-item-status-writes'
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
 import { ownerOnly } from './bots-caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
@@ -30,6 +32,13 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
+  if (u.itemStatuses !== undefined) {
+    const refusal = 'Only the owner can manage item statuses.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
@@ -87,7 +96,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         sw.onStage
       ).catch(sw.onFail)
     : null
-  const { setupEdit: _setupEdit, ...rawPersistedUpdates } = params.updates
+  const { setupEdit: _setupEdit, expectedItemStatuses, ...rawPersistedUpdates } = params.updates
   const { sidebarOrder: _ignoredSidebarOrder, ...teammateSafeUpdates } = rawPersistedUpdates
   // Mixed versions: older teammate clients send sidebarOrder on drag; ignore it without failing the update.
   const persistedUpdates = isTeammate ? teammateSafeUpdates : rawPersistedUpdates
@@ -96,25 +105,44 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   )
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const updatePromise = context.runtime.bots.update(params.botId, (current) => {
-    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
-    const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
-    if (
-      (preparedSetup && setupFields === null && !hasNonSetupFields) ||
-      (!preparedSetup && Object.keys(persistedUpdates).length === 0)
-    ) {
-      return null
-    }
-    const nextUpdates: BotHostUpdates = {
-      ...persistedUpdates,
-      ...setupFields
-    }
-    const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
-    projectChanged =
-      nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
-    return normalized
-  })
-  const bot = await updatePromise.catch(sw.onFail)
+  const persist = () =>
+    context.runtime.bots.update(params.botId, (current) => {
+      if (
+        u.itemStatuses &&
+        !structuralValuesEqual(current.itemStatuses ?? [], expectedItemStatuses ?? [])
+      ) {
+        throw new InvalidArgumentError(
+          'Item statuses changed. Reopen Manage statuses before saving.'
+        )
+      }
+      if (
+        u.itemStatuses &&
+        current.itemStatuses?.some((old) => !u.itemStatuses?.some((next) => next.key === old.key))
+      ) {
+        throw new InvalidArgumentError(
+          'Keep existing status keys. Archive unused statuses or reload to pick up new ones.'
+        )
+      }
+      prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+      const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
+      if (
+        (preparedSetup && setupFields === null && !hasNonSetupFields) ||
+        (!preparedSetup && Object.keys(persistedUpdates).length === 0)
+      ) {
+        return null
+      }
+      const nextUpdates: BotHostUpdates = {
+        ...persistedUpdates,
+        ...setupFields
+      }
+      const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
+      projectChanged =
+        nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
+      return normalized
+    })
+  const bot = await (u.itemStatuses ? withStatusWrite(params.botId, persist) : persist()).catch(
+    sw.onFail
+  )
   const agentChanged = prior.setup !== null && prior.setup.agent !== bot.agent
   const launchChanged =
     prior.setup !== null &&

@@ -10,6 +10,7 @@ import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
 import { ensureItemSlackIntentsTable } from './bot-item-slack-intents'
 import {
   BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEMS_CUSTOM_STATUS_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   BOT_ITEMS_REASSIGN_STEP,
   ensureItemsAccountsColumn,
@@ -165,7 +166,8 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   BOT_ITEMS_REASSIGN_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   SHARING_PREVIEW_CATCHUP_STEP,
-  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEMS_CUSTOM_STATUS_STEP
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
@@ -294,6 +296,7 @@ export type BotItemRecord = {
   description: string | null
   doneMeans: string | null
   status: BotItemStatus
+  customStatus?: string
   questionEvent: number | null
   /** Waiting: the status event that set it, whose note is what it waits on. */
   waitEvent: number | null
@@ -338,10 +341,4 @@ export type BotItemReassignTarget =
   | { kind: 'bot'; botId: string; name: string | null; chatId?: string; source?: BotItemSource }
   | { kind: 'owner' }
 
-export type BotItemReassignOptions = {
-  note?: string
-  expectedVersion?: number
-  fromBotId?: string
-  fromBotName?: string | null
-  fromBotFolder?: string
-}
+export type { BotItemReassignOptions } from '../bot-items-input'

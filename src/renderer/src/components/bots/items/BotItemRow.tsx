@@ -25,6 +25,7 @@ import { BotSearchMarkedText } from '../sidebar/rows/BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
+import { StatusMarker } from './BotItemCustomStatuses'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
@@ -77,6 +78,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   description: skipped,
   descriptionSnippet: (a, b) => a.descriptionSnippet === b.descriptionSnippet,
   doneMeans: skipped,
+  customStatus: (a, b) => a.customStatus === b.customStatus,
   status: (a, b) => a.status === b.status,
   chat: (a, b) => structuralValuesEqual(a.chat, b.chat),
   madeBy: (a, b) => structuralValuesEqual(a.madeBy, b.madeBy),
@@ -162,6 +164,9 @@ function BotItemRowView({
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const custom = item.customStatus
+    ? bot.itemStatuses?.find((s) => s.key === item.customStatus)
+    : undefined
   const closed = item.status === 'done' || item.status === 'canceled'
   // Done here would discard the unanswered question; the item's own view can still close it.
   const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
@@ -204,7 +209,11 @@ function BotItemRowView({
     >
       <span className="group/check flex h-5 w-4 shrink-0 items-center justify-center">
         <span className={cn('flex', checkbox ? 'hidden' : 'group-hover/check:hidden')}>
-          <BotItemStatusIcon status={item.status} stale={stale || snoozed} />
+          {custom && !snoozed ? (
+            <StatusMarker color={custom.color} icon={custom.icon} />
+          ) : (
+            <BotItemStatusIcon status={item.status} stale={stale || snoozed} />
+          )}
         </span>
         <Checkbox
           tabIndex={tabbable ? undefined : -1}

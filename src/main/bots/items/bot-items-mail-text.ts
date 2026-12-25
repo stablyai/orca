@@ -258,7 +258,10 @@ function changeWords(event: BotItemEventRecord): string | null {
           : 'commented'
     case 'status': {
       const note = str(event.data.note)
-      const words = statusWords(statusOf(event.data.from), statusOf(event.data.to))
+      const words =
+        typeof event.data.toCustom === 'string'
+          ? `moved it to ${inlineUntrusted(event.data.toCustom)}`
+          : statusWords(statusOf(event.data.from), statusOf(event.data.to))
       return `${words}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
     }
     case 'edited':

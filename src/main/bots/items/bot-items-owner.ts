@@ -1,3 +1,4 @@
+import { assertCustomMove, sameStatus, statusEventData } from './bot-item-owner-move'
 // The owner's writes from the panel (desktop or phone): comments, which move a Needs you item to In
 // progress (one written while the bot asks is the answer; a plain one while an ask is open leaves it
 // waiting), and any status on any number of items, each owing the item's chat a mail, or for an answer
@@ -230,10 +231,11 @@ export class BotItemsOwner {
     now: number
   ): BotItemOwnerOutcome {
     const item = this.tables.requireItem(uid)
+    assertCustomMove(item, input, () => this.transactions.waitingAsk(item) !== null)
     const comment = input.comment?.trim()
       ? this.writeOwnerComment(item, input.comment, actor, now)
       : null
-    if (item.status === input.to && (wait === null || wait === this.tables.waitText(item))) {
+    if (sameStatus(item, input) && (wait === null || wait === this.tables.waitText(item))) {
       if (comment !== null) {
         this.steps.endSnooze(uid, actor, now)
       }
@@ -254,9 +256,10 @@ export class BotItemsOwner {
       input.to === 'needs_you' ? comment : null,
       actor,
       now,
-      note
+      note,
+      input.customStatus
     )
-    const data = { from: item.status, to: input.to, ...(note ? { note } : {}) }
+    const data = statusEventData(item, input, note)
     return {
       uid,
       eventId: this.transactions.appendEvent(uid, 'status', actor, data, mail, now),

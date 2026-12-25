@@ -35,6 +35,7 @@ const ITEM_FIELDS = [
   'description',
   'done_means',
   'status',
+  'custom_status',
   'question_event',
   'wait_event',
   'close_note',
@@ -165,6 +166,9 @@ export function itemRecordOf(row: SqliteRow): BotItemRecord {
     description: optionalText(row, 'description'),
     doneMeans: optionalText(row, 'done_means'),
     status: statusOf(row.status),
+    ...(row.status === 'planned' && typeof row.custom_status === 'string'
+      ? { customStatus: row.custom_status }
+      : {}),
     questionEvent: optionalInteger(row, 'question_event'),
     waitEvent: optionalInteger(row, 'wait_event'),
     closeNote: optionalText(row, 'close_note'),

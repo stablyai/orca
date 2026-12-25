@@ -7,6 +7,7 @@ import type { BotPanelFold } from './use-bot-panel-fold'
 
 export function BotPanelSectionHeader({
   title,
+  icon,
   fold,
   bodyId,
   summary,
@@ -15,6 +16,7 @@ export function BotPanelSectionHeader({
   live
 }: {
   title: string
+  icon?: React.ReactNode
   fold?: BotPanelFold
   bodyId?: string
   /** Quiet text after the title, such as a folded group's count. */
@@ -47,6 +49,7 @@ export function BotPanelSectionHeader({
           }}
         />
       ) : null}
+      {icon ? <span className="pointer-events-none flex shrink-0">{icon}</span> : null}
       <h3
         id={titleId}
         className="pointer-events-none min-w-0 truncate text-xs font-semibold text-muted-foreground/80 select-none"

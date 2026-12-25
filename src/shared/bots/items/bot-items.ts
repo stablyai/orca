@@ -17,17 +17,13 @@ export const BOT_ITEM_STATUSES = [
 ] as const
 export type BotItemStatus = (typeof BOT_ITEM_STATUSES)[number]
 
-export const BOT_ITEM_OPEN_STATUSES: readonly BotItemStatus[] = [
-  'planned',
-  'working',
-  'waiting',
-  'needs_you'
-]
+export const BOT_ITEM_OPEN_STATUSES: readonly BotItemStatus[] = BOT_ITEM_STATUSES.filter(
+  (s) => s !== 'done' && s !== 'canceled'
+)
 
 /** What the owner's status pickers offer: Waiting only where the item's host has it. */
-export function botItemPickerStatuses(waiting: boolean): readonly BotItemStatus[] {
-  return waiting ? BOT_ITEM_STATUSES : BOT_ITEM_STATUSES.filter((status) => status !== 'waiting')
-}
+export const botItemPickerStatuses = (waiting: boolean): readonly BotItemStatus[] =>
+  waiting ? BOT_ITEM_STATUSES : BOT_ITEM_STATUSES.filter((status) => status !== 'waiting')
 
 export const isOpenBotItemStatus = (status: BotItemStatus): boolean =>
   BOT_ITEM_OPEN_STATUSES.includes(status)
@@ -289,6 +285,7 @@ export type BotItem = BotItemDescriptionFields & {
   title: string
   doneMeans: string | null
   status: BotItemStatus
+  customStatus?: string
   /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments.
    *  `wasHome`: on a plain chat, whether the item was recorded in a Home Chat. Older hosts omit it. */
   chat: { id: string; kind: BotItemChatKind; title: string | null; gone?: true; wasHome?: boolean }
@@ -387,7 +384,9 @@ export function botItemActivityAt(
     : item.lastActivityAt
 }
 
-type StaleItem = Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links'>
+type StaleItem = Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links'> & {
+  customStatus?: string
+}
 
 /**
  * Stale is derived, never a status: Planned, In progress, or Waiting with no open work (live
@@ -396,6 +395,7 @@ type StaleItem = Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'l
  */
 export function isBotItemStale(item: StaleItem, staleDays: number | null, now: number): boolean {
   return (
+    !item.customStatus &&
     staleDays !== null &&
     !isBotItemSnoozed(item, now) &&
     (item.status === 'planned' || item.status === 'working' || item.status === 'waiting') &&

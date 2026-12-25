@@ -1,4 +1,5 @@
 // `bots.items.*` writes: only from a bot's own chat on this host, authored by that bot.
+import { assignItemStatus } from './bots-item-status-writes'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -59,7 +60,15 @@ const SET = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
+    const { expectedVersion, title, description, doneMeans, note, reason, force } = params
+    const customStatus = typeof params.status === 'object' ? params.status.custom : undefined
+    const status = typeof params.status === 'object' ? 'planned' : params.status
+    if (
+      customStatus &&
+      !writer.bot.itemStatuses?.some((s) => s.key === customStatus && !s.archived)
+    ) {
+      throw new BotItemError('invalid_argument', 'Unknown or archived custom status for this bot.')
+    }
     let { comment, ask } = params
     if (params.files?.length && !comment?.trim() && !ask) {
       throw new BotItemError('invalid_argument', '--file goes with --comment. Nothing was posted.')
@@ -67,7 +76,7 @@ const SET = defineMethod({
     const closing = status === 'done' || status === 'canceled'
     if (params.files?.length || expectedVersion !== undefined || closing) {
       // Refuse stale/invalid writes before admitting files or calling GitHub. The transaction checks again.
-      assertBotItemSetInput({ ...params, comment, ask })
+      assertBotItemSetInput({ ...params, status, comment, ask })
       assertBotItemOwnerWrite(item, writer.actor, status)
       assertBotItemVersion(item, expectedVersion)
     }
@@ -127,6 +136,7 @@ const SET = defineMethod({
       description,
       doneMeans,
       status,
+      customStatus,
       note,
       reason,
       force,
@@ -141,7 +151,9 @@ const SET = defineMethod({
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)
     )
-    const outcome = await store.set(item.uid, defined, writer.actor)
+    const outcome = await assignItemStatus(context, writer.bot.id, customStatus, () =>
+      store.set(item.uid, defined, writer.actor)
+    )
     const result = await writeResult(context, outcome, writer)
     if (closing && !outcome.unchanged) {
       void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(

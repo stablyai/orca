@@ -182,7 +182,7 @@ function EventBody({
             <>
               {' '}
               {glyph('mr-1')}
-              <b className={BOT_ITEM_ACTOR}>{statusWord(data.to, t)}</b>
+              <b className={BOT_ITEM_ACTOR}>{str(data.toCustom) || statusWord(data.to, t)}</b>
             </>
           )}
         </>

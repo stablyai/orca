@@ -2,12 +2,9 @@
 // run's bot; writes live in bots-items-write-methods, the owner's panel in bots-items-owner-methods.
 import {
   BOT_ITEM_LIMITS,
-  BOT_ITEM_OPEN_STATUSES,
-  BOT_ITEM_STATUSES,
   botItemEventId,
   isOpenBotItemStatus,
-  parseBotItemEventId,
-  type BotItemStatus
+  parseBotItemEventId
 } from '../../../../shared/bots/items/bot-items'
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -48,9 +45,10 @@ import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import {
   botItemCountsForClient,
   botItemEventsForClient,
-  botItemsForClient,
-  botItemStatusesForClient
+  botItemsForClient
 } from './bots-items-waiting-compat'
+
+import { itemStatusFilter } from './bots-item-status-filter'
 
 const LIST = defineMethod({
   name: 'bots.items.list',
@@ -61,11 +59,7 @@ const LIST = defineMethod({
     const { runtime } = context
     runtime.bots.assertEnabled()
     const bot = itemsReader(params, context)
-    const statuses: readonly BotItemStatus[] = params.statuses?.length
-      ? botItemStatusesForClient(params.statuses, context)
-      : params.all
-        ? BOT_ITEM_STATUSES
-        : BOT_ITEM_OPEN_STATUSES
+    const filter = itemStatusFilter(params, context)
     // `--here` is the calling chat, which only a bot's own chat has.
     const chatId = params.here
       ? itemsWriter(params.callerSessionId, context).actor.chatId
@@ -75,7 +69,7 @@ const LIST = defineMethod({
     const link = params.link !== undefined ? parseItemLink(params.link) : undefined
     const page = await runtime.botItems.store().list({
       botId: bot.id,
-      statuses,
+      ...filter,
       ...botItemListScope(itemsAccess(context), params.everyone === true),
       ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
       ...(link ? { link } : {}),
@@ -88,6 +82,9 @@ const LIST = defineMethod({
     return {
       botId: bot.id,
       botName: bot.name,
+      ...(filter.splitCustomCounts && bot.itemStatuses?.length
+        ? { itemStatuses: bot.itemStatuses }
+        : {}),
       items: botItemsForClient(await runtime.botItems.views(rows), context),
       counts: botItemCountsForClient(page.counts, context),
       ...(more ? { nextCursor: `${last.lastActivityAt}:${last.number}` } : {})

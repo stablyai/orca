@@ -41,13 +41,20 @@ export type BotItemsView = {
 }
 
 function jsonItem(item: BotItem): Record<string, unknown> {
-  return { ...item, status: jsonStatus(item.status) }
+  return { ...item, status: item.customStatus ?? jsonStatus(item.status) }
 }
 
 function jsonEvent(event: BotItemEvent): BotItemEvent {
   const { data } = event
   if (event.kind === 'status') {
-    return { ...event, data: { ...data, from: jsonStatus(data.from), to: jsonStatus(data.to) } }
+    return {
+      ...event,
+      data: {
+        ...data,
+        from: data.fromCustom ?? jsonStatus(data.from),
+        to: data.toCustom ?? jsonStatus(data.to)
+      }
+    }
   }
   return event.kind === 'made'
     ? { ...event, data: { ...data, status: jsonStatus(data.status) } }

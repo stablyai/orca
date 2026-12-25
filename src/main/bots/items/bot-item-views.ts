@@ -55,6 +55,7 @@ export async function botItemViewsFromRows(
       ...(descriptionSnippet ? { descriptionSnippet } : {}),
       doneMeans: summary ? null : item.doneMeans,
       status: item.status,
+      ...(item.customStatus ? { customStatus: item.customStatus } : {}),
       chat: deps.owningChat(item),
       madeBy: madeBy
         ? { botId: madeBy.botId, name: nameOf(madeBy.botId), chatId: madeBy.chatId }

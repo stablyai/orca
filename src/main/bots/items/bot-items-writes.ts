@@ -86,6 +86,7 @@ export class BotItemsWrites {
       this.steps.writeStatus(uid, to, null, actor, now, closeNote)
       const data = {
         from: item.status,
+        fromCustom: item.customStatus,
         to,
         ...(closeNote ? { note: closeNote } : {}),
         ...(options?.force ? { forced: true } : {}),

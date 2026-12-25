@@ -64,7 +64,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   const lines = [
     [
       `item ${item.number}`,
-      STATUS_WORDS[item.status],
+      item.customStatus ?? STATUS_WORDS[item.status],
       ...(item.madeBy && item.owner.botId !== item.madeBy.botId
         ? [`for ${item.owner.name ?? item.owner.botId}`]
         : []),
@@ -141,7 +141,7 @@ export function formatBotItemRow(item: BotItem, now: number): string {
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
   const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
   const wait = item.wait ? `\n    waits on: ${item.wait.text}` : ''
-  return `${item.number}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
+  return `${item.number}  ${item.customStatus ?? STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
 }
 
 export function formatBotItemList(view: BotItemListView, now: number): string {
@@ -201,7 +201,7 @@ function eventLine(event: BotItemEvent): string | null {
       case 'edited':
         return `edited ${Object.keys(typeof data.fields === 'object' && data.fields ? data.fields : {}).join(', ')}${data.note ? ` (${String(data.note)})` : ''}`
       case 'status':
-        return `${statusWord(data.from)} → ${statusWord(data.to)}${data.note ? `: ${String(data.note)}` : ''}`
+        return `${statusWord(data.fromCustom ?? data.from)} → ${statusWord(data.toCustom ?? data.to)}${data.note ? `: ${String(data.note)}` : ''}`
       case 'commented': {
         const images = botItemCommentImages(data).map(({ path }) => path)
         return `${String(data.text ?? '')}${images.length > 0 ? `\n    images: ${images.join(', ')}` : ''}`
@@ -240,7 +240,7 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
   const until = snoozedUntil(item, now)
   const assignee = item.assignee?.kind === 'owner' ? ' · assignee owner' : ''
   const lines = [
-    `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
+    `item ${item.number} · ${item.customStatus ?? STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
     `Version: ${item.version}`,
     `Link as: ${botItemReference(item.title, item.number)}`,
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),

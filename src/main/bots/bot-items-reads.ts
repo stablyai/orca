@@ -152,12 +152,17 @@ export class BotItemsReads {
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : [])
     ]
-    const counts: Partial<Record<BotItemStatus, number>> = {}
+    const counts: Record<string, number> = {}
     if (!query.skipCounts) {
+      const field = query.splitCustomCounts ? 'COALESCE(custom_status, status)' : 'status'
       for (const row of this.db
-        .prepare(`SELECT status, COUNT(*) AS count FROM items WHERE ${scope} GROUP BY status`)
+        .prepare(
+          `SELECT ${field} AS status, COUNT(*) AS count FROM items WHERE ${scope} GROUP BY ${field}`
+        )
         .all(...scopeArgs)) {
-        counts[statusOf(row.status)] = Number(row.count ?? 0)
+        counts[query.splitCustomCounts ? String(row.status) : statusOf(row.status)] = Number(
+          row.count ?? 0
+        )
       }
     }
     // Named items are looked up by uid (CROSS JOIN keeps that order), not found in the bot's scan.
@@ -179,11 +184,15 @@ export class BotItemsReads {
     const asc = query.order === 'asc'
     const cmp = asc ? '>' : '<'
     const dir = asc ? 'ASC' : 'DESC'
-    const baseWhere = `${from} ${scope}${statusClause}`
+    const exact = query.exactStatuses
+      ? ' AND COALESCE(custom_status,status) IN (SELECT value FROM json_each(?))'
+      : ''
+    const baseWhere = `${from} ${scope}${statusClause}${exact}`
     const baseArgs = [
       ...(query.uids ? [JSON.stringify(query.uids)] : []),
       ...scopeArgs,
-      ...(literalStatus ? [] : [single ?? JSON.stringify(query.statuses)])
+      ...(literalStatus ? [] : [single ?? JSON.stringify(query.statuses)]),
+      ...(query.exactStatuses ? [JSON.stringify(query.exactStatuses)] : [])
     ]
     const activeAtMostArgs = query.activeAtMost !== undefined ? [query.activeAtMost] : []
     if (!query.cursor) {

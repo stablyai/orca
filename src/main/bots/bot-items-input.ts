@@ -137,6 +137,7 @@ export type BotItemSetInput = {
   title?: string
   description?: string
   doneMeans?: string
+  customStatus?: string
   status?: BotItemStatus
   note?: string
   /** With Canceled, or Done with `--force`: the reason. */
@@ -290,4 +291,12 @@ export function mailsItemChat(item: BotItemRecord, actor: BotItemActor): boolean
 
 export function linkWords(link: BotItemLinkInput): string {
   return `${link.kind}:${link.ref}`
+}
+
+export type BotItemReassignOptions = {
+  note?: string
+  expectedVersion?: number
+  fromBotId?: string
+  fromBotName?: string | null
+  fromBotFolder?: string
 }
