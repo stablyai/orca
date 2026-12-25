@@ -194,8 +194,7 @@ export class ClaudeRunningPaneMoves {
 
   /** `pty`'s restart note, after paneOf drops one its hook row replaced. */
   restartNoteOf(pty: RuntimePtyWorktreeRecord) {
-    const notes = this.restartedPanes
-    return notes.has(pty.ptyId) && this.paneOf(pty) ? notes.get(pty.ptyId) : undefined
+    return this.paneOf(pty) ? this.restartedPanes.get(pty.ptyId) : undefined
   }
 
   /** This host's own live terminals with Claude evidence: a status row, a saved record or the launch. */

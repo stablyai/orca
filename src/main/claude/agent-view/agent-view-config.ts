@@ -1,6 +1,5 @@
 import { dirname, join } from 'node:path'
-import { readFile, stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { readFile } from 'node:fs/promises'
 import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import {
@@ -21,7 +20,7 @@ async function readOptional(path: string): Promise<string | null> {
   try {
     return await readFile(path, 'utf8')
   } catch (error) {
-    if (isDefinitiveAbsence(error)) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null
     }
     throw error
@@ -30,10 +29,8 @@ async function readOptional(path: string): Promise<string | null> {
 
 export async function reconcileClaudeAgentViewConfig(
   configPath: string,
-  enabled: boolean,
-  options?: { requireExistingDir?: boolean }
+  enabled: boolean
 ): Promise<void> {
-  const requireDir = options?.requireExistingDir === true
   await refreshClaudeAgentView(configPath)
   await serializeClaudeAgentViewConfig(configPath, async () => {
     const configDir = dirname(configPath)
@@ -46,29 +43,25 @@ export async function reconcileClaudeAgentViewConfig(
     const path = join(configDir, 'keybindings.json')
     const raw = await readOptional(path)
     const config = parseClaudeAgentViewBindings(raw)
-    const write = (file: string, data: Record<string, unknown>, serialized?: string) =>
-      writeHooksJsonAsync(file, data, { serialized, createParentDir: !requireDir })
-    try {
-      if (requireDir && !(await stat(configDir)).isDirectory()) {
+    if (enabled) {
+      if (!config) {
         return
       }
-      if (enabled) {
-        const plan = config && planClaudeAgentViewInstall(raw, config, previous)
-        if (!plan?.marker) {
-          return
-        }
-        await write(markerPath, plan.marker)
-        await write(path, plan.config, serializeClaudeAgentViewBindings(raw, plan.config))
-      } else if (previous) {
-        const plan = planClaudeAgentViewDisable(config, previous)
-        await write(markerPath, plan.marker)
-        if (raw !== null && plan.config && plan.removals.length > 0) {
-          await write(path, plan.config, removeClaudeAgentViewBindings(raw, plan.removals))
-        }
+      const plan = planClaudeAgentViewInstall(raw, config, previous)
+      if (!plan.marker) {
+        return
       }
-    } catch (error) {
-      if (!requireDir || !isDefinitiveAbsence(error)) {
-        throw error
+      await writeHooksJsonAsync(markerPath, plan.marker)
+      await writeHooksJsonAsync(path, plan.config, {
+        serialized: serializeClaudeAgentViewBindings(raw, plan.config)
+      })
+    } else if (previous) {
+      const plan = planClaudeAgentViewDisable(config, previous)
+      await writeHooksJsonAsync(markerPath, plan.marker)
+      if (raw !== null && plan.config && plan.removals.length > 0) {
+        await writeHooksJsonAsync(path, plan.config, {
+          serialized: removeClaudeAgentViewBindings(raw, plan.removals)
+        })
       }
     }
   })

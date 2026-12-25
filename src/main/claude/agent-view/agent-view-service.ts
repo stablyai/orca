@@ -1,4 +1,4 @@
-import { mkdir, readdir } from 'node:fs/promises'
+import { mkdir, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
@@ -8,9 +8,9 @@ import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-li
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
-import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import { reconcileClaudeAgentViewConfig } from './agent-view-config'
 import { claudeAgentViewPluginDir, ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
@@ -116,7 +116,14 @@ export class ClaudeAgentViewService {
         }
       }
       for (const dir of writesConfig ? this.configs : []) {
-        await this.reconcileDir(dir, enabled)
+        if (
+          claudeProfileHomeAccountId(this.userDataPath, dir) &&
+          (await stat(dir).then(() => false, isDefinitiveAbsence))
+        ) {
+          this.configs.delete(dir)
+          continue
+        }
+        await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
       }
       const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
       if (generation === this.generation) {
@@ -127,21 +134,15 @@ export class ClaudeAgentViewService {
 
   prepareProfile(configDir: string): Promise<void> {
     const dir = resolve(configDir)
-    if (this.configs.has(dir) && this.key !== undefined) {
+    if (this.configs.has(dir)) {
       return this.tail
     }
     this.configs.add(dir)
     return this.enqueue(async () => {
       if (this.writesConfig) {
-        await this.reconcileDir(dir, this.enabled)
+        await this.deps.reconcileConfig(join(dir, 'settings.json'), this.enabled)
       }
     })
-  }
-
-  private async reconcileDir(dir: string, enabled: boolean): Promise<void> {
-    const [root, target] = await Promise.all([canonicalPath(this.userDataPath), canonicalPath(dir)])
-    const requireExistingDir = Boolean(claudeProfileHomeAccountId(root, target))
-    await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled, { requireExistingDir })
   }
 
   ready(): Promise<void> {

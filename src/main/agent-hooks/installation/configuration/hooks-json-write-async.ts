@@ -83,7 +83,6 @@ export type WriteHooksJsonAsyncOptions = {
   serialized?: string
   expectedRaw?: string | null
   shouldContinue?: () => boolean
-  createParentDir?: boolean
 }
 
 export async function writeHooksJsonAsync(
@@ -193,9 +192,7 @@ async function writeHooksJsonAtomically(
   if (options?.expectedRaw !== undefined && original !== options.expectedRaw) {
     throw new ConcurrentFileEditError(configPath)
   }
-  if (options?.createParentDir !== false) {
-    await mkdir(dirname(writePath), { recursive: true })
-  }
+  await mkdir(dirname(writePath), { recursive: true })
   let mode = 0o600
   if (originalBuffer !== null) {
     try {

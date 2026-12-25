@@ -225,12 +225,49 @@ it('never recreates a removed account home across Agent View off/on while keepin
     'ctrl+alt+g'
   )
 
-  // Controls: sign-in in progress still gets setup; uninstall still cleans an existing old folder.
+  // Controls: sign-in in progress still gets setup (including a path skipped while missing); uninstall still cleans an existing old folder.
   mkdirSync(provisional, { recursive: true })
   await service.prepareProfile(provisional)
   expect(existsSync(join(provisional, 'orca-agent-view.json'))).toBe(true)
+  mkdirSync(removed, { recursive: true })
+  await service.prepareProfile(removed)
+  expect(existsSync(join(removed, 'orca-agent-view.json'))).toBe(true)
   await forgetClaudeAgentViewMarkers()
   expect(existsSync(join(orphan, 'orca-agent-view.json'))).toBe(false)
+})
+
+it('does not install Agent View before Claude CLI admission after a failed disable', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-agent-view-admission-'))
+  roots.push(root)
+  testHome = join(root, 'home')
+  const userData = join(root, 'userData')
+  const home = join(userData, 'claude-profiles', 'acct', 'home')
+  const external = join(root, 'external-claude')
+  for (const dir of [testHome, home, join(external, 'orca-agent-view.json')]) {
+    mkdirSync(dir, { recursive: true })
+  }
+  const service = new ClaudeAgentViewService(userData, {
+    reconcileConfig: reconcileClaudeAgentViewConfig,
+    ensurePlugin: async () => join(userData, 'plugin'),
+    listProfiles: listClaudeProfileHomesAsync,
+    loginEnv: async () => ({ CLAUDE_CONFIG_DIR: external }),
+    claudeOnPath: async () => false
+  })
+  await service.reconcile({
+    claudeSubagentNavigationEnabled: false,
+    agentStatusHooksEnabled: true,
+    disabledTuiAgents: []
+  })
+  await Promise.all([
+    service.prepareProfile(home),
+    service.reconcile({
+      claudeSubagentNavigationEnabled: true,
+      agentStatusHooksEnabled: true,
+      disabledTuiAgents: []
+    })
+  ])
+  expect(existsSync(join(home, 'keybindings.json'))).toBe(false)
+  expect(existsSync(join(home, 'orca-agent-view.json'))).toBe(false)
 })
 
 it('keeps a working account across a transient empty listing while creating new external folders', async () => {
@@ -305,28 +342,61 @@ it('does not recreate an account home removed after listing and before writing',
   expect(existsSync(join(working, 'orca-agent-view.json'))).toBe(true)
 })
 
-it('clears theme ownership without recreating a gone folder, including another copy, while restoring existing external folders', async () => {
+it('clears theme ownership without recreating a removed account home while restoring existing external folders', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-theme-removed-'))
   roots.push(root)
   testHome = join(root, 'home')
-  const copyA = join(root, 'copyA')
-  const copyB = join(root, 'copyB')
+  const userData = join(root, 'userData')
   const externalHome = join(root, 'external-theme')
-  for (const dir of [testHome, copyA, copyB, externalHome]) {
+  for (const dir of [testHome, userData, externalHome]) {
     mkdirSync(dir, { recursive: true })
   }
-  const removedInB = join(copyB, 'claude-profiles', 'removed', 'home')
-  const removedInA = join(copyA, 'claude-profiles', 'removed', 'home')
-  for (const dir of [removedInB, removedInA, externalHome]) {
-    await withClaudeThemeOwnership(dir, ({ save }) => save({ owner: copyB, previousTheme: null }))
+  const removedHome = join(userData, 'claude-profiles', 'removed', 'home')
+  for (const dir of [removedHome, externalHome]) {
+    await withClaudeThemeOwnership(dir, ({ save }) =>
+      save({ owner: userData, previousTheme: null })
+    )
   }
 
-  await syncClaudeCodeThemeConfigDirs({ enabled: false, terminalBase: 'dark' }, copyB)
+  await syncClaudeCodeThemeConfigDirs({ enabled: false, terminalBase: 'dark' }, userData)
 
-  expect(existsSync(removedInB)).toBe(false)
-  expect(existsSync(removedInA)).toBe(false)
+  expect(existsSync(removedHome)).toBe(false)
   const remaining = await readClaudeThemeOwnership()
-  expect(remaining?.has(removedInB)).toBe(false)
-  expect(remaining?.has(removedInA)).toBe(false)
+  expect(remaining?.has(removedHome)).toBe(false)
   expect(existsSync(join(externalHome, 'themes', 'orca.json'))).toBe(true)
+})
+
+it('keeps theme ownership pending when an unavailable external folder cannot be written yet', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-theme-external-retry-'))
+  roots.push(root)
+  testHome = join(root, 'home')
+  const userData = join(root, 'userData')
+  for (const dir of [testHome, userData]) {
+    mkdirSync(dir, { recursive: true })
+  }
+  const blocker = join(root, 'blocker')
+  const externalHome = join(blocker, 'claude')
+  writeFileSync(blocker, 'not-a-dir')
+  await withClaudeThemeOwnership(externalHome, ({ save }) =>
+    save({ owner: userData, previousTheme: null })
+  )
+
+  const first = await syncClaudeCodeThemeConfigDirs(
+    { enabled: false, terminalBase: 'dark' },
+    userData
+  )
+  expect(first.restorePending).toBe(true)
+  expect((await readClaudeThemeOwnership())?.has(externalHome)).toBe(true)
+
+  rmSync(blocker)
+  mkdirSync(externalHome, { recursive: true })
+  writeFileSync(join(externalHome, 'settings.json'), JSON.stringify({ theme: 'custom:orca' }))
+
+  const second = await syncClaudeCodeThemeConfigDirs(
+    { enabled: false, terminalBase: 'dark' },
+    userData
+  )
+  expect(second.restorePending).toBe(false)
+  expect(JSON.parse(readFileSync(join(externalHome, 'settings.json'), 'utf8'))).toEqual({})
+  expect((await readClaudeThemeOwnership())?.has(externalHome)).toBe(false)
 })

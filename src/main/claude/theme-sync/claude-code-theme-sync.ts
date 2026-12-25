@@ -6,6 +6,7 @@ import { readHooksJson } from '../../agent-hooks/installation/configuration/hook
 import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
+import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
 import {
   getClaudeObservedConfigDirs,
   getClaudeProfileRouter
@@ -147,10 +148,8 @@ function revertSettings(
   entry: ClaudeThemeOwnership,
   dirState: 'present' | 'gone' | 'unreadable'
 ): { restored: boolean; previousTheme?: string | null } {
-  if (dirState === 'gone') {
-    return { restored: true }
-  }
-  const settings = dirState === 'present' ? readHooksJson(settingsPath) : null
+  const settings =
+    dirState === 'unreadable' ? null : dirState === 'present' ? readHooksJson(settingsPath) : {}
   if (!settings) {
     console.warn(`[claude-theme] Could not restore ${settingsPath} yet`)
     return { restored: false }
@@ -194,7 +193,11 @@ async function restoreConfigDir(
     // Why: account homes can share the default's themes folder; the first restored look wins.
     const themeFile = await realpath(themeFilePath(configDir)).catch(() => themeFilePath(configDir))
     let replaced: string[] = []
-    if (reverted.previousTheme !== undefined && !publishedThemeFiles.has(themeFile)) {
+    if (
+      !(dirState === 'gone' && claudeProfileHomeAccountId(recorded.owner, configDir)) &&
+      reverted.previousTheme !== undefined &&
+      !publishedThemeFiles.has(themeFile)
+    ) {
       // Under the lock and before the record goes, so a failed write is retried and cannot
       // overwrite the theme another Orca selects right after.
       replaced = await writeThemeFile(
