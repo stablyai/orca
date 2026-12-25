@@ -42,6 +42,20 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
     agent: z.enum(BOT_AGENTS),
     sessionId: z.string(),
+    workspaceResumeAvailable: z.literal(true).optional(),
+    workspacePlan: z.string().optional(),
+    workspaceActual: z.string().optional(),
+    workspaceActualVerified: z.boolean().optional(),
+    workspaceResumeContext: z
+      .strictObject({
+        originalWorkspace: z.string().optional(),
+        currentPermission: z.string()
+      })
+      .optional(),
+    workspaceDeliveryPending: z.boolean().optional(),
+    workspaceExecutionPending: z.boolean().optional(),
+    workspaceStopSeat: z.string().optional(),
+    workspaceMemberSessionId: z.string().optional(),
     mailbox: z.literal(true).optional(),
     /** Read from the worker relation, never stored on the message. */
     workerDispatchIds: z.array(z.string()).optional(),
@@ -124,6 +138,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
     groupId: z.string().min(1),
+    workspaceRead: z
+      .strictObject({ seat: z.string(), file: z.string(), revision: z.number().int() })
+      .optional(),
     /** The thread it was posted in; absent in the original room. */
     threadId: z.string().min(1).optional(),
     sequence: z.number().int().nonnegative(),

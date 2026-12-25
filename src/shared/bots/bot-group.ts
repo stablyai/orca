@@ -22,6 +22,13 @@ export {
 } from './bot-group-turn-operations'
 
 export {
+  BotGroupWorkspaceRead,
+  BotGroupWorkspaceRecheckStop,
+  BotGroupWorkspaceRedeliverReceipt,
+  BotGroupWorkspaceResume,
+  BotGroupWorkspaceSave,
+  BotGroupWorkspaceStatus,
+  BotGroupWorkspaceVerifyReceipt,
   BotGroupCreate,
   BotGroupRead,
   BotGroupTurnRows,
@@ -129,6 +136,9 @@ export function botGroupRoomMembers(
 }
 
 /** A group member's own native session, as opposed to Home or any other chat. */
+export const WORKSPACE_WORKER = 'bot-workspace-worker-'
+export const WORKSPACE_SESSION = 'bot-group-member-workspace-'
+
 export function isBotGroupMemberSession(sessionId: string | null | undefined): sessionId is string {
   return sessionId?.startsWith('bot-group-member-') === true
 }

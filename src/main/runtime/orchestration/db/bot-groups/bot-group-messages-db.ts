@@ -1,7 +1,9 @@
+import { approvalSeat, resumeTicket } from './bot-group-workspace-stops'
+import { WORKSPACE_SESSION, freezeWorkspace } from './bot-group-workspace'
 import { BotGroupMessageSchema } from '../../../../../shared/bots/bot-group-schema'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { BotGroupMessage, BotGroupTurn } from '../../../../../shared/bots/bot-group'
-import * as roomMail from '../../../../../shared/bots/bot-group-room-mail'
+export { listBotGroupIdsWithUnreadRoomMail } from './bot-group-unread-rooms'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
@@ -38,6 +40,30 @@ function messageRowFromDb(
     ...message,
     sequence: Number(row.sequence),
     turns: message.turns.map(({ workerDispatchIds: _stored, ...turn }) => {
+      if (turn.sessionId.startsWith(WORKSPACE_SESSION)) {
+        const seat = conn.db
+          .prepare(
+            'SELECT member FROM bot_group_workspace_sessions WHERE session_id=? AND group_id=? AND room_id=? AND bot_id=?'
+          )
+          .get(turn.sessionId, message.groupId, message.threadId ?? message.groupId, turn.botId)
+        turn.workspaceStopSeat = seat ? String(seat.member) : undefined
+        turn.workspaceResumeAvailable =
+          seat &&
+          !turn.revoked &&
+          !turn.reply &&
+          !message.rootRequestId &&
+          message.author.kind === 'owner' &&
+          resumeTicket(conn, turn.sessionId, turn.operationId)
+            ? true
+            : undefined
+        turn.workspaceMemberSessionId = approvalSeat(
+          conn,
+          turn.sessionId,
+          message.groupId,
+          message.threadId,
+          turn.botId
+        )
+      }
       const dispatchIds = workers.all(turn.operationId).map((worker) => String(worker.dispatch_id))
       return dispatchIds.length > 0 ? { ...turn, workerDispatchIds: dispatchIds } : turn
     })
@@ -111,6 +137,9 @@ export function getBotGroupOperationMessage(
   this: OrchestrationDbConnection,
   operationId: string
 ): BotGroupMessage | null {
+  if (typeof operationId !== 'string' || !operationId) {
+    return null
+  }
   const row = this.db
     .prepare('SELECT message_id FROM bot_group_operations WHERE operation_id = ?')
     .get(operationId)
@@ -123,9 +152,10 @@ export function appendBotGroupMessage(
   contexts = new Map<string, string>()
 ): BotGroupMessage {
   runBotGroupTransaction.call(this, () => {
+    const frozen = freezeWorkspace(this, message)
     this.db
       .prepare('INSERT INTO bot_group_messages(id, group_id, record) VALUES (?, ?, ?)')
-      .run(message.id, message.groupId, JSON.stringify(message))
+      .run(message.id, message.groupId, JSON.stringify(frozen))
     for (const { requestId } of message.remoteAsks ?? []) {
       this.db
         .prepare(
@@ -183,11 +213,14 @@ export function bindBotGroupWorker(
   dispatchId: string,
   operationId: string
 ): void {
-  this.db
+  const result = this.db
     .prepare(
       'INSERT OR IGNORE INTO bot_group_worker_operations(dispatch_id, operation_id) VALUES (?, ?)'
     )
     .run(dispatchId, operationId)
+  if (!result.changes && getBotGroupWorkerOperation.call(this, dispatchId) !== operationId) {
+    throw new Error('The dispatch already belongs to another operation.')
+  }
 }
 
 export function getBotGroupWorkerOperation(
@@ -279,22 +312,4 @@ export function listUnreadBotGroupRoomMail(
   return this.db
     .prepare('SELECT id, thread_id FROM messages WHERE to_handle = ? AND read = 0')
     .all(address) as UnreadBotGroupRoomMailRow[]
-}
-
-export function listBotGroupIdsWithUnreadRoomMail(this: OrchestrationDb): string[] {
-  // Seek past each address's history in idx_inbox, including mail for rooms since deleted.
-  const next = this.db.prepare('SELECT min(to_handle) AS addr FROM messages WHERE to_handle > ?')
-  const unread = this.db.prepare('SELECT 1 FROM messages WHERE to_handle = ? AND read = 0 LIMIT 1')
-  const groupIds: string[] = []
-  let address = roomMail.botGroupRoomMailAddress('')
-  for (;;) {
-    address = String(next.get(address)?.addr ?? '')
-    const id = roomMail.botGroupOfRoomMailAddress(address)
-    if (!id) {
-      return groupIds
-    }
-    if (unread.get(address)) {
-      groupIds.push(id)
-    }
-  }
 }

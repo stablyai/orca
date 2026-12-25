@@ -1,3 +1,4 @@
+import { ensureWorkspaceTables, workspaceSession } from './bot-group-workspace'
 import {
   BotGroupLatestSchema,
   BotGroupSchema,
@@ -98,6 +99,7 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
+  ensureWorkspaceTables(this)
   ensureBotGroupReplyTables(this)
   ensureBotGroupReplyIntents(this)
   for (const [table, field] of KEPT_FIELDS) {
@@ -238,7 +240,38 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
   })
 }
 
+function getWorkspaceSession(this: OrchestrationDbConnection, sessionId: string) {
+  return workspaceSession(this, sessionId)
+}
+/** Read-only receipt handles can predate the workspace migration. */
+function listGroupExecutionSeats(this: OrchestrationDbConnection, groupId: string) {
+  if (
+    !this.db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='bot_group_workspace_sessions'"
+      )
+      .get()
+  ) {
+    return []
+  }
+  return this.db
+    .prepare(
+      'SELECT room_id, bot_id, member, session_id, service_id, revision FROM bot_group_workspace_sessions WHERE group_id=?'
+    )
+    .all(groupId)
+    .map((row) => ({
+      roomId: String(row.room_id),
+      botId: String(row.bot_id),
+      member: String(row.member),
+      sessionId: String(row.session_id),
+      serviceId: String(row.service_id),
+      revision: Number(row.revision)
+    }))
+}
+
 const botGroupStoreDbMethods = {
+  listGroupExecutionSeats,
+  getWorkspaceSession,
   ensureBotGroupTables,
   listBotGroups,
   readBotGroupsIncludingLegacy,

@@ -19,7 +19,13 @@ import {
   BotGroupSend,
   BotGroupStop,
   BotGroupTurnRows,
-  BotGroupUpdate
+  BotGroupUpdate,
+  BotGroupWorkspaceRead,
+  BotGroupWorkspaceRecheckStop,
+  BotGroupWorkspaceRedeliverReceipt,
+  BotGroupWorkspaceResume,
+  BotGroupWorkspaceSave,
+  BotGroupWorkspaceStatus
 } from '../bots/bot-group'
 import { BotOfferAnswerParams } from '../bots/bot-offer-answers'
 import {
@@ -1597,6 +1603,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.stop': BotGroupStop,
   'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,
+  'bots.groups.workspace.read': BotGroupWorkspaceRead,
+  'bots.groups.workspace.recheckStop': BotGroupWorkspaceRecheckStop,
+  'bots.groups.workspace.redeliverReceipt': BotGroupWorkspaceRedeliverReceipt,
+  'bots.groups.workspace.resume': BotGroupWorkspaceResume,
+  'bots.groups.workspace.save': BotGroupWorkspaceSave,
+  'bots.groups.workspace.status': BotGroupWorkspaceStatus,
+  'bots.groups.workspace.verifyReceipt': BotGroupWorkspaceRedeliverReceipt,
   'bots.imessage.setup': BotIMessageSetup,
   'bots.import.done': BotImportDoneCard,
   'bots.import.plan': BotImportPlanCard,

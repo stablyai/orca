@@ -71,6 +71,12 @@ export const BOT_FAILURE_COPY = {
   groupMessageIdReused: 'Message identity was already used.',
   groupChangedBeforeSend: 'The group changed. Review the current members before sending.',
   groupEmptyBeforeSend: 'Every bot has left this group. Add a bot before sending.',
+  groupWorkspaceStillRunning:
+    'Stop is unconfirmed for {{instances}}. Old tasks may still write files. Affected work stays blocked.',
+  groupWorkspaceStopUnknown:
+    'Orca cannot confirm which tasks stopped. Old tasks may still write files. Affected work stays blocked.',
+  groupWorkspaceReadOnly: 'This member has read-only access.',
+  groupWorkspaceUnknown: 'Orca could not verify this member’s workspace permissions.',
   groupRequestUnverifiable: 'The original queued group request cannot be verified.',
   groupTurnInactive: 'This group request or member is no longer active.',
   groupBotUnavailable: 'This bot is paused or unavailable. No other bot was substituted.',
@@ -208,4 +214,18 @@ export function botFailureText(failure: BotFailure, t: BotChatTranslate): string
 export function botCodedText(english: string, failure: unknown, t: BotChatTranslate): string {
   const known = readBotFailure(failure)
   return known ? botFailureText(known, t) : english
+}
+
+export function groupMemberFailureText(
+  name: string,
+  code: string | undefined,
+  reason: string,
+  t: BotChatTranslate
+): string {
+  return code === 'groupWorkspaceReadOnly' || code === 'groupWorkspaceUnknown'
+    ? t('bots.groups.workspace.memberBlocked', '{{name}} did not start this task. {{reason}}', {
+        name,
+        reason
+      })
+    : reason
 }

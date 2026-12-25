@@ -3,6 +3,7 @@ import type { BotGroupPostedReply } from './bot-group-schema'
 import type { BotGroupReplyRange } from './bot-group-command-schemas'
 
 export type BotGroupTranscript = {
+  activity?: { messages: BotGroupMessage[]; busy: boolean; uncertain: boolean; risk: string[] }
   group: BotGroup
   messages: BotGroupMessage[]
   replies?: BotGroupPostedReply[]
@@ -167,6 +168,7 @@ export function reduceBotGroupTranscript(
             group,
             messages: upsert(current.messages, page.messages),
             replies: mergeReplies(current, page),
+            activity: page.activity,
             replyCursor: page.replyCursor
           }
         : page

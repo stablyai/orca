@@ -64,6 +64,13 @@ export const BotGroupSend = lazyZodSchema(() =>
   Revision.extend({
     threadId: Room.shape.threadId,
     messageId: z.string().uuid(),
+    workspaceRead: z
+      .strictObject({
+        seat: z.string().min(1),
+        file: z.string().min(1).max(124),
+        revision: z.number().int().positive()
+      })
+      .optional(),
     followUps: z.enum(['steer', 'queue']).optional(),
     text: z.string().trim().max(100_000),
     images: z
@@ -90,3 +97,36 @@ export const BotGroupRenameThread = lazyZodSchema(() =>
 )
 
 export const BotGroupDelete = GroupId
+
+export const BotGroupWorkspaceRead = lazyZodSchema(() => z.strictObject({ groupId: z.uuid() }))
+export const BotGroupWorkspaceResume = lazyZodSchema(() =>
+  Room.extend({
+    rootId: z.string().min(1),
+    operationId: z.string().min(1),
+    approval: z.uuid().optional()
+  }).strict()
+)
+export const BotGroupWorkspaceSave = lazyZodSchema(() =>
+  BotGroupWorkspaceRead.extend({
+    readOnlySeats: z.array(z.string().min(1)).optional(),
+    expected: z.number().int().nonnegative(),
+    target: z.strictObject({ id: z.string().min(1), hostId: z.string().min(1) }).nullable()
+  })
+)
+export const BotGroupWorkspaceStatus = lazyZodSchema(() =>
+  BotGroupWorkspaceRead.extend({
+    threadId: Room.shape.threadId,
+    operationId: z.string().min(1).optional()
+  })
+)
+export const BotGroupWorkspaceRecheckStop = lazyZodSchema(() =>
+  BotGroupWorkspaceRead.extend({
+    ticket: z.uuid().optional()
+  })
+)
+export const BotGroupWorkspaceVerifyReceipt = lazyZodSchema(() =>
+  BotGroupWorkspaceRead.extend({
+    operationId: z.string().min(1)
+  })
+)
+export const BotGroupWorkspaceRedeliverReceipt = BotGroupWorkspaceVerifyReceipt

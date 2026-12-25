@@ -44,6 +44,63 @@ export function readRecords(
   return groups
 }
 
+export type GroupPermissionSeatRow = {
+  roomId: string
+  botId: string
+  member: string
+  sessionId: string
+}
+
+/** Single-query read of all groups plus any workspace execution seats (O(1) SQL statements). */
+export function readBotGroupsWithWorkspaceSeats(conn: OrchestrationDbConnection): {
+  groups: (BotGroup | LegacyBotGroup)[]
+  seatsByGroup: Map<string, GroupPermissionSeatRow[]>
+} {
+  const seatsByGroup = new Map<string, GroupPermissionSeatRow[]>()
+  let rows: Record<string, unknown>[]
+  try {
+    rows = conn.db
+      .prepare(
+        `SELECT g.id, g.record,
+          (SELECT json_group_array(json_array(s.room_id, s.bot_id, s.member, s.session_id))
+           FROM bot_group_workspace_sessions s WHERE s.group_id = g.id) AS seats
+         FROM bot_groups g ORDER BY g.rowid`
+      )
+      .all()
+  } catch {
+    return { groups: readRecords(conn, true), seatsByGroup }
+  }
+  const groups: (BotGroup | LegacyBotGroup)[] = []
+  for (const row of rows) {
+    const record = parseRecord(row.record)
+    const group =
+      BotGroupSchema.safeParse(record).data ?? LegacyBotGroupSchema.safeParse(record).data
+    if (group && group.id === row.id) {
+      groups.push(group)
+      const parsedSeats = typeof row.seats === 'string' ? parseRecord(row.seats) : null
+      if (Array.isArray(parsedSeats) && parsedSeats.length > 0) {
+        seatsByGroup.set(
+          group.id,
+          parsedSeats
+            .filter(
+              (entry): entry is [string, string, string, string] =>
+                Array.isArray(entry) && entry.length === 4
+            )
+            .map(([roomId, botId, member, sessionId]) => ({
+              roomId: String(roomId),
+              botId: String(botId),
+              member: String(member),
+              sessionId: String(sessionId)
+            }))
+        )
+      }
+    } else {
+      throw new Error('Could not verify all group home folders.')
+    }
+  }
+  return { groups, seatsByGroup }
+}
+
 // A damaged revision or roster does not obscure an otherwise verifiable home.
 export function botGroupOwnsFolder(this: OrchestrationDbConnection, folderId: string): boolean {
   const home = BotGroupSchema.pick({ folderWorkspaceId: true })
