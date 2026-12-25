@@ -397,8 +397,8 @@ describe('Lark main_chat reply binding durability and opening serialization', ()
         strictFlushCalls += 1
       }
       const res = await realFlush(options)
-      // Break disk right after status-card fold finishes (call 2) so both onPreviewSent and terminal refusal flush fail.
-      if (options?.throwOnError && strictFlushCalls === 2) {
+      // Break disk right after onPreviewSent checkpoint flush finishes (call 3) so permanent :file refusal hits disk failure on terminal flush.
+      if (options?.throwOnError && strictFlushCalls === 3) {
         rmSync(statePath, { force: true })
         mkdirSync(statePath)
       }
@@ -424,7 +424,7 @@ describe('Lark main_chat reply binding durability and opening serialization', ()
     })
 
     enqueueAnswer('om_open_perm_disk', LONG_MARKDOWN)
-    await vi.waitFor(() => expect(strictFlushCalls).toBeGreaterThanOrEqual(4))
+    await vi.waitFor(() => expect(strictFlushCalls).toBeGreaterThanOrEqual(5))
 
     // Outbox stays pending while disk fails; neither preview nor file is retried.
     expect(outbox.rows).toHaveLength(1)

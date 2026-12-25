@@ -8,7 +8,9 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
+import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
+import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
+import { callBotRpc } from '@/lib/bot-hosts'
 import { botLarkGroupReplyMode, type Bot } from '../../../../../shared/bot-types'
 import {
   LARK_GROUP_REPLY_MODES,
@@ -16,6 +18,35 @@ import {
 } from '../../../../../shared/connector-bot-lark-contract'
 import { botErrorMessage } from '../bot-presentation'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
+
+/** Saves group reply mode without optimistic catalog mutation so failed save + failed refresh never shows an unsaved mode. */
+export async function saveLarkGroupReplyMode(bot: Bot, choice: LarkGroupReplyMode): Promise<Bot> {
+  const endUpdate = beginBotHostUpdate(bot.hostId)
+  try {
+    const { bot: saved } = await callBotRpc<{ bot: Bot }>(bot, 'bots.update', {
+      botId: bot.id,
+      updates: { larkGroupReplyMode: choice }
+    })
+    const persisted = saved.larkGroupReplyMode
+    publishBots(
+      readHostBots(bot.hostId).map((entry) => {
+        if (entry.id !== bot.id) {
+          return entry
+        }
+        if (persisted === undefined) {
+          const { larkGroupReplyMode: _removed, ...rest } = entry
+          return rest
+        }
+        return { ...entry, larkGroupReplyMode: persisted }
+      }),
+      undefined,
+      bot.hostId
+    )
+    return saved
+  } finally {
+    await endUpdate()
+  }
+}
 
 export function LarkGroupReplyModeRow({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
@@ -34,7 +65,7 @@ export function LarkGroupReplyModeRow({ bot }: { bot: Bot }): React.JSX.Element 
       return
     }
     setSaving(true)
-    void updateBot(bot, { larkGroupReplyMode: choice })
+    void saveLarkGroupReplyMode(bot, choice)
       .catch((error: unknown) => {
         toast.error(botErrorMessage(error))
       })

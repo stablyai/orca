@@ -23,6 +23,7 @@ export type LarkAnswerPreviewState = {
 
 type MainChatDeliveryProgress = {
   preview?: LarkAnswerPreviewState
+  checkpointFlushed?: boolean
   awaitingFlush?: boolean
   terminalError?: unknown
 }
@@ -58,12 +59,16 @@ function setMainChatDeliveryProgress(
   map.delete(key)
   map.set(key, entry)
   if (map.size > MAX_MAIN_CHAT_PROGRESS) {
-    // Never evict awaitingFlush entries that still need persistence; cap only stale preview-only entries.
+    // Never evict entries that still need disk persistence; cap only flushed preview-only entries.
     for (const [candidateKey, candidate] of map) {
       if (map.size <= MAX_MAIN_CHAT_PROGRESS) {
         break
       }
-      if (candidateKey !== key && !candidate.awaitingFlush) {
+      if (
+        candidateKey !== key &&
+        !candidate.awaitingFlush &&
+        candidate.checkpointFlushed !== false
+      ) {
         map.delete(candidateKey)
       }
     }
@@ -73,9 +78,10 @@ function setMainChatDeliveryProgress(
 export function recordMainChatPreviewSent(
   stateStore: LarkStateStore,
   key: string,
-  preview: LarkAnswerPreviewState
+  preview: LarkAnswerPreviewState,
+  checkpointFlushed = true
 ): void {
-  setMainChatDeliveryProgress(stateStore, key, { preview })
+  setMainChatDeliveryProgress(stateStore, key, { preview, checkpointFlushed })
 }
 
 export function clearMainChatDeliveryProgress(stateStore: LarkStateStore, key: string): void {
@@ -150,6 +156,10 @@ export async function deliverLarkAnswerWithMainChatDurability(
   const prior = progressKey ? getMainChatDeliveryProgress(stateStore, progressKey) : undefined
   const resumePreview = prior?.preview ?? persistedPreview
   let previewSent = Boolean(resumePreview)
+  if (isMainChat && progressKey && prior?.preview && prior.checkpointFlushed === false) {
+    await stateStore.flush({ throwOnError: true })
+    recordMainChatPreviewSent(stateStore, progressKey, prior.preview, true)
+  }
   const clearPersistedPreview = (): void => {
     if (canPersistPreview) {
       stateStore.setThreadPendingPreview(
@@ -166,7 +176,7 @@ export async function deliverLarkAnswerWithMainChatDurability(
       onPreviewSent: async (preview) => {
         previewSent = true
         if (progressKey) {
-          recordMainChatPreviewSent(stateStore, progressKey, preview)
+          recordMainChatPreviewSent(stateStore, progressKey, preview, false)
         }
         if (canPersistPreview) {
           stateStore.setThreadPendingPreview(
@@ -178,7 +188,10 @@ export async function deliverLarkAnswerWithMainChatDurability(
         }
         if (isMainChat) {
           // Persist the preview binding + checkpoint before posting the attachment so restart avoids re-sending it.
-          await stateStore.flush()
+          await stateStore.flush({ throwOnError: Boolean(progressKey) })
+          if (progressKey) {
+            recordMainChatPreviewSent(stateStore, progressKey, preview, true)
+          }
         }
       }
     })

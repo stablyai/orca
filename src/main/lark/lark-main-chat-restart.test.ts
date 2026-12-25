@@ -67,10 +67,17 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
   let service: LarkHostService | null = null
   let openDbs: Database.Database[] = []
   let previousSecretStore: PropertyDescriptor | undefined
+  let unhandledRejections: unknown[] = []
+  let onUnhandledRejection: ((reason: unknown) => void) | null = null
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'lark-main-chat-restart-'))
     openDbs = []
+    unhandledRejections = []
+    onUnhandledRejection = (reason: unknown) => {
+      unhandledRejections.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandledRejection)
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
     setSecretStore({
       isEncryptionAvailable: () => false,
@@ -128,15 +135,24 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
       server = null
     }
     rmSync(dir, { recursive: true, force: true })
+    if (onUnhandledRejection) {
+      process.off('unhandledRejection', onUnhandledRejection)
+      onUnhandledRejection = null
+    }
+    expect(unhandledRejections).toEqual([])
   })
 
   async function bootFreshInstance(options?: {
     seedCredential?: boolean
     linkedExternalIds?: string[]
+    botPaused?: boolean
+    now?: () => number
+    onSend?: (deliveryId: string, externalId: string) => Promise<void> | void
   }) {
     const bot = makeTestBot({
       id: 'bot-restart',
       name: 'RestartBot',
+      paused: options?.botPaused ?? false,
       larkGroupReplyMode: 'main_chat',
       members: [
         {
@@ -160,10 +176,12 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
       start: async (_host: unknown, key: { externalId: string }, deliveryId: string) => {
         linked.add(key.externalId)
         deliveries.push({ kind: 'start', externalId: key.externalId, deliveryId })
+        await options?.onSend?.(deliveryId, key.externalId)
         return { conversation: key, initial: { outcome: 'accepted' as const } }
       },
       send: async (_host: unknown, key: { externalId: string }, deliveryId: string) => {
         deliveries.push({ kind: 'send', externalId: key.externalId, deliveryId })
+        await options?.onSend?.(deliveryId, key.externalId)
         return { outcome: 'accepted' as const }
       }
     } as unknown as ExternalConversationSeam
@@ -176,7 +194,8 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
       replyJournal: () => outbox.journal,
       getBots: () => [bot],
       isEnabled: () => true,
-      outboxRetryBaseMs: 25
+      outboxRetryBaseMs: 25,
+      ...(options?.now ? { now: options.now } : {})
     })
     service = host
     if (options?.seedCredential) {
@@ -199,13 +218,15 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
     messageId: string,
     text: string,
     extra: Record<string, unknown> = {},
-    mention = true
+    mention = true,
+    senderOpenId = 'ou_owner',
+    chatId = CHAT_ID
   ) {
     return server!.pushEvent(APP_ID, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner' }, sender_type: 'user' },
+      sender: { sender_id: { open_id: senderOpenId }, sender_type: 'user' },
       message: {
         message_id: messageId,
-        chat_id: CHAT_ID,
+        chat_id: chatId,
         chat_type: 'group',
         message_type: 'text',
         content: JSON.stringify({ text }),
@@ -448,6 +469,7 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
     // Simulate host crash AFTER Feishu publishes preview card, BEFORE disk flush writes previewId.
     const crashPoint = Promise.withResolvers<void>()
     let sawPreviewReply = false
+    let stopping = false
     const realReply = LarkRestClient.prototype.replyMessage
     const replySpy = vi
       .spyOn(LarkRestClient.prototype, 'replyMessage')
@@ -459,7 +481,7 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
         return res
       })
     vi.spyOn(first.host.stateStore, 'flush').mockImplementation(async () => {
-      if (sawPreviewReply) {
+      if (sawPreviewReply && !stopping) {
         crashPoint.resolve()
         throw new Error('simulated process death before snapshot write')
       }
@@ -497,6 +519,7 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
     ]
 
     // Kill Host 1 WITHOUT letting stateStore flush previewId to disk, and close SQLite outbox.
+    stopping = true
     first.host.stop()
     first.outbox.db.close()
     service = null
@@ -635,6 +658,7 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
 
     const crashPoint = Promise.withResolvers<void>()
     let sawPreviewReply = false
+    let stopping = false
     const realReply = LarkRestClient.prototype.replyMessage
     const replySpy = vi
       .spyOn(LarkRestClient.prototype, 'replyMessage')
@@ -646,7 +670,7 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
         return res
       })
     vi.spyOn(first.host.stateStore, 'flush').mockImplementation(async () => {
-      if (sawPreviewReply) {
+      if (sawPreviewReply && !stopping) {
         crashPoint.resolve()
         throw new Error('simulated process death before snapshot write')
       }
@@ -669,6 +693,7 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
       }
     ]
 
+    stopping = true
     first.host.stop()
     first.outbox.db.close()
     service = null
@@ -701,5 +726,83 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
       externalId: extId,
       deliveryId: 'om_follow_pre_trans'
     })
+  })
+
+  it('blocks file attachment until preview checkpoint flush succeeds, including across in-memory resumePreview retries', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const inst = await bootFreshInstance({ seedCredential: true })
+    const statePath = inst.host.stateStore.path
+
+    await pushGroup('om_ckpt_barrier', '@_user_1 checkpoint barrier test', {
+      root_id: 'om_earlier',
+      parent_id: 'om_earlier'
+    })
+    await vi.waitFor(() => expect(inst.deliveries).toHaveLength(1))
+    await inst.host.stateStore.flush()
+
+    // Break disk as soon as the preview card reply succeeds, before onPreviewSent flushes.
+    const realReply = LarkRestClient.prototype.replyMessage
+    const replySpy = vi
+      .spyOn(LarkRestClient.prototype, 'replyMessage')
+      .mockImplementation(async function (this: LarkRestClient, input) {
+        const res = await realReply.call(this, input)
+        if (input.uuid === 'om_ckpt_barrier:card') {
+          rmSync(statePath, { force: true })
+          mkdirSync(statePath)
+        }
+        return res
+      })
+
+    const realFlush = inst.host.stateStore.flush.bind(inst.host.stateStore)
+    let failedStrictFlushes = 0
+    vi.spyOn(inst.host.stateStore, 'flush').mockImplementation(async (opts) => {
+      try {
+        return await realFlush(opts)
+      } catch (err) {
+        if (opts?.throwOnError) {
+          failedStrictFlushes += 1
+        }
+        throw err
+      }
+    })
+
+    await enqueueLongAnswer(inst.outbox, inst.host, 'om_ckpt_barrier')
+    // Wait for BOTH the initial onPreviewSent failure AND at least one in-memory resumePreview retry while disk is still broken.
+    await vi.waitFor(() => expect(failedStrictFlushes).toBeGreaterThanOrEqual(2))
+
+    // Neither initial attempt nor in-memory retry may post :file or re-send :card while checkpoint disk write fails.
+    expect(replySpy.mock.calls.filter(([i]) => i.uuid === 'om_ckpt_barrier:card')).toHaveLength(1)
+    expect(replySpy.mock.calls.filter(([i]) => i.uuid === 'om_ckpt_barrier:file')).toHaveLength(0)
+    expect(server!.uploads).toHaveLength(1)
+    expect(inst.outbox.countOwed()).toBe(1)
+
+    // Restore disk -> retry flushes checkpoint durably, then posts :file exactly once without re-uploading or re-sending card.
+    rmdirSync(statePath)
+    await vi.waitFor(() => expect(inst.outbox.countOwed()).toBe(0))
+    expect(replySpy.mock.calls.filter(([i]) => i.uuid === 'om_ckpt_barrier:card')).toHaveLength(1)
+    expect(replySpy.mock.calls.filter(([i]) => i.uuid === 'om_ckpt_barrier:file')).toHaveLength(1)
+    expect(server!.uploads).toHaveLength(1)
+  })
+
+  it('LarkStateStore.close absorbs rejected flush without emitting unhandledRejection', async () => {
+    const store = new LarkStateStore(join(dir, 'close-reject.json'))
+    await store.load()
+    store.upsertThread({
+      appId: APP_ID,
+      threadId: 'om_close_t',
+      rootMessageId: 'om_close_t',
+      chatId: CHAT_ID,
+      botId: 'bot-restart',
+      replyMode: 'main_chat'
+    })
+    // Assign directly (not via vi.spyOn) so Node does not mask an unobserved rejection.
+    Object.assign(store, {
+      flush: async () => {
+        throw new Error('simulated flush rejection on close')
+      }
+    })
+    store.close()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(unhandledRejections).toEqual([])
   })
 })

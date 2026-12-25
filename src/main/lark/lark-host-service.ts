@@ -109,7 +109,7 @@ export class LarkHostService {
       onPromptAnswer: (...args) => this.bridge.answerPrompt(...args),
       onStalePromptTap: (_, ext, id) => openLarkAsyncQuestion(this.deps, ext, id),
       onStopRequested: (...args) => this.bridge.cancelConversation(...args),
-      resolveMainChatParent: createMainChatParentResolver(this.clients, this.stateStore),
+      resolveMainChatParent: createMainChatParentResolver(this.clients, this.stateStore, deps.now),
       now: deps.now
     })
     this.wsManager = new LarkWsManager({
