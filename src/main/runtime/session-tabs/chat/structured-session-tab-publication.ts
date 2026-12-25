@@ -178,6 +178,42 @@ export function projectStructuredSessionTab(
       if (input.eligible?.() === false) {
         throw new Error('Chat tab publication was superseded')
       }
+      const current = existing.tabs.find((tab) => tab.id === id)
+      if (current?.type !== 'agent-session') {
+        return
+      }
+      // The publication may have captured `input.agent` before awaiting admission, so prefer
+      // the live provider record to avoid overwriting a newer harness switch.
+      const recordAgent = getStructuredAgentSessionHost()?.deps?.store?.getConversation(
+        input.sessionId
+      )?.provider
+      const nextAgent = recordAgent ?? input.agent
+      if (current.agent === nextAgent) {
+        return
+      }
+      // A harness switch re-projects this tab with the new agent; refresh the stored agent so
+      // consumers of the mobile tab list stop showing the previous harness. Keep a saved
+      // conversation name; only a tab still carrying the default label follows the new agent.
+      const nextTitle =
+        current.title === defaultAgentChatLabel(current.agent)
+          ? defaultAgentChatLabel(nextAgent)
+          : current.title
+      const snapshot: RuntimeMobileSessionTabsSnapshot = {
+        ...existing,
+        snapshotVersion: existing.snapshotVersion + 1,
+        tabs: existing.tabs.map((tab) =>
+          tab.id === id && tab.type === 'agent-session'
+            ? { ...tab, agent: nextAgent, title: nextTitle }
+            : tab
+        )
+      }
+      const stored = runtime.storeMobileSessionSnapshot(
+        snapshotWorktreeId,
+        normalizeMobileSessionTabSelection(snapshot)
+      )
+      if (input.notify !== false) {
+        emit(stored)
+      }
       return
     }
     const priorGroups = existing.tabGroups ?? []
