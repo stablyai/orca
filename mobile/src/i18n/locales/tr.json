@@ -6211,6 +6211,7 @@
       "nothingForYou": "Size atanmış bir şey yok"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Anahtarınız, Orca’nın Görevler için kullandığı bilgisayarda saklanır.",
       "connect": "Bağlan",
       "createWorkspaceIn": "Çalışma Alanı İçin Repo",
       "description": "Açıklama",
@@ -6392,6 +6393,11 @@
       "checkNeutral": "Nötr"
     },
     "jiraConnect": {
+      "savedTitle": "Jira hesabı kaydedildi",
+      "refreshFailed": "Jira henüz yenilenemedi.",
+      "refreshStillFailed": "Jira hâlâ yenilenemedi.",
+      "savedTargetMoved": "Jira kaydedildi, ancak Görevler artık başka bir bilgisayar kullanıyor.",
+      "tasksComputerStorageHint": "Belirteciniz, Orca’nın Görevler için kullandığı bilgisayarda saklanır.",
       "title": "Jira’yı bağla",
       "siteUrl": "ekibin.atlassian.net",
       "email": "Atlassian e-postası",

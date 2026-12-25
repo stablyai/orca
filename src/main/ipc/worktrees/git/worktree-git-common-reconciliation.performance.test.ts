@@ -3,7 +3,10 @@ import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
-import { notifyWorktreeActivity, onRepoActivity } from './worktree-activity-signal'
+import {
+  notifyWorktreeActivity,
+  onRepoActivity
+} from '../../../workspaces/catalog/worktree-activity-signal'
 import { installWorktreeStatWorker } from '../stat-worker/worktree-stat-client'
 
 // Perf contract (#48030): the watcher backstop stat'ed every worktree's git metadata every 30 s while the window was
