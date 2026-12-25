@@ -1,6 +1,6 @@
 #!/bin/bash
 # Generate app icons from Icon Composer .icon project
-# Produces: resources/build/icon.icns (macOS), resources/build/icon.png (fallback), resources/icon.png (tray)
+# Produces: resources/build/Assets.car (macOS layered icon), resources/build/icon.icns (macOS fallback), resources/build/icon.png (fallback), resources/icon.png (tray)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -34,6 +34,19 @@ if [ ! -f "$TMP_DIR/icon.icns" ]; then
   echo "Error: actool failed to produce icon.icns" >&2
   exit 1
 fi
+
+# Committed because the macOS packaging runners' default Xcode cannot compile .icon files.
+CATALOG_DIR="$TMP_DIR/catalog"
+mkdir -p "$CATALOG_DIR"
+xcrun actool \
+  --compile "$CATALOG_DIR" \
+  --platform macosx \
+  --minimum-deployment-target 13.4 \
+  --app-icon icon \
+  --output-partial-info-plist "$CATALOG_DIR/partial.plist" \
+  "$ICON_SOURCE" >/dev/null
+cp "$CATALOG_DIR/Assets.car" "$BUILD_DIR/Assets.car"
+echo "  -> resources/build/Assets.car"
 
 cp "$TMP_DIR/icon.icns" "$BUILD_DIR/icon.icns"
 

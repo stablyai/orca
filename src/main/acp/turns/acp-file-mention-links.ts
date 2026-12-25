@@ -2,26 +2,27 @@ import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { nativeChatTextAttachmentParts } from '../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { splitAtProseUrlTerminators } from '../../../shared/text/prose-url-boundary'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
 
-const TRAILING_PUNCTUATION = /[.,;:!?)\]}`"'*]+$/
+// The lookbehind tries each run only from its start; without it a long run costs quadratic time.
+const TRAILING_PUNCTUATION = /(?<![.,;:!?)\]}`"'*])[.,;:!?)\]}`"'*]+$/
+const MAX_PROSE_SCAN_CHARS = 1024
+const MAX_PROSE_CUTS = 16
 
-/** The real path of a file inside `realRoot`; symlinks and `..` cannot leave it. */
+/** The real path of a file inside `realRoot`, null if it exists but cannot be linked; symlinks and `..` cannot leave it. */
 async function fileInside(
   realRoot: string,
   path: string,
   maxBytes: number
-): Promise<string | null> {
-  const target = await realpath(resolve(realRoot, path)).catch(() => null)
+): Promise<string | null | undefined> {
+  const target = await realpath(resolve(realRoot, path)).catch(() => undefined)
+  if (!target) {
+    return undefined
+  }
   // Byte-exact: Unicode or case folding would admit a sibling folder on Linux.
-  const inside = target ? relative(realRoot, target) : ''
-  if (
-    !target ||
-    !inside ||
-    inside === '..' ||
-    inside.startsWith(`..${sep}`) ||
-    isAbsolute(inside)
-  ) {
+  const inside = relative(realRoot, target)
+  if (!inside || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
     return null
   }
   return (await stat(target).then(
@@ -38,28 +39,42 @@ export async function acpFileMentionLinks(
   root: string,
   maxBytes: number
 ): Promise<ContentBlock[]> {
-  const paths = new Set(
-    texts.flatMap((text) =>
-      nativeChatTextAttachmentParts(text, true, () => true).flatMap((part) =>
-        part.path ? [part.path] : []
-      )
-    )
-  )
-  const realRoot = paths.size > 0 ? await realpath(root).catch(() => null) : null
+  const mentions = new Map<string, string>()
+  for (const text of texts) {
+    for (const { path, text: token } of nativeChatTextAttachmentParts(text, true, () => true)) {
+      if (path) {
+        mentions.set(token, path)
+      }
+    }
+  }
+  const realRoot = mentions.size > 0 ? await realpath(root).catch(() => null) : null
   if (!realRoot) {
     return []
   }
   const links = new Map<string, ContentBlock>()
-  for (const path of paths) {
+  for (const [token, path] of mentions) {
     // Punctuation after a mention belongs to the sentence unless the name itself exists.
     const trimmed = path.replace(TRAILING_PUNCTUATION, '')
-    const literal = await fileInside(realRoot, path, maxBytes)
-    const name = literal ? path : trimmed
-    const target =
-      literal ??
-      (trimmed && trimmed !== path ? await fileInside(realRoot, trimmed, maxBytes) : null)
-    if (target && !links.has(target)) {
-      links.set(target, { type: 'resource_link', uri: pathToFileURL(target).href, name })
+    const candidates = new Set([path, trimmed])
+    if (token === `@${path}`) {
+      // Each mark is its own piece: a name may end inside a run, as in `報告（草稿）。`.
+      const pieces = splitAtProseUrlTerminators(trimmed.slice(0, MAX_PROSE_SCAN_CHARS)).flatMap(
+        (piece, index) => (index % 2 === 1 ? [...piece] : [piece])
+      )
+      // Longest first, so a shorter file never wins over a longer name that exists.
+      for (let end = Math.min(pieces.length - 1, MAX_PROSE_CUTS); end > 0; end--) {
+        const cut = pieces.slice(0, end).join('')
+        candidates.add(cut).add(cut.replace(TRAILING_PUNCTUATION, ''))
+      }
+    }
+    for (const name of candidates) {
+      const target = await fileInside(realRoot, name, maxBytes)
+      if (target && !links.has(target)) {
+        links.set(target, { type: 'resource_link', uri: pathToFileURL(target).href, name })
+      }
+      if (target !== undefined) {
+        break
+      }
     }
   }
   return [...links.values()]

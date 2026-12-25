@@ -2,20 +2,13 @@
 import { getMarkdownFenceRanges } from './markdown-fence-scanner'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
 import { replaceInlineLinks } from './markdown-inline-links'
+import { decodeURIComponentOrOriginal } from '../text/lenient-uri-decoding'
 
 const MAX_NESTING_PASSES = 4
 const WEB_LINK_PROTOCOL_RE = /^(?:https?:\/\/|mailto:)/i
 const FILE_SCHEME_RE = /^file:(?:\/\/(?:localhost)?)?/i
 const FILE_AUTOLINK_RE = /<(file:\/\/[^\s<>]+)>/gi
 const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
-
-function safeDecode(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
 
 function stripQueryAndHash(value: string): string {
   const q = value.indexOf('?')
@@ -50,7 +43,7 @@ function normalizePath(target: string): string {
     trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
   const withoutScheme = unwrapped.replace(FILE_SCHEME_RE, '')
   const withoutSuffix = stripQueryAndHash(withoutScheme)
-  return trimTrailingSlashes(safeDecode(withoutSuffix).replaceAll('\\', '/'))
+  return trimTrailingSlashes(decodeURIComponentOrOriginal(withoutSuffix).replaceAll('\\', '/'))
 }
 
 function fileNameFromTarget(target: string): string {
@@ -72,6 +65,28 @@ function isPathLikeLabel(label: string, target: string): boolean {
   return normalizedLabel.includes('/') && normalizedLabel === normalizedTarget
 }
 
+/** Bare Markdown destinations break on whitespace or unbalanced parens; keep `<...>` when needed. */
+function needsAngleBrackets(rawUrl: string): boolean {
+  if (/\s/.test(rawUrl)) {
+    return true
+  }
+  let depth = 0
+  for (let i = 0; i < rawUrl.length; i += 1) {
+    const ch = rawUrl.charCodeAt(i)
+    if (ch === 92) {
+      i += 1
+    } else if (ch === 40) {
+      depth += 1
+    } else if (ch === 41) {
+      if (depth === 0) {
+        return true
+      }
+      depth -= 1
+    }
+  }
+  return depth !== 0
+}
+
 function unwrapOutsideFences(segment: string): string {
   const preserved: string[] = []
   const stash = (value: string): string => {
@@ -88,7 +103,8 @@ function unwrapOutsideFences(segment: string): string {
       text,
       (label, url, rawUrl, isImage) => {
         if (WEB_LINK_PROTOCOL_RE.test(url)) {
-          const raw = `${isImage ? '!' : ''}[${label}](${rawUrl})`
+          const destination = needsAngleBrackets(rawUrl) ? `<${rawUrl}>` : rawUrl
+          const raw = `${isImage ? '!' : ''}[${label}](${destination})`
           return isImage ? stash(restore(raw)) : raw
         }
         const restoredLabel = restore(label)

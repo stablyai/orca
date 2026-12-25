@@ -1,7 +1,11 @@
-// The epoch rules of the edge-native director's assign (director-removal.md §3). The host's object
+// The epoch rules of the edge-native director's assign. The host's object
 // is its placement: it keeps its assignment epoch across asks and bumps it only when the URL it
 // hands out changes (front door <-> edge), so a desktop holding the old epoch gets WRONG_CELL at
 // hello and re-asks, and a phone's invite move (which needs a strictly newer epoch) can follow.
+// The URL follows the ask's country or the host's DIRECTOR_FRONT_DOOR_HOSTS listing: listing or
+// unlisting a host hands it the other URL at its next ask, one epoch bump, its devices kept. A
+// listed host's URL no longer depends on where it asks from, so it never flips by country. A row a
+// legacy push left (no URL recorded) is answered the listed URL at its epoch, with no bump.
 import type { StoredAssignment } from './object-store'
 
 // How long a row naming another cell is left to the legacy director before this endpoint takes the

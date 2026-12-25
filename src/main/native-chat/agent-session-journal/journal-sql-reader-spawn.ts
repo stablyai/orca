@@ -1,4 +1,4 @@
-import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
+import { isBunAotHostProcess, spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
 
 export type JournalSqlReaderWorker = HostedWorkerThread
@@ -19,6 +19,10 @@ const spawnJournalSqlReaderThread: JournalSqlReaderSpawner = (workerPath, worker
   })
 
 let spawner = spawnJournalSqlReaderThread
+
+export function journalReaderSharesMemory(): boolean {
+  return spawner === spawnJournalSqlReaderThread && !isBunAotHostProcess()
+}
 
 /** Electron main hosts readers in a utility process; orcad and tests keep them as threads. */
 export function setJournalSqlReaderSpawner(next: JournalSqlReaderSpawner): void {

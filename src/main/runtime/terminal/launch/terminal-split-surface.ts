@@ -61,6 +61,9 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       createdWorktree,
       { wslUserAct: opts.wslUserAct === true }
     )
+    await this.checkFreshTerminalStart(workspace, workspace.path, parentTabId, {
+      command: opts.command
+    })
     const sourceAuthority = this.resolveTerminalSplitSourceAuthority(
       list,
       parentTabId,
@@ -99,7 +102,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       persistHostSessionBinding: true,
       ...teammateTerminalStart(list),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
-      // Layout-owner build: views mounting the pane from main's frame attach, never spawn.
+      // Views mounting the pane from main's frame attach, never spawn.
       ...this.paneStartStatusArgs({}),
       ...(sourceAuthority.persisted
         ? {
@@ -135,9 +138,9 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         awaitTerminalLaunchPaint(createdPty, opts.command)
       }
       this.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
-      this.setPairedRendererSessionOwnership(
+      this.pairedRendererTerminals.setOwned(
         createdPty.ptyId,
-        this.pairedRendererSessionOwnedPtyIds.has(pty.ptyId)
+        this.pairedRendererTerminals.ptyIds.has(pty.ptyId)
       )
     }
 
@@ -186,7 +189,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         revalidateSourceAuthority()
       }
       if (createdPty) {
-        this.publishPtyBackedMobileSessionTerminal(list, createdPty, {
+        this.ptyBackedSessionTabs.publish(list, createdPty, {
           tabId: parentTabId,
           leafId,
           title: null,
@@ -195,7 +198,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         })
       }
     } catch (error) {
-      this.setPairedRendererSessionOwnership(result.id, false)
+      this.pairedRendererTerminals.setOwned(result.id, false)
       let stopped = false
       try {
         stopped =

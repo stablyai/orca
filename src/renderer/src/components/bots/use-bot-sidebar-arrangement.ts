@@ -1,4 +1,3 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
@@ -10,7 +9,6 @@ import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import {
   canHidePoppedOut,
@@ -18,8 +16,10 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
 import {
-  selectBotStoreInstallationId,
-  selectStampedBotWorktrees,
+  useBotStoreInstallations,
+  useBotLineageChildren,
+  useStampedBotWorktrees,
+  workerStampsFor,
   useBotWorkerWorkspaceStatuses
 } from './use-bot-worker-statuses'
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
@@ -55,6 +55,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
+export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }
+
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
   /** The reader's own workers (`useBotsStatusWorkers`), whose activity orders it. */
@@ -66,35 +68,30 @@ export type BotHomeWorkersEntry = {
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
 export function useBotHomeWorkers(
-  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
+  homes: readonly BotHomeWorkerInput[],
+  botCount: number
 ): BotHomeWorkersEntry[] {
-  const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
-  const stampedRows = useAppStore(selectStampedBotWorktrees)
-  const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
-    homes
-      .map(({ bot }) => (bot ? (selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '') : ''))
-      .join('\n')
-  )
-  const workersByHome = useMemo(() => {
-    const installationIds = installationKey.split('\n')
-    return homes.map(
-      ({ home, bot }, index) =>
-        getBotWorkerWorktrees(
-          home,
-          childrenByParent,
-          bot
-            ? {
-                rows: stampedRows,
-                owner: {
+  const childrenByParent = useBotLineageChildren(homes.length > 0)
+  const stampedRows = useStampedBotWorktrees(botCount > 0)
+  const installations = useBotStoreInstallations(homes, ({ bot }) => bot?.hostId)
+  const workersByHome = useMemo(
+    () =>
+      homes.map(
+        ({ home, bot }) =>
+          getBotWorkerWorktrees(
+            home,
+            childrenByParent,
+            bot
+              ? workerStampsFor(stampedRows, {
                   botId: bot.id,
                   hostId: bot.hostId,
-                  installationId: installationIds[index] || undefined
-                }
-              }
-            : undefined
-        ).childWorktrees
-    )
-  }, [homes, childrenByParent, stampedRows, installationKey])
+                  installationId: installations.get(bot.hostId)
+                })
+              : undefined
+          ).childWorktrees
+      ),
+    [homes, childrenByParent, stampedRows, installations]
+  )
   const statusInputs = useMemo(
     () => homes.map(({ bot }, index) => ({ bot, workers: workersByHome[index]! })),
     [homes, workersByHome]

@@ -9,25 +9,38 @@ import { getPiSubagentSnapshotSourceLines } from './agent-status-subagent-roster
 
 export const ORCA_PI_AGENT_STATUS_EXTENSION_FILE = 'orca-agent-status.ts'
 
+const piSessionMetadata = [
+  'let sessionMetadata: Record<string, unknown> = {}',
+  'let runtimeOmpSessionMetadata: Record<string, unknown> = {}',
+  '',
+  'function updateSessionMetadata(ctx: unknown): void {',
+  '  const sessionManager = (ctx as { sessionManager?: { getSessionId?: () => unknown; getSessionFile?: () => unknown } } | null)?.sessionManager',
+  '  const sessionId = sessionManager?.getSessionId?.()',
+  '  const sessionFile = sessionManager?.getSessionFile?.()',
+  "  sessionMetadata = typeof sessionId === 'string' && sessionId ? {",
+  '    session_id: sessionId,',
+  "    ...(typeof sessionFile === 'string' && sessionFile ? { session_file: sessionFile } : {}),",
+  '  } : {}',
+  '}',
+  ''
+]
+
+export function getPiChatRosterExtensionSource(): string {
+  return [
+    'function isOmpRuntime(): boolean { return false }',
+    ...getPiSubagentSnapshotSourceLines(),
+    ...piSessionMetadata,
+    ...getPiAgentStatusHandlerSourceLines('pi', false)
+  ].join('\n')
+}
+
 /** Self-contained source runs inside Pi-family agents without Orca module imports. */
 export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): string {
   // OMP resumes by id; its persistent file path lets native chat skip discovery.
   const sessionMetadataSourceLines =
     kind !== 'omp'
       ? [
-          'let sessionMetadata: Record<string, unknown> = {}',
-          'let runtimeOmpSessionMetadata: Record<string, unknown> = {}',
-          '',
-          'function updateSessionMetadata(ctx: unknown): void {',
-          '  const sessionManager = (ctx as { sessionManager?: { getSessionId?: () => unknown; getSessionFile?: () => unknown } } | null)?.sessionManager',
-          '  const sessionId = sessionManager?.getSessionId?.()',
-          '  const sessionFile = sessionManager?.getSessionFile?.()',
-          "  sessionMetadata = typeof sessionId === 'string' && sessionId ? {",
-          '    session_id: sessionId,',
-          "    ...(typeof sessionFile === 'string' && sessionFile ? { session_file: sessionFile } : {}),",
-          '  } : {}',
-          '}',
-          '',
+          ...piSessionMetadata,
           'function updateRuntimeOmpSessionMetadata(ctx: unknown): void {',
           '  if (!isOmpRuntime()) return',
           '  const sessionManager = (ctx as { sessionManager?: { getSessionId?: () => unknown; getSessionFile?: () => unknown } } | null)?.sessionManager',
@@ -122,7 +135,7 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     ...(kind === 'pi' ? ['let piUiPromptDepth = 0', 'let piTurnInFlight = false'] : []),
     ...modelMetadataSourceLines,
     '',
-    ...getPiSubagentSnapshotSourceLines(),
+    ...getPiSubagentSnapshotSourceLines(kind),
     ...sessionMetadataSourceLines,
     '',
     '// Stat/mtime caching avoids reparsing endpoint files during streaming events.',
@@ -177,7 +190,7 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     '',
     ...getPiAgentStatusRuntimeDetectionSourceLines(kind),
     '',
-    'function post(hookEventName: string, extra: Record<string, unknown> = {}, final = false): void {',
+    'function enqueueStatusPost(hookEventName: string, extra: Record<string, unknown> = {}, final = false): void {',
     '  const ompRuntime = isOmpRuntime()',
     // Pin identity at event time because payload construction waits until delivery.
     '  const metadata = getPostSessionMetadata(ompRuntime)',
@@ -239,9 +252,10 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     '  ompRuntime: boolean,',
     '  final: boolean',
     '): Promise<void> {',
-    '  const coords = resolveHookCoords()',
     '  const paneKey = process.env.ORCA_PANE_KEY',
-    '  if (!coords.port || !coords.token || !paneKey) return',
+    '  if (!paneKey) return',
+    '  const coords = resolveHookCoords()',
+    '  if (!coords.port || !coords.token) return',
     '  const url = `http://127.0.0.1:${coords.port}${resolveHookPath(ompRuntime)}`',
     '  const bodyWith = (subagents: Record<string, unknown>): string => JSON.stringify({',
     '    paneKey,',

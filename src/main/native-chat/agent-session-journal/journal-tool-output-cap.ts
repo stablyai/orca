@@ -98,12 +98,17 @@ export function withUncappedToolOutput(
 }
 
 /** A payload this cap cut for good, not a running call's temporary preview, which completion replaces. */
-function isCapCut(payload: AgentJournalBoundedPayload): boolean {
+export function isCapCut(payload: AgentJournalBoundedPayload): boolean {
   return (
     payload.truncated &&
     payload.byteLength > JOURNAL_TOOL_OUTPUT_CAP_BYTES &&
     payload.head.includes(capMarker(payload.byteLength))
   )
+}
+
+export function matchesSavedPrefix(output: AgentJournalBoundedPayload, text: string) {
+  const cut = output.truncated ? output.head.indexOf(capMarker(output.byteLength)) : -1
+  return output.head.startsWith(text) || (cut > 0 && text.startsWith(output.head.slice(0, cut)))
 }
 
 /** Whether `text` is the whole output a saved cut payload was cut from: same length and digest. */
@@ -132,4 +137,15 @@ export function withSavedCutOutput(
       isWholeOfCutOutput(body.output.head, kept.output))
     ? { ...body, output: kept.output }
     : body
+}
+
+type Output = AgentJournalBoundedPayload | undefined
+export function lessOutput(a: Output, b: Output) {
+  if (!a || !b || a.byteLength <= b.byteLength) {
+    return !b
+  }
+  if (!a.truncated || !a.head || isCapCut(a)) {
+    return true
+  }
+  return Buffer.byteLength(b.head) <= Buffer.byteLength(a.head)
 }

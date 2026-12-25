@@ -5,9 +5,12 @@ import { connectivityHandoffs } from '../../transport/connection/connectivity-ha
 let appStateHandler: ((state: string) => void) | null = null
 let networkHandler: ((state: NetworkState) => void) | null = null
 let initialState: Promise<NetworkState>
-let currentIp = '192.168.1.42'
+let currentIp: string | null = '192.168.1.42'
 let currentOs = 'android'
 let currentAppState = 'active'
+const getIpAddressAsyncMock = vi.fn(() =>
+  currentIp === null ? Promise.reject(new Error('ip unavailable')) : Promise.resolve(currentIp)
+)
 vi.mock('react-native', () => ({
   Platform: {
     get OS() {
@@ -31,7 +34,7 @@ vi.mock('expo-network', () => ({
     { remove: () => void (networkHandler = null) }
   ),
   getNetworkStateAsync: () => initialState,
-  getIpAddressAsync: () => Promise.resolve(currentIp)
+  getIpAddressAsync: () => getIpAddressAsyncMock()
 }))
 import { subscribeConnectionRevivalTriggers } from './connection-revival-triggers'
 const net = (type: NetworkStateType, isConnected: boolean, isInternetReachable = isConnected) =>
@@ -47,10 +50,11 @@ describe('subscribeConnectionRevivalTriggers', () => {
     currentAppState = 'active'
     currentIp = '192.168.1.42'
     initialState = Promise.resolve(net(NetworkStateType.WIFI, true))
+    getIpAddressAsyncMock.mockClear()
   })
   afterEach(() => void (appStateHandler = networkHandler = null))
 
-  it('deduplicates Android repeats on unchanged IP while nudging IP, type, iOS updates, and offline cold start', async () => {
+  it('deduplicates Android repeats on unchanged IP while nudging IP, type, and offline cold start', async () => {
     const reasons: ('app-resume' | 'network-change')[] = []
     const unsub = subscribeConnectionRevivalTriggers((r) => reasons.push(r))
     await flush()
@@ -87,12 +91,90 @@ describe('subscribeConnectionRevivalTriggers', () => {
     await fire(NetworkStateType.WIFI, true)
     expect([cold, connectivityHandoffs.current()]).toEqual([['network-change'], handoffs + 2])
     unsubCold()
+  })
+
+  it('deduplicates iOS repeats while nudging genuine IP, VPN, cellular, and offline-to-online transitions', async () => {
     currentOs = 'ios'
-    const ios: ('app-resume' | 'network-change')[] = []
-    const unsubIos = subscribeConnectionRevivalTriggers((r) => ios.push(r))
+    const reasons: ('app-resume' | 'network-change')[] = []
+    const unsub = subscribeConnectionRevivalTriggers((r) => reasons.push(r))
+    await flush()
+
+    for (let i = 0; i < 8; i++) {
+      await fire(NetworkStateType.WIFI, true)
+    }
+    expect(reasons).toEqual([])
+
+    // Wi-Fi subnet change nudges once; repeats on the new IP are suppressed.
+    currentIp = '10.0.5.19'
     await fire(NetworkStateType.WIFI, true)
     await fire(NetworkStateType.WIFI, true)
-    expect(ios).toEqual(['network-change', 'network-change'])
-    unsubIos()
+    expect(reasons).toHaveLength(1)
+
+    // Offline -> online Wi-Fi nudges once; repeats stay quiet.
+    await fire(NetworkStateType.NONE, false)
+    await fire(NetworkStateType.WIFI, true)
+    await fire(NetworkStateType.WIFI, true)
+    expect(reasons).toHaveLength(2)
+
+    // Wi-Fi -> VPN (UNKNOWN on iOS) nudges once; repeated UNKNOWN callbacks stay quiet.
+    await fire(NetworkStateType.UNKNOWN, true)
+    await fire(NetworkStateType.UNKNOWN, true)
+    await fire(NetworkStateType.UNKNOWN, true)
+    expect(reasons).toHaveLength(3)
+
+    // VPN on Wi-Fi -> VPN on cellular drops en0 IPv4 to 0.0.0.0: nudges once, then suppresses repeats.
+    currentIp = '0.0.0.0'
+    await fire(NetworkStateType.UNKNOWN, true)
+    await fire(NetworkStateType.UNKNOWN, true)
+    expect(reasons).toHaveLength(4)
+
+    // VPN returning to Wi-Fi restores en0 IPv4: nudges once.
+    currentIp = '192.168.1.42'
+    await fire(NetworkStateType.UNKNOWN, true)
+    await fire(NetworkStateType.UNKNOWN, true)
+    expect(reasons).toHaveLength(5)
+
+    // Real iOS cellular returns 0.0.0.0 (no en* IPv4): type change nudges once, repeats inside 60s stay quiet.
+    currentIp = '0.0.0.0'
+    await fire(NetworkStateType.CELLULAR, true)
+    await fire(NetworkStateType.CELLULAR, true)
+    await fire(NetworkStateType.CELLULAR, true)
+    expect(reasons).toHaveLength(6)
+
+    // Rejected or empty IP lookup stays quiet across repeated callbacks.
+    currentIp = null
+    await fire(NetworkStateType.CELLULAR, true)
+    currentIp = ''
+    await fire(NetworkStateType.CELLULAR, true)
+    expect(reasons).toHaveLength(6)
+
+    // Offline cold start on iOS nudges once connectivity arrives.
+    unsub()
+    currentIp = '0.0.0.0'
+    initialState = Promise.resolve(net(NetworkStateType.NONE, false))
+    const cold: ('app-resume' | 'network-change')[] = []
+    const unsubCold = subscribeConnectionRevivalTriggers((r) => cold.push(r))
+    await flush()
+    currentIp = '192.168.1.42'
+    await fire(NetworkStateType.WIFI, true)
+    await fire(NetworkStateType.WIFI, true)
+    expect(cold).toEqual(['network-change'])
+    unsubCold()
+  })
+
+  it('skips IP lookups on web so expo-network never fetches external IP services', async () => {
+    currentOs = 'web'
+    const reasons: ('app-resume' | 'network-change')[] = []
+    const unsub = subscribeConnectionRevivalTriggers((r) => reasons.push(r))
+    await flush()
+    await fire(NetworkStateType.UNKNOWN, true)
+    currentAppState = 'background'
+    appStateHandler?.('background')
+    currentAppState = 'active'
+    appStateHandler?.('active')
+    await flush()
+    expect(reasons).toEqual(['network-change', 'app-resume'])
+    expect(getIpAddressAsyncMock).not.toHaveBeenCalled()
+    unsub()
   })
 })
