@@ -2,19 +2,16 @@ import {
   captureAgentCliPolicy,
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import type { AgentCliAutoUpdateState } from '../../shared/updater/agent-cli-update-mode'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { consentWrite } from './agent-cli-consent'
-import { cachedTarget } from './agent-cli-auto-update-offer'
 
 type Fence = ReturnType<typeof captureAgentCliPolicy>
 export function createAgentCliSchedule(
   store: Pick<RuntimeStore, 'onSettingsChanged'>,
   automatic: (fence: Fence) => boolean,
-  busy: () => boolean,
   evaluate: (fence: Fence) => Promise<unknown>,
   queued: () => AbortController | undefined,
-  notify: (state: AgentCliAutoUpdateState) => void,
+  idle: () => void,
   start: () => Promise<void>
 ) {
   let current = captureAgentCliPolicy()
@@ -29,7 +26,7 @@ export function createAgentCliSchedule(
     if (current !== captureAgentCliPolicy()) {
       current = captureAgentCliPolicy()
       cancel()
-      notify({ agent: 'claude', status: 'idle' })
+      idle()
     }
     schedule()
   })
@@ -51,16 +48,8 @@ export function createAgentCliSchedule(
       const due = timer
       const fence = captureAgentCliPolicy()
       try {
-        if (automatic(fence) && !busy()) {
-          if (!cachedTarget()) {
-            const releases = await import('./agent-cli-latest-release')
-            if (automatic(fence)) {
-              await releases.latestAgentCliReleaseWithFreshness({ kind: 'claude' })
-            }
-          }
-          if (due === timer) {
-            await evaluate(fence)
-          }
+        if (automatic(fence)) {
+          await evaluate(fence)
         }
       } catch (error) {
         console.warn('[agent-cli-update] Scheduled check failed', error)

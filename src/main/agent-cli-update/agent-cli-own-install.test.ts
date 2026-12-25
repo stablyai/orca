@@ -28,8 +28,42 @@ vi.mock('./agent-cli-system-package', () => ({
 }))
 
 import { invalidateAgentCliReleaseCache } from './agent-cli-latest-release'
+import { directAutoInstall } from './agent-cli-auto-update-admission'
 import { findOwnAgentCli } from './agent-cli-own-install'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
+
+it.skipIf(process.platform === 'win32')(
+  'rejects a shadowing shim and a replacement link instead of probing a second installation',
+  async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'direct-cli-')))
+    const program = join(home, '.local/bin/omp')
+    const other = join(home, 'mise')
+    const magic =
+      process.platform === 'darwin' ? [0xcf, 0xfa, 0xed, 0xfe] : [0x7f, 0x45, 0x4c, 0x46]
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'main')
+    launchEnv.HOME = home
+    launchEnv.PATH = dirname(program)
+    try {
+      await mkdir(dirname(program), { recursive: true, mode: 0o700 })
+      await writeFile(program, Buffer.from(magic), { mode: 0o755 })
+      await writeFile(other, Buffer.from(magic), { mode: 0o755 })
+      resolveCliCommandAsync.mockResolvedValue(program)
+      expect((await directAutoInstall('omp', {}))?.cli.program).toBe(program)
+      resolveCliCommandAsync.mockResolvedValue(other)
+      expect(await directAutoInstall('omp', {})).toBeNull()
+      resolveCliCommandAsync.mockResolvedValue(program)
+      await rm(program)
+      await symlink(other, program)
+      expect(await directAutoInstall('omp', {})).toBeNull()
+    } finally {
+      delete launchEnv.HOME
+      launchEnv.PATH = ''
+      vi.unstubAllEnvs()
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)
 
 // Volta's shims as volta-core writes them: a .cmd script on Windows, a link to volta-shim elsewhere.
 // Its record of what each one runs is laid out as Volta 2.0.2 writes it.

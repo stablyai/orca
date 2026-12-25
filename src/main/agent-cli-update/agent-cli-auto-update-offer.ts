@@ -7,8 +7,16 @@ import {
 import { getActiveAgentCliPolicy } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { hostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
 import { CLAUDE_MANAGED_RUNTIME } from '../claude/managed-runtime/claude-managed-runtime'
-import { findOwnAgentCli } from './agent-cli-own-install'
-import { isAgentCliAutoUpdateEligible } from './agent-cli-auto-update-admission'
+import { findOwnAgentCli, type OwnAgentCli } from './agent-cli-own-install'
+import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import { installedVersion } from './agent-cli-installed-version'
+import { agentCliUpdateDefinition } from './agent-cli-update-agents'
+import { readWhenIdle } from './agent-cli-update-gate'
+import {
+  allowsDirectUpdate,
+  directAutoInstall,
+  isAgentCliAutoUpdateEligible
+} from './agent-cli-auto-update-admission'
 
 export function cachedTarget() {
   const pin = CLAUDE_MANAGED_RUNTIME.pinWithFreshness?.()
@@ -41,4 +49,46 @@ export async function agentCliAutoUpdateOffer(
   return (await isAgentCliAutoUpdateEligible({ ...candidate, cli, installedVersion }))
     ? { candidate, cli, targetVersion, settings, installedVersion }
     : undefined
+}
+
+export async function directAutoOffer(
+  agent: 'omp' | 'copilot',
+  settings: ReturnType<RuntimeStore['getSettings']>,
+  valid: () => boolean
+) {
+  return readWhenIdle(agent, async () => {
+    const install = await directAutoInstall(agent, settings)
+    if (!install || !valid() || !(await allowsDirectUpdate(agent, install.cli.env)) || !valid()) {
+      return
+    }
+    const { cli, stamp } = install
+    const version = await installedVersion(agent, cli, agent === 'copilot')
+    if (!version || !/^\d+\.\d+\.\d+$/.test(version) || !valid()) {
+      return
+    }
+    const source = agentCliUpdateDefinition(agent).latest(version, cli.realPath)
+    const { latestAgentCliReleaseWithFreshness } = await import('./agent-cli-latest-release')
+    const release = await latestAgentCliReleaseWithFreshness(source)
+    const targetVersion = release.value
+    if (
+      !release.fresh ||
+      !targetVersion ||
+      !/^\d+\.\d+\.\d+$/.test(targetVersion) ||
+      compareAppVersions(version, targetVersion) >= 0
+    ) {
+      return
+    }
+    const resolve = async (after: boolean) => {
+      const current = await directAutoInstall(agent, settings)
+      return current && (after || current.stamp === stamp) ? current.cli : null
+    }
+    const admit = async (current: OwnAgentCli, installed: string) => {
+      if (installed !== version || !(await allowsDirectUpdate(agent, current.env))) {
+        return false
+      }
+      const latest = await latestAgentCliReleaseWithFreshness(source)
+      return latest.fresh && latest.value === targetVersion
+    }
+    return { cli, targetVersion, installedVersion: version, resolve, admit }
+  })
 }

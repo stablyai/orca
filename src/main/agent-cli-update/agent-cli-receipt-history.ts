@@ -44,7 +44,7 @@ export class ReceiptHistory {
       const saved = await write().catch(() => undefined)
       if (saved !== undefined) {
         this.resume = undefined
-        return saved ? notifyAgentCliUpdateFinished('claude') : Promise.reject(failed)
+        return saved ? notifyAgentCliUpdateFinished(saved.agent) : Promise.reject(failed)
       }
       if (!delay) {
         let flight: Promise<void> | undefined
@@ -56,9 +56,9 @@ export class ReceiptHistory {
     throw failed
   }
 
-  scheduled(targetVersion: string): Receipt {
+  scheduled(agent: Receipt['agent'], targetVersion: string): Receipt {
     const requestId = randomUUID()
-    return { agent: 'claude', requestId, targetVersion, retryUsed: false, outcome: 'deferred' }
+    return { agent, requestId, targetVersion, retryUsed: false, outcome: 'deferred' }
   }
 
   async recover(rows: Receipt[]) {

@@ -45,6 +45,24 @@ export async function checkThroughGate(
   }
 }
 
+/** A scheduled probe never substitutes the last manual answer or races a pending update. */
+export async function readWhenIdle<T>(
+  agent: AgentCliUpdateAgent,
+  read: () => Promise<T>
+): Promise<T | undefined> {
+  const gate = gateFor(agent)
+  if (gate.update || gate.checks.size) {
+    return
+  }
+  const running = read()
+  gate.checks.add(running)
+  try {
+    return await running
+  } finally {
+    gate.checks.delete(running)
+  }
+}
+
 /** Runs `update` after the agent's running checks finish; no new one starts until it ends. */
 export async function updateThroughGate(
   agent: AgentCliUpdateAgent,

@@ -1,6 +1,6 @@
 import { lstat, readFile, readlink, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -18,7 +18,11 @@ import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
 import { claudeManagedSettingsFile } from '../claude/configuration/claude-managed-settings-file'
 import type { AgentCliLookupResult } from './agent-cli-cached-lookup'
-import type { AgentCliUpdateSettings, OwnAgentCli } from './agent-cli-own-install'
+import {
+  findOwnAgentCli,
+  type AgentCliUpdateSettings,
+  type OwnAgentCli
+} from './agent-cli-own-install'
 
 type Candidate = {
   remote?: boolean
@@ -151,5 +155,97 @@ export async function isAgentCliAutoUpdateEligible({
     )
   } catch {
     return false
+  }
+}
+
+const copilotSettings = lazyZodSchema(() =>
+  z.object({
+    autoUpdate: z.literal(true).optional(),
+    autoUpdatesChannel: z.literal('stable').optional()
+  })
+)
+
+export async function allowsDirectUpdate(agent: 'omp' | 'copilot', env: Record<string, string>) {
+  if (agent === 'copilot') {
+    if (env.COPILOT_HOME || /^(0|false)$/i.test(env.COPILOT_AUTO_UPDATE ?? '')) {
+      return false
+    }
+    try {
+      const json = await readFile(join(homedir(), '.copilot/settings.json'), 'utf8')
+      return copilotSettings.safeParse(JSON.parse(withoutByteOrderMark(json))).success
+    } catch (error) {
+      return isDefinitiveAbsence(error)
+    }
+  }
+  const { ompAgentDir, ompDefaultAgentDir, readOmpSettings } =
+    await import('../omp/omp-mcp-servers')
+  const config = await readOmpSettings(ompAgentDir(env) ?? ompDefaultAgentDir(homedir(), env))
+  if (!config) {
+    return false
+  }
+  const update = config.update
+  return (
+    (config['update.channel'] === undefined || config['update.channel'] === 'stable') &&
+    config['update.auto'] !== false &&
+    (update === undefined ||
+      (update !== null &&
+        typeof update === 'object' &&
+        (!('channel' in update) || update.channel === 'stable') &&
+        (!('auto' in update) || update.auto !== false)))
+  )
+}
+
+/** Never follow a package shim or an alternate installation, including after a failed replacement. */
+export async function directAutoInstall(agent: 'omp' | 'copilot', settings: AgentCliUpdateSettings) {
+  if (
+    !supportsAgentCliAutoUpdate() ||
+    !isTuiAgentEnabled(agent, settings.disabledTuiAgents) ||
+    hasExplicitTuiLaunchCommand(settings, agent)
+  ) {
+    return null
+  }
+  const home = homedir()
+  const program = join(home, '.local/bin', agent)
+  try {
+    const file = await lstat(program)
+    const uid = process.getuid?.()
+    if (
+      !file.isFile() ||
+      file.uid !== uid ||
+      file.nlink !== 1 ||
+      !(file.mode & 0o100) ||
+      file.mode & 0o6022
+    ) {
+      return null
+    }
+    for (const folder of [join(home, '.local'), dirname(program)]) {
+      const dir = await lstat(folder)
+      if (!dir.isDirectory() || dir.uid !== uid || dir.mode & 0o022 || !(dir.mode & 0o200)) {
+        return null
+      }
+    }
+    const cli = await findOwnAgentCli(agent, settings, program)
+    if (
+      !cli ||
+      cli.env.HOME !== home ||
+      disablesUpdates(cli.env) ||
+      (agent === 'omp' && !cli.env.PATH)
+    ) {
+      return null
+    }
+    const head = await readFileHead(program, NATIVE_EXECUTABLE_HEAD_BYTES)
+    if (
+      !hasNativeExecutableMagic(head) ||
+      (process.platform === 'linux' ? head[0] !== 0x7f : ![0xcf, 0xca].includes(head[0]))
+    ) {
+      return null
+    }
+    // OMP selects the update target by searching PATH again.
+    if (agent === 'omp') {
+      cli.env = { ...cli.env, PATH: [dirname(program), cli.env.PATH].join(delimiter) }
+    }
+    return { cli, stamp: [file.dev, file.ino, file.ctimeMs, file.size].join(':') }
+  } catch {
+    return null
   }
 }
