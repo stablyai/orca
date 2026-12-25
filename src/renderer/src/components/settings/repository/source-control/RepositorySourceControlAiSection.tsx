@@ -26,13 +26,18 @@ type RepositorySourceControlAiSectionProps = {
   updateRepo: (repoId: string, updates: SourceControlAiRepoUpdate) => void | Promise<boolean>
   /** Lets the text pickers save model lists the repository's host reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  /** Reports unsaved template/arguments drafts so leaving Settings asks before discarding them. */
+  onDraftDirtyChange?: (dirty: boolean) => void
+  discardSignal?: number
 }
 
 /** Persist simple controls immediately; draft CLI args/templates until per-action Save, matching global recipes. */
 export function RepositorySourceControlAiSection({
   repo,
   updateRepo,
-  writeSourceControlAiSettings
+  writeSourceControlAiSettings,
+  onDraftDirtyChange,
+  discardSignal
 }: RepositorySourceControlAiSectionProps): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStoreFields(
@@ -79,7 +84,9 @@ export function RepositorySourceControlAiSection({
     persistedRepoAi,
     settings,
     source,
-    updateRepo
+    updateRepo,
+    onDraftDirtyChange,
+    discardSignal
   })
 
   return (
