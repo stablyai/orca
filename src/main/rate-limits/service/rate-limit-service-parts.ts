@@ -129,7 +129,10 @@ export function createRateLimitServiceParts(host: {
       kimi: (...args) => siblings.kimi.runCycle(...args),
       grok: (...args) => siblings.grok.runCycle(...args),
       cursor: (...args) => siblings.cursor.runCycle(...args),
-      copilot: (...args) => siblings.copilot.runCycle(...args),
+      copilot: async (...args) => {
+        // The extra await publishes this reading before a queued read marks its own as loading.
+        await siblings.copilot.runCycle(...args)
+      },
       openCodeGo: (...args) => siblings.openCodeGo.runCycle(...args),
       zcode: (...args) => siblings.zcode.runCycle(...args),
       deepSeek: (...args) => siblings.deepSeek.runCycle(...args)
