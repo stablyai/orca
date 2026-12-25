@@ -12,13 +12,7 @@ import {
 } from '../../../../shared/github/repositories/links'
 import { normalizeGitHubLinkQuery } from '../../../../shared/new-workspace/github-links'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
-import { getWorkspaceSourceProvider } from '../../../../shared/new-workspace/workspace-source'
-import {
-  canUseIssueCommandForLinkedItemProvider,
-  getWorkspaceSeedName,
-  DEFAULT_ISSUE_COMMAND_TEMPLATE,
-  renderIssueCommandTemplate
-} from '@/lib/workspace/creation/new-workspace'
+import { getWorkspaceSeedName } from '@/lib/workspace/creation/new-workspace'
 import { getSetupConfig } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
@@ -39,7 +33,7 @@ export function useDerivedComposerState(
   >
 ) {
   const t = useTranslate()
-  const { enableIssueAutomation, sparsePresetsByRepo, worktreesByRepo } = groups.composerTargetStore
+  const { sparsePresetsByRepo, worktreesByRepo } = groups.composerTargetStore
   const { selectedProjectGroup } = groups.initialTargetState
   const {
     isProjectGroupTarget,
@@ -48,12 +42,10 @@ export function useDerivedComposerState(
     selectedRepoHookContextKey,
     selectedRepoIsGit
   } = groups.runtimeTargetSelection
-  const { agentPrompt, linkedWorkItem, name } = groups.sourceContextState
+  const { agentPrompt, name } = groups.sourceContextState
   const { linkedIssue, linkedPR } = groups.workspaceIdentityState
   const {
     checkedHooksContextKey,
-    hasLoadedIssueCommand,
-    issueCommandTemplate,
     linkDebouncedQuery,
     linkDirectItem,
     linkItems,
@@ -169,7 +161,6 @@ export function useDerivedComposerState(
     setupSupport !== 'unsupported',
     isSetupCheckPending
   )
-  const linkedWorkItemProvider = linkedWorkItem ? getWorkspaceSourceProvider(linkedWorkItem) : null
 
   // Blank unseeded names need globally unique creature names; exclude retired paths too.
   const retiredNamesRefreshKey = useMemo(
@@ -199,25 +190,6 @@ export function useDerivedComposerState(
       }),
     [agentPrompt, fallbackCreatureName, linkedPR, name, parsedLinkedIssueNumber]
   )
-
-  // Why: Jira/Linear use sentinel numbers that are invalid in legacy {{issue}} templates.
-  const shouldApplyLinkedOnlyTemplate =
-    enableIssueAutomation &&
-    !agentPrompt.trim() &&
-    Boolean(linkedWorkItem) &&
-    hasLoadedIssueCommand &&
-    canUseIssueCommandForLinkedItemProvider(linkedWorkItemProvider)
-
-  const linkedOnlyTemplatePrompt = useMemo(() => {
-    if (!shouldApplyLinkedOnlyTemplate || !linkedWorkItem) {
-      return ''
-    }
-    const template = issueCommandTemplate.trim() || DEFAULT_ISSUE_COMMAND_TEMPLATE
-    return renderIssueCommandTemplate(template, {
-      issueNumber: linkedWorkItem.type === 'issue' ? linkedWorkItem.number : null,
-      artifactUrl: linkedWorkItem.url
-    })
-  }, [issueCommandTemplate, linkedWorkItem, shouldApplyLinkedOnlyTemplate])
 
   const normalizedLinkQuery = useMemo(
     () => normalizeGitHubLinkQuery(linkDebouncedQuery),
@@ -275,8 +247,6 @@ export function useDerivedComposerState(
     shouldWaitForSetupCheck,
     fallbackCreatureName,
     workspaceSeedName,
-    shouldApplyLinkedOnlyTemplate,
-    linkedOnlyTemplatePrompt,
     normalizedLinkQuery,
     filteredLinkItems
   }

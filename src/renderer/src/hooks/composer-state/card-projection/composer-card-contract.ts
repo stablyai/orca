@@ -98,7 +98,6 @@ export type ComposerCardActionProps = {
   showCreateMultiple: boolean
   onCreateMultipleChange: ComposerGroups['asyncComposerState']['setCreateMultiple']
   onAgentPromptChange: ComposerGroups['sourceContextState']['setAgentPrompt']
-  linkedOnlyTemplatePreview: string | null
   getAttachmentLabel: (pathValue: string) => string
   onNativeFileDrop?: ComposerGroups['attachmentDropState']['applyNativeDrop']
   onAddAttachment: () => void

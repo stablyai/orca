@@ -89,10 +89,8 @@ export function buildComposerCardProps(groups: ComposerGroups) {
   } = groups.asyncComposerState
   const {
     filteredLinkItems,
-    linkedOnlyTemplatePrompt,
     normalizedLinkQuery,
     sparseError,
-    shouldApplyLinkedOnlyTemplate,
     workspaceSeedName,
     sparsePresets,
     groupSetup
@@ -221,7 +219,6 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     onCreateMultipleChange: setCreateMultiple,
     agentPrompt,
     onAgentPromptChange: setAgentPrompt,
-    linkedOnlyTemplatePreview: shouldApplyLinkedOnlyTemplate ? linkedOnlyTemplatePrompt : null,
     attachmentPaths,
     getAttachmentLabel,
     // Quick create has no attachment display or launch-prompt destination.

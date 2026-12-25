@@ -1,4 +1,3 @@
-import type { IssueCommandReadResult } from '../../../../shared/rpc-contract/repo-rpc-results'
 import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import type {
@@ -23,42 +22,18 @@ import {
 export function useComposerAsyncState(
   groups: Pick<
     ComposerGroups,
-    | 'composerTargetStore'
-    | 'runtimeTargetSelection'
-    | 'sourceContextState'
-    | 'workspaceIdentityState'
+    'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const {
-    enableIssueAutomation,
-    initialGitHubWorkItem,
-    initialName,
-    initialRepoId,
-    newWorkspaceDraft,
-    persistDraft
-  } = groups.composerTargetStore
-  const { selectedRepo, selectedRepoConnectionId, selectedRepoHookContextKey, selectedRepoIsGit } =
-    groups.runtimeTargetSelection
+  const { initialGitHubWorkItem, initialName, initialRepoId, newWorkspaceDraft, persistDraft } =
+    groups.composerTargetStore
+  const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
   const { agentPrompt, draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
     groups.sourceContextState
-  const { connectionId } = groups.workspaceIdentityState
 
   const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
 
   const [checkedHooksContextKey, setCheckedHooksContextKey] = useState<string | null>(null)
-
-  const [loadedIssueCommand] = useState<{
-    contextKey: string
-    result: IssueCommandReadResult
-  } | null>(null)
-
-  const currentIssueCommand =
-    loadedIssueCommand?.contextKey === selectedRepoHookContextKey ? loadedIssueCommand.result : null
-
-  const issueCommandTemplate = currentIssueCommand?.effectiveContent ?? ''
-
-  const hasLoadedIssueCommand =
-    !selectedRepoIsGit || !enableIssueAutomation || currentIssueCommand !== null
 
   const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
 
@@ -188,8 +163,6 @@ export function useComposerAsyncState(
   // Keep the once-mounted drop listener fresh without resubscribing and reordering composerDropStack.
   const agentPromptRef = useRef(agentPrompt)
 
-  const connectionIdRef = useRef(connectionId)
-
   const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
 
   // Why: compare the full host-aware identity before linking a pasted PR URL to this repo.
@@ -197,22 +170,16 @@ export function useComposerAsyncState(
 
   const selectedRepoPath = selectedRepo?.path
 
-  const selectedRepoPathRef = useRef<string | undefined>(selectedRepoPath)
-
   useEffect(() => {
     agentPromptRef.current = agentPrompt
-    connectionIdRef.current = connectionId
     selectedRepoConnectionIdRef.current = selectedRepoConnectionId
-    selectedRepoPathRef.current = selectedRepoPath
-  }, [agentPrompt, connectionId, selectedRepoConnectionId, selectedRepoPath])
+  }, [agentPrompt, selectedRepoConnectionId])
 
   return {
     yamlHooks,
     setYamlHooks,
     checkedHooksContextKey,
     setCheckedHooksContextKey,
-    issueCommandTemplate,
-    hasLoadedIssueCommand,
     setupDecision,
     setSetupDecision,
     setupAgentStartupPolicy,

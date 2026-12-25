@@ -67,8 +67,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   const asyncComposerState = useComposerAsyncState({
     composerTargetStore,
     runtimeTargetSelection,
-    sourceContextState,
-    workspaceIdentityState
+    sourceContextState
   })
   const providerRuntimeSync = useComposerProviderRuntimeSync({
     composerTargetStore,
