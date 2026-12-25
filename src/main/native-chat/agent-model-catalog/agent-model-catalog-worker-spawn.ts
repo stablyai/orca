@@ -91,6 +91,9 @@ class ListingWorkerChildProcess extends EventEmitter {
   get signalCode() {
     return this.worker.signalCode
   }
+  get numericIdentityRetired() {
+    return this.outcomeLost
+  }
 
   kill(): boolean {
     if (this.worker.closed) {
