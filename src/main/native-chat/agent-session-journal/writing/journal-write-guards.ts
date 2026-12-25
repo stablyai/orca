@@ -6,6 +6,7 @@ export class AgentSessionJournalError extends Error {
       | 'journal_read_only'
       | 'journal_stale_fence'
       | 'journal_closed'
+      | 'journal_position_lost'
       | 'journal_submission_exists'
       | 'journal_row_rejected',
     message: string,
@@ -31,19 +32,6 @@ export function assertJournalFence(fence: number, highestFence: number): void {
     throw new AgentSessionJournalError(
       'journal_stale_fence',
       `fence ${fence} is behind the journal's ${highestFence}`
-    )
-  }
-}
-
-/** Reusing a submission ID would reset settled state and deliver twice. */
-export function assertSubmissionIdUnused(
-  submissions: Pick<ReadonlyMap<string, unknown>, 'has'>,
-  clientMessageId: string
-): void {
-  if (submissions.has(clientMessageId)) {
-    throw new AgentSessionJournalError(
-      'journal_submission_exists',
-      `a submission ${clientMessageId} is already recorded`
     )
   }
 }

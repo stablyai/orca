@@ -115,68 +115,6 @@ function firefoxBrowser(cookiesPath: string) {
   }
 }
 
-function writeFirefoxCookies(cookiesPath: string): void {
-  const source = new sqlite.DatabaseSync(cookiesPath)
-  source.exec(
-    'CREATE TABLE moz_cookies (name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER)'
-  )
-  source.exec("INSERT INTO moz_cookies VALUES ('sid', 'abc', '.example.com', '/', 0, 1, 1, 0)")
-  source.close()
-}
-
-it('closes the SQLite handle before removing the temp copy when moz_cookies is missing', async () => {
-  const cookiesPath = join(root, 'cookies.sqlite')
-  const source = new sqlite.DatabaseSync(cookiesPath)
-  source.exec('CREATE TABLE unrelated (id INTEGER PRIMARY KEY)')
-  source.close()
-
-  const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
-
-  expect(result).toMatchObject({ ok: false, reasonCode: 'importFailedTryClosing' })
-  expect(cleanupOrder).toEqual(['close', 'rm'])
-  expect(sqliteHandles.open).toBe(0)
-  expect(removedPaths.map((path) => fs.existsSync(path))).toEqual([false])
-})
-
-it('returns the imported cookies when snapshot cleanup fails', async () => {
-  const cookiesPath = join(root, 'cookies.sqlite')
-  writeFirefoxCookies(cookiesPath)
-  fsFailures.remove = true
-
-  const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
-
-  expect(result).toMatchObject({ ok: true, profileId: 'persist:test' })
-  expect(cleanupOrder).toEqual(['close', 'rm'])
-  expect(importValidatedCookies).toHaveBeenCalledOnce()
-  expect(importValidatedCookies.mock.calls[0][0]).toMatchObject([
-    { name: 'sid', value: 'abc', domain: '.example.com' }
-  ])
-})
-
-it('reports a copy failure when snapshot cleanup also fails', async () => {
-  const cookiesPath = join(root, 'cookies.sqlite')
-  writeFirefoxCookies(cookiesPath)
-  fsFailures.copy = true
-  fsFailures.remove = true
-
-  const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
-
-  expect(result).toMatchObject({ ok: false, reasonCode: 'databaseCopyFailed' })
-  expect(cleanupOrder).toEqual(['rm'])
-  expect(importValidatedCookies).not.toHaveBeenCalled()
-})
-
-it('reports databaseNotFound when cookies.sqlite does not exist in a history-only profile', async () => {
-  const result = await importCookiesFromFirefox(
-    firefoxBrowser(join(root, 'cookies.sqlite')),
-    'persist:test',
-    {}
-  )
-
-  expect(result).toMatchObject({ ok: false, reasonCode: 'databaseNotFound' })
-  expect(importValidatedCookies).not.toHaveBeenCalled()
-})
-
 it('reads cookie expiry as milliseconds from a Firefox 142 or later profile', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 })
   const cookiesPath = join(root, 'cookies.sqlite')

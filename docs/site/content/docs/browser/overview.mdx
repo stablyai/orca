@@ -21,7 +21,7 @@ Every Orca worktree has its own browser. It's a real Chromium window — address
 - A tab that is playing sound shows a speaker indicator; select it to mute or unmute that tab. When you hover or focus a link, Orca shows its destination at the bottom of the page.
 - Use **Annotate** and its arrow menu to annotate or grab a page element or draw on a screenshot. The **⋯** menu contains browser actions, including zoom, **Fit to Width**, viewport size, profiles, and extensions. **Fit to Width** scales the current site's content to the pane and stays saved for that site and browser profile; toggle it again or use the address-bar chip to stop. Non-default zoom and viewport sizes appear in the address field; select a chip to reset them. See [Design Mode](/docs/browser/design-mode).
 - Paste a local `file://` link into the new tab menu to open a file or folder in Orca’s browser.
-- `Cmd-T` — new tab, scoped to this worktree. On macOS, `Cmd-Option-B` opens a browser tab in a split to the right; you can change this shortcut in Settings → Keyboard.
+- `Cmd-T` — new tab, scoped to this worktree. On macOS, `Cmd-Option-B` opens a browser tab in a split to the right; you can change this shortcut in [Settings → Shortcuts](/docs/settings#shortcuts).
 - `Cmd-Shift-T` — reopen last closed tab.
 - Links and `window.open` follow Chrome's routing: a page link or script-opened tab that would open a new tab in Chrome opens a new Orca tab in a visible browser pane when available, using the opener tab's browser profile. Named or OAuth-style popups can still open in a separate window.
 - New tabs load in the background even when they are not active, so their URL, title, and navigation state are ready when you switch to them. Restored inactive tabs may still load lazily.
@@ -91,7 +91,7 @@ Set a custom viewport size on a browser tab to test responsive layouts without r
 
 ## Automation
 
-The browser is also scriptable by agents via the [Orca CLI](/docs/cli/overview) — `orca snapshot`, `orca click`, `orca fill`, and so on. Same browser you interact with, same tabs.
+The browser is also scriptable by agents via the [Orca CLI](/docs/cli/overview) — `orca browser snapshot`, `orca browser click`, `orca browser fill`, and so on. Same browser you interact with, same tabs.
 
 <ImagePlaceholder
   src="/docs/videos/orca-browser-use.mp4"

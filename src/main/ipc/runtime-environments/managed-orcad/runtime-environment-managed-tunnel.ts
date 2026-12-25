@@ -45,6 +45,8 @@ export type ManagedRuntimeCallPreparation = {
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
+  /** An explicit act (a relayed client's own word for it): it may reconnect a host that is down. */
+  personAsked?: boolean
 }
 
 export async function resolveManagedRuntimeEnvironment(
@@ -140,7 +142,12 @@ async function prepareWslHostForCall(
         environment.orcadDeployment?.kind === 'wsl' ? environment.orcadDeployment.distro : null
       throw wslHostPhoneRefusal('unavailable', distro ?? environment.id, preparation.audience)
     }
-    await gate.requireRunningWithoutStart(environment.id, phoneWake, preparation.audience)
+    await gate.requireRunningWithoutStart(
+      environment.id,
+      phoneWake,
+      preparation.audience,
+      preparation.personAsked === true
+    )
     return
   }
   // Reached over the wsl.exe bridge; connects only when an open project or terminal needs it.
@@ -148,7 +155,8 @@ async function prepareWslHostForCall(
     environment.id,
     undefined,
     preparation?.wake === true,
-    preparation?.background === true
+    preparation?.background === true,
+    preparation?.personAsked === true
   )
 }
 
@@ -281,12 +289,12 @@ export function installManagedOrcadStartStatus(): void {
 export function publishResolvedChangedHostStatus(
   target: SshTarget,
   environmentId: string,
-  automationsLeftDisabled = 0
+  automationsLeftDisabled: string[] = []
 ): void {
   setSshHostServerStatus(target.id, {
     kind: 'managed',
     environmentId,
-    ...(automationsLeftDisabled > 0 ? { automationsLeftDisabled } : {})
+    ...(automationsLeftDisabled.length > 0 ? { automationsLeftDisabled } : {})
   })
   // Moves release the relay session; publish even when its stale status line is disconnected.
   broadcastSshState(
@@ -315,16 +323,9 @@ export function clearManagedServerNotes(targetId: string, environmentId: string)
   if (current?.kind !== 'managed' || current.environmentId !== environmentId) {
     return
   }
-  if (current.update || current.serving) {
-    // Updates can preserve the daemon; clearing its warning requires a verified restart.
-    publishHostServerStatus(targetId, {
-      kind: 'managed',
-      environmentId,
-      ...(current.launchSessionEnded ? { launchSessionEnded: true as const } : {}),
-      ...(current.automationsLeftDisabled
-        ? { automationsLeftDisabled: current.automationsLeftDisabled }
-        : {})
-    })
+  const { update, serving, ...others } = current
+  if (update || serving) {
+    publishHostServerStatus(targetId, others)
   }
 }
 

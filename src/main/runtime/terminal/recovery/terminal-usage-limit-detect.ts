@@ -25,7 +25,7 @@ import type { AutomaticPaneMover } from '../../session-lifecycle/projection/auto
 
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
-  | { outcome: 'unmoved'; reasonText?: string }
+  | { outcome: 'unmoved'; reasonText?: string; mayContinue?: true }
   | { outcome: 'superseded' }
 
 export type TerminalUsageLimitDeps = {
@@ -35,7 +35,10 @@ export type TerminalUsageLimitDeps = {
   hostLaunchHome: (provider: AutomaticSwitchProvider) => Promise<AgentSessionAccountHome | null>
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
-  readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  readCooldowns: (
+    provider: AutomaticSwitchProvider,
+    now: number
+  ) => Readonly<Record<string, number>> | undefined
   attemptTimeoutMs?: number
   now: () => number
 }

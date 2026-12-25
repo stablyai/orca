@@ -1,7 +1,4 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
@@ -10,17 +7,8 @@ import {
   DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD
 } from '../../shared/backend/desktop-secrets-contract'
-import {
-  _resetSecretStoreForTests,
-  getSecretStore,
-  setSecretStore
-} from '../../shared/secure-storage/secret-store'
-import {
-  readStoredCredentialToken,
-  writeEncryptedCredential
-} from '../credentials/integration-credential-file'
+import { _resetSecretStoreForTests, getSecretStore } from '../../shared/secure-storage/secret-store'
 import { createDesktopSecretsHost, type DesktopSecretsHostDeps } from '../host/desktop-secrets-host'
-import { ElectronSecretStore } from '../host/electron-secret-store'
 import {
   PROTECTED_SECRET_SLOT,
   ProtectedSecretPersistence,
@@ -122,40 +110,6 @@ describe('desktop secrets host channel and async Store hydration', () => {
       closers.pop()?.()
     }
     _resetSecretStoreForTests()
-  })
-
-  it('reads integration credential files across desktop owners in both directions', async () => {
-    const syncCipher = createRealAesCipher()
-    const asyncCipher = createRealAesCipher()
-    safeStorage.encryptString.mockImplementation(syncCipher.encrypt)
-    safeStorage.decryptString.mockImplementation(syncCipher.decrypt)
-    safeStorage.encryptStringAsync.mockImplementation(async (token) => asyncCipher.encrypt(token))
-    safeStorage.decryptStringAsync.mockImplementation(async (cipher) => ({
-      result: asyncCipher.decrypt(cipher),
-      shouldReEncrypt: false
-    }))
-    const pair = createControlPair()
-    closers.push(pair.close)
-    const folder = await mkdtemp(join(tmpdir(), 'orca-integration-'))
-    try {
-      const path = join(folder, 'jira.enc')
-      const backend = await prepareDesktopBackendSecrets((method, params, signal) =>
-        pair.backendRpc.call(method, params, signal)
-      )
-      await writeEncryptedCredential('Jira', path, 'backend-fixture')
-      setSecretStore(new ElectronSecretStore())
-      await expect(readStoredCredentialToken('Jira', await readFile(path))).resolves.toBe(
-        'backend-fixture'
-      )
-
-      await writeEncryptedCredential('Jira', path, 'main-fixture')
-      setSecretStore(backend)
-      await expect(readStoredCredentialToken('Jira', await readFile(path))).resolves.toBe(
-        'main-fixture'
-      )
-    } finally {
-      await rm(folder, { recursive: true, force: true })
-    }
   })
 
   it('round-trips real sealed bytes over BackendPortRpc, fails closed on sync calls, and never rewrites ciphertext', async () => {

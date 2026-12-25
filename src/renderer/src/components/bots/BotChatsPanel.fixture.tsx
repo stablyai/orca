@@ -6,7 +6,7 @@ import {
   fixtureCos,
   stubBotPanel
 } from '../../component-fixtures/fixture-bot-panel'
-import type { BotActivity } from '../../../../shared/bots/bot-activity-model'
+import type { BotActivity } from '../../../../shared/bots/work/bot-activity-model'
 import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { stubUsageLimitFeed } from '../../component-fixtures/fixture-usage-limit-feed'
@@ -169,8 +169,8 @@ const digest = chat('digest', 'Morning standup digest', {
 const closed = [
   chat('c1', 'Try a second agent on the import flow', {
     closed: true,
-    closedAt: now - 6 * 86_400_000,
-    lastActiveAt: now - 6 * 86_400_000,
+    closedAt: now - 20 * min,
+    lastActiveAt: now - 20 * min,
     finished: [done('c1w', 'Import flow with a second agent', 'alice/import-flow', 12 * min)]
   }),
   chat('c2', 'Is the relay down?', {
@@ -246,7 +246,7 @@ export const unfolded = defineFixture({
   }
 })
 
-/** The older page: the oldest chats, closed ones among them by when they were last used. */
+/** The older page: the oldest chats, then the closed ones, however recent. */
 export const olderChats = defineFixture({
   width: 350,
   store: chatsTab('working'),

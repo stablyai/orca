@@ -67,7 +67,7 @@ export function autoContinueOperationId(
 }
 
 export function readAutoContinuedRequestId(db: OrchestrationDb, dispatchId: string): string | null {
-  const row = db.getMessageById(autoContinueReportId(dispatchId))
+  const row = db.inbox.getMessageById(autoContinueReportId(dispatchId))
   if (!row) {
     return null
   }
@@ -189,13 +189,13 @@ export async function runAntigravityNotFoundContinue(
       }
       if (
         input.isDispatchOpen() &&
-        (!result.replayed || readAutoContinuedRequestId(db, dispatch.id) === null)
+        (!result.replayed || readAutoContinuedRequestId(db, dispatch.id) === null) &&
+        !input.recordContinued() &&
+        input.isDispatchOpen()
       ) {
-        if (!input.recordContinued() && input.isDispatchOpen()) {
-          await new Promise((resolve) => setImmediate(resolve))
-          if (input.isDispatchOpen() && readAutoContinuedRequestId(db, dispatch.id) === null) {
-            input.recordContinued()
-          }
+        await new Promise((resolve) => setImmediate(resolve))
+        if (input.isDispatchOpen() && readAutoContinuedRequestId(db, dispatch.id) === null) {
+          input.recordContinued()
         }
       }
       return result.replayed ? 'already-continued-this-turn' : 'continued'

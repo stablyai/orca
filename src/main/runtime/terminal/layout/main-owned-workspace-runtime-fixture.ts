@@ -31,7 +31,7 @@ export const LEAF_B = '22222222-2222-4222-8222-222222222222'
 export const PTY_A = 'pty-a'
 export const PTY_B = 'pty-b'
 
-function session(split: boolean, pinned: boolean): WorkspaceSessionState {
+export function mainOwnedWorkspaceSession(split: boolean, pinned = false): WorkspaceSessionState {
   const root: TerminalPaneLayoutNode = split
     ? {
         type: 'split',
@@ -78,7 +78,7 @@ export async function setupMainOwnedWorkspace(
   } = {}
 ) {
   let mobileAutoRestoreFitMs = opts.mobileAutoRestoreFitMs ?? null
-  let current = session(opts.split === true, opts.pinned === true)
+  let current = mainOwnedWorkspaceSession(opts.split === true, opts.pinned === true)
   const written = new Set<(hostId: string | null) => void>()
   const write = (next: WorkspaceSessionState): void => {
     current = next
@@ -89,6 +89,7 @@ export async function setupMainOwnedWorkspace(
   const store = withDurableRuntimeStore(
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
+      getProjectGroups: () => [],
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
@@ -97,7 +98,27 @@ export async function setupMainOwnedWorkspace(
         written.add(listener)
         return () => written.delete(listener)
       },
-      setWorkspaceSession: (next: WorkspaceSessionState) => write(next),
+      parts: {
+        sessionSnapshots: { setWorkspaceSession: (next: WorkspaceSessionState) => write(next) },
+        ptyBindings: { persistPtyBinding: () => true },
+        layoutCommands: {
+          applyTabRenames: (batches: { hostId: string; renames: CommandOf<'renameTab'>[] }[]) =>
+            store.runDurableMutation(() => {
+              const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
+              for (const { hostId, renames } of batches) {
+                for (const rename of renames) {
+                  const change = applyCommandToSession(resolveHostId(hostId), current, rename)
+                  if (change.session) {
+                    write(change.session)
+                  } else if (!change.value.ok) {
+                    refused.push({ rename, code: change.value.code })
+                  }
+                }
+              }
+              return { value: refused, persist: false }
+            })
+        }
+      },
       // Queued behind earlier writes, as the Store's durable mutations are.
       applyLayoutCommand: (
         command: LayoutCommand,
@@ -121,32 +142,16 @@ export async function setupMainOwnedWorkspace(
           })
           .then((change) => {
             if (change.value.ok && change.effects) {
-              run.onEffects?.(change.effects)
+              run.onEffects?.(change.effects, change.value.result)
             }
             return change.value
           }),
-      applyTabRenames: (batches: { hostId: string; renames: CommandOf<'renameTab'>[] }[]) =>
-        store.runDurableMutation(() => {
-          const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
-          for (const { hostId, renames } of batches) {
-            for (const rename of renames) {
-              const change = applyCommandToSession(resolveHostId(hostId), current, rename)
-              if (change.session) {
-                write(change.session)
-              } else if (!change.value.ok) {
-                refused.push({ rename, code: change.value.code })
-              }
-            }
-          }
-          return { value: refused, persist: false }
-        }),
       getSettings: () => ({ mobileAutoRestoreFitMs }),
       updateSettings: (updates: { mobileAutoRestoreFitMs?: number | null }) => {
         if (updates.mobileAutoRestoreFitMs !== undefined) {
           mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
         }
       },
-      persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
   )

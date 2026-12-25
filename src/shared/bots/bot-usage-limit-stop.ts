@@ -3,7 +3,8 @@ import type { AgentSessionStatusSummary } from '../agent-session/agent-session-w
 import type { AgentSessionStatusSnapshot } from '../agent-session/view/agent-session-status-snapshot-fold'
 import { formatUsageLimitResetClock } from '../agent-session/failures/agent-session-usage-limit'
 import type { BotChatTranslate as Translate } from './bot-chat-tree'
-import type { BotRowLine } from './bot-row-line'
+import { botOwnChatPlaceName, type BotRowLine, type BotRowLineChat } from './sidebar/bot-row-line'
+import { chatPaneKey } from '../agent-session/view/chat-pane-address'
 
 /** `at`: when Orca continues it (`auto`), else when the limit resets. */
 export type UsageLimitStop = { at: number; auto: boolean }
@@ -77,19 +78,22 @@ const LIVE_LINES: ReadonlySet<BotRowLine['kind']> = new Set([
   'workingElsewhere'
 ])
 
-/** The row's stop in place of its line, named by where it stopped; none while the bot is busy. */
+/** The row's stop in place of its line, named by where it stopped unless that is a side chat, as the
+ *  line itself; none while the bot is busy. */
 export function botRowLimit(
   stop: NamedUsageLimitStop | null | undefined,
   line: BotRowLine | null,
   busy: boolean,
-  chatSessionId: string | null | undefined,
+  bot: { chatSessionId: string | null | undefined; chats?: readonly BotRowLineChat[] },
   t: Translate
 ): BotRowLimit | null {
   if (!stop || busy || (line && LIVE_LINES.has(line.kind))) {
     return null
   }
-  return {
-    place: stop.sessionId === chatSessionId ? t('bots.chats.home', 'Home Chat') : stop.name,
-    stop
+  if (stop.sessionId === bot.chatSessionId) {
+    return { place: t('bots.chats.home', 'Home Chat'), stop }
   }
+  const paneKey = chatPaneKey(stop.sessionId)
+  const ownChat = bot.chats?.find((chat) => chat.paneKey === paneKey)
+  return { place: ownChat ? botOwnChatPlaceName(ownChat) : stop.name, stop }
 }

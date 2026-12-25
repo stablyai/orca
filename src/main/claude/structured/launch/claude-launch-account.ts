@@ -201,7 +201,7 @@ export async function prepareClaudeTarget(
     throw launchAccountFencedError()
   }
   if (accountId !== null) {
-    const prepared = await router.prepareAccount(accountId).catch(() => {
+    const prepared = await router.prepareAccount(accountId, 'launch').catch(() => {
       throw claudeProfileSetupFailed()
     })
     if (prepared !== home) {
