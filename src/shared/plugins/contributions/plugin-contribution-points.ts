@@ -28,6 +28,10 @@ import {
   PLUGIN_FONTS_SINCE,
   pluginFontContributionSchema
 } from './plugin-font-contribution'
+import {
+  PLUGIN_MOTION_PRESET_LIMIT,
+  pluginMotionPresetContributionSchema
+} from './plugin-motion-preset-contribution'
 import type { PluginExecutionProfile } from './plugin-execution-profile'
 import {
   PLUGIN_CUSTOM_EDITOR_LIMIT,
@@ -42,6 +46,7 @@ import {
   pluginFieldDoc,
   PLUGIN_HOOKS_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
+  PLUGIN_MOTION_PRESETS_SINCE,
   PLUGIN_PANEL_BRIDGE_SINCE,
   PLUGIN_SCHEMA_SINCE_V1
 } from '../manifest/plugin-schema-field-docs'
@@ -72,6 +77,7 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'themes',
   'terminalThemes',
   'iconThemes',
+  'motionPresets',
   'fonts',
   'syntaxes',
   'customEditors',
@@ -203,6 +209,12 @@ export const pluginContributesFields = {
     'File icon themes.',
     NEXT
   ),
+  motionPresets: contributionList(
+    pluginMotionPresetContributionSchema,
+    PLUGIN_MOTION_PRESET_LIMIT,
+    'Declarative button-row and segment motion presets. Each preset applies only after the user selects it.',
+    PLUGIN_MOTION_PRESETS_SINCE
+  ),
   fonts: contributionList(
     pluginFontContributionSchema,
     PLUGIN_FONT_LIMIT,
@@ -283,6 +295,8 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   themes: { execution: 'data', catalogType: 'app-theme', bindsContent: false },
   terminalThemes: { execution: 'data', catalogType: 'terminal-theme', bindsContent: false },
   iconThemes: { execution: 'data', catalogType: 'icon-theme', bindsContent: false },
+  // Why no catalog type: motion presets are inert data, and older catalogs would drop a new type.
+  motionPresets: { execution: 'data', catalogType: null, bindsContent: false },
   // Why no catalog type: older catalogs would drop a release naming one, and a font is inert data.
   fonts: { execution: 'data', catalogType: null, bindsContent: false },
   syntaxes: { execution: 'data', catalogType: 'syntax', bindsContent: false },

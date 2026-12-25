@@ -15,12 +15,12 @@ import { fileList } from './plugin-contribution-file-list'
 import {
   fontContributionRows,
   mcpServerContributionRows,
+  motionPresetContributionRows,
   statusBarContributionRows,
   vmRecipeContributionRows,
   statusBarItemTitles,
   withMode
 } from './plugin-contribution-row-labels'
-
 /** The manifest points shown as named rows; commands, shortcuts, events and settings have their
  *  own lists, and hooks show as the trusted-worker access they need. */
 export type PluginContributionKind = Exclude<
@@ -36,12 +36,12 @@ export type PluginContribution = {
   detail: string
   tone: 'default' | 'warning' | 'destructive'
 }
-
 /** What a plugin adds, minus commands, from either its manifest or Orca's live registrations. */
 export type PluginContributionSource = {
   themes: readonly { id: string; label: string; base?: 'light' | 'dark' }[]
   terminalThemes: readonly { id: string; label: string; mode?: 'light' | 'dark' | 'unknown' }[]
   iconThemes: readonly { id: string; label: string }[]
+  motionPresets?: readonly { id: string; label: string }[]
   /** Family names as the manifest writes them. */
   fonts: readonly string[]
   syntaxes: readonly {
@@ -140,6 +140,7 @@ export function summaryContributionSource(
       mode: base(item.name)
     })),
     iconThemes: of('iconThemes').map((item) => ({ id: item.name, label: item.name })),
+    motionPresets: of('motionPresets').map((item) => ({ id: item.name, label: item.name })),
     fonts: of('fonts').map((item) => item.name),
     syntaxes: of('syntaxes').map((item) => ({
       id: item.name,
@@ -236,6 +237,7 @@ export function describePluginContributions(
       tone: 'default'
     })
   }
+  rows.push(...motionPresetContributionRows(source.motionPresets ?? [], t))
   rows.push(...fontContributionRows(source.fonts, t))
   for (const syntax of source.syntaxes) {
     const files = fileList(syntax.extensions, syntax.filenames)

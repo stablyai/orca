@@ -19,6 +19,7 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:listThemes',
   'plugins:listTerminalThemes',
   'plugins:listIconThemes',
+  'plugins:listMotionPresets',
   'plugins:loadIconTheme',
   'plugins:listSyntaxes',
   'plugins:loadSyntax',
@@ -55,6 +56,7 @@ function fastPathResultWhenPluginRuntimeUnloaded(
     case 'plugins:listThemes':
     case 'plugins:listTerminalThemes':
     case 'plugins:listIconThemes':
+    case 'plugins:listMotionPresets':
     case 'plugins:listSyntaxes':
     case 'plugins:takeUpdateReviewNotices':
       return { hit: true, value: [] }

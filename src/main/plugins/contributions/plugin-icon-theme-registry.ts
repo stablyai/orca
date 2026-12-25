@@ -34,7 +34,7 @@ export class PluginIconThemeRegistry {
     this.descriptors = new PluginArtifactPackRegistry({
       contentVerifier,
       contributions: (plugin) => plugin.manifest.contributes.iconThemes,
-      load: async (plugin, contribution) => {
+      load: async (plugin, contribution): Promise<IconThemeDescriptor | null> => {
         const text = await readContainedPluginArtifactText(
           plugin.rootDir,
           contribution.path,

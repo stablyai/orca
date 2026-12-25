@@ -11,6 +11,7 @@ import {
   createPluginTerminalThemeRegistry,
   createPluginThemeRegistry
 } from './plugin-theme-registries'
+import { createPluginMotionPresetRegistry } from './plugin-motion-preset-registry'
 import { PluginVmRecipeRegistry } from './plugin-vm-recipe-registry'
 import { PluginCommandRegistry } from '../commands/plugin-command-registry'
 import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
@@ -33,6 +34,7 @@ export class PluginContentPackRegistry {
   readonly themes: ReturnType<typeof createPluginThemeRegistry>
   readonly terminalThemes: ReturnType<typeof createPluginTerminalThemeRegistry>
   readonly iconThemes: PluginIconThemeRegistry
+  readonly motionPresets: ReturnType<typeof createPluginMotionPresetRegistry>
   readonly syntaxes: PluginSyntaxRegistry
   readonly vmRecipes: PluginVmRecipeRegistry
   readonly commands: PluginCommandRegistry
@@ -55,6 +57,7 @@ export class PluginContentPackRegistry {
       appearance?.overlayTerminalThemes
     )
     this.iconThemes = new PluginIconThemeRegistry(contentVerifier)
+    this.motionPresets = createPluginMotionPresetRegistry(contentVerifier)
     this.syntaxes = new PluginSyntaxRegistry(contentVerifier)
     this.vmRecipes = new PluginVmRecipeRegistry()
     this.commands = new PluginCommandRegistry()
@@ -162,6 +165,7 @@ export class PluginContentPackRegistry {
       this.themes,
       this.terminalThemes,
       this.iconThemes,
+      this.motionPresets,
       this.syntaxes,
       this.vmRecipes,
       {

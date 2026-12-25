@@ -1,7 +1,9 @@
-import { Check, SquareTerminal } from 'lucide-react'
+import { Check, Sparkles, SquareTerminal } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePluginIconThemes } from '@/store/plugins/appearance/plugin-icon-themes'
+import { usePluginMotionPresets } from '@/store/plugins/appearance/plugin-motion-presets'
+import type { MotionPresetByTarget } from '../../../../../shared/motion/motion-settings-types'
 import { useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { selectTerminalTheme } from '../../../../../shared/terminal-themes/terminal-theme-selection'
 import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
@@ -41,10 +43,11 @@ export function PluginThemeUseNow({
   const icons = usePluginIconThemes().filter((theme) => theme.pluginKey === pluginKey)
   const terminalThemes = usePluginTerminalThemes()
   const terminals = terminalThemes.filter((theme) => theme.pluginKey === pluginKey)
+  const motionPresets = usePluginMotionPresets().filter((preset) => preset.pluginKey === pluginKey)
   const settings = useAppStoreKey('settings')
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const dark = useSettingsDarkTheme()
-  if (themes.length + icons.length + terminals.length === 0 || !settings) {
+  if (themes.length + icons.length + terminals.length + motionPresets.length === 0 || !settings) {
     return <>{fallback}</>
   }
   const mode = dark ? 'dark' : 'light'
@@ -72,6 +75,26 @@ export function PluginThemeUseNow({
       icon: null,
       update: () => ({ pluginIconTheme: theme.id })
     })),
+    ...motionPresets.map((preset): Chip => {
+      const targets = preset.targets
+      const targetsSelected = targets.every(
+        (targetId) => settings.motionPresetByTarget?.[targetId] === preset.id
+      )
+      return {
+        key: `motion:${preset.id}`,
+        label: preset.label,
+        showsNow: true,
+        selected: targetsSelected,
+        icon: <Sparkles aria-hidden="true" />,
+        update: () => {
+          const next: MotionPresetByTarget = { ...settings.motionPresetByTarget }
+          for (const targetId of targets) {
+            next[targetId] = preset.id
+          }
+          return { motionPresetByTarget: next }
+        }
+      }
+    }),
     ...terminals.map((stored): Chip => {
       // Installation can place a theme in the displayed slot despite its declared mode.
       const theme =

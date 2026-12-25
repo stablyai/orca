@@ -12,6 +12,7 @@ import {
 } from '../artifacts/plugin-syntax-artifact'
 import { parsePluginTerminalThemeArtifact } from '../artifacts/plugin-terminal-theme-artifact'
 import { parsePluginAppThemeArtifact } from '../artifacts/plugin-theme-artifact'
+import { parsePluginMotionArtifact } from '../artifacts/plugin-motion-preset-artifact'
 import { PLUGIN_FILE_BYTE_ORDER_MARK_ERROR } from '../installation/plugin-file-validation'
 import type { PluginManifest } from '../manifest/plugin-manifest'
 import { formatPluginSchemaIssues } from '../manifest/plugin-schema-issues'
@@ -119,6 +120,12 @@ export function strictPluginArtifactErrors(
     })
     return error ? [`contributes.languagePacks "${pack.locale}" (${pack.path}): ${error}`] : []
   })
+  const motionPresetErrors = c.motionPresets.flatMap((preset) => {
+    const error = check(read, preset.path, (text) => {
+      parsePluginMotionArtifact(text, 'strict')
+    })
+    return error ? [`contributes.motionPresets "${preset.id}" (${preset.path}): ${error}`] : []
+  })
   const syntaxErrors = c.syntaxes.flatMap((syntax) => {
     const grammar = check(read, syntax.path, (text) =>
       parsePluginGrammarArtifact(text, syntax.scopeName)
@@ -156,6 +163,7 @@ export function strictPluginArtifactErrors(
     ...themeErrors,
     ...svgErrors,
     ...backgroundErrors,
+    ...motionPresetErrors,
     ...packErrors,
     ...syntaxErrors,
     ...vmRecipeErrors
