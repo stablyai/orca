@@ -1,4 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { stubBots } from '../../component-fixtures/fixture-bots'
+import { makeSessionHistoryPaletteFixture } from './worktree-jump-session-history.test-fixture'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -131,6 +133,7 @@ function paletteCase(query: string) {
     width: 900,
     store,
     setup: () => {
+      stubBots([])
       // Expose the activated workspace so keyboard Enter can be checked from outside the page.
       useAppStore.subscribe((state) => {
         document.documentElement.dataset.fixtureActiveWorktree = state.activeWorktreeId ?? ''
@@ -161,6 +164,24 @@ export const designDoc = paletteCase('design doc')
 export const exactTabTitle = paletteCase('roadmap')
 export const fullPathPaste = paletteCase('/work/centralized-notification/src/app.ts')
 export const empty = paletteCase('')
+
+export const sessionHistorySearch = makeSessionHistoryPaletteFixture(
+  paletteCase('roadmap'),
+  tabsByWorkspace['wt-cn']
+)
+
+export const sessionHistoryUnresolvedHost = makeSessionHistoryPaletteFixture(
+  paletteCase('roadmap'),
+  tabsByWorkspace['wt-cn'],
+  true
+)
+
+export const sessionHistoryPairedBrowser = makeSessionHistoryPaletteFixture(
+  paletteCase('roadmap'),
+  tabsByWorkspace['wt-cn'],
+  true,
+  true
+)
 
 const secondRepo: Repo = {
   id: 'repo-2',

@@ -23,9 +23,9 @@ function toggleCollapsedGroup(current: ReadonlySet<string>, key: string): Readon
   return next
 }
 
-function createPanelState() {
+function createPanelState(preferredScope = DEFAULT_AI_VAULT_SCOPE) {
   let snapshot: AiVaultPanelTransientState = {
-    preferredScope: DEFAULT_AI_VAULT_SCOPE,
+    preferredScope,
     collapsedGroups: new Set()
   }
   const listeners = new Set<() => void>()
@@ -54,8 +54,11 @@ function createPanelState() {
 // Sidebar navigation unmounts the panel; its choices last until this renderer reloads.
 const sidebarState = createPanelState()
 
-export function useAiVaultPanelTransientState(local = false) {
-  const [state] = useState(() => (local ? createPanelState() : sidebarState))
+export function useAiVaultPanelTransientState(
+  local = false,
+  initialScope = DEFAULT_AI_VAULT_SCOPE
+) {
+  const [state] = useState(() => (local ? createPanelState(initialScope) : sidebarState))
   const snapshot = useSyncExternalStore(state.subscribe, state.getSnapshot)
   return {
     ...snapshot,

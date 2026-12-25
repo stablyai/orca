@@ -19,12 +19,18 @@ export type AiVaultPanelProps = {
   workspace?: AiVaultPanelWorkspace
   /** Read once, at mount. */
   initialQuery?: string
+  /** A fresh panel with its own scope, independent from the sidebar. Read once, at mount. */
+  initialScope?: AiVaultScope
+  /** Cmd+J must not start a search on an implicit all-host fallback. */
+  confirmAllHosts?: boolean
   /** Read once, at mount; set, the panel filters agents on its own and never saves the filter. */
   initialAgents?: readonly AiVaultAgent[]
   headerAction?: ReactNode
   insetGroupScrollbar?: boolean
   /** Success may leave the tab unchanged; providing this callback also enables arrow/Enter row keys. */
   onSessionOpened?: () => void
+  /** Browse-only: a superseded opening must not navigate on an asynchronous row result. */
+  isSessionOpenCurrent?: () => boolean
   /** Set in `/resume`: picking a row resumes it in that chat, and rows offer no other action. */
   resumeHere?: AiVaultResumeHere
 }

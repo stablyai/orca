@@ -275,8 +275,9 @@ export function useWorktreeJumpPaletteSelectionActions({
       } else if (item.type === 'bot-scope-action') {
         botScope.selectAction(item.action)
       } else if (item.type === 'extra') {
+        const returnFocusTo = previousFocusElementRef.current
         dismissForSelection()
-        item.result.onSelect()
+        item.result.onSelect(returnFocusTo)
       } else {
         handleSelectQuickAction(item.result)
       }
@@ -291,7 +292,8 @@ export function useWorktreeJumpPaletteSelectionActions({
       handleSelectSettings,
       handleSelectSimulatorTab,
       handleSelectWorkspaceTab,
-      handleSelectWorktree
+      handleSelectWorktree,
+      previousFocusElementRef
     ]
   )
   return { handleSelectItem, handleSelectTask, dismissForSelection }

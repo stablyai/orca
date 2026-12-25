@@ -3639,6 +3639,7 @@
     "activityWaitingSuffix": "activity waiting"
   },
   "worktreeJumpPalette": {
+    "searchSessionHistory": "Search Session History for “{{query}}”",
     "goToWebsite": "Go to {{value0}}",
     "openWebsiteInNewTab": "Open in a new browser tab",
     "websiteBadge": "Website",
@@ -28026,6 +28027,9 @@
     "panel": {
       "loadMore": "Load more matches",
       "indexedHistory": "Indexed history",
+      "chooseHost": "Choose host",
+      "chooseHostBeforeSearch": "Choose a host to search Session History.",
+      "chooseHostAndSearchAgain": "Choose another host and enter a new search.",
       "hostsSkipped": "Not searched: {{value0}}",
       "sortRelevance": "Most relevant",
       "sortNewest": "Newest",

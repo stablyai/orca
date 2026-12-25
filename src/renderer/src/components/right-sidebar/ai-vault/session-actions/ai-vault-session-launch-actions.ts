@@ -11,7 +11,10 @@ import {
   buildAiVaultResumeCopyCommandForWorktree,
   buildAiVaultResumeStartupForWorktree
 } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
-import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
+import {
+  useAiVaultTerminalLaunch,
+  type AiVaultTerminalLaunchStartup
+} from './use-ai-vault-terminal-launch'
 import { useAppStore } from '@/store/index'
 import {
   dropDeletedRemoteResumeCwd,
@@ -30,10 +33,7 @@ import { createNonSecureContextUuid } from '../../../../../../shared/identifiers
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
 import { resumeAiVaultSessionInNewChat } from './ai-vault-session-resume-in-chat-launch'
 import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
-import type {
-  AiVaultResumeCommandSession,
-  AiVaultResumeStartup
-} from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import type { AiVaultResumeCommandSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import type {
   AiVaultAgent,
   AiVaultSession
@@ -42,19 +42,18 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
 import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 
-type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &
-  Pick<Parameters<typeof launchAiVaultSessionAndReveal>[0], 'aiVaultTitle'>
-
 export function useAiVaultSessionLaunchActions({
   activeWorktree,
   activeWorktreeId,
   targetState,
-  agentCmdOverrides
+  agentCmdOverrides,
+  current
 }: {
   activeWorktree: Worktree | null
   activeWorktreeId: string | null
   targetState: AiVaultSessionResumeTargetState
   agentCmdOverrides?: Partial<Record<AiVaultAgent, string | null>>
+  current?: () => boolean
 }) {
   const confirm = useContext(ConfirmationDialogContext)
   // An open dialog whose request is null is still saving the conversation on its host.
@@ -123,55 +122,21 @@ export function useAiVaultSessionLaunchActions({
     [agentCmdOverrides, buildResumeCommand]
   )
 
-  const pendingResumes = useRef(new Set<string>())
-  const launchInTerminal = useCallback(
-    (
-      session: AiVaultSession,
-      targetWorktreeId: string | undefined,
-      prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup>,
-      describeFailure: (message: string) => string = (message) => message
-    ): void => {
-      const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
-        sessionFilePath: session.filePath,
-        sessionExecutionHostId: session.executionHostId,
-        activeWorktreeId: activeWorktreeId ?? activeWorktree?.id ?? null,
-        targetWorktreeId,
-        targetState
-      })
-      if (!targetId) {
-        return
-      }
-      // Opening native chat in a new CLI forks a copy. Only resume requests share a launch.
-      const pending = session.structuredSession ? null : pendingResumes.current
-      const key = JSON.stringify([
-        session.executionHostId,
-        session.agent,
-        session.id,
-        targetId.worktreeId
-      ])
-      if (pending?.has(key)) {
-        return
-      }
-      pending?.add(key)
-      void prepareStartup(targetId.worktreeId)
-        .then((startup) =>
-          launchAiVaultSessionAndReveal(
-            { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
-            describeFailure
-          )
-        )
-        .catch((error: unknown) =>
-          notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
-        )
-        .finally(() => pending?.delete(key))
-    },
-    [activeWorktree?.id, activeWorktreeId, targetState]
+  const launchInTerminal = useAiVaultTerminalLaunch(
+    activeWorktreeId ?? activeWorktree?.id ?? null,
+    targetState,
+    current
   )
 
   const handleResume = useCallback(
     (session: AiVaultSession, targetWorktreeId?: string): void => {
+      if (current?.() === false) {
+        return
+      }
       if (session.structuredSession) {
-        void activateAiVaultStructuredSession(session)
+        const open = (): Promise<boolean> =>
+          activateAiVaultStructuredSession(session, current ? { current, retry: open } : undefined)
+        void open()
         return
       }
       launchInTerminal(
@@ -190,7 +155,7 @@ export function useAiVaultSessionLaunchActions({
         (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
       )
     },
-    [buildResumeStartup, launchInTerminal]
+    [buildResumeStartup, current, launchInTerminal]
   )
 
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).

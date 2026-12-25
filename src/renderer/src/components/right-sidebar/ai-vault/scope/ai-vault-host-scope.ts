@@ -45,6 +45,7 @@ export function useAiVaultExecutionHostScope(args: {
   availableExecutionHostScopes?: readonly ExecutionHostScope[]
 }): {
   executionHostScope: ExecutionHostScope
+  defaultExecutionHostScope: ExecutionHostScope
   activeExecutionHostScope: ExecutionHostId | null
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
 } {
@@ -94,6 +95,7 @@ export function useAiVaultExecutionHostScope(args: {
 
   return {
     executionHostScope,
+    defaultExecutionHostScope,
     activeExecutionHostScope,
     onExecutionHostScopeChange: handleExecutionHostScopeChange
   }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -8,13 +8,13 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  AI_VAULT_AGENTS,
-  aiVaultHistoryAgents
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { AI_VAULT_AGENTS, aiVaultHistoryAgents } from '#shared/ai-vault/contracts/ai-vault-types'
 import AiVaultPanel from '../panel/AiVaultPanel'
 import type { AiVaultPanelHandle } from '../scope/ai-vault-panel-handle'
-import { readAgentSessionHistoryModalRequest } from '../panel/agent-session-history-modal'
+import {
+  getAgentSessionHistoryBrowseReturnFocus,
+  readAgentSessionHistoryModalRequest
+} from '../panel/agent-session-history-modal'
 import { appStoreActions } from '@/store/actions'
 
 function selectVisibleTabs(state: AppState, chatWorkspaceId: string | null): string {
@@ -28,19 +28,45 @@ function selectVisibleTabs(state: AppState, chatWorkspaceId: string | null): str
     .join('\n')
 }
 
-/** `/resume`'s Session History: each opening mounts a fresh panel, apart from the sidebar's. */
+/** Cmd+J and /resume Session History each mount a fresh panel, apart from the sidebar's. */
 export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null {
-  const t = useTranslate()
   const modalData = useAppStoreKey('modalData')
-  const closeModal = appStoreActions.closeModal
+  const [opening, setOpening] = useState({ data: modalData, revision: 0 })
+  if (opening.data !== modalData) {
+    setOpening({ data: modalData, revision: opening.revision + 1 })
+  }
+  return <SessionHistoryOpening key={opening.revision} modalData={opening.data} />
+}
+
+function SessionHistoryOpening({
+  modalData
+}: {
+  modalData: Record<string, unknown>
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const isOpeningCurrent = useCallback(() => {
+    const current = useAppStore.getState()
+    return current.activeModal === 'agent-session-history' && current.modalData === modalData
+  }, [modalData])
+  const closeModal = useCallback(() => {
+    if (isOpeningCurrent()) {
+      appStoreActions.closeModal()
+    }
+  }, [isOpeningCurrent])
   const confirm = useConfirmationDialog()
   const request = readAgentSessionHistoryModalRequest(modalData)
-  const chatWorkspaceId = request?.workspace.worktreeId ?? null
+  const resumeRequest = request && 'workspace' in request ? request : null
+  const chatWorkspaceId = resumeRequest?.workspace.worktreeId ?? null
   const panelRef = useRef<AiVaultPanelHandle>(null)
   // Why: the slot has no trigger element for the dialog to hand focus back to.
-  const [returnFocusTo] = useState(() =>
-    document.activeElement instanceof HTMLElement ? document.activeElement : null
-  )
+  const [returnFocusTo] = useState(() => {
+    const browseFocus = getAgentSessionHistoryBrowseReturnFocus(modalData)
+    return browseFocus !== undefined
+      ? browseFocus
+      : document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+  })
   // Tab changes prove an action opened a destination; failed actions leave this dialog in place.
   const visibleTabs = useAppStore((s) => selectVisibleTabs(s, chatWorkspaceId))
   const [openedOver] = useState(visibleTabs)
@@ -50,7 +76,7 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
       closeModal()
     }
   }, [closeModal, tabsChanged])
-  if (!request) {
+  if (!request || (!resumeRequest && tabsChanged)) {
     return null
   }
   const enterKey = navigator.userAgent.includes('Mac') ? '⏎' : 'Enter'
@@ -68,8 +94,11 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           // The chat keeps focus unless the user was taken to another tab.
-          const stayed = selectVisibleTabs(useAppStore.getState(), chatWorkspaceId) === openedOver
-          if (stayed && returnFocusTo?.isConnected) {
+          const current = useAppStore.getState()
+          const replaced =
+            current.activeModal === 'agent-session-history' && current.modalData !== modalData
+          const stayed = selectVisibleTabs(current, chatWorkspaceId) === openedOver
+          if (!replaced && stayed && returnFocusTo?.isConnected) {
             returnFocusTo.focus({ preventScroll: true })
           }
         }}
@@ -86,24 +115,28 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
         <div className="min-h-0 flex-1">
           <AiVaultPanel
             ref={panelRef}
-            workspace={request.workspace}
+            workspace={resumeRequest?.workspace}
             initialQuery={request.initialQuery}
+            initialScope={resumeRequest ? undefined : 'all'}
+            confirmAllHosts={!resumeRequest}
             // An agent the filter doesn't list leaves every agent shown rather than none.
-            initialAgents={request.agent ? aiVaultHistoryAgents(request.agent) : AI_VAULT_AGENTS}
+            initialAgents={
+              resumeRequest?.agent ? aiVaultHistoryAgents(resumeRequest.agent) : AI_VAULT_AGENTS
+            }
             onSessionOpened={closeModal}
-            resumeHere={{
-              tabId: request.chatTabId,
-              workspaceId: request.workspace.worktreeId,
-              agent: request.agent,
-              alongside: request.alongside,
-              // A refusal can settle after this opening closed and another modal took the slot.
-              dismiss: () => {
-                if (useAppStore.getState().modalData === modalData) {
-                  closeModal()
-                }
-              },
-              confirm
-            }}
+            isSessionOpenCurrent={resumeRequest ? undefined : isOpeningCurrent}
+            resumeHere={
+              resumeRequest
+                ? {
+                    tabId: resumeRequest.chatTabId,
+                    workspaceId: resumeRequest.workspace.worktreeId,
+                    agent: resumeRequest.agent,
+                    alongside: resumeRequest.alongside,
+                    dismiss: closeModal,
+                    confirm
+                  }
+                : undefined
+            }
             headerAction={
               <DialogClose asChild>
                 <Button

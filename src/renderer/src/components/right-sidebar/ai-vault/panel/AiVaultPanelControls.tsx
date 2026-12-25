@@ -163,17 +163,22 @@ export function VaultScopeSwitch({
 export function VaultHostScopeMenu({
   executionHostScope,
   hostOptions,
-  onExecutionHostScopeChange
+  onExecutionHostScopeChange,
+  triggerRef
 }: {
-  executionHostScope: ExecutionHostScope
+  executionHostScope: ExecutionHostScope | null
   hostOptions: readonly AiVaultHostScopeOption[]
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
+  triggerRef?: React.Ref<HTMLButtonElement>
 }): React.JSX.Element {
   const t = useTranslate()
   const selectedOption = hostOptions.find((option) => option.id === executionHostScope)
-  const label = selectedOption
-    ? aiVaultHostScopeLabel(selectedOption, t)
-    : getTranslatedExecutionHostLabel(executionHostScope, t)
+  const label =
+    executionHostScope === null
+      ? t('sessionSearch.panel.chooseHost', 'Choose host')
+      : selectedOption
+        ? aiVaultHostScopeLabel(selectedOption, t)
+        : getTranslatedExecutionHostLabel(executionHostScope, t)
 
   return (
     <DropdownMenu
@@ -186,6 +191,7 @@ export function VaultHostScopeMenu({
     >
       <DropdownMenuTrigger asChild>
         <Button
+          ref={triggerRef}
           type="button"
           variant="ghost"
           size="sm"
@@ -205,7 +211,7 @@ export function VaultHostScopeMenu({
           {t('auto.components.right.sidebar.AiVaultPanelControls.host', 'Host')}
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup
-          value={executionHostScope}
+          value={executionHostScope ?? ''}
           onValueChange={(value) => onExecutionHostScopeChange(value as ExecutionHostScope)}
         >
           {hostOptions.map((option) => (

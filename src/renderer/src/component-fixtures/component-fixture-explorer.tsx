@@ -51,9 +51,13 @@ function requireRootElement(): HTMLElement {
 
 const rootElement = requireRootElement()
 let root: ReactDOM.Root | null = null
+let activeTeardown: (() => void) | undefined
 
 function freshRoot(): ReactDOM.Root {
   root?.unmount()
+  const teardown = activeTeardown
+  activeTeardown = undefined
+  teardown?.()
   root = ReactDOM.createRoot(rootElement)
   return root
 }
@@ -106,6 +110,7 @@ async function renderFixture(id: string, theme: ComponentFixtureTheme): Promise<
     if (entry.fixture.store) {
       useAppStore.setState(entry.fixture.store)
     }
+    activeTeardown = entry.fixture.teardown
     entry.fixture.setup?.()
     target.render(
       <ComponentFixtureFrame fixture={entry.fixture}>
