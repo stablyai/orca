@@ -30739,6 +30739,7 @@
     "catalogInstallToLoad": "Installez {{agent}} sur cet hôte pour charger ses modèles.",
     "catalogNotLoaded": "Les modèles de {{agent}} n'ont pas été chargés.",
     "retryModels": "Réessayer",
+    "catalogUpdateCli": "Mettez à jour la CLI de {{agent}} pour vérifier les modèles disponibles.",
     "catalogEmpty": "{{agent}} n’a aucun modèle disponible.",
     "search": "Rechercher, p. ex. Opus 5.5…",
     "searchAgents": "Rechercher des agents…",

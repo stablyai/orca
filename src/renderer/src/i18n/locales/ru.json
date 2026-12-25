@@ -36704,6 +36704,7 @@
     "catalogInstallToLoad": "Установите {{agent}} на этом сервере, чтобы загрузить его модели.",
     "catalogNotLoaded": "Модели {{agent}} не загружены.",
     "retryModels": "Повторить",
+    "catalogUpdateCli": "Обновите CLI {{agent}}, чтобы проверить доступные модели.",
     "catalogEmpty": "У {{agent}} нет доступных моделей.",
     "setByArguments": "Задано аргументами",
     "searchModels": "Поиск моделей",

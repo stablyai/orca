@@ -13,7 +13,8 @@ function isListedModelRow(row: unknown): row is { id: string } {
 
 /** The ids a finished listing names; undefined for one still running, failed, empty or malformed. */
 export function finishedListingIds(catalog: AgentSessionModelCatalogResult): string[] | undefined {
-  const rows: unknown = catalog.origin === 'unknown' ? null : catalog.models
+  const rows: unknown =
+    catalog.origin === 'probe' || catalog.origin === 'live-session' ? catalog.models : null
   return Array.isArray(rows) &&
     rows.length > 0 &&
     rows.every(isListedModelRow) &&
@@ -29,6 +30,9 @@ export function listingVerifiedModelIds(
   catalog: AgentSessionModelCatalogResult,
   models: readonly { id: string }[]
 ): readonly string[] | undefined {
+  if (catalog.origin === 'compatibility') {
+    return []
+  }
   return catalog.listingInProgress
     ? verified?.filter((id) => models.some((model) => model.id === id))
     : finishedListingIds(catalog)

@@ -124,14 +124,20 @@ function idSelect(
 }
 
 export function acpCurrentModelAndEffort(
-  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies' | 'wireEffortValue'>,
+  dialect: Pick<
+    AcpDialect,
+    'invalidOptionValue' | 'modelVariantFamilies' | 'wireEffortValue' | 'reportedModelId'
+  >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null
 ): { model: string | undefined; effort: string | undefined } {
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
   const raw = (modelOption?.currentValue ?? state?.currentModelId) || undefined
-  const valid = raw && !dialect.invalidOptionValue?.('model', raw) ? raw : undefined
+  const valid =
+    raw && !dialect.invalidOptionValue?.('model', raw)
+      ? (dialect.reportedModelId?.(raw, () => acpListedModels(modelOption, state)) ?? raw)
+      : undefined
   const split =
     valid && dialect.modelVariantFamilies
       ? dialect.modelVariantFamilies.splitCurrent(valid, acpListedModels(modelOption, state))
@@ -191,6 +197,7 @@ export function buildAcpOptionsMenu(
     | 'familyEfforts'
     | 'modelVariantFamilies'
     | 'invalidOptionValue'
+    | 'reportedModelId'
     | 'fastConfigId'
     | 'wireEffortValue'
   >,

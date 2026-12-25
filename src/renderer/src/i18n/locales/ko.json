@@ -30155,6 +30155,7 @@
     "catalogInstallToLoad": "모델을 불러오려면 이 호스트에 {{agent}}을(를) 설치하세요.",
     "catalogNotLoaded": "{{agent}} 모델이 아직 불러와지지 않았습니다.",
     "retryModels": "다시 시도",
+    "catalogUpdateCli": "사용 가능한 모델을 확인하려면 {{agent}} CLI를 업데이트하세요.",
     "catalogEmpty": "{{agent}}에 사용 가능한 모델이 없습니다.",
     "search": "검색, 예: Opus 5.5…",
     "searchAgents": "에이전트 검색…",

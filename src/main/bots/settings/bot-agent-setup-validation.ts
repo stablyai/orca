@@ -93,6 +93,9 @@ function describeCatalogFailure(
   if (catalog.waitExpired) {
     return `Timed out waiting for ${agent} to list available models on this host. Try again, or ${reset}.`
   }
+  if (catalog.origin === 'compatibility') {
+    return `Cannot verify a model for ${agent} with this CLI version. Update the CLI or ${reset}.`
+  }
   const reason = readAgentSessionUnavailable(catalog.unavailable)?.reason
   const detail =
     (reason &&
@@ -111,7 +114,7 @@ async function loadCatalogContext(
   runtime: OrcaRuntimeService,
   agent: BotAgent,
   workspacePath: string,
-  opts: { cliHints: boolean; selectedModel?: string; preservedModel?: string }
+  opts: { cliHints: boolean; selectedModel?: string; preservedModel?: string; effortOnly: boolean }
 ): Promise<CatalogContext> {
   const catalogAgent = optionCatalogAgent(agent)
   const service = await runtime.structuredAgentModelCatalog()
@@ -124,28 +127,31 @@ async function loadCatalogContext(
         ...(opts.selectedModel ? { selectedModel: opts.selectedModel } : {})
       })
     : { origin: 'unknown' }
-  const verifiedIds =
-    raw.origin !== 'unknown' && !raw.waitExpired ? finishedListingIds(raw) : undefined
+  const filtered = keptSetupCatalog(catalogAgent, raw)
+  const verifiedIds = !filtered.waitExpired ? finishedListingIds(filtered) : undefined
   const staticCatalog = verifiedIds?.length
     ? undefined
     : getAgentSessionOptionLaunchCatalog(catalogAgent)
-  const useRaw = !opts.cliHints && raw.origin !== 'unknown' && raw.models.length > 0
-  if (raw.origin !== 'unknown' && (verifiedIds?.length || useRaw)) {
-    const filtered = keptSetupCatalog(catalogAgent, raw)
-    if (filtered.origin !== 'unknown') {
-      const idSet = verifiedIds?.length ? new Set(verifiedIds) : null
-      return {
-        kind: 'live',
-        catalogAgent,
-        fastModeSupported: filtered.fastModeSupport?.supported !== false,
-        verifiedModels: idSet ? filtered.models.filter((r) => idSet.has(r.id)) : filtered.models,
-        ...(!idSet && staticCatalog?.models.length ? { fallback: staticCatalog } : {}),
-        ...(!idSet && opts.preservedModel ? { preservedModel: opts.preservedModel } : {})
-      }
+  if (
+    filtered.origin !== 'unknown' &&
+    (verifiedIds?.length || (!opts.cliHints && filtered.models.length > 0))
+  ) {
+    const idSet = verifiedIds?.length ? new Set(verifiedIds) : null
+    return {
+      kind: 'live',
+      catalogAgent,
+      fastModeSupported: filtered.fastModeSupport?.supported !== false,
+      verifiedModels: idSet ? filtered.models.filter((r) => idSet.has(r.id)) : filtered.models,
+      ...(!idSet && staticCatalog?.models.length ? { fallback: staticCatalog } : {}),
+      ...(!idSet && opts.preservedModel ? { preservedModel: opts.preservedModel } : {})
     }
   }
+  // The provider's effort choices apply without proving any new model is available.
+  if (catalogAgent === 'codebuddy' && opts.effortOnly && staticCatalog) {
+    return { kind: 'static', catalogAgent, staticCatalog, preservedModel: opts.preservedModel }
+  }
   const noDiscovery = isModelDiscoveryUnavailable(catalogAgent)
-  if (noDiscovery || !opts.cliHints) {
+  if (noDiscovery || (!opts.cliHints && catalogAgent !== 'codebuddy')) {
     return staticCatalog?.models.length
       ? {
           kind: 'static',
@@ -256,6 +262,11 @@ export async function prepareBotAgentSetupUpdate(
       undefined
     ctx = await loadCatalogContext(runtime, tentative.agent, boundHome, {
       cliHints: isCli,
+      effortOnly:
+        !agentSwitch &&
+        updates.setupEdit?.model === undefined &&
+        tentative.launch?.model === snapshot.launch?.model &&
+        tentative.launch?.options?.effort !== undefined,
       selectedModel: tentative.launch?.model ?? defaultModel,
       preservedModel: !agentSwitch ? snapshot.launch?.model : undefined
     })

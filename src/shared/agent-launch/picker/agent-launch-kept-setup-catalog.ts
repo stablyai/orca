@@ -7,6 +7,10 @@ export function keptSetupCatalog(
   agent: string,
   catalog: AgentSessionModelCatalogResult
 ): AgentSessionModelCatalogResult {
+  // An unattended launch must not pin a model based only on the installed CLI version.
+  if (catalog.origin === 'compatibility') {
+    return { ...catalog, models: [] }
+  }
   if (catalog.origin === 'unknown' || !confirmsListedEffortAtSend(agent)) {
     return catalog
   }

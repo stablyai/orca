@@ -30265,6 +30265,7 @@
     "catalogInstallToLoad": "在此主机上安装 {{agent}} 以加载其模型",
     "catalogNotLoaded": "{{agent}} 模型尚未加载",
     "retryModels": "重试",
+    "catalogUpdateCli": "请更新 {{agent}} CLI 以验证可用模型。",
     "catalogEmpty": "{{agent}} 没有可用模型",
     "search": "搜索，例如 Opus 5.5…",
     "configure": "配置 {{agent}}",

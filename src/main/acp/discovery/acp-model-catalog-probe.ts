@@ -8,7 +8,6 @@ import {
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import type {
   AgentModelCatalogProgress,
   AgentModelCatalogProbe,
@@ -29,7 +28,6 @@ import {
   type AcpAgentConnectionOptions
 } from '../process/acp-agent-connection'
 import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
-import { acpRunFolder } from '../launch/acp-private-temp'
 import * as discoveryPolicy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
@@ -48,6 +46,7 @@ import {
 } from './acp-listing-session-models'
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
+import { acpListingSessionLaunch, acpListingFolder } from './acp-listing-session-launch'
 import { cleanupAcpListingSession } from './acp-listing-session-discard'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -173,43 +172,42 @@ export function createAcpModelCatalogProbe(
               configEffortsInput
             )
             current()
-            // Remove disposable session storage after the process closes.
-            const folderArgs = listing.argsInSessionFolder
-            // Without a chat's folder, the account's models list in an empty private one.
-            const inPrivateFolder = listing.inPrivateFolder || !workspace
             const listInSession = async (
               model: string | undefined
             ): Promise<AcpReadSessionModelsResult> => {
-              const folder =
-                folderArgs || inPrivateFolder
-                  ? await (listing.createSessionFolder?.(deps.dataDirectory) ??
-                      acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent)))
-                  : null
-              const sessionCwd = inPrivateFolder && folder ? folder.path : workspace
+              const { folder, sessionCwd } = await acpListingFolder(
+                listing,
+                workspace,
+                deps.dataDirectory,
+                spec.agent
+              )
               const started: string[] = []
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
-                assertStructuredAgentResolutionCurrent(operation)
-                const base = spec.args({ fullAccess: false, pluginDirs: [], model })
-                const listed =
-                  folderArgs && folder ? await folderArgs(folder.path, base, env, resolved) : base
-                const args = [...prefixArgs, ...listed]
-                assertStructuredAgentResolutionCurrent(operation)
+                current()
+                const session = await acpListingSessionLaunch({
+                  spec,
+                  listing,
+                  launch,
+                  prefixArgs,
+                  sessionCwd,
+                  storage: folder?.path,
+                  model,
+                  signal: gate.signal,
+                  runListing: deps.runListing,
+                  resolved
+                })
+                current()
+                const { args: launchArgs, cwd: launchCwd } = session
                 const launchedAtMs = Date.now()
                 return await runAgentModelCatalogSession(
                   () =>
                     (listingProcess = gate.retain(
-                      (deps.connectSession ?? createAcpAgentConnection)(
-                        { ...launch, args },
-                        connectionOptions
-                      )
+                      (deps.connectSession ?? createAcpAgentConnection)(session, connectionOptions)
                     )),
                   (connection, ready) => {
                     const hooks = discoveryPolicy.acpSessionPublishHooks(publish, coverage)
-                    const sessionReady =
-                      spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts
-                        ? ready
-                        : undefined
+                    const { effortChangesModel, probesModelEfforts } = spec.dialect
                     return readSessionModels(
                       spec,
                       listing,
@@ -218,11 +216,11 @@ export function createAcpModelCatalogProbe(
                       operation,
                       selectedModels,
                       model,
-                      sessionReady,
+                      effortChangesModel || probesModelEfforts ? ready : undefined,
                       hooks.onProgress,
                       hooks.deferred,
                       gate.onSession(started),
-                      { ...resolved, launchArgs: args, launchCwd: launch.cwd, launchedAtMs },
+                      { ...resolved, launchArgs, launchCwd, launchedAtMs },
                       configEfforts
                     )
                   },

@@ -224,12 +224,32 @@ export function projectAgentModelCatalogSnapshot(
         !independent || verified
       )
     : null
-  const heldUnavailable = deps.store.failure(bound.fingerprint)?.unavailable
+  const failure = deps.store.failure(bound.fingerprint)
+  const heldUnavailable = failure?.unavailable
   // A running agent reports sign-in via its own start refusal and turn rows, not a folder probe.
   const unavailable =
     heldUnavailable && !(params.records?.live && heldUnavailable.reason === 'notSignedIn')
       ? heldUnavailable
       : undefined
+  const listingInProgress =
+    !params.savedOnly &&
+    !params.verifiedOnly &&
+    (deps.store.isListing(bound.fingerprint) ||
+      (resolving && bound.projecting !== undefined) ||
+      (resolving &&
+        (deps.store.probeDue(bound.fingerprint) ||
+          // The picked model's menu is listed by the refresh this read just asked for.
+          deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
+  // Version-only choices expire with this exact CLI probe and must never replace a live listing.
+  if (
+    !result &&
+    failure?.legacyModels &&
+    !params.savedOnly &&
+    !listingInProgress &&
+    deps.store.hasActiveFailure(bound.fingerprint)
+  ) {
+    return { origin: 'compatibility', models: failure.legacyModels, fetchedAt: failure.failedAt }
+  }
   return {
     ...(result ?? { origin: 'unknown' }),
     ...(result?.listingNamesConfiguredModel &&
@@ -243,16 +263,7 @@ export function projectAgentModelCatalogSnapshot(
       bound.exact)
       ? { modelsDifferByWorkspace: true as const }
       : {}),
-    ...(!params.savedOnly &&
-    !params.verifiedOnly &&
-    (deps.store.isListing(bound.fingerprint) ||
-      (resolving && bound.projecting !== undefined) ||
-      (resolving &&
-        (deps.store.probeDue(bound.fingerprint) ||
-          // The picked model's menu is listed by the refresh this read just asked for.
-          deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
-      ? { listingInProgress: true as const }
-      : {}),
+    ...(listingInProgress ? { listingInProgress: true as const } : {}),
     ...(unavailable ? { unavailable } : {})
   }
 }

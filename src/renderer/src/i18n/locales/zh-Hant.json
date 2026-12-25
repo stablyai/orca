@@ -35469,6 +35469,7 @@
     "catalogInstallToLoad": "請在此主機上安裝 {{agent}} 以載入其模型。",
     "catalogNotLoaded": "{{agent}} 模型尚未載入。",
     "retryModels": "重試",
+    "catalogUpdateCli": "請更新 {{agent}} CLI 以驗證可用的模型。",
     "catalogEmpty": "{{agent}} 沒有可用模型。",
     "setByArguments": "由引數設定",
     "searchModels": "搜尋模型",

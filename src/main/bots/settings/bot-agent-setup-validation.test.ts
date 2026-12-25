@@ -13,6 +13,7 @@ import {
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import * as botHomeModule from '../bot-home'
 import { prepareBotAgentSetupUpdate } from './bot-agent-setup-validation'
+import { codeBuddyLegacyModels } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-codebuddy'
 import { makeTestBot } from '../bot.test-fixture'
 
 const efforts = (...values: string[]) => values.map((value) => ({ value, label: value }))
@@ -218,18 +219,56 @@ describe('bot-agent-setup-validation', () => {
     expect(readCatalog).not.toHaveBeenCalled()
   })
 
-  it('uses static seed catalogs for gemini/codebuddy and uncatalogued restingOptions validation for cline', async () => {
-    const g = makeHarness({ bot: botOf('gemini') })
-    await g.ok({ setupEdit: { model: 'gemini-2.5-pro' } }, { launch: { model: 'gemini-2.5-pro' } })
-    await g.fail({ setupEdit: { model: 'not-a-gemini-model' } }, /not available for gemini/)
-    await g.fail({ setupEdit: { model: 'gemini-2.5-pro', effort: 'high' } }, /option "effort"/)
-
-    const cb = makeHarness({ bot: botOf('codebuddy') })
+  it('only accepts CodeBuddy aliases offered by the host and never guesses them from a failed read', async () => {
+    const legacy = makeHarness({
+      bot: botOf('codebuddy'),
+      catalogs: {
+        codebuddy: { origin: 'compatibility', fetchedAt: 1, models: codeBuddyLegacyModels() }
+      }
+    })
+    const options = { effort: 'high' }
+    await legacy.fail({ setupEdit: { model: 'primary-model', ...options } }, /Cannot verify/)
+    await legacy.fail(
+      { launch: { model: 'primary-model', options } },
+      /Cannot verify/,
+      DESKTOP_RPC_CALLER
+    )
+    await legacy.ok({ setupEdit: options }, { launch: { options } })
+    const cb = makeHarness({
+      bot: botOf('codebuddy'),
+      catalogs: { codebuddy: liveCatalog(codeBuddyLegacyModels()) }
+    })
     await cb.ok(
       { setupEdit: { model: 'primary-model', effort: 'high' } },
       { launch: { model: 'primary-model', options: { effort: 'high' } } }
     )
-    await cb.fail({ setupEdit: { model: 'primary-model', effort: 'bogus' } }, /Supported values:/)
+    await cb.fail({ setupEdit: { model: 'primary-model', effort: 'bogus' } }, /Supported efforts:/)
+
+    await cb.fail({ setupEdit: { model: 'not-a-codebuddy-model' } }, /not available for codebuddy/)
+    for (const [reason, expected] of [
+      [{}, /could not load/i],
+      [{ unavailable: { reason: 'notSignedIn' } }, /signed out/],
+      [{ listingInProgress: true }, /in progress/],
+      [{ waitExpired: true }, /Timed out/]
+    ] as const) {
+      const blocked = makeHarness({
+        bot: botOf('codebuddy'),
+        catalogs: { codebuddy: { origin: 'unknown', ...reason } }
+      })
+      await blocked.fail({ setupEdit: { model: 'primary-model' } }, expected)
+    }
+    const live = makeHarness({
+      bot: botOf('codebuddy'),
+      catalogs: { codebuddy: liveCatalog([row('listed', 'Listed')]) }
+    })
+    await live.fail({ setupEdit: { model: 'primary-model' } }, /not available for codebuddy/)
+  })
+
+  it('uses the static seed catalog for gemini and uncatalogued restingOptions validation for cline', async () => {
+    const g = makeHarness({ bot: botOf('gemini') })
+    await g.ok({ setupEdit: { model: 'gemini-2.5-pro' } }, { launch: { model: 'gemini-2.5-pro' } })
+    await g.fail({ setupEdit: { model: 'not-a-gemini-model' } }, /not available for gemini/)
+    await g.fail({ setupEdit: { model: 'gemini-2.5-pro', effort: 'high' } }, /option "effort"/)
 
     const cl = makeHarness({ bot: botOf('cline') })
     await cl.ok(
@@ -353,3 +392,22 @@ describe('bot-agent-setup-validation', () => {
     }
   })
 })
+
+it.each([undefined, 'existing'])(
+  'checks effort without a listing while preserving CodeBuddy model %s',
+  async (model) => {
+    const bot = botOf('codebuddy', model ? { model } : undefined)
+    const cb = makeHarness({
+      bot,
+      settings: { agentLaunchChoices: { codebuddy: { model: 'retired' } } }
+    })
+    const launch = { ...bot.launch, options: { effort: 'high' } }
+    await cb.ok({ setupEdit: { effort: 'high' } }, { launch })
+    await cb.ok({ launch }, { launch }, DESKTOP_RPC_CALLER)
+    await cb.fail({ setupEdit: { effort: 'bogus' } }, /Supported values/)
+    await cb.fail({ setupEdit: { model: 'new', effort: 'high' } }, /could not load/i)
+    await cb.fail({ launch: { ...launch, model: 'new' } }, /could not load/i, DESKTOP_RPC_CALLER)
+    const prepared = await cb.prepare({ setupEdit: { effort: 'high' } })
+    expect(() => prepared.resolve({ ...bot, launch: { model: 'other' } })).toThrow()
+  }
+)

@@ -124,14 +124,13 @@ function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
       ? reasons[reason]
       : catalog.listingInProgress
         ? 'The model listing is still in progress. Try again.'
-        : 'The provider did not return a model listing for this host and workspace.'
+        : catalog.origin === 'compatibility'
+          ? 'This CLI version only offers compatibility choices. Update the CLI to list available models.'
+          : 'The provider did not return a model listing for this host and workspace.'
   throw new RuntimeClientError(
     catalog.waitExpired ? 'model_catalog_timeout' : 'model_catalog_unavailable',
     `${agent}: ${message}`,
-    {
-      agent,
-      ...catalog
-    }
+    catalog.origin === 'compatibility' ? { agent, origin: catalog.origin } : { agent, ...catalog }
   )
 }
 

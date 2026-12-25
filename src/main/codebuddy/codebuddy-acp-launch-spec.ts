@@ -1,5 +1,11 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { codeBuddyLegacyModels } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-codebuddy'
+import {
+  compareAppVersions,
+  isValidAppVersion,
+  isPrereleaseAppVersion
+} from '../../shared/app-lifecycle/identity/app-version'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { CODEBUDDY_ACP_DIALECT } from '../acp/acp-dialects/codebuddy-dialect'
 import { directoryAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
@@ -59,10 +65,13 @@ const CODEBUDDY_ACCOUNT: AcpAccountBinding = {
   }
 }
 
+const MINIMUM_CHAT_VERSION = '2.121.0'
+
 export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'codebuddy',
   command: 'codebuddy',
-  args: () => ['--acp'],
+  args: ({ model }) => ['--acp', ...(model ? ['--model', model] : [])],
+  launchesWithModel: 'verify',
   env: {},
   dialect: CODEBUDDY_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('codebuddy')?.loginCommand ?? [],
@@ -70,7 +79,7 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
   // The native installer's default location.
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
   // 2.121.0 added the Full Access mode Orca's full access selects.
-  minimumVersions: ['2.121.0'],
+  minimumVersions: [MINIMUM_CHAT_VERSION],
   // Its Bypass Permissions mode still asks before risky commands; Full Access asks nothing.
   permissionModeConfig: {
     values: {
@@ -80,10 +89,43 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
       'full-access': 'fullAccess'
     }
   },
-  // Only a session lists models, and CodeBuddy cannot delete a listing session.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'CodeBuddy lists its models only inside a session it cannot delete'
+    kind: 'session',
+    listingNamesConfiguredModel: true,
+    listsOnDemand: true,
+    startsInChatFolder: true,
+    ephemeralSession: {
+      // Null masks merged settings hooks without dropping authentication or endpoint settings.
+      args: ['--no-session-persistence', '--strict-mcp-config', '--settings', '{"hooks":null}'],
+      minimumVersion: '2.125.5',
+      legacyModels: (version) =>
+        isValidAppVersion(version) &&
+        !isPrereleaseAppVersion(version) &&
+        compareAppVersions(version, MINIMUM_CHAT_VERSION) >= 0 &&
+        compareAppVersions(version, '2.125.4') <= 0
+          ? codeBuddyLegacyModels()
+          : undefined,
+      env: { CODEBUDDY_DISABLE_PRODUCT_CACHE: '1' },
+      configuredModel: async (env, runAgent) => {
+        if (env.CODEBUDDY_MODEL) {
+          return env.CODEBUDDY_MODEL
+        }
+        const lines = (await runAgent(['config', 'get', 'model'])).trim().split(/\r?\n/u)
+        const [model] = lines
+        return model && lines.every((line) => line === model) ? model : undefined
+      }
+    }
+  },
+  modelConfigFiles: ({ env, homePath, directory }) => {
+    const account = env.CODEBUDDY_CONFIG_DIR ?? join(homePath, '.codebuddy')
+    const project = join(directory, '.codebuddy')
+    return [
+      join(account, 'models.json'),
+      join(account, 'settings.json'),
+      join(project, 'models.json'),
+      join(project, 'settings.json'),
+      join(project, 'settings.local.json')
+    ]
   },
   instructions: deliverCodeBuddyInstructions,
   instructionsInWorkspace: true,

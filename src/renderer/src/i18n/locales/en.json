@@ -30707,6 +30707,7 @@
     "catalogInstallToLoad": "Install {{agent}} on this host to load its models.",
     "catalogNotLoaded": "{{agent}} models have not loaded.",
     "retryModels": "Retry",
+    "catalogUpdateCli": "Update the {{agent}} CLI to verify available models.",
     "catalogEmpty": "{{agent}} has no available models.",
     "workspaceStartupFailed": "Could not start {{agent}}. Check Arguments in this setup and try again.",
     "search": "Search, e.g. Opus 5.5…",

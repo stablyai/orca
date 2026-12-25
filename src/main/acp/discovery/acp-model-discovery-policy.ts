@@ -3,6 +3,11 @@ import type { AgentSessionOptionChoice } from '../../../shared/agent-session/age
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import { AgentModelCatalogLegacyRelease } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../../shared/app-lifecycle/identity/app-version'
 
 export type AcpModelConfigInput = {
   env: Readonly<Record<string, string>>
@@ -130,7 +135,7 @@ export type AcpModelDiscovery =
   | AcpSessionModelDiscovery
   | { kind: 'unavailable'; reason: string }
 
-/** Needs session deletion, disposable storage or `discardSession` to leave no history behind. */
+/** A listing session must leave no history behind. */
 export type AcpSessionModelDiscovery = {
   kind: 'session'
   listingNamesConfiguredModel: boolean
@@ -143,6 +148,20 @@ export type AcpSessionModelDiscovery = {
     env: Readonly<Record<string, string>>,
     options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
   ): string[] | Promise<string[]>
+  /** Arguments that keep the listing session in memory on supported releases. */
+  ephemeralSession?: {
+    args: readonly string[]
+    minimumVersion: string
+    /** Stable releases supported for chat but older than the listing capability. */
+    legacyModels?(version: string): AgentSessionModelOption[] | undefined
+    env?: Readonly<Record<string, string>>
+    configuredModel?(
+      env: Readonly<Record<string, string>>,
+      runAgent: AcpListingSession['runAgent']
+    ): Promise<string | undefined>
+  }
+  /** The process loads project models from its startup directory, before session/new. */
+  startsInChatFolder?: true
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
@@ -175,6 +194,10 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
 /** Whether a resting chat's `/` menu can read the agent's commands from a throwaway session in
  *  its folder. */
 export function acpListsCommandsAtRest(discovery: AcpModelDiscovery): boolean {
+  // A model-only listing can disable the hooks and tools that contribute commands.
+  if (discovery.kind === 'session' && discovery.ephemeralSession) {
+    return false
+  }
   return (
     acpListingNeedsChatFolder(discovery) ||
     (discovery.kind === 'session' && discovery.listsCommandsInChatFolder === true)
@@ -185,7 +208,10 @@ export type AcpModelListing = Exclude<AcpModelDiscovery, { kind: 'unavailable' }
 
 /** Whether `acpModelListingForRelease` needs the installed version. */
 export function acpListingDependsOnRelease(discovery: AcpModelDiscovery): boolean {
-  return discovery.kind === 'command' && discovery.supportsVersion !== undefined
+  return (
+    (discovery.kind === 'command' && discovery.supportsVersion !== undefined) ||
+    (discovery.kind === 'session' && discovery.ephemeralSession !== undefined)
+  )
 }
 
 /** How the installed release lists; null when only its chats can. */
@@ -195,6 +221,14 @@ export function acpModelListingForRelease(
 ): AcpModelListing | null {
   if (discovery.kind === 'unavailable') {
     return null
+  }
+  if (discovery.kind === 'session' && discovery.ephemeralSession) {
+    const { minimumVersion } = discovery.ephemeralSession
+    return version !== null &&
+      isValidAppVersion(version) &&
+      compareAppVersions(version, minimumVersion) >= 0
+      ? discovery
+      : null
   }
   if (discovery.kind !== 'command' || !discovery.supportsVersion) {
     return discovery
@@ -231,6 +265,12 @@ export function requireAcpModelListingForRelease(
   }
   const listing = acpModelListingForRelease(discovery, release.version)
   if (listing === null) {
+    if (release.status === 'ready' && release.version && discovery.kind === 'session') {
+      const models = discovery.ephemeralSession?.legacyModels?.(release.version)
+      if (models) {
+        throw new AgentModelCatalogLegacyRelease(models)
+      }
+    }
     throw new Error(`${agent} at ${command} lists its models only through its chats`)
   }
   return listing

@@ -35173,6 +35173,7 @@
   "agentPicker": {
     "refreshModels": "Modelleri yenile",
     "catalogUnsupportedLaunch": "{{agent}} modelleri bu sunucuda kullanılamıyor. Geçerli seçimleriniz uygulanmaya devam eder.",
+    "catalogUpdateCli": "Kullanılabilir modelleri doğrulamak için {{agent}} CLI aracını güncelleyin.",
     "catalogEmpty": "{{agent}} için kullanılabilir model yok.",
     "setByArguments": "Argümanlarınızla ayarlandı",
     "searchModels": "Modelleri ara",
