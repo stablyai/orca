@@ -17,7 +17,7 @@ import {
   resolveRepoBackedProjectDialogState
 } from './project-dialog-state'
 import { resolveSelectedProjectRowRepo } from '../view/project-row-filtering'
-import { buildProjectWorkItem } from './project-work-item'
+import { buildProjectWorkItem } from '@/lib/work-items/github/project-work-item'
 import { useProjectRowMutations } from './useProjectRowMutations'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
@@ -30,7 +30,7 @@ type DialogRepoItem = {
   repoPath: string
   repoId: string
   origin: GitHubItemDialogProjectOrigin
-  /** The row click that opened it (E9). */
+  /** The row click that opened it; its read may start a stopped WSL distro. */
   openAct: GitHubItemOpenAct
 }
 

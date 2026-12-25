@@ -85,7 +85,7 @@ type MobileBrowserPaneViewProps = {
 }
 
 // Frame cap can leave viewport unpainted despite live stream; oversized frames are dropped, never fatal.
-// Area budget prevents starvation: C6.6 with budget disabled measured 299 dropped/6 applied and a persistent spinner.
+// Area budget prevents starvation: a run with the budget disabled measured 299 dropped/6 applied and a persistent spinner.
 export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()

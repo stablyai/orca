@@ -17,6 +17,7 @@ import {
   guardWslUncPathAccess,
   wslGitRuntimeDistro
 } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import {
   isLocalGitRuntimeRouterInstalled,
   WslGitSkippedError
@@ -101,13 +102,14 @@ export class RuntimeRepositoryRefQueries {
     if (getRepoRoutingConnectionId(repo)) {
       return { defaultBaseRef: null, remoteCount: 0 }
     }
-    // A client's Settings pane must not start this host's stopped distro over `\\wsl.localhost` (E9).
-    const blocked = await blockedWslGitForPath(repo.path)
-    if (blocked?.state === 'offline') {
-      // An offline bridge project (slice 10): unknown for good this run, so nothing re-asks.
+    // A client's Settings pane must not start this host's stopped distro over `\\wsl.localhost`.
+    // Retry goes ahead whatever WSL answers, so it asks only what needs no wsl.exe list.
+    const blocked = wake ? null : await blockedWslGitForPath(repo.path)
+    if (blocked?.state === 'offline' || (wake && wslBridgeOfflineSubjectOfPath(repo.path))) {
+      // An offline bridge project: unknown for good this run, so nothing re-asks.
       return { defaultBaseRef: null, remoteCount: 0 }
     }
-    if (blocked && !wake) {
+    if (blocked) {
       // Optional, so older clients read plain unknown; newer ones re-ask while it is set.
       return {
         defaultBaseRef: null,

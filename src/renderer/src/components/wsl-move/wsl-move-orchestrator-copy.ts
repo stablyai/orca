@@ -1,27 +1,44 @@
-/** The words of a distro's move status line (D3a-2); null where the line shows nothing. */
+/** The words of a distro's move status line; null where the line shows nothing. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   WslMoveNewHostFailure,
   WslMoveOrchestratorRecord
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslFailureWithoutCommand } from './wsl-failure-reason'
 
 export type WslMoveOrchestratorLine =
   | { kind: 'deferred'; text: string }
+  /** The user's move waits for its host or its next try; `detail`: why the last try failed. */
+  | { kind: 'waiting'; text: string; detail?: string }
   | { kind: 'stuck'; text: string }
   | { kind: 'declined'; text: string }
   | { kind: 'paused'; text: string }
-  /** R38: the distro is gone (Remove), or replaced or restored (Move to its host, or Remove). */
+  /** The distro is gone (Remove), or replaced or restored (Move to its host, or Remove). */
   | { kind: 'distro-gone'; text: string }
   | { kind: 'distro-replaced'; text: string }
 
+export type WslMoveLineHost = {
+  connection: 'connected' | 'connecting' | 'off'
+  connectOnLaunch: boolean
+  /** Why it is not connected, in the user's language; null when the row already says it. */
+  failure?: string | null
+}
+
 export function wslMoveOrchestratorLine(
   record: WslMoveOrchestratorRecord | undefined,
-  t: Translate = translate
+  t: Translate = translate,
+  /** The distro's host, where the line shows on its row. */
+  host?: WslMoveLineHost
 ): WslMoveOrchestratorLine | null {
   const state = record?.state
   if (!record || !state) {
     return null
+  }
+  const waiting = host ? waitingLine(record, host, t) : null
+  if (waiting) {
+    // The row's status shows the connecting; the move goes on by itself after it.
+    return host?.connection === 'connecting' ? null : waiting
   }
   if (state.kind === 'deferred') {
     return {
@@ -156,6 +173,58 @@ export function wslMoveOrchestratorLine(
   }
 }
 
+/** Before "still busy", which may be long over: until the host connects, nothing checks it again. */
+function waitingLine(
+  record: WslMoveOrchestratorRecord,
+  host: WslMoveLineHost,
+  t: Translate
+): WslMoveOrchestratorLine | null {
+  const { state, distro } = record
+  if (!record.userAsked) {
+    return null
+  }
+  const connected = host.connection === 'connected'
+  // `waits`: an earlier move or the window held this one up, so no try of it failed.
+  const heldUp = state.kind === 'backoff' && state.waits !== undefined
+  if (state.kind === 'backoff' && !heldUp) {
+    const connectFailed = !connected && state.reason === 'wsl_move_host_unavailable'
+    const detail =
+      connectFailed && host.failure !== undefined
+        ? host.failure
+        : state.error && wslFailureWithoutCommand(state.error)
+    return {
+      kind: 'waiting',
+      text: connectFailed
+        ? t(
+            'wslMove.orchestrator.waitingConnectFailed',
+            "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
+            { distro }
+          )
+        : t(
+            'wslMove.orchestrator.waitingTryFailed',
+            "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
+            { distro }
+          ),
+      ...(detail ? { detail } : {})
+    }
+  }
+  if (
+    connected ||
+    host.connectOnLaunch ||
+    (state.kind !== 'pending' && state.kind !== 'deferred' && !heldUp)
+  ) {
+    return null
+  }
+  return {
+    kind: 'waiting',
+    text: t(
+      'wslMove.orchestrator.waitingConnectOnLaunchOff',
+      'Your move to the {{distro}} host is waiting because Connect on launch is off. Choose Check again to continue.',
+      { distro }
+    )
+  }
+}
+
 /** A long path keeps its end, which names the project. */
 function shortPath(path: string): string {
   const chars = Array.from(path)
@@ -212,6 +281,11 @@ function newHostFailureText(failed: WslMoveNewHostFailure, distro: string, t: Tr
         'wslMove.orchestrator.distroReplacedRegistryUnreadable',
         "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
         { distro }
+      )
+    case 'window-not-saved':
+      return t(
+        'wslMove.orchestrator.distroReplacedWindowNotSaved',
+        'Nothing was moved. Check unsaved changes in every window and keep a copy of each version before trying Move to host again.'
       )
     case 'move-running':
       return t(

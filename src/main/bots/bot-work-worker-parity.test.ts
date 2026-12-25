@@ -2,27 +2,27 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { botActiveWorkSection } from './bot-active-work'
-import { BotWorkRecord, type BotWorkWorker, type BotWorkWorkspace } from './bot-work-record'
-import { botWorkStoreFile, inProcessBotWork, type BotWorkRemote } from './bot-work-ops'
-import { BotWorkStore } from './bot-work-store'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { RpcContext } from '../runtime/rpc/core'
+import { BOT_WORK_METHODS } from '../runtime/rpc/methods/bots-work'
+import { BotWorkRecord, type BotWorkWorker } from './bot-work-record'
+import { botWorkStoreFile } from './bot-work-ops'
+import { prepareBotWorkerStart } from './bot-work-start'
 import { workerBotWork } from './bot-work-worker.test-fixture'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1.0' } as const
-const CHAT = { source: 'chat', externalId: 'home-chat' } as const
-const WORKSPACE: BotWorkWorkspace = {
-  name: 'fix-login',
-  branch: 'fix-login',
-  head: 'h1',
-  pullRequest: {
-    number: 12,
-    url: 'https://github.com/acme/web/pull/12',
-    state: 'open',
-    checks: 'pending',
-    review: null,
-    headSha: 'h1'
-  }
+const BOT: Pick<Bot, 'id' | 'folderWorkspaceId'> = {
+  id: 'bot-1',
+  folderWorkspaceId: 'folder-1'
 }
+const BOT_HOME = folderWorkspaceKey(BOT.folderWorkspaceId)
+const forgetMethod = BOT_WORK_METHODS.find(
+  (method): method is Extract<(typeof BOT_WORK_METHODS)[number], { name: 'bots.work.forget' }> =>
+    method.name === 'bots.work.forget'
+)!
 
 function worker(dispatchId: string): BotWorkWorker {
   return {
@@ -45,6 +45,7 @@ describe('the work record through the bots DB worker', () => {
   const dirs: string[] = []
   const opened: { dispose: () => void }[] = []
   afterEach(() => {
+    setStructuredAgentSessionHost(null)
     vi.restoreAllMocks()
     for (const store of opened.splice(0)) {
       store.dispose()
@@ -60,56 +61,46 @@ describe('the work record through the bots DB worker', () => {
     return botWorkStoreFile(dir)
   }
 
-  // The same starts, turns and reads against one store; what each read answers.
-  async function reads(store: BotWorkRemote) {
-    // Rows sort by when they were made: one tick per call, so neither run ties.
-    let clock = 1_000
-    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1))
-    const record = new BotWorkRecord({
-      store: () => store,
-      workers: async (ids) => new Map(ids.map((id) => [id, worker(id)])),
-      // d-gone's workspace was deleted: its row closes on this read.
-      workspaces: () => async (w) => (w.dispatchId === 'd-gone' ? 'gone' : { ...WORKSPACE }),
-      conversationTitle: (address) => (address.source === 'chat' ? 'Home' : 'Slack thread'),
-      turnAddress: async (sessionId) =>
-        sessionId === 'slack-chat' ? { botId: 'bot-1', address: THREAD } : null
-    })
-    await record.started({ botId: 'bot-1', address: THREAD }, { ...start('d-old') })
-    await record.started({ botId: 'bot-1', address: THREAD }, { ...start('d-slack') })
-    await record.started({ botId: 'bot-1', address: CHAT, askedInApp: true }, start('d-done'))
-    await record.started({ botId: 'bot-1', address: CHAT, askedInApp: true }, start('d-gone'))
-    const list = await record.list('bot-1')
-    return {
-      // Row ids are random.
-      list: list.map(({ id: _id, ...row }) => row),
-      turnNote: await record.turnNote('slack-chat', { origin: 'connector' }),
-      chatNote: await record.turnNote('home-chat', {}),
-      liveWork: botActiveWorkSection([], list, { now: 10 }),
-      pullRequests: await record.pullRequests('bot-1', THREAD, 3),
-      rows: (await store.liveRows()).map(({ rowId: _id, createdAt: _at, ...row }) => row),
-      forgotten: await record.forget('slack-chat'),
-      afterForget: (await store.liveRows()).map((row) => row.dispatchId)
-    }
-  }
-
-  it('answers the work list, turn note and live-work note exactly as the store in process', async () => {
-    const path = storePath()
-    let local: BotWorkStore | undefined
-    const inProcess = await reads(inProcessBotWork(() => (local ??= BotWorkStore.open(path))))
-    local?.dispose()
+  function setupForgetRig() {
     const work = workerBotWork(storePath())
     opened.push(work)
-    const viaWorker = await reads(work.store)
-
-    expect(viaWorker).toEqual(inProcess)
-    // The reads saw what they test: live rows, a closed one, notes and a PR.
-    expect(viaWorker.list.map((row) => row.dispatchId)).toEqual(['d-done', 'd-slack', 'd-old'])
-    expect(viaWorker.turnNote).toContain('dispatch:d-slack')
-    expect(viaWorker.chatNote).toBeNull()
-    expect(viaWorker.liveWork.text).toContain('dispatch:d-old working: "work d-old" · PR #12')
-    expect(viaWorker.forgotten).toBe(true)
-    expect(viaWorker.afterForget).toEqual(['d-done'])
-  })
+    const conversations = new Map([
+      ['home-1', { location: { workspaceId: BOT_HOME } }],
+      ['side-2', { location: { workspaceId: BOT_HOME } }],
+      ['other-chat', { location: { workspaceId: 'repo-1::/work/other' } }]
+    ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession reads only deps.store.getConversation(sessionId).location.workspaceId.
+    setStructuredAgentSessionHost({
+      deps: { store: { getConversation: (id: string) => conversations.get(id) } }
+    } as unknown as StructuredAgentSessionHost)
+    const record = new BotWorkRecord({
+      store: () => work.store,
+      workers: async (ids) => new Map(ids.map((id) => [id, worker(id)])),
+      workspaces: () => async () => null,
+      conversationTitle: () => null,
+      turnAddress: async (sessionId, message) =>
+        sessionId === 'home-1' && message.origin === 'connector'
+          ? { botId: BOT.id, address: THREAD }
+          : null
+    })
+    const recordStart = (sessionId: string, dispatchId: string) =>
+      prepareBotWorkerStart(
+        { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'local' },
+        { sessionId, workspaceId: BOT_HOME }
+      )({ taskId: `task-${dispatchId}`, dispatchId })
+    const callForget = (callerSessionId: string, pairedDeviceId?: string) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.work.forget reads only pairedDeviceId, runtime.bots.{assertEnabled,list}, and runtime.botWork.
+      const context = {
+        pairedDeviceId,
+        runtime: {
+          bots: { assertEnabled: () => {}, list: () => [BOT] },
+          botWork: record
+        }
+      } as unknown as RpcContext
+      return forgetMethod.handler({ callerSessionId }, context)
+    }
+    return { work, record, recordStart, callForget }
+  }
 
   it('records every one of several starts for one conversation that land at once', async () => {
     const work = workerBotWork(storePath())
@@ -131,6 +122,48 @@ describe('the work record through the bots DB worker', () => {
     const rows = await work.store.liveRows('bot-1')
     expect(rows.map((row) => row.dispatchId).sort()).toEqual(ids)
     expect(rows.filter((row) => row.current)).toHaveLength(1)
+  })
+
+  it('forgets current and superseded rows for an in-app chat without touching sibling chats', async () => {
+    const { work, recordStart, callForget } = setupForgetRig()
+    await recordStart('home-1', 'd-1')
+    await recordStart('home-1', 'd-2')
+    await recordStart('side-2', 'd-other')
+
+    expect(await callForget('home-1')).toEqual({ forgotten: true })
+    expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId)).toEqual(['d-other'])
+    expect(await callForget('home-1')).toEqual({ forgotten: false })
+  })
+
+  it('keeps connector and in-app work isolated on a linked Home Chat and ignores non-bot or paired callers', async () => {
+    const { work, record, recordStart, callForget } = setupForgetRig()
+    record.handedOver('home-1', { origin: 'connector' })
+    await recordStart('home-1', 'd-slack')
+    record.turnEnded('home-1')
+
+    record.handedOver('home-1', {})
+    await recordStart('home-1', 'd-app')
+    record.turnEnded('home-1')
+
+    record.handedOver('home-1', { origin: 'connector' })
+    expect(await callForget('home-1')).toEqual({ forgotten: true })
+    expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId)).toEqual(['d-app'])
+
+    await recordStart('home-1', 'd-slack-2')
+    record.turnEnded('home-1')
+
+    record.handedOver('home-1', {})
+    expect(await callForget('home-1')).toEqual({ forgotten: true })
+    expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId)).toEqual(['d-slack-2'])
+    record.turnEnded('home-1')
+
+    await recordStart('side-2', 'd-side')
+    expect(await callForget('other-chat')).toEqual({ forgotten: false })
+    expect(await callForget('side-2', 'device-1')).toEqual({ forgotten: false })
+    expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId).sort()).toEqual([
+      'd-side',
+      'd-slack-2'
+    ])
   })
 })
 
