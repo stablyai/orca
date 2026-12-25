@@ -264,7 +264,8 @@ function reconcileNames(
     // A retitle that arrived shows the name of the session it was made for, not of the last one seen.
     const shownFor = write?.followed ? { ...write.followed, name, own: true } : previous
     if (followSwappedSession(tab.id, binding, name, shownFor, now, result)) {
-      if (localNameWriteByTabId.get(tab.id)?.name !== name) {
+      const pendingName = localNameWriteByTabId.get(tab.id)?.name
+      if (pendingName !== undefined && pendingName !== name) {
         keepUnsettledSwap(seen, tab.id, previous, binding)
       }
       continue

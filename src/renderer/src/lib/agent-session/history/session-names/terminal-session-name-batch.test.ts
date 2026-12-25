@@ -371,7 +371,8 @@ describe('a named tab whose session is swapped', () => {
     expect(savedName('first')).toBe('Updated')
   })
 
-  it('stays cleared after resuming a session another open tab named the same', () => {
+  it.each([0, 30_000])('stays cleared after resuming a same-named session, %i ms on', (wait) => {
+    now += wait
     writeFromOtherWindow('second', 'Auth work', 1, { tabId: 'tab-2' })
     const [tab] = useAppStore.getState().tabsByWorktree['wt-1']
     useAppStore.setState({
