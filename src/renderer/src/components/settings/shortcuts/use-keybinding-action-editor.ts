@@ -7,6 +7,7 @@ import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keyb
 import { getKeybindingDefinition } from '../../../../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
+  keybindingConflictBlocksSave,
   resolveKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { keybindingFromInputForAction } from '../../../../../shared/keybindings/input'
@@ -164,7 +165,7 @@ export function useKeybindingActionEditor() {
         ignoredActionIds: ignoredConflictActionIds,
         includeMainProcessInterception: true
       }
-    ).find((conflict) => conflict.actionIds.includes(actionId))
+    ).find((conflict) => keybindingConflictBlocksSave(conflict, actionId, platform, keybindings))
     if (blockingConflict) {
       const labels = blockingConflict.actionIds
         .filter((id) => id !== actionId)

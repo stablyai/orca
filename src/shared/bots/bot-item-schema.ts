@@ -19,7 +19,7 @@ import {
   type BotItemPullRequest,
   type BotItemStatus,
   type BotItemWorkerState
-} from './bot-items'
+} from './items/bot-items'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 const WORKER_STATES = hostUnionArms<BotItemWorkerState>({
