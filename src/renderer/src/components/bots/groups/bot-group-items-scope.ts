@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../../shared/bots/bot-chat-tree'
@@ -18,7 +17,7 @@ import {
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botNeedsYouCount } from '../../../../../shared/bots/bot-now'
 import { botAutomationCardRows, botNextRun } from '../automations/bot-automation-card'
-import type { OwnerCheckResult } from '../items/use-bot-item-view'
+import { botItemOwnerCheckError, type OwnerCheckResult } from '../items/use-bot-item-view'
 import type { BotItemsShownList, BotItemsShownReadState } from '../items/use-bot-items-shown-list'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
 import { useBotActivity } from '../work/use-bot-activity'
@@ -205,9 +204,7 @@ export function useGroupItemOwnerCheck(
         }
         return 'present'
       })
-      .catch((error: unknown): OwnerCheckResult =>
-        error instanceof RuntimeRpcCallError && error.code === 'not_found' ? 'deleted' : 'failed'
-      )
+      .catch(botItemOwnerCheckError)
       .finally(() => {
         if (pending.current === request) {
           pending.current = null
