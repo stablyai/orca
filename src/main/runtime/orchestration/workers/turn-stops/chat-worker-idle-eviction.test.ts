@@ -636,8 +636,8 @@ it('starts at launch only the chats restored mail may start, whichever opens fir
     worker.current.starts.mockImplementation(started.resolve)
     const mail = new MailRuntime()
     runtime = mail
-    host.deps.onSessionStatusChanged = (summary) => mail.onStructuredSessionStatusForMail(summary)
-    host.deps.queuedAgentMessageOwed = (id, from) => mail.structuredChatMailOwed(id, from)
+    host.deps.onSessionStatusChanged = (summary) => mail.structuredSessionMail.onStatus(summary)
+    host.deps.queuedAgentMessageOwed = (id, from) => mail.structuredSessionMail.owed(id, from)
     setStructuredAgentSessionHost(order === 'host first' ? host : null)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     mail.setOrchestrationDb(worker.database)

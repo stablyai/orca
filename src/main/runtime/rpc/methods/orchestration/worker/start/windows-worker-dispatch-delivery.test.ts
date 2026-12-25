@@ -585,7 +585,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
         outputSequence: 0,
         status: null
       }
-      // Exercise real OrcaRuntimeWithAgentPromptRequestCorrelation.observeTerminalAgentPrompt (not mocked).
+      // Exercise real AgentPromptReceipts.observe (not mocked).
       vi.spyOn(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests spy on the protected activity reader used by real observeTerminalAgentPrompt.
         runtime as unknown as { getAgentPromptActivity: () => typeof activity },
