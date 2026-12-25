@@ -210,3 +210,30 @@ export async function trackSameNameRemoteBase(
     return false
   }
 }
+
+/** Track a reused branch's same-name remote base; an upstream the user configured always wins. */
+export async function trackReusedBranchRemoteBase(
+  worktreePath: string,
+  branch: string,
+  options: AddWorktreeOptions
+): Promise<void> {
+  const { remoteTrackingBase } = options
+  if (remoteTrackingBase?.branch !== branch) {
+    return
+  }
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['config', '--null', '--name-only', '--list'],
+      gitExecOptions(worktreePath, options)
+    )
+    const configuredKeys = stdout.split('\0')
+    if (['remote', 'merge'].some((key) => configuredKeys.includes(`branch.${branch}.${key}`))) {
+      return
+    }
+  } catch (error) {
+    console.warn(`addWorktree: failed to read the upstream of ${branch}`, error)
+    return
+  }
+  const { base, ref } = remoteTrackingBase
+  await trackSameNameRemoteBase(worktreePath, branch, base, ref, options)
+}
