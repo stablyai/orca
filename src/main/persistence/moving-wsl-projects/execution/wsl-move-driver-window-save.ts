@@ -1,6 +1,7 @@
 import { lockWslMoveWindowsForCommit } from '../quiescence/wsl-move-window-write-hold'
 import { WslMoveStop } from './wsl-move-driver-exit-recheck'
-import { refusal, type WslMovePrepared } from './wsl-move-driver-plan'
+import type { WslMovePrepared } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { unsavedTextRefusal, WSL_MOVE_TEXT_NOT_KEPT_DETAIL } from './wsl-move-driver-unkept-text'
 
