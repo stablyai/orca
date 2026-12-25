@@ -35,11 +35,10 @@ import {
   antigravityHostAcpInvocationKey,
   clearAntigravityHostAcpVersions,
   readyAntigravityHostAcpVersion,
-  setActiveAntigravityHostAcpInvocation,
   setLatestAntigravityHostAcpCheck
 } from './antigravity-host-acp-version'
 
-export { readyAntigravityHostAcpVersion, setActiveAntigravityHostAcpInvocation }
+export { readyAntigravityHostAcpVersion }
 
 /** The oldest agy shown to run a chat on a home it is given (`--gemini-dir`) and to ignore an
  *  inherited GEMINI_API_KEY unless its own settings pick a key provider (checked on 1.5.5, 1.5.13
@@ -55,7 +54,7 @@ const RECHECK_MS = 5 * 60_000
 const NETWORK_ERROR_RECHECK_MS = 30_000
 const MAX_LOGIN_CHECKS = 32
 
-export function isCompatibleAntigravityHostAcp(initialized: InitializeResponse): boolean {
+function isCompatibleAntigravityHostAcp(initialized: InitializeResponse): boolean {
   const capabilities = initialized.agentCapabilities
   const version = initialized.agentInfo?.version ?? ''
   return (
