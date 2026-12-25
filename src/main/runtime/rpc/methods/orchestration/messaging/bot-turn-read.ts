@@ -9,7 +9,12 @@ import {
   type BotActingTurnLookups,
   type BotRequestConversation
 } from '../../../../../bots/access/bot-request-asker'
-import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
+import {
+  readNewestBotActingTurn,
+  readNewestContinuedTurn
+} from '../../../../../bots/bot-acting-turn-read'
+import type { BotContinuedTurn } from '../../../../../bots/bot-turn-continuation'
+import type { JournalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
@@ -27,18 +32,48 @@ import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
 
 /** What a bot's chat is doing now: who its running turn is for, and the conversation it answers.
  *  With `opening`, the turn that message is about to open, read from it alone, not the journal. */
-export async function readBotTurn(
+export function readBotTurn(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string,
   opening?: AgentJournalMessageItem
-): Promise<{
-  turn: BotActingTurn
+): Promise<BotTurnRead<BotActingTurn>> {
+  return readTurnOf(runtime, db, sessionId, async (lookups, reads) =>
+    opening
+      ? readBotActingTurn(
+          [{ itemId: 'opening', revision: 1, sequence: 0, observedAt: 0, body: opening }],
+          lookups,
+          []
+        )
+      : readNewestBotActingTurn(await reads(), lookups)
+  )
+}
+
+/** `readBotTurn` with what the turn continues (`readNewestContinuedTurn`). */
+export function readContinuedBotTurn(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  sessionId: string
+): Promise<BotTurnRead<BotContinuedTurn>> {
+  return readTurnOf(runtime, db, sessionId, async (lookups, reads) =>
+    readNewestContinuedTurn(await reads(), lookups)
+  )
+}
+
+type BotTurnRead<T extends BotActingTurn> = {
+  turn: T
   conversation: BotRequestConversation | null
   /** Whom the conversation acts for, and what started it when an automation did. */
   actsFor: BotRequestAsker[]
   triggeredBy: AutomationTriggeredBy | null
-}> {
+}
+
+async function readTurnOf<T extends BotActingTurn>(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  sessionId: string,
+  read: (lookups: BotActingTurnLookups, reads: () => Promise<JournalSqlReads>) => Promise<T>
+): Promise<BotTurnRead<T>> {
   const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
   const conversation: BotRequestConversation | null = target
     ? {
@@ -68,13 +103,7 @@ export async function readBotTurn(
   }
   const actsFor = recorded?.actsFor ?? [{ kind: 'unknown' as const }]
   const lookups = botTurnLookups(runtime, db, sessionId, conversation, actsFor, people)
-  const turn = opening
-    ? readBotActingTurn(
-        [{ itemId: 'opening', revision: 1, sequence: 0, observedAt: 0, body: opening }],
-        lookups,
-        []
-      )
-    : await readNewestBotActingTurn(await host.journalReads(sessionId), lookups)
+  const turn = await read(lookups, async () => host.journalReads(sessionId))
   // The prompt that opened the turn names its event; a conversation an automation or request started keeps it.
   const triggeredBy = turn.triggeredBy ?? recorded?.triggeredBy ?? null
   return { turn, conversation, actsFor, triggeredBy }

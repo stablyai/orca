@@ -1,5 +1,5 @@
 import {
-  botGroupOrcaContinue,
+  isOrcaOwnSend,
   botGroupSendOperation,
   isBotGroupMemberSession,
   type BotGroup,
@@ -61,7 +61,7 @@ export async function groupPeerScope(
     : null
   const opened = submission ? botGroupSendOperation(submission) : null
   const operationId =
-    submission && botGroupOrcaContinue(submission)
+    submission && isOrcaOwnSend(submission)
       ? sent
       : servedGroupOperation(groups, { groupId: group.id, threadId }, opened, sent)
   const line = groupTurnLine(groups.store, sessionId, operationId)
@@ -86,6 +86,9 @@ export async function groupPeerScope(
     target,
     // The sending turn: a mail turn has no send of its own, so its root row names an earlier turn.
     operationId: sent ?? turn.operationId,
+    ...(sending.turnItemId
+      ? { running: { turnItemId: sending.turnItemId, operationId: sent } }
+      : {}),
     ...root
   }
 }

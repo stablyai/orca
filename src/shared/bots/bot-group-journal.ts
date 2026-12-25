@@ -14,7 +14,7 @@ import {
   type GroupJournal
 } from './bot-group-turn-takeovers'
 
-import { botGroupOrcaContinue, indexAnsweredTurns } from './bot-group-turn-operations'
+import { isOrcaOwnSend, indexAnsweredTurns } from './bot-group-turn-operations'
 
 export { botGroupSendOperation, type BotGroupTakesOver } from './bot-group-turn-takeovers'
 
@@ -102,7 +102,7 @@ function buildBotGroupJournalIndex(
       submission?.answeredInTurn?.turnItemId
     return { submission, prompt, turnId }
   }
-  const continues = snapshot.submissions.filter(botGroupOrcaContinue)
+  const continues = snapshot.submissions.filter(isOrcaOwnSend)
   const { openers, steers, takeoversOf } = indexTurnTakeovers(
     snapshot,
     turnAnchors,

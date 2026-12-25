@@ -13,16 +13,19 @@
 // that answer starts a new request; `bot item add --from-item` states such a link explicitly.
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../../shared/bots/bot-item-mail-sender'
 import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
-import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker'
+import type { BotContinuedTurn } from '../../../../../bots/bot-turn-continuation'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { loadGroupMember } from '../../../../../bots/bot-group-runtime-registry'
 import { groupTurnRequest, type GroupTurnChat } from '../../../../../bots/bot-group-turn-request'
+import type { GroupPeerScope } from '../../../../../bots/bot-group-peer-requests'
+import type { ActingSender } from './bot-recipient'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { BotItemOrigin } from '../../../../../../shared/bots/bot-item-origin'
 import {
   botRequestChain,
   botTurnRequestOrigin,
+  type BotRequestChain,
   type BotRequestJoins,
   type BotTurnContinues
 } from './bot-request-chain'
@@ -30,7 +33,7 @@ import {
 /** The records the rules read: Orca's mail and requests, items' origins, and the caller's room. */
 export type ContinuedRequestStores = {
   db: OrchestrationDb
-  items: Pick<BotItemsRemote, 'originsOf'>
+  items: Pick<BotItemsRemote, 'madeFacts'>
   /** Null for a chat that is no group room's member. */
   room: GroupTurnChat | null
 }
@@ -40,15 +43,17 @@ export type ContinuedRequestStores = {
  *  usage-limit watch). */
 export function continuedRequestStores(
   runtime: OrcaRuntimeService,
-  sessionId: string
+  sessionId: string,
+  running?: GroupTurnChat['running']
 ): () => Promise<Omit<ContinuedRequestStores, 'db'>> {
   return async () => {
     const member = await loadGroupMember(runtime, sessionId)
     return {
-      items: { originsOf: (uids) => runtime.botItems.store().originsOf(uids) },
+      items: { madeFacts: (uids) => runtime.botItems.store().madeFacts(uids) },
       room: member && {
         store: member.groups.store,
-        reads: async () => (await requireStructuredHost(runtime)).journalReads(sessionId)
+        reads: async () => (await requireStructuredHost(runtime)).journalReads(sessionId),
+        running
       }
     }
   }
@@ -87,7 +92,7 @@ async function itemMailRequest(
       })
     )
   ]
-  const origins = uids.length > 0 ? await stores.items.originsOf(uids) : {}
+  const origins = uids.length > 0 ? (await stores.items.madeFacts(uids)).origins : {}
   const [first, ...rest] = uids.map((uid) => origins[uid])
   if (!first || rest.some((origin) => origin?.rootKey !== first.rootKey)) {
     return null
@@ -100,7 +105,7 @@ async function itemMailRequest(
 async function continuedRequest(
   stores: ContinuedRequestStores,
   sessionId: string,
-  turn: BotActingTurn
+  turn: BotContinuedTurn
 ): Promise<BotTurnContinues | null> {
   const fromItems = turn.itemMailIds ? await itemMailRequest(stores, turn.itemMailIds) : null
   if (fromItems) {
@@ -124,7 +129,7 @@ export async function readContinuedRequest(
   db: OrchestrationDb,
   stores: () => Promise<Omit<ContinuedRequestStores, 'db'>>,
   sessionId: string,
-  turn: BotActingTurn
+  turn: BotContinuedTurn
 ): Promise<BotTurnContinues | null> {
   try {
     return await continuedRequest({ db, ...(await stores()) }, sessionId, turn)
@@ -134,13 +139,34 @@ export async function readContinuedRequest(
   }
 }
 
+/** A send's chain, with what its turn continues; `room`: its group seat's scope, which already read
+ *  the room operation the turn runs. */
+export async function readSendChain(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  { sessionId, turn, continued }: Pick<ActingSender, 'sessionId' | 'turn' | 'continued'>,
+  room: Pick<GroupPeerScope, 'running'> | null,
+  { fromItemKey }: Pick<BotRequestJoins, 'fromItemKey'>
+): Promise<BotRequestChain> {
+  const continues =
+    sessionId && continued
+      ? await readContinuedRequest(
+          db,
+          continuedRequestStores(runtime, sessionId, room?.running),
+          sessionId,
+          continued
+        )
+      : null
+  return botRequestChain(db, sessionId, turn, { fromItemKey, continues })
+}
+
 /** The request a bot's running turn acts on: what it continues, and the origin an item made in it
  *  records (the chain a send from it records). */
 export async function readTurnRequest(
   db: OrchestrationDb,
   stores: () => Promise<Omit<ContinuedRequestStores, 'db'>>,
   sessionId: string,
-  turn: BotActingTurn,
+  turn: BotContinuedTurn,
   joins: Pick<BotRequestJoins, 'fromItemKey'> = {}
 ): Promise<{ continues: BotTurnContinues | null; origin: BotItemOrigin | null }> {
   const continues = await readContinuedRequest(db, stores, sessionId, turn)

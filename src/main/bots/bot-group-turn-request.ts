@@ -4,7 +4,7 @@ import { startsBotGroupRequest, type BotGroupMessage } from '../../shared/bots/b
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
-import type { BotActingTurn } from './access/bot-request-asker'
+import type { BotContinuedTurn } from './bot-turn-continuation'
 import { requestScope, rootOf } from './bot-group-mail-root'
 import type { BotGroupStore } from './bot-group-store'
 import { servedGroupOperation, turnGroupOperation } from './bot-group-turn-operation'
@@ -15,7 +15,7 @@ import type { BotItemOrigin } from '../../shared/bots/bot-item-origin'
  *  (also served as the owner's), whatever else it carries. */
 const ownersOwnPost = (line: BotGroupMessage): boolean =>
   line.author.kind === 'owner' &&
-  line.typedByOwner === true &&
+  line.typedAtHostByOwner === true &&
   !line.automationRun &&
   !line.memorySource &&
   !line.triggeredBy
@@ -33,6 +33,8 @@ export function groupTurnLine(store: BotGroupStore, sessionId: string, operation
 export type GroupTurnChat = {
   store: BotGroupStore
   reads: () => Promise<Pick<JournalSqlReads, 'operationWindow'>>
+  /** The operation one of its turns runs, when the caller has read it. */
+  running?: { turnItemId: string; operationId: string | null }
 }
 
 /**
@@ -44,10 +46,10 @@ export type GroupTurnChat = {
  * Null when neither names a line this room holds.
  */
 export async function groupTurnRequest(
-  { store, reads }: GroupTurnChat,
+  { store, reads, running: known }: GroupTurnChat,
   db: OrchestrationDb,
   sessionId: string,
-  turn: Pick<BotActingTurn, 'requestIds' | 'openerOperationId' | 'openedBy' | 'turnItemId'>
+  turn: Pick<BotContinuedTurn, 'requestIds' | 'openerOperationId' | 'openedBy' | 'turnItemId'>
 ): Promise<{ rootKey: string; start: Omit<BotItemOrigin, 'rootKey'> } | null> {
   const found = store.memberOf(sessionId)
   if (!found) {
@@ -55,9 +57,12 @@ export async function groupTurnRequest(
   }
   const served = async () => {
     const opened = turn.openerOperationId ?? null
-    const running = turn.turnItemId
-      ? await turnGroupOperation({ store }, sessionId, await reads(), turn.turnItemId)
-      : null
+    const running =
+      known && known.turnItemId === turn.turnItemId
+        ? known.operationId
+        : turn.turnItemId
+          ? await turnGroupOperation({ store }, sessionId, await reads(), turn.turnItemId)
+          : null
     const room = { groupId: found.group.id, threadId: found.threadId }
     return servedGroupOperation({ store }, room, opened, running)
   }

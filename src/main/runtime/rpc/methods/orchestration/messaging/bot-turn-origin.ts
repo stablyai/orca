@@ -7,12 +7,11 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
 import {
   readBotActingTurnWithin,
-  type BotActingTurn,
   type BotWakingPlace
 } from '../../../../../bots/access/bot-request-asker'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
-import { withContinuation } from '../../../../../bots/bot-turn-continuation'
+import { withContinuation, type BotContinuedTurn } from '../../../../../bots/bot-turn-continuation'
 import {
   isSuppressedSlackAskTurn,
   verifyDirectSlackOrigin,
@@ -66,13 +65,7 @@ async function readNewestTurn(
   const { items, submissions } = snapshot
   const last = items.findLast(isRootTurnRecord)
   const turn = {
-    ...withContinuation(
-      readBotActingTurnWithin(items, lookups, submissions, null)!,
-      items,
-      submissions,
-      lookups,
-      null
-    )!,
+    ...readBotActingTurnWithin(items, lookups, submissions, null)!,
     ...(last ? { turnItemId: last.itemId } : {})
   }
   const msg = last ? null : snapshot.items.findLast(isRootUserMessage)
@@ -81,7 +74,8 @@ async function readNewestTurn(
     : msg
       ? [msg]
       : []
-  return { link, recorded, turn, newestWindow, requestIdsOf }
+  const continued = () => withContinuation(turn, items, submissions, lookups, null)
+  return { link, recorded, turn, newestWindow, requestIdsOf, continued }
 }
 
 /** The thread, issue or pull request the running turn's work started in; null when none, or when
@@ -111,7 +105,7 @@ export async function readBotTurnStart(
   /** The turn when this read alone settles the request it acts on, as the send path's wider read
    *  would (a message or request opened the newest turn, not Orca's own continue); null when only
    *  that read can tell. */
-  chainTurn: BotActingTurn | null
+  chainTurn: BotContinuedTurn | null
 }> {
   const mode = botId && chatId !== null ? 'slack' : false
   const r = await readNewestTurn(runtime, db, sessionId, chatId, mode)
@@ -140,12 +134,12 @@ export async function readBotTurnStart(
       slackOrigin = null
     }
   }
+  const continued = turn.rootItemId !== null && turn.readBack !== true ? r.continued() : null
   return {
     place: turn.originPlace ?? null,
     actsFor: firm ? requestAskersOf(turn) : null,
     slackOrigin,
-    chainTurn:
-      turn.rootItemId !== null && turn.readBack !== true && turn.openedByOrca !== true ? turn : null
+    chainTurn: continued && !continued.openedByOrca ? continued : null
   }
 }
 

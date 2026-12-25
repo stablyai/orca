@@ -10,6 +10,7 @@ import { readWholeAgentSessionFailureFact } from '../../../../shared/agent-sessi
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
+  usageLimitContinueTagOf,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut,
   type HostUsageLimitOnwardCause
@@ -108,10 +109,7 @@ function failedContinueOpener(
     fence = state.itemFence(item.itemId) ?? input.fence
   }
   classified ??= { cause: 'signed-out' }
-  const tag =
-    input.origin === 'host'
-      ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
-      : undefined
+  const tag = input.origin === 'host' ? usageLimitContinueTagOf(input.clientMessageId) : undefined
   return tag &&
     at !== undefined &&
     (classified.cause === 'signed-out' || input.usageLimitContinuation?.resetFromSwitch === true)

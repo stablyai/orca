@@ -86,16 +86,6 @@ export type BotActingTurn = {
   /** The message that opened the turn when rootItemId is a bot request steered in after it: the
    *  turn's chain is keyed by the opener's id, so the request never moves it. */
   openedItemId?: string
-  /** The room operation that delivered the message opening the turn (bot-turn-continuation.ts). */
-  openerOperationId?: string
-  /** Orca's item mail that woke the turns read back past to reach this one (bot-turn-continuation.ts). */
-  itemMailIds?: string[]
-  /** Set when Orca's own continue after a restart or a usage limit opened the turn: the turn it
-   *  resumes, read from the rows before it, or null when none is readable. */
-  resumes?: BotActingTurn | null
-  /** Orca's own send opened the turn (bot-turn-continuation.ts): a continue among them may resume a
-   *  turn only a read past the newest one holds. */
-  openedByOrca?: true
   /** The event this turn acts on, as the host recorded it: its automation prompt's, or the one the
    *  waking request carries. A request the turn sends carries it on, its text marked as content. */
   origin?: AutomationTriggeredBy

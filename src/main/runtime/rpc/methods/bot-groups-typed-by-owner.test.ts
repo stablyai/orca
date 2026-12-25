@@ -67,7 +67,7 @@ async function stampOf(
       } as RpcContext['deviceSelf']
     }
   )
-  return runtimeBotGroups(runtime).store.message(messageId)?.typedByOwner
+  return runtimeBotGroups(runtime).store.message(messageId)?.typedAtHostByOwner
 }
 
 it("stamps a room post as the owner's only from the host's own window", async () => {

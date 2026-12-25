@@ -15,6 +15,7 @@ import type { JournalStatusItem } from './status/journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
+  usageLimitContinueTagOf,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -201,9 +202,7 @@ export function readUsageLimitChain(
     )
     const ordinal = input ? state.inputOrdinal(input.clientMessageId) : Infinity
     const tag =
-      input?.origin === 'host'
-        ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
-        : undefined
+      input?.origin === 'host' ? usageLimitContinueTagOf(input.clientMessageId) : undefined
     if (!input || !tag || ordinal >= inputBound) {
       break
     }

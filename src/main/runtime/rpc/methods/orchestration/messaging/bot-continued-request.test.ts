@@ -12,12 +12,13 @@ import { BOT_ITEM_MAIL_SENDER } from '../../../../../../shared/bots/bot-item-mai
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import SyncDatabase from '../../../../../sqlite/sync-database'
 import { BotGroupStore } from '../../../../../bots/bot-group-store'
-import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
+import { readNewestContinuedTurn } from '../../../../../bots/bot-acting-turn-read'
 import { BotItemsStore } from '../../../../../bots/bot-items-store'
 import {
   usageLimitContinueMessageId,
   usageLimitContinueTag
 } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { usageLimitContinueMutation } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
 import { readTurnRequest } from './bot-continued-request'
@@ -95,7 +96,7 @@ async function originIn(
   submissions: AgentJournalSubmission[] = [],
   groups: BotGroupStore | null = null
 ) {
-  const reads: Parameters<typeof readNewestBotActingTurn>[0] = {
+  const reads: Parameters<typeof readNewestContinuedTurn>[0] = {
     // As the journal reads it: the newest turns from the prompt of one turn ahead of them.
     operationWindow: async ({ latestTurns = Infinity }) => {
       const turns = rows.filter((item) => item.body.kind === 'turn')
@@ -108,7 +109,7 @@ async function originIn(
       return { snapshot: { items: rows.slice(from), submissions }, complete: from === 0 } as never
     }
   }
-  const turn = await readNewestBotActingTurn(reads, {
+  const turn = await readNewestContinuedTurn(reads, {
     requestIdsOf: (id) => requestIdsOfMail(db, id),
     botRequestActsFor: (id) => botRequestActsFor(db, id),
     conversationActsFor: [{ kind: 'owner' }],
@@ -117,7 +118,7 @@ async function originIn(
   const read = await readTurnRequest(
     db,
     async () => ({
-      items: { originsOf: async (uids) => items.originsOf(uids) },
+      items: { madeFacts: async (uids) => items.madeFacts(uids) },
       room: groups && { store: groups, reads: async () => reads }
     }),
     sessionId,
@@ -160,7 +161,7 @@ it("keys a room's items and requests by its post, across members, @mentions and 
       turns: [on(operationId, 'scout', SCOUT)],
       ...line
     })
-  const post = posted('post-1', 'op-a', { typedByOwner: true })
+  const post = posted('post-1', 'op-a', { typedAtHostByOwner: true })
   // Scout's reply named @Builder: a line of its own under the post.
   store.append({
     id: 'handoff:op-a:builder',
@@ -226,7 +227,7 @@ it("keys a room's items and requests by its post, across members, @mentions and 
   expect(woken.origin).toEqual(shipping)
   expect(joined(BUILDER, woken)).toMatchObject({ rootKey: 'item-key', start })
   // A person's post steered into a turn another person's post opened takes it over, as in the room.
-  posted('post-4', 'op-w', { typedByOwner: true, text: 'Only the changelog' })
+  posted('post-4', 'op-w', { typedAtHostByOwner: true, text: 'Only the changelog' })
   const accepted = { ...ROOM, dispatchState: 'accepted' } as const
   const takenOver = await originIn(
     SCOUT,
@@ -251,7 +252,7 @@ it("keys a room's items and requests by its post, across members, @mentions and 
     request: 'Only the changelog'
   })
   // A peer request steered into a turn another post opened leaves the turn that post's.
-  posted('post-3', 'op-z', { typedByOwner: true, turns: [on('op-z', 'builder', BUILDER)] })
+  posted('post-3', 'op-z', { typedAtHostByOwner: true, turns: [on('op-z', 'builder', BUILDER)] })
   const steered = await originIn(
     BUILDER,
     [
@@ -396,9 +397,67 @@ it("keeps the cut turn's request when Orca's own continue resumes it, known by O
     sent('c1', { ...ORCA, clientMessageId: continueId })
   ])
   expect(resumed.origin).toMatchObject(board)
+  // The account was signed out, so that continue failed too: the next one names the same cut.
+  const resend = usageLimitContinueMessageId(
+    90_000,
+    usageLimitContinueTag({ turnItemId: 't1', resetsAt: 50_000 }),
+    'fedcba9876543210'
+  )
+  const failedOnce = [
+    ...cut.slice(0, -1),
+    turnRow('t2', 'c1', 'failed'),
+    row('c2', text('Continue where you left off.')),
+    turnRow('t3', 'c2', 'running')
+  ]
+  const sentTwice = [
+    sent('u1', OWNER),
+    sent('c1', { ...ORCA, clientMessageId: continueId }),
+    sent('c2', { ...ORCA, clientMessageId: resend })
+  ]
+  expect((await originIn(HOME, failedOnce, sentTwice)).origin).toMatchObject(board)
   // A host send with neither mark starts its own request, with no one's words.
   expect((await originIn(HOME, cut, [sent('u1', OWNER), sent('c1', ORCA)])).origin).toMatchObject({
     rootKey: `${HOME}:c1`,
     request: null
   })
+})
+
+it("keeps the cut turn's request when an account switch resumes a limit that named no reset", async () => {
+  const board = { rootKey: `${HOME}:u1`, kind: 'owner', request: 'Build a board' }
+  // Orca's own continue of `t1` once the chat moved accounts at `at`, as the sweep sends it.
+  const resumedAt = async (itemId: string, at: number) => {
+    const mutation = await usageLimitContinueMutation({
+      sessionId: HOME,
+      cut: { turnItemId: 't1', resetsAt: at, resetFromSwitch: true },
+      at: at + 1,
+      expectedRuntimeFence: 1
+    })
+    return sent(itemId, {
+      ...ORCA,
+      clientMessageId: mutation.envelope.clientOperationId,
+      usageLimitContinuation: mutation.usageLimitContinuation
+    })
+  }
+  const cut = [
+    row('u1', typed('Build a board')),
+    turnRow('t1', 'u1', 'failed'),
+    row('s1', { kind: 'status', text: 'Limit', failure: { kind: 'usageLimitReached' } }, 't1')
+  ]
+  const continued = (n: number, state: string) => [
+    row(`c${n}`, text('Continue where you left off.')),
+    turnRow(`t${n}`, `c${n}`, state)
+  ]
+  const first = await resumedAt('c2', 60_000)
+  expect(
+    (await originIn(HOME, [...cut, ...continued(2, 'running')], [sent('u1', OWNER), first])).origin
+  ).toMatchObject(board)
+  // Every account it moved to was signed out, more times than a first read holds.
+  const rows = [...cut]
+  const sends = [sent('u1', OWNER), first]
+  rows.push(...continued(2, 'failed'))
+  for (let n = 3; n <= 12; n++) {
+    rows.push(...continued(n, n === 12 ? 'running' : 'failed'))
+    sends.push(await resumedAt(`c${n}`, n * 60_000))
+  }
+  expect((await originIn(HOME, rows, sends)).origin).toMatchObject(board)
 })

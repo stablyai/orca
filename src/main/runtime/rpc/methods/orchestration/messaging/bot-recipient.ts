@@ -15,8 +15,7 @@ import type {
   AutomationTriggeredBy,
   BotRequestAsker
 } from '../../../../../../shared/bots/bot-acts-for'
-import { continuedRequestStores, readContinuedRequest } from './bot-continued-request'
-import type { BotTurnContinues } from './bot-request-chain'
+import type { BotContinuedTurn } from '../../../../../bots/bot-turn-continuation'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,
@@ -36,7 +35,7 @@ import {
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { isOwnBackgroundWake, toOtherChat } from './bot-chat-self-mail'
-import { readBotTurn } from './bot-turn-read'
+import { readBotTurn, readContinuedBotTurn } from './bot-turn-read'
 
 export { readBotTurn, toOtherChat }
 
@@ -133,8 +132,8 @@ export type ActingSender = {
   sessionless?: true
   /** The sending worker's own Dispatch, whoever started it. */
   dispatchId?: string
-  /** The earlier request a bot's turn continues, whose key its requests keep (bot-continued-request.ts). */
-  continues?: BotTurnContinues | null
+  /** A bot's own turn with what it continues, when the caller asked for it. */
+  continued?: BotContinuedTurn
 }
 
 const OWNER_TURN: BotActingTurn = {
@@ -197,7 +196,9 @@ export async function readActingSender(
   callerSessionId: string | undefined,
   mail: ActingMail,
   /** Null for a bot on another computer: its mail is never a bot's own chat here. */
-  receiving: ReceivingBot | null
+  receiving: ReceivingBot | null,
+  /** `continued`: with what the turn continues, for the chain key a send records. */
+  also?: 'continued'
 ): Promise<ActingSender | null> {
   if (mail.teammate && receiving) {
     // Their computer's owner is the teammate, so the owner it carries is them, never this one.
@@ -219,7 +220,7 @@ export async function readActingSender(
   ) {
     return null
   }
-  const read = await readOwnActingSender(runtime, db, callerSessionId, mail.sender, receiving)
+  const read = await readOwnActingSender(runtime, db, callerSessionId, mail.sender, receiving, also)
   return read && { ...read, turn: withCarriedAskers(read.turn, mail.carriedAskers) }
 }
 
@@ -228,7 +229,8 @@ async function readOwnActingSender(
   db: OrchestrationDb,
   callerSessionId: string | undefined,
   sender: OrchestrationCallerIdentity,
-  receiving: ReceivingBot | null
+  receiving: ReceivingBot | null,
+  also?: 'continued'
 ): Promise<ActingSender | null> {
   const creator = creatorSession(db, sender)
   if (creator.dispatchId) {
@@ -274,7 +276,10 @@ async function readOwnActingSender(
     return { sessionId: null, bot: null, turn: OWNER_TURN, conversation: null, sessionless: true }
   }
   const bot = botOfSession(runtime.bots, callerSessionId)
-  const { turn, conversation, triggeredBy } = await readBotTurn(runtime, db, callerSessionId)
+  const continued =
+    bot && also === 'continued' ? await readContinuedBotTurn(runtime, db, callerSessionId) : null
+  const { turn, conversation, triggeredBy } =
+    continued ?? (await readBotTurn(runtime, db, callerSessionId))
   // The owner's own chat is the owner's; its turn still names the request, for dedupe and its chain.
   return bot
     ? {
@@ -283,12 +288,7 @@ async function readOwnActingSender(
         turn,
         conversation,
         triggeredBy,
-        continues: await readContinuedRequest(
-          db,
-          continuedRequestStores(runtime, callerSessionId),
-          callerSessionId,
-          turn
-        )
+        ...(continued ? { continued: continued.turn } : {})
       }
     : {
         sessionId: callerSessionId,

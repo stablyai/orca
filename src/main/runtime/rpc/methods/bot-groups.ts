@@ -145,7 +145,7 @@ export const BOT_GROUP_METHODS = [
       return {
         message: await groups.send(params, {
           local: context.caller?.kind === 'desktop',
-          typedByOwner: typedByOwner(typedByOf(context))
+          typedAtHostByOwner: typedByOwner(typedByOf(context))
         })
       }
     }

@@ -63,7 +63,7 @@ export function botGroupAnsweredOperation(
 ): string | null {
   const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
   const opener = turnSubmission(snapshot, turnItemId, anchors)
-  return opener && botGroupOrcaContinue(opener) && !isCommandTurn(opener, turnItemId)
+  return opener && isOrcaOwnSend(opener) && !isCommandTurn(opener, turnItemId)
     ? botGroupLatestOperation(snapshot, turnItemId, takesOver, anchors)
     : botGroupTurnOperation(snapshot, turnItemId, anchors, takesOver)
 }
@@ -81,7 +81,7 @@ export function indexAnsweredTurns(
       continue
     }
     const command = isCommandTurn(opener, turnId)
-    if (!command && !botGroupOrcaContinue(opener)) {
+    if (!command && !isOrcaOwnSend(opener)) {
       answered = turnId
     }
     const turn = command ? turnId : answered
@@ -115,7 +115,7 @@ export function botGroupTurnContinued(
 /** Any host send naming no sender and not a queued card: in a group seat, Orca's own continue of
  *  the work before it (after a usage limit or a restart, an idle compaction). Room posts name the
  *  person or omit origin, and mail names its sender. */
-export const botGroupOrcaContinue = (
+export const isOrcaOwnSend = (
   submission: Pick<AgentJournalSubmission, 'origin' | 'source' | 'queuedMessageId'>
 ): boolean =>
   submission.origin === 'host' &&
@@ -140,7 +140,7 @@ export function botGroupLatestOperation(
   const turns = [...anchors.keys()]
   for (let at = turns.lastIndexOf(turnItemId); at >= 0; at--) {
     const submission = turnSubmission(snapshot, turns[at], anchors)
-    if (submission && !botGroupOrcaContinue(submission) && !isCommandTurn(submission, turns[at])) {
+    if (submission && !isOrcaOwnSend(submission) && !isCommandTurn(submission, turns[at])) {
       return takesOver
         ? botGroupTurnOperation(snapshot, turns[at], anchors, takesOver)
         : botGroupSendOperation(submission)

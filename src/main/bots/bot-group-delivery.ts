@@ -35,7 +35,7 @@ export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
   local?: boolean
   /** Typed at this host's own window (typedByOwner). */
-  typedByOwner?: boolean
+  typedAtHostByOwner?: boolean
 }
 
 export async function sendBotGroupMessage(
@@ -109,7 +109,7 @@ export async function sendBotGroupMessage(
         ...(input.followUps ? { followUps: input.followUps } : {}),
         ...(images.length > 0 ? { images } : {}),
         ...(command ? { command } : {}),
-        ...(options.typedByOwner ? { typedByOwner: true } : {}),
+        ...(options.typedAtHostByOwner ? { typedAtHostByOwner: true } : {}),
         createdAt: Date.now(),
         turns,
         ...(remote ? { remoteAsks: remote.asks } : {})

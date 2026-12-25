@@ -1,6 +1,10 @@
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { endedChatTurnRow } from '../external-conversations/external-conversation-turn-opener'
-import { withContinuation } from './bot-turn-continuation'
+import { withContinuation, type BotContinuedTurn } from './bot-turn-continuation'
 import {
   readBotActingTurnWithin,
   type BotActingTurn,
@@ -12,7 +16,7 @@ import { isRootTurnRecord } from './bot-turn-messages'
  *  holds the whole chat: a turn woken only by a worker's report reads the one before it. `before`:
  *  only turns that ended before this one (its turn id or row item id) count, so a turn that opened
  *  since is never read; none when the chat holds no such turn. */
-export async function readNewestBotActingTurn(
+export function readNewestBotActingTurn(
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   lookups: BotActingTurnLookups,
   before?: string,
@@ -20,6 +24,33 @@ export async function readNewestBotActingTurn(
    *  it were the whole chat: enough for what that turn alone can say, such as where its work started. */
   widen = true
 ): Promise<BotActingTurn> {
+  return readNewestTurn(reads, lookups, before, widen, (turn) => turn)
+}
+
+/** `readNewestBotActingTurn` with what the turn continues, read wider when Orca's own continue
+ *  resumes a turn past the read: only for a chain's key, as a send or an item add records it. */
+export function readNewestContinuedTurn(
+  reads: Pick<JournalSqlReads, 'operationWindow'>,
+  lookups: BotActingTurnLookups
+): Promise<BotContinuedTurn> {
+  return readNewestTurn(reads, lookups, undefined, true, (turn, items, submissions, held) =>
+    withContinuation(turn, items, submissions, lookups, held)
+  )
+}
+
+async function readNewestTurn<T extends BotActingTurn>(
+  reads: Pick<JournalSqlReads, 'operationWindow'>,
+  lookups: BotActingTurnLookups,
+  before: string | undefined,
+  widen: boolean,
+  /** Null when the turn needs rows past the newest `held` turns, so the read widens. */
+  settle: (
+    turn: BotActingTurn,
+    items: readonly AgentJournalRenderItem[],
+    submissions: readonly AgentJournalSubmission[],
+    held: number | null
+  ) => T | null
+): Promise<T> {
   if (!widen && before !== undefined) {
     // Finding a turn before another may need older turns, which an unwidened read never reads.
     throw new Error('an unwidened acting-turn read takes no earlier turn')
@@ -43,8 +74,7 @@ export async function readNewestBotActingTurn(
     }
     const held = complete || !widen ? null : newestTurns
     const turn = readBotActingTurnWithin(items, lookups, snapshot.submissions, held)
-    // A continue of Orca's own resumes a turn that may lie past this read: the next one is wider.
-    const read = turn && withContinuation(turn, items, snapshot.submissions, lookups, held)
+    const read = turn && settle(turn, items, snapshot.submissions, held)
     if (read) {
       const newest = items.findLast(isRootTurnRecord)
       return newest ? { ...read, turnItemId: newest.itemId } : read

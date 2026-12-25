@@ -15,15 +15,32 @@ import { RESTART_CONTINUATION_ROW_PREFIX } from '../../shared/agent-session/life
 import { findInNativeChatTurn } from '../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { nativeChatUsageLimitOfRow } from '../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
-import { usageLimitContinueTag } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  usageLimitContinueTag,
+  usageLimitContinueTagOf
+} from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import {
   readBotActingTurnWithin,
   turnWindows,
   type BotActingTurn,
   type BotActingTurnLookups
 } from './access/bot-request-asker'
+import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isOrcaOwnSend } from '../../shared/bots/bot-group-turn-operations'
 import { submissionOf } from './bot-typed-in-orca'
 import { isRootTurnRecord, isRootUserMessage } from './bot-turn-messages'
+
+/** An acting turn with what Orca's records say it may continue. */
+export type BotContinuedTurn = BotActingTurn & {
+  /** Orca's own send opened it: a continue among them may resume a turn past a one-turn read. */
+  openedByOrca: boolean
+  /** The room operation that delivered the message opening it. */
+  openerOperationId?: string
+  /** Orca's item mail that woke the turns read back past to reach this one. */
+  itemMailIds?: string[]
+  /** The turn Orca's own continue resumes; null when none is readable, absent for any other opener. */
+  resumes?: BotContinuedTurn | null
+}
 
 function itemMailIdsOf(body: AgentJournalItemBody): string[] {
   const mail = body.kind === 'message' ? body.from?.orchestration : undefined
@@ -78,22 +95,45 @@ function restartContinued(
   return false
 }
 
-/** Orca's continue of a usage-limit cut: its send's id carries the tag of the cut turn before it. */
+/** Orca's continue of a usage-limit cut, by the cut turn its send names; null when `items` reach no
+ *  turn that could tell. */
 function usageLimitContinued(
   opener: AgentJournalRenderItem,
-  clientMessageId: string,
-  items: readonly AgentJournalRenderItem[]
-): boolean {
-  const tag = /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(clientMessageId)?.[1]
-  const cut = items.findLast((item) => item.sequence < opener.sequence && isRootTurnRecord(item))
-  const resetsAt = cut
-    ? findInNativeChatTurn(items, cut.itemId, nativeChatUsageLimitOfRow)?.resetsAt
-    : undefined
-  return (
-    tag !== undefined &&
-    cut !== undefined &&
+  sent: AgentJournalSubmission,
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[]
+): boolean | null {
+  const tag = usageLimitContinueTagOf(sent.clientMessageId)
+  if (tag === undefined) {
+    return false
+  }
+  const before = items.filter((item) => item.sequence < opener.sequence && isRootTurnRecord(item))
+  // An account switch's time stands in for a reset the limit never named, so only the send says it.
+  const switched = sent.usageLimitContinuation
+  if (switched) {
+    return (
+      usageLimitContinueTag(switched) === tag &&
+      (before.some((item) => item.itemId === switched.turnItemId) || null)
+    )
+  }
+  const previous = before.at(-1)
+  if (!previous) {
+    return null
+  }
+  const resetsAt = findInNativeChatTurn(items, previous.itemId, nativeChatUsageLimitOfRow)?.resetsAt
+  if (
     resetsAt !== undefined &&
-    usageLimitContinueTag({ turnItemId: cut.itemId, resetsAt }) === tag
+    usageLimitContinueTag({ turnItemId: previous.itemId, resetsAt }) === tag
+  ) {
+    return true
+  }
+  // A continue that failed (the account was signed out) is sent again for the same cut.
+  const userItemId = readAgentJournalTurn(previous.body)?.userItemId
+  const earlierSend = userItemId ? submissionOf({ itemId: userItemId }, submissions) : undefined
+  return (
+    earlierSend !== undefined &&
+    isOrcaOwnSend(earlierSend) &&
+    usageLimitContinueTagOf(earlierSend.clientMessageId) === tag
   )
 }
 
@@ -116,28 +156,25 @@ export function withContinuation(
   submissions: readonly AgentJournalSubmission[],
   lookups: BotActingTurnLookups,
   newestTurns: number | null
-): BotActingTurn | null {
+): BotContinuedTurn | null {
   const opener = items.find((item) => item.itemId === (turn.openedItemId ?? turn.rootItemId))
   const sent = opener ? submissionOf(opener, submissions) : undefined
   const itemMailIds = itemMailIdsBefore(turn, items, submissions)
-  const byOrca =
-    sent?.origin === 'host' && sent.source === undefined && sent.queuedMessageId === undefined
+  const openedByOrca = sent !== undefined && isOrcaOwnSend(sent)
   const facts = {
     ...turn,
+    openedByOrca,
     ...(sent ? { openerOperationId: sent.queuedMessageId ?? sent.clientMessageId } : {}),
-    ...(itemMailIds.length > 0 ? { itemMailIds } : {}),
-    ...(byOrca ? { openedByOrca: true as const } : {})
+    ...(itemMailIds.length > 0 ? { itemMailIds } : {})
   }
-  if (!opener || !byOrca) {
+  if (!opener || !openedByOrca) {
     return facts
   }
   const earlier = items.filter((item) => item.sequence < opener.sequence)
   const continued =
-    restartContinued(opener, items) || usageLimitContinued(opener, sent.clientMessageId, items)
+    restartContinued(opener, items) || usageLimitContinued(opener, sent, items, submissions)
   const earlierTurns = newestTurns === null ? null : heldTurnsBefore(items, opener, newestTurns)
-  // Nothing held before it: the turn it resumes, or a usage limit's cut turn, is past the read.
-  const cutUnread = !earlier.some(isRootTurnRecord)
-  if (earlierTurns === 0 && (continued || cutUnread)) {
+  if ((continued === null && newestTurns !== null) || (continued && earlierTurns === 0)) {
     return null
   }
   if (!continued) {

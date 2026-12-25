@@ -13,9 +13,14 @@ import { botHomeOpenable, botShareAskerOf } from '../../shared/bots/bot-home-of'
 
 /** Orca's record of the send that put this row in the chat; undefined for a row no send made. */
 export const submissionOf = (
-  item: AgentJournalRenderItem,
+  item: Pick<AgentJournalRenderItem, 'itemId'>,
   submissions: readonly AgentJournalSubmission[]
-): AgentJournalSubmission | undefined => sendsByItem(submissions).get(item.itemId)
+): AgentJournalSubmission | undefined =>
+  submissions.find(
+    (sent) =>
+      sent.providerItemId === item.itemId ||
+      agentJournalSubmissionKey(sent.clientMessageId) === item.itemId
+  )
 
 /** Whether a person sent a journal item, by Orca's record of the send. Made for one read of a chat's
  *  journal and dropped with it, so it never answers from submissions another read holds. */

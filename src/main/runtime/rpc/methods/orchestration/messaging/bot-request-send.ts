@@ -37,7 +37,8 @@ import { exposeMessage } from './mailbox-message-receipt'
 import { botChatMailReachNow } from '../../bots-chats'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
-import { botRequestChain, botRequestSendKey } from './bot-request-chain'
+import { readSendChain } from './bot-continued-request'
+import { botRequestSendKey } from './bot-request-chain'
 import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -75,7 +76,7 @@ export async function sendToBot(
   if (mail.to.includes('bot-group-member-')) {
     assertOwnGroupSeat(runtime, callerSessionId, receiving)
   }
-  const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving)
+  const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving, 'continued')
   if (!acting) {
     return null
   }
@@ -116,8 +117,6 @@ async function admitBotRequestMail(
   asked: Pick<BotRequestRecord, 'askedInConversation'>
 ): Promise<unknown> {
   const { runtime, db, params, receiving, acting, teammate } = args
-  const { continues } = acting
-  const chain = botRequestChain(db, acting.sessionId, acting.turn, { ...args, continues })
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
@@ -154,6 +153,7 @@ async function admitBotRequestMail(
   if (groupScope) {
     check(landsInOtherChat)
   }
+  const chain = await readSendChain(runtime, db, acting, groupScope, args)
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {

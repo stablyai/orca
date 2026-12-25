@@ -17,7 +17,7 @@ export {
 } from './bot-group-journal'
 export {
   botGroupLatestOperation,
-  botGroupOrcaContinue,
+  isOrcaOwnSend,
   botGroupTurnOperation
 } from './bot-group-turn-operations'
 

@@ -16,12 +16,12 @@ import {
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import type { RpcContext } from '../core'
-import type { BotActingTurn } from '../../../bots/access/bot-request-asker'
+import type { BotContinuedTurn } from '../../../bots/bot-turn-continuation'
 import type { BotItemWriter } from './bots-items-caller'
 import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../bots/bot-item-slack-origin'
 import { keptAskers } from './bots-items-close-acts-for'
-import { readBotTurn } from './orchestration/messaging/bot-turn-read'
+import { readContinuedBotTurn } from './orchestration/messaging/bot-turn-read'
 import {
   continuedRequestStores,
   readTurnRequest
@@ -138,7 +138,7 @@ async function turnStart(
   startedIn: string | null
   actsFor: BotRequestAsker[] | null
   slackOrigin: BotItemSlackOrigin | null
-  chainTurn: BotActingTurn | null
+  chainTurn: BotContinuedTurn | null
 }> {
   try {
     const { place, actsFor, slackOrigin, chainTurn } = await readBotTurnStart(
@@ -170,12 +170,12 @@ async function turnStart(
 async function turnRequestOrigin(
   context: RpcContext,
   sessionId: string,
-  chainTurn: BotActingTurn | null,
+  chainTurn: BotContinuedTurn | null,
   fromItemKey: string | undefined
 ): Promise<BotItemOrigin | null> {
   try {
     const db = context.runtime.getOrchestrationDb()
-    const turn = chainTurn ?? (await readBotTurn(context.runtime, db, sessionId)).turn
+    const turn = chainTurn ?? (await readContinuedBotTurn(context.runtime, db, sessionId)).turn
     const stores = continuedRequestStores(context.runtime, sessionId)
     return (await readTurnRequest(db, stores, sessionId, turn, { fromItemKey })).origin
   } catch (error) {
