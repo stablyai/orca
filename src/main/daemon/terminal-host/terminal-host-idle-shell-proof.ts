@@ -129,11 +129,18 @@ function onlyLaunchGroupsOnTerminal(
   )
 }
 
-function provenShellName(
+async function readSessionForegroundGroup(session: Session): Promise<number | null | undefined> {
+  if (typeof session.readForegroundGroupAsync === 'function') {
+    return session.readForegroundGroupAsync()
+  }
+  return session.readForegroundGroup()
+}
+
+async function provenShellName(
   session: Session,
   proof: IdleShellProof,
   isCurrent: () => boolean
-): string | null {
+): Promise<string | null> {
   if (
     !session.isAlive ||
     !isCurrent() ||
@@ -143,9 +150,19 @@ function provenShellName(
     return null
   }
   const name = session.getForegroundProcess({ rawFallback: true })
-  return name && isShellProcess(name) && session.readForegroundGroup() === proof.shellPid
-    ? name
-    : null
+  if (!name || !isShellProcess(name)) {
+    return null
+  }
+  const fgGroup = await readSessionForegroundGroup(session)
+  if (
+    !session.isAlive ||
+    !isCurrent() ||
+    monotonicNow() - proof.provedAt >= IDLE_SHELL_PROOF_MAX_AGE_MS ||
+    paneActivity(session) !== proof.activity
+  ) {
+    return null
+  }
+  return fgGroup === proof.shellPid ? name : null
 }
 
 /** The shell's name while a recent full capture proved it alone, its group still owns the terminal, and the group
@@ -155,7 +172,7 @@ export async function readProvenIdleShell(
   isCurrent: () => boolean
 ): Promise<{ name: string; idle: boolean } | null> {
   const proof = proofs.get(session)
-  if (!proof || provenShellName(session, proof, isCurrent) === null) {
+  if (!proof || (await provenShellName(session, proof, isCurrent)) === null) {
     return null
   }
   try {
@@ -166,6 +183,6 @@ export async function readProvenIdleShell(
     return null
   }
   // Re-read after the await: output or a new foreground job may have arrived meanwhile.
-  const name = provenShellName(session, proof, isCurrent)
+  const name = await provenShellName(session, proof, isCurrent)
   return name === null ? null : { name, idle: proof.childless }
 }

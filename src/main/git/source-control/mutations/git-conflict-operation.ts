@@ -1,6 +1,9 @@
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import * as path from 'node:path'
-import type { GitConflictOperation } from '../../../../shared/git/status/git-status-types'
+import type {
+  GitAbortOperationRequest,
+  GitConflictOperation
+} from '../../../../shared/git/status/git-status-types'
 
 import {
   type GitRuntimeOptions,
@@ -11,12 +14,25 @@ import { trackGitOperationWriters } from '../../command-runner/git-writer-lifeti
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
 import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import { resolveGitDir } from '../resolve-git-dir'
+import { assertOperationRunIdentity } from './operation-run-identity'
 
 // HEAD detection races may yield unknown for one poll; rebase directories persist more reliably than REBASE_HEAD.
 export async function detectConflictOperation(
   worktreePath: string,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<GitConflictOperation> {
+  const operation = await readOperationInProgress(worktreePath, options)
+  return operation === null || operation === 'git am' ? 'unknown' : operation
+}
+
+// Git's sequencer_get_last_command (sequencer.c): the todo's first command names the sequence.
+const SEQUENCER_TODO_COMMAND = /^[ \t\r\n]*(pick|p|revert)[ \t]/
+
+/** The paused operation that Orca must not move HEAD under, or null when none is paused. */
+export async function readOperationInProgress(
+  worktreePath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<Exclude<GitConflictOperation, 'unknown'> | 'git am' | null> {
   const gitDir = await resolveGitDir(worktreePath, options)
   const mergeHead = path.join(gitDir, 'MERGE_HEAD')
   const cherryPickHead = path.join(gitDir, 'CHERRY_PICK_HEAD')
@@ -25,17 +41,21 @@ export async function detectConflictOperation(
   const rebaseApplyDir = path.join(gitDir, 'rebase-apply')
 
   // Probe concurrently without blocking main: each WSL/UNC path can cost a 9p round trip.
+  const todo = readFile(path.join(gitDir, 'sequencer', 'todo'), 'utf8').catch(() => '')
   const [hasMergeHead, hasCherryPickHead, hasRebaseMergeDir, hasRebaseApplyDir, hasRevertHead] =
     await Promise.all(
       [mergeHead, cherryPickHead, rebaseMergeDir, rebaseApplyDir, revertHead].map(pathExists)
     )
-  const hasRebaseDir = hasRebaseMergeDir || hasRebaseApplyDir
 
   if (hasMergeHead) {
     return 'merge'
   }
-  if (hasRebaseDir) {
+  if (hasRebaseMergeDir) {
     return 'rebase'
+  }
+  if (hasRebaseApplyDir) {
+    // git am shares rebase-apply with apply-backend rebases and marks itself with `applying`.
+    return (await pathExists(path.join(rebaseApplyDir, 'applying'))) ? 'git am' : 'rebase'
   }
   if (hasCherryPickHead) {
     return 'cherry-pick'
@@ -43,11 +63,37 @@ export async function detectConflictOperation(
   if (hasRevertHead) {
     return 'revert'
   }
-  return 'unknown'
+  // A sequence paused without its *_HEAD marker (git commit mid-run, a refused or empty step).
+  const command = SEQUENCER_TODO_COMMAND.exec(await todo)?.[1]
+  if (command) {
+    return command === 'revert' ? 'revert' : 'cherry-pick'
+  }
+  return null
+}
+
+/** True when Git stopped before applying the todo's first step, so --continue would drop it. */
+export async function isSequencerStepUnapplied(
+  worktreePath: string,
+  operation: 'cherry-pick' | 'revert',
+  options: GitRuntimeOptions = {}
+): Promise<boolean> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const [hasMarker, abortSafety, head] = await Promise.all([
+    pathExists(path.join(gitDir, operation === 'cherry-pick' ? 'CHERRY_PICK_HEAD' : 'REVERT_HEAD')),
+    readFile(path.join(gitDir, 'sequencer', 'abort-safety'), 'utf8').catch(() => null),
+    gitExecFileAsync(
+      ['rev-parse', '--verify', '--quiet', 'HEAD'],
+      gitOptionsForWorktree(worktreePath, options)
+    ).then(
+      ({ stdout }) => stdout.trim(),
+      () => ''
+    )
+  ])
+  return !hasMarker && abortSafety?.trim() === head
 }
 
 /** Treat inaccessible paths as absent without throwing. */
-async function pathExists(target: string): Promise<boolean> {
+export async function pathExists(target: string): Promise<boolean> {
   try {
     await access(target)
     return true
@@ -58,8 +104,10 @@ async function pathExists(target: string): Promise<boolean> {
 
 export async function abortMerge(
   worktreePath: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  request: GitAbortOperationRequest = {}
 ): Promise<void> {
+  await assertOperationRunIdentity(worktreePath, 'merge', request.expectedRunIdentity, options)
   await runWithGitReadCacheInvalidation(() =>
     gitExecFileAsync(['merge', '--abort'], gitOptionsForWorktree(worktreePath, options))
   )
@@ -67,20 +115,24 @@ export async function abortMerge(
 
 export async function abortRebase(
   worktreePath: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  request: GitAbortOperationRequest = {}
 ): Promise<void> {
   const lifetime = trackGitOperationWriters(options, true)
   // Queued Abort runs once in this worktree after any Orca operation already holding the lane.
   await runWithGitWorktreeOperationLock(
     worktreePath,
     options.signal,
-    () =>
-      runWithGitReadCacheInvalidation(() =>
+    async () => {
+      // Checked inside the lane, so no Orca operation can start a new run between check and abort.
+      await assertOperationRunIdentity(worktreePath, 'rebase', request.expectedRunIdentity, options)
+      return runWithGitReadCacheInvalidation(() =>
         gitExecFileAsync(['rebase', '--abort'], {
           ...gitOptionsForWorktree(worktreePath, lifetime.options),
           terminationBarrier: 'wait-for-posix-group'
         })
-      ),
+      )
+    },
     lifetime.waitForWriters
   )
 }

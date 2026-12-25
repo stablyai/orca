@@ -4,11 +4,16 @@ import {
 } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { fitInteractivePrompt } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { parseAskFromToolInput } from '../../../../../shared/native-chat/input/native-chat-ask'
+import {
+  isOmpAskFormInput,
+  OMP_ASK_TOOL
+} from '../../../../../shared/native-chat/input/questions/omp-ask-form-input'
 import type {
   NativeChatBlock,
   NativeChatSubagentState
 } from '../../../../../shared/native-chat/native-chat-types'
 import { boundSubagentEntryId } from '../../../../native-chat/subagent-entry-id-bounds'
+import { claudePhoneEditPatch } from '../../../../native-chat/transcript-decoding/claude-edit-patch'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import type { RpcContext } from '../../core'
 import { sanitizeNativeChatRpcImageBlock } from './native-chat-rpc-image-block'
@@ -43,8 +48,13 @@ export function sanitizeNativeChatRpcBlock(
       : block
   }
   if (block.type === 'tool-result') {
-    return block.output.length > MOBILE_BLOCK_CHAR_CAP
-      ? { ...block, output: clip(block.output, MOBILE_BLOCK_CHAR_CAP) }
+    const editPatch = block.editPatch && claudePhoneEditPatch(block.editPatch)
+    return block.output.length > MOBILE_BLOCK_CHAR_CAP || editPatch !== block.editPatch
+      ? {
+          ...block,
+          output: clip(block.output, MOBILE_BLOCK_CHAR_CAP),
+          ...(editPatch ? { editPatch } : {})
+        }
       : block
   }
   if (block.type === 'tool-call') {
@@ -89,16 +99,20 @@ function fitAskToolInput(block: Extract<NativeChatBlock, { type: 'tool-call' }>)
   if (typeof input === 'string' && input.length <= MOBILE_BLOCK_CHAR_CAP) {
     return input
   }
-  if (!parseAskFromToolInput(name, input)) {
+  const ask = parseAskFromToolInput(name, input)
+  if (!ask) {
     return input
   }
   const encoded = typeof input === 'string' ? input : JSON.stringify(input)
   if (encoded.length <= MOBILE_BLOCK_CHAR_CAP) {
     return input
   }
-  const fitted = fitInteractivePrompt(encoded, (text) => text.length <= MOBILE_BLOCK_CHAR_CAP)
+  // OMP's html form cannot be shortened; its questions[] shape can, and the `ask` reader falls back to it.
+  const htmlForm = name === OMP_ASK_TOOL && isOmpAskFormInput(input)
+  const shortenable = htmlForm ? JSON.stringify({ questions: ask.questions }) : encoded
+  const fitted = fitInteractivePrompt(shortenable, (text) => text.length <= MOBILE_BLOCK_CHAR_CAP)
   if (fitted === null) {
-    return input
+    return htmlForm ? { questions: ask.questions } : input
   }
   return typeof input === 'string' ? fitted : JSON.parse(fitted)
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,6 +9,10 @@ import ProjectPicker from '../picker/ProjectPicker'
 import type { ProjectViewTableState } from './useProjectViewTable'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import { useAppStore } from '@/store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTableState }) {
@@ -101,6 +106,13 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
           <span className="ml-auto rounded-full border border-border/50 bg-background px-2 py-0.5 text-[11px]">
             {visibleTable?.totalCount ?? table.totalCount}
           </span>
+          {visibleTable?.hiddenRows && visibleTable.rows.length > 0 ? (
+            <span className="text-[11px] text-muted-foreground">
+              {t('projectViews.hiddenByRepoScope', '{{count}} hidden by repository scope', {
+                count: visibleTable.hiddenRows.unmatched + visibleTable.hiddenRows.unselected
+              })}
+            </span>
+          ) : null}
           {selectedViewUrl ? (
             <Button
               variant="outline"
@@ -143,16 +155,32 @@ function ProjectSearchInput({
   onApply: (nextOverride: string | undefined) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const searchLabel = t(
+    'auto.components.github.project.ProjectViewWrapper.067119985c',
+    'GitHub search, e.g. assignee:@me is:open'
+  )
   const applied = appliedOverride !== undefined ? appliedOverride : viewFilter
-  const [value, setValue] = useState(applied)
+  // Null follows the view's filter, which arrives after the input mounts on a cold load.
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? applied
   const inputRef = useRef<HTMLInputElement>(null)
   const dirty = value !== applied
-  const apply = (next: string): void => onApply(next === viewFilter ? undefined : next)
+  const apply = (next: string): void => {
+    setDraft(null)
+    onApply(next === viewFilter ? undefined : next)
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      const modifierPressed = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
-      if (!modifierPressed || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') {
+      if (
+        textInputOwnsComposition(event) ||
+        !keybindingMatchesAction(
+          'page.search',
+          event,
+          getShortcutPlatform(),
+          useAppStore.getState().keybindings
+        )
+      ) {
         return
       }
       if (document.querySelector('[role="dialog"]')) {
@@ -187,29 +215,28 @@ function ProjectSearchInput({
       <Input
         ref={inputRef}
         data-github-project-search-input
+        aria-label={searchLabel}
         value={value}
-        onChange={(event) => setValue(event.target.value)}
+        onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault()
             apply(value)
           } else if (event.key === 'Escape') {
-            setValue(applied)
+            event.preventDefault()
+            // Why: blur() runs onBlur at once; without the flush it saves the edit.
+            flushSync(() => setDraft(null))
             event.currentTarget.blur()
           }
         }}
         onBlur={() => {
           if (dirty) {
             apply(value)
+          } else {
+            setDraft(null)
           }
         }}
-        placeholder={
-          viewFilter ||
-          t(
-            'auto.components.github.project.ProjectViewWrapper.067119985c',
-            'GitHub search, e.g. assignee:@me is:open'
-          )
-        }
+        placeholder={viewFilter || searchLabel}
         title={
           viewFilter
             ? t(
@@ -232,10 +259,7 @@ function ProjectSearchInput({
             'Clear search'
           )}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            setValue('')
-            apply('')
-          }}
+          onClick={() => apply('')}
           className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
         >
           <X className="size-3.5" />

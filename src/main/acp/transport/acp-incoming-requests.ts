@@ -1,9 +1,13 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { AcpRpcError } from './acp-errors'
 import type { AcpJsonRpcMessage } from './acp-rpc-envelope'
 import type { AcpPeerHandlers } from './acp-json-rpc-peer'
 
-const cancelRequestSchema = z.looseObject({ requestId: z.union([z.string(), z.number()]) })
+const cancelRequestSchema = lazyZodSchema(() =>
+  z.looseObject({ requestId: z.union([z.string(), z.number()]) })
+)
 
 type OpenRequest = {
   controller: AbortController
@@ -103,7 +107,7 @@ export class AcpIncomingRequests {
             ? new AcpRpcError(-32800, 'Request cancelled')
             : error instanceof AcpRpcError
               ? error
-              : new AcpRpcError(-32603, error instanceof Error ? error.message : String(error))
+              : new AcpRpcError(-32603, errorMessage(error))
         )
       })
       .finally(() => {

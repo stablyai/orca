@@ -14,6 +14,7 @@ export type PublishedTerminalOutput = {
 export type PublishedOutputPoint = { seq: number; epoch: number; size: TerminalSize }
 
 const RING_MAX_UNITS = 64 * 1024
+const RING_MAX_CHUNKS = 2048
 
 // Global so a ring recreated for the same PTY never repeats an epoch a stale ledger recorded.
 let nextCoverageEpoch = 1
@@ -22,7 +23,7 @@ let nextCoverageEpoch = 1
 export class TerminalPublishedOutputRing {
   /** Changes whenever coverage restarts; output recorded under an older epoch can't be resumed from. */
   epoch = 0
-  private chunks: (PublishedTerminalOutput & { size: TerminalSize })[] = []
+  private chunks: ((PublishedTerminalOutput & { size: TerminalSize }) | undefined)[] = []
   // Chunks before `head` are dropped; compacting only once they are half the array keeps append O(1).
   private head = 0
   private units = 0
@@ -46,14 +47,19 @@ export class TerminalPublishedOutputRing {
     this.units += chunk.data.length
     this.endSeq = chunk.seq
     let head = this.head
-    while (this.units > RING_MAX_UNITS && head < this.chunks.length) {
-      this.units -= this.chunks[head]!.data.length
+    while (
+      (this.units > RING_MAX_UNITS || this.chunks.length - head > RING_MAX_CHUNKS) &&
+      head < this.chunks.length
+    ) {
+      const evicted = this.chunks[head]!
+      this.units -= evicted.data.length
+      this.startSeq = evicted.seq
+      this.chunks[head] = undefined
       head += 1
     }
     if (head === this.head) {
       return
     }
-    this.startSeq = this.chunks[head - 1]!.seq
     this.head = head
     if (head * 2 >= this.chunks.length) {
       this.chunks = this.chunks.slice(head)
@@ -76,12 +82,16 @@ export class TerminalPublishedOutputRing {
 
   /** The point a client reaches by receiving output through `seq`: the grid that output was written for. */
   pointAt(seq: number): PublishedOutputPoint {
-    const index = this.chunks.findLastIndex(
-      (candidate) => candidate.seq - candidate.rawLength < seq
-    )
-    const chunk = index >= this.head ? this.chunks[index] : undefined
-    const size = chunk && seq <= chunk.seq ? chunk.size : this.currentSize()
-    return { seq, epoch: this.epoch, size }
+    for (let index = this.chunks.length - 1; index >= this.head; index -= 1) {
+      const chunk = this.chunks[index]!
+      if (chunk.seq - chunk.rawLength < seq) {
+        if (seq <= chunk.seq) {
+          return { seq, epoch: this.epoch, size: chunk.size }
+        }
+        break
+      }
+    }
+    return { seq, epoch: this.epoch, size: this.currentSize() }
   }
 
   /** Output published after `point`, or null unless the ring holds all of it, written for the grid the client shows. */

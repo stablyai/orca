@@ -1,10 +1,14 @@
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import '../../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
+import { getFolderWorkspaceStatusConnectionId } from '@/lib/workspace/ownership/folder-workspace-connection'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { AppState } from '../../../store/types'
 
 type AgentStatusPaneResolution = {
@@ -24,19 +28,20 @@ type AgentStatusWorktreeConnectionResolution = {
   repoConnectionResolved: boolean
 }
 
-type IndexedAgentStatusTab = {
-  title: string | undefined
-  owningWorktreeId: string
+type IndexedAgentStatusTabs = {
+  tabById: Map<string, AppState['tabsByWorktree'][string][number]>
+  ownerByTabId: Map<string, string>
 }
 
 export type AgentStatusPaneRoutingIndex = {
-  tabsById: Map<string, IndexedAgentStatusTab>
+  tabs: IndexedAgentStatusTabs
   unifiedTabsByWorktree: AppState['unifiedTabsByWorktree']
   unifiedLabelsByWorktreeId: Map<string, Map<string, string | undefined>>
   layoutsByTabId: AppState['terminalLayoutsByTabId']
   leafIdsByRoot: WeakMap<TerminalPaneLayoutNode, Set<string>>
   worktreesById: ReturnType<typeof getIndexedWorktreeMap>
   reposById: ReturnType<typeof getIndexedRepoMap>
+  folderCatalog: Pick<AppState, 'folderWorkspaces' | 'projectGroups' | 'repos'>
 }
 
 /** Deterministic build accounting for the memoization ratchet test and the routing benchmark. */
@@ -48,17 +53,9 @@ export const agentStatusPaneRoutingIndexCounters = {
   leafSetBuilds: 0
 }
 
-export function resetAgentStatusPaneRoutingIndexCounters(): void {
-  agentStatusPaneRoutingIndexCounters.indexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.tabIndexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.tabVisits = 0
-  agentStatusPaneRoutingIndexCounters.unifiedLabelIndexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.leafSetBuilds = 0
-}
-
 // Immutable layout roots keep cached leaf membership valid without rewalking each commit.
 const leafIdsByRoot = new WeakMap<TerminalPaneLayoutNode, Set<string>>()
-const tabsByIdCache = new WeakMap<AppState['tabsByWorktree'], Map<string, IndexedAgentStatusTab>>()
+const tabsByIdCache = new WeakMap<AppState['tabsByWorktree'], IndexedAgentStatusTabs>()
 const unifiedLabelIndexCache = new WeakMap<object, Map<string, Map<string, string | undefined>>>()
 const routingIndexCache = new WeakMap<
   AppState['tabsByWorktree'],
@@ -82,28 +79,36 @@ function createUnifiedTerminalLabelIndex(
   return labelsByTabId
 }
 
-function getIndexedTabs(
-  tabsByWorktree: AppState['tabsByWorktree']
-): Map<string, IndexedAgentStatusTab> {
+function getIndexedTabs(tabsByWorktree: AppState['tabsByWorktree']): IndexedAgentStatusTabs {
   const cached = tabsByIdCache.get(tabsByWorktree)
   if (cached) {
     return cached
   }
   agentStatusPaneRoutingIndexCounters.tabIndexBuilds += 1
-  const tabsById = new Map<string, IndexedAgentStatusTab>()
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+  const tabById = new Map<string, AppState['tabsByWorktree'][string][number]>()
+  const ownerByTabId = new Map<string, string>()
+  for (const worktreeId in tabsByWorktree) {
+    if (!Object.hasOwn(tabsByWorktree, worktreeId)) {
+      continue
+    }
+    const tabs = tabsByWorktree[worktreeId]
+    if (!tabs) {
+      continue
+    }
     for (const tab of tabs) {
       agentStatusPaneRoutingIndexCounters.tabVisits += 1
       // Read the id once: retained selectors assert one read per row, and it is a getter on some snapshots.
       const tabId = tab.id
       // First wins: the standalone resolver stops at the first worktree owning this tab id.
-      if (!tabsById.has(tabId)) {
-        tabsById.set(tabId, { title: tab.title, owningWorktreeId: worktreeId })
+      if (!tabById.has(tabId)) {
+        tabById.set(tabId, tab)
+        ownerByTabId.set(tabId, worktreeId)
       }
     }
   }
-  tabsByIdCache.set(tabsByWorktree, tabsById)
-  return tabsById
+  const indexed: IndexedAgentStatusTabs = { tabById, ownerByTabId }
+  tabsByIdCache.set(tabsByWorktree, indexed)
+  return indexed
 }
 
 function getUnifiedLabelIndex(
@@ -136,6 +141,7 @@ function resolveUnifiedLabel(
 export function createAgentStatusPaneRoutingIndex(store: AppState): AgentStatusPaneRoutingIndex {
   const worktreesById = getIndexedWorktreeMap(selectWorktreesByRepo(store))
   const reposById = getIndexedRepoMap(store.repos)
+  const folderWorkspaces = selectFolderWorkspaces(store)
   const layoutsKey = store.terminalLayoutsByTabId ?? NO_LAYOUTS
   let indexesByLayout = routingIndexCache.get(store.tabsByWorktree)
   const cached = indexesByLayout?.get(layoutsKey)
@@ -144,19 +150,22 @@ export function createAgentStatusPaneRoutingIndex(store: AppState): AgentStatusP
     cached.unifiedTabsByWorktree === store.unifiedTabsByWorktree &&
     cached.layoutsByTabId === store.terminalLayoutsByTabId &&
     cached.worktreesById === worktreesById &&
-    cached.reposById === reposById
+    cached.reposById === reposById &&
+    selectFolderWorkspaces(cached.folderCatalog) === folderWorkspaces &&
+    cached.folderCatalog.projectGroups === store.projectGroups
   ) {
     return cached
   }
   agentStatusPaneRoutingIndexCounters.indexBuilds += 1
   const index: AgentStatusPaneRoutingIndex = {
-    tabsById: getIndexedTabs(store.tabsByWorktree),
+    tabs: getIndexedTabs(store.tabsByWorktree),
     unifiedTabsByWorktree: store.unifiedTabsByWorktree,
     unifiedLabelsByWorktreeId: getUnifiedLabelIndex(store.unifiedTabsByWorktree),
     layoutsByTabId: store.terminalLayoutsByTabId,
     leafIdsByRoot,
     worktreesById,
-    reposById
+    reposById,
+    folderCatalog: { folderWorkspaces, projectGroups: store.projectGroups, repos: store.repos }
   }
   if (!indexesByLayout) {
     indexesByLayout = new WeakMap()
@@ -170,6 +179,18 @@ export function resolveWorktreeConnectionFromRoutingIndex(
   index: AgentStatusPaneRoutingIndex,
   worktreeId: string
 ): AgentStatusWorktreeConnectionResolution {
+  const scope = parseWorkspaceKey(worktreeId)
+  if (scope?.type === 'folder') {
+    const connectionId = getFolderWorkspaceStatusConnectionId(
+      index.folderCatalog,
+      scope.folderWorkspaceId
+    )
+    // Incomplete or ambiguous folder ownership cannot establish fallback attribution.
+    if (connectionId === undefined) {
+      return { worktreeExists: false, repoConnectionId: null, repoConnectionResolved: false }
+    }
+    return { worktreeExists: true, repoConnectionId: connectionId, repoConnectionResolved: true }
+  }
   const worktree = index.worktreesById.get(worktreeId)
   if (!worktree) {
     return { worktreeExists: false, repoConnectionId: null, repoConnectionResolved: false }
@@ -200,8 +221,9 @@ export function resolvePaneKeyFromRoutingIndex(
     }
   }
   const { tabId, leafId } = parsed
-  const tab = index.tabsById.get(tabId)
-  if (!tab) {
+  const tab = index.tabs.tabById.get(tabId)
+  const owningWorktreeId = index.tabs.ownerByTabId.get(tabId)
+  if (!tab || owningWorktreeId === undefined) {
     return {
       exists: false,
       title: undefined,
@@ -213,7 +235,7 @@ export function resolvePaneKeyFromRoutingIndex(
       tabTitle: undefined
     }
   }
-  const connection = resolveWorktreeConnectionFromRoutingIndex(index, tab.owningWorktreeId)
+  const connection = resolveWorktreeConnectionFromRoutingIndex(index, owningWorktreeId)
   const layout = index.layoutsByTabId?.[tabId]
   if (layout?.root) {
     let leafIds = index.leafIdsByRoot.get(layout.root)
@@ -229,7 +251,7 @@ export function resolvePaneKeyFromRoutingIndex(
         identityTitle: undefined,
         repoConnectionId: connection.repoConnectionId,
         repoConnectionResolved: connection.repoConnectionResolved,
-        owningWorktreeId: tab.owningWorktreeId,
+        owningWorktreeId,
         titleUsesTabTitle: false,
         tabTitle: undefined
       }
@@ -240,11 +262,10 @@ export function resolvePaneKeyFromRoutingIndex(
   return {
     exists: true,
     title: paneTitle ?? tab.title,
-    identityTitle:
-      paneTitle ?? resolveUnifiedLabel(index, tab.owningWorktreeId, tabId) ?? tab.title,
+    identityTitle: paneTitle ?? resolveUnifiedLabel(index, owningWorktreeId, tabId) ?? tab.title,
     repoConnectionId: connection.repoConnectionId,
     repoConnectionResolved: connection.repoConnectionResolved,
-    owningWorktreeId: tab.owningWorktreeId,
+    owningWorktreeId,
     titleUsesTabTitle: paneTitle === undefined,
     tabTitle: tab.title
   }

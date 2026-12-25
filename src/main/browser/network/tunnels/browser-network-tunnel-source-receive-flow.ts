@@ -117,7 +117,7 @@ function flushBrowserNetworkSourceData(stream: BrowserNetworkTunnelSourceReceive
       bytes: bytes.byteLength,
       releaseApplicationBytes: pending.releaseApplicationBytes
     })
-    if (!stream.socket.push(Buffer.from(bytes))) {
+    if (!stream.socket.push(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))) {
       stream.readableDemand = false
     }
   }

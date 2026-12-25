@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '@/lib/window-activity/use-now'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { getGitHubPRCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
@@ -8,99 +9,67 @@ import { isStaleMergedGitHubReviewForHead } from '@/store/slices/hosted-review/h
 import { selectReviewCacheEntry } from '../../source-control/review/review-cache-entry-selection'
 import { selectChecksPanelReview } from './checks-panel-review'
 import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { useHostedReviewActionState } from '../../hosted-review/provider-actions/use-hosted-review-action-state'
 import { isGitLabChecksPanelReview } from '../review-data/gitlab-review-client'
 import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
 import {
   buildGitHubPRRefreshStateClearToken,
   getGitHubPRRefreshStateExpiryAt
 } from '@/store/github/refresh/pr-refresh-state'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import { recordChecksPanelPRRefreshBreadcrumb } from '../refresh/checks-panel-pr-refresh-breadcrumb'
 import { isChecksPanelHardRefreshErrorType } from '../review-actions/checks-panel-review-creation'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { PRRefreshErrorType } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 
-type ChecksPanelContextStateInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeWorktree'
-  | 'activeWorktreeId'
-  | 'branch'
-  | 'claimedCommentResolutionRef'
-  | 'commentResolutionLaunchAcceptedRef'
-  | 'conflictSummaryRefreshKeyRef'
-  | 'createPrInFlightRef'
-  | 'panelContextKey'
-  | 'panelContextKeyRef'
-  | 'pendingCommentResolutionRef'
-  | 'pollIntervalRef'
-  | 'prevChecksRef'
-  | 'refreshContextKeyRef'
-  | 'refreshInFlightRef'
-  | 'refreshRequestKeyRef'
-  | 'repo'
-  | 'settings'
-  | 'setAgentComposerState'
-  | 'setChecksLoading'
-  | 'setCommentResolutionAckBusyNow'
-  | 'setCommentsLoading'
-  | 'setConflictDetailsRefreshing'
-  | 'setCreatePrError'
-  | 'setEditingTitle'
-  | 'setEmptyRefreshing'
-  | 'setGitStatusProbeErrorContextKey'
-  | 'setGitStatusRefreshNonce'
-  | 'setGitStatusSnapshot'
-  | 'setHardRefreshError'
-  | 'setHostedReviewCreationSnapshot'
-  | 'setIsCreatingPr'
-  | 'setIsPublishingBranch'
-  | 'setIsRefreshing'
-  | 'setTitleDraft'
-  | 'setTitleSaving'
-  | 'titleInputFocusTimerRef'
-  | 'gitStatusSnapshotRetryTimerRef'
->
-
-export function useChecksPanelContextState(model: ChecksPanelContextStateInput) {
+export function useChecksPanelContextState({
+  workspace,
+  panel,
+  checksRead,
+  commentsRead,
+  refreshState,
+  readTracking,
+  creation,
+  gitStatus,
+  agentLaunch,
+  title
+}: ChecksPanelControllerState) {
+  const { activeWorktree, activeWorktreeId, branch, ownerCopyHostId, repo, settings } = workspace
+  const { panelContextKey, panelContextKeyRef } = panel
+  const { setChecksLoading } = checksRead
+  const { setCommentsLoading } = commentsRead
   const {
-    activeWorktree,
-    activeWorktreeId,
-    branch,
-    claimedCommentResolutionRef,
-    commentResolutionLaunchAcceptedRef,
     conflictSummaryRefreshKeyRef,
-    createPrInFlightRef,
-    panelContextKey,
-    panelContextKeyRef,
-    pendingCommentResolutionRef,
-    pollIntervalRef,
-    prevChecksRef,
     refreshContextKeyRef,
     refreshInFlightRef,
     refreshRequestKeyRef,
-    repo,
-    settings,
-    setAgentComposerState,
-    setChecksLoading,
-    setCommentResolutionAckBusyNow,
-    setCommentsLoading,
     setConflictDetailsRefreshing,
-    setCreatePrError,
-    setEditingTitle,
     setEmptyRefreshing,
+    setIsRefreshing
+  } = refreshState
+  const { pollIntervalRef, prevChecksRef } = readTracking
+  const {
+    createPrInFlightRef,
+    setCreatePrError,
+    setHardRefreshError,
+    setHostedReviewCreationSnapshot,
+    setIsCreatingPr
+  } = creation
+  const {
     setGitStatusProbeErrorContextKey,
     setGitStatusRefreshNonce,
     setGitStatusSnapshot,
-    setHardRefreshError,
-    setHostedReviewCreationSnapshot,
-    setIsCreatingPr,
     setIsPublishingBranch,
-    setIsRefreshing,
-    setTitleDraft,
-    setTitleSaving,
-    titleInputFocusTimerRef,
     gitStatusSnapshotRetryTimerRef
-  } = model
+  } = gitStatus
+  const {
+    claimedCommentResolutionRef,
+    commentResolutionLaunchAcceptedRef,
+    pendingCommentResolutionRef,
+    setAgentComposerState,
+    setCommentResolutionAckBusyNow
+  } = agentLaunch
+  const { setEditingTitle, setTitleDraft, setTitleSaving, titleInputFocusTimerRef } = title
   const clearTitleInputFocusTimer = useCallback((): void => {
     if (titleInputFocusTimerRef.current !== null) {
       clearTimeout(titleInputFocusTimerRef.current)
@@ -192,13 +161,15 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     refreshRequestKeyRef.current = null
   }
   // Background refresh replaces the whole cache map; subscribe only to this repo/branch entry.
-  const prCacheEntry = useAppStore((s) => selectReviewCacheEntry(s.prCache, prCacheKey || null))
+  const prCacheEntry = useAppStoreKey('prCache', (prCache) =>
+    selectReviewCacheEntry(prCache, prCacheKey || null)
+  )
   const pr: PRInfo | null = isStaleMergedGitHubReviewForHead(prCacheEntry, activeWorktree?.head)
     ? null
     : (prCacheEntry?.data ?? null)
   const prCachedHasPR = prCacheEntry ? pr !== null : null
-  const hostedReviewEntryData = useAppStore((s) =>
-    hostedReviewCacheKey ? (s.hostedReviewCache[hostedReviewCacheKey]?.data ?? null) : null
+  const hostedReviewEntryData = useAppStoreKey('hostedReviewCache', (hostedReviewCache) =>
+    hostedReviewCacheKey ? (hostedReviewCache[hostedReviewCacheKey]?.data ?? null) : null
   )
   // A merged review cached before HEAD moved is not this branch's review; it would block Create as "already exists".
   const hostedReview = isStaleMergedGitHubReviewForHead(
@@ -232,6 +203,10 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     linkedAzureDevOpsPR,
     linkedGiteaPR
   })
+  // Not panelContextKey: a background link or push-target write would drop an action still in flight.
+  const worktreeActionKey = `${ownerCopyHostId ?? ''}::${activeWorktreeId ?? ''}`
+  const reviewActionKey = `${worktreeActionKey}::${activeReview?.provider ?? ''}::${activeReview?.number ?? ''}`
+  const hostedReviewActionState = useHostedReviewActionState(reviewActionKey)
   const activeGitLabReview = isGitLabChecksPanelReview(activeReview) ? activeReview : null
   const isGitLabReviewContext = Boolean(activeGitLabReview || linkedGitLabMR !== null)
   const activeConflictReview = activeReview?.mergeable === 'CONFLICTING' ? activeReview : null
@@ -240,8 +215,8 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
       ? s.getEffectiveGitHubPRRefreshState(prCacheKey, Math.max(prRefreshStateNow, panelClockNow))
       : undefined
   )
-  const rawPRRefreshState = useAppStore((s) =>
-    prCacheKey ? s.prRefreshStates[prCacheKey] : undefined
+  const rawPRRefreshState = useAppStoreKey('prRefreshStates', (prRefreshStates) =>
+    prCacheKey ? prRefreshStates[prCacheKey] : undefined
   )
   const prNumber = pr?.number ?? null
 
@@ -324,13 +299,10 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   return {
     clearTitleInputFocusTimer,
     setChecksPanelContentRef,
-    prevPanelContextKey,
     prRefreshStateNow: Math.max(prRefreshStateNow, panelClockNow),
     isFolder,
     prCacheKey,
     hostedReviewCacheKey,
-    refreshContextKey,
-    prCacheEntry,
     pr,
     prCachedHasPR,
     hostedReview,
@@ -343,11 +315,13 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     linkedAzureDevOpsPR,
     linkedGiteaPR,
     activeReview,
+    worktreeActionKey,
+    reviewActionKey,
+    hostedReviewActionState,
     activeGitLabReview,
     isGitLabReviewContext,
     activeConflictReview,
     prRefreshState,
-    rawPRRefreshState,
     prNumber
   }
 }

@@ -1,3 +1,4 @@
+import type { BrowserTabClientHost } from '../client-hosting/browser-tab-client-host'
 import type { BrowserCookieImportFailure } from '../cookies/browser-cookie-import-failure-copy'
 import type { GoogleCookieClearLocalReceipt } from '../cookies/browser-google-cookie-clear'
 import type { ManagedBrowserProfileOwner } from '../profiles/browser-profile-scope'
@@ -122,6 +123,10 @@ export type BrowserWorkspace = {
   sessionPartition?: string | null
   activePageId?: string | null
   pageIds?: string[]
+  /** Layout owner: the tab's page runs on this paired desktop, not on the server. */
+  clientHost?: BrowserTabClientHost
+  /** Another paired desktop's page in a workspace a server owns: shown here, but not activity here. */
+  isPairedDesktopPage?: true
   // Mirror active-page title/URL/loading into the outer workspace entry for existing tab-strip consumers.
   url: string
   title: string
@@ -141,6 +146,7 @@ export type BrowserSessionProfileSource = {
   browserFamily:
     | 'chrome'
     | 'chromium'
+    | 'brave'
     | 'arc'
     | 'edge'
     | 'firefox'
@@ -163,12 +169,19 @@ export type BrowserSessionProfile = {
   owner?: ManagedBrowserProfileOwner
 }
 
+export type BrowserProfileSetDefaultResult = {
+  defaultProfileId: string | null
+  profileId: string
+  profileLabel: string
+}
+
 export type LinuxCookieKeyFailure = 'secret-tool-missing' | 'keyring-locked' | 'key-unavailable'
 
 export type BrowserCookieImportSummary = {
   totalCookies: number
   importedCookies: number
   skippedCookies: number
+  writeRejectedCookies?: number
   googleCookiesSkipped?: number
   // Includes readable cookies withheld to preserve a site with an unreadable partition.
   partitionSkippedCookies?: number
@@ -178,6 +191,13 @@ export type BrowserCookieImportSummary = {
     preservedRelatedCookies: number
   }
   domains: string[]
+  /** Set by a refresh: which recorded sites changed, were already current, or were kept. */
+  refresh?: {
+    refreshedSites: string[]
+    upToDateSites: string[]
+    /** Changed in Orca since the import (a sign-out, another account); left alone. */
+    keptChangedSites: string[]
+  }
   warning?: {
     // Capture decrypt failure cause before null merges unreadable and corrupt rows, preventing false successful-empty imports.
     code: 'cookies-undecryptable'

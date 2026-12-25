@@ -41,7 +41,7 @@ export type GpuFallbackRecoveredLaunchHandlers = {
   clearSafeGraphics: () => void
   onPromptFailed: (error: unknown) => void
   onSafeGraphicsKept: () => void
-  restartWithHardware: () => void
+  restartWithHardware: () => void | Promise<void>
 }
 
 /** Resolves consent after an unanswered crash-time prompt recovered into safe graphics. */
@@ -60,7 +60,7 @@ export async function handleGpuFallbackRecoveredLaunch(
   }
   if (decision === 'retry-hardware') {
     handlers.clearSafeGraphics()
-    handlers.restartWithHardware()
+    await handlers.restartWithHardware()
     return
   }
   handlers.confirmSafeGraphics()

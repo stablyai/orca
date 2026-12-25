@@ -3,10 +3,10 @@ import {
   type AgentJournalRunningCallEnd
 } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { cancelledJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
   endedJournalReasoning,
-  withJournalReasoningLifecycle
+  withJournalReasoningLifecycle,
+  type JournalReasoningLifecycle
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexStructuredItemStreams } from './codex-structured-item-stream-contracts'
 import {
@@ -41,6 +41,13 @@ export function codexCompletedItem(
   return { body: codexActiveItemBody(active, streams), handled: true }
 }
 
+export function withCodexItemLifecycle(
+  item: CodexJournalItem,
+  state: JournalReasoningLifecycle
+): CodexJournalItem {
+  return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
+}
+
 export function interruptedCodexItemBody(
   active: CodexActiveJournalItem,
   streams: Pick<CodexStructuredItemStreams, 'snapshot'>,
@@ -67,8 +74,5 @@ export function interruptedCodexItemBody(
   if (body.kind === 'diff') {
     return { kind: 'status', text: 'File changes were interrupted before completion.' }
   }
-  return (body.kind === 'approval' || body.kind === 'question') &&
-    body.resolution.state === 'pending'
-    ? (cancelledJournalPromptBody(body) ?? body)
-    : body
+  return body
 }

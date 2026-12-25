@@ -18,25 +18,29 @@ import {
   updateMobileRelayPairingJournal
 } from './mobile-relay-pairing-journal-store'
 import { settleMobileRelayPairingRecovery } from './mobile-relay-pairing-recovery'
-import {
-  promotePairingJournalCredential,
-  writeMobileRelayCredentialBundle
-} from '../host-credentials/mobile-relay-credential-bundle'
+import { writeMobileRelayCredentialBundle } from '../host-credentials/mobile-relay-credential-bundle'
 import {
   connectMobileRelayForPairing,
   type PairingCandidateClient
 } from './mobile-relay-physical-client'
-import { racePairingCandidates, type PairingCandidate } from './pairing-candidate-race'
 import { attributePairingLogPath } from '../diagnostics/connection/pairing-log-path'
 import { resolvePairingInviteThroughDirector } from './mobile-relay-invite-director'
 import { createRecoveringPairingRelayCandidate } from './pairing-relay-candidate'
 import { createPairingRelayLogger } from '../diagnostics/connection/pairing-relay-log'
 import { redactSocketEndpoint } from '../diagnostics/connection/socket-event-debug'
-import { assertCommittedInstall, directHost, relayHost } from './pairing-relay-host'
+import { assertCommittedInstall } from './pairing-relay-host'
 import { recordHostDescriptorFromStatus } from '../host-descriptors/host-descriptor-recorder'
-import { adoptExchangedToken, exchangePairingTicket } from './pairing-ticket-exchange'
-import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
+import { exchangePairingTicket } from './pairing-ticket-exchange'
+import { registerFreshMobileDeviceKey } from './mobile-device-key-registration'
+import {
+  assertPairingActive,
+  commitDirectPairingResult,
+  commitRelayPairingResult
+} from './pre-profile-pairing-commit'
+import { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
+import { planDirectPairingCandidate, racePairingWithLastResort } from './pairing-direct-candidate'
+import { createPairingStageDeadline } from './pairing-stage-deadline'
 
 export type PreProfilePairingAttempt = {
   readonly result: Promise<{ hostId: string }>
@@ -58,6 +62,8 @@ type Dependencies = {
   writeCredentialBundle: typeof writeMobileRelayCredentialBundle
   recordDescriptorFromStatus: typeof recordHostDescriptorFromStatus
   exchangeTicket: typeof exchangePairingTicket
+  registerDeviceKey: typeof registerFreshMobileDeviceKey
+  activateDeviceKey: typeof activateHostDeviceKey
   now: () => number
   platform: string
 }
@@ -76,6 +82,8 @@ const defaultDependencies: Dependencies = {
   writeCredentialBundle: writeMobileRelayCredentialBundle,
   recordDescriptorFromStatus: recordHostDescriptorFromStatus,
   exchangeTicket: exchangePairingTicket,
+  registerDeviceKey: registerFreshMobileDeviceKey,
+  activateDeviceKey: activateHostDeviceKey,
   now: Date.now,
   platform: Platform.OS
 }
@@ -88,33 +96,32 @@ export function startPreProfilePairing(args: {
   offer: PairingOffer
   timeoutMs: number
   connectOptions?: ConnectOptions
+  /** The phone's sign-in that opens this computer; left out when it is paired by code. */
+  openedBy?: string
   dependencies?: Partial<Dependencies>
 }): PreProfilePairingAttempt {
   const dependencies = { ...defaultDependencies, ...args.dependencies }
   const clients = new Set<PairingCandidateClient>()
   let disposed = false
   let timedOut = false
-  let timer: ReturnType<typeof setTimeout> | null = null
+  const deadline = createPairingStageDeadline(args.timeoutMs, () => {
+    timedOut = true
+    dispose()
+  })
 
   const dispose = (): void => {
     if (disposed) {
       return
     }
     disposed = true
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
-    }
+    deadline.stop()
     for (const client of clients) {
       client.close()
     }
     clients.clear()
   }
 
-  timer = setTimeout(() => {
-    timedOut = true
-    dispose()
-  }, args.timeoutMs)
+  deadline.arm()
 
   let savedJournalId: string | null = null
   const result = runPairing(
@@ -123,9 +130,11 @@ export function startPreProfilePairing(args: {
     dependencies,
     clients,
     () => disposed,
+    deadline.arm,
     (journalId) => {
       savedJournalId = journalId
-    }
+    },
+    args.openedBy
   )
     .catch((error: unknown) => {
       if (timedOut) {
@@ -137,10 +146,7 @@ export function startPreProfilePairing(args: {
       if (savedJournalId) {
         dependencies.releaseJournal(savedJournalId)
       }
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
+      deadline.stop()
       for (const client of clients) {
         client.close()
       }
@@ -162,40 +168,42 @@ async function runPairing(
   dependencies: Dependencies,
   clients: Set<PairingCandidateClient>,
   isDisposed: () => boolean,
-  onJournalSaved: (journalId: string) => void
+  onProgress: () => void,
+  onJournalSaved: (journalId: string) => void,
+  openedBy?: string
 ): Promise<{ hostId: string }> {
   assertMobilePairingOffer(offer)
   const now = dependencies.now()
   // Use the preserved host id for every artifact so re-pairing updates one card (STA-1840).
   const { id: hostId, name: hostName } = await dependencies.resolveHostIdentity(
     offer.publicKeyB64,
-    `host-${now}`
+    `host-${now}`,
+    openedBy
   )
-  assertActive(isDisposed)
+  const identity = { hostId, hostName, openedBy, now }
+  assertPairingActive(isDisposed)
   let journal: MobileRelayPairingJournal | null = null
   if (offer.relay && dependencies.platform !== 'web') {
     // Give committed recovery a bounded publication chance before the new scan supersedes its journal.
     await dependencies.recoverPendingJournal()
-    assertActive(isDisposed)
+    assertPairingActive(isDisposed)
     journal = createMobileRelayPairingJournal({
       offer: { ...offer, relay: offer.relay },
-      hostId,
-      hostName,
-      now
+      ...identity
     })
     await dependencies.saveJournal(journal)
     onJournalSaved(journal.metadata.journalId)
-    assertActive(isDisposed)
+    assertPairingActive(isDisposed)
   }
 
-  const directClient = dependencies.connectDirect(
-    offer.endpoint,
-    offer.deviceToken,
-    offer.publicKeyB64,
-    { ...connectOptions, onLog: attributePairingLogPath('direct', connectOptions?.onLog) }
-  )
-  clients.add(directClient)
-  const candidates: PairingCandidate[] = [{ path: 'direct', client: directClient }]
+  const direct = planDirectPairingCandidate({
+    offer,
+    relayOffer: journal !== null,
+    connect: dependencies.connectDirect,
+    options: { ...connectOptions, onLog: attributePairingLogPath('direct', connectOptions?.onLog) },
+    track: (client) => clients.add(client)
+  })
+  const candidates = direct.candidates
   const log = createPairingRelayLogger(connectOptions?.onLog)
   if (journal) {
     log(
@@ -233,25 +241,21 @@ async function runPairing(
     clients.add(relayClient)
     candidates.push({ path: 'relay', client: relayClient })
   }
-  const winner = await racePairingCandidates(candidates)
+  const winner = await racePairingWithLastResort(candidates, direct.lastResort, isDisposed)
   log('success', 'Pairing path selected', `winner: ${winner.path}`)
-  assertActive(isDisposed)
-
-  // Last call on the winning socket: once the phone signs in with its own token the scanned one stops working.
-  const exchangeTicket = (): Promise<string> =>
-    dependencies.exchangeTicket({
-      client: winner.client,
-      status: winner.status,
-      ticket: offer.deviceToken,
-      log
-    })
+  onProgress()
+  assertPairingActive(isDisposed)
 
   if (!journal) {
-    const deviceToken = await exchangeTicket()
-    assertActive(isDisposed)
-    await dependencies.savePairedHost({ ...directHost(offer, hostId, hostName, now), deviceToken })
-    recordWinnerDescriptor(dependencies, hostId, winner.status)
-    return { hostId }
+    return commitDirectPairingResult({
+      offer,
+      ...identity,
+      client: winner.client,
+      status: winner.status,
+      log,
+      isDisposed,
+      dependencies
+    })
   }
 
   journal = {
@@ -267,57 +271,45 @@ async function runPairing(
     reqId: journal.metadata.installReqId,
     newResumeTokenHash: journal.metadata.pendingResumeTokenHash
   })
+  onProgress()
   if (isPairingRelayRpcUnavailable(provision)) {
     if (winner.path !== 'direct') {
       throw new Error('relay pairing RPC unavailable after relay path authentication')
     }
     // Log the refusal code because LAN-only success otherwise hides why relay was unavailable.
     log('info', 'Relay: desktop will not serve relay pairing', provision.error.code)
-    const deviceToken = await exchangeTicket()
-    assertActive(isDisposed)
-    await dependencies.savePairedHost({ ...directHost(offer, hostId, hostName, now), deviceToken })
-    await dependencies.clearJournal(journal.metadata.journalId)
-    recordWinnerDescriptor(dependencies, hostId, winner.status)
-    return { hostId }
+    return commitDirectPairingResult({
+      offer,
+      ...identity,
+      client: winner.client,
+      status: winner.status,
+      journalId: journal.metadata.journalId,
+      log,
+      isDisposed,
+      dependencies
+    })
   }
   const installed = relayCredentialProvision.interpret(provision)
   const endpointsReply = await relayPairingEndpointsRead.request(winner.client, {
     installReqId: journal.metadata.installReqId
   })
+  onProgress()
   const endpoints = relayPairingEndpointsRead.interpret(endpointsReply)
   assertCommittedInstall(endpoints.installStatus, installed)
   if (!endpoints.relay) {
     throw new Error('desktop returned no relay endpoint after credential install')
   }
-  assertActive(isDisposed)
-  journal = await adoptExchangedToken(journal, await exchangeTicket(), dependencies.saveJournal)
-  assertActive(isDisposed)
-  await dependencies.writeCredentialBundle(promotePairingJournalCredential({ journal, installed }))
-  await dependencies.savePairedHost(relayHost(journal, endpoints.relay))
-  await dependencies.clearJournal(journal.metadata.journalId)
-  recordWinnerDescriptor(dependencies, hostId, winner.status)
-  return { hostId }
-}
-
-// After save, record descriptors on the same serialized chain so pairing returns the adopted machine name.
-// Swallow bookkeeping failures; the host is already committed.
-function recordWinnerDescriptor(
-  dependencies: Dependencies,
-  hostId: string,
-  status: HostStatusReply | null
-): void {
-  if (!status) {
-    return
-  }
-  try {
-    dependencies.recordDescriptorFromStatus(hostId, status)
-  } catch {
-    // Best-effort bookkeeping; the host is already saved.
-  }
-}
-
-function assertActive(isDisposed: () => boolean): void {
-  if (isDisposed()) {
-    throw new Error('mobile pairing cancelled')
-  }
+  assertPairingActive(isDisposed)
+  return commitRelayPairingResult({
+    offer,
+    hostId,
+    journal,
+    installed,
+    relay: endpoints.relay,
+    client: winner.client,
+    status: winner.status,
+    log,
+    isDisposed,
+    dependencies
+  })
 }

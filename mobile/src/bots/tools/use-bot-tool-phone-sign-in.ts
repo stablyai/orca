@@ -1,15 +1,17 @@
 // Signing a bot's tool in from the phone: its page opens in the phone's browser, which ends on the
 // computer's 127.0.0.1 return address, and the address is pasted back. Orca's own sign-ins run on the
 // bot's host for this phone (bots.tools.signIn.*); a tool its agent's CLI signs in to finishes there.
-import { botFailureMessage } from '../bot-failure-message'
+import { botFailureMessage } from '../core/bot-failure-message'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   botToolSignInFailureWords,
   botToolSignInPastedQuery,
   type BotToolSignInFailure
 } from '../../../../src/shared/bot-tool-sign-in'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { useSignInLinkCopy, type SignInLinkCopy } from './use-sign-in-link-copy'
 import { readConnectionStatusProbe } from '../../transport/connection/runtime-status-probe'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -40,11 +42,10 @@ export type BotToolPhoneSignIn = {
   finish: (address: string) => void
   openAgain: () => void
   cancel: () => void
-}
+} & SignInLinkCopy
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const messageOf = (error: unknown) =>
-  botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+const messageOf = (error: unknown) => botFailureMessage(error) ?? errorMessage(error)
 
 export function useBotToolPhoneSignIn(args: {
   client: RpcClient | null
@@ -124,7 +125,7 @@ export function usePhoneToolSignIn(args: {
         onSignedIn.current()
       } else if (view.state === 'failed') {
         setFailure(view.code)
-        setError(botToolSignInFailureWords(view.code, hostName, t))
+        setError(botToolSignInFailureWords(view, hostName, t))
       } else if (view.state === 'finishing') {
         setAttempt((shown) => (shown ? { ...shown, finishing: true } : shown))
       } else if (view.state === 'waiting') {
@@ -305,5 +306,20 @@ export function usePhoneToolSignIn(args: {
     }
   }, [attempt])
 
-  return { attempt, failure, error, starting, start, finish, openAgain, cancel }
+  const linkCopy = useSignInLinkCopy(attempt?.url ?? null)
+  const shownError =
+    error ??
+    (linkCopy.copyFailed ? t('bots.tools.signIn.copyFailed', 'Couldn’t copy the link.') : null)
+
+  return {
+    attempt,
+    failure,
+    error: shownError,
+    starting,
+    start,
+    finish,
+    openAgain,
+    cancel,
+    ...linkCopy
+  }
 }

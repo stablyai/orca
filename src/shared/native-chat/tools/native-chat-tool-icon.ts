@@ -1,4 +1,4 @@
-import { mcpToolIdentity, type NativeChatMcpIdentity } from './native-chat-tool-identity'
+import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
 /** Share category glyphs across lifecycle states; change tone/failure marks only, preserving identity.
  * Glyphs are decorative: render the identifying tool word alongside them, never alone. */
 import { EDIT_TOOL_NAMES } from './native-chat-diff'
@@ -59,8 +59,18 @@ export const NATIVE_CHAT_TOOL_ICON_NAMES: Record<NativeChatToolCategory, NativeC
 const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   // Codex's classified shell rows.
   ['read', 'read'],
+  // Antigravity's file reads; Qwen Code and Grok also name theirs read_file.
+  ['read_file', 'read'],
+  ['view_file', 'read'],
   ['search', 'search'],
   ['list', 'listFiles'],
+  // Antigravity's search, listing and web tools. Qwen Code and Gemini CLI also send
+  // grep_search, and Grok sends list_dir.
+  ['grep_search', 'search'],
+  ['find_by_name', 'search'],
+  ['list_dir', 'listFiles'],
+  ['search_web', 'webSearch'],
+  ['read_url_content', 'webSearch'],
   // Rollout shell names classify glyphs here; the activity set separately controls live-row wording.
   ['exec', 'unknown'],
   ['local_shell', 'unknown'],
@@ -75,9 +85,13 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   ['agent', 'subAgentActivity'],
   // OpenCode 2.x's name for its task tool.
   ['subagent', 'subAgentActivity'],
+  // Antigravity's: it lasts while its subagent answers.
+  ['invoke_subagent', 'subAgentActivity'],
   ['webfetch', 'webSearch'],
   ['todowrite', 'todoList'],
   ['update_plan', 'todoList'],
+  // Antigravity's plan tool; its manage_task and schedule stay uncategorized and get their verbs from the row label.
+  ['update_steps', 'todoList'],
   ['web search', 'webSearch'],
   ['websearch', 'webSearch'],
   ['web_search', 'webSearch']
@@ -121,7 +135,7 @@ export function nativeChatToolCategory(
   input?: unknown
 ): NativeChatToolCategory | null {
   const word = rowWord.trim().toLowerCase()
-  if (word.startsWith(MCP_TOOL_PREFIX) || mcpToolIdentity(rowWord, mcpIdentity) !== null) {
+  if (word.startsWith(MCP_TOOL_PREFIX) || (mcpIdentity?.server && mcpIdentity.tool)) {
     return 'mcpToolCall'
   }
   // Commands can carry patches without applying them; command identity takes precedence over edit vocabulary.

@@ -1,8 +1,10 @@
 // Share single-line previews and multiline bodies with surrogate-safe cuts; agent-status-types.ts owns payload shapes and caps.
 
+import { flattenRetainedSlice } from '../../text/flatten-retained-slice'
 import { compactDispatchPromptForStatus } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../bot-created-kickoff'
 import { tookOverStatusLabel } from '../../native-chat/took-over-notice'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
 /** Maximum character length for the prompt field. Truncated on parse. */
 export const AGENT_STATUS_MAX_FIELD_LENGTH = 200
@@ -12,6 +14,7 @@ export const AGENT_STATUS_TOOL_INPUT_MAX_LENGTH = 160
 export const AGENT_TYPE_MAX_LENGTH = 40
 export const AGENT_MODEL_MAX_LENGTH = 120
 
+const LINE_SEPARATORS = /[\n\r\u2028\u2029]/
 const SINGLE_LINE_FIELD_SCAN_OVERHEAD = 64
 const SINGLE_LINE_FIELD_SCAN_MULTIPLIER = 8
 
@@ -64,35 +67,15 @@ function normalizeSingleLinePreview(value: string, maxLength: number): string {
     maxLength * SINGLE_LINE_FIELD_SCAN_MULTIPLIER + SINGLE_LINE_FIELD_SCAN_OVERHEAD
   )
   let index = 0
-  while (index < scanEnd && isEcmaTrimWhitespace(value.charCodeAt(index))) {
+  while (index < scanEnd && isWhitespaceCode(value.charCodeAt(index))) {
     index++
   }
 
-  let normalized = ''
-  let lineSeparatorRun = false
-  while (index < scanEnd && normalized.length < maxLength) {
-    const code = value.charCodeAt(index)
-    if (isSingleLineSeparator(code)) {
-      if (code === 13 && value.charCodeAt(index + 1) === 10) {
-        index++
-      }
-      if (!lineSeparatorRun) {
-        normalized += ' '
-      }
-      lineSeparatorRun = true
-      index++
-      continue
-    }
-
-    normalized += value[index]
-    lineSeparatorRun = false
-    index++
-  }
-
-  if (normalized.length < maxLength) {
-    normalized = trimTrailingWhitespace(normalized)
-  }
-  return truncatePreservingSurrogates(normalized, maxLength)
+  const normalized = normalizeSeparators(value, index, scanEnd, maxLength, false)
+  return truncatePreservingSurrogates(
+    normalized.length < maxLength ? trimTrailingWhitespace(normalized) : normalized,
+    maxLength
+  )
 }
 
 // Preserve pre-wrap paragraph structure; normalize CRLF and cap paragraph gaps at one blank line.
@@ -101,43 +84,67 @@ function normalizeMultilineField(value: unknown, maxLength: number): string {
     return ''
   }
   // Fold U+2028/U+2029 before capping blank lines: pre-wrap renders them as breaks, otherwise paragraph-separator runs bypass the cap. Order: CRLF, bare CR, Unicode separators, blank-line collapse.
-  const { start, end } = getTrimmedStringBounds(value)
-  let normalized = ''
-  let newlineRun = 0
-  for (let index = start; index < end && normalized.length < maxLength; index++) {
-    const code = value.charCodeAt(index)
-    if (code === 13 || code === 10 || code === 0x2028 || code === 0x2029) {
-      if (code === 13 && value.charCodeAt(index + 1) === 10) {
-        index++
-      }
-      if (newlineRun < 2) {
-        normalized += '\n'
-      }
-      newlineRun++
-      continue
-    }
-
-    normalized += value[index]
-    newlineRun = 0
-  }
-  return truncatePreservingSurrogates(normalized, maxLength)
+  const trimmed = value.trim()
+  return truncatePreservingSurrogates(
+    normalizeSeparators(trimmed, 0, trimmed.length, maxLength, true),
+    maxLength
+  )
 }
 
-function getTrimmedStringBounds(value: string): { start: number; end: number } {
-  let start = 0
-  let end = value.length
-  while (start < end && isEcmaTrimWhitespace(value.charCodeAt(start))) {
-    start++
+function normalizeSeparators(
+  value: string,
+  start: number,
+  end: number,
+  maxLength: number,
+  multiline: boolean
+): string {
+  if (start === end) {
+    return ''
   }
-  while (end > start && isEcmaTrimWhitespace(value.charCodeAt(end - 1))) {
-    end--
+  if (value.length <= 512 && value.length <= maxLength && !LINE_SEPARATORS.test(value)) {
+    const plain = value.slice(start, end)
+    return plain.length <= 12 ? plain : flattenRetainedSlice(plain)
   }
-  return { start, end }
+  const keep = multiline ? 2 : 1
+  const separator = multiline ? '\n'.charCodeAt(0) : ' '.charCodeAt(0)
+  let text = ''
+  let newlineRun = 0
+  let index = start
+  // Bounded code-unit batches keep long replies from retaining a string node per character.
+  const units: number[] = []
+  while (index < end && text.length < maxLength) {
+    const limit = Math.ceil(Math.min(512, maxLength - text.length, end - index))
+    if (!units.length) {
+      units.length = limit
+    }
+    let count = 0
+    while (index < end && count < limit) {
+      const code = value.charCodeAt(index)
+      index++
+      if (!isSingleLineSeparator(code)) {
+        units[count++] = code
+        newlineRun = 0
+        continue
+      }
+      if (code === 13 && value.charCodeAt(index) === 10) {
+        index++
+      }
+      if (newlineRun < keep) {
+        units[count++] = separator
+        newlineRun++
+      }
+    }
+    if (count < units.length) {
+      units.length = count
+    }
+    text += String.fromCharCode(...units)
+  }
+  return text
 }
 
 function trimTrailingWhitespace(value: string): string {
   let end = value.length
-  while (end > 0 && isEcmaTrimWhitespace(value.charCodeAt(end - 1))) {
+  while (end > 0 && isWhitespaceCode(value.charCodeAt(end - 1))) {
     end--
   }
   return end === value.length ? value : value.slice(0, end)
@@ -145,22 +152,6 @@ function trimTrailingWhitespace(value: string): string {
 
 function isSingleLineSeparator(code: number): boolean {
   return code === 13 || code === 10 || code === 0x2028 || code === 0x2029
-}
-
-function isEcmaTrimWhitespace(code: number): boolean {
-  return (
-    code === 0x20 ||
-    (code >= 0x09 && code <= 0x0d) ||
-    code === 0xa0 ||
-    code === 0x1680 ||
-    (code >= 0x2000 && code <= 0x200a) ||
-    code === 0x2028 ||
-    code === 0x2029 ||
-    code === 0x202f ||
-    code === 0x205f ||
-    code === 0x3000 ||
-    code === 0xfeff
-  )
 }
 
 // Only provided strings update optional fields; absence must not erase cached state. Preserve option labels and shorten presentation fields (and previews) only.
@@ -216,6 +207,10 @@ export function fitInteractivePrompt(
     parsed === undefined
       ? truncatePreservingSurrogates(prompt, limit)
       : JSON.stringify(compactInteractivePromptValue(parsed, limit))
+  // Nothing fits when even the shortest cut does not (e.g. OMP's `html` form, which never shortens).
+  if (!fits(promptAtLimit(1))) {
+    return null
+  }
   let low = 1
   let high = prompt.length
   let fitted: string | null = null

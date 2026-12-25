@@ -18,6 +18,17 @@ export type ResumeRun = Readonly<{
   inFlight: boolean
   continued?: readonly RestartContinuationOutcome[]
   finishedViewShown?: boolean
+  /** While a retry is in flight: chats earlier runs resumed that it does not retry. Settling folds
+   *  them back into entries, so a settled run reads like any other. */
+  resumedBefore?: readonly ResumeCandidate[]
+  /** While other actions of this run are still in flight: the replies already in. */
+  answered?: ResumeRunReplies
+}>
+
+type ResumeRunReplies = Readonly<{
+  attempted: readonly string[]
+  skipped: readonly string[]
+  continued: readonly RestartContinuationOutcome[]
 }>
 
 function progressRank(status: ResumeRunHostStatus | undefined): number {
@@ -94,6 +105,103 @@ export function beginResumeRun(
     startedBy,
     entries: candidates.map((candidate) => ({ candidate })),
     inFlight: true
+  }
+}
+
+/** A retry replaces a settled run; what earlier runs already resumed stays reported unless
+ *  retried. Chats resumed while a run is in flight join it, so it settles once, with all of them. */
+export function nextResumeRun(
+  previous: ResumeRun | null,
+  candidates: readonly ResumeCandidate[],
+  now: number,
+  startedBy: ResumeRunStarter
+): ResumeRun {
+  if (previous?.inFlight) {
+    const joined = new Set(previous.entries.map((entry) => entry.candidate.sessionId))
+    const added = candidates.filter((candidate) => !joined.has(candidate.sessionId))
+    const retried = new Set(added.map((candidate) => candidate.sessionId))
+    const resumedBefore = previous.resumedBefore?.filter(
+      (candidate) => !retried.has(candidate.sessionId)
+    )
+    return {
+      ...previous,
+      entries: [...previous.entries, ...added.map((candidate) => ({ candidate }))],
+      ...(resumedBefore && { resumedBefore })
+    }
+  }
+  const next = beginResumeRun(candidates, now, startedBy)
+  if (!previous) {
+    return next
+  }
+  const retried = new Set(candidates.map((candidate) => candidate.sessionId))
+  const continued = new Set(
+    previous.inFlight
+      ? []
+      : previous.continued
+          ?.filter((entry) => entry.outcome === 'continued')
+          .map((entry) => entry.sessionId)
+  )
+  const carried = new Map<string, ResumeCandidate>()
+  for (const candidate of [
+    ...(previous.resumedBefore ?? []),
+    ...previous.entries
+      .map((entry) => entry.candidate)
+      .filter((candidate) => continued.has(candidate.sessionId))
+  ]) {
+    if (!retried.has(candidate.sessionId)) {
+      carried.set(candidate.sessionId, candidate)
+    }
+  }
+  return carried.size > 0 ? { ...next, resumedBefore: [...carried.values()] } : next
+}
+
+/** A chat already in a run in flight is left to its action: never sent again, even on a repeat. */
+export function unsentResumeIds(
+  run: ResumeRun | null,
+  sessionIds: readonly string[]
+): readonly string[] {
+  const pending = new Set(resumeRunPendingIds(run))
+  return [...new Set(sessionIds)].filter((sessionId) => !pending.has(sessionId))
+}
+
+/** An action's reply. While another action of the run is in flight it is only kept; the last reply
+ *  settles the run with all of them: what was skipped leaves it, and earlier successes rejoin it. */
+export function settledResumeRun(
+  run: ResumeRun,
+  attemptedNow: ReadonlySet<string>,
+  skippedNow: ReadonlySet<string>,
+  continuedNow: readonly RestartContinuationOutcome[],
+  last = true
+): ResumeRun {
+  const { resumedBefore = [], answered, ...rest } = run
+  const replies: ResumeRunReplies = {
+    attempted: [...(answered?.attempted ?? []), ...attemptedNow],
+    skipped: [...(answered?.skipped ?? []), ...skippedNow],
+    continued: [...(answered?.continued ?? []), ...continuedNow]
+  }
+  if (!last) {
+    return { ...run, answered: replies }
+  }
+  const attempted = new Set(replies.attempted)
+  const skipped = new Set(replies.skipped)
+  const { continued } = replies
+  return {
+    ...rest,
+    entries: [
+      ...resumedBefore.map((candidate) => ({ candidate })),
+      ...run.entries.filter(
+        (entry) =>
+          attempted.has(entry.candidate.sessionId) && !skipped.has(entry.candidate.sessionId)
+      )
+    ],
+    inFlight: false,
+    continued: [
+      ...resumedBefore.map((candidate) => ({
+        sessionId: candidate.sessionId,
+        outcome: 'continued' as const
+      })),
+      ...continued
+    ]
   }
 }
 

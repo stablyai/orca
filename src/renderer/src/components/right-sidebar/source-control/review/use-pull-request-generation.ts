@@ -1,3 +1,7 @@
+import {
+  hostedReviewBaseForGeneration,
+  hostedReviewBaseNeedsExactRefSupport
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { resolveSourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import {
   useSourceControlState,
@@ -8,6 +12,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { getWorkspaceJiraIssueKey } from '../../../../../../shared/jira/jira-review-title'
 import { useCallback } from 'react'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   cancelRuntimeGeneratePullRequestFields,
   generateRuntimePullRequestFields
@@ -32,7 +37,6 @@ import type {
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
@@ -148,12 +152,13 @@ export function useSourceControlPullRequestGeneration({
               // Route generation to the repo owner, which may differ from the focused host.
               target: context.runtimeTarget,
               prefs: useAppStore.getState().settings,
+              repo: activeRepo,
               worktreeId: context.worktreeId,
               worktreePath: context.worktreePath,
               connectionId: context.connectionId
             },
             {
-              base: stripBaseRef(seed.base.trim()),
+              base: hostedReviewBaseForGeneration(seed.base),
               title: seed.title,
               body: seed.body,
               draft: seed.draft,
@@ -184,7 +189,9 @@ export function useSourceControlPullRequestGeneration({
               record,
               requestId,
               result: {
-                base: stripBaseRef(result.fields.base),
+                base: hostedReviewBaseNeedsExactRefSupport(seed.base)
+                  ? seed.base
+                  : result.fields.base.trim(),
                 title: result.fields.title,
                 body: result.fields.body,
                 draft: result.fields.draft
@@ -196,8 +203,7 @@ export function useSourceControlPullRequestGeneration({
             resolvePullRequestGenerationFailure({
               record,
               requestId,
-              error:
-                error instanceof Error ? error.message : 'Failed to generate pull request details'
+              error: readIpcErrorDetail(error) ?? 'Failed to generate pull request details'
             })
           )
         }
@@ -250,7 +256,7 @@ export function useSourceControlPullRequestGeneration({
         return {
           ...current,
           status: 'failed',
-          error: error instanceof Error ? error.message : 'Failed to stop pull request generation',
+          error: readIpcErrorDetail(error) ?? 'Failed to stop pull request generation',
           hydrated: false
         }
       })

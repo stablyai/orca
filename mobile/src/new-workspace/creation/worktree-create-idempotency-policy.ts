@@ -9,6 +9,8 @@ const WORKTREE_CREATE_REPLAY_FLIGHT_MARGIN_MS = 10_000
 
 export type WorktreeCreateIdempotencySupport = {
   dedupeTtlMs: number
+  /** Host honors clientMutationReplayOnly on worktree.create retries. */
+  replayOnly?: boolean
 }
 
 export type WorktreeCreateIdempotencyProbe =

@@ -2,6 +2,8 @@
 // content still too long is cut with a marker that says so, never silently. Orca's own paging lines
 // go after the capped content, so they always survive.
 
+import { sliceAtCodeUnitLimit, sliceFromCodeUnitStart } from './text/surrogate-safe-text-slice'
+
 export const TOOL_LIST_PAGE_SIZE = 20
 export const TOOL_OUTPUT_MAX_CHARS = 20_000
 /** A text page leaves room under the cap for Orca's lines and fences around it. */
@@ -10,31 +12,36 @@ export const TOOL_TEXT_PAGE_CHARS = 16_000
  *  server's 4 MiB reply with room to spare. */
 export const TOOL_DOWNLOAD_MAX_BYTES = 2_900_000
 
-/** One page of a long text, and where the next one starts when there is more. */
+/** One page of a long text from the first whole character at `offset`, and where the next one starts
+ *  when there is more. */
 export function pageOfText(
   text: string,
-  offset = 0,
-  size = TOOL_TEXT_PAGE_CHARS
-): { text: string; total: number; nextOffset?: number } {
-  const start = Math.min(Math.max(0, offset), text.length)
-  const end = Math.min(text.length, start + size)
+  offset = 0
+): { text: string; from: number; total: number; nextOffset?: number } {
+  const rest = sliceFromCodeUnitStart(text, offset)
+  const from = text.length - rest.length
+  const page = sliceAtCodeUnitLimit(rest, TOOL_TEXT_PAGE_CHARS)
+  const end = from + page.length
   return {
-    text: text.slice(start, end),
+    text: page,
+    from,
     total: text.length,
     ...(end < text.length ? { nextOffset: end } : {})
   }
 }
 
 /** Orca's line saying content was cut, and how to see less at once. */
-export function truncationNote(length: number, hint: string, max = TOOL_OUTPUT_MAX_CHARS): string {
-  return `[Orca: truncated at ${max} of ${length} characters. ${hint}]`
+export function truncationNote(length: number, hint: string, kept: number): string {
+  return `[Orca: truncated at ${kept} of ${length} characters. ${hint}]`
 }
 
 /** Content cut at the limit with a marker naming how to see less at once; add paging lines after. */
 export function capToolOutput(text: string, hint: string, max = TOOL_OUTPUT_MAX_CHARS): string {
-  return text.length <= max
-    ? text
-    : `${text.slice(0, max)}\n${truncationNote(text.length, hint, max)}`
+  if (text.length <= max) {
+    return text
+  }
+  const clipped = sliceAtCodeUnitLimit(text, max)
+  return `${clipped}\n${truncationNote(text.length, hint, clipped.length)}`
 }
 
 export function formatMegabytes(bytes: number): string {

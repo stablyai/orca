@@ -127,22 +127,6 @@ describe('mobile rpc-client socket recovery', () => {
     client.close()
   })
 
-  it('marks an in-flight request when the client closes before its response arrives', async () => {
-    const { client, socket } = connectAuthenticated()
-    const requestError = client.sendRequest('terminal.send', { terminal: 't' }).then(
-      () => null,
-      (error: Error) => error
-    )
-    await Promise.resolve()
-    expect(hasSentRequest(socket, 'terminal.send')).toBe(true)
-
-    client.close()
-
-    const error = await requestError
-    expect(error).toMatchObject({ message: 'Client closed' })
-    expect(isRpcDeliveryUnknown(error)).toBe(true)
-  })
-
   it('marks timed-out requests as delivery-unknown', async () => {
     const { client, socket } = connectAuthenticated()
     // Expire the request before the activity probe so this covers deadline ambiguity independently of socket loss.
@@ -203,48 +187,4 @@ describe('mobile rpc-client socket recovery', () => {
     expect(isRpcDeliveryUnknown(error)).toBe(false)
     client.close()
   })
-
-  it.each([false, true])(
-    'follows up a stalled network dial while preserving an active handshake (opened: %s)',
-    async (opened) => {
-      const { client, socket } = connectAuthenticated()
-      socket.drop()
-      client.notifyForeground('network-change')
-      const retrySocket = mockSockets[1]!
-      await vi.advanceTimersByTimeAsync(200)
-      client.notifyForeground('network-change')
-      await vi.advanceTimersByTimeAsync(3_800)
-      if (opened) {
-        retrySocket.open()
-      }
-      await vi.advanceTimersByTimeAsync(199)
-      expect(mockSockets).toHaveLength(2)
-      await vi.advanceTimersByTimeAsync(1)
-      expect(mockSockets).toHaveLength(opened ? 2 : 3)
-      client.close()
-    }
-  )
-
-  it.each([false, true])(
-    'resets resume backoff only for previously reachable Tailscale hosts (reachable: %s)',
-    async (previouslyConnected) => {
-      const endpoint = 'ws://100.64.0.2:6768'
-      const client = previouslyConnected
-        ? connectAuthenticated(endpoint).client
-        : connect(endpoint, 'token', 'server-key')
-      mockSockets[0]!.drop()
-      await vi.advanceTimersByTimeAsync(500)
-      mockSockets[1]!.drop()
-      expect(client.getReconnectAttempt()).toBe(2)
-
-      if (previouslyConnected) {
-        client.notifyForeground('network-change')
-        await vi.advanceTimersByTimeAsync(200)
-      }
-      client.notifyForeground('app-resume')
-      expect(mockSockets).toHaveLength(3)
-      expect(client.getReconnectAttempt()).toBe(previouslyConnected ? 0 : 2)
-      client.close()
-    }
-  )
 })

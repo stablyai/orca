@@ -240,12 +240,13 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     await this.closeAndSettle(connectionId)
   }
 
-  async closeStaleForwards(connectionId: string, conn: TConnection): Promise<void> {
+  async closeStaleForwards(connectionId: string, conn: TConnection): Promise<PortForwardEntry[]> {
     const stale = [...this.forwards.entries()]
       .filter(([, forward]) => forward.entry.connectionId === connectionId)
       .filter(([, forward]) => forward.isLive?.(conn) === false)
       .map(([id]) => id)
-    await Promise.all(stale.map((id) => this.removeForwardAsync(id)))
+    const removed = await Promise.all(stale.map((id) => this.removeForwardAsync(id)))
+    return removed.filter((entry): entry is PortForwardEntry => entry !== null)
   }
 
   async closeAll(): Promise<void> {

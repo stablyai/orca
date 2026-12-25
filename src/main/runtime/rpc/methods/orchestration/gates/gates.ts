@@ -1,4 +1,5 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { startingDispatchCreator } from '../runs/dispatch-creator'
 import { gateCreateAccess, gateResolveAccess, inspectedRunAccess } from '../access/run-access-rules'
 import type { GateStatus } from '../../../../orchestration/db/orchestration-records'
 import { Coordinator } from '../../../../orchestration/coordinator/coordinator'
@@ -18,12 +19,13 @@ export const ORCHESTRATION_GATE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.run',
     permission: 'workspace',
+    share: 'not-shared',
     params: RunParams,
     access: { kind: 'localOnly', targets: {} },
-    handler: (params, { runtime }) => {
+    handler: (params, { runtime, orchestrationCaller, callerScope }) => {
       const db = runtime.getOrchestrationDb()
 
-      const existing = db.getActiveCoordinatorRun()
+      const existing = db.coordinatorRuns.getActiveCoordinatorRun()
       if (existing) {
         throw new Error(`Coordinator already running: ${existing.id}`)
       }
@@ -39,10 +41,12 @@ export const ORCHESTRATION_GATE_METHODS = [
 
       activeCoordinator = coordinator
 
-      const run = db.createCoordinatorRun({
+      const run = db.coordinatorRuns.createCoordinatorRun({
         spec: params.spec,
         coordinatorHandle,
-        pollIntervalMs: params.pollIntervalMs
+        pollIntervalMs: params.pollIntervalMs,
+        starter: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope)
+          .starter
       })
 
       // Do not await the loop; results persist for taskList/runStatus.
@@ -59,11 +63,12 @@ export const ORCHESTRATION_GATE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.runStop',
     permission: 'workspace',
+    share: 'not-shared',
     params: RunStopParams,
     access: { kind: 'localOnly', targets: {} },
     handler: (_params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
-      const run = db.getActiveCoordinatorRun()
+      const run = db.coordinatorRuns.getActiveCoordinatorRun()
       if (!run) {
         throw new Error('No active coordinator run')
       }
@@ -80,6 +85,7 @@ export const ORCHESTRATION_GATE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.gateCreate',
     permission: 'workspace',
+    share: 'not-shared',
     params: GateCreateParams,
     access: {
       kind: 'localOnly',
@@ -89,7 +95,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     },
     handler: (params, { runtime }, { options }) => {
       const db = runtime.getOrchestrationDb()
-      const gate = db.createGate({
+      const gate = db.decisionGates.createGate({
         taskId: params.task,
         question: params.question,
         options
@@ -101,6 +107,7 @@ export const ORCHESTRATION_GATE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.gateResolve',
     permission: 'workspace',
+    share: 'not-shared',
     params: GateResolveParams,
     access: {
       kind: 'writes',
@@ -110,7 +117,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     },
     handler: (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
-      const gate = db.resolveGate(params.id, params.resolution)
+      const gate = db.decisionGates.resolveGate(params.id, params.resolution)
       if (!gate) {
         throw new Error(`Gate not found: ${params.id}`)
       }
@@ -122,6 +129,7 @@ export const ORCHESTRATION_GATE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.gateList',
     permission: 'workspace',
+    share: 'not-shared',
     params: GateListParams,
     access: {
       kind: 'reads',
@@ -132,7 +140,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     },
     handler: (params, { runtime }, { run }) => {
       const db = runtime.getOrchestrationDb()
-      const gates = db
+      const gates = db.decisionGates
         .listGates({
           taskId: params.task,
           status: params.status as GateStatus

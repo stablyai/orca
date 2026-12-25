@@ -186,23 +186,27 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
         latestUserItemId: action.markers.get(outcome.sessionId)?.latestUserItemId ?? null
       })
     }
-    await deps
-      .enqueue(() => capsule.completeResume(operationId, completed, deps.now()))
-      .catch(() => {
-        deps.logger.warn('completing a restart offer failed', {
-          scope: 'restart-offer-complete',
-          operationId
+    if (completed.length > 0) {
+      await deps
+        .enqueue(() => capsule.completeResume(operationId, completed, deps.now()))
+        .catch(() => {
+          deps.logger.warn('completing a restart offer failed', {
+            scope: 'restart-offer-complete',
+            operationId
+          })
         })
-      })
+    }
     // File failure before rollback so it cannot reopen as an automatically rerunnable offer.
-    await deps
-      .enqueue(() => capsule.failResume(operationId, failures, deps.now()))
-      .catch(() => {
-        deps.logger.warn('recording a restart failure failed', {
-          scope: 'restart-failure-record',
-          operationId
+    if (failures.length > 0) {
+      await deps
+        .enqueue(() => capsule.failResume(operationId, failures, deps.now()))
+        .catch(() => {
+          deps.logger.warn('recording a restart failure failed', {
+            scope: 'restart-failure-record',
+            operationId
+          })
         })
-      })
+    }
     // Rollback reopens only still-owned rows, preserving already completed removals.
     await deps
       .enqueue(() => capsule.rollbackResume(operationId, deps.now()))

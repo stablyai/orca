@@ -6,7 +6,28 @@ import type {
 } from '../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
-import { isDrvfsLinuxPath, parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import {
+  isDrvfsLinuxPath,
+  parseWslUncPath,
+  wslHostMovableDistroOfPath
+} from '../../shared/file-access/wsl-paths'
+import {
+  wslMoveHostDistro,
+  type WslMoveProjectRef
+} from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { toWslDistroUncPath } from '../../shared/wsl-move/wsl-mapped-drive-paths'
+import {
+  wslMappedDriveLastKnownShare,
+  wslMappedDriveLetterForCheck
+} from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
+import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
+import type { WslUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
+import type { WslUsageMoveState } from './wsl-usage-move-state'
+import type { UnprovenLegacyAuthDistros } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
+import type { LegacyWslAuthDrainOutcome } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
+import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
+import type { WslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
@@ -19,9 +40,15 @@ export type WslUsageProject = {
   kind: 'git' | 'folder'
   /** Distro name, or null for "the default distro"; only ever counted. */
   distro: string | null
+  /** A movable project run from Windows, on `\\wsl$` or a drive mapped to it; `moved` once a move took it to the host. */
+  bridge?: 'unmoved' | 'moved'
+  /** A folder workspace rather than a repo; never sent. */
+  folderWorkspace?: true
 }
 
 export type WslUsageDistro = {
+  /** Only joins bridge projects to their WSL version; never sent. */
+  distro?: string
   version: 1 | 2 | null
   state: 'running' | 'stopped'
 }
@@ -36,6 +63,8 @@ export type WslUsageSnapshotInput = {
   wslPackageVersion: string | null
   wslAvailableCached: boolean | null
   projects: readonly WslUsageProject[]
+  /** Bridge projects no move can take. */
+  unmovableBridgeProjects: WslUnmovableBridgeProjects
   /** Of the Windows-drive WSL git repos, those with a linked worktree WSL Git made. */
   windowsDriveReposWithWslWorktrees: number
   wslHostsGateOpen: boolean
@@ -44,6 +73,15 @@ export type WslUsageSnapshotInput = {
   wslHostsPolicy?: WslHostsPolicyState | null
   /** What an applied block asks for moved projects; absent when nothing blocks. */
   wslHostsMovedProjects?: WslHostsMovedProjects | null
+  /** The move orchestrator's records; null or absent while it isn't running. */
+  moveRecords?: readonly WslMoveOrchestratorRecord[] | null
+  autoMoveState?: WslMoveAutoMoveState
+  bridgeOfflineState?: WslBridgeOfflineState
+  moveState?: WslUsageMoveState
+  /** Distros per legacy Codex auth drain outcome this run; null before any drain ran. */
+  codexAuthDrain?: Record<LegacyWslAuthDrainOutcome, number> | null
+  /** User distros not proven free of a retired Codex sign-in; null when the registry is unread. */
+  unprovenCodexAuth?: UnprovenLegacyAuthDistros | null
 }
 
 /** `2.4.13.0` → `2.4`; anything else is dropped rather than sent. */
@@ -68,15 +106,44 @@ function runtimeWslDistro(resolution: ProjectExecutionRuntimeResolution | undefi
   return { wsl: false, distro: null }
 }
 
-/** A project on this machine: in a distro when its path is a `\\wsl$` share, else a Windows drive run through WSL. */
+type LocalRow = Pick<Repo, 'orcadRetained'>
+
+/** Moved per the journal (as the orchestrator's in-use check reads it), or its retained source row. */
+export const isMovedWslRow = (row: LocalRow, ref: WslMoveProjectRef): boolean =>
+  row.orcadRetained !== undefined || wslMoveHostDistro(ref) !== null
+
+/** A mapped drive's path as its last known share; never opens the drive. */
+export function asSharePath(path: string): string {
+  const letter = wslMappedDriveLetterForCheck(path)
+  const share = letter && wslMappedDriveLastKnownShare(letter)?.share
+  return share ? toWslDistroUncPath(path, [{ letter, share }]) : path
+}
+
+/** On a drive that may lead into a distro, so a bridge count of 0 can't vouch for the project. */
+export function isOnUnknownDrive(path: string): boolean {
+  const letter = wslMappedDriveLetterForCheck(path)
+  const known = letter && wslMappedDriveLastKnownShare(letter)
+  // An older build saved "nowhere" without saying whether the lookup had failed.
+  const isKnown = known && (known.share !== null || known.lookup === 'read')
+  return letter !== null && !isKnown
+}
+
+/** A project (repo or folder workspace) on this machine: in a distro when its path is a `\\wsl$` share or on a drive mapped to one, else a Windows drive run through WSL. */
 export function classifyLocalWslProject(
-  repo: Pick<Repo, 'path' | 'kind'>,
+  repo: Pick<Repo, 'path' | 'kind' | 'orcadRetained'>,
+  ref: WslMoveProjectRef,
   resolution: ProjectExecutionRuntimeResolution | undefined
 ): WslUsageProject | null {
   const kind = repo.kind === 'folder' ? 'folder' : 'git'
-  const unc = parseWslUncPath(repo.path)
+  const path = asSharePath(repo.path)
+  const unc = parseWslUncPath(path)
   if (unc) {
-    return { location: 'distro_fs', kind, distro: unc.distro }
+    // A `\\wsl$\<d>\mnt\c` path is a Windows drive the mover refuses, so it is no bridge project.
+    if (!wslHostMovableDistroOfPath(path)) {
+      return { location: 'distro_fs', kind, distro: unc.distro }
+    }
+    const bridge = isMovedWslRow(repo, ref) ? 'moved' : 'unmoved'
+    return { location: 'distro_fs', kind, distro: unc.distro, bridge }
   }
   const runtime = runtimeWslDistro(resolution)
   return runtime.wsl ? { location: 'windows_drive', kind, distro: runtime.distro } : null
@@ -134,6 +201,34 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     ...(input.wslHostsPolicy ? { wsl_hosts_policy: input.wslHostsPolicy } : {}),
     ...(input.wslHostsMovedProjects
       ? { wsl_hosts_moved_projects: input.wslHostsMovedProjects }
+      : {}),
+    ...(input.autoMoveState ? { wsl_move_auto_move: input.autoMoveState } : {}),
+    ...(input.bridgeOfflineState ? { wsl_bridge_offline: input.bridgeOfflineState } : {}),
+    ...countWslBridgeProjects(
+      projects.flatMap((project) => (project.bridge && project.distro ? [project] : [])),
+      new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),
+      input.moveRecords ?? null
+    ),
+    bridge_projects_unknown_drive: bucketWslUsageCount(input.unmovableBridgeProjects.unknownDrive),
+    bridge_projects_windows_drive: bucketWslUsageCount(input.unmovableBridgeProjects.windowsDrive),
+    bridge_projects_distro_worktrees: bucketWslUsageCount(
+      input.unmovableBridgeProjects.distroWorktrees
+    ),
+    bridge_projects_missing_drive: bucketWslUsageCount(input.unmovableBridgeProjects.missingDrive),
+    ...input.moveState,
+    ...(input.codexAuthDrain
+      ? {
+          codex_auth_drain_nothing: bucketWslUsageCount(input.codexAuthDrain.nothing),
+          codex_auth_drain_drained: bucketWslUsageCount(input.codexAuthDrain.drained),
+          codex_auth_drain_deferred: bucketWslUsageCount(input.codexAuthDrain.deferred),
+          codex_auth_drain_failed: bucketWslUsageCount(input.codexAuthDrain.failed)
+        }
+      : {}),
+    ...(input.unprovenCodexAuth
+      ? { codex_auth_drain_unproven: bucketWslUsageCount(input.unprovenCodexAuth.unproven) }
+      : {}),
+    ...(typeof input.unprovenCodexAuth?.left === 'number'
+      ? { codex_auth_drain_unproven_left: bucketWslUsageCount(input.unprovenCodexAuth.left) }
       : {})
   }
 }

@@ -53,8 +53,8 @@ export function NativeChatPullRequestEventLine({
   return (
     <NativeChatEventRow
       icon={<GitPullRequest aria-hidden className="size-3.5" />}
-      badge={failing ? 'failed' : null}
-      timestamp={timestamp}
+      badge={failing ? 'failed' : 'passed'}
+      timestamp={block.ciResultAt ?? timestamp}
       action={
         <NativeChatCardHideButton
           inline

@@ -76,3 +76,13 @@ export const mediaNameParamsSchema = z.strictObject({ handle: handleSchema })
 export const mediaNameResultSchema = z.strictObject({
   name: z.string().min(1).max(BRIDGE_MEDIA_NAME_MAX_CHARS).nullable()
 })
+
+// Optional verb: reports skipped items from a partial multi-select without breaking strict mediaPickResultSchema for older pages.
+export const mediaSkippedParamsSchema = z.strictObject({})
+
+export const mediaSkippedResultSchema = z.strictObject({
+  count: z.number().int().min(0).max(BRIDGE_MEDIA_MAX_LIVE_HANDLES),
+  reason: z.enum(['native_media_too_large', 'unreadable']).nullable()
+})
+
+export type BridgeMediaSkipped = z.infer<typeof mediaSkippedResultSchema>

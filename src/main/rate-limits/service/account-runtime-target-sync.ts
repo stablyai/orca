@@ -13,8 +13,8 @@ type AccountRuntimeRateLimitService = Pick<
   | 'getState'
   | 'refreshClaudeForTarget'
   | 'refreshCodexForTarget'
-  | 'setAntigravityFetchTarget'
   | 'refresh'
+  | 'setAntigravityFetchTarget'
 >
 
 type RuntimeTarget = {
@@ -45,9 +45,6 @@ export function createAccountRuntimeTargetSettingsSync(
       return
     }
 
-    if (usageTargetChanged) {
-      rateLimits.setAntigravityFetchTarget(nextSettingsTargets.usage)
-    }
     const current = await rateLimits.getState()
     const refreshes: Promise<RateLimitState>[] = []
     if (claudePolicyChanged && !isSameTarget(current.claudeTarget, nextSettingsTargets.claude)) {
@@ -58,8 +55,9 @@ export function createAccountRuntimeTargetSettingsSync(
     }
 
     await Promise.all(refreshes)
-    // Antigravity has no targeted refresh, so a usage target change needs a full one.
+    // Kimi and Antigravity follow the local usage runtime target.
     if (usageTargetChanged) {
+      rateLimits.setAntigravityFetchTarget(nextSettingsTargets.usage)
       await rateLimits.refresh()
     }
   }

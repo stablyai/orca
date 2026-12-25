@@ -1,50 +1,17 @@
+import { trackHostRequest } from '../../query/host-request-stall'
 import { sessionTabsListRead } from './mobile-session-tab-read-operations'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
+import type {
+  MobileSessionTabsStreamHealthOptions,
+  RequestCohort,
+  RequestOwner,
+  SessionTabsApplyOutcome,
+  SessionTabsStreamSource,
+  StreamHealth,
+  StreamSubscription
+} from './mobile-session-tabs-stream-health-types'
 
-export type SessionTabsApplyOutcome<Tab> =
-  | { accepted: false }
-  | { accepted: true; effectiveTabs: readonly Tab[]; applicationRevision?: number }
-
-export type SessionTabsStreamSource = 'list' | 'stream'
-
-type StreamHealth = 'probing' | 'live' | 'degraded'
-
-type RequestOwner = {
-  generation: number
-  barrier: number
-  requirement: number
-  applicationRevision: number
-}
-
-type RequestCohort = {
-  promise: Promise<void>
-  resolve: () => void
-  retry: boolean
-}
-
-type ControllerOptions<Result, Tab> = {
-  client: RpcClient
-  scope: string
-  apply: (result: Result) => SessionTabsApplyOutcome<Tab>
-  consumeAccepted: (
-    result: Result,
-    effectiveTabs: readonly Tab[],
-    source: SessionTabsStreamSource
-  ) => void
-  hasRecoveryNeed: () => boolean
-  allowRecoveryPoll?: () => boolean
-  getApplicationRevision?: () => number
-  onFetchStarted?: () => void
-  onFetchSucceeded?: (result: Result) => void
-  onFetchFailed?: (failure: RpcFailure) => void
-  onFetchErrored?: (error: unknown) => void
-}
-
-type StreamSubscription = {
-  listener: (payload: unknown) => void
-  cancel: () => void
-}
+export type { SessionTabsApplyOutcome, SessionTabsStreamSource }
 
 export class MobileSessionTabsStreamHealth<Result, Tab> {
   private readonly inFlight = new Map<string, RequestCohort>()
@@ -59,14 +26,19 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   private reconciliationActive = false
   private disposed = false
 
-  constructor(private readonly options: ControllerOptions<Result, Tab>) {
+  constructor(private readonly options: MobileSessionTabsStreamHealthOptions<Result, Tab>) {
     this.generation = this.readGeneration()
     this.applicationRevision = this.readApplicationRevision()
   }
 
-  requestReconciliation(): Promise<void> {
+  requestReconciliation(source?: 'after-activation'): Promise<void> {
     this.syncGeneration()
-    this.requirementRevision += 1
+    if (source === 'after-activation') {
+      // Back needs a fresh list, but its own deadline governs retries on a live stream.
+      this.barrier += 1
+    } else {
+      this.requirementRevision += 1
+    }
     return this.startCurrentRequest()
   }
 
@@ -112,6 +84,10 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       }
       if (recoveryNeeded && this.options.allowRecoveryPoll?.() === false) {
         return null
+      }
+      // A live-stream recovery poll must not leave an unsatisfied requirement after its need clears.
+      if (recoveryNeeded && this.requirementRevision <= this.satisfiedRevision) {
+        return this.startCurrentRequest()
       }
     }
     return this.ensureReconciliation()
@@ -184,10 +160,11 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
 
   private applyCurrent(
     result: Result,
-    source: SessionTabsStreamSource
+    source: SessionTabsStreamSource,
+    listFence?: number
   ): SessionTabsApplyOutcome<Tab> {
     const generation = this.generation
-    const outcome = this.options.apply(result)
+    const outcome = this.options.apply(result, source, listFence)
     if (!outcome.accepted || !this.isCurrentGeneration(generation)) {
       return { accepted: false }
     }
@@ -230,7 +207,8 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       generation: this.generation,
       barrier: this.barrier,
       requirement: this.requirementRevision,
-      applicationRevision: this.readApplicationRevision()
+      applicationRevision: this.readApplicationRevision(),
+      listFence: this.options.captureListFence?.()
     }
     const finish = (canDrain: boolean): void => {
       if (
@@ -254,9 +232,12 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   private async runRequest(owner: RequestOwner): Promise<boolean> {
     try {
       this.options.onFetchStarted?.()
-      const response = await sessionTabsListRead.request(this.options.client, {
-        worktree: this.options.scope
-      })
+      const response = await trackHostRequest(
+        this.options.client,
+        sessionTabsListRead.request(this.options.client, {
+          worktree: this.options.scope
+        })
+      )
       if (!this.isCurrentGeneration(owner.generation)) {
         return false
       }
@@ -268,14 +249,17 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot's shape is the owner's type parameter, which no module-level reader can name.
       const result = sessionTabsListRead.interpret(response) as Result
-      if (owner.barrier !== this.barrier) {
-        return false
-      }
-      if (owner.applicationRevision !== this.readApplicationRevision()) {
+      if (
+        owner.barrier !== this.barrier ||
+        (owner.applicationRevision !== this.readApplicationRevision() &&
+          !this.options.canApplyConcurrentList?.(result))
+      ) {
+        // Sender metadata orders by its own revision even when the tab list is superseded.
+        this.options.observeListResult?.(result, owner.listFence)
         return false
       }
       this.options.onFetchSucceeded?.(result)
-      const outcome = this.applyCurrent(result, 'list')
+      const outcome = this.applyCurrent(result, 'list', owner.listFence)
       if (!outcome.accepted || !this.isCurrentGeneration(owner.generation)) {
         return false
       }

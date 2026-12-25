@@ -9,6 +9,12 @@ export const FederationDispatchParams = lazyZodSchema(() =>
   })
 )
 
+export const FederationReleaseParams = lazyZodSchema(() =>
+  FederationDispatchParams.extend({
+    homeSettledState: z.enum(['abandoned', 'stopped']).optional()
+  })
+)
+
 export const FederationReadParams = lazyZodSchema(() =>
   FederationDispatchParams.extend({
     cursor: OptionalFiniteNumber,
@@ -26,6 +32,7 @@ export const FederationOutputReadParams = lazyZodSchema(() =>
 
 export const FederationFleetSnapshotParams = lazyZodSchema(() =>
   z.object({
-    dispatchIds: z.array(requiredString('Missing Dispatch ID')).min(1).max(100)
+    dispatchIds: z.array(requiredString('Missing Dispatch ID')).min(1).max(100),
+    includeModelWait: z.boolean().optional()
   })
 )

@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../../shared/worktree/types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { makeWorktree } from '../../sidebar/worktree-card-slot-fixture-seeds'
 import { PortalContainerContext } from '../../ui/portal-container-context'
 import { AutomationEditorDialog, type AutomationDraft } from './AutomationEditorDialog'
 
@@ -37,14 +39,21 @@ const DRAFT: AutomationDraft = {
   bot: null
 }
 
+const WORKTREE: Worktree = {
+  ...makeWorktree({ id: 'wt-main', name: 'main', agents: [] }, 0),
+  repoId: REPO.id
+}
+
 // The dialog is sized from the viewport, so a transformed box stands in for the window and the
 // dialog takes the same 2rem inset from it.
 function Stage({
   windowWidth,
-  draft
+  draft,
+  worktrees
 }: {
   windowWidth: number
   draft: AutomationDraft
+  worktrees: Worktree[]
 }): React.JSX.Element {
   const [box, setBox] = useState<HTMLElement | null>(null)
   return (
@@ -65,7 +74,7 @@ function Stage({
             automationYamlHooksByRepoKey={{}}
             getAutomationHooksCacheKey={(repoId) => repoId}
             repoMap={new Map([[REPO.id, REPO]])}
-            worktrees={[]}
+            worktrees={worktrees}
             settings={getDefaultSettings('/tmp')}
             draft={draft}
             bots={[]}
@@ -82,11 +91,15 @@ function Stage({
   )
 }
 
-function editorFixture(windowWidth: number, draft: AutomationDraft = DRAFT) {
+function editorFixture(
+  windowWidth: number,
+  draft: AutomationDraft = DRAFT,
+  worktrees: Worktree[] = []
+) {
   return defineFixture({
     width: windowWidth,
     setup: () => stubBots([]),
-    render: () => <Stage windowWidth={windowWidth} draft={draft} />
+    render: () => <Stage windowWidth={windowWidth} draft={draft} worktrees={worktrees} />
   })
 }
 
@@ -105,3 +118,18 @@ export const narrowLongName = editorFixture(360, {
 
 /** The default 1080px dialog keeps its two columns. */
 export const wide = editorFixture(1112)
+
+/** Its project was removed: Edit opens with empty project and workspace pickers to choose new ones. */
+export const projectRemoved = editorFixture(1112, {
+  ...DRAFT,
+  projectId: 'removed-repo',
+  workspaceMode: 'existing',
+  workspaceId: 'removed-workspace'
+})
+
+/** The same automation after choosing another project and workspace. */
+export const projectRetargeted = editorFixture(
+  1112,
+  { ...DRAFT, workspaceMode: 'existing', workspaceId: WORKTREE.id },
+  [WORKTREE]
+)

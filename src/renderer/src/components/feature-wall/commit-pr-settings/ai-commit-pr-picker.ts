@@ -1,7 +1,19 @@
-import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { useMemo } from 'react'
+import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { SourceControlTextActionId } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { sourceControlModelLabel, sourceControlThinkingLabel } from './source-control-model-label'
 import type { CommitMessageAiSettings } from '../../../../../shared/source-control/ai/generation/commit-message-ai-types'
-import type { CommitMessageAgentCapability } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import {
+  listCommitMessageAgentCapabilities,
+  type CommitMessageAgentCapability
+} from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   agentPickerDraft,
   type AgentPickerEntry
@@ -64,18 +76,77 @@ export function aiCommitPrPickerDraft(entry: AgentPickerEntry) {
   return { ...agentPickerDraft(entry), choices: entry.terminal }
 }
 
-export function commitMessagePickerModel(entries: AgentPickerEntry[]): NewTabAgentMenuModel {
-  const detectedIds = entries.map((entry) => entry.agent)
-  return {
-    state: 'settled',
-    rows: entries.flatMap((entry) => entry.rows),
-    detection: {
-      detectedIds,
-      isLoading: false,
-      detectionFailed: false,
-      isRefreshing: false,
-      needsServerUpdate: false,
-      refresh: async () => detectedIds
-    }
-  }
+export function buildCommitMessageBaseEntries(
+  actionId: SourceControlTextActionId
+): AgentPickerEntry[] {
+  const catalog = getAgentCatalog()
+  return listCommitMessageAgentCapabilities(actionId).map((capability) => ({
+    agent: capability.id,
+    label: catalog.find((agent) => agent.id === capability.id)?.label ?? capability.id,
+    rows: [{ agent: capability.id, kind: 'cli' }],
+    surfaces: ['terminal'],
+    defaultSurface: 'terminal',
+    terminal: {},
+    structured: {},
+    catalog: { origin: 'unknown' },
+    arguments: ''
+  }))
+}
+
+export function useCommitMessagePickerDetection(
+  baseEntries: AgentPickerEntry[],
+  executionHostId: ExecutionHostId | undefined,
+  enabled: boolean,
+  disabledTuiAgentsOverride?: readonly TuiAgent[]
+): { entries: AgentPickerEntry[]; model: NewTabAgentMenuModel } {
+  const localDisabledTuiAgents = useAppStoreKey(
+    'settings',
+    (settings) => settings?.disabledTuiAgents
+  )
+  const disabledTuiAgents = disabledTuiAgentsOverride ?? localDisabledTuiAgents
+  const detectionTarget = useMemo(
+    () =>
+      enabled
+        ? (agentDetectionTargetForHost(executionHostId) ?? { kind: 'local' as const })
+        : undefined,
+    [enabled, executionHostId]
+  )
+  const detection = useDetectedAgents(detectionTarget, 'enabled')
+  const readyAgentIds = useMemo(
+    () => new Set(listedAgentIds({ detected: detection.detectedIds, disabled: disabledTuiAgents })),
+    [detection.detectedIds, disabledTuiAgents]
+  )
+  const unreadyReason = detection.detectedIds === null ? 'check-failed' : 'not-installed'
+  const entries = useMemo(() => {
+    const built = baseEntries.map((entry): AgentPickerEntry => ({
+      ...entry,
+      rows: [
+        readyAgentIds.has(entry.agent)
+          ? { agent: entry.agent, kind: 'cli', executionHostId }
+          : {
+              agent: entry.agent,
+              kind: 'chat-unavailable',
+              reason: unreadyReason,
+              executionHostId
+            }
+      ]
+    }))
+    return [
+      ...built.filter((entry) => readyAgentIds.has(entry.agent)),
+      ...built.filter((entry) => !readyAgentIds.has(entry.agent))
+    ]
+  }, [baseEntries, readyAgentIds, executionHostId, unreadyReason])
+  const loading =
+    Boolean(detectionTarget) &&
+    detection.detectedIds === null &&
+    !detection.detectionFailed &&
+    !detection.needsServerUpdate
+  const model = useMemo<NewTabAgentMenuModel>(
+    () =>
+      loading
+        ? { state: 'loading', placeholderCount: 2 }
+        : { state: 'settled', rows: entries.flatMap((entry) => entry.rows), detection },
+    [loading, entries, detection]
+  )
+  return { entries, model }
 }

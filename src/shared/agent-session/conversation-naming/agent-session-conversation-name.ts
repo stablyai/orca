@@ -45,3 +45,37 @@ export function isAgentSessionConversationName(value: unknown): value is string 
     normalizeAgentSessionConversationName(value) === value
   )
 }
+
+const MAX_PROVIDER_SESSION_ID_LENGTH = 512
+
+/** Provider-reported title scoped to the provider session that emitted it. */
+export type AgentSessionProviderConversationTitle = {
+  providerSessionId: string
+  title: string
+}
+
+export function isAgentSessionProviderConversationTitle(
+  value: unknown
+): value is AgentSessionProviderConversationTitle {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    'providerSessionId' in value &&
+    typeof value.providerSessionId === 'string' &&
+    value.providerSessionId.length > 0 &&
+    value.providerSessionId.length <= MAX_PROVIDER_SESSION_ID_LENGTH &&
+    'title' in value &&
+    isAgentSessionConversationName(value.title)
+  )
+}
+
+export function hasValidOptionalConversationNamingFields(record: Record<string, unknown>): boolean {
+  return (
+    (record.conversationName === undefined ||
+      isAgentSessionConversationName(record.conversationName)) &&
+    (record.conversationNameSource === undefined || record.conversationNameSource === 'user') &&
+    (record.providerConversationTitle === undefined ||
+      isAgentSessionProviderConversationTitle(record.providerConversationTitle))
+  )
+}

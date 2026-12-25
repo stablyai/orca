@@ -6,6 +6,7 @@ import { TERMINAL_WORKTREE_HOT_RETAIN_LIMIT } from '@/components/terminal-pane/p
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '../../../store/types'
 import {
+  runtimeHostStatusEntry,
   subscribeAppStoreWithStatuses,
   type RuntimeStatuses
 } from '../../../store/slices/runtime-status/views/runtime-status-owner'
@@ -19,9 +20,15 @@ import type {
 // Match selected plus hot-retained mounted worktrees; a smaller pool resubscribes on every switch among panes that never park.
 export const WARM_WORKTREE_SESSION_SUBSCRIPTION_LIMIT = 1 + TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
 
+type StreamIdentity = {
+  connectionGeneration: number
+  runtimeId: string | null
+  pairingRevision: number | undefined
+}
+
 type WarmEntry = {
   environmentId: string
-  identity: string
+  identity: StreamIdentity
   pairingRevision: number | undefined
   subscription: ActiveSessionTabsSubscription
 }
@@ -30,8 +37,23 @@ function streamIdentity(
   connectionGeneration: number,
   runtimeId: string | null,
   pairingRevision: number | undefined
-): string {
-  return `${connectionGeneration}\u0000${runtimeId ?? ''}\u0000${pairingRevision ?? ''}`
+): StreamIdentity {
+  return { connectionGeneration, runtimeId, pairingRevision }
+}
+
+/** First probe learning runtimeId on the same connection adopts it; a different runtimeId restarts. */
+function sameOrAdoptedSession(entry: WarmEntry, next: StreamIdentity): boolean {
+  if (
+    entry.identity.connectionGeneration !== next.connectionGeneration ||
+    entry.identity.pairingRevision !== next.pairingRevision
+  ) {
+    return false
+  }
+  if (entry.identity.runtimeId === null && next.runtimeId !== null) {
+    entry.identity = next
+    return true
+  }
+  return entry.identity.runtimeId === next.runtimeId
 }
 
 /** The same identity use-web-session-tabs-sync.ts derives for the selected host. */
@@ -39,8 +61,8 @@ function currentStreamIdentity(
   state: AppState,
   statuses: RuntimeStatuses,
   environmentId: string
-): string {
-  const status = statuses.get(environmentId)
+): StreamIdentity {
+  const status = runtimeHostStatusEntry(statuses, environmentId)
   const environment = state.runtimeEnvironments.find(({ id }) => id === environmentId)
   return streamIdentity(
     status?.connectionGeneration ?? 0,
@@ -94,7 +116,9 @@ export function createWarmWorktreeSessionSubscriptions(
         return
       }
       for (const [key, entry] of entries) {
-        if (currentStreamIdentity(state, statuses, entry.environmentId) !== entry.identity) {
+        if (
+          !sameOrAdoptedSession(entry, currentStreamIdentity(state, statuses, entry.environmentId))
+        ) {
           drop(key)
         }
       }
@@ -117,7 +141,7 @@ export function createWarmWorktreeSessionSubscriptions(
       for (const [key, entry] of entries) {
         // A new runtime session or re-pair invalidates every stream cut from the old one.
         if (
-          (entry.environmentId === environmentId && entry.identity !== identity) ||
+          (entry.environmentId === environmentId && !sameOrAdoptedSession(entry, identity)) ||
           getRuntimeEnvironmentRevision(entry.environmentId) !== entry.pairingRevision
         ) {
           drop(key)

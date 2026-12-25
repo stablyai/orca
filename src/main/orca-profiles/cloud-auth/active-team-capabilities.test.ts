@@ -1,116 +1,52 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import {
-  isOrcaCloudTeamFeatureBlocked,
-  ORCA_CLOUD_TEAM_POLICY_FLAGS as flags
-} from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import {
+  captureAgentCliPolicy,
+  checkTeamPolicyExpiry,
+  getActiveAgentCliPolicy,
   initializeActiveTeamProfile,
-  isTeamFeatureBlocked,
   observeActiveTeamProfile,
   observeActiveTeamSession
 } from './active-team-capabilities'
-import type { OrcaAccountService } from '../orca-account-service'
-import { scheduleTeamPolicyRefresh } from './team-policy-refresh'
 
-it('keeps membership policy on the personal account without carrying it across account identities', () => {
-  const cloud = {
-    userId: 'user_a',
-    cloudProfileId: 'cloud_a',
-    email: 'a@example.test',
-    linkedAt: 1
-  }
-  const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
-  const capabilities = {
-    flags: { team_settings: true, 'relay.use': false },
-    teamPolicy: { orgIds: ['org_a'] },
-    refreshedAt: 1
-  }
-  const finish = initializeActiveTeamProfile('/orca', {
-    ...profile,
-    cloud: { ...cloud, activeOrgId: 'org_a' }
-  })
-  finish({
-    accessToken: 'access',
-    refreshToken: 'refresh',
-    expiresAt: 2,
-    identity: cloud,
-    capabilities
-  })
-
-  observeActiveTeamProfile('/orca', profile)
-  expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
-  expect(
-    isOrcaCloudTeamFeatureBlocked(
-      {
-        activeProfileId: profile.id,
-        configured: true,
-        state: 'connected',
-        persistence: 'encrypted',
-        cloud,
-        capabilities
-      },
-      flags.mobileRelay
-    )
-  ).toBe(true)
-
-  observeActiveTeamProfile('/orca', { ...profile, cloud: { ...cloud, userId: 'user_b' } })
-  expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(false)
+afterEach(() => {
+  vi.useRealTimers()
 })
 
-it('discovers new policies on a connected account and cancels discovery at sign-out', async () => {
-  vi.useFakeTimers()
-  const cloud = {
-    userId: 'user_a',
-    cloudProfileId: 'cloud_a',
-    email: 'a@example.test',
-    linkedAt: 1
-  }
+it('fences a rapid policy reversal synchronously but keeps an unchanged fresh receipt valid', () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
+  const cloud = { userId: 'u', cloudProfileId: 'c', email: 'u@example.test', linkedAt: 1 }
   const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
-  const connect = initializeActiveTeamProfile('/orca', profile)
-  const session = {
-    accessToken: 'access',
-    refreshToken: 'refresh',
-    expiresAt: 2,
-    identity: cloud,
-    capabilities: { flags: {}, refreshedAt: 1 },
-    organizations: [{ orgId: 'org_a', name: 'Acme' }]
-  }
-  const governed = {
-    flags: { team_settings: true, 'relay.use': false },
-    teamPolicy: { orgIds: ['org_a'] },
-    refreshedAt: 2
-  }
-  const refreshAuth = vi.fn<OrcaAccountService['refreshAuth']>().mockImplementation(async () => {
-    observeActiveTeamSession('/orca', profile.id, { ...session, capabilities: governed })
-    return {
-      status: 'refreshed',
-      activeProfileId: profile.id,
-      profiles: [profile],
-      auth: {
-        activeProfileId: profile.id,
-        configured: true,
-        state: 'connected',
-        persistence: 'encrypted',
-        cloud,
-        capabilities: governed
+  initializeActiveTeamProfile('/scope', profile)
+  const apply = (agentCliUpdateMode: 'auto' | 'off', receivedAt = 10_000) =>
+    observeActiveTeamSession('/scope', profile.id, {
+      identity: cloud,
+      accessToken: 'a',
+      refreshToken: 'r',
+      expiresAt: 20_000,
+      capabilities: {
+        flags: { team_settings: true },
+        refreshedAt: 1,
+        receivedAt,
+        refreshedAtSource: 'server',
+        teamPolicy: { orgIds: ['o'], agentCliUpdateMode }
       }
-    }
-  })
-  const stop = scheduleTeamPolicyRefresh({ refreshAuth })
-  try {
-    connect(session)
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(refreshAuth).toHaveBeenCalledTimes(1)
-    expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
-    await vi.advanceTimersByTimeAsync(15 * 60_000)
-    expect(refreshAuth).toHaveBeenCalledTimes(2)
-
-    observeActiveTeamSession('/orca', profile.id, undefined)
-    await vi.advanceTimersByTimeAsync(60 * 60_000)
-    expect(refreshAuth).toHaveBeenCalledTimes(2)
-  } finally {
-    stop()
-    vi.useRealTimers()
-  }
+    })
+  apply('auto')
+  const start = captureAgentCliPolicy()
+  apply('auto', 10_100)
+  expect(captureAgentCliPolicy()).toBe(start)
+  apply('off')
+  apply('auto')
+  expect(captureAgentCliPolicy().policyGeneration).toBe(start.policyGeneration + 2)
+  vi.setSystemTime(1_810_001)
+  observeActiveTeamProfile('/scope', profile)
+  expect(captureAgentCliPolicy().policyGeneration).toBe(start.policyGeneration + 3)
+  expect(getActiveAgentCliPolicy()).toBe('pending')
+  checkTeamPolicyExpiry()
+  expect(captureAgentCliPolicy().policyGeneration).toBe(start.policyGeneration + 3)
+  observeActiveTeamSession('/scope', profile.id, undefined)
+  expect(getActiveAgentCliPolicy()).toBe('pending')
+  observeActiveTeamProfile('/scope', createDefaultLocalOrcaProfile(1))
+  expect(getActiveAgentCliPolicy()).toBe('member')
 })

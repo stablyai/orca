@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status/evidence/agent-status-terminal-title'
 import {
   normalizeCompatibleAgentTitleForOwner,
@@ -8,11 +9,32 @@ import {
   markRendererOwnedAgentStatusWrite,
   registerRendererOwnedAgentStatusPane,
   resolveRendererOwnedAgentStatusTiming
-} from '../../agent-status/renderer-owned-agent-status-registry'
+} from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { rendererAgentStatusObservations } from '@/lib/agent-status/evidence/renderer-agent-status-observations'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, PaneAgentTurn } from '../pane-session-field-groups'
+import type { IpcPtyTransportOptions } from '../../pty-transport/pty-transport-types'
 
-export function installRendererOwnedPaneStatus(session: ConnectPanePtySession): void {
+export type RendererOwnedPaneStatus = {
+  handleRendererOwnedAgentStatus: NonNullable<IpcPtyTransportOptions['onAgentStatus']>
+  shouldOwnAgentStatusInRenderer: boolean
+  releaseRendererOwnedAgentStatusPane: (() => void) | null
+}
+
+type RendererOwnedPaneStatusSession = PaneSessionBase &
+  RendererOwnedPaneStatus &
+  PaneAgentTurn &
+  Pick<
+    ConnectPanePtySession,
+    | 'runtimeEnvironmentId'
+    | 'resolveCurrentAgentStatusRouting'
+    | 'launchToken'
+    | 'requiresFreshWorkingForAgentTaskCompleteNotification'
+    | 'pendingTerminalBellNotification'
+    | 'scheduleTerminalBellNotification'
+  >
+
+export function installRendererOwnedPaneStatus(session: RendererOwnedPaneStatusSession): void {
   session.shouldOwnAgentStatusInRenderer = session.runtimeEnvironmentId !== null
   // Claim renderer-derived status once per transport so host mirroring cannot overwrite or delete its live row.
   session.releaseRendererOwnedAgentStatusPane =
@@ -25,7 +47,11 @@ export function installRendererOwnedPaneStatus(session: ConnectPanePtySession): 
     if (!routing) {
       return
     }
-    const title = currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+    const title = readLiveRuntimePaneTitle(
+      currentState.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
     const authoritativePaneAgent = session.getAuthoritativePaneAgent()
     const agentType = resolveCompatibleAgentTypeForOwner(payload.agentType, authoritativePaneAgent)
     const statusPayload = agentType === payload.agentType ? payload : { ...payload, agentType }
@@ -73,10 +99,13 @@ export function installRendererOwnedPaneStatus(session: ConnectPanePtySession): 
       session.requiresFreshWorkingForAgentTaskCompleteNotification = false
     }
     const storedStatus = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
-    const notificationPayload =
-      typeof storedStatus?.stateStartedAt === 'number'
-        ? { ...statusPayload, stateStartedAt: storedStatus.stateStartedAt }
-        : statusPayload
+    const notificationPayload = {
+      ...statusPayload,
+      ...(storedStatus?.programStatus ? { programStatus: storedStatus.programStatus } : {}),
+      ...(typeof storedStatus?.stateStartedAt === 'number'
+        ? { stateStartedAt: storedStatus.stateStartedAt }
+        : {})
+    }
     // Why: hook lifecycle owns deferred side effects even when alerts are disabled.
     session.agentCompletionCoordinator.observeHookStatus(notificationPayload)
     if (payload.state === 'working' && session.pendingTerminalBellNotification) {

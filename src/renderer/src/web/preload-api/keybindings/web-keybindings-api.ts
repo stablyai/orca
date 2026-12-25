@@ -1,7 +1,8 @@
+import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   findKeybindingConflicts,
-  formatKeybindingList
+  formatKeybindingWriteConflict
 } from '../../../../../shared/keybindings/formatting'
 import {
   getKeybindingPlatform,
@@ -10,6 +11,7 @@ import {
 } from '../../../../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
+  keybindingConflictBlocksSave,
   resolveKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
@@ -21,7 +23,6 @@ import type {
   KeybindingPlatform
 } from '../../../../../shared/keybindings/types'
 import {
-  isJsonObject,
   normalizeStoredWebOverrides,
   normalizeWebPlatformOverrides,
   removeConflictingWebOverrides
@@ -30,7 +31,9 @@ import type { WebKeybindingDocument } from './web-keybinding-normalization'
 import {
   GITHUB_CACHE_STORAGE_KEY,
   KEYBINDINGS_STORAGE_KEY,
+  NON_MAC_SEARCH_DEFAULTS_STORAGE_KEY,
   ONBOARDING_STORAGE_KEY,
+  SEARCH_DEFAULTS_STORAGE_KEY,
   SESSION_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
   UI_STORAGE_KEY,
@@ -38,13 +41,15 @@ import {
   readJson,
   writeJson
 } from '../web-storage'
+import { hiddenKeybindingActionIds } from '../../../../../shared/keybindings/hidden-actions'
+import { getUnavailableKeybindingActionIds } from '../../../../../shared/keybindings/keybinding-feature-gates'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type WebKeybindingsApi = NonNullable<PreloadApi['keybindings']>
 
 export const webKeybindingListeners = new Set<(snapshot: KeybindingFileSnapshot) => void>()
 
-const SEARCH_DEFAULTS_STORAGE_KEY = 'orca.web.searchKeybindingSeed.v1'
-const NON_MAC_SEARCH_DEFAULTS_STORAGE_KEY = 'orca.web.nonMacSearchKeybindingSeed.v1'
 let legacySearchDefaults = false
 
 function migrateWebSearchKeybindings(): void {
@@ -93,13 +98,29 @@ export function readWebKeybindingDocument(): WebKeybindingDocument {
   const document = readJson(KEYBINDINGS_STORAGE_KEY, createEmptyWebKeybindingDocument())
   return {
     version: 1,
-    keybindings: isJsonObject(document.keybindings)
+    keybindings: isPlainRecord(document.keybindings)
       ? (document.keybindings as KeybindingOverrides)
       : {},
-    platforms: isJsonObject(document.platforms)
+    platforms: isPlainRecord(document.platforms)
       ? (document.platforms as Partial<Record<KeybindingPlatform, KeybindingOverrides>>)
       : {}
   }
+}
+
+// A browser tab cannot host the floating workspace, so its actions are always inert here.
+const WEB_INACTIVE_ACTION_IDS = inactiveFloatingWorkspaceActionIds(false)
+let webSnapshotGeneration = 0
+let snapshotConflictIgnoredKey: string | null = null
+
+/** Read only: a hidden or switched-off action's chord takes no key, but a write still sees it. */
+function readConflictIgnoredActionIds(
+  settings: Partial<GlobalSettings>
+): readonly KeybindingActionId[] {
+  return [
+    ...WEB_INACTIVE_ACTION_IDS,
+    ...hiddenKeybindingActionIds(settings),
+    ...getUnavailableKeybindingActionIds(settings)
+  ]
 }
 
 export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
@@ -112,21 +133,30 @@ export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
     diagnostics
   )
   const platformOverrides = normalizeWebPlatformOverrides(document.platforms, diagnostics)
+  const conflictIgnoredActionIds = readConflictIgnoredActionIds(
+    readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
+  )
+  snapshotConflictIgnoredKey = conflictIgnoredActionIds.join()
   const overrides = removeConflictingWebOverrides(
     platform,
     resolveKeybindingOverrides(
       platform,
       { ...commonOverrides, ...platformOverrides[platform] },
-      getWebDefaultOverrides()
+      getWebDefaultOverrides(),
+      WEB_INACTIVE_ACTION_IDS
     ),
-    diagnostics
+    diagnostics,
+    conflictIgnoredActionIds
   )
+  webSnapshotGeneration += 1
 
   return {
     path: 'Browser local storage',
     platform,
     exists: window.localStorage.getItem(KEYBINDINGS_STORAGE_KEY) !== null,
     overrides,
+    floatingWorkspaceShortcutsActive: false,
+    generation: webSnapshotGeneration,
     defaultOverrides: getWebDefaultOverrides(),
     commonOverrides,
     platformOverrides,
@@ -167,13 +197,18 @@ export function writeWebKeybindingAction(
   }
   const blockingConflict = findKeybindingConflicts(
     platform,
-    resolveKeybindingOverrides(platform, candidateOverrides, getWebDefaultOverrides()),
-    { includeMainProcessInterception: true }
-  ).find((conflict) => conflict.actionIds.includes(actionId))
+    resolveKeybindingOverrides(
+      platform,
+      candidateOverrides,
+      getWebDefaultOverrides(),
+      WEB_INACTIVE_ACTION_IDS
+    ),
+    { includeMainProcessInterception: true, ignoredActionIds: WEB_INACTIVE_ACTION_IDS }
+  ).find((conflict) =>
+    keybindingConflictBlocksSave(conflict, actionId, platform, currentSnapshot.overrides)
+  )
   if (blockingConflict) {
-    throw new Error(
-      `${formatKeybindingList([blockingConflict.binding], platform)} conflicts with another shortcut.`
-    )
+    throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
   }
 
   const activePlatform: KeybindingOverrides = { ...currentSnapshot.platformOverrides[platform] }
@@ -203,6 +238,16 @@ export function writeWebKeybindingAction(
 export function notifyWebKeybindingListeners(snapshot: KeybindingFileSnapshot): void {
   for (const listener of webKeybindingListeners) {
     listener(snapshot)
+  }
+}
+
+/** Call after settings are stored: which actions are hidden or switched off decides which chords win. */
+export function republishWebKeybindingsForSettings(settings: Partial<GlobalSettings>): void {
+  if (
+    snapshotConflictIgnoredKey !== null &&
+    snapshotConflictIgnoredKey !== readConflictIgnoredActionIds(settings).join()
+  ) {
+    notifyWebKeybindingListeners(getWebKeybindingSnapshot())
   }
 }
 

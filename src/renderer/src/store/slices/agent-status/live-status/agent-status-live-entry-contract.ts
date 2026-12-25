@@ -17,6 +17,7 @@ import type {
 export type AgentStatusLiveEntryBuild = {
   entry: AgentStatusEntry
   conversationSource: ReturnType<typeof localAgentConversationAcceptance>['source']
+  conversationReset: boolean
   existing: AgentStatusEntry | undefined
   existingSleepingRecord: SleepingAgentSessionRecord | undefined
   liveRecoveryRecord: SleepingAgentSessionRecord | null

@@ -1,10 +1,13 @@
 import type { BrowserWindow } from 'electron'
 import type {
+  InstallReadiness,
   LinuxPackageInstallInstructions,
+  QuitAndInstallAdmission,
   UpdateCheckOptions,
   UpdateStatus
 } from '../../shared/updater/update-status-types'
 import type {
+  RemoteServerUpdateInstallOptions,
   RemoteServerUpdateInstallResult,
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
@@ -14,9 +17,17 @@ import type { ReleaseBuildListOptions } from './releases/updater-release-build-c
 import { UpdaterSetup, type UpdaterSetupOptions } from './lifecycle/updater-setup'
 import type { UpdateInstallMode } from './lifecycle/updater-state'
 import { setDesktopReportUpdateStatus } from '../orca-profiles/cloud-auth/desktop-client-report'
+import { registerUpdaterService } from './updater-service-slot'
 
 const updater = new UpdaterSetup()
 setDesktopReportUpdateStatus(() => updater.getUpdateStatus())
+registerUpdaterService({
+  getUpdateStatus: () => updater.getUpdateStatus(),
+  isQuittingForUpdate: () => updater.isQuittingForUpdate(),
+  isNativeUpdateInstallUnderWay: () => updater.isNativeUpdateInstallUnderWay(),
+  applyTeamPolicyBeforeQuit: () => updater.applyTeamPolicyBeforeQuit(),
+  applyAutomaticUpdatesSetting: () => updater.applyAutomaticUpdatesSetting()
+})
 
 export function resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
   return updater.resolveUpdateInstallMode(isServeMode)
@@ -45,8 +56,11 @@ export function downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdat
   return updater.downloadRemoteServerUpdate(runtimeId)
 }
 
-export function installRemoteServerUpdate(runtimeId: string): RemoteServerUpdateInstallResult {
-  return updater.installRemoteServerUpdate(runtimeId)
+export function installRemoteServerUpdate(
+  runtimeId: string,
+  options?: RemoteServerUpdateInstallOptions
+): RemoteServerUpdateInstallResult {
+  return updater.installRemoteServerUpdate(runtimeId, options)
 }
 
 export function checkForUpdates(): void {
@@ -57,18 +71,20 @@ export function checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
   updater.checkForUpdatesFromMenu(options)
 }
 
-export function applyAutomaticUpdatesSetting(enabled: boolean | undefined): void {
-  if (enabled === true) {
-    updater.applyAutomaticUpdatesSetting()
-  }
+export function applyAutomaticUpdatesSetting(): void {
+  updater.applyAutomaticUpdatesSetting()
 }
 
 export function downloadUpdate(): void {
   updater.downloadUpdate()
 }
 
-export function quitAndInstall(): void {
-  updater.quitAndInstall()
+export function quitAndInstall(): QuitAndInstallAdmission {
+  return updater.quitAndInstall('manual')
+}
+
+export function getInstallReadiness(expectedVersion?: string): InstallReadiness {
+  return updater.getInstallReadiness(expectedVersion)
 }
 
 export function snoozeRequiredUpdate(): Promise<void> {

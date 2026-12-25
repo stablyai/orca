@@ -1,4 +1,4 @@
-import type { AiVaultAgent } from '../contracts/ai-vault-types'
+import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 
 /** One agent's history as counted while its folders and databases are listed. */
 export type AiVaultScanAgentProgress = {
@@ -22,6 +22,8 @@ export type AiVaultScanWork = {
   agents: AiVaultScanAgentProgress[]
   /** Fixed candidate workload; settled work is done + skipped. */
   read: AiVaultScanReadingProgress
+  /** Transcript bytes this scan read from disk (parses and scope cwd probes); cache hits add none. */
+  contentBytesRead: number
 }
 
 /** One local Session History scan entry, as main pushes it to windows. */
@@ -37,4 +39,11 @@ export type AiVaultScanProgressUpdate = {
   progress: AiVaultScanProgress | null
 }
 
+export type AiVaultScanPartialSessionsUpdate = {
+  scanKey: string
+  scanId: string
+  sessions: AiVaultSession[]
+}
+
 export const AI_VAULT_SCAN_PROGRESS_CHANNEL = 'aiVault:scanProgress'
+export const AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL = 'aiVault:scanPartialSessions'

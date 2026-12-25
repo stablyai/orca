@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import { AcpAgentError } from '../transport/acp-errors'
 import { ANTIGRAVITY_ACP_DIALECT } from './antigravity-dialect'
-import { antigravityExecutorErrorWords } from './antigravity-executor-error'
+import {
+  ANTIGRAVITY_LOST_MODELS_MESSAGE,
+  antigravityExecutorErrorWords
+} from './antigravity-executor-error'
 
 const KEY_DETAILS =
   '[map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:googleapis.com metadata:map[service:generativelanguage.googleapis.com] reason:API_KEY_INVALID] map[@type:type.googleapis.com/google.rpc.LocalizedMessage locale:en-US message:API key not valid. Please pass a valid API key.]]'
@@ -20,44 +24,6 @@ describe('antigravityExecutorErrorWords', () => {
     })
   })
 
-  it('reads any Google API error the same way, with or without details', () => {
-    expect(
-      antigravityExecutorErrorWords(
-        '⚠ agent executor error: generating and executing: Error 500, Message: The service is currently unavailable., Status: UNAVAILABLE, Details: []'
-      )
-    ).toEqual({
-      failureDetail: 'Google returned an error: The service is currently unavailable.',
-      failureFrame:
-        '⚠ agent executor error: generating and executing: Error 500, Message: The service is currently unavailable.\nStatus: UNAVAILABLE\nDetails: []'
-    })
-    expect(
-      antigravityExecutorErrorWords(
-        '⚠ agent executor error: generating and executing: Error 401, Message: , Status: UNAUTHENTICATED'
-      )
-    ).toEqual({
-      failureDetail: 'Google returned error 401 (UNAUTHENTICATED).',
-      failureFrame:
-        '⚠ agent executor error: generating and executing: Error 401, Message: \nStatus: UNAUTHENTICATED'
-    })
-  })
-
-  it('names the key only when Google gives a key reason', () => {
-    const consumer =
-      "\u26a0 agent executor error: generating and executing: Error 403, Message: Method doesn't allow unregistered callers. Please use API Key or other form of API consumer identity to call this API., Status: PERMISSION_DENIED, Details: []"
-    expect(antigravityExecutorErrorWords(consumer)?.failureDetail).toBe(
-      "Google returned an error: Method doesn't allow unregistered callers. Please use API Key or other form of API consumer identity to call this API."
-    )
-    const expired = KEY_REJECTED.replace('API_KEY_INVALID', 'API_KEY_EXPIRED')
-    expect(antigravityExecutorErrorWords(expired)?.failureDetail).toMatch(
-      /^Google rejected the API key: /
-    )
-  })
-
-  it('keeps a very long line as it is rather than parsing it', () => {
-    const long = `\u26a0 agent executor error: ${'Error 400, Message: , Status: A, '.repeat(2_000)}Status: B`
-    expect(antigravityExecutorErrorWords(long)).toBeUndefined()
-  })
-
   it('fails fast on a near-limit line built to make the parse backtrack', () => {
     const lead = '\u26a0 agent executor error: '
     for (const unit of [
@@ -72,62 +38,139 @@ describe('antigravityExecutorErrorWords', () => {
       expect(performance.now() - started).toBeLessThan(100)
     }
   })
-
-  it('leaves lines without that shape to the notice itself', () => {
-    expect(
-      antigravityExecutorErrorWords(
-        '⚠ agent executor error: failed to create Gemini client: failed to find default credentials'
-      )
-    ).toBeUndefined()
-    expect(antigravityExecutorErrorWords('API key not valid. Please pass a valid API key.')).toBe(
-      undefined
-    )
-  })
 })
 
 describe('Antigravity failed-turn row for a Google API error', () => {
-  const failedRow = (text: string) => {
+  const translateTurn = (...messages: string[]) => {
     const lane = new AcpTimelineTranslator({
       sessionId: 'root',
       dialect: ANTIGRAVITY_ACP_DIALECT,
       agentName: 'Antigravity'
     })
     lane.openPrompt('prompt-1', 1)
-    return lane
-      .notification(
+    const noticeEvents = messages.flatMap((text, index) =>
+      lane.notification(
         'session/update',
         {
           sessionId: 'root',
           update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
         },
-        2
+        index + 2
       )
-      .flatMap((event) =>
-        event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
-      )
+    )
+    const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, messages.length + 2)
+    const allEvents = [...noticeEvents, ...endEvents]
+    const rows = allEvents.flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    const textDeltas = allEvents.flatMap((event) =>
+      event.type === 'text.delta' ? [event.text] : []
+    )
+    const turnEnd = endEvents.find((event) => event.type === 'turn.end')
+    return { rows, textDeltas, turnEnd, lost: lane.failures.takeSessionLoss() }
   }
+  const translateNotice = (text: string) => translateTurn(text)
 
-  it("shows Google's sentence with the agent's whole line under Details", () => {
-    const [row] = failedRow(`${KEY_REJECTED}\n`)
-    expect(row).toMatchObject({
-      tone: 'error',
-      text: 'Google rejected the API key: API key not valid. Please pass a valid API key.',
-      providerFrame: {
-        provider: 'Antigravity',
-        kind: 'failure-notice',
-        payload: {
-          head: expect.stringContaining('\nStatus: INVALID_ARGUMENT\nDetails: [map['),
-          truncated: false
-        }
-      }
-    })
+  it('fails the turn for a standalone verification notice while keeping quoted prose', () => {
+    const notice = '\u26a0\ufe0f Verification Required'
+    const blocked = translateTurn(`\n${notice}\n`)
+    expect(blocked.textDeltas).toEqual([])
+    expect(blocked.rows).toMatchObject([{ tone: 'error', text: 'Verification Required' }])
+    expect(blocked.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+
+    const prose = `\n${notice}\n\nThis is what the login page says.`
+    const quoted = translateTurn(prose)
+    expect(quoted.rows).toEqual([])
+    expect(quoted.textDeltas).toEqual([prose])
   })
 
-  it('keeps other failure notices as they were, with no Details', () => {
-    const notice =
-      '⚠ agent executor error: failed to create Gemini client: failed to find default credentials'
-    const [row] = failedRow(notice)
-    expect(row?.text).toBe(notice)
-    expect(row && 'providerFrame' in row && row.providerFrame).toBeFalsy()
+  it('classifies prompt RPC VALIDATION_REQUIRED errors with their frame', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    lane.openPrompt('prompt-1', 1)
+    const rpcDetails =
+      'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Verify your account.","status":"PERMISSION_DENIED","details":[{"reason":"VALIDATION_REQUIRED","metadata":{"validation_url":"https://accounts.google.com/v3/signin/continue?plt=abc"}}]}}'
+    const failedEvents = lane.promptFailed(
+      'prompt-1',
+      new AcpAgentError(-32603, 'Internal error', { details: rpcDetails }),
+      2
+    )
+    const failedRows = failedEvents.flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    expect(failedRows).toMatchObject([
+      {
+        tone: 'error',
+        text: 'Verification Required',
+        providerFrame: {
+          payload: { head: expect.stringContaining('"reason":"VALIDATION_REQUIRED"') }
+        }
+      }
+    ])
+  })
+
+  it.each([
+    '⚠ agent executor error: generating and executing: unknown model key MODEL_PLACEHOLDER_M532: model not found',
+    '⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found'
+  ])('fails the turn and keeps the saved session on an unknown model key notice: %s', (notice) => {
+    const {
+      rows: [row],
+      lost
+    } = translateNotice(notice)
+    expect(row).toMatchObject({
+      tone: 'error',
+      text: ANTIGRAVITY_LOST_MODELS_MESSAGE,
+      providerFrame: { payload: { head: notice } }
+    })
+    expect(lost?.message).toBe(notice)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!, true)).toBe(false)
+  })
+
+  it.each([
+    '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n',
+    '\n⚠ There was a network issue connecting to the server, please try again.\n',
+    '\n⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0].function_declarations[0].parameters: invalid schema\n',
+    '\n⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0]: bad\n* GenerateContentRequest.tools[1]: missing\n',
+    '\n⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found\n',
+    '\n⚠ UNAUTHENTICATED (code 401): Request had invalid authentication credentials.\n',
+    '\n⚠ PERMISSION_DENIED (code 403): Caller does not have permission\n',
+    '\n⚠ INTERNAL (code 500): Internal error encountered.\n',
+    '\n⚠ UNAVAILABLE (code 503): The service is currently unavailable.\n',
+    '\n⚠ DEADLINE_EXCEEDED (code 504): Deadline exceeded.\n',
+    '\n⚠ request failed (code 502): Bad Gateway\n',
+    '\n⚠ request failed with empty body (code 502)\n',
+    '\n⚠ request failed with status 503: Service Unavailable\n'
+  ])('fails turns ending with end_turn on provider/executor notice: %s', (notice) => {
+    const { rows, textDeltas, turnEnd } = translateTurn(notice)
+    expect(textDeltas).toEqual([])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ tone: 'error' })
+    expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+  })
+
+  it.each([
+    '⚠ NOT_FOUND (code 404): Requested entity was not found.',
+    '⚠ request failed (code 502): Bad Gateway',
+    '⚠ request failed with empty body (code 502)',
+    '⚠ request failed with status 503: Service Unavailable',
+    '⚠ There was a network issue connecting to the server, please try again.',
+    '⚠ NOT_FOUND (code 404): Requested entity was not found.\n\nThis happens when the model handle expires.',
+    '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n\nThis happens when the model handle expires.\n',
+    '⚠ agent executor error: timeout\n\nHere is how we handle that error in tests.',
+    '⚠ There was a network issue connecting to the server, please try again.\n\nThis is the error the server showed.',
+    'The log contained ⚠ NOT_FOUND (code 404): Requested entity was not found.',
+    '```\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n```',
+    '> ⚠ INVALID_ARGUMENT (code 400): bad request',
+    '- ⚠ failed to construct executor: unknown model key',
+    '⚠ Warning: 404 NOT_FOUND can happen if the resource was deleted.',
+    '⚠ NOT_FOUND (code 200): not an error status'
+  ])('keeps ordinary assistant replies mentioning ⚠ as successful text: %s', (reply) => {
+    const { rows, textDeltas, turnEnd } = translateTurn(reply)
+    expect(rows).toEqual([])
+    expect(textDeltas).toEqual([reply])
+    expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
   })
 })

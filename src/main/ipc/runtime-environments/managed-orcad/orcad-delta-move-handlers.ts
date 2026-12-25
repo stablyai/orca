@@ -1,5 +1,6 @@
-/** IPC for a host an older build changed after conversion: move its newer projects, or keep the server's. */
 import { ipcMain } from 'electron'
+/** IPC for a host an older build changed after conversion: move its newer projects, or keep the server's. */
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   OrcadDeltaMovePreview,
   OrcadDeltaMoveResult
@@ -20,10 +21,13 @@ import {
 import { enableMovedOrcadAutomationsForTarget } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
 import { publishResolvedChangedHostStatus } from './runtime-environment-managed-tunnel'
-import { runTargetLifecycle } from '../../ssh/ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../../ssh/targets/ssh-target-lifecycle-queue'
 
-export function registerOrcadDeltaMoveHandlers(getUserDataPath: () => string): void {
-  ipcMain.handle(
+export function registerOrcadDeltaMoveHandlers(
+  getUserDataPath: () => string,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
+  ipc.handle(
     'runtimeEnvironments:previewOrcadDeltaMove',
     (_event, args: { sshTargetId: string }): OrcadDeltaMovePreview => {
       const { store, target } = requireChangedHost(args)
@@ -32,7 +36,7 @@ export function registerOrcadDeltaMoveHandlers(getUserDataPath: () => string): v
       return { sshTargetId, environmentId, added, notReflected, blockers }
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:moveOrcadDelta',
     async (_event, args: { sshTargetId: string }): Promise<OrcadDeltaMoveResult> => {
       const userDataPath = getUserDataPath()
@@ -67,14 +71,14 @@ export function registerOrcadDeltaMoveHandlers(getUserDataPath: () => string): v
           orcadServerAutomationEnablerFor(paired ?? environment)
         ).catch((error: unknown) => {
           console.warn('[ssh] Could not re-enable moved automations:', error)
-          return 0
+          return []
         })
         publishResolvedChangedHostStatus(target, environment.id, automationsLeftDisabled)
       }
       return result
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:keepOrcadServerVersion',
     async (_event, args: { sshTargetId: string }): Promise<void> => {
       const { store, claims, target, environmentId } = requireChangedHost(args)

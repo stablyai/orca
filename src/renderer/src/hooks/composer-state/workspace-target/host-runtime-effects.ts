@@ -1,31 +1,6 @@
-import type { ComposerModel } from '../composer-model'
-
-type HostRuntimeEffectsInput = Pick<
-  ComposerModel,
-  | 'commitHookCheckIfCurrent'
-  | 'connectionId'
-  | 'disabledTuiAgents'
-  | 'ensureDetectedAgents'
-  | 'ensureRemoteDetectedAgents'
-  | 'ensureRuntimeDetectedAgents'
-  | 'fallbackDefaultAgent'
-  | 'folderTargetConnectionId'
-  | 'isRemote'
-  | 'loadHookCheckForRepo'
-  | 'newWorkspaceDraft'
-  | 'repoId'
-  | 'repoIdRef'
-  | 'runtimeEnvironmentId'
-  | 'selectedRepoConnectionIdRef'
-  | 'selectedRepoExecutionHostId'
-  | 'selectedRepoHookContextKey'
-  | 'selectedRepoSshStatus'
-  | 'setTuiAgent'
-  | 'settings'
-  | 'tuiAgent'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useEffect, useCallback } from 'react'
+import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import {
   readWorkspaceSetupInspection,
   getComposerSetupInspectionCommit
@@ -37,41 +12,48 @@ import {
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import '@/lib/workspace/creation/new-workspace-ssh-gate'
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 import {
   connectRepoSshConnection,
   getRepoSshConnection,
   selectRepoSshGateInput
 } from '@/lib/workspace/catalog/repo-ssh-connection'
-import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
-export function useHostRuntimeEffects(input: HostRuntimeEffectsInput) {
+export function useHostRuntimeEffects(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'providerRuntimeSync'
+  >
+) {
+  const { newWorkspaceDraft, settings } = groups.composerTargetStore
   const {
-    commitHookCheckIfCurrent,
+    folderTargetConnectionId,
+    repoId,
+    repoIdRef,
+    selectedRepoExecutionHostId,
+    selectedRepoHookContextKey,
+    selectedRepoSshStatus
+  } = groups.runtimeTargetSelection
+  const {
     connectionId,
     disabledTuiAgents,
     ensureDetectedAgents,
     ensureRemoteDetectedAgents,
     ensureRuntimeDetectedAgents,
     fallbackDefaultAgent,
-    folderTargetConnectionId,
     isRemote,
-    loadHookCheckForRepo,
-    newWorkspaceDraft,
-    repoId,
-    repoIdRef,
     runtimeEnvironmentId,
-    selectedRepoConnectionIdRef,
-    selectedRepoExecutionHostId,
-    selectedRepoHookContextKey,
-    selectedRepoSshStatus,
     setTuiAgent,
-    settings,
     tuiAgent
-  } = input
+  } = groups.workspaceIdentityState
+  const { selectedRepoConnectionIdRef } = groups.asyncComposerState
+  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
 
   // Detect agents on the selected repo’s host when it changes; local inventory is store-deduplicated.
   useEffect(() => {
@@ -174,10 +156,11 @@ export function useHostRuntimeEffects(input: HostRuntimeEffectsInput) {
     try {
       await connectRepoSshConnection(connection)
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : translate('auto.hooks.useComposerState.ba6cb77082', 'Failed to connect to project.')
+      toastSshConnectFailure(
+        targetId,
+        error,
+        translate('auto.hooks.useComposerState.ba6cb77082', 'Failed to connect to project.'),
+        connection.environmentId
       )
     }
   }, [repoIdRef, selectedRepoConnectionIdRef, selectedRepoExecutionHostId])
@@ -195,10 +178,10 @@ export function useHostRuntimeEffects(input: HostRuntimeEffectsInput) {
     try {
       await window.api.ssh.connect({ targetId: folderTargetConnectionId })
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : translate('auto.hooks.useComposerState.ba6cb77082', 'Failed to connect to project.')
+      toastSshConnectFailure(
+        folderTargetConnectionId,
+        error,
+        translate('auto.hooks.useComposerState.ba6cb77082', 'Failed to connect to project.')
       )
     }
   }, [folderTargetConnectionId])

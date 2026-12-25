@@ -39,9 +39,29 @@ function migrateContextHostIds(
   return changed
 }
 
+/** A run whose context named the old host, as a new object: run history is saved by which run
+ *  objects changed, so a run edited in place would keep its old saved copy. */
+function migratedRun(
+  run: AutomationRun,
+  oldHostId: string,
+  newHostId: ExecutionHostId
+): AutomationRun {
+  const runContext =
+    run.runContext?.hostId === oldHostId ? { ...run.runContext, hostId: newHostId } : run.runContext
+  const sourceContext =
+    run.sourceContext?.hostId === oldHostId
+      ? { ...run.sourceContext, hostId: newHostId }
+      : run.sourceContext
+  return runContext === run.runContext && sourceContext === run.sourceContext
+    ? run
+    : { ...run, runContext, sourceContext }
+}
+
 export type AutomationSshReadoptionInput = {
   automations: Automation[]
-  automationRuns: AutomationRun[]
+  automationRuns: readonly AutomationRun[]
+  /** Receives the run history when a run moved to the new host. */
+  replaceAutomationRuns: (runs: AutomationRun[]) => void
   oldTargetId: string
   newTargetId: string
   /** Collect workspace-owned records before re-pointing their pins. */
@@ -63,6 +83,12 @@ export function migrateAutomationsForSshReadoption(input: AutomationSshReadoptio
   const newHostId = toSshExecutionHostId(input.newTargetId)
   const generation = sanitizeSshTargetGeneration(input.newTargetGeneration)
   let changed = false
+  // Runs first: a run shares its automation's context objects, which the loop below edits in place.
+  const runs = input.automationRuns.map((run) => migratedRun(run, oldHostId, newHostId))
+  if (runs.some((run, index) => run !== input.automationRuns[index])) {
+    input.replaceAutomationRuns(runs)
+    changed = true
+  }
   for (const automation of input.automations) {
     if (migrateContextHostIds(automation, oldHostId, newHostId)) {
       changed = true
@@ -81,11 +107,6 @@ export function migrateAutomationsForSshReadoption(input: AutomationSshReadoptio
     automation.executionTargetId = input.newTargetId
     rewriteCapturedGeneration(automation, generation)
     changed = true
-  }
-  for (const run of input.automationRuns) {
-    if (migrateContextHostIds(run, oldHostId, newHostId)) {
-      changed = true
-    }
   }
   return changed
 }

@@ -1,6 +1,9 @@
+import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
+import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 /** What a failed start left behind, as its residual resources name it. */
 function describeLeftover(residualResources: string): string | undefined {
@@ -50,7 +53,7 @@ export function failedWorkerStartHasOutput(
     reusesTerminal(worker) &&
     !dispatch?.assignee_handle &&
     !dispatch?.assignee_orca_session_id &&
-    !db.getFederatedDispatch(worker.dispatch_id)
+    !db.federatedDispatches.getFederatedDispatch(worker.dispatch_id)
   return Boolean(worker.agent_terminal_handle || dispatch?.assignee_handle) && !unboundReuse
 }
 
@@ -58,16 +61,18 @@ export function failedWorkerStartHasOutput(
 export function reportFailedWorkerStart(
   db: OrchestrationDb,
   worker: WorkerDispatchRow,
-  notify: (handle: string, messageType: string) => void
-): void {
-  const dispatch = db.getDispatchContextById(worker.dispatch_id)
-  if (!dispatch || worker.state !== 'failed') {
-    return
+  notify: (handle: string, messageType: string) => void,
+  restartCutReason?: string,
+  options?: { warning?: string }
+): WorkerDispatchRow {
+  const dispatch = db.dispatches.getDispatchContextById(worker.dispatch_id)
+  if (!dispatch || worker.state !== (restartCutReason ? 'starting' : 'failed')) {
+    return worker
   }
-  const settled =
-    dispatch.status === 'failed' || dispatch.status === 'circuit_broken'
-      ? dispatch.status
-      : undefined
+  const warning = options?.warning
+    ? toSafeDisplayLine(stripAnsiEscapeSequences(options.warning)) || undefined
+    : undefined
+  let result = worker
   observeWorker(
     db,
     { kind: 'local', dispatch },
@@ -78,13 +83,25 @@ export function reportFailedWorkerStart(
       gone: {
         from: `dispatch:${dispatch.id}`,
         reason: 'start-failed',
-        cause: worker.last_error ?? undefined,
+        cause: restartCutReason ?? worker.last_error ?? undefined,
         lastOutput: undefined,
         leftover: describeLeftover(worker.residual_resources),
+        ...(warning ? { warning } : {}),
         ...(failedWorkerStartHasOutput(db, worker, dispatch) ? {} : { neverStarted: true })
       },
-      settle: () => settled
+      settle: () => {
+        if (restartCutReason) {
+          result = db.workerDispatches.failWorkerStart(dispatch.id, worker.stage, restartCutReason)
+        }
+        const status = restartCutReason
+          ? db.dispatches.getDispatchContextById(dispatch.id)?.status
+          : dispatch.status
+        return status === 'failed' || status === 'circuit_broken' ? status : undefined
+      }
     },
     { getDb: () => db, isWaitingForMail: () => false, notify }
   )
+  const bounceReason = restartCutReason ?? worker.last_error ?? 'its start failed'
+  bounceUnreadWorkerMail(db, dispatch.id, bounceReason, notify, 'ended')
+  return result
 }

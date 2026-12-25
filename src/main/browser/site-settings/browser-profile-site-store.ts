@@ -21,7 +21,7 @@ export function createBrowserProfileSiteStore<Entry>({
 }: {
   fileName: string
   description: string
-  parseEntry: (value: unknown) => Entry | null
+  parseEntry: (value: unknown, site: string) => Entry | null
 }): BrowserProfileSiteStore<Entry> {
   let filePathOverride: string | null = null
   let cached: { path: string; sites: StoredSites<Entry> } | null = null
@@ -45,7 +45,7 @@ export function createBrowserProfileSiteStore<Entry>({
       }
       const parsedSites: Record<string, Entry> = {}
       for (const [site, value] of Object.entries(sites)) {
-        const entry = parseEntry(value)
+        const entry = parseEntry(value, site)
         if (entry !== null) {
           parsedSites[site] = entry
         }

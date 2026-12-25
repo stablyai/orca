@@ -22,7 +22,9 @@ export async function planFormerSkillPlacements(
   installed: boolean
   previous: NonNullable<BundledSkillOp['previous']>
   leaves: BundledSkillOp[]
+  orcaTextBesideFiles: Set<string>
 }> {
+  const orcaTextBesideFiles = new Set<string>()
   const previous: NonNullable<BundledSkillOp['previous']>[number][] = []
   const leaves: BundledSkillOp[] = []
   let installed = false
@@ -73,6 +75,16 @@ export async function planFormerSkillPlacements(
         ? 'unwritable'
         : null
     if (!owned || reason) {
+      if (
+        !cloud &&
+        classified.folderClass === 'edited' &&
+        observed.kind === 'folder' &&
+        observed.entries.length > 1 &&
+        observed.skillDigest !== null &&
+        (observed.skillDigest === digest || source.releasedDigests.includes(observed.skillDigest))
+      ) {
+        orcaTextBesideFiles.add(path)
+      }
       leaves.push({
         path,
         role: root.role,
@@ -141,18 +153,22 @@ export async function planFormerSkillPlacements(
       })
     }
   }
-  return { installed, previous, leaves }
+  return { installed, previous, leaves, orcaTextBesideFiles }
 }
 
 /**
  * Beside a kept copy, a former-name folder that is not this skill is the user's own, not a blocker.
- * Beside a copy holding an agent's files, a stale former copy stays listed so the user decides on it.
+ * A stale former copy stays listed so the user decides on it when it sits beside a copy holding an
+ * agent's files, or itself holds Orca's text (no cloud receipt) beside other files: that is this
+ * skill's old copy with the user's files in it, not the user's own skill.
  */
 export function formerLeavesBesideKeep(
-  leaves: BundledSkillOp[],
+  former: { leaves: BundledSkillOp[]; orcaTextBesideFiles: ReadonlySet<string> },
   besideAgentFiles: boolean
 ): BundledSkillOp[] {
-  return leaves.filter(
-    (stale) => stale.reason !== 'other' && (besideAgentFiles || stale.reason !== 'edited')
+  return former.leaves.filter(
+    (stale) =>
+      stale.reason !== 'other' &&
+      (besideAgentFiles || stale.reason !== 'edited' || former.orcaTextBesideFiles.has(stale.path))
   )
 }

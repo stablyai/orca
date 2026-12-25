@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import type { editor } from 'monaco-editor'
 import { syncContentUpdate, type MonacoContentSyncMode } from './monaco-content-sync'
-import { mayPushTabTextIntoModel } from './editor-stale-mount-guard'
+import { getModelText } from './monaco-model-file-text'
+import { isTabShowingDiskText, mayPushTabTextIntoModel } from './editor-stale-mount-guard'
 import {
-  beginProgrammaticContentSync,
-  endProgrammaticContentSync,
-  shouldIgnoreMonacoContentChange
+  shouldIgnoreMonacoContentChange,
+  withProgrammaticContentSync
 } from './monaco-programmatic-sync'
 
 export type MonacoContentSyncBridge = {
@@ -48,10 +48,8 @@ export function useMonacoContentSyncBridge(params: {
       return
     }
     const subscription = mountedEditor.onDidChangeModelContent(() => {
-      if (
-        editorRef.current !== mountedEditor ||
-        mountedEditor.getModel()?.uri.toString() !== modelKey
-      ) {
+      const model = mountedEditor.getModel()
+      if (editorRef.current !== mountedEditor || !model || model.uri.toString() !== modelKey) {
         return
       }
       if (
@@ -62,7 +60,7 @@ export function useMonacoContentSyncBridge(params: {
       ) {
         return
       }
-      const value = mountedEditor.getValue()
+      const value = getModelText(model)
       lastSyncedContentRef.current = value
       onContentChange(value)
     })
@@ -80,15 +78,13 @@ export function useMonacoContentSyncBridge(params: {
     ) {
       return
     }
-    beginProgrammaticContentSync(modelKey)
-    isApplyingProgrammaticContentRef.current = true
-    try {
-      syncContentUpdate(ed, content, contentSyncModeRef.current)
+    withProgrammaticContentSync(modelKey, isApplyingProgrammaticContentRef, () => {
+      const mode = contentSyncModeRef.current
+      syncContentUpdate(ed, content, mode, {
+        diskText: mode === 'undoable' && fileId !== undefined && isTabShowingDiskText(fileId)
+      })
       lastSyncedContentRef.current = content
-    } finally {
-      isApplyingProgrammaticContentRef.current = false
-      endProgrammaticContentSync(modelKey)
-    }
+    })
   }, [content, contentSyncModeRef, editorRef, fileId, modelKey])
 
   return {

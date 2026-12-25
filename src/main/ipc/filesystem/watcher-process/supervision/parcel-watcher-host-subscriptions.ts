@@ -1,14 +1,21 @@
+import { isWatcherChildConnected } from '../child-lifecycle/parcel-watcher-child-messaging'
 import type { ChildProcess } from 'node:child_process'
 import {
   resetPendingSubscribeAttempt,
   takePendingSubscribe
 } from './parcel-watcher-pending-subscribe'
-import { isWatcherProcessFailure, WatcherProcessFailure } from '../parcel-watcher-process-failure'
-import type { HostToWatcherMessage, WatcherToHostMessage } from '../parcel-watcher-process-protocol'
+import {
+  isWatcherProcessFailure,
+  WatcherProcessFailure
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import type {
+  HostToWatcherMessage,
+  WatcherToHostMessage
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import type {
   WatcherProcessSubscription,
   WatcherProcessSubscriptionRecord
-} from '../parcel-watcher-process-subscription'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import { RUNTIME_FILE_WATCH_CANCEL_TIMEOUT_MS as WATCHER_PROCESS_UNSUBSCRIBE_TIMEOUT_MS } from '../../../../../shared/file-watch/runtime-file-watch-limits'
 
 export type PendingWatcherUnsubscribe = (error?: Error) => void
@@ -162,7 +169,12 @@ export function createHostWatcherSubscription({
       return killWatcherChildIfIdle()
     }
     const child = getChild()
-    if (!child?.connected) {
+    const childExited = child !== null && (child.exitCode !== null || child.signalCode !== null)
+    if (!isWatcherChildConnected(child)) {
+      if (childExited) {
+        // Child already exited and is draining final buffered stdout frames; let EOF drive recovery.
+        return Promise.resolve()
+      }
       return terminateUnavailableChild(child)
     }
     return new Promise((resolve, reject) => {

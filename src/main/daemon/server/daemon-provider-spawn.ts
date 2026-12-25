@@ -66,9 +66,10 @@ function connectPipe(path: string, nonce: string, fd: number): Promise<Socket> {
 /** Starts the app's native owner under this host for attribution; the app keeps every pipe end. */
 export async function spawnHostedProvider(
   spec: HostedProviderSpawn | undefined,
-  accepting: boolean
+  accepting: boolean | (() => boolean)
 ): Promise<HostedProviderSpawnResult> {
-  if (!accepting) {
+  const isAccepting = typeof accepting === 'function' ? accepting : () => accepting
+  if (!isAccepting()) {
     throw new Error('Provider host unavailable')
   }
   if (!validLaunch(spec)) {
@@ -81,6 +82,9 @@ export async function spawnHostedProvider(
   try {
     if (sockets.length !== HOSTED_PROVIDER_PIPE_FDS.length) {
       throw new Error('Provider owner connection failed')
+    }
+    if (!isAccepting()) {
+      throw new Error('Provider host unavailable')
     }
     const child = spawnProcess({
       program: spec.program,

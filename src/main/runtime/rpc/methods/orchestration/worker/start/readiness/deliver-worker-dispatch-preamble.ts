@@ -10,9 +10,21 @@ import {
   orcaSessionIdOrHandle,
   resolveDispatchAssigneeParty
 } from '../../../../../../orchestration/addressing/orchestration-party'
-import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import {
+  buildDispatchPreamble,
+  type PreambleParams
+} from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import {
+  buildWindowsDispatchBriefPointerForTarget,
+  shouldUseWindowsDispatchBriefPointer
+} from '../../../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
-import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
+import {
+  createWorkerBriefWriteGuard,
+  sendGuardedWorkerBrief
+} from '../../../../../../terminal/wait/launched-agent-write-guard'
+import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -34,6 +46,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   structuredSession: StructuredSession
   terminalHandle: string
   dispatchId: string
+  configured?: PreambleParams['configured']
   dispatchDepth: number
   runId: string
   taskId: string
@@ -54,14 +67,19 @@ export async function deliverWorkerDispatchPreamble(args: {
   const chat = structuredSession
     ? null
     : chatAssigneeOf(resolveDispatchAssigneeParty(terminalHandle, args.db))
+  const cliTarget = await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
+    recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
+    fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
+  })
   const preamble = buildDispatchPreamble({
+    configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
     coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
-    coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
+    coordinatedFrom: args.db.peerRuns.getPeerRun(args.runId)?.home_label,
     // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
     workerHandle:
       structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
@@ -70,11 +88,12 @@ export async function deliverWorkerDispatchPreamble(args: {
           ? formatOrcaSessionAddress(chat)
           : terminalHandle,
     devMode: args.devMode,
-    ...runtime.getTerminalOrchestrationCliTarget(terminalHandle),
-    unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
+    ...cliTarget,
+    unreadMail:
+      args.db.directMail.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {
-    const dispatch = args.db.getDispatchContextById(args.dispatchId)
+    const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
     if (!dispatch) {
       throw new OrchestrationError(
         'dispatch_not_found',
@@ -87,7 +106,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   if (structuredSession) {
     // A stop that landed after the start's last wait hands the worker back, as the terminal path does.
-    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
+    if (args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
     }
     const delivery = await sendStructuredWorkerPreamble({
@@ -122,32 +141,46 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
   const briefGuard = createWorkerBriefWriteGuard(runtime, args.launchedAgent, !!args.launchedAgent)
-  // A stop or abandon mid-delivery hands the terminal back: nothing more of the brief goes in.
-  const assertStarting = (): void => {
-    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
-      throw new Error('request_aborted')
-    }
-  }
-  const beforeWrite = async (ptyId: string): Promise<void> => {
-    assertStarting()
-    await briefGuard?.beforeWrite(ptyId)
-    // The foreground read awaits, and a stop can land meanwhile.
-    assertStarting()
-  }
-  try {
-    const sent = await sendAgentTurn({
-      kind: 'terminal',
-      runtime,
-      handle: terminalHandle,
-      beforeWrite,
-      // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
-      withholdSubmitOnDialog: true,
-      turn: { purpose: 'dispatch-preamble', body: preamble, operationId: args.requestId }
+  const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
+    runsOnNativeWindows: cliTarget.runsOnNativeWindows
+  })
+  if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
+    args.db.dispatchBriefs.recordDispatchBriefContext(args.dispatchId, {
+      runsInAntigravity: cliTarget.runsInAntigravity
     })
-    return { prompt: sent.prompt }
-  } finally {
-    briefGuard?.dispose()
   }
+  const turn = usesBriefPointer
+    ? {
+        purpose: 'dispatch-brief-pointer' as const,
+        body: buildWindowsDispatchBriefPointerForTarget(
+          args.dispatchId,
+          cliTarget,
+          args.devMode,
+          runtime
+        ),
+        operationId: args.requestId
+      }
+    : {
+        purpose: 'dispatch-preamble' as const,
+        body: preamble,
+        operationId: args.requestId
+      }
+  const sent = await sendGuardedWorkerBrief(
+    briefGuard,
+    () => mayWorkerTakeBrief(args.db.workerDispatches.getWorkerDispatch(args.dispatchId)),
+    (write) =>
+      sendAgentTurn({
+        kind: 'terminal',
+        runtime,
+        handle: terminalHandle,
+        ...write,
+        // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
+        withholdSubmitOnDialog: true,
+        refuseComposerDraft: !args.launchedAgent,
+        turn
+      })
+  )
+  return { prompt: sent.prompt }
 }
 
 /** The startup ceiling after which Orca fails a structured agent's start, as a person reads it. */
@@ -175,8 +208,7 @@ function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservati
         queued: true,
         reason:
           "The task is waiting as a card in the chat's queue and is sent when the queue reaches " +
-          'it. If the worker then reports, this Dispatch settles normally. worker-abandon ' +
-          'settles the Dispatch but does not remove the card from the chat.'
+          'it. If the worker then reports, this Dispatch settles normally.'
       }
   }
 }

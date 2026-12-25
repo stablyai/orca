@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react'
 import { View, StyleSheet } from 'react-native'
-import { mobilePrSidebarStyles } from '../source-control/review/pull-request/mobile-pr-sidebar-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
+import Animated from 'react-native-reanimated'
+import { mobilePrSidebarStylesSheet } from '../source-control/review/pull-request/mobile-pr-sidebar-styles'
 import { useMobileDockResize } from './use-mobile-dock-resize'
 import type { SessionDockPanelContentProps } from './SessionDockPanelContent'
+import { useThemedStyles } from '../theme/themed-styles'
 
 type Props = SessionDockPanelContentProps & { availableWidth: number }
 
@@ -20,16 +22,23 @@ export function SessionDockColumn({
   hostId,
   worktreeId,
   name,
+  itemsOpen,
+  itemsSlot,
   availableWidth,
   onRequestClose
 }: Props) {
-  useMobileColorScheme()
-  const { dockWidth, panHandlers } = useMobileDockResize(availableWidth)
+  const mobilePrSidebarStyles = useThemedStyles(mobilePrSidebarStylesSheet)
+  const { widthStyle, resizeGesture } = useMobileDockResize(availableWidth)
   return (
-    <View style={[mobilePrSidebarStyles.dockColumn, { width: dockWidth }]}>
+    <Animated.View style={[mobilePrSidebarStyles.dockColumn, widthStyle]}>
       {/* Dedicated drag handle over the dock's left border — a leaf overlay so the
-          inner ScrollView can't intercept the gesture on Android. */}
-      <View style={styles.resizeHandle} {...panHandlers} />
+          inner ScrollView can't intercept the gesture on Android. The native session has no
+          gesture root above this column, so the strip brings its own. */}
+      <GestureHandlerRootView style={styles.resizeHandle}>
+        <GestureDetector gesture={resizeGesture}>
+          <View style={StyleSheet.absoluteFill} />
+        </GestureDetector>
+      </GestureHandlerRootView>
       {/* The column frame paints at once; its panel fills in from local disk with no spinner. */}
       <Suspense fallback={null}>
         <SessionDockPanelContent
@@ -37,10 +46,12 @@ export function SessionDockColumn({
           hostId={hostId}
           worktreeId={worktreeId}
           name={name}
+          itemsOpen={itemsOpen}
+          itemsSlot={itemsSlot}
           onRequestClose={onRequestClose}
         />
       </Suspense>
-    </View>
+    </Animated.View>
   )
 }
 

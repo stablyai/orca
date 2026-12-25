@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { normalizeMobileRichMarkdownKeyboardInset } from './mobile-rich-markdown-editor-keyboard-inset'
+import { routeMarkdownHref } from '../markdown/links/markdown-href-routing'
 import type {
   MobileRichMarkdownCommand,
   MobileRichMarkdownEditorMessage,
@@ -32,12 +32,28 @@ export function normalizeExternalEditorUrl(value: string): string | null {
   }
 }
 
+export type RichMarkdownEditorLinkAction =
+  | { kind: 'external'; url: string }
+  | { kind: 'file'; pathText: string }
+  | { kind: 'none' }
+
+/** Route an editor link tap: web/mailto links open externally, file links route to the host opener, and unsafe schemes are dropped. */
+export function classifyRichMarkdownEditorLink(rawUrl: string): RichMarkdownEditorLinkAction {
+  const url = normalizeExternalEditorUrl(rawUrl)
+  if (url) {
+    return { kind: 'external', url }
+  }
+  const route = routeMarkdownHref(rawUrl)
+  return route.kind === 'file' ? { kind: 'file', pathText: route.pathText } : { kind: 'none' }
+}
+
 export function useMobileRichMarkdownEditorController({
   content,
   editable,
   onChange,
-  onKeyboardInsetChange,
+  onFormatStateChange,
   onOpenLink,
+  onOpenFile,
   transport
 }: MobileRichMarkdownEditorProps & { transport: MobileRichMarkdownEditorTransport }) {
   const readyRef = useRef(false)
@@ -65,11 +81,6 @@ export function useMobileRichMarkdownEditorController({
     }
   }, [editable, transport])
 
-  // Clear the inset on unmount so the Save/Discard bar settles after the tab closes.
-  useEffect(() => {
-    return () => onKeyboardInsetChange?.(0)
-  }, [onKeyboardInsetChange])
-
   const handleMessage = useCallback(
     (message: Partial<MobileRichMarkdownEditorMessage>) => {
       if (message.type === 'ready') {
@@ -88,20 +99,28 @@ export function useMobileRichMarkdownEditorController({
         return
       }
       if (message.type === 'openLink' && typeof message.url === 'string') {
-        const url = normalizeExternalEditorUrl(message.url)
-        if (url) {
-          onOpenLink(url)
+        const action = classifyRichMarkdownEditorLink(message.url)
+        if (action.kind === 'external') {
+          onOpenLink(action.url)
+        } else if (action.kind === 'file') {
+          onOpenFile?.(action.pathText)
         }
         return
       }
-      if (message.type === 'keyboardInset' && typeof message.bottom === 'number') {
-        const bottom = normalizeMobileRichMarkdownKeyboardInset(message.bottom)
-        if (bottom !== null) {
-          onKeyboardInsetChange?.(bottom)
-        }
+      if (message.type === 'formatState' && Array.isArray(message.active)) {
+        onFormatStateChange?.({ focused: message.focused === true, active: message.active })
       }
     },
-    [applyContent, content, editable, onChange, onKeyboardInsetChange, onOpenLink, transport]
+    [
+      applyContent,
+      content,
+      editable,
+      onChange,
+      onFormatStateChange,
+      onOpenFile,
+      onOpenLink,
+      transport
+    ]
   )
 
   const runCommand = useCallback(

@@ -1,0 +1,29 @@
+import type { AccountsSnapshot } from './accounts-snapshot'
+import type { ProviderKey } from './usage/usage-selectors'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+
+/** Selects a saved Claude or Codex account (null: System default) on the host, for every chat of
+ *  that agent there. Throws the host's message when it refuses. */
+export async function requestProviderAccountSelect(
+  client: RpcClient,
+  snapshot: AccountsSnapshot | null,
+  provider: ProviderKey,
+  accountId: string | null
+): Promise<void> {
+  const codexTarget = provider === 'codex' ? snapshot?.rateLimits.codexTarget : null
+  if (provider === 'codex' && !codexTarget) {
+    return
+  }
+  const method =
+    provider === 'claude'
+      ? 'accounts.selectClaude'
+      : codexTarget?.runtime === 'wsl'
+        ? 'accounts.selectCodexForTarget'
+        : 'accounts.selectCodex'
+  // Use distinct WSL-targeted RPC: older hosts silently strip unknown fields, so version skew must fail before mutation.
+  const params = codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
+  const res = await client.sendRequest(method, params)
+  if (!res.ok) {
+    throw new Error(res.error.message)
+  }
+}

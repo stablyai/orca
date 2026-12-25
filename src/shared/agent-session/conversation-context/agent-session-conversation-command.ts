@@ -12,6 +12,12 @@ export function agentSessionCompactCommandText(
   return instructions ? `${command} ${instructions}` : command
 }
 
+/** The text after a typed `/compact`, empty when bare; null when `text` is not that command. */
+export function agentSessionCompactCommandArgument(text: string): string | null {
+  const match = /^\/compact(?:\s+([\s\S]*))?$/i.exec(text.trimEnd())
+  return match ? (match[1]?.trim() ?? '') : null
+}
+
 /** The fields a command's mutation is fingerprinted over: host and clients must build the same ones. */
 export function agentSessionConversationCommandFields(
   command: AgentSessionConversationCommand,

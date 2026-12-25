@@ -2,17 +2,35 @@ import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
 import {
   OPENCODE_MODEL_CONFIG_REFUSAL,
+  OPENCODE_MODEL_NOT_FOUND_REFUSAL,
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
-  OPENCODE_MODEL_VERSION_REFUSAL
-} from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+  OPENCODE_MODEL_VERSION_REFUSAL,
+  OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
+} from '../../../../shared/agent-launch/choices/opencode-model-refusals'
+import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
-// Unanchored so caller-owned context around an Electron wrapper survives.
-const IPC_INVOKE_PREFIX = /Error invoking remote method '[^']*':\s*(?:Error:\s*)?/
-const IPC_HANDLER_PREFIX = /Error occurred in handler for '[^']*':\s*(?:Error:\s*)?/
+// Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
+const IPC_INVOKE_PREFIX =
+  /Error invoking remote method '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
+const IPC_INVOKE_REJECTION = /^Error invoking remote method '[^']*': /
+const IPC_HANDLER_PREFIX =
+  /Error occurred in handler for '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
 // Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
+const FOLDER_MISSING_REFUSAL = /^Folder does not exist: (.+)\. Choose an existing folder\.$/s
+const PATH_NOT_FOLDER_REFUSAL = /^Path is not a folder: (.+)\. Choose a folder instead\.$/s
+const FOLDER_INACCESSIBLE_REFUSAL =
+  /^Cannot access folder: (.+)\. Check its permissions and try again\.$/s
 
-function unwrapIpcErrorMessage(message: string, t: Translate = translate): string | undefined {
+/** True when the message starts with the wrapper ipcRenderer.invoke adds when a main handler throws. */
+export function isIpcInvokeRejection(message: string): boolean {
+  return IPC_INVOKE_REJECTION.test(message)
+}
+
+export function unwrapIpcErrorMessage(
+  message: string,
+  t: Translate = translate
+): string | undefined {
   const wrapped = IPC_INVOKE_PREFIX.test(message) || IPC_HANDLER_PREFIX.test(message)
   const detail = message.replace(IPC_INVOKE_PREFIX, '').replace(IPC_HANDLER_PREFIX, '').trim()
   // Strip class names only from unwrapped main errors; preserve local TypeError identity.
@@ -20,12 +38,102 @@ function unwrapIpcErrorMessage(message: string, t: Translate = translate): strin
   switch (unwrapped) {
     case OPENCODE_MODEL_VERSION_REFUSAL:
       return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)
+    case OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL:
+      return t('agentLaunch.opencode.versionUnreadable', OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL)
+    case OPENCODE_MODEL_NOT_FOUND_REFUSAL:
+      return t('agentLaunch.opencode.notFound', OPENCODE_MODEL_NOT_FOUND_REFUSAL)
     case OPENCODE_MODEL_CONFIG_REFUSAL:
       return t('agentLaunch.opencode.invalidConfig', OPENCODE_MODEL_CONFIG_REFUSAL)
     case OPENCODE_MODEL_TRANSPORT_REFUSAL:
       return t('agentLaunch.opencode.unsupportedLaunch', OPENCODE_MODEL_TRANSPORT_REFUSAL)
-    default:
+    // Folder-link and project-path refusals are English contract text from renderer and main.
+    case 'Project path must be an absolute path':
+      return t('projectSetup.absolutePath', 'Project path must be an absolute path')
+    case 'This folder is already linked to another project.':
+      return t(
+        'projectSetup.folderAlreadyLinked',
+        'This folder is already linked to another project.'
+      )
+    case 'A folder project must link to a folder on the selected host.':
+      return t(
+        'projectSetup.folderRequired',
+        'A folder project must link to a folder on the selected host.'
+      )
+    case 'Cannot identify a unique source folder. Select the project again.':
+      return t(
+        'projectSetup.ambiguousSourceFolder',
+        'Cannot identify a unique source folder. Select the project again.'
+      )
+    case 'Could not confirm the folder link on the destination host.':
+      return t(
+        'projectSetup.destinationLinkUnconfirmed',
+        'Could not confirm the folder link on the destination host.'
+      )
+    case 'Could not confirm the project identity on the source host.':
+      return t(
+        'projectSetup.sourceIdentityUnconfirmed',
+        'Could not confirm the project identity on the source host.'
+      )
+    case 'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.':
+      return t(
+        'projectSetup.sourceLinkUnconfirmed',
+        'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.'
+      )
+    case 'Update Orca on this host to link folder projects.':
+      return t(
+        'projectSetup.folderLinkUpdateRequired',
+        'Update Orca on this host to link folder projects.'
+      )
+    default: {
+      const missingFolder = FOLDER_MISSING_REFUSAL.exec(unwrapped)
+      if (missingFolder) {
+        return t(
+          'projectSetup.folderDoesNotExist',
+          'Folder does not exist: {{path}}. Choose an existing folder.',
+          { path: missingFolder[1] }
+        )
+      }
+      const notFolder = PATH_NOT_FOLDER_REFUSAL.exec(unwrapped)
+      if (notFolder) {
+        return t(
+          'projectSetup.pathNotFolder',
+          'Path is not a folder: {{path}}. Choose a folder instead.',
+          { path: notFolder[1] }
+        )
+      }
+      const inaccessible = FOLDER_INACCESSIBLE_REFUSAL.exec(unwrapped)
+      if (inaccessible) {
+        return t(
+          'projectSetup.folderInaccessible',
+          'Cannot access folder: {{path}}. Check its permissions and try again.',
+          { path: inaccessible[1] }
+        )
+      }
+      // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
+      const offline = wslBridgeOfflineRefusal(unwrapped)
+      if (offline?.driveProject) {
+        return t(
+          'wslMove.offline.driveProjectRefusal',
+          'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.',
+          { distro: offline.distro }
+        )
+      }
+      if (offline?.drive) {
+        return t(
+          'wslMove.offline.driveRefusal',
+          'Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.',
+          { distro: offline.distro }
+        )
+      }
+      if (offline) {
+        return t(
+          'wslMove.offline.refusal',
+          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
+          { distro: offline.distro }
+        )
+      }
       return unwrapped || undefined
+    }
   }
 }
 

@@ -1,4 +1,6 @@
+import { agentCliAutoUpdate } from './runtime-agent-cli-auto-update'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import * as teammate from '../../bots/team-share/teammate-view-caller'
 import { collectLocalSavedStructuredAgentSessionIds } from '../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type {
   RuntimeConstructionBindings as Bindings,
@@ -6,51 +8,36 @@ import type {
 } from './runtime-construction-dependencies'
 import type { OrcaRuntimeWithRuntimeId as IdentityState } from './runtime-identity-state'
 import type { OrcaRuntimeWithStopRequestedPtyIds as ServiceState } from './runtime-service-state'
-import type { OrcaRuntimeWithPreservedBranchCleanup as HostServices } from './runtime-host-services'
-
+import type { RuntimeHostServices as HostServices } from './runtime-host-services'
 import type { RuntimeEdgeCommandSurface } from './runtime-edge-command-controller'
 import type { OrcaRuntimeWithListManagedWorktrees as ListManagedWorktrees } from '../workspaces/managed-workspace-operations'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
-import { OrcaRuntimeWithBots } from '../orca-runtime-bots'
-
+import { OrcaRuntimeWithBotSessionHost } from '../orca-runtime-bot-session-host'
 import type { RuntimeStore } from './runtime-store-contract'
 import { installGitHubProjectAccounts } from '../../github/accounts/github-project-account'
 import type { WorkspaceSleepPlatform } from '../workspaces/sleep/workspace-sleep-platform'
 import type { StatsCollector } from '../../stats/collector'
-
-import type { PrepareClaudeAuth } from '../../ipc/pty/host-env/types'
-
-import {
-  type RuntimeFileCommandSurface,
-  installRuntimeFileCommandSurface
-} from './runtime-file-command-surface'
-import {
-  type RuntimeGitCommandSurface,
-  installRuntimeGitCommandSurface
-} from '../integrations/git/runtime-git-command-surface'
-import {
-  type RuntimeRepositoryCommandSurface,
-  installRuntimeRepositoryCommandSurface
-} from '../repositories/runtime-repository-command-surface'
-import {
-  type RuntimeReviewCommandSurface,
-  installRuntimeReviewCommandSurface
-} from './runtime-review-command-surface'
-import {
-  type RuntimeServiceCommandSurface,
-  installRuntimeServiceCommandSurface
-} from './runtime-service-command-surface'
-import { RuntimeSkillCommands } from '../integrations/skill/runtime-skill-command-surface'
-import {
-  type RuntimeSkillCommandSurface,
-  installRuntimeSkillCommandSurface
-} from '../integrations/skill/runtime-skill-command-contract'
+import type { PrepareClaudeAuth } from '../../pty/host-env/types'
+import type { RuntimeFileCommandSurface } from './runtime-file-command-surface'
+import { installRuntimeFileCommandSurface } from './runtime-file-command-surface'
+import type { RuntimeGitCommandSurface } from '../integrations/git/runtime-git-command-surface'
+import { installRuntimeGitCommandSurface } from '../integrations/git/runtime-git-command-surface'
+import type { RuntimeRepositoryCommandSurface } from '../repositories/runtime-repository-command-surface'
+import { installRuntimeRepositoryCommandSurface } from '../repositories/runtime-repository-command-surface'
+import type { RuntimeReviewCommandSurface } from './runtime-review-command-surface'
+import { installRuntimeReviewCommandSurface } from './runtime-review-command-surface'
+import type { RuntimeServiceCommandSurface } from './runtime-service-command-surface'
+import { installRuntimeServiceCommandSurface } from './runtime-service-command-surface'
+import { LazyRuntimeSkillCommands } from '../integrations/skill/lazy-runtime-skill-commands'
+import type { RuntimeSkillCommandSurface } from '../integrations/skill/runtime-skill-command-contract'
+import { installRuntimeSkillCommandSurface } from '../integrations/skill/runtime-skill-command-contract'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { RuntimeClientSettingsController } from '../client/settings/runtime-client-settings'
 import { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
-import { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
-import { RuntimeOrchestrationFederation } from '../orchestration/federation/runtime-orchestration-federation'
-import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
+import type { AutomationChatSupport } from '../integrations/automations/runtime-automation-default-surface'
+import * as Automations from '../integrations/automations/runtime-automation-command-surface'
+import { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
+import { configureRuntimeAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureHostReadableTranscriptPathSources } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { createEphemeralAgentSessionClaimSigner } from '../agent-session/ownership/agent-session-claim-identity'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
@@ -60,7 +47,8 @@ import { setPRConflictSummaryRemoteFetches } from '../../github/pull-requests/co
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The constructor installs every checked canonical surface.
-export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
+export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessionHost {
+  abstract supportsAutomationChat(...args: Parameters<AutomationChatSupport>): Promise<boolean>
   declare protected readonly getLocalProviderFn: HostServices['getLocalProviderFn']
   declare readonly onPtyStopped: HostServices['onPtyStopped']
   declare protected readonly onTerminalAgentStatus: HostServices['onTerminalAgentStatus']
@@ -96,8 +84,9 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
   declare protected readonly resolveCodexStructuredLaunchHomeFn: HostServices['resolveCodexStructuredLaunchHomeFn']
   declare protected readonly prepareCodexCatalogProbeHomeFn: HostServices['prepareCodexCatalogProbeHomeFn']
   declare protected readonly agentSessionClaimSigner: HostServices['agentSessionClaimSigner']
+  readonly agentCliAutoUpdate = agentCliAutoUpdate
   declare protected readonly store: IdentityState['store']
-  declare protected readonly clientSettings: IdentityState['clientSettings']
+  declare readonly clientSettings: IdentityState['clientSettings']
   declare protected readonly automation: IdentityState['automation']
   declare protected readonly orchestrationEnvironmentTransport: IdentityState['orchestrationEnvironmentTransport']
   declare protected readonly orchestrationFederation: IdentityState['orchestrationFederation']
@@ -109,7 +98,6 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
   abstract resolveProjectRuntimeForWorktree(
     worktreeId: string | null | undefined
   ): ProjectExecutionRuntimeResolution | undefined
-  protected abstract ensureNativeWindowsConptyDa1Override(ptyId: string): void
 
   readonly getSetupTerminalTitle: () => string
 
@@ -143,43 +131,18 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.machineName.start()
     this.getSetupTerminalTitle = deps?.getSetupTerminalTitle ?? (() => 'Setup')
     this.prepareClaudeAuth = deps?.prepareClaudeAuth
-    installRuntimeFileCommandSurface(
-      this,
-      this.fileSearch,
-      this.terminalArtifacts,
-      this.fileAccess,
-      this.fileReads,
-      this.fileMutations,
-      this.stagedFileSaveCommands,
-      this.fileWatches,
-      this.terminalPaths
-    )
+    installRuntimeFileCommandSurface(this, this.files)
     // Host start: drop what a crashed run's staged saves left in the staging folder.
-    this.stagedFileSaveCommands.sweepOrphans()
+    this.files.stagedSaves.sweepOrphans()
     installRuntimeGitCommandSurface(this, this.gitCommands)
     installRuntimeRepositoryCommandSurface(this, {
-      projectHostSetups: this.projectHostSetups,
+      repositories: this.repositories,
       projectGroups: this.projectGroups,
-      nestedRepoImport: this.nestedRepoImport,
-      serverEnvironment: this.serverEnvironment,
-      repositorySparsePresets: this.repositorySparsePresets,
-      repositoryRegistrations: this.repositoryRegistrations,
-      repositoryClones: this.repositoryClones,
-      repositorySettings: this.repositorySettings,
-      repositoryRefQueries: this.repositoryRefQueries,
-      hostedReviews: this.hostedReviews,
-      gitHubRepositoryQueries: this.gitHubRepositoryQueries,
+      reviews: this.reviews,
       repositoryHooks: this.repositoryHooks,
       repositoryIssueCommand: this.repositoryIssueCommand
     })
-    installRuntimeReviewCommandSurface(this, {
-      gitLabQueries: this.gitLabQueryCommands,
-      gitLabMutations: this.gitLabMutationCommands,
-      gitHubReviewQueries: this.gitHubReviewQueries,
-      gitHubReviewMutations: this.gitHubReviewMutations,
-      gitHubIssueComments: this.gitHubIssueComments,
-      gitHubProjects: this.gitHubProjectCommands
-    })
+    installRuntimeReviewCommandSurface(this, this.reviews)
     installRuntimeServiceCommandSurface(this, {
       aiVault: this.aiVault,
       sessionSearchSettings: new RuntimeSessionSearchSettingsController(
@@ -191,12 +154,11 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
       subscriptions: this.subscriptions,
       mobileNotifications: this.mobileNotifications,
       accounts: this.accounts,
-      mobileSpeech: this.mobileSpeech,
-      mobileDictation: this.mobileDictation,
+      mobileSpeechOwners: this.mobileSpeechOwners,
       browserDrivers: this.browserDrivers,
       messageWaiters: this.messageWaiters
     })
-    this.skillCommands = new RuntimeSkillCommands({
+    this.skillCommands = new LazyRuntimeSkillCommands({
       getRuntimeId: () => this.runtimeId,
       getUserDataPath: () => getAppEnvironment().getPath('userData'),
       isPackaged: () => getAppEnvironment().isPackaged(),
@@ -231,20 +193,11 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
       },
       () => this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
     )
-    this.automation = new RuntimeAutomationController(store, {
-      showRepo: (selector) => this.showRepo(selector),
-      showManagedWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId)
-    })
-    const persistedClientTabSelections = store?.getMobileClientTabSelections?.()
-    if (persistedClientTabSelections) {
-      this.clientSessionTabSelections.hydrate(persistedClientTabSelections)
-    }
-    this.clientSessionTabSelections.setPersistListener((state) => {
-      this.store?.setMobileClientTabSelections?.(state)
-    })
+    this.automation = Automations.installRuntimeAutomations(this, store)
+    this.wireSessionTabLists(store?.parts?.mobileTabSelections?.getMobileClientTabSelections?.())
     this.orchestrationEnvironmentTransport = deps?.orchestrationEnvironmentTransport ?? null
     this.workspaceSleepPlatform = deps?.workspaceSleepPlatform ?? null
-    this.orchestrationFederation = new RuntimeOrchestrationFederation(
+    this.orchestrationFederation = new LazyRuntimeOrchestrationFederation(
       this,
       this.orchestrationEnvironmentTransport
     )
@@ -265,10 +218,12 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.getAgentProviderSessionRowsForPaneFn = deps?.getAgentProviderSessionRowsForPane ?? null
     this.getAcceptedAgentReply = deps?.getAcceptedAgentReply ?? (() => undefined)
     this.subscribeAgentStatusRowChanges = deps?.subscribeAgentStatusRowChanges ?? (() => () => {})
+    this.subscribeAgentStatusRowChanges((paneKey) => this.onAgentStatusRowChanged(paneKey))
     this.attestAgentHookCompatibilityAuthorityFn =
       deps?.attestAgentHookCompatibilityAuthority ?? null
     this.retireAgentHookCompatibilityAuthorityFn =
       deps?.retireAgentHookCompatibilityAuthority ?? null
+    this.retireUserClosedPaneResumeFn = deps?.retireUserClosedPaneResume ?? null
     this.readHookCliWriterObservationFn = deps?.readHookCliWriterObservation ?? null
     this.checkHookAgentPresenceFn = deps?.checkHookAgentPresence ?? null
     this.subscribeAgentProviderSessionChangesFn = deps?.subscribeAgentProviderSessionChanges ?? null
@@ -276,18 +231,21 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.forgetHookAgentExitFn = deps?.forgetHookAgentExit ?? null
     this.dropAgentStatusForRemovedWorktreeFn = deps?.dropAgentStatusForRemovedWorktree ?? null
     this.canRecoverPersistentLocalPtysFn = deps?.canRecoverPersistentLocalPtys ?? (() => true)
-    this.getPairedDeviceNameFn = deps?.getPairedDeviceName ?? (() => null)
+    const pairedDeviceName = deps?.getPairedDeviceName ?? (() => null)
+    // The owner's view of a teammate's workspace is a device on this computer, named as it is.
+    this.getPairedDeviceNameFn = (pairedDeviceId) =>
+      teammate.isTeammateViewDevice(pairedDeviceId) && !teammate.viewerDeviceOfView(pairedDeviceId)
+        ? this.machineName.read()
+        : pairedDeviceName(pairedDeviceId)
     this.getPairedDeviceAccountFn = deps?.getPairedDeviceAccount ?? (() => null)
-    // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL AiVault sources.
+    // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL/folder AiVault sources.
+    configureRuntimeAiVaultSessionSources(store, deps?.getAdditionalAiVaultCodexHomePaths)
     if (deps?.getAdditionalAiVaultCodexHomePaths) {
-      configureAiVaultSessionSources({
-        getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
-      })
       configureHostReadableTranscriptPathSources({
         getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
       })
     }
-    // Resolve lazily: attachMainWindowServices replaces the initial provider with the daemon adapter later (§4.3).
+    // Resolve lazily: attachMainWindowServices replaces the initial provider with the daemon adapter later.
     this.getLocalProviderFn = deps?.getLocalProvider ?? null
     this.onPtyStopped = deps?.onPtyStopped ?? null
     this.onTerminalAgentStatus = deps?.onTerminalAgentStatus ?? null
@@ -304,8 +262,10 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.agentSessionClaimSigner =
       deps?.agentSessionClaimSigner ?? createEphemeralAgentSessionClaimSigner(this.runtimeId)
     this.onTerminalSideEffects = deps?.onTerminalSideEffects ?? null
-    // ConPTY spawn marks can follow emulator creation; retrofit DA1 (terminal-query-authority.md).
-    registerConptyDa1OverrideInstaller((ptyId) => this.ensureNativeWindowsConptyDa1Override(ptyId))
+    // ConPTY spawn marks can follow emulator creation; retrofit DA1.
+    registerConptyDa1OverrideInstaller((ptyId) =>
+      this.headlessModels.ensureNativeWindowsConptyDa1Override(ptyId)
+    )
     // Apply renderer changes to live emulators too: cursor query parity and per-PTY OSC color reset.
     installRuntimeTerminalViewAttributes(() => this.headlessTerminals.values())
 
@@ -314,7 +274,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
   }
 }
 
-// oxlint-disable-next-line typescript/consistent-type-definitions -- SAFETY: This merge models the constructor-installed canonical methods.
+// oxlint-disable-next-line typescript/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- SAFETY: This merge models the constructor-installed canonical methods.
 export interface OrcaRuntimeWithStateFields
   extends
     RuntimeFileCommandSurface,
@@ -323,4 +283,5 @@ export interface OrcaRuntimeWithStateFields
     RuntimeReviewCommandSurface,
     RuntimeServiceCommandSurface,
     RuntimeSkillCommandSurface,
+    Automations.RuntimeAutomationCommandSurface,
     RuntimeEdgeCommandSurface {}

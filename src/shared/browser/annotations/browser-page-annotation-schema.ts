@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import type { BrowserPageAnnotation } from '../element-grab/browser-grab-types'
+import { GRAB_BUDGET, type BrowserPageAnnotation } from '../element-grab/browser-grab-types'
+import { redactBrowserMetadata } from '../browser-metadata-redaction'
 
 const rectSchema = lazyZodSchema(() =>
   z.object({
@@ -13,16 +14,18 @@ const rectSchema = lazyZodSchema(() =>
 
 const payloadSchema = lazyZodSchema(() =>
   z.object({
-    page: z.object({
-      sanitizedUrl: z.string(),
-      title: z.string(),
-      viewportWidth: z.number(),
-      viewportHeight: z.number(),
-      scrollX: z.number(),
-      scrollY: z.number(),
-      devicePixelRatio: z.number(),
-      capturedAt: z.string()
-    }),
+    page: z
+      .object({
+        sanitizedUrl: z.string(),
+        title: z.string(),
+        viewportWidth: z.number(),
+        viewportHeight: z.number(),
+        scrollX: z.number(),
+        scrollY: z.number(),
+        devicePixelRatio: z.number(),
+        capturedAt: z.string()
+      })
+      .transform(redactBrowserMetadata),
     target: z.object({
       tagName: z.string(),
       selector: z.string(),
@@ -79,6 +82,10 @@ export const browserPageAnnotationSchema: z.ZodType<BrowserPageAnnotation> = laz
     priority: z.enum(['blocking', 'important', 'suggestion']),
     createdAt: z.string(),
     payload: payloadSchema,
+    additionalPayloads: z
+      .array(payloadSchema)
+      .max(GRAB_BUDGET.maxSelectedElements - 1)
+      .optional(),
     imagePaths: z.array(z.string()).optional()
   })
 )

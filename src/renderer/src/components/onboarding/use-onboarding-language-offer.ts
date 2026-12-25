@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { getRendererLanguageDetection } from '../../../../shared/i18n/ui-locale'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
-import { isUsablePluginLanguagePack } from '../../../../shared/plugins/languages/plugin-language-pack-coverage'
+import { isUsablePluginLanguagePack } from '../../../../shared/plugins/languages/plugin-language-pack-usability'
 import { loadLanguagePackCatalog } from '../languages/use-language-pack-catalog'
 import { deviceLanguageOffer } from '../languages/device-language-offer'
 
@@ -14,11 +14,12 @@ export function useOnboardingLanguageOffer(
   lastCompletedStep: number
 ): OnboardingLanguageOffer | null {
   const [freshOnboarding] = useState(() => lastCompletedStep < 0)
-  const settingsEligible = useAppStore(
-    (state) =>
-      state.settings?.uiLanguage === 'system' &&
-      state.settings.pluginSystemEnabled &&
-      state.settings.languagePackSuggestionShown !== true
+  const settingsEligible = useAppStoreKey(
+    'settings',
+    (settings) =>
+      settings?.uiLanguage === 'system' &&
+      settings.pluginSystemEnabled &&
+      settings.languagePackSuggestionShown !== true
   )
   // Why the fallback: detection publishes asynchronously; the renderer default is good until then.
   const detection =

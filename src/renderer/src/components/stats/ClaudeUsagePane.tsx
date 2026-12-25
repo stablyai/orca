@@ -13,7 +13,7 @@ import type {
   ClaudeUsageRange,
   ClaudeUsageScope
 } from '../../../../shared/agent-usage/analytics/claude-usage-types'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageDetails } from './ClaudeUsageDetails'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { ShareUsageButton } from './ShareUsageButton'
@@ -23,6 +23,7 @@ import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { unpricedCostLabel } from './unpriced-cost-label'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const RANGE_OPTIONS: ClaudeUsageRange[] = ['7d', '30d', '90d', 'all']
 const SCOPE_OPTIONS: { value: ClaudeUsageScope; label: string }[] = [
@@ -57,22 +58,22 @@ const RANGE_LABELS: Record<ClaudeUsageRange, string> = {
 export function ClaudeUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const scanState = useAppStore((state) => state.claudeUsageScanState)
-  const failure = useAppStore((state) => state.claudeUsageFailure)
+  const scanState = useAppStoreKey('claudeUsageScanState')
+  const failure = useAppStoreKey('claudeUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStore((state) => state.claudeUsageSummary)
-  const daily = useAppStore((state) => state.claudeUsageDaily)
-  const modelBreakdown = useAppStore((state) => state.claudeUsageModelBreakdown)
-  const projectBreakdown = useAppStore((state) => state.claudeUsageProjectBreakdown)
-  const recentSessions = useAppStore((state) => state.claudeUsageRecentSessions)
-  const scope = useAppStore((state) => state.claudeUsageScope)
-  const range = useAppStore((state) => state.claudeUsageRange)
-  const observeClaudeUsage = useAppStore((state) => state.observeClaudeUsage)
-  const setClaudeUsageEnabled = useAppStore((state) => state.setClaudeUsageEnabled)
-  const refreshClaudeUsage = useAppStore((state) => state.refreshClaudeUsage)
-  const setClaudeUsageScope = useAppStore((state) => state.setClaudeUsageScope)
-  const setClaudeUsageRange = useAppStore((state) => state.setClaudeUsageRange)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const summary = useAppStoreKey('claudeUsageSummary')
+  const daily = useAppStoreKey('claudeUsageDaily')
+  const modelBreakdown = useAppStoreKey('claudeUsageModelBreakdown')
+  const projectBreakdown = useAppStoreKey('claudeUsageProjectBreakdown')
+  const recentSessions = useAppStoreKey('claudeUsageRecentSessions')
+  const scope = useAppStoreKey('claudeUsageScope')
+  const range = useAppStoreKey('claudeUsageRange')
+  const observeClaudeUsage = appStoreActions.observeClaudeUsage
+  const setClaudeUsageEnabled = appStoreActions.setClaudeUsageEnabled
+  const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
+  const setClaudeUsageScope = appStoreActions.setClaudeUsageScope
+  const setClaudeUsageRange = appStoreActions.setClaudeUsageRange
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
 

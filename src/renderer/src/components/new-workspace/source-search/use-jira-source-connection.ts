@@ -1,12 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getTaskSourceCacheScope,
   getTaskSourceRuntimeSettings,
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
 import type { JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
-import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import {
+  getProviderRuntimeContextKey,
+  useProviderRuntimeSessionGeneration
+} from '@/runtime/hosts/observations/provider-runtime-context'
+import { recomputeOn } from '@/lib/recompute-on'
+import { appStoreActions } from '@/store/actions'
 
 export type JiraSourceConnection = {
   status: JiraConnectionStatus | null
@@ -17,6 +22,7 @@ export type JiraSourceConnection = {
 type JiraSourceConnectionState = {
   loadKey: string | null
   status: JiraConnectionStatus | null
+  failed: boolean
 }
 
 const UNLOADED_CONNECTION: JiraSourceConnection = { status: null, loaded: false }
@@ -45,20 +51,29 @@ export function getJiraSourceConnectionRevisionKey(
 export function useJiraSourceConnection(args: {
   enabled: boolean
   sourceContext: TaskSourceContext | null
-}): JiraSourceConnection {
-  const readJiraStatus = useAppStore((state) => state.readJiraStatus)
+}) {
+  const readJiraStatus = appStoreActions.readJiraStatus
   const contextKey = useMemo(
     () => (args.sourceContext ? getTaskSourceCacheScope(args.sourceContext) : null),
     [args.sourceContext]
   )
+  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const revisionKey = useMemo(
-    () => getJiraSourceConnectionRevisionKey(args.sourceContext),
-    [args.sourceContext]
+    () =>
+      recomputeOn([providerRuntimeSessionGeneration], () =>
+        getJiraSourceConnectionRevisionKey(args.sourceContext)
+      ),
+    [args.sourceContext, providerRuntimeSessionGeneration]
   )
-  const connectionRevision = useAppStore((state) =>
-    revisionKey ? (state.jiraConnectionRevisions[revisionKey] ?? 0) : 0
+  const connectionRevision = useAppStoreKey('jiraConnectionRevisions', (jiraConnectionRevisions) =>
+    revisionKey ? (jiraConnectionRevisions[revisionKey] ?? 0) : 0
   )
-  const loadKey = contextKey ? `${contextKey}::${connectionRevision}` : null
+  // Revisions count per runtime session, so the session key keeps equal counts from aliasing across a reconnect.
+  const [retryRevision, setRetryRevision] = useState(0)
+  const retry = useCallback(() => setRetryRevision((revision) => revision + 1), [])
+  const loadKey = contextKey
+    ? `${contextKey}::${revisionKey}::${connectionRevision}::${retryRevision}`
+    : null
   const sourceContextRef = useRef(args.sourceContext)
   // Commit the context before passive reads; discarded/replayed renders must not leak ref values.
   useLayoutEffect(() => {
@@ -67,7 +82,8 @@ export function useJiraSourceConnection(args: {
   const requestedLoadKeyRef = useRef<string | null>(null)
   const [state, setState] = useState<JiraSourceConnectionState>({
     loadKey: null,
-    status: null
+    status: null,
+    failed: false
   })
 
   useEffect(() => {
@@ -80,12 +96,13 @@ export function useJiraSourceConnection(args: {
     void readJiraStatus(sourceContext)
       .then((status) => {
         if (requestedLoadKeyRef.current === loadKey) {
-          setState({ loadKey, status })
+          setState({ loadKey, status, failed: false })
         }
       })
       .catch(() => {
         if (requestedLoadKeyRef.current === loadKey) {
-          setState({ loadKey, status: null })
+          requestedLoadKeyRef.current = null
+          setState({ loadKey, status: null, failed: true })
         }
       })
   }, [args.enabled, loadKey, readJiraStatus])
@@ -94,8 +111,8 @@ export function useJiraSourceConnection(args: {
   return useMemo(
     () =>
       loadKey !== null && state.loadKey === loadKey
-        ? { status: state.status, loaded: true }
-        : UNLOADED_CONNECTION,
-    [loadKey, state]
+        ? { status: state.status, loaded: true, failed: state.failed, retry }
+        : { ...UNLOADED_CONNECTION, failed: false, retry },
+    [loadKey, state, retry]
   )
 }

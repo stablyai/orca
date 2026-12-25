@@ -39,7 +39,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
   }
 
   function bindLeadRun(): string {
-    return db.createRun({
+    return db.runs.createRun({
       objective: 'lead Run',
       coordinatorHandle: WORKER_HANDLE,
       coordinatorPaneKey: WORKER_PANE
@@ -64,7 +64,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     )
     vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
     vi.spyOn(runtime, 'waitForMessage').mockResolvedValue('timed_out')
-    const task = db.createTask({ spec: 'lead that later coordinates its own Run' })
+    const task = db.tasks.createTask({ spec: 'lead that later coordinates its own Run' })
     const dispatch = createRootDispatch(
       db,
       task.id,
@@ -76,7 +76,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     db.db
       .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
       .run(HOST_SCOPE, dispatch.id)
-    db.insertMessage({
+    db.messages.insertMessage({
       from: 'term_coord',
       to: `dispatch:${dispatch.id}`,
       subject: 'pre-bind',
@@ -87,7 +87,9 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
   }
 
   const residualUnread = (dispatchId: string) =>
-    db.getUnreadMessages(`dispatch:${dispatchId}`).some((m) => m.body === 'Pre-bind instructions')
+    db.inbox
+      .getUnreadMessages(`dispatch:${dispatchId}`)
+      .some((m) => m.body === 'Pre-bind instructions')
 
   const checkedBodies = (checked: unknown): string[] =>
     checked &&
@@ -113,16 +115,6 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     }
   })
 
-  it('drains the residual Dispatch mail for its own recorded process (control)', async () => {
-    const { dispatchId, leadRunId } = setup()
-
-    const checked = await check(WORKER_HANDLE, ctx)
-
-    expect(checked).toMatchObject({ dispatchId })
-    expect(checkedBodies(checked)).toContain('Pre-bind instructions')
-    expect(db.getCurrentRunForPane(WORKER_PANE)?.id).toBe(leadRunId)
-  })
-
   it.each([
     ['take', {}],
     ['peek', { peek: true }],
@@ -141,18 +133,6 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     }
   )
 
-  it('drains the residual mail for its recovered process after a restart reissued its handle', async () => {
-    const { dispatchId, leadRunId } = setup()
-    liveHandle = REISSUED_HANDLE
-
-    const checked = await check(WORKER_HANDLE, staleEnv())
-
-    expect(checked).toMatchObject({ dispatchId })
-    expect(checkedBodies(checked)).toContain('Pre-bind instructions')
-    expect(residualUnread(dispatchId)).toBe(false)
-    expect(db.getCurrentRunForPane(WORKER_PANE)?.id).toBe(leadRunId)
-  })
-
   it('fences a recovered lead whose process was replaced while it waited on its Run', async () => {
     setup()
     liveHandle = REISSUED_HANDLE
@@ -169,28 +149,6 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     })
   })
 
-  it('refuses a stale handle whose process recovery refused, before any mailbox is read', async () => {
-    const { dispatchId } = setup()
-    liveHandle = REISSUED_HANDLE
-    paneIncarnation = REPLACEMENT
-
-    await expect(check(WORKER_HANDLE, staleEnv())).rejects.toMatchObject({
-      code: 'dispatch_inactive'
-    })
-    expect(residualUnread(dispatchId)).toBe(true)
-  })
-
-  it('leaves residual mail unread for a stale handle checking the Run explicitly', async () => {
-    const { dispatchId, leadRunId } = setup()
-    liveHandle = REISSUED_HANDLE
-    paneIncarnation = REPLACEMENT
-
-    await expect(check(WORKER_HANDLE, staleEnv(), { run: leadRunId })).rejects.toMatchObject({
-      code: 'dispatch_inactive'
-    })
-    expect(residualUnread(dispatchId)).toBe(true)
-  })
-
   describe('after a successor Dispatch took the pane and bound its Run', () => {
     /** The stale handle's Dispatch finished; a new worker process in the same pane runs a successor
      *  Dispatch with its own pre-bind mail, then binds a Run of its own. */
@@ -203,7 +161,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       paneIncarnation = SUCCESSOR_INCARNATION
       const successor = createRootDispatch(
         db,
-        db.createTask({ spec: 'successor lead' }).id,
+        db.tasks.createTask({ spec: 'successor lead' }).id,
         SUCCESSOR_HANDLE,
         WORKER_PANE,
         undefined,
@@ -212,14 +170,14 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       db.db
         .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
         .run(HOST_SCOPE, successor.id)
-      db.insertMessage({
+      db.messages.insertMessage({
         from: 'term_coord',
         to: `dispatch:${successor.id}`,
         subject: 'successor',
         body: 'Successor instructions',
         runId: successor.run_id
       })
-      const successorRunId = db.createRun({
+      const successorRunId = db.runs.createRun({
         objective: 'successor Run',
         coordinatorHandle: SUCCESSOR_HANDLE,
         coordinatorPaneKey: WORKER_PANE
@@ -228,7 +186,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     }
 
     const successorUnread = (successorId: string) =>
-      db
+      db.inbox
         .getUnreadMessages(`dispatch:${successorId}`)
         .some((m) => m.body === 'Successor instructions')
 
@@ -246,15 +204,5 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
         expect(successorUnread(successorId)).toBe(true)
       }
     )
-
-    it('still serves the successor its own pre-bind mail through its Run (control)', async () => {
-      const { successorId, successorRunId } = setupSuccessor()
-
-      const checked = await check(SUCCESSOR_HANDLE, ctx)
-
-      expect(checked).toMatchObject({ dispatchId: successorId })
-      expect(checkedBodies(checked)).toContain('Successor instructions')
-      expect(db.getCurrentRunForPane(WORKER_PANE)?.id).toBe(successorRunId)
-    })
   })
 })

@@ -52,6 +52,13 @@ export class EphemeralVmRuntimeStoreError extends Error {
   }
 }
 
+export function unreadableRuntimeStoreError(path: string): EphemeralVmRuntimeStoreError {
+  return new EphemeralVmRuntimeStoreError(
+    'runtime_error',
+    `Could not read Orca ephemeral VM runtimes at ${path}; the file is invalid.`
+  )
+}
+
 export function getEphemeralVmRuntimeStorePath(userDataPath: string): string {
   return join(userDataPath, EPHEMERAL_VM_RUNTIMES_FILE)
 }
@@ -112,6 +119,7 @@ export function upsertEphemeralVmRuntimeRollbackRecovery(
       MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES,
       { durable: true }
     )
+    notifyEphemeralVmRuntimesChanged()
   } catch (error) {
     if (error instanceof JsonStringifyByteLimitError) {
       throw new EphemeralVmRuntimeStoreError(
@@ -245,10 +253,7 @@ function readEphemeralVmRuntimeStore(userDataPath: string): LoadedEphemeralVmRun
     }
     return { store, features }
   } catch {
-    throw new EphemeralVmRuntimeStoreError(
-      'runtime_error',
-      `Could not read Orca ephemeral VM runtimes at ${path}; the file is invalid.`
-    )
+    throw unreadableRuntimeStoreError(path)
   }
 }
 
@@ -275,9 +280,12 @@ function writeEphemeralVmRuntimeStore(
       MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES,
       { durable: preparedFeatures.length > 0 || features.features.length > 0 }
     )
-    // Main first so a record gaining its recipe result is never absent from both files.
-    writeWriteAheadRuntimes(userDataPath, writeAhead)
-    notifyEphemeralVmRuntimesChanged()
+    // Main first so a record gaining its recipe result is never absent from both files; invalidate caches even if sidecar write fails.
+    try {
+      writeWriteAheadRuntimes(userDataPath, writeAhead)
+    } finally {
+      notifyEphemeralVmRuntimesChanged()
+    }
     if (!features.writable && requiredFeatures.length > 0) {
       throw new EphemeralVmRuntimeStoreError(
         'runtime_error',

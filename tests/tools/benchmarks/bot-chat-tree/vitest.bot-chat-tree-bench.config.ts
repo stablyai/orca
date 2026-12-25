@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import baseConfig from '../../../../config/vitest.config'
+import { vitestBaseConfig as baseConfig } from '../../../../config/vitest.config'
 
 // Bots chat-tree notice bench; never part of a test run. Driven by bot-chat-tree-bench.mjs beside it.
 export default defineConfig({

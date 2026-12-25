@@ -21,34 +21,12 @@ export type ReconciliationDrafts = {
 
 export type ReconciliationDraftField = keyof ReconciliationDrafts
 
-/** One multi-workspace fold clones each shared map once and indexes read-only openFiles once, avoiding repeated map spreads and file scans per workspace. */
-export type WorktreeTabModelReconciliationBatch = {
-  /** Top-level `AppState` keys this fold already cloned and therefore owns. */
-  readonly ownedStateKeys: Set<string>
-  readonly liveEditorIds: ReadonlySet<string>
-  /** Held across the fold and finished once before the merged patch publishes. */
-  readonly drafts: ReconciliationDrafts
-  /** Draft fields some workspace's patch wrote, so the merged patch carries them. */
-  readonly writtenDraftFields: Set<ReconciliationDraftField>
-}
-
 export function createReconciliationDrafts(state: ReconciledRecords): ReconciliationDrafts {
   return {
     unifiedTabs: tabBucketDraft(state.unifiedTabsByWorktree),
     groups: recordDraft(state.groupsByWorktree),
     activeGroups: recordDraft<string | undefined>(state.activeGroupIdByWorktree),
     layout: recordDraft(state.layoutByWorktree)
-  }
-}
-
-export function createWorktreeTabModelReconciliationBatch(
-  state: Pick<AppState, 'openFiles'> & ReconciledRecords
-): WorktreeTabModelReconciliationBatch {
-  return {
-    ownedStateKeys: new Set<string>(),
-    liveEditorIds: new Set(state.openFiles.map((file) => file.id)),
-    drafts: createReconciliationDrafts(state),
-    writtenDraftFields: new Set()
   }
 }
 

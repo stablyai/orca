@@ -1,4 +1,6 @@
+import { useSyncExternalStore } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export function getProviderRuntimeContextKey(
   settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null | undefined
@@ -21,19 +23,36 @@ export function isEnvironmentRuntimeContextKey(key: string | null | undefined): 
   return key?.startsWith('runtime:') ?? false
 }
 
-export function hasRemoteProviderRuntime(
-  settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null | undefined
-): boolean {
-  return Boolean(settings?.activeRuntimeEnvironmentId?.trim())
+let providerRuntimeSessionGeneration = 0
+const providerRuntimeSessionGenerationListeners = createListenerSet()
+
+export const subscribeProviderRuntimeSessionGeneration =
+  providerRuntimeSessionGenerationListeners.subscribe
+
+export function getProviderRuntimeSessionGeneration(): number {
+  return providerRuntimeSessionGeneration
 }
 
-let providerRuntimeSessionGeneration = 0
+export function useProviderRuntimeSessionGeneration(): number {
+  return useSyncExternalStore(
+    subscribeProviderRuntimeSessionGeneration,
+    getProviderRuntimeSessionGeneration,
+    getProviderRuntimeSessionGeneration
+  )
+}
+
+export function useEnvironmentRuntimeContextKey(environmentId: string | null): string {
+  const generation = useProviderRuntimeSessionGeneration()
+  return `${getEnvironmentRuntimeIdentityKey(environmentId)}#${generation}`
+}
 
 export function bumpProviderRuntimeSessionGeneration(): number {
   providerRuntimeSessionGeneration += 1
+  providerRuntimeSessionGenerationListeners.notify()
   return providerRuntimeSessionGeneration
 }
 
 export function resetProviderRuntimeSessionGenerationForTests(): void {
   providerRuntimeSessionGeneration = 0
+  providerRuntimeSessionGenerationListeners.notify()
 }
