@@ -106,6 +106,16 @@ export class BotChatStallWatch {
     )
   }
 
+  /** A Stop of `turn` that failed: the turn may be reported again after another silent stretch. */
+  rearm(sessionId: string, turn: HungBotTurn): void {
+    const watch = this.watches.get(sessionId)
+    if (watch?.fired === turn.turnItemId) {
+      watch.fired = undefined
+      watch.activityAt = this.now()
+      this.schedule(sessionId, watch)
+    }
+  }
+
   end(sessionId: string): void {
     const watch = this.watches.get(sessionId)
     if (watch) {
