@@ -42,6 +42,7 @@ const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   openclaw: true,
   copilot: true,
   grok: true,
+  perplexity: true,
   devin: true,
   ante: true,
   trae: true,

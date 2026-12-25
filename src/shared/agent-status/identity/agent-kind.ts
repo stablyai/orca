@@ -45,6 +45,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   openclaw: 'openclaw',
   copilot: 'copilot',
   grok: 'grok',
+  perplexity: 'perplexity',
   devin: 'devin',
   ante: 'ante',
   trae: 'trae',

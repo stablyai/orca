@@ -44,6 +44,8 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   openclaw: 'openclaw',
   copilot: 'github-copilot',
   grok: 'grok',
+  // The community skills CLI has no Perplexity target key yet.
+  perplexity: null,
   devin: 'devin',
   ante: null,
   // Only TRAE CN ships the traecli alias Orca detects.
