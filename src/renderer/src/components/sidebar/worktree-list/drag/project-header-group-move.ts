@@ -204,21 +204,25 @@ export function commitProjectHeaderGroupMove(args: {
     .map((repoId) => args.repoById.get(repoId))
     .filter((repo): repo is Repo => repo !== undefined)
   const repoOrderRankById = getLogicalRepoOrderRankById(args.orderedRepoIds)
-  // Why: append after the siblings' effective ranks; the backend default ignores fallback ranks.
+  // Why: append after every member's effective rank, filtered-out ones included; the backend default ignores fallback ranks.
+  const appendRanks = [
+    ...siblings.map((repo, index) =>
+      getEffectiveProjectGroupManualRank(repo, repoOrderRankById, index)
+    ),
+    ...args.liveRepos
+      .filter((repo) => repo.projectGroupId === drop.groupId)
+      .map((repo) => getEffectiveProjectGroupManualRank(repo, repoOrderRankById))
+  ].filter(Number.isFinite)
   const order =
-    siblings.length === 0
-      ? undefined
-      : drop.dropIndex === null
-        ? Math.max(
-            ...siblings.map((repo, index) =>
-              getEffectiveProjectGroupManualRank(repo, repoOrderRankById, index)
-            )
-          ) + 1
-        : getProjectGroupOrderForSidebarDrop({
-            siblings,
-            dropIndex: drop.dropIndex,
-            repoOrderRankById
-          })
+    drop.dropIndex !== null && siblings.length > 0
+      ? getProjectGroupOrderForSidebarDrop({
+          siblings,
+          dropIndex: drop.dropIndex,
+          repoOrderRankById
+        })
+      : appendRanks.length > 0
+        ? Math.max(...appendRanks) + 1
+        : undefined
   for (const twin of twins) {
     args.onCommitProjectGroupOrder(twin, drop.groupId, order)
   }
