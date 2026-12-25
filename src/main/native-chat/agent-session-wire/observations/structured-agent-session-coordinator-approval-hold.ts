@@ -63,9 +63,9 @@ export class CoordinatorApprovalHolds {
     this.holds.delete(sessionId)
   }
 
-  clear(): void {
-    this.holds.forEach(({ timer }) => clearTimeout(timer))
-    this.holds.clear()
+  /** The host is stopping; a reopened chat does not alert for an approval it already had. */
+  releaseAll(): void {
+    this.holds.forEach((hold, sessionId) => this.release(sessionId, hold))
   }
 
   private releaseAfter(sessionId: string, hold: ApprovalHold, delayMs: number): void {

@@ -181,7 +181,6 @@ export class TurnCompletionSubscriberRegistry {
       event.type === 'completion' ? event.completion.sessionId : event.prompt.sessionId
     const approval =
       event.type === 'prompt' && solePrompt && !event.prompt.asksOnlyQuestions ? event : null
-    const alerts: StructuredAgentSessionTurnCompletionSubscriber[] = []
     let routed: Promise<ApprovalCoordinator | null> | void = undefined
     const deliver = (subscriber: StructuredAgentSessionTurnCompletionSubscriber): void => {
       if (
@@ -191,7 +190,6 @@ export class TurnCompletionSubscriberRegistry {
         return
       }
       if (approval && subscriber.userNotifications) {
-        alerts.push(subscriber)
         return
       }
       try {
@@ -217,26 +215,23 @@ export class TurnCompletionSubscriberRegistry {
       }
     }
     if (approval && routed) {
-      this.approvalHolds.start(approval.prompt, routed, () => this.alert(alerts, approval))
+      this.approvalHolds.start(approval.prompt, routed, () => this.alert(approval))
     } else if (approval) {
-      this.alert(alerts, approval)
+      this.alert(approval)
     }
   }
 
-  private alert(
-    subscribers: readonly StructuredAgentSessionTurnCompletionSubscriber[],
-    event: PromptEdge
-  ): void {
-    for (const subscriber of subscribers) {
-      const { id, sessionId } = subscriber
-      const listed = sessionId === undefined ? this.hostWide : this.bySession.get(sessionId)
-      if (listed?.get(id) !== subscriber) {
+  /** Reads who listens now: a client may have reconnected during the hold. */
+  private alert(event: PromptEdge): void {
+    const scoped = this.bySession.get(event.prompt.sessionId)
+    for (const subscriber of [...this.hostWide.values(), ...(scoped?.values() ?? [])]) {
+      if (!subscriber.userNotifications || !hearsTurnCompletionEdge(subscriber, 'prompt-aware')) {
         continue
       }
       try {
         subscriber.emit(event)
       } catch {
-        this.remove(id)
+        this.remove(subscriber.id)
       }
     }
   }
