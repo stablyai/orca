@@ -6,7 +6,6 @@ import {
 } from './runtime-environment-verified-runtime'
 import type { RuntimeEnvironmentCall } from '../requests/runtime-environment-call'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestGuard,
@@ -22,7 +21,10 @@ import type {
 } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { publishRuntimeEnvironmentDiagnostics } from '../status/runtime-environment-diagnostics-broadcast'
-import { sharedControlEnvironmentPolicy } from './runtime-environment-shared-control-policy'
+import {
+  desktopRuntimeClientCapabilities,
+  sharedControlEnvironmentPolicy
+} from './runtime-environment-shared-control-policy'
 import {
   clearSharedControlAnswerSource,
   setSharedControlAnswerSource
@@ -97,7 +99,7 @@ export function sendRemoteRuntimeConnectionRequest<TResult>(
       pairingKey,
       connection: new RemoteRuntimeRequestConnection(
         pairedConnection,
-        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+        desktopRuntimeClientCapabilities(environmentId),
         // Work that waits on a ready connection starts when the socket is, whatever opened it.
         () => noteRemoteRuntimeConnectionReady(environmentId)
       )

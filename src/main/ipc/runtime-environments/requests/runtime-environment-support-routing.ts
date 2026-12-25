@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
@@ -112,7 +112,12 @@ export function executeSupportRoutedCall(
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined
         ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'one-shot')
-        : sendDesktopOneShotRequest(route.connection, args),
+        : sendDesktopOneShotRequest(
+            route.connection,
+            args,
+            undefined,
+            desktopRuntimeClientCapabilities(route.environment.id)
+          ),
     markUsed: (environmentId, response) => {
       if (response.ok && args.recordUsage !== false) {
         const { runtimeId } = response._meta
@@ -176,7 +181,7 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
         args.timeoutMs,
         callbacks,
         {
-          clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+          clientCapabilities: desktopRuntimeClientCapabilities(args.environment.id),
           signal: args.signal,
           ...(args.background ? { idlePassive: true } : {})
         }

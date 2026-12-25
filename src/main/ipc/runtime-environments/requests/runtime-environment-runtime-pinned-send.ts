@@ -1,6 +1,7 @@
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { sendRemoteRuntimeSharedControlRequestOnRuntime } from '../connections/runtime-environment-request-connections'
 import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 import { runtimeEnvironmentChangedFailure } from './runtime-environment-revision-guard'
@@ -9,17 +10,23 @@ import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 /** A one-shot socket that sends only after its own `status.get` names `expectedRuntimeId`; null otherwise. */
 async function sendOneShotRequestOnRuntime(
   connection: PairedRuntimeConnection,
+  environmentId: string,
   call: RuntimeEnvironmentCall,
   expectedRuntimeId: string
 ): Promise<RuntimeRpcResponse<unknown> | null> {
   let otherRuntime = false
   try {
-    return await sendDesktopOneShotRequest(connection, call, (status) => {
-      otherRuntime = !status.ok || status.result.runtimeId !== expectedRuntimeId
-      if (otherRuntime) {
-        throw new Error('Runtime changed before sending')
-      }
-    })
+    return await sendDesktopOneShotRequest(
+      connection,
+      call,
+      (status) => {
+        otherRuntime = !status.ok || status.result.runtimeId !== expectedRuntimeId
+        if (otherRuntime) {
+          throw new Error('Runtime changed before sending')
+        }
+      },
+      desktopRuntimeClientCapabilities(environmentId)
+    )
   } catch (error) {
     if (otherRuntime) {
       return null
@@ -43,7 +50,12 @@ export async function sendSupportRoutedCallOnRuntime(
           call,
           expectedRuntimeId
         )
-      : await sendOneShotRequestOnRuntime(route.connection, call, expectedRuntimeId)
+      : await sendOneShotRequestOnRuntime(
+          route.connection,
+          route.environment.id,
+          call,
+          expectedRuntimeId
+        )
   return response ?? runtimeEnvironmentChangedFailure(route.environment, call.method)
 }
 
@@ -54,6 +66,11 @@ export function sendEnvelopedOneShotCall(
   expectedRuntimeId: string | undefined
 ): Promise<RuntimeRpcResponse<unknown>> {
   return expectedRuntimeId === undefined
-    ? sendDesktopOneShotRequest(route.connection, call)
+    ? sendDesktopOneShotRequest(
+        route.connection,
+        call,
+        undefined,
+        desktopRuntimeClientCapabilities(route.environment.id)
+      )
     : sendSupportRoutedCallOnRuntime(route, call, expectedRuntimeId, 'one-shot')
 }
