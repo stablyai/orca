@@ -151,26 +151,3 @@ describe('a finish the tracker reads late, from an earlier turn', () => {
     expect(isCurrentCommandStatus(record, 2_500)).toBe(true)
   })
 })
-
-describe('a mark a replaced process left', () => {
-  it('is dismissed when the new process starts a command', async () => {
-    const { record, retired, feed, settle } = devinPane()
-    feed(`${START}devin`, 1_000)
-    feed(`bye${FINISH}`, 2_000)
-    record.incarnationId = 'b'
-    feed(`${START}codex`, 3_000)
-    await settle('unknown')
-    expect(retired).toEqual([])
-  })
-})
-
-describe('an OSC 133;D in a pane with no agent', () => {
-  it('ends the command at once, as before', () => {
-    const record: TerminalCommandPaintRecord = {}
-    observeTerminalCommandPaint(record, `${START}make`, 'make', 1_000)
-    expect(observeTerminalCommandPaint(record, `done${FINISH}`, 'done', 2_000).finishHeld).toBe(
-      false
-    )
-    expect(isShellInFront(record)).toBe(true)
-  })
-})

@@ -1,7 +1,7 @@
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '../../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
 import { isPaneSleepingInView } from '@/lib/workspace/sleep/worktree-sleep-intent'

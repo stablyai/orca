@@ -22,7 +22,7 @@ import {
 import type {
   StructuredAgentSessionPendingSend,
   StructuredAgentSessionUploadFailureReason
-} from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 /** One shared value, so a rebuilt map re-renders no row still sending. */
 const STRUCTURED_AGENT_SESSION_DELIVERY_SENDING: NativeChatDeliveryNotice = { sending: true }

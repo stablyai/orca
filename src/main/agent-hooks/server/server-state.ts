@@ -57,6 +57,8 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     /** The host's word that the pane's shell holds its PTY alone, whatever launch it ran; null
      *  where the host gives none (remote, Windows), so a command mark stands as on main. */
     confirmShellAlone?(paneKey: string, agent?: string): Promise<boolean | null>
+    /** The command line of the agent in the pane's foreground; null where the host can't read it. */
+    readForegroundCommandLine?(paneKey: string, agent: string): Promise<string | null>
     /** The pane's agent ended, proven: its process gone, its shell alone, or its own end hook. `process`: the
      *  ended local agent's own, when known. */
     agentExited?(paneKey: string, process?: AgentProcessIdentity): void
@@ -127,7 +129,8 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
             ? { sessionOwner: presence.process }
             : {}),
           // A shared host's conversation never leaves a saved record, so one is the pane's.
-          executionHost: row ? (legacy ? cliWriterTopology(row) : 'shared') : 'pane-owned'
+          executionHost: row ? (legacy ? cliWriterTopology(row) : 'shared') : 'pane-owned',
+          ...(row?.attachedFrom ? { attachedClient: true as const } : {})
         }
       : null
   }

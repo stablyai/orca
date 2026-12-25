@@ -31,7 +31,7 @@ import {
 import {
   markEditsDropped,
   unmarkDroppedEdits
-} from '@/components/editor/save/flush/edits-dropped-on-close'
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { noteUnsavedTextShown } from '../../slices/editor/hydration/moved-project-edits'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
