@@ -1,5 +1,6 @@
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { runtimeEnvIdOf } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
 import {
@@ -64,6 +65,13 @@ export function registerSessionHandlers(
   // WSL move rewrote under this window before main reloads it.
   const isFenced = (hostId?: string | null): boolean =>
     isSessionPartitionFenced(store, runtime, hostId)
+
+  const noteSaved = (hostId: string | null | undefined, windowKey: string): void => {
+    const environmentId = runtimeEnvIdOf(hostId)
+    if (environmentId) {
+      runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(environmentId, windowKey)
+    }
+  }
 
   const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
   registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
@@ -140,8 +148,9 @@ export function registerSessionHandlers(
         ? { ...stored, ...unsavedTextOnly(stored, full) }
         : full
       runWithDraftWriteWindow(senderWindowKey, () => {
-        store.setWorkspaceSession(next, hostId)
+        store.parts.sessionSnapshots.setWorkspaceSession(next, hostId)
       })
+      noteSaved(hostId, senderWindowKey)
       recordSessionWriteTrace({
         op: 'set',
         hostId,
@@ -183,8 +192,9 @@ export function registerSessionHandlers(
       return { status: 'unchanged', ...(unkept ? { unkept } : {}) }
     }
     runWithDraftWriteWindow(senderWindowKey, () => {
-      store.patchWorkspaceSession(save, hostId, written)
+      store.parts.sessionSnapshots.patchWorkspaceSession(save, hostId, written)
     })
+    noteSaved(hostId, senderWindowKey)
     if (partitionAdvance) {
       advanceSavedPartitionForViewWrite({
         hostId: normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID,

@@ -20,8 +20,6 @@ import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/a
 import { createReadStatusPass } from './inactive-antigravity-read-status'
 import { isWithinReadFloor, prepareInactiveRunner } from './service-inactive-antigravity-runner'
 
-export { isWithinReadFloor, prepareInactiveRunner }
-
 export const INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS = 1_500
 const INACTIVE_FLUSH_BATCH_SIZE = 5
 const INACTIVE_FLUSH_INTERVAL_MS = 10_000

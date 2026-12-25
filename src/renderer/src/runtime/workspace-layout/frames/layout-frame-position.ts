@@ -23,7 +23,7 @@ type StreamPosition = {
   /** The publishing process's stream identity: a restarted main counts its positions anew. */
   epoch?: string
   /** Requests a read-only resync from the stream's owner when waiting makes no progress. */
-  resync?: () => void
+  resync?: (reason?: string) => void
   waiters: Waiter[]
 }
 
@@ -193,13 +193,18 @@ export function layoutFramesFlowing(key: string = LOCAL_LAYOUT_STREAM): boolean 
 /** The window opened its stream: replies wait for its frames, even before the first. */
 export function beginLayoutFramePositions(
   key: string = LOCAL_LAYOUT_STREAM,
-  onStall?: () => void
+  onStall?: (reason?: string) => void
 ): void {
   const entry = streamOf(key)
   entry.stream = 'coming'
   if (onStall !== undefined) {
     entry.resync = onStall
   }
+}
+
+/** Asks the stream's owner for a fresh snapshot, with the texts and pages main holds now. */
+export function resyncLayoutFrames(key: string, reason: string): void {
+  streams.get(key)?.resync?.(reason)
 }
 
 /** Detach a closing stream's stall-resync hook without clearing a newer stream's hook. */

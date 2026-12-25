@@ -70,7 +70,7 @@ export type AssignResult = { outcome: AssignOutcome; assignmentEpoch: number }
 export type RunTransactionSync = <T>(operation: () => T) => T
 
 // Whether a push keeps the object's host data instead of installing its device set. Once the
-// edge director has assigned the host here (`native`: host-relay-director.ts DIRECTOR_URL_KEY),
+// edge director has assigned the host here (`native`: host-relay/director-placement.ts DIRECTOR_URL_KEY),
 // the object alone holds the host's devices: phones paired and revoked since never reached the
 // legacy director's database. A legacy push for the account the row names, onto this cell while
 // the host is already here, then only sets the epoch (it still moves forward, so desktops

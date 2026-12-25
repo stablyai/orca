@@ -44,7 +44,7 @@ import {
 import { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
 
 /** A look still going after this long awake is stopped on its host and recorded as stopped. */
-export const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
+const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
 export const LOOK_FAILURE_CODES = {
   unfinished: botFailure('lookUnfinished'),
   timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }),
@@ -53,10 +53,10 @@ export const LOOK_FAILURE_CODES = {
   asleep: botFailure('lookAsleep')
 }
 
-export const LOOK_FAILURES = botFailureEnglishTable(LOOK_FAILURE_CODES)
+const LOOK_FAILURES = botFailureEnglishTable(LOOK_FAILURE_CODES)
 
-export type LookNowRefusal = 'not_found' | 'unsupported' | 'off' | 'paused' | 'running'
-export type LookNowOutcome = { started: true } | { refused: LookNowRefusal }
+type LookNowRefusal = 'not_found' | 'unsupported' | 'off' | 'paused' | 'running'
+type LookNowOutcome = { started: true } | { refused: LookNowRefusal }
 
 function failureOf(ended: BotTurnEnd | 'timed_out'): string | undefined {
   if (ended === 'timed_out') {
@@ -331,5 +331,3 @@ export class BotLookAroundRunner {
     return failure !== undefined && !gate.deferred()
   }
 }
-
-export type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'

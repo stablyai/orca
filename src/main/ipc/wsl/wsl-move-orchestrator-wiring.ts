@@ -24,6 +24,7 @@ import {
   settleWslMoveOnly
 } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-settle'
 import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
+import { mayHaveLocalWslMoveWork } from './wsl-move-local-work'
 import { onNextWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { wslMovedDistroVerdict } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-moved-distro-check'
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
@@ -106,6 +107,7 @@ function createOrchestrator(
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)
       ),
+    mayHaveWork: (distro) => mayHaveLocalWslMoveWork(store, userDataPath, distro),
     hostRemovalPending: async (distro) => await wslHostRemovalPending(userDataPath, distro),
     hasHost: async (distro) =>
       (await getWslHostService()?.recordForEnvironment(defaultWslOrcadEnvironmentId(distro))) !=

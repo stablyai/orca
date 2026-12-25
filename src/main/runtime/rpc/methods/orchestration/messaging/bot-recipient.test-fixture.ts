@@ -235,14 +235,14 @@ export function serveLiveChats(): void {
 
 /** WORKER dispatched on a Run that Ranger's thread coordinates. */
 export function dispatchWorker(db: OrchestrationDb) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Ranger run',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
   })
-  const task = db.createTask({ runId: run.id, spec: 'ask Docs' })
-  return db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: run.id, spec: 'ask Docs' })
+  return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `orca_session_id:${WORKER}`,
     creator: { kind: 'system' },

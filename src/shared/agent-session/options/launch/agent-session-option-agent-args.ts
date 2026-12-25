@@ -76,7 +76,7 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--thinking',
     '--workload'
   ],
-  // Pi 1.5.0 parseArgs (dist/cli/args.js); --mode, --use-theme, --tui-mode refuse dash-leading values.
+  // Pi 1.12.0 parseArgs (dist/cli/args.js) and --agent-dir; --mode, --use-theme, --tui-mode refuse dash-leading values.
   pi: [
     '--provider',
     '--model',
@@ -89,6 +89,7 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--session-id',
     '--fork',
     '--session-dir',
+    '--agent-dir',
     '--models',
     '--tools',
     '-t',

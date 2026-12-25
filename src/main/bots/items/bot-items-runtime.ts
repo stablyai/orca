@@ -92,8 +92,8 @@ export class BotItemsHost {
     this.usageLimitWaits = new BotItemUsageLimitWaits({
       store: () => this.openedStore(),
       join: this.join,
-      sessionOf: (dispatchId) => {
-        const session = db()?.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+      sessionOf: (id) => {
+        const session = db()?.dispatches.getDispatchContextById(id)?.assignee_orca_session_id
         return session ? deps.chatRoot(session) : null
       },
       root: deps.chatRoot,
