@@ -4,6 +4,7 @@ import {
   type MobileBrowserTunnelEvent
 } from '../../../src/shared/browser/network/tunnels/mobile-browser-tunnel-protocol'
 import { OrcaProxiedBrowser } from '../../modules/orca-proxied-browser/src'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { translate } from '../i18n/mobile-i18n'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bridgeProxiedBrowserToTunnel, proxiedBrowserStoreId } from './mobile-browser-local-proxy'
@@ -183,7 +184,7 @@ export function useMobileBrowserLocalTunnel(
         if (!disposed) {
           set({
             status: 'failed',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           })
         }
       })

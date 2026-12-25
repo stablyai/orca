@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ComponentProps } from 'react'
 import { useWindowDimensions, View } from 'react-native'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { translate } from '../i18n/mobile-i18n'
 import type { BridgeBrowserViewEnding } from '../mobile-web-shell/bridge/native-capabilities/bridge-browser-verbs'
 import { useShellLocalBrowser } from '../platform/shell-local-browser'
@@ -31,7 +32,7 @@ const FIRST_ADDRESS_WAIT_MS = 10_000
 
 function failureMessage(error: unknown): string {
   return translate('browser.surface.localFailed', 'Streaming from the host: {{reason}}', {
-    reason: error instanceof Error ? error.message : String(error)
+    reason: errorMessage(error)
   })
 }
 
