@@ -1,5 +1,5 @@
 import { BotShareNameChanges } from './sharing/bot-share-name-changes'
-import { persistBotProtection } from './bot-protection'
+import { saveBotProtection } from './bot-protection'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -235,7 +235,6 @@ export class BotController {
       if (updates === null) {
         return home.bot
       }
-      this.deleting.assertMayUpdate(home.bot, updates)
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
       )
@@ -269,11 +268,14 @@ export class BotController {
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
       }
-      if (updates.protected !== undefined) {
-        await persistBotProtection(store, bot.protected, next, this.deps)
-      }
       return next
     })
+  }
+
+  /** The only way to change deletion protection: `update` neither commits it at once nor checks for a
+   *  delete under way. */
+  setProtected(botId: string, value: boolean): Promise<Bot> {
+    return this.serialize(() => saveBotProtection(this.deps, this.deleting, botId, value))
   }
 
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With

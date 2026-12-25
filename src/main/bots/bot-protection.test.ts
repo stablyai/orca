@@ -83,7 +83,7 @@ describe('protected bots', () => {
     const { bots, records, removeBot } = controllerWith(
       makeTestBot({ id: 'bot-1', name: 'Reviewer' })
     )
-    await bots.update('bot-1', { protected: true })
+    await bots.setProtected('bot-1', true)
     const refusal =
       'Bot "Reviewer" is protected from deletion. Clear it with bots.update ({ protected: false }) before deleting the bot.'
 
@@ -93,16 +93,31 @@ describe('protected bots', () => {
     await expect(bots.delete({ botId: 'bot-1' })).rejects.toThrow(refusal)
     expect(removeBot).not.toHaveBeenCalled()
 
-    await bots.update('bot-1', { protected: false })
+    await bots.setProtected('bot-1', false)
     await expect(bots.delete({ botId: 'bot-1' })).resolves.toEqual({ deleted: true })
     expect(removeBot).toHaveBeenCalledOnce()
+  })
+
+  it('unprotects and removes the record of a bot whose folder now holds another bot', async () => {
+    const { bots, removeBot, filesystem } = controllerWith(
+      makeTestBot({ id: 'bot-1', name: 'Reviewer', protected: true })
+    )
+    vi.mocked(filesystem.readText).mockResolvedValue('{"id":"bot-2"}')
+
+    await expect(bots.setProtected('bot-1', false)).resolves.toMatchObject({ protected: false })
+    await expect(bots.delete({ botId: 'bot-1', deleteFolder: true })).rejects.toThrow(
+      'bot_folder_not_owned'
+    )
+    expect(removeBot).not.toHaveBeenCalled()
+    await expect(bots.delete({ botId: 'bot-1' })).resolves.toEqual({ deleted: true })
+    expect(filesystem.writeText).not.toHaveBeenCalled()
   })
 
   it('a protection saved first stops the delete before its cleanup', async () => {
     const { bots, removeBot } = controllerWith(makeTestBot({ id: 'bot-1', name: 'Reviewer' }))
     const cleanup = vi.fn(async () => undefined)
 
-    const protect = bots.update('bot-1', { protected: true })
+    const protect = bots.setProtected('bot-1', true)
     const deletion = bots.delete({ botId: 'bot-1' }, false, cleanup)
 
     await expect(protect).resolves.toMatchObject({ protected: true })
@@ -127,7 +142,7 @@ describe('protected bots', () => {
     await vi.waitFor(() => expect(cleanup).toHaveBeenCalledOnce())
     // The queue is free while cleanup waits: an ordinary edit goes through at once.
     await expect(bots.update('bot-1', { paused: true })).resolves.toMatchObject({ paused: true })
-    await expect(bots.update('bot-1', { protected: true })).rejects.toThrow('is being deleted')
+    await expect(bots.setProtected('bot-1', true)).rejects.toThrow('is being deleted')
     finishCleanup()
 
     await expect(deletion).resolves.toEqual({ deleted: true })
@@ -171,7 +186,7 @@ describe('protected bots', () => {
       })
     ).rejects.toThrow('unsaved drafts')
 
-    await expect(bots.update('bot-1', { protected: true })).resolves.toMatchObject({
+    await expect(bots.setProtected('bot-1', true)).resolves.toMatchObject({
       protected: true
     })
     expect(removeBot).not.toHaveBeenCalled()
@@ -186,7 +201,7 @@ describe('protected bots', () => {
     const teammate = { runtime: { bots }, callerScope: scope } as unknown as RpcContext
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only callerScope and caller before runtime.bots.
     const agent = { runtime: { bots }, caller: { kind: 'local-cli' } } as unknown as RpcContext
-    await bots.update('bot-1', { protected: true })
+    await bots.setProtected('bot-1', true)
 
     await expect(updateBot(params, teammate)).rejects.toThrow(refusal)
     await expect(updateBot(params, agent)).rejects.toThrow(refusal)
@@ -219,7 +234,7 @@ describe('protected bots', () => {
       onDisk.push(records[0]?.protected)
     })
 
-    await bots.update('bot-1', { protected: true })
+    await bots.setProtected('bot-1', true)
 
     expect(onDisk).toEqual([true])
   })
@@ -230,7 +245,7 @@ describe('protected bots', () => {
     )
     flushToDisk.mockRejectedValue(new Error('disk full'))
 
-    await expect(bots.update('bot-1', { protected: false })).rejects.toThrow('disk full')
+    await expect(bots.setProtected('bot-1', false)).rejects.toThrow('disk full')
 
     expect(records[0]?.protected).toBe(true)
     await expect(bots.delete({ botId: 'bot-1' })).rejects.toThrow('is protected from deletion')
@@ -244,7 +259,7 @@ describe('protected bots', () => {
     const lost = new ProfileStateWriterError('writer-exit', 'writer exited', 'indeterminate')
     flushToDisk.mockRejectedValueOnce(lost).mockRejectedValueOnce(new Error('revision changed'))
 
-    await expect(bots.update('bot-1', { protected: false })).rejects.toMatchObject({
+    await expect(bots.setProtected('bot-1', false)).rejects.toMatchObject({
       message: expect.stringContaining('check it again after Orca restarts'),
       cause: lost
     })
@@ -252,7 +267,7 @@ describe('protected bots', () => {
 
     // An undo that reaches the disk settles it: the save simply failed.
     flushToDisk.mockRejectedValueOnce(lost)
-    await expect(bots.update('bot-1', { protected: false })).rejects.toBe(lost)
+    await expect(bots.setProtected('bot-1', false)).rejects.toBe(lost)
   })
 
   it('discards a bot whose making failed even if it was protected meanwhile', async () => {
@@ -266,7 +281,7 @@ describe('protected bots', () => {
       made,
       pkg,
       async (bot) => {
-        await bots.update(bot.id, { protected: true })
+        await bots.setProtected(bot.id, true)
         throw new Error('install failed')
       }
     )

@@ -42,12 +42,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }
-    // Its save can fail after the record changed, which would skip what another field's change needs next.
+    // Saved apart from the other fields, in the profile alone, so one sent with it would be lost.
     if (Object.keys(u).length > 1) {
       throw new InvalidArgumentError(
         'Change deletion protection on its own, without other updates.'
       )
     }
+    return { bot: await context.runtime.bots.setProtected(params.botId, u.protected) }
   }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)

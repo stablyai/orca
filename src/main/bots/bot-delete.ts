@@ -78,8 +78,8 @@ export class BotDeletionsInFlight {
   private readonly turns = new Map<string, Promise<void>>()
   private readonly cleaning = new Set<string>()
 
-  assertMayUpdate(bot: Bot, updates: Pick<Bot, 'protected'>): void {
-    if (updates.protected === true && this.cleaning.has(bot.id)) {
+  assertMayProtect(bot: Bot): void {
+    if (this.cleaning.has(bot.id)) {
       throw new Error(`Bot "${bot.name}" is being deleted, so it can't be protected now.`)
     }
   }
@@ -106,7 +106,7 @@ export type BotDeleteContext = {
 }
 
 /** Checks in the queue, then runs the caller's cleanup outside it, so other bots' writes and
- *  side-chat handovers don't wait on sign-outs. `update` won't protect the bot until it ends. */
+ *  side-chat handovers don't wait on sign-outs. `setProtected` won't protect the bot until it ends. */
 export function deleteBot(
   context: BotDeleteContext,
   params: BotDeleteParams,
