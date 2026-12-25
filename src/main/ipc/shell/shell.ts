@@ -109,7 +109,8 @@ async function openInExternalEditor(
   }
   try {
     // VS Code and Cursor derive --remote wsl+<distro> from UNC paths.
-    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, target.path))
+    const { path, sharePath: wslSharePath } = target
+    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, path, { wslSharePath }))
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }
@@ -129,7 +130,7 @@ async function openWithSystemDefault(
   textInEditor: boolean,
   location?: RuntimeFileOpenPosition
 ): Promise<ShellOpenFileResult> {
-  // Why owned resolution: a WSL host's file opens in place through its `\\wsl.localhost` share.
+  // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
   const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
   if (!target.ok) {
     return 'failed'
