@@ -139,7 +139,7 @@ export class RuntimeRemoteFetchController {
         }
         const existing = this.fetchInflight.get(key)
         if (existing) {
-          return existing
+          return waitForPromiseWithSignal(existing, options.signal)
         }
         const promise = this.enqueueRemoteFetch(
           key,
@@ -184,7 +184,7 @@ export class RuntimeRemoteFetchController {
         }
         const existing = this.fetchInflight.get(key)
         if (existing) {
-          return existing
+          return waitForPromiseWithSignal(existing, options.signal)
         }
         const promise = this.enqueueRemoteFetch(
           remoteKey,

@@ -184,18 +184,18 @@ setTimeout(() => process.exit(1), 8000);
     const first = controller.getOrStartRemoteTrackingBaseRefresh(repoPath, base).finally(() => {
       firstSettled = true
     })
-    const shared = controller.getOrStartRemoteTrackingBaseRefresh(repoPath, base)
     await expect
       .poll(async () => Boolean(await readFile(attemptsFile, 'utf8').catch(() => '')), {
         timeout: 2000
       })
       .toBe(true)
 
+    const shared = controller.getOrStartRemoteTrackingBaseRefresh(repoPath, base)
     const queued = controller.getOrStartRemoteTrackingBaseRefresh(repoPath, topic)
-    const queuedResult = await queued
+    const [joined, queuedResult] = await Promise.all([shared, queued])
     const settledWhilePredecessorActive = !firstSettled
 
-    const [failed, joined] = await Promise.all([first, shared])
+    const failed = await first
     const attempts = (await readFile(attemptsFile, 'utf8')).trim().split('\n').map(Number)
     expect(settledWhilePredecessorActive).toBe(true)
     expect(queuedResult).toEqual({ ok: false, errorKind: 'git_error' })
