@@ -3892,9 +3892,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "不再显示",
-        "titleOne": "macOS 刚刚显示了一个文件访问提示",
+        "fileAccessTitle": "macOS 请求了文件访问权限",
         "titleMany": "macOS 显示了 {{count}} 次文件访问提示",
-        "subtitle": "开启完全磁盘访问权限后，就不会再弹出这些文件访问提示",
+        "subtitle": "开启完全磁盘访问权限可减少这类提示。",
         "enable": "开启完全磁盘访问权限",
         "close": "关闭"
       },
@@ -15046,6 +15046,7 @@
           "forceUpdate": "强制更新",
           "chip": "WSL",
           "notStartedAsWslHost": "此服务器由 SSH 主机启动，因此无法将项目移到这里。请将其作为 WSL 主机重启以解决此问题",
+          "distroIdUnproven": "此服务器启动时缺少 Windows 为此发行版分配的 ID，因此无法将项目移到这里。请重启它以解决此问题",
           "restartAsWslHost": {
             "button": "作为 WSL 主机重启",
             "title": "要作为 WSL 主机重启吗？",
@@ -22333,11 +22334,11 @@
           "off": "关闭",
           "fast": "快速",
           "minimal": "最小",
-          "low": "低",
-          "medium": "中",
-          "high": "高",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
           "xhigh": "极高",
-          "max": "最大",
+          "max": "Max",
           "ultra": "极致",
           "persistent": "持续",
           "standard": "标准",
@@ -22394,7 +22395,7 @@
         "commandAttachmentsUnsupported": "使用聊天会话命令前，请先移除附件",
         "optionValueShort": {
           "minimal": "最小",
-          "medium": "中",
+          "medium": "Med",
           "xhigh": "极高"
         },
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
@@ -22664,7 +22665,11 @@
         "attach": "添加附件",
         "tooManyAttachments": "每个回答最多可附加 {{count}} 个文件。",
         "noAttachments": "此问题仅允许选择选项，不能附加文件。",
-        "attachFolded": "请展开问题以在回答中添加附件。"
+        "attachFolded": "请展开问题以在回答中添加附件。",
+        "backToDraft": "返回草稿",
+        "less": "收起",
+        "full": "全文",
+        "question": "问题"
       },
       "approval": {
         "title": "允许 {{value0}}？",
@@ -22847,6 +22852,7 @@
         "accountNotMovedToUnknown": "无法将此聊天切换到所选账户：{{reason}}",
         "forkedFrom": "分支来源",
         "forkedFromUnknown": "分支来源：另一个聊天",
+        "forkedFromSchedules": "计划任务仍保留在原聊天中。",
         "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
         "antigravityOutdated": "你的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在你发送下一条消息后才会显示。请运行“agy update”，然后开始新的对话。",
         "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒工作，请开始新聊天",
@@ -24718,7 +24724,8 @@
         "copyOrcaSessionId": "复制 Orca 会话 ID",
         "orcaSessionIdTooltip": "Orca 为此智能体分配的 ID，与智能体 CLI 自身的会话 ID 不同，智能体之间通过 Orca 用它来指代彼此",
         "orcaSessionIdCopied": "已复制 Orca 会话 ID",
-        "orcaSessionIdCopyFailed": "复制 Orca 会话 ID 失败"
+        "orcaSessionIdCopyFailed": "复制 Orca 会话 ID 失败",
+        "copyId": "复制 ID"
       },
       "hostFile": {
         "updateHostForOutsideFiles": "更新 {{value0}} 上的 Orca 以打开其工作区之外的文件"
@@ -27658,10 +27665,10 @@
     "thinking": {
       "off": "关闭",
       "minimal": "最小",
-      "low": "低",
-      "medium": "中",
-      "high": "高",
-      "max": "最大",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "max": "Max",
       "xhigh": "极高"
     },
     "variables": {
@@ -30384,6 +30391,7 @@
       "automationsPendingMany": "主机上有 {{n}} 个自动化暂时处于关闭状态。Orca 会持续请求主机将其重新开启",
       "reset": "移动已停止，所有内容均已还原。这些项目会像之前一样在此电脑上工作；已暂停的终端会在你打开时重新启动",
       "resetReason": "停止原因：{{detail}}",
+      "resetHostNotProven": "{{distro}} 中的 Orca 服务器无法确认自己运行在此发行版中。请退出并重新打开 Orca，然后在设置中连接 {{distro}} 主机。如果该主机显示“作为 WSL 主机重启”，请选择它，然后重试",
       "waiting": "此次移动可能已到达 {{distro}} 主机，但主机没有响应。在主机响应之前，这些项目在此处保持只读。请在设置中连接该主机，然后再次打开此对话框并开始移动：Orca 会先完成或撤销这次移动",
       "reloading": "正在重新加载…",
       "reload": "立即重新加载",
@@ -30417,6 +30425,7 @@
       "hostUpdateRequired": "{{distro}} 主机运行的是旧版 Orca。请在设置中更新它，然后重试",
       "hostLaunchUnproven": "{{distro}} 中的 Orca 服务器运行的是此版本的 Orca，但无法接收这些项目，因此更新也无济于事。它可能是在 WSL 主机之外启动的，例如由 SSH 主机启动。请在设置中移除 {{distro}} 主机，然后重新添加",
       "hostNotWslLaunched": "{{distro}} 中的 Orca 服务器不是作为 WSL 主机启动的（通常是此发行版的 SSH 主机启动了它），因此无法接收这些项目。更新也无济于事。请在设置中对 {{distro}} 主机选择“作为 WSL 主机重启”，然后重试",
+      "hostDistroIdUnproven": "{{distro}} 中的 Orca 服务器启动时缺少 Windows 为此发行版分配的 ID，因此无法接收这些项目。请在设置中对 {{distro}} 主机选择“作为 WSL 主机重启”，然后重试",
       "terminalsBlocked": "这些项目中的部分终端、智能体或自动化正忙。未移动任何内容",
       "exportIncomplete": "这些项目中的部分已保存状态暂时无法移动，因此未移动任何内容：",
       "exportIncompletePreview": "这些项目中的部分已保存状态暂时无法移动：",
@@ -30434,11 +30443,13 @@
       "unknownTerminalService": "未移动任何内容，因为 Orca 无法确定其终端服务的另一个版本是否仍在运行。请一分钟后重试。如果问题持续出现，请重启电脑。",
       "scopeChanged": "移动准备期间有项目发生了更改，因此未移动任何内容。请检查项目后重试",
       "cancelled": "移动已取消。未移动任何内容",
+      "cancelledAfterPause": "移动已取消。未移动任何内容。已暂停的终端会在你打开时重新启动",
       "finishedEarlierMove": "Orca 先完成了之前一次移到 {{distro}} 的操作。请重新加载窗口，然后重新开始此次移动",
       "mappedDriveUnverifiable": "Orca 无法检查部分项目所在的驱动器号。请确保该驱动器已连接，然后重试",
       "nothingMovable": "这些项目暂时都无法移到 {{distro}} 主机。每个项目都会说明原因",
       "unsavedTextNotKept": "未移动任何内容，因为移动无法保留这些文件中未保存的更改。请保存或关闭它们后重试：",
-      "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试"
+      "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试",
+      "windowNotPaused": "未移动任何内容，因为 Orca 无法暂停其窗口“{{window}}”。请重试。如果问题持续出现，请先关闭该窗口"
     },
     "step": {
       "preparing": "准备中",
@@ -30549,7 +30560,8 @@
       "autoMovedNoticeSkipped_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
       "autoMovedNoticeSkippedNamed_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
       "autoMovedNoticeSkippedNamed_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 个"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 个",
+      "distroReplacedWindowNotSaved": "未移动任何内容。请检查每个窗口中未保存的更改，并在再次尝试“移到主机”前保留每个版本的副本。"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
@@ -35441,11 +35453,19 @@
       "last": "此文件夹中的最后一个待决定事项",
       "unavailable": "暂无待决定的事项。",
       "activity": "查看活动",
-      "loadFailed": "无法加载待决定的事项。"
+      "loadFailed": "无法加载待决定的事项。",
+      "hiddenByHost": "“主机”筛选器隐藏了 {{name}}。"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
+    },
+    "pins": {
+      "saveFailed": "无法在此设备上保存置顶。",
+      "removed": "已取消置顶 {{name}}",
+      "position": "{{name}}，第 {{at}} 个，共 {{count}} 个",
+      "also": "其他置顶：",
+      "last": "最后一个待决定事项"
     }
   },
   "speechModelUpdate": {

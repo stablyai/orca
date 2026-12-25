@@ -696,6 +696,27 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "Sections de la barre latérale",
+      "hide": "Masquer cette section",
+      "customize": "Personnaliser la barre latérale",
+      "open": "Paramètres de la barre latérale",
+      "intro": {
+        "title": "Une barre latérale à votre image",
+        "body": "N’affichez que les sections que vous utilisez : Projets, Bots ou la nouvelle vue Fils.",
+        "notNow": "Pas maintenant",
+        "preview": "Essayer",
+        "previewTitle": "Choisissez vos sections",
+        "previewBody": "La barre latérale se met à jour à chaque changement. Choisissez Revenir pour annuler vos modifications.",
+        "failed": "Impossible d’enregistrer les paramètres de la barre latérale. Réessayez.",
+        "laterTitle": "Barre latérale inchangée",
+        "laterDescription": "Vous pouvez afficher ou masquer des sections à tout moment dans Paramètres › Apparence.",
+        "keptTitle": "Sections de la barre latérale enregistrées",
+        "keptDescription": "Vous pouvez les modifier à tout moment dans Paramètres › Apparence."
+      },
+      "description": "Gardez au moins une section visible.",
+      "botsUnavailable": "Les Bots sont désactivés."
+    },
     "pages": {
       "groups": {
         "agents": "Agents",
@@ -4572,9 +4593,9 @@
         "unreadableSkillSource": "Un dossier de skill n'a pas répondu ; cet état peut donc être incomplet."
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS vient d'afficher une demande d'accès aux fichiers",
+        "fileAccessTitle": "macOS a demandé l'accès aux fichiers",
         "titleMany": "macOS a affiché {{count}} demandes d'accès aux fichiers",
-        "subtitle": "L'accès complet au disque met fin à ces demandes.",
+        "subtitle": "L'accès complet au disque peut réduire ces demandes.",
         "enable": "Activer l'accès complet au disque",
         "close": "Fermer",
         "dismiss": "Ne plus afficher"
@@ -15867,6 +15888,7 @@
           "forceUpdate": "Forcer la mise à jour",
           "chip": "WSL",
           "notStartedAsWslHost": "Un hôte SSH a démarré ce serveur, donc les projets ne peuvent pas être déplacés ici. Redémarrez-le en tant qu'hôte WSL pour corriger cela.",
+          "distroIdUnproven": "Ce serveur a démarré sans l'ID que Windows attribue à cette distro, donc les projets ne peuvent pas être déplacés ici. Redémarrez-le pour corriger cela.",
           "restartAsWslHost": {
             "button": "Redémarrer en tant qu'hôte WSL",
             "title": "Redémarrer en tant qu'hôte WSL ?",
@@ -23775,6 +23797,7 @@
         "modelFallback": "Claude a changé de modèle : {{from}} → {{to}}.",
         "forkedFrom": "Branche créée à partir de",
         "forkedFromUnknown": "Branche créée à partir d’une autre conversation",
+        "forkedFromSchedules": "Les tâches planifiées sont restées dans la conversation d’origine.",
         "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.15. Un sous-agent en arrière-plan peut être arrêté lorsque cette discussion devient inactive, et une commande en arrière-plan terminée peut ne s’afficher qu’après votre prochain message. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
         "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
         "orcaStopReboot": "{{machine}} a redémarré pendant cette réponse.",
@@ -23990,6 +24013,22 @@
         "checks_many": "{{count}} vérifications",
         "last-check": "Dernière vérification de l’objectif",
         "set": "Objectif"
+      },
+      "piGoal": {
+        "label": "Objectif",
+        "statusLabel": "Statut",
+        "objectiveLabel": "Objectif",
+        "usageLabel": "Utilisation",
+        "tokenUsage": "{{used}} / {{budget}} tokens",
+        "status": {
+          "active": "actif",
+          "continuation": "se poursuit",
+          "paused": "suspendu",
+          "resumed": "repris",
+          "cleared": "effacé",
+          "budgetLimited": "budget atteint",
+          "complete": "atteint"
+        }
       },
       "fileLinks": {
         "notFound": "Fichier introuvable : {{value0}}",
@@ -30859,6 +30898,7 @@
       "automationsPendingMany": "{{n}} automatisations sont désactivées sur l'hôte pour l'instant. Orca continue de demander à l'hôte de les réactiver.",
       "reset": "Le déplacement s'est arrêté et tout a été remis en place. Les projets fonctionnent sur cet ordinateur comme avant ; les terminaux en pause redémarrent quand vous les ouvrez.",
       "resetReason": "Raison de l'arrêt : {{detail}}",
+      "resetHostNotProven": "Le serveur Orca dans {{distro}} n'a pas pu confirmer qu'il s'exécute dans cette distro. Quittez puis rouvrez Orca, puis connectez l'hôte {{distro}} dans les Paramètres. Si l'hôte propose Redémarrer en tant qu'hôte WSL, choisissez-le. Réessayez ensuite.",
       "waiting": "Le déplacement a peut-être atteint l'hôte {{distro}}, mais l'hôte ne répond pas. Ces projets restent en lecture seule ici jusqu'à ce qu'il réponde. Connectez l'hôte dans les Paramètres, puis rouvrez cette boîte de dialogue et lancez un déplacement : Orca termine ou annule d'abord celui-ci.",
       "reloading": "Rechargement…",
       "reload": "Recharger maintenant",
@@ -30892,6 +30932,7 @@
       "hostUpdateRequired": "L'hôte {{distro}} exécute une version plus ancienne d'Orca. Mettez-le à jour dans les Paramètres, puis réessayez.",
       "hostLaunchUnproven": "Le serveur Orca dans {{distro}} exécute cette version d'Orca mais ne peut pas prendre ces projets, donc une mise à jour n'y changera rien. Il a peut-être été démarré en dehors des hôtes WSL, par exemple par un hôte SSH. Supprimez l'hôte {{distro}} dans les Paramètres, puis ajoutez-le à nouveau.",
       "hostNotWslLaunched": "Le serveur Orca dans {{distro}} n'a pas été démarré en tant qu'hôte WSL (c'est généralement un hôte SSH pour cette distro qui l'a démarré), il ne peut donc pas prendre ces projets. Une mise à jour n'y changera rien. Choisissez Redémarrer en tant qu'hôte WSL sur l'hôte {{distro}} dans les Paramètres, puis réessayez.",
+      "hostDistroIdUnproven": "Le serveur Orca dans {{distro}} a démarré sans l'ID que Windows attribue à cette distro, il ne peut donc pas prendre ces projets. Choisissez Redémarrer en tant qu'hôte WSL sur l'hôte {{distro}} dans les Paramètres, puis réessayez.",
       "terminalsBlocked": "Des terminaux, agents ou automatisations de ces projets sont occupés. Rien n'a été déplacé.",
       "exportIncomplete": "Rien n'a été déplacé, car certaines données enregistrées de ces projets ne peuvent pas encore l'être :",
       "exportIncompletePreview": "Certaines données enregistrées de ces projets ne peuvent pas encore être déplacées :",
@@ -30909,11 +30950,13 @@
       "unknownTerminalService": "Rien n'a été déplacé, car Orca ne peut pas déterminer si une autre version de son service de terminaux est encore en cours d'exécution. Réessayez dans une minute. Si le problème persiste, redémarrez votre ordinateur.",
       "scopeChanged": "Un projet a changé pendant la préparation du déplacement : rien n'a donc été déplacé. Vérifiez les projets et réessayez.",
       "cancelled": "Déplacement annulé. Rien n'a été déplacé.",
+      "cancelledAfterPause": "Déplacement annulé. Rien n'a été déplacé. Les terminaux en pause redémarrent quand vous les ouvrez.",
       "finishedEarlierMove": "Orca a d'abord terminé un déplacement précédent vers {{distro}}. Rechargez la fenêtre, puis relancez ce déplacement.",
       "mappedDriveUnverifiable": "Orca n'a pas pu vérifier une lettre de lecteur sur laquelle certains projets sont enregistrés. Assurez-vous que le lecteur est connecté, puis réessayez.",
       "nothingMovable": "Aucun de ces projets ne peut encore être déplacé vers l'hôte {{distro}}. Chacun indique pourquoi.",
       "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver les modifications non enregistrées de ces fichiers. Enregistrez-les ou fermez-les, puis réessayez :",
-      "windowNotSaved": "Rien n'a été déplacé, car une fenêtre Orca n'a pas pu sauvegarder à temps son texte non enregistré. Réessayez."
+      "windowNotSaved": "Rien n'a été déplacé, car une fenêtre Orca n'a pas pu sauvegarder à temps son texte non enregistré. Réessayez.",
+      "windowNotPaused": "Rien n'a été déplacé, car Orca n'a pas pu mettre en pause sa fenêtre « {{window}} ». Réessayez. Si cela se reproduit, fermez d'abord cette fenêtre."
     },
     "step": {
       "preparing": "Préparation",

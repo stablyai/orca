@@ -628,6 +628,7 @@
       "signIn": "Войти",
       "signInHint": "Открывает терминал на компьютере с этим чатом",
       "forkedFrom": "Ответвление от",
+      "forkedFromSchedules": "Запланированные задачи остались в исходном чате.",
       "botCreated": "Бот создан",
       "autoReviewDenied": "Автоматическая проверка {{agent}} отклонила: {{action}}",
       "notSignedIn": "Вход в {{agent}} не выполнен.",
@@ -2499,7 +2500,6 @@
         "ranTimes": "Запусков: {{count}}",
         "didNotFinish": "Не завершено: {{count}}",
         "messages": "Сообщений: {{count}}",
-        "since": "Начало: {{time}}",
         "automationCreated": "Автоматизация создана",
         "automationUpdated": "Автоматизация обновлена",
         "count": "Обновлений: {{count}}",
@@ -3439,7 +3439,12 @@
       "readFailed": "Не удалось загрузить ботов на {{host}}.",
       "invites": "Приглашения",
       "cantReachMany": "Нет связи с компьютерами: {{count}}. Их боты появятся, когда связь восстановится.",
-      "allBots": "Все боты"
+      "allBots": "Все боты",
+      "listedElsewhere": "Показаны отдельно: {{names}}",
+      "pinPlace": "Закреплено, {{position}} из {{count}}",
+      "pinnedOne": "Закреплено: {{name}}",
+      "pinsNotSaved": "Не удалось сохранить закрепление",
+      "unpinnedOne": "Закрепление снято: {{name}}"
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"

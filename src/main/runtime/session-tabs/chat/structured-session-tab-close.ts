@@ -165,7 +165,10 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       this,
       {
         ...(notifier?.closeSessionTab
-          ? { closeSessionTabInWindow: (tabId, wt) => notifier.closeSessionTab!(tabId, wt) }
+          ? {
+              closeSessionTabInWindow: (tabId, wt) =>
+                notifier.closeSessionTab!(tabId, wt, { force })
+            }
           : {}),
         ownsMainLayoutTab: (id, tabId) =>
           startedMainTerminalSurfaces(this)?.ownedTabOf(id, tabId)?.id === tabId,

@@ -185,7 +185,17 @@
         "increase": "글꼴 크기 늘리기"
       },
       "manageSessions": {
-        "degraded": "Orca를 종료하면 새 로컬 셸도 종료됩니다. Orca를 종료한 후에도 터미널 세션을 유지하려면 데몬을 다시 시작하세요."
+        "degraded": "Orca를 종료하면 새 로컬 셸도 종료됩니다. Orca를 종료한 후에도 터미널 세션을 유지하려면 데몬을 다시 시작하세요.",
+        "currentHost": "현재 터미널 호스트",
+        "hostStarted": "호스트 시작: {{when}}",
+        "olderHosts": "업데이트 전부터 유지된 이전 터미널 호스트",
+        "olderHostsRemaining": "이전 호스트의 일부 세션이 아직 실행 중일 수 있습니다.",
+        "olderHostsStopFailed": "이전 호스트의 세션을 중지하지 못했습니다.",
+        "olderHostsStopped": "이전 호스트의 모든 세션을 중지했습니다.",
+        "stopAll": "모두 중지",
+        "stopAllOlderHosts": "이전 호스트에서 모두 중지",
+        "stopOlderHostsDescription": "열린 탭이 있는 세션을 포함해 이전 터미널 호스트의 나열된 모든 세션과 해당 에이전트를 강제 종료합니다. 저장하지 않은 작업은 손실됩니다. 이 작업은 되돌릴 수 없습니다.",
+        "stopOlderHostsTitle": "이전 호스트의 모든 세션을 중지할까요?"
       }
     },
     "appearance": {
@@ -1054,7 +1064,8 @@
         "search": {
           "dock": "dock",
           "badge": "배지",
-          "unread": "읽지 않음"
+          "unread": "읽지 않음",
+          "taskbar": "작업 표시줄"
         }
       }
     },
@@ -1520,7 +1531,8 @@
         "title": "설정 파일",
         "description": "환경설정이 담긴 파일을 동기화하거나 숨김 설정 파일(dotfiles)과 함께 보관할 수 있습니다. 계정, 폴더, 명령은 포함되지 않습니다.",
         "repeated": "{{line}}번째 줄에 {{key}} 키가 다시 나옵니다.",
-        "mistake": "{{line}}번째 줄 근처의 JSON을 확인하세요."
+        "mistake": "{{line}}번째 줄 근처의 JSON을 확인하세요.",
+        "footer": "휴대용 환경설정은 <path />에 저장됩니다."
       },
       "openInMenu": {
         "keyword": {
@@ -1672,7 +1684,13 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "ambiguousCharactersTitle": "혼동하기 쉬운 문자 강조",
+      "ambiguousCharactersDescription": "터키어 점 없는 i처럼 일반 ASCII 문자와 비슷하게 보이는 글자에 상자를 표시합니다. Markdown에는 상자가 표시되지 않습니다.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambiguous",
+      "ambiguousCharactersKeywordConfusable": "confusable",
+      "ambiguousCharactersKeywordHighlight": "강조"
     },
     "openInApp": {
       "preset": {
@@ -2402,6 +2420,27 @@
     "openIn": {
       "labelRequired": "이 앱을 저장하려면 메뉴 레이블을 입력하세요.",
       "commandRequired": "이 앱을 저장하려면 터미널 명령을 입력하세요."
+    },
+    "sidebarSections": {
+      "title": "사이드바 섹션",
+      "hide": "이 섹션 숨기기",
+      "customize": "사이드바 사용자 지정",
+      "open": "사이드바 설정",
+      "intro": {
+        "title": "나에게 맞는 사이드바 만들기",
+        "body": "사용하는 섹션만 표시하세요: 프로젝트, Bots 또는 새로운 스레드 보기.",
+        "notNow": "나중에",
+        "preview": "사용해 보기",
+        "previewTitle": "섹션 선택",
+        "previewBody": "전환하는 대로 사이드바가 업데이트됩니다. 변경 사항을 실행 취소하려면 돌아가세요.",
+        "failed": "사이드바 설정을 저장하지 못했습니다. 다시 시도하세요.",
+        "laterTitle": "사이드바가 그대로 유지되었습니다",
+        "laterDescription": "언제든지 설정 › 모양에서 섹션을 표시하거나 숨길 수 있습니다.",
+        "keptTitle": "사이드바 섹션이 저장되었습니다",
+        "keptDescription": "언제든지 설정 › 모양에서 변경할 수 있습니다."
+      },
+      "description": "최소 한 개의 섹션은 표시하세요.",
+      "botsUnavailable": "Bots가 꺼져 있습니다."
     }
   },
   "menu": {
@@ -2807,7 +2846,8 @@
           "pendingRemovalRefused": "서버가 오프라인일 때 제거한 프로젝트를 서버에서 유지했습니다",
           "removeProjectHostUnreachable": "서버에 연결할 수 없습니다. 지금 이 데스크톱에서 제거하면 다시 연결될 때 Orca가 서버에서도 제거합니다.",
           "removeProjectLocallyNow": "지금 이 데스크톱에서 제거",
-          "removeProjectHostDisconnected": "서버 연결이 끊어졌습니다. 지금 이 데스크톱에서 제거하면 다시 연결할 때 Orca가 서버에서도 제거합니다."
+          "removeProjectHostDisconnected": "서버 연결이 끊어졌습니다. 지금 이 데스크톱에서 제거하면 다시 연결할 때 Orca가 서버에서도 제거합니다.",
+          "actionNotLoaded": "다시 시도하세요. 그래도 실패하면 Orca를 다시 시작하세요."
         },
         "settings": {
           "e12dab333b": "서버를 전환하지 못했습니다."
@@ -3678,7 +3718,12 @@
           "antigravityCliTooOld": "Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 상태 표시줄에 할당량을 표시하려면 agy CLI를 업데이트하세요.",
           "antigravityCliVersionUnreadable": "agy CLI 버전을 읽을 수 없어 Antigravity 사용량을 확인할 수 없습니다. agy를 {{minVersion}} 이상으로 업데이트하세요.",
           "antigravityUnifiedSessionCliTooOld": "활성 통합 세션의 Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 정확한 할당량을 표시하려면 `agy update`를 실행하세요.",
-          "zcodeAccountChanged": "새로고침 중 ZCode Coding Plan 계정이 변경되었습니다"
+          "zcodeAccountChanged": "새로고침 중 ZCode Coding Plan 계정이 변경되었습니다",
+          "copilotCachedGhSignedOut": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. 새로 고치려면 `gh auth login`으로 로그인하세요.",
+          "copilotCachedGhMissing": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. GitHub CLI를 설치하고 로그인하면 새로 고칠 수 있습니다.",
+          "copilotCachedGhMismatch": "@{{copilotLogin}}의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. GitHub CLI는 @{{ghLogin}}(으)로 로그인되어 있습니다.",
+          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로 고치지 못했습니다.",
+          "copilotCachedWslGhSetup": "WSL({{distro}})의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. Windows GitHub CLI에 @{{login}}(으)로 로그인하면 새로 고칠 수 있습니다."
         }
       },
       "clientCreationActionPolicy": {
@@ -3846,9 +3891,9 @@
         "pasteTooLarge": "붙여넣기 내용이 너무 큽니다."
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS에서 파일 접근 확인 창이 방금 표시되었습니다",
+        "fileAccessTitle": "macOS가 파일 접근 권한을 요청했습니다",
         "titleMany": "macOS에서 파일 접근 확인 창이 {{count}}번 표시되었습니다",
-        "subtitle": "전체 디스크 접근 권한을 허용하면 이 창이 표시되지 않습니다.",
+        "subtitle": "전체 디스크 접근 권한으로 이러한 요청을 줄일 수 있습니다.",
         "enable": "전체 디스크 접근 권한 켜기",
         "close": "닫기",
         "dismiss": "다시 표시하지 않기"
@@ -4579,7 +4624,27 @@
         "openFileOnGitHub": "GitHub에서 파일 열기",
         "review": "리뷰",
         "reviewOnGitHub": "GitHub에서 리뷰",
-        "statusChecksFailing_one": "체크 {{count}}개 실패 중"
+        "statusChecksFailing_one": "체크 {{count}}개 실패 중",
+        "reviewSubmitAction": "리뷰 제출",
+        "reviewPlaceholder": "댓글 남기기",
+        "reviewSummary": "리뷰 요약",
+        "reviewComment": "댓글",
+        "reviewCommentNote": "승인 없이 피드백을 남깁니다.",
+        "reviewApprove": "승인",
+        "reviewApproveNote": "이 변경 사항을 병합할 수 있습니다.",
+        "reviewRequestChanges": "변경 요청",
+        "reviewRequestChangesNote": "병합 전에 반영해야 하는 피드백입니다.",
+        "reviewSubmit": "리뷰 제출",
+        "reviewApproved": "PR 승인됨",
+        "reviewChangesRequested": "변경 요청됨",
+        "reviewCommented": "리뷰 제출됨",
+        "reviewFailed": "리뷰를 제출하지 못했습니다",
+        "approveCommentPlaceholder": "댓글 남기기(선택 사항)",
+        "approveSubmit": "PR 승인",
+        "approvedState": "승인됨",
+        "approvedByYou": "이 PR을 승인했습니다",
+        "approveOwnUnavailable": "GitHub에서는 본인의 PR을 승인할 수 없습니다",
+        "reviewOwnVerdictUnavailable": "본인의 PR에서는 사용할 수 없습니다."
       },
       "QuickOpen": {
         "1dbd3f59ff": "이동",
@@ -4941,7 +5006,8 @@
         "gitlabSearchIssues": "GitLab 이슈 또는 #123 검색",
         "gitlabSearchMrs": "GitLab MR 검색",
         "blockedBadge": "차단됨",
-        "blockedByOpenIssues_other": "열린 이슈 {{count}}개로 인해 차단됨"
+        "blockedByOpenIssues_other": "열린 이슈 {{count}}개로 인해 차단됨",
+        "blockedByOpenIssues_one": "열린 이슈 {{count}}개로 인해 차단됨"
       },
       "Terminal": {
         "73768427cf": "닫기",
@@ -5502,7 +5568,10 @@
             "532aea14ce": "취소",
             "767951265d": "워크트리를 만드는 중에 문제가 발생했습니다.",
             "cancelProvisioning": "취소",
-            "vmProvisioningLogEmpty": "레시피 출력을 기다리는 중…"
+            "vmProvisioningLogEmpty": "레시피 출력을 기다리는 중…",
+            "openInTerminal": "터미널에서 {{agent}} 여는 중",
+            "queueInChat": "기다리는 동안 메시지를 대기열에 추가하세요.",
+            "switchToChat": "채팅으로 전환"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "보내려면 워크트리 생성을 다시 시도하세요",
@@ -5748,7 +5817,10 @@
             "failedTitle": "터미널이 종료되었습니다",
             "endedDetail": "터미널이 더 이상 실행되고 있지 않습니다.",
             "close": "닫기",
-            "restart": "다시 시작"
+            "restart": "다시 시작",
+            "inputClosedTitle": "터미널이 더 이상 입력을 받지 않습니다",
+            "inputClosedDetail": "해당 프로그램이 계속 실행 중일 수 있지만 입력이 더 이상 전달되지 않습니다. 다시 시작하면 해당 프로그램이 종료되고 여기에 새 터미널이 열립니다.",
+            "dismiss": "닫기"
           },
           "TerminalPane": {
             "ac112e9036": "제목 삭제",
@@ -6256,7 +6328,8 @@
             "cannotOpenInCli": "이 세션은 CLI에서 열 수 없습니다.",
             "queuedPromptsTitle": "대기열의 프롬프트는 터미널로 옮겨지지 않습니다",
             "queuedPromptsDescription_other": "이 채팅의 대기열에 프롬프트가 {{count}}개 있습니다. 터미널 세션은 Orca의 프롬프트 대기열을 이어받을 수 없습니다. 프롬프트는 채팅에 남아 있으며 그곳에서 계속 실행될 수 있습니다.",
-            "queuedPromptsUnknownDescription": "Orca가 이 채팅의 대기열에 프롬프트가 있는지 확인하지 못했습니다. 터미널 세션은 Orca의 프롬프트 대기열을 이어받을 수 없습니다. 대기 중인 프롬프트는 채팅에 남아 있으며 그곳에서 계속 실행될 수 있습니다."
+            "queuedPromptsUnknownDescription": "Orca가 이 채팅의 대기열에 프롬프트가 있는지 확인하지 못했습니다. 터미널 세션은 Orca의 프롬프트 대기열을 이어받을 수 없습니다. 대기 중인 프롬프트는 채팅에 남아 있으며 그곳에서 계속 실행될 수 있습니다.",
+            "queuedPromptsDescription_one": "이 채팅의 대기열에 프롬프트가 {{count}}개 있습니다. 터미널 세션은 Orca의 프롬프트 대기열을 이어받을 수 없습니다. 프롬프트는 채팅에 남아 있으며 그곳에서 계속 실행될 수 있습니다."
           },
           "tabCreateEntry": {
             "fileNotFound": "파일을 찾을 수 없음: {{path}}",
@@ -6301,7 +6374,9 @@
             "6d0a8cd179": "애완동물 표시",
             "1fbc51cc77": "애완동물 숨기기",
             "petFallbackLabel": "애완동물",
-            "petHiddenLabel": "{{pet}} 숨김"
+            "petHiddenLabel": "{{pet}} 숨김",
+            "showOutsideWindow": "Orca 창 밖에 표시",
+            "outsideUnavailable": "Wayland에서는 사용할 수 없음"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "외부 포트가 감지되지 않았습니다.",
@@ -6718,6 +6793,11 @@
                 "label": "Vibe를 실행하여 새로고침",
                 "message": "Orca가 실행 중인 컴퓨터의 터미널에서 vibe를 실행하세요. 시작될 때까지 기다린 다음 사용량을 다시 확인하세요."
               }
+            },
+            "copilot": {
+              "cached": {
+                "label": "캐시된 사용량"
+              }
             }
           },
           "SshTargetStatusRow": {
@@ -6763,7 +6843,8 @@
             "refreshing": "새로고침 중…",
             "apiSpendTokens": "{{tokens}} 토큰",
             "apiKeyEstimate": "API 키 · 추정치",
-            "apiSpendToday": "오늘 {{value}}"
+            "apiSpendToday": "오늘 {{value}}",
+            "resetAt": "{{time}}에 초기화"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} 업데이트 중",
@@ -6926,7 +7007,8 @@
             "accounts": "계정"
           },
           "InlineUsageBars": {
-            "resetsIn": "{{duration}} 후 초기화"
+            "resetsIn": "{{duration}} 후 초기화",
+            "resetAt": "{{time}}에 초기화"
           },
           "UsageDisplayToggle": {
             "showRemaining": "남은 사용량 표시",
@@ -7824,7 +7906,8 @@
           "2a762f3b19": "이 호스트에서 Git 확인 중...",
           "c234df77f7": "만들기 전에 호스트 상위 폴더를 선택하거나 입력하세요.",
           "3a13f6e88b": "위치가 선택되지 않음",
-          "6ed14c0281": "호스트 폴더가 선택되지 않음"
+          "6ed14c0281": "호스트 폴더가 선택되지 않음",
+          "insideGitRepo": "이 위치는 Git 저장소 {{repo}} 안에 있습니다. 프로젝트는 그 안에 중첩된 별도 저장소가 됩니다. 자체 저장소 없이 만들려면 폴더를 선택하세요."
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "저장소를 스캔하는 중입니다. 중지하려면 클릭하세요.",
@@ -8357,13 +8440,16 @@
           "34f03eb0de": "보드 설정",
           "26cbc92150": "워크스페이스 보드 설정",
           "87d24a0c2f": "보드와 이슈 상태 동기화",
-          "4c2eaa78cc": "연결된 워크스페이스를 이동하면 일치하는 워크플로 상태가 있을 때 Linear 이슈 상태가 업데이트됩니다."
+          "4c2eaa78cc": "연결된 워크스페이스를 이동하면 일치하는 워크플로 상태가 있을 때 Linear 이슈 상태가 업데이트됩니다.",
+          "hostManagedStatuses": "호스트가 관리하는 상태",
+          "hostManagedStatusesReadOnly": "여기서는 읽기 전용입니다. 페어링된 호스트에서 이 상태를 편집하세요."
         },
         "WorkspaceKanbanStatusLane": {
           "8ad104642b": "비어 있음",
           "3611d1ae7f": "워크스페이스 보드 열 크기 조정",
           "2df01a03ff": "일치하는 항목 없음",
-          "newWorkspaceIn": "{{status}}에 새 워크스페이스"
+          "newWorkspaceIn": "{{status}}에 새 워크스페이스",
+          "hostManagedReadOnly": "여기서는 읽기 전용입니다. 페어링된 호스트에서 이 상태를 편집하세요."
         },
         "WorkspaceStatusAppearancePopover": {
           "514be2f569": "{{value0}} 색상을 {{value1}}(으)로 설정",
@@ -8958,7 +9044,9 @@
           "f0a1b2c3d4": "Linear 이슈 {{value0}}을(를) 건너뛰었습니다: 이 워크스페이스가 둘 이상의 호스트에 있습니다.",
           "c7d8e9f0a1": "{{value0}}개 업데이트됨",
           "d8e9f0a1b2": "{{value0}}개 건너뜀",
-          "e9f0a1b2c3": "{{value0}}개 실패"
+          "e9f0a1b2c3": "{{value0}}개 실패",
+          "statusDropRefused": "이 상태는 다른 호스트에 속합니다.",
+          "statusDropPartiallyRefused": "일부 워크스페이스는 다른 호스트의 상태를 사용할 수 없습니다."
         },
         "WorktreeParentPickerPopover": {
           "failedSetParent": "상위 워크트리를 설정하지 못했습니다",
@@ -9544,7 +9632,9 @@
           "bd16d363ed": "Codex 계정",
           "4d274a02f0": "OpenCode Go 세션 쿠키",
           "4d41177f74": "MiniMax 세션 쿠키",
-          "109431f707": "OpenCode Go 워크스페이스 ID"
+          "109431f707": "OpenCode Go 워크스페이스 ID",
+          "d5267cce63": "). 이전 인증 쿠키만으로는 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 Windows와 WSL 터미널 간에 공유됩니다.",
+          "37b4b4a3f7": "__Host-console_session=…"
         },
         "AdvancedPane": {
           "40b29e0bf3": "다시 시작",
@@ -9685,7 +9775,8 @@
           "9a14ec7400": "아래에서 기준 브랜치를 선택하세요.",
           "086ce7f369": "기본 브랜치를 따르는 중({{value0}})",
           "2f3cda96f5": "이 저장소에 고정됨",
-          "ee110e1830": "기본 기준 참조 없음"
+          "ee110e1830": "기본 기준 참조 없음",
+          "followingReviewBase": "이 브랜치의 PR 또는 MR을 따르는 중"
         },
         "BrowserDefaultZoomSetting": {
           "siteDefault": "아직 확대/축소하지 않은 사이트의 확대/축소",
@@ -11815,7 +11906,9 @@
             "deepseek": "deepseek",
             "balance": "잔액",
             "mistralVibeUsage": "Mistral Vibe 사용량",
-            "mistralVibeUsageDescription": "상태 표시줄에 Mistral Vibe 월간 예산을 표시합니다."
+            "mistralVibeUsageDescription": "상태 표시줄에 Mistral Vibe 월간 예산을 표시합니다.",
+            "mistral": "mistral",
+            "vibe": "vibe"
           }
         },
         "auto": {
@@ -14913,7 +15006,8 @@
           "windowsBuildUnsupported": "이 호스트는 Windows 10 및 Windows Server 2016보다 오래된 Windows 버전을 실행하므로 Orca 서버를 실행할 수 없습니다. 더 최신 버전의 Windows를 실행하는 호스트나 Linux 또는 macOS 호스트를 사용하세요.",
           "windowsNoExtractor": "이 Windows 호스트에는 tar.exe와 PowerShell의 Expand-Archive가 모두 없어 Orca가 서버의 압축을 풀 수 없습니다. 호스트에 Windows PowerShell 5.1을 설치한 다음 다시 연결하세요.",
           "linkedProjects": "이 호스트의 Orca 서버에 {{paths}}이(가) 이미 있어 이 데스크톱은 이제 서버의 사본을 사용합니다. 이 데스크톱의 탭과 자동화 {{count}}개는 이동되지 않았으며, 여기서 만든 워크트리는 외부 워크트리로 표시됩니다.",
-          "olderTerminals": "이전 버전의 Orca에서 시작한 터미널 {{count}}개가 이 호스트에서 아직 실행 중이며 저절로 종료되지 않습니다. 해당 버전의 Orca에서 닫거나 호스트에서 종료한 후 다시 연결하세요."
+          "olderTerminals": "이전 버전의 Orca에서 시작한 터미널 {{count}}개가 이 호스트에서 아직 실행 중이며 저절로 종료되지 않습니다. 해당 버전의 Orca에서 닫거나 호스트에서 종료한 후 다시 연결하세요.",
+          "runtimeMissingLibrary": "이 호스트에는 Orca 서버에 필요한 시스템 라이브러리(보통 libstdc++)가 없습니다. 호스트에 설치한 후(Alpine: apk add libstdc++; Debian 또는 Ubuntu: apt install libstdc++6) 다시 연결하세요."
         },
         "deltaMove": {
           "action": "새 프로젝트 이동…",
@@ -14979,6 +15073,7 @@
           "forceUpdate": "강제 업데이트",
           "chip": "WSL",
           "notStartedAsWslHost": "SSH 호스트가 이 서버를 시작했기 때문에 프로젝트를 여기로 옮길 수 없습니다. 해결하려면 WSL 호스트로 다시 시작하세요.",
+          "distroIdUnproven": "이 서버는 Windows가 이 배포판에 부여한 ID 없이 시작되어 프로젝트를 여기로 옮길 수 없습니다. 해결하려면 다시 시작하세요.",
           "restartAsWslHost": {
             "button": "WSL 호스트로 다시 시작",
             "title": "WSL 호스트로 다시 시작할까요?",
@@ -17124,7 +17219,9 @@
             "currentProjectLower": "현재 프로젝트",
             "project": "프로젝트",
             "hostScopeAriaLabel": "세션 기록 호스트: {{value0}}",
-            "host": "호스트"
+            "host": "호스트",
+            "viewOptionsChangedAriaLabel": "세션 기록 보기 옵션(기본값에서 {{count}}개 변경됨)",
+            "viewOptionsChanged": "보기 옵션({{count}}개 변경됨)"
           },
           "AiVaultSessionDetails": {
             "resumeInWorktree": "워크트리에서 재개",
@@ -18729,7 +18826,9 @@
           "f0fd4174b5": "리치 Markdown 편집을 사용하려면 파일 탭을 여세요.",
           "a10d9b8337": "파일 열기",
           "2076ecfc9c": "이전 변경",
-          "631dab0df3": "다음 변경"
+          "631dab0df3": "다음 변경",
+          "executableAdded": "실행 비트 추가됨",
+          "executableRemoved": "실행 비트 제거됨"
         },
         "EditorPanelMarkdownActionsMenu": {
           "3e0ce48c24": "PDF로 내보내기",
@@ -19958,7 +20057,9 @@
             "appearanceLight": "밝게",
             "appearanceDark": "어둡게",
             "fitWidth": "너비에 맞춤",
-            "zoomPercent": "확대/축소 {{value0}}%"
+            "zoomPercent": "확대/축소 {{value0}}%",
+            "c5f0e4d3b2a1_one": "{{value1}} ({{value2}})에서 {{value0}}개의 쿠키를 가져왔습니다.",
+            "d6a1f5e4c3b2_one": "{{value1}}에서 {{value0}}개의 쿠키를 가져왔습니다."
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "AI에 첨부",
@@ -20075,7 +20176,9 @@
           "remote": "원격",
           "historyUnavailable_one": "자동화 {{count}}개의 실행 기록을 사용할 수 없습니다. 개수에는 사용 가능한 기록만 포함됩니다.",
           "historyUnavailable_other": "자동화 {{count}}개의 실행 기록을 사용할 수 없습니다. 집계에는 사용 가능한 기록만 포함됩니다.",
-          "searchLabel": "실행 검색"
+          "searchLabel": "실행 검색",
+          "noLoadedMatches": "불러온 실행 기록에 일치하는 항목 없음",
+          "loadMore": "실행 더 불러오기"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "자동화 탐색경로"
@@ -22852,6 +22955,7 @@
         "modelFallback": "Claude가 모델을 전환했습니다: {{from}} → {{to}}.",
         "forkedFrom": "분기 원본",
         "forkedFromUnknown": "다른 채팅에서 분기됨",
+        "forkedFromSchedules": "예약된 작업은 원본 채팅에 남아 있습니다.",
         "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 서브에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
         "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
         "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
@@ -26873,7 +26977,8 @@
       "botsOff": "사이드바에 Bots가 표시되지 않아 이 bot도 목록에 없습니다",
       "botHidden": "이 bot은 일시 중지되어 Bot 옵션에 의해 숨겨져 있습니다",
       "renameBotPage": "bot이나 그룹의 페이지는 워크트리가 아닙니다. 이름을 바꾸려면 해당 행 메뉴의 이름 바꾸기를 사용하세요.",
-      "renameUnlisted": "이 워크스페이스는 지금 사이드바에 표시되지 않아 그곳에서 이름을 바꿀 수 없습니다."
+      "renameUnlisted": "이 워크스페이스는 지금 사이드바에 표시되지 않아 그곳에서 이름을 바꿀 수 없습니다.",
+      "projectsHidden": "이 워크스페이스를 표시하려면 프로젝트를 표시하세요"
     },
     "wslMoved": {
       "movedToHost": "{{distro}} 호스트로 이동됨",
@@ -27127,7 +27232,8 @@
       "failed": "워크스페이스를 창으로 이동할 수 없습니다.",
       "projectOpenFailed": "새 창에서 프로젝트를 열 수 없습니다.",
       "moveBackFailed": "프로젝트를 기본 창으로 되돌릴 수 없습니다.",
-      "thisComputer": "이 컴퓨터"
+      "thisComputer": "이 컴퓨터",
+      "andMore_one": "외 {{count}}개"
     },
     "projectWindow": {
       "searchProject": "{{project}} 검색",
@@ -27161,6 +27267,11 @@
       "madeWithCli": "Orca CLI로 생성",
       "stopPort": "중지",
       "stopNamedPort": "{{name}} 중지"
+    },
+    "workspaceChangeNotSaved": "변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
+    "workspaceDelete": {
+      "startFailed": "삭제를 시작하지 못했습니다",
+      "startFailedDetail": "아무것도 삭제되지 않았습니다. 다시 시도하세요."
     }
   },
   "editor": {
@@ -30381,6 +30492,7 @@
       "automationsPendingMany": "자동화 {{n}}개가 호스트에서 일시적으로 꺼져 있습니다. Orca가 호스트에 다시 켜도록 계속 요청합니다.",
       "reset": "이동이 중지되었고 모든 항목이 원래대로 되돌려졌습니다. 프로젝트는 이전처럼 이 컴퓨터에서 작동하며, 일시 중지된 터미널은 열면 다시 시작됩니다.",
       "resetReason": "중지된 이유: {{detail}}",
+      "resetHostNotProven": "{{distro}}의 Orca 서버가 이 배포판에서 실행 중인지 확인하지 못했습니다. Orca를 종료했다가 다시 연 다음 설정에서 {{distro}} 호스트에 연결하세요. 호스트에 WSL 호스트로 다시 시작이 표시되면 선택하세요. 그런 다음 다시 시도하세요.",
       "waiting": "이동이 {{distro}} 호스트에 도달했을 수 있지만 호스트가 응답하지 않습니다. 응답할 때까지 이 프로젝트는 여기에서 읽기 전용으로 유지됩니다. 설정에서 호스트를 연결한 다음 이 대화 상자를 다시 열고 이동을 시작하세요. Orca가 먼저 이 이동을 완료하거나 취소합니다.",
       "reloading": "다시 로드하는 중…",
       "reload": "지금 다시 로드",
@@ -30414,6 +30526,7 @@
       "hostUpdateRequired": "{{distro}} 호스트에서 이전 버전의 Orca가 실행 중입니다. 설정에서 업데이트한 후 다시 시도하세요.",
       "hostLaunchUnproven": "{{distro}}의 Orca 서버는 이 버전의 Orca를 실행하고 있지만 이 프로젝트들을 받을 수 없으므로 업데이트해도 해결되지 않습니다. WSL 호스트가 아닌 다른 곳(예: SSH 호스트)에서 시작되었을 수 있습니다. 설정에서 {{distro}} 호스트를 제거한 뒤 다시 추가하세요.",
       "hostNotWslLaunched": "{{distro}}의 Orca 서버가 WSL 호스트로 시작되지 않아(보통 이 배포판용 SSH 호스트가 시작함) 이 프로젝트들을 받을 수 없습니다. 업데이트해도 해결되지 않습니다. 설정의 {{distro}} 호스트에서 WSL 호스트로 다시 시작을 선택한 뒤 다시 시도하세요.",
+      "hostDistroIdUnproven": "{{distro}}의 Orca 서버가 Windows가 이 배포판에 부여한 ID 없이 시작되어 이 프로젝트들을 받을 수 없습니다. 설정의 {{distro}} 호스트에서 WSL 호스트로 다시 시작을 선택한 뒤 다시 시도하세요.",
       "terminalsBlocked": "이 프로젝트의 일부 터미널, 에이전트 또는 자동화가 사용 중입니다. 이동된 항목이 없습니다.",
       "exportIncomplete": "이 프로젝트의 일부 저장된 상태를 아직 이동할 수 없어 아무것도 이동하지 않았습니다:",
       "exportIncompletePreview": "이 프로젝트의 일부 저장된 상태를 아직 이동할 수 없습니다:",
@@ -30431,11 +30544,13 @@
       "unknownTerminalService": "다른 버전의 터미널 서비스가 아직 실행 중인지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다. 1분 후에 다시 시도하세요. 문제가 계속되면 컴퓨터를 다시 시작하세요.",
       "scopeChanged": "이동을 준비하는 동안 프로젝트가 변경되어 아무것도 이동하지 않았습니다. 프로젝트를 확인한 후 다시 시도하세요.",
       "cancelled": "이동이 취소되었습니다. 이동된 항목이 없습니다.",
+      "cancelledAfterPause": "이동이 취소되었습니다. 이동된 항목이 없습니다. 일시 중지된 터미널은 열면 다시 시작됩니다.",
       "finishedEarlierMove": "Orca가 먼저 {{distro}}(으)로의 이전 이동을 완료했습니다. 창을 다시 로드한 후 이 이동을 다시 시작하세요.",
       "mappedDriveUnverifiable": "Orca가 일부 프로젝트가 저장된 드라이브 문자를 확인할 수 없습니다. 드라이브가 연결되어 있는지 확인한 뒤 다시 시도하세요.",
       "nothingMovable": "이 프로젝트 중 아직 {{distro}} 호스트로 이동할 수 있는 항목이 없습니다. 각 항목에 이유가 표시됩니다.",
       "unsavedTextNotKept": "이동하면 다음 파일의 저장하지 않은 변경 사항을 유지할 수 없어 아무것도 이동하지 않았습니다. 파일을 저장하거나 닫은 후 다시 시도하세요:",
-      "windowNotSaved": "Orca 창이 저장하지 않은 텍스트를 제때 저장하지 못해 아무것도 이동하지 않았습니다. 다시 시도하세요."
+      "windowNotSaved": "Orca 창이 저장하지 않은 텍스트를 제때 저장하지 못해 아무것도 이동하지 않았습니다. 다시 시도하세요.",
+      "windowNotPaused": "Orca 창 “{{window}}”을(를) 일시 중지하지 못해 아무것도 이동하지 않았습니다. 다시 시도하세요. 문제가 계속되면 먼저 해당 창을 닫으세요."
     },
     "step": {
       "preparing": "준비 중",
