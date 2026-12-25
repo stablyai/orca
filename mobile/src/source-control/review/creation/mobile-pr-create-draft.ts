@@ -48,7 +48,7 @@ export async function loadMobilePrCreateDraft(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
   input: { branch: string; status: MobileGitStatusResult | null; commitsAhead?: number | null },
-  /** The sheet's opening, once: its reads may start a stopped WSL distro (E9). */
+  /** The sheet's opening, once: its reads may start a stopped WSL distro. */
   wakeWslDistro: boolean
 ): Promise<MobilePrCreateDraft> {
   const prefill = await resolveMobilePrPrefill(client, worktreeId, {

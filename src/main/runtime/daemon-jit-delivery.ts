@@ -158,7 +158,7 @@ export function startDaemonJitDelivery(): void {
     if (isWanted(current)) {
       await installOnce(current)
     }
-    // The switch may have selected this install only after the offer.
+    // The switch may have selected this install only after the update began downloading.
     if (nextVersion && isWanted(nextVersion)) {
       await installOnce(nextVersion)
     }

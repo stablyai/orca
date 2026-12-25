@@ -1,7 +1,7 @@
 import { FolderMinus } from 'lucide-react'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
-import { BotFolderRow } from './BotFolderRow'
+import { BotFolderRow, BotPinnedHeader } from './BotFolderRow'
 import { BotFolderProvider } from './BotFolderProvider'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from './sharing/use-review-folder'
@@ -158,7 +158,8 @@ export function SidebarBotsSectionContent({
       ? { layout, rows, order, visibleEntries: arranged, selectedEntries, clearSelection }
       : undefined,
     { selectedEntries, clearSelection },
-    windowScoped ? allEntries : undefined
+    windowScoped || list.pinned ? allEntries : undefined,
+    list.pinned?.listed
   )
   const draggingId = drag.state.draggingGroupId
   const showNoFolder =
@@ -198,10 +199,8 @@ export function SidebarBotsSectionContent({
       startWithFolder={startWithFolder}
       enabled={foldersEnabled}
       listRef={listRef}
-      layout={list.sharedLayout}
-      shownFolders={layout.folders}
+      list={list}
       order={order}
-      manualRootIds={list.manual ? grouped?.rootIds : undefined}
       savedEntries={savedEntries}
       selectionForEntry={selectionForEntry}
       endForReveal={endForReveal}
@@ -271,7 +270,7 @@ export function SidebarBotsSectionContent({
               className={cn(
                 'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
                 fillsWindow && 'flex-1',
-                (rows.length > 0 || hasRequests || unresolvedClaims.length > 0) && 'pb-1 px-1',
+                (list.shown || hasRequests || unresolvedClaims.length > 0) && 'pb-1 px-1',
                 collapsed && 'hidden'
               )}
             >
@@ -286,8 +285,10 @@ export function SidebarBotsSectionContent({
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
                     <SidebarBotsEmptyState onNewBot={openNewBot} />
                   )}
+                  <BotPinnedHeader list={list} onReview={review} />
                   {rows.length > 0 ? (
                     <BotSidebarVirtualRows
+                      gapBefore={list.topCount}
                       getPendingEntry={
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                       }
@@ -313,9 +314,9 @@ export function SidebarBotsSectionContent({
                           )
                         }
                         const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
-                        const dragIndex = canReorder ? index : undefined
+                        const dragIndex = canReorder ? index - list.topCount : undefined
                         const rename = renameProps(entry.id)
-                        const folder = grouped?.byKey.get(entry.id)
+                        const folder = list.folderOf(entry.id)
                         const wrap = (child: React.ReactNode) =>
                           folder ? (
                             <div data-bot-parent-folder={folder.id} className="pl-3">
