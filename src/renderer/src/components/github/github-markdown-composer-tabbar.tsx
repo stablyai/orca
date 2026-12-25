@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ReactNode } from 'react'
 
@@ -16,7 +16,11 @@ export function GitHubMarkdownComposerTabbar({
   const t = useTranslate()
   return (
     <div className="github-markdown-composer-tabbar">
-      <div className="github-markdown-composer-tabs" role="tablist">
+      <div
+        className="github-markdown-composer-tabs"
+        role="tablist"
+        aria-label={t('components.tabGroup.splitPaneLanding.markdown', 'Markdown')}
+      >
         <button
           type="button"
           role="tab"

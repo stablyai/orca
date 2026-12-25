@@ -10,8 +10,6 @@ import type { UnvalidatedRpcRequestPort, SendRequestOptions } from './unvalidate
 import type { RpcMethodName } from '../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
 import { classifyRpcReply } from './rpc-operation-reply'
-import { sendSingleFlightRequest } from './request-single-flight'
-import type { RpcClient } from './rpc-client-contract'
 import type { RpcResponse } from './rpc-wire-types'
 import type {
   AnyRpcOperation,
@@ -148,17 +146,6 @@ function interpretRpcOutcome(
   }
 }
 
-function interpretSettlement(
-  operation: AnyRpcOperation,
-  settlement: RpcOperationSettlement<string, unknown>
-): unknown {
-  if (settlement.status === 'rejected') {
-    // Wrapping loses the delivery WeakSet mark and can break cutover matching.
-    throw settlement.error
-  }
-  return interpretRpcOutcome(operation, settlement.outcome)
-}
-
 /** Sends and interprets at the operation's own barrier. Only for barrier 'on-settle'. */
 export async function runRpcOperation<
   Method extends RpcMethodName,
@@ -181,11 +168,10 @@ export async function captureRpcOperationSettlement<
   Method extends RpcMethodName,
   Acceptance extends RpcAcceptanceName,
   Variant extends string,
-  Value,
-  Barrier extends Exclude<RpcInterpretationBarrier, 'after-caller-barrier'>
+  Value
 >(
   client: UnvalidatedRpcRequestPort,
-  operation: RpcOperation<Method, Acceptance, Variant, Value, Barrier>,
+  operation: RpcOperation<Method, Acceptance, Variant, Value, 'on-settle'>,
   params: RpcSendParams<Method>,
   options?: SendRequestOptions
 ): Promise<RpcOperationSettlement<Variant, Value>> {
@@ -195,48 +181,6 @@ export async function captureRpcOperationSettlement<
   } catch (error) {
     return { status: 'rejected', error }
   }
-}
-
-export type PendingRpcOperation<Op extends AnyRpcOperation> = {
-  readonly operation: Op
-  readonly settlement: Promise<RpcOperationSettlement<string, unknown>>
-}
-
-/** Starts a request whose interpretation is deferred to the barrier it declared. */
-export function startRpcOperation<
-  Method extends RpcMethodName,
-  Acceptance extends RpcAcceptanceName,
-  Variant extends string,
-  Value
->(
-  client: UnvalidatedRpcRequestPort,
-  operation: RpcOperation<Method, Acceptance, Variant, Value, 'after-all-requests'>,
-  params: RpcSendParams<Method>,
-  options?: SendRequestOptions
-): PendingRpcOperation<RpcOperation<Method, Acceptance, Variant, Value, 'after-all-requests'>> {
-  return {
-    operation,
-    settlement: captureRpcOperationSettlement(client, operation, params, options)
-  }
-}
-
-type RpcBarrierVerdicts<Pending extends readonly PendingRpcOperation<AnyRpcOperation>[]> = {
-  [Index in keyof Pending]: Pending[Index] extends PendingRpcOperation<
-    RpcOperation<RpcMethodName, infer Acceptance, string, infer Value, RpcInterpretationBarrier>
-  >
-    ? RpcVerdict<Acceptance, Value>
-    : never
-}
-
-/** Awaits every raw request, then interprets in declared order. */
-export async function interpretAtRpcBarrier<
-  Pending extends readonly PendingRpcOperation<AnyRpcOperation>[]
->(pending: Pending): Promise<RpcBarrierVerdicts<Pending>> {
-  // Interpret in declared order so response timing cannot choose the visible error.
-  const settlements = await Promise.all(pending.map((entry) => entry.settlement))
-  return pending.map((entry, index) =>
-    interpretSettlement(entry.operation, settlements[index])
-  ) as RpcBarrierVerdicts<Pending>
 }
 
 // Allow omitted params for all-optional schemas as well as void; forcing {} would change shipped wire frames.
@@ -267,15 +211,6 @@ export function bindDeferredRpcOperation<
     operation,
     request(client: UnvalidatedRpcRequestPort, ...args: RpcSendArguments<Method>) {
       return client.sendRequest(operation.method, ...args)
-    },
-    requestSingleFlight(
-      client: RpcClient,
-      hostId: string,
-      ...args: RpcParamsOmittable<Method> extends true
-        ? [params?: RpcSendParams<Method>]
-        : [params: RpcSendParams<Method>]
-    ) {
-      return sendSingleFlightRequest(client, hostId, operation.method, args[0])
     },
     interpret(response: RpcResponse): Verdict {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.

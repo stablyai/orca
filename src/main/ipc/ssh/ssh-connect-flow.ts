@@ -1,5 +1,6 @@
+import { awaitSshStartupReady } from './ssh-startup-ready'
 import { appendFileSync } from 'node:fs'
-import type { SshConnectionState } from '../../../shared/ssh-types'
+import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { createCancelledConnectAttemptError } from '../../ssh/connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   getSshProviderAuthority,
@@ -11,8 +12,11 @@ import {
   runAttributedToSshOwner
 } from '../../ssh/connection/ssh-connection-attribution'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/managed-orcad-ssh-owner'
-import { noteRuntimeEnvironmentConnectRequested } from '../runtime-environments/runtime-environment-pairing-refusal-registry'
+import {
+  allowsDirectSshRelay,
+  getManagedOrcadFenceEnvironmentId
+} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { noteRuntimeEnvironmentConnectRequested } from '../runtime-environments/pairing/runtime-environment-pairing-refusal-registry'
 import {
   decideHostServer,
   recheckWhenManagedFenceClears,
@@ -32,8 +36,14 @@ import {
 } from './ssh-connect-attempt-registry'
 import { connectionManager } from './ssh-ipc-context'
 import { abandonDecisionTransport } from './ssh-session-teardown'
-import { awaitTargetLifecycle } from './ssh-target-lifecycle-queue'
-import { startLegacyRelayBridge } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-registry'
+import { awaitTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
+import {
+  hasLegacyRelayBridgedLeases,
+  isLegacyRelayBridgeRunning,
+  startLegacyRelayBridge
+} from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
+import { hasPendingInitialOrcadMigrationForTarget } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
+import { appUserDataPath } from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import {
   getSshHostServerStatus,
   isSshHostKeptForBridgedTerminals
@@ -50,6 +60,15 @@ import {
   resumeRuntimeEnvironmentStatus
 } from './ssh-host-user-disconnect'
 
+/** Expose legacy-relay bridge hooks through this existing legacy-relay importer without widening the fence ratchet. */
+export function legacyRelayBridgeRecoveryHooks() {
+  return {
+    hasLegacyRelayBridgedLeases,
+    isLegacyRelayBridgeRunning,
+    startLegacyRelayBridge
+  }
+}
+
 /**
  * `automatic`: no user asked for this connect, so a cancelled sign-in or a Disconnect stays.
  * `quiet` (implies automatic): retry a bridged host's move; refusal keeps the host as it was.
@@ -58,6 +77,7 @@ export async function connectTarget(
   targetId: string,
   options: { automatic?: boolean; quiet?: boolean } = {}
 ): Promise<SshConnectionState> {
+  await awaitSshStartupReady()
   const e2eProbePath = process.env.ORCA_E2E_FORBID_LOCAL_SSH_CONNECT_PROBE
   if (e2eProbePath) {
     appendFileSync(e2eProbePath, `${JSON.stringify(targetId)}\n`)
@@ -79,11 +99,11 @@ export async function connectTarget(
   if (managedEnvironmentId) {
     noteRuntimeEnvironmentConnectRequested(managedEnvironmentId)
   }
-  const liftedEnvironments = liftSshHostUserDisconnect(targetId)
+  const liftedEnvironments = await liftSshHostUserDisconnect(targetId)
   try {
     return await admitConnect(targetId)
   } finally {
-    resumeRuntimeEnvironmentStatus(liftedEnvironments)
+    await resumeRuntimeEnvironmentStatus(liftedEnvironments)
   }
 }
 
@@ -99,24 +119,20 @@ async function admitConnect(
   // Coalesce concurrent connects to avoid leaking the first session.
   const existing = connectInFlight.get(targetId)
   let replacePendingTransport = false
-  if (existing) {
-    if (isCurrentConnectAttempt(targetId, existing.authority)) {
-      // A user's connect joining a quiet retry makes it an ordinary connect (#29626).
-      if (!quiet && existing.quiet) {
-        existing.quiet.active = false
-      }
-      return existing.promise
+  if (existing && isCurrentConnectAttempt(targetId, existing.authority)) {
+    // A user's connect joining a quiet retry makes it an ordinary connect (#29626).
+    if (!quiet && existing.quiet) {
+      existing.quiet.active = false
     }
+    return existing.promise
   }
   const observedAuthority = admittedConnectAuthority(targetId, admissionAuthority)
   if (!observedAuthority) {
     throw createCancelledConnectAttemptError()
   }
-  if (existing) {
-    if (connectInFlight.get(targetId) === existing) {
-      connectInFlight.delete(targetId)
-      replacePendingTransport = true
-    }
+  if (existing && connectInFlight.get(targetId) === existing) {
+    connectInFlight.delete(targetId)
+    replacePendingTransport = true
   }
   if (!isCurrentSshProviderAuthority(observedAuthority)) {
     throw createCancelledConnectAttemptError()
@@ -182,7 +198,17 @@ async function doConnect(
     throw new Error(`SSH target "${targetId}" not found`)
   }
   // Read after the lifecycle wait: a Stop or Forget this connect queued behind wrote the hold.
-  if (automatic && isManagedServerRemovalHeld(target)) {
+  if (automatic && (await isManagedServerRemovalHeld(target))) {
+    throw createSshUserDisconnectedError(target.label)
+  }
+  // Managed-orcad and provisioning hosts own connectivity through their runtime tunnel; only bridged leases or interrupted migrations may auto-dial SSH (#71865).
+  if (
+    automatic &&
+    !quiet &&
+    !allowsDirectSshRelay(target) &&
+    !hasLegacyRelayBridgedLeases(targetId) &&
+    !hasPendingInitialOrcadMigrationForTarget(appUserDataPath(), targetId)
+  ) {
     throw createSshUserDisconnectedError(target.label)
   }
 

@@ -3,62 +3,37 @@ import { useHostTerminalLayoutReconciliation } from '../layout/reconciliation/us
 import { useTerminalPaneActivityIsolation } from '../layout/isolation/use-terminal-pane-activity-isolation'
 import { useRef } from 'react'
 import { useTerminalPaneProcessExitActions } from './use-terminal-pane-process-exit-actions'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 
-export function useTerminalPaneReconciliation(controller: TerminalPaneCloseController) {
-  const {
-    activityIsolationSnapshotRef,
-    closeTerminalLinkActions,
-    containerRef,
-    executeClosePane,
-    hostRetiredLeafIdsRef,
-    isActive,
-    isRendererVisible,
-    isolatedPaneKey,
-    managerRef,
-    paneCount,
-    paneLayoutRevision,
-    paneTransportsRef,
-    pendingPaneSizeRefreshFrameIdsRef,
-    persistLayoutSnapshot,
-    ptyRecoveryStatesByPaneId,
-    restoredLayout,
-    tabId
-  } = controller
+export function useTerminalPaneReconciliation(
+  groups: Pick<
+    TerminalPaneGroups,
+    | 'tabSurface'
+    | 'paneHost'
+    | 'expansion'
+    | 'linkAction'
+    | 'chatOwner'
+    | 'errors'
+    | 'paneProcess'
+    | 'ptyCallbacks'
+    | 'savedTab'
+    | 'storeActions'
+    | 'launch'
+    | 'bannerActions'
+    | 'startupActions'
+    | 'persistence'
+    | 'ptyBindings'
+    | 'expandActions'
+    | 'closeActions'
+    | 'mount'
+  >
+) {
   // Retain the last host layout to prove leaf retirement, which may wait for PTY exit.
   const hostLayoutLeafIdsRef = useRef<ReadonlySet<string>>(new Set())
 
-  useTerminalLinkActionDismissal({
-    closeTerminalLinkActions,
-    isActive,
-    isRendererVisible,
-    paneLayoutRevision
-  })
+  useTerminalLinkActionDismissal(groups)
+  useHostTerminalLayoutReconciliation({ ...groups, hostLayoutLeafIdsRef })
+  useTerminalPaneActivityIsolation(groups)
 
-  useHostTerminalLayoutReconciliation({
-    executeClosePane,
-    hostRetiredLeafIdsRef,
-    isActive,
-    managerRef,
-    paneCount,
-    paneTransportsRef,
-    persistLayoutSnapshot,
-    ptyRecoveryStatesByPaneId,
-    restoredLayout,
-    hostLayoutLeafIdsRef
-  })
-
-  useTerminalPaneActivityIsolation({
-    activityIsolationSnapshotRef,
-    containerRef,
-    isolatedPaneKey,
-    managerRef,
-    paneCount,
-    pendingPaneSizeRefreshFrameIdsRef,
-    tabId
-  })
-
-  const processExitActions = useTerminalPaneProcessExitActions(controller)
-
-  return processExitActions
+  return useTerminalPaneProcessExitActions(groups)
 }

@@ -2,8 +2,6 @@ import type { RpcAcceptedResult } from './rpc-accepted-result'
 import type { RpcMethodName } from '../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
 import type { RpcFailure, RpcResponse, RpcSuccess } from './rpc-wire-types'
 
-export type { RpcAcceptedResult }
-
 // Fix method, acceptance and interpretation barrier per family so callers cannot drift in decoding or settlement order.
 
 export type RpcAcceptanceName =
@@ -14,7 +12,7 @@ export type RpcAcceptanceName =
   | 'success-result-or-skip'
   | 'require-result-or-throw-message'
 
-export type RpcInterpretationBarrier = 'on-settle' | 'after-all-requests' | 'after-caller-barrier'
+export type RpcInterpretationBarrier = 'on-settle' | 'after-caller-barrier'
 
 export type RpcDecodeIssue = { readonly path: string; readonly message: string }
 

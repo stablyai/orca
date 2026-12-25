@@ -1,5 +1,7 @@
-import { getDefaultVoiceSettings } from '../../../shared/constants'
-import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../shared/rpc-contract/speech-params'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
+import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../shared/rpc-contract/speech/speech-params'
+import { speechModelNotReadyError } from '../../../shared/speech/models/speech-model-retirement'
 import { getSpeechModelManager, getSpeechSttService } from '../../speech/speech-runtime-service'
 import { getCatalogModel, isLocalSpeechModel } from '../../speech/model-catalog'
 import {
@@ -11,15 +13,24 @@ import {
   type MobileDictationChunk
 } from './mobile-dictation-chunk-order'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { hostDictationTerms } from './runtime-dictation-terms'
+import { dictationTextSettingsFor } from '../../../shared/speech/dictation/dictation-cleanup'
+import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
+import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
+import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import {
   DictationTranscript,
   type DictationTranscriptSnapshot
-} from './mobile-dictation-transcript'
+} from '../../../shared/speech/dictation/dictation-transcript'
 
 type MobileDictationSession = {
   id: string
   owner: string
   clientId: string
+  /** The model it was transcribed with, which can differ from the stored one; cleanup writes for it too. */
+  modelId: string
+  /** The dictionary it was transcribed with, which cleanup spells by too. */
+  terms: DictationTerm[]
   state: 'starting' | 'active' | 'closing'
   transcript: DictationTranscript
   errors: string[]
@@ -27,18 +38,22 @@ type MobileDictationSession = {
   reportedRevision: number
   reportedAt: number
   chunkOrder: MobileDictationChunkOrder
+  // Cloud audio past the upload cap is dropped, so the client should stop and insert what was kept.
+  audioLimitReached: boolean
   abandonTimer?: ReturnType<typeof setTimeout>
 }
 
 export class RuntimeMobileDictationController {
   // One per phone (or web client); the speech service bounds how many run at once.
   private readonly sessions = new Map<string, MobileDictationSession>()
+  private readonly preparing = new Map<string, { id: string; cancel: () => void }>()
 
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
   async start(params: {
     dictationId: string
     modelId?: string
+    worktreeId?: string
     clientId?: string
   }): Promise<{ dictationId: string; modelId: string; dedupesResentChunks: true }> {
     const store = this.requireStore()
@@ -54,40 +69,63 @@ export class RuntimeMobileDictationController {
     if (manifest && isLocalSpeechModel(manifest) && !hasLocalSpeechRecognizer()) {
       throw new Error(LOCAL_SPEECH_UNAVAILABLE_ERROR)
     }
-    const modelState = await getSpeechModelManager(store).getModelState(modelId)
-    if (modelState.status !== 'ready') {
-      throw new Error(`voice_model_not_ready:${modelState.status}`)
-    }
     const clientId = params.clientId
     if (!clientId) {
       throw new Error('dictation_requires_mobile_client')
     }
-    const previous = this.sessions.get(clientId)
-    if (previous && previous.state !== 'closing') {
-      // A phone runs one dictation at a time, so its new start retires one it lost track of (app relaunch inside the grace).
-      await this.stopSession(previous, { discard: true })
+    // A canceled start waiting on a model must not resume later and stop a newer recording.
+    const preparation = new AbortController()
+    const attempt = {
+      id: params.dictationId,
+      cancel: () => preparation.abort(new Error('dictation_canceled'))
+    }
+    this.preparing.get(clientId)?.cancel()
+    this.preparing.set(clientId, attempt)
+    try {
+      const modelState = await waitForPromiseWithSignal(
+        getSpeechModelManager(store).getModelState(modelId),
+        preparation.signal
+      )
+      preparation.signal.throwIfAborted()
+      if (modelState.status !== 'ready') {
+        throw new Error(speechModelNotReadyError(modelState))
+      }
+      const previous = this.sessions.get(clientId)
+      if (previous && previous.state !== 'closing') {
+        // A phone can lose its previous session during a relaunch inside the reconnect grace.
+        await this.stopSession(previous, { discard: true })
+        preparation.signal.throwIfAborted()
+      }
+    } finally {
+      if (this.preparing.get(clientId) === attempt) {
+        this.preparing.delete(clientId)
+      }
     }
 
     const owner = `mobile:${clientId}:${params.dictationId}`
+    const terms = hostDictationTerms(store, params.worktreeId)
     const session: MobileDictationSession = {
       id: params.dictationId,
       owner,
       clientId,
+      modelId,
+      terms,
       state: 'starting',
       transcript: new DictationTranscript(),
       errors: [],
       reportedRevision: 0,
       reportedAt: 0,
-      chunkOrder: new MobileDictationChunkOrder()
+      chunkOrder: new MobileDictationChunkOrder(),
+      audioLimitReached: false
     }
     this.sessions.set(clientId, session)
     try {
       await getSpeechSttService(store).startDictation(
         modelId,
         (event) => acceptEvent(session, event),
-        undefined,
+        terms,
         owner,
-        voice.dictationLanguage
+        dictationTextSettingsFor({ ...store.getSettings(), voice })
       )
       if (this.sessions.get(clientId) !== session) {
         throw new Error('dictation_canceled')
@@ -114,7 +152,7 @@ export class RuntimeMobileDictationController {
     sampleRate: number
     seq?: number
     clientId?: string
-  }): { dictationId: string } & Partial<DictationTranscriptSnapshot> {
+  }): { dictationId: string; audioLimitReached?: true } & Partial<DictationTranscriptSnapshot> {
     const session = this.requireOwnedSession(params)
     if (session.state !== 'active') {
       throw new Error('dictation_stream_closing')
@@ -128,21 +166,26 @@ export class RuntimeMobileDictationController {
     for (const chunk of ready) {
       this.feedChunk(session, chunk)
     }
+    // Repeated on every reply, so a reply lost to a drop cannot hide it.
+    const reply = session.audioLimitReached
+      ? { dictationId: params.dictationId, audioLimitReached: true as const }
+      : { dictationId: params.dictationId }
     // The text so far lets the phone keep it if the connection never comes back; resent each second in case a reply was lost.
     const now = Date.now()
     const { revision } = session.transcript
     if (session.reportedRevision === revision && now - session.reportedAt < 1000) {
-      return { dictationId: params.dictationId }
+      return reply
     }
     session.reportedRevision = revision
     session.reportedAt = now
-    return { dictationId: params.dictationId, ...session.transcript.snapshot() }
+    return { ...reply, ...session.transcript.snapshot() }
   }
 
-  async finish(params: {
-    dictationId: string
-    clientId?: string
-  }): Promise<{ dictationId: string; text: string }> {
+  /** `agentEnv`: what AI cleanup runs the user's agent with, when it's on. */
+  async finish(
+    params: { dictationId: string; clientId?: string },
+    agentEnv?: CommitMessageAgentEnvironmentResolvers
+  ): Promise<{ dictationId: string; text: string }> {
     const session = this.requireOwnedSession(params)
     for (const chunk of session.chunkOrder.drain()) {
       this.feedChunk(session, chunk)
@@ -151,13 +194,27 @@ export class RuntimeMobileDictationController {
     if (session.errors.length > 0) {
       throw new Error(session.errors[0])
     }
-    return { dictationId: params.dictationId, text: session.transcript.snapshot().text }
+    const heard = session.transcript.snapshot().text
+    // The phone waits out cleanup inside its finish deadline; on any failure it gets the words as heard.
+    const store = this.requireStore()
+    const cleaned = await cleanUpDictatedText(
+      { text: heard, terms: session.terms, modelId: session.modelId },
+      { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
+    )
+    return {
+      dictationId: params.dictationId,
+      text: cleaned.status === 'cleaned' ? cleaned.text : heard
+    }
   }
 
   async cancel(params: {
     dictationId: string
     clientId?: string
   }): Promise<{ dictationId: string }> {
+    const pending = params.clientId ? this.preparing.get(params.clientId) : undefined
+    if (pending?.id === params.dictationId) {
+      pending.cancel()
+    }
     const session = params.clientId ? this.sessions.get(params.clientId) : undefined
     if (session?.id === params.dictationId) {
       await this.stopSession(session, { discard: true })
@@ -166,12 +223,18 @@ export class RuntimeMobileDictationController {
   }
 
   private feedChunk(session: MobileDictationSession, chunk: MobileDictationChunk): void {
+    if (session.audioLimitReached) {
+      return
+    }
     const pcm = Buffer.from(chunk.audioBase64, 'base64')
     const samples = new Float32Array(Math.floor(pcm.length / 2))
     for (let i = 0; i < samples.length; i += 1) {
       samples[i] = pcm.readInt16LE(i * 2) / 32768
     }
-    getSpeechSttService(this.requireStore()).feedAudio(samples, chunk.sampleRate, session.owner)
+    const speech = getSpeechSttService(this.requireStore())
+    if (speech.feedAudio(samples, chunk.sampleRate, session.owner)) {
+      session.audioLimitReached = true
+    }
   }
 
   private requireOwnedSession(params: {

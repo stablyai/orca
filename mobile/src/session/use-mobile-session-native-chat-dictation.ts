@@ -1,63 +1,70 @@
-import { useEffect, useCallback, useRef } from 'react'
-import { AppState } from 'react-native'
-import { useFocusEffect } from 'expo-router'
-import { useMobileDictation } from '../hooks/use-mobile-dictation'
-import { usePhoneDictationReady } from '../hooks/use-phone-dictation-ready'
-import { triggerError } from '../platform/haptics'
-import { useClipboardWriter } from '../platform/clipboard'
+import type { MobileSessionGroups } from './mobile-session-groups'
+import { readListedHostBots, subscribeHostBots } from '../bots/core/host-bot-store'
+import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'
+import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { useRouteShown } from '../navigation/route-shown'
+import { visibleSessionTerminals } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
+import { useMobileSessionTerminalSubscriptionFoundation } from '../terminal/session/streaming/use-mobile-session-terminal-subscription-foundation'
+import Constants from 'expo-constants'
+import type { MobileSessionItemLink } from './mobile-session-item-target'
+import { readRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
+import { noteExplicitTerminalOpen } from '../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import { botItemsPageKey, useBotItemsPageInFront } from '../bots/items/bot-items-page-host'
+import { useMobileScreenDictation } from './use-mobile-screen-dictation'
+import { HOST_SESSION_ROUTE } from '../navigation/host-stack-navigation'
 import {
-  useMobileDictationDestination,
-  useMobileDictationPreviews
-} from '../dictation/use-mobile-dictation-destination'
-import {
-  dictationFailureMessage,
-  dictationMicHidden,
-  dictationNeedsSetup,
-  fetchDictationSetup,
-  isDictationSetupRequiredError
-} from '../dictation/mobile-dictation-setup'
+  useWorkspaceExecutionHost,
+  workspaceRouteHref
+} from '../navigation/workspace-execution-host'
+import { sessionTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useMobileNativeChatController } from './native-chat/use-mobile-native-chat-controller'
-import { useMobileDictationLeaveHold } from '../dictation/mobile-dictation-leave-hold'
-import { useMobileDictationHaptics } from '../dictation/use-mobile-dictation-haptics'
-import { useMobileDictationSilenceStop } from '../dictation/use-mobile-dictation-silence-stop'
-import { useMobileNativeChatReadability } from './native-chat/transcript/use-mobile-native-chat-readability'
-import { useMobileNativeChatInputLease } from './native-chat/use-mobile-native-chat-input-lease'
-import { useMobileNativeChatSendError } from './native-chat/use-mobile-native-chat-send-error'
-import { mobileNativeChatScopeKey } from './native-chat/mobile-native-chat-scope-key'
-import { mobileNativeChatOverlayInputLockReason } from './native-chat/mobile-native-chat-overlay-lock-reason'
+import { useMobileNativeChatReadability } from './native-chat/transcript/viewport/use-mobile-native-chat-readability'
+import { useMobileNativeChatInputLease } from './native-chat/composer/field/use-mobile-native-chat-input-lease'
+import { useMobileNativeChatSendError } from './native-chat/composer/delivery/use-mobile-native-chat-send-error'
+import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
+import { mobileNativeChatOverlayInputLockReason } from './native-chat/status/mobile-native-chat-overlay-lock-reason'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
-import { nativeChatDictationCopy } from '../dictation/mobile-session-native-chat-dictation-copy'
-import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
 
 export function useMobileSessionNativeChatDictation(
-  scope: MobileSessionFeedbackCapabilitiesModel,
-  sendLiveTerminalInput: (handle: string, bytes: string) => Promise<boolean>
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'terminalState'
+    | 'diffNotes'
+    | 'sheets'
+    | 'dictationSettings'
+    | 'connectionRefs'
+    | 'panes'
+    | 'streams'
+    | 'selection'
+    | 'liveInput'
+    | 'hostFeatures'
+    | 'feedback'
+  >,
+  paneTerminalHandles: readonly string[],
+  sendLiveTerminalInput: (handle: string, bytes: string) => Promise<boolean>,
+  itemLink?: MobileSessionItemLink
 ) {
-  const {
-    hostId,
-    worktreeId,
-    client,
-    pairedHostClient,
-    connState,
-    agentSessionHostSupport,
-    activeHandle,
-    activeSessionTabId,
-    diffComments,
-    diffCommentsRef,
-    setShowDictationSetup,
-    setDictationMode,
-    dictationEnabled,
-    setDictationEnabled,
-    deviceTokenRef,
-    dictationRouteContextRef,
-    activeHandleRef,
-    activeSessionTab,
-    flushPendingLiveInputBeforeExternalSend,
-    canSend,
-    canCompose,
-    showToast,
-    resetLiveInputFocus
-  } = scope
+  const { hostId, worktreeId } = scope.route
+  const { client, pairedHostClient, connState } = scope.connection
+  const { agentSessionHostSupport } = scope.hostFeatures
+  const { activeHandle, activeSessionTabId } = scope.tabState
+  const { diffComments, diffCommentsRef } = scope.diffNotes
+  const { deviceTokenRef } = scope.connectionRefs
+  const { activeHandleRef, activeSessionTab } = scope.selection
+  const { showToast } = scope.feedback
+  const { resetLiveInputFocus } = scope.liveInput
+  const handleSelectTerminalView = useCallback((tabId: string) => {
+    const t = scope.tabState.sessionTabsRef.current.find((entry) => entry.id === tabId)
+    const fb =
+      tabId === scope.tabState.activeSessionTabIdRef.current ? activeHandleRef.current : null
+    const h = t?.type === 'terminal' && typeof t.terminal === 'string' ? t.terminal : fb
+    if (h) {
+      noteExplicitTerminalOpen({ ...scope, nativeChat, subscriptions }, h, { intent: 'user' })
+    }
+  }, [])
   const nativeChatScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const nativeChatSendError = useMobileNativeChatSendError({
     scopeKey: nativeChatScopeKey,
@@ -74,7 +81,19 @@ export function useMobileSessionNativeChatDictation(
     activeHandle,
     connected: connState === 'connected'
   })
+  const runtimeProbe = client ? readRuntimeStatusProbe(client) : null
+  const executionHost = useWorkspaceExecutionHost()
+  const botHost = scope.route.isFolderWorkspaceRoute ? hostBotsKey(hostId, executionHost) : null
+  const botChat = useSyncExternalStore(
+    subscribeHostBots,
+    () =>
+      botHost !== null &&
+      readListedHostBots(botHost).some((bot) => botHomeWorktreeId(bot) === worktreeId),
+    () => false
+  )
   const nativeChatController = useMobileNativeChatController({
+    botChat,
+    itemLink,
     client,
     pairedHostClient,
     hostId,
@@ -87,6 +106,10 @@ export function useMobileSessionNativeChatDictation(
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport,
+    hostCapabilities: runtimeProbe?.capabilities ?? null,
+    hostAppVersion: runtimeProbe?.appVersion ?? null,
+    clientAppVersion: Constants.expoConfig?.version ?? null,
+    onSelectTerminalView: handleSelectTerminalView,
     onSendError: nativeChatSendError.show,
     onQueuedEditNotice: showToast,
     onSendResolved: nativeChatSendError.clear
@@ -105,182 +128,46 @@ export function useMobileSessionNativeChatDictation(
     surfaceKey: JSON.stringify([routeKey, activeHandle, showNativeChat])
   })
 
-  // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
-  const reportDictationFailure = useCallback(
-    (err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
-      if (isDictationSetupRequiredError(message)) {
-        setShowDictationSetup(true)
-        return
-      }
-      triggerError()
-      showToast(dictationFailureMessage(message))
-    },
-    [setShowDictationSetup, showToast]
+  const paneKey = sessionTabPaneKey(activeSessionTab)
+  // Its agent's Items page shows over it; an item's comment there dictates with this screen's mic.
+  const itemsInFront = useBotItemsPageInFront(
+    botItemsPageKey(hostId, worktreeId, executionHost, scope.sheets.botItemsPageSlot)
   )
-
-  const clipboard = useClipboardWriter()
-  // A transcript its target refused must not vanish: keep it on the clipboard and say so.
-  const keepUndeliveredDictation = (text: string) => {
-    triggerError()
-    void clipboard.writeText(text).then(
-      () => showToast(nativeChatDictationCopy.insertFailedCopied()),
-      () => showToast(nativeChatDictationCopy.insertFailed())
-    )
-  }
-
-  const destination = useMobileDictationDestination(nativeChatController)
-  // The phone's own recognizer needs no computer setup, and chat inserts its words on the phone.
-  const phoneDictation = usePhoneDictationReady()
-  // Starting needs the host (unless the phone hears chat itself), but a reconnect must not end a recording: the host keeps the session through it.
-  const dictationCanStart = showNativeChat
-    ? connState === 'connected' || phoneDictation.ready
-    : canSend
-  const dictation = useMobileDictation({
-    client,
-    enabled: (showNativeChat || canCompose) && dictationEnabled,
-    onTranscript: (text) => {
-      // Chat dictation is inserted locally; a terminal's words are typed into it live.
-      if (destination.landsInChat(showNativeChatRef.current)) {
-        if (!destination.insertInChat(text)) {
-          keepUndeliveredDictation(text)
-        }
-        return
-      }
-      const routeContext = dictationRouteContextRef.current
-      dictationRouteContextRef.current = null
-      const insertHandle = routeContext?.handle ?? activeHandleRef.current
-      void (async () => {
-        const sent =
-          insertHandle !== null &&
-          (await flushPendingLiveInputBeforeExternalSend(insertHandle)) &&
-          (await sendLiveTerminalInput(insertHandle, text))
-        // Live input lands in a terminal the keyboard may cover, so say where the words went.
-        if (sent) {
-          showToast(nativeChatDictationCopy.inserted())
-        } else {
-          keepUndeliveredDictation(text)
-        }
-      })().catch(() => keepUndeliveredDictation(text))
+  const dictationControls = useMobileScreenDictation(
+    {
+      hostId,
+      worktreeId,
+      router: scope.route.router,
+      client,
+      connState,
+      activeHandle,
+      activeHandleRef,
+      dictationRouteContextRef: scope.liveInput.dictationRouteContextRef,
+      flushPendingLiveInputBeforeExternalSend:
+        scope.liveInput.flushPendingLiveInputBeforeExternalSend,
+      canSend: scope.liveInput.canSend,
+      showToast,
+      ...scope.dictationSettings
     },
-    onError: (err) => {
-      dictationRouteContextRef.current = null
-      reportDictationFailure(err)
-    }
-  })
-
-  const dictationLeaveHold = useMobileDictationLeaveHold(dictation)
-  const previews = useMobileDictationPreviews(destination, dictation, activeHandle)
-
-  // Only a host setup read sets this; while false, the host's start refusal decides (older hosts, first tap before the read).
-  const dictationNeedsSetupRef = useRef(false)
-
-  const startDictation = useCallback(() => {
-    if (!dictationCanStart) {
-      return
-    }
-    if (dictationNeedsSetupRef.current && !phoneDictation.readyRef.current) {
-      // Explain setup before the OS microphone prompt: mic access cannot help until the host can transcribe.
-      setShowDictationSetup(true)
-      return
-    }
-    const routeContext = activeHandle ? { handle: activeHandle } : null
-    dictationRouteContextRef.current = routeContext
-    destination.captureDestination(showNativeChat, activeHandle)
-    void dictation.start().catch((err) => {
-      if (dictationRouteContextRef.current === routeContext) {
-        dictationRouteContextRef.current = null
-      }
-      reportDictationFailure(err)
-    })
-  }, [
-    activeHandle,
-    destination.captureDestination,
-    dictation,
-    dictationCanStart,
-    phoneDictation.readyRef,
-    reportDictationFailure,
-    setShowDictationSetup,
-    showNativeChat
-  ])
-
-  const stopDictation = useMobileDictationHaptics(dictation)
-  useMobileDictationSilenceStop(dictation, scope.dictationMode, stopDictation, showToast)
-
-  const cancelDictation = useCallback(() => {
-    dictationRouteContextRef.current = null
-    void dictation.cancel()
-  }, [dictation])
-
-  const handleDictationToggle = useCallback(() => {
-    if (dictation.isProcessing) {
-      // Ignore toggles until finish settles; a tap must not discard what was said.
-    } else if (dictation.isStarting || dictation.isRecording) {
-      stopDictation()
-    } else {
-      startDictation()
-    }
-  }, [dictation, startDictation, stopDictation])
-
-  const handleDictationPressIn = useCallback(() => {
-    if (!dictation.isStarting && !dictation.isRecording && !dictation.isProcessing) {
-      startDictation()
-    }
-  }, [dictation, startDictation])
-
-  const handleDictationPressOut = useCallback(() => {
-    // Speech is held from the press, so a release while starting finishes once the host answers.
-    if (dictation.isStarting || dictation.isRecording) {
-      stopDictation()
-    }
-  }, [dictation, stopDictation])
-
-  const dictationSettingsReadRef = useRef(0)
-  const refreshDictationMode = useCallback(async () => {
-    const read = ++dictationSettingsReadRef.current
-    void phoneDictation.refresh()
-    if (!client || connState !== 'connected') {
-      return
-    }
-    try {
-      const setup = await fetchDictationSetup(client)
-      if (read === dictationSettingsReadRef.current) {
-        setDictationMode(setup.dictationMode)
-        setDictationEnabled(!dictationMicHidden(setup))
-        dictationNeedsSetupRef.current = dictationNeedsSetup(setup)
-      }
-    } catch {
-      // Keep the last settings when an older host cannot report them.
-    }
-  }, [client, connState, phoneDictation.refresh, setDictationEnabled, setDictationMode])
-
-  // The sheet may have changed host setup: let the host judge taps until the fresh read lands.
-  const closeDictationSetup = useCallback(() => {
-    setShowDictationSetup(false)
-    dictationNeedsSetupRef.current = false
-    void refreshDictationMode()
-  }, [refreshDictationMode, setShowDictationSetup])
-
-  useFocusEffect(
-    useCallback(() => {
-      void refreshDictationMode()
-      const subscription = AppState.addEventListener('change', (state) => {
-        if (state === 'active') {
-          void refreshDictationMode()
-        }
-      })
-      return () => {
-        // Late replies from a retired connection or focus must not rebind the mic.
-        dictationSettingsReadRef.current += 1
-        subscription.remove()
-      }
-    }, [refreshDictationMode])
+    nativeChatController,
+    sendLiveTerminalInput,
+    {
+      key: JSON.stringify([hostId, executionHost ?? null, worktreeId]),
+      name: HOST_SESSION_ROUTE,
+      title: activeSessionTab?.title ?? '',
+      paneKey,
+      href: workspaceRouteHref(
+        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${paneKey ? `?paneKey=${encodeURIComponent(paneKey)}` : ''}`,
+        executionHost
+      )
+    },
+    itemsInFront
   )
 
   useEffect(() => {
     diffCommentsRef.current = diffComments
   }, [diffComments])
-  return {
+  const nativeChat = {
     nativeChatScopeKey,
     nativeChatSendError,
     nativeChatTranscriptIsLocalReadable,
@@ -294,19 +181,27 @@ export function useMobileSessionNativeChatDictation(
     getSendCompletionGeneration,
     toggleTabChatView,
     showNativeChat,
-    showNativeChatRef,
-    dictation,
-    dictationLeaveHold,
-    ...previews,
-    startDictation,
-    cancelDictation,
-    handleDictationToggle,
-    handleDictationPressIn,
-    handleDictationPressOut,
-    closeDictationSetup,
-    refreshDictationMode
+    showNativeChatRef
   }
+  const routeShown = useRouteShown()
+  const visibleTerminalHandles = visibleSessionTerminals(paneTerminalHandles, {
+    showNativeChat,
+    activeHandle,
+    routeShown
+  })
+  const { visibleTerminalHandlesRef, routeShownRef } = scope.panes
+  // The one writer of both refs per commit.
+  useLayoutEffect(() => {
+    routeShownRef.current = routeShown
+    visibleTerminalHandlesRef.current = visibleTerminalHandles
+  })
+  const subscriptions = useMobileSessionTerminalSubscriptionFoundation({
+    route: scope.route,
+    terminalState: scope.terminalState,
+    panes: scope.panes,
+    streams: scope.streams,
+    selection: scope.selection,
+    nativeChat
+  })
+  return { nativeChat, dictationControls, visiblePanes: { visibleTerminalHandles }, subscriptions }
 }
-
-export type MobileSessionNativeChatDictationModel = MobileSessionFeedbackCapabilitiesModel &
-  ReturnType<typeof useMobileSessionNativeChatDictation>

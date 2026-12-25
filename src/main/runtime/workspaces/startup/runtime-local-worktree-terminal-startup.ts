@@ -1,29 +1,28 @@
+import { randomUUID } from 'node:crypto'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/wsl-distro-stopped-hold'
+import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
-import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree-first-surface'
+import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/launch-types'
+import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSetupRunnerCommandPlatformForPath } from '../../../../shared/agent-launch/startup/setup-runner-command'
-import type { RuntimeTerminalCreate } from '../../../../shared/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
+import { ownerSurfacing } from '../../terminal/launch/terminal-presentation'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 import type {
   WorktreeStartupDraftPaste,
   WorktreeStartupFollowup
 } from './runtime-worktree-agent-startup'
-import type {
-  WorktreeProvisionTerminalOptions,
-  WorktreeTerminalProvisioningArgs
-} from './runtime-worktree-terminal-provisioning'
+import type { WorktreeTerminalProvisioningArgs } from './runtime-worktree-terminal-provisioning'
 
-type Ports = {
+export type RuntimeLocalWorktreeTerminalPorts = {
   canSpawn: boolean
   provisionInBackground?: () => boolean
   createTerminal: (
@@ -63,8 +62,8 @@ export type RuntimeLocalWorktreeTerminalStartupResult = {
 }
 
 export async function startRuntimeLocalWorktreeTerminals(args: {
-  request: RuntimeManagedWorktreeCreateArgs
-  repo: Repo
+  request: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>
+  repo: Pick<Repo, 'id'>
   worktree: Worktree
   setup?: CreateWorktreeResult['setup']
   defaultTabs?: CreateWorktreeResult['defaultTabs']
@@ -76,7 +75,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   promisedAgentChat?: boolean
   draftPaste?: WorktreeStartupDraftPaste
   warning?: string
-  ports: Ports
+  ports: RuntimeLocalWorktreeTerminalPorts
 }): Promise<RuntimeLocalWorktreeTerminalStartupResult> {
   const { request, repo, worktree, defaultTabs, startup, ports } = args
   let { setup } = args
@@ -90,31 +89,34 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   let startupTerminalPaneKey: string | null = null
   let startupTerminalPtyId: string | null = null
   let sequencedStartup = startup
-  let wrappedSetupCommand: string | undefined
+  let wrappedSetup: WorktreeTerminalProvisioningArgs['wrappedSetup']
   if (startup && setup?.waitForAgentStartup === true) {
     const platform = setupPlatform(setup, process.platform === 'win32' ? 'windows' : 'posix')
+    const completionToken = request.observeSetupCompletion ? randomUUID() : undefined
     const sequenced = createSequencedSetupAgentCommands({
       runnerScriptPath: setup.runnerScriptPath,
       startupCommand: startup.command,
+      launchAgent: args.createdWithAgent,
       platform,
-      shell: setup.shell
+      shell: setup.shell,
+      ...(completionToken ? { completionToken } : {})
     })
     sequencedStartup = {
       ...startup,
       command: sequenced.startupCommand,
       ...(sequenced.startupEnv ? { env: { ...startup.env, ...sequenced.startupEnv } } : {})
     }
-    wrappedSetupCommand = sequenced.setupCommand
+    wrappedSetup = {
+      command: sequenced.setupCommand,
+      ...(completionToken ? { completionToken } : {})
+    }
     setup = { ...setup, envVars: { ...setup.envVars, ...sequenced.setupEnv } }
   }
 
   // Main owns failed agent startup too, keeping its reason visible without a terminal service.
-  if (sequencedStartup && (ports.canSpawn || ORCA_LAYOUT_OWNER_IS_MAIN)) {
+  if (sequencedStartup) {
     try {
       const launchRuntime = args.startupLaunchRuntime
-      if (launchRuntime instanceof Error && !ORCA_LAYOUT_OWNER_IS_MAIN) {
-        throw launchRuntime
-      }
       const terminal = await ports.createTerminal(`id:${worktree.id}`, {
         command: sequencedStartup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
@@ -123,6 +125,9 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         ...(setup && startup ? { claudeAgentTeamsSourceCommand: startup.command } : {}),
         env: sequencedStartup.env,
         ...(sequencedStartup.launchConfig ? { launchConfig: sequencedStartup.launchConfig } : {}),
+        ...(sequencedStartup.sessionOptions
+          ? { appliedSessionOptions: sequencedStartup.sessionOptions }
+          : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error
           ? { startFailure: launchRuntime }
@@ -133,7 +138,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         startupCommandDelivery: sequencedStartup.startupCommandDelivery,
         telemetry: sequencedStartup.telemetry,
         // Keep failed starts visible in their panes.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        keepPaneOnStartFailure: true as const,
         ...ownerSurfacing(shouldActivate)
       })
       request.onStartupTerminalCreated?.(terminal)
@@ -154,59 +159,41 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   }
 
   // Failed agents retain their pane; do not seed an extra shell.
-  const startupPaneHeld =
-    didSpawnStartup || (ORCA_LAYOUT_OWNER_IS_MAIN && Boolean(sequencedStartup))
+  const startupPaneHeld = didSpawnStartup || Boolean(sequencedStartup)
   if (shouldActivate) {
-    const provisionInBackground = ports.provisionInBackground?.() === true
-    // Legacy failure hands provisioning to the window, which needs the agent tab first; main provisioning would consume that slot.
-    const agentStartFailed = Boolean(sequencedStartup && ports.canSpawn && !didSpawnStartup)
+    // The host's activation window may be a different viewer from the caller of a plain create.
+    const provisionInBackground =
+      ports.provisionInBackground?.() === true ||
+      (!sequencedStartup &&
+        !setup &&
+        !defaultTabs &&
+        request.terminalImageViewerSupported !== undefined)
     // Main provisions even without an open window; no window takes over.
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN && agentStartFailed && !provisionInBackground) {
-      ports.activate(repo.id, worktree.id, startup, setup, defaultTabs)
-    } else {
-      let failedSetup: CreateWorktreeResult['setup']
-      const runtimeWillProvision =
-        ports.canSpawn &&
-        (request.awaitTerminalProvisioning === true ||
-          provisionInBackground ||
-          Boolean(setup || defaultTabs))
-      if (runtimeWillProvision) {
-        const provisioned = await ports.provision({
-          ...provisionArgs(
-            { ...args, setup },
-            startupTerminalHandle,
-            startupPaneHeld,
-            wrappedSetupCommand
-          ),
-          ...(provisionInBackground ? { surfaceOwner: false as const } : {})
-        })
-        didSpawnSetup = provisioned.setupSpawned
-        setupTerminalHandle = provisioned.setupTerminalHandle
-        if (setup && !didSpawnSetup) {
-          failedSetup = {
-            ...setup,
-            ...(didSpawnStartup && wrappedSetupCommand ? { command: wrappedSetupCommand } : {})
-          }
-        }
-      }
-      ports.activate(
-        repo.id,
-        worktree.id,
-        // Main retains failed startup presentation, not the window.
-        ORCA_LAYOUT_OWNER_IS_MAIN ? undefined : startup && !didSpawnStartup ? startup : undefined,
-        ORCA_LAYOUT_OWNER_IS_MAIN ? undefined : failedSetup,
-        undefined,
-        ...(args.promisedAgentChat && !startup ? ([true] as const) : [])
-      )
+    const runtimeWillProvision =
+      ports.canSpawn &&
+      (request.awaitTerminalProvisioning === true ||
+        provisionInBackground ||
+        Boolean(setup || defaultTabs))
+    if (runtimeWillProvision) {
+      const provisioned = await ports.provision({
+        ...provisionArgs({ ...args, setup }, startupTerminalHandle, startupPaneHeld, wrappedSetup),
+        ...ownerSurfacing(!provisionInBackground)
+      })
+      didSpawnSetup = provisioned.setupSpawned
+      setupTerminalHandle = provisioned.setupTerminalHandle
     }
+    ports.activate(
+      repo.id,
+      worktree.id,
+      // Main retains failed startup presentation, not the window.
+      undefined,
+      undefined,
+      undefined,
+      ...(args.promisedAgentChat && !startup ? ([true] as const) : [])
+    )
   } else if (ports.canSpawn && (setup || defaultTabs || didSpawnStartup)) {
     const provisioning = ports.provision({
-      ...provisionArgs(
-        { ...args, setup },
-        startupTerminalHandle,
-        startupPaneHeld,
-        wrappedSetupCommand
-      ),
+      ...provisionArgs({ ...args, setup }, startupTerminalHandle, startupPaneHeld, wrappedSetup),
       surfaceOwner: false
     })
     if (request.awaitTerminalProvisioning) {
@@ -237,7 +224,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     : setup
       ? {
           ...setup,
-          ...(didSpawnStartup && wrappedSetupCommand ? { command: wrappedSetupCommand } : {})
+          ...(didSpawnStartup && wrappedSetup ? { command: wrappedSetup.command } : {})
         }
       : undefined
   return {
@@ -257,7 +244,7 @@ function provisionArgs(
   args: Parameters<typeof startRuntimeLocalWorktreeTerminals>[0],
   primaryTerminalHandle: string | null,
   hasStartupTerminal: boolean,
-  wrappedSetupCommand?: string
+  wrappedSetup: WorktreeTerminalProvisioningArgs['wrappedSetup']
 ): WorktreeTerminalProvisioningArgs {
   return {
     worktreeSelector: `id:${args.worktree.id}`,
@@ -272,7 +259,7 @@ function provisionArgs(
     startupNeedsTerminal: args.startup !== undefined,
     setupCommandPlatform: setupPlatform(args.setup, 'posix'),
     observeSetupCompletion: args.request.observeSetupCompletion,
-    ...(wrappedSetupCommand ? { wrappedSetupCommand } : {})
+    ...(wrappedSetup ? { wrappedSetup } : {})
   }
 }
 
@@ -295,12 +282,6 @@ function setupPlatform(
   return getSetupRunnerCommandPlatformForPath(setup?.runnerScriptPath ?? '', fallback)
 }
 
-function ownerSurfacing(
-  shouldSurface: boolean
-): Pick<WorktreeProvisionTerminalOptions, 'surfaceOwner'> {
-  return shouldSurface ? {} : { surfaceOwner: false }
-}
-
 function appendFailure(
   warning: string | undefined,
   path: string,
@@ -308,7 +289,7 @@ function appendFailure(
   error: unknown
 ): string {
   const message = readableWslDistroHoldText(
-    formatTerminalStartFailure(error) ?? (error instanceof Error ? error.message : String(error))
+    formatTerminalStartFailure(error) ?? errorMessage(error)
   )
   const failure = `failed to create the ${kind} terminal for ${path}: ${message}`
   const combined = warning

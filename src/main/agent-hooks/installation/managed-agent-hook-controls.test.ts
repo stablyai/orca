@@ -1,217 +1,271 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import type * as NodeOs from 'node:os'
+import { join, resolve, sep } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  AGENT_HOOK_BIRTH_ADMISSION,
+  type AgentHookConsentGlobalSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
+import { claudeHookService } from '../../claude/hook-service'
+import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
+import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
+import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
+import { startDesktopAgentHooks } from './managed-agent-hook-startup'
+import { _internals as reconciliation } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 
-const mocks = vi.hoisted(() => ({
-  detect: vi.fn(),
-  installClaude: vi.fn(),
-  installCodex: vi.fn(),
-  removeClaude: vi.fn(),
-  removeCodex: vi.fn(),
-  removeClaudeAsync: vi.fn(),
-  removeCodexAsync: vi.fn(),
-  statusClaude: vi.fn(),
-  statusCodex: vi.fn(),
-  refreshClaude: vi.fn(),
-  refreshCodex: vi.fn(),
-  probeClaudeVersion: vi.fn()
-}))
-
-vi.mock('./local-agent-cli-presence', () => ({
-  detectLocalManagedAgentCliPresence: mocks.detect
-}))
-
-vi.mock('../../claude/claude-hook-event-versions', () => ({
-  probeClaudeCliVersion: mocks.probeClaudeVersion
-}))
-
-vi.mock('./managed-agent-hook-registry', () => ({
-  MANAGED_AGENT_HOOK_INSTALLERS: [
-    ['claude', mocks.installClaude],
-    ['codex', mocks.installCodex]
-  ],
-  MANAGED_AGENT_HOOK_REMOVERS: [
-    ['claude', mocks.removeClaude],
-    ['codex', mocks.removeCodex]
-  ],
-  MANAGED_AGENT_HOOK_ASYNC_REMOVERS: [
-    ['claude', mocks.removeClaudeAsync],
-    ['codex', mocks.removeCodexAsync]
-  ],
-  MANAGED_AGENT_HOOK_STATUS_READERS: [
-    ['claude', mocks.statusClaude],
-    ['codex', mocks.statusCodex]
-  ],
-  MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: [
-    ['claude', mocks.refreshClaude],
-    ['codex', mocks.refreshCodex]
-  ]
-}))
 import {
   applyAgentStatusHooksEnabled,
-  installManagedAgentHooks,
-  removeManagedAgentHooksAsync,
-  shouldContinueManagedHookStartup
+  installManagedAgentHooks
 } from './managed-agent-hook-controls'
+import { clearManagedAgentHookOutcomes } from './managed-agent-hook-status-report'
 
-function status(agent: 'claude' | 'codex', state: 'installed' | 'not_installed') {
+function suspension() {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
   return {
-    agent,
-    state,
-    configPath: `/${agent}`,
-    managedHooksPresent: state === 'installed',
-    detail: null
-  } as const
+    entered: entered.promise,
+    release: release.resolve,
+    pause: () => {
+      entered.resolve()
+      return release.promise
+    }
+  }
 }
 
-describe('managed agent hook controls', () => {
+let mirrorGate: ReturnType<typeof suspension> | undefined
+let installGate: ReturnType<typeof suspension> | undefined
+const mockedHome = vi.hoisted(() => ({ current: '' }))
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeOs>()
+  return {
+    ...actual,
+    homedir: () => mockedHome.current || actual.homedir()
+  }
+})
+vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
+  runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) => {
+    if (request.mode === 'mirror' && mirrorGate) {
+      await mirrorGate.pause()
+    }
+    if (request.mode === 'install' && installGate) {
+      await installGate.pause()
+    }
+    return runCodexHookPassRequest(request)
+  }
+}))
+
+const TEST_AGENTS: readonly AgentHookTarget[] = ['cursor', 'kimi', 'openclaude']
+
+function createFakeBin(dir: string, name: string): string {
+  const fileName = process.platform === 'win32' ? `${name}.cmd` : name
+  const binPath = join(dir, fileName)
+  writeFileSync(binPath, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n', 'utf8')
+  if (process.platform !== 'win32') {
+    chmodSync(binPath, 0o755)
+  }
+  return binPath
+}
+
+function managedScriptFileName(agent: string): string {
+  return process.platform === 'win32' ? `${agent}-hook.cmd` : `${agent}-hook.sh`
+}
+
+describe('managed hook selection', () => {
+  let overrides: Record<string, string>
+  let testHome = ''
+
   beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.installClaude.mockReturnValue(status('claude', 'installed'))
-    mocks.installCodex.mockReturnValue(status('codex', 'installed'))
-    mocks.removeClaude.mockReturnValue(status('claude', 'not_installed'))
-    mocks.removeCodex.mockReturnValue(status('codex', 'not_installed'))
-    mocks.removeClaudeAsync.mockResolvedValue(status('claude', 'not_installed'))
-    mocks.removeCodexAsync.mockResolvedValue(status('codex', 'not_installed'))
-    mocks.refreshClaude.mockResolvedValue(undefined)
-    mocks.refreshCodex.mockResolvedValue(undefined)
-    mocks.probeClaudeVersion.mockResolvedValue(null)
+    clearManagedAgentHookOutcomes()
+    hashes._internals.resetForTesting()
+    testHome = mkdtempSync(join(tmpdir(), 'orca-hook-controls-v3-'))
+    mockedHome.current = testHome
+    vi.stubEnv('CLAUDE_CONFIG_DIR', join(testHome, '.claude'))
+    vi.stubEnv('KIMI_CODE_HOME', '')
+    vi.stubEnv('CODEX_HOME', join(testHome, '.codex'))
+    vi.stubEnv('XDG_CONFIG_HOME', join(testHome, '.config'))
+    vi.stubEnv('APPDATA', join(testHome, 'AppData', 'Roaming'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(testHome, 'orca-user-data'))
+    vi.stubEnv('ORCA_USER_DATA_DIR', join(testHome, 'orca-user-data'))
+    const binDir = join(testHome, 'bin')
+    mkdirSync(binDir, { recursive: true })
+    overrides = Object.fromEntries(
+      ['claude', ...TEST_AGENTS].map((agent) => [agent, createFakeBin(binDir, agent)])
+    )
   })
-
-  it('awaits each script refresh before probing for CLIs', async () => {
-    let releaseRefresh: (() => void) | undefined
-    mocks.refreshClaude.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          releaseRefresh = resolve
-        })
-    )
-    mocks.detect.mockResolvedValue({
-      claude: { state: 'missing' },
-      codex: { state: 'missing' }
-    })
-
-    const install = installManagedAgentHooks({ agentCmdOverrides: {} })
-    // Earlier awaits vary; wait for refresh entry before asserting that CLI probing is blocked.
-    await vi.waitFor(() => expect(mocks.refreshClaude).toHaveBeenCalled())
-
-    expect(mocks.detect).not.toHaveBeenCalled()
-    releaseRefresh?.()
-    await install
-    expect(mocks.detect).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not install an agent disabled while detection was running', async () => {
-    let releaseDetection: ((value: Record<string, { state: 'found' }>) => void) | undefined
-    mocks.detect.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseDetection = resolve
-        })
-    )
-    let claudeDisabled = false
-    const install = installManagedAgentHooks(
-      { agentCmdOverrides: {} },
-      { shouldContinue: (agent) => agent !== 'claude' || !claudeDisabled }
-    )
-    try {
-      await vi.waitFor(() => expect(mocks.detect).toHaveBeenCalledTimes(1))
-      claudeDisabled = true
-      releaseDetection?.({ claude: { state: 'found' }, codex: { state: 'found' } })
-      const results = await install
-
-      expect(mocks.installClaude).not.toHaveBeenCalled()
-      expect(mocks.installCodex).toHaveBeenCalledTimes(1)
-      expect(results).toEqual([
-        expect.objectContaining({
-          agent: 'claude',
-          state: 'skipped',
-          skipReason: 'hooks_disabled'
-        }),
-        expect.objectContaining({ agent: 'codex', state: 'installed' })
-      ])
-    } finally {
-      releaseDetection?.({ claude: { state: 'found' }, codex: { state: 'found' } })
-      await install
+  afterEach(() => {
+    hashes._internals.resetForTesting()
+    reconciliation.resetForTesting()
+    mirrorGate = undefined
+    installGate = undefined
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    const resolvedTmp = resolve(tmpdir())
+    const resolvedHome = resolve(testHome)
+    if (testHome && resolvedHome.startsWith(`${resolvedTmp}${sep}`)) {
+      rmSync(testHome, { recursive: true, force: true })
     }
+    testHome = ''
+    mockedHome.current = ''
+  })
+  const admitted: AgentHookConsentGlobalSettings = {
+    agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['kimi', 'openclaude'] }
+  }
+
+  it('drains started work before removal and releases the queue on failure', async () => {
+    const gate = suspension()
+    vi.spyOn(claudeHookService, 'refreshManagedScripts').mockImplementationOnce(gate.pause)
+    const settings = { ...allSelected, agentCmdOverrides: overrides }
+    const install = installManagedAgentHooks(settings, { agents: ['claude', 'kimi'] })
+    await gate.entered
+    const remove = applyAgentStatusHooksEnabled(false, settings, { agents: ['kimi'] })
+    gate.release()
+    await Promise.all([install, remove])
+    const config = join(testHome, '.kimi-code', 'config.toml')
+    const contents = existsSync(config) ? readFileSync(config, 'utf8') : ''
+    expect(contents).not.toContain('orca-managed-kimi-hooks')
+    await expect(
+      installManagedAgentHooks(settings, {
+        agents: ['kimi'],
+        shouldContinue: () => {
+          throw new Error('cancelled')
+        }
+      })
+    ).rejects.toThrow('cancelled')
+    const [status] = await installManagedAgentHooks(settings, { agents: ['kimi'] })
+    expect(status.state).toBe('installed')
   })
 
-  it('does not finish a startup install after shutdown begins', async () => {
-    let releaseDetection: ((value: Record<string, { state: 'found' }>) => void) | undefined
-    mocks.detect.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          releaseDetection = resolve
-        })
+  it('removes a disabled agent outside the positive selection and preserves user settings', async () => {
+    const dir = join(testHome, '.kimi-code')
+    mkdirSync(dir)
+    const path = join(dir, 'config.toml')
+    writeFileSync(path, 'model = "keep"\n')
+    await installManagedAgentHooks(
+      { ...admitted, agentCmdOverrides: overrides },
+      { agents: ['kimi'] }
     )
-    const settings = { agentStatusHooksEnabled: true, disabledTuiAgents: [] }
-    let isQuitting = false
-
-    const install = installManagedAgentHooks(settings, {
-      shouldContinue: (agent) => shouldContinueManagedHookStartup(isQuitting, settings, agent)
-    })
-    await vi.waitFor(() => expect(mocks.detect).toHaveBeenCalledTimes(1))
-    isQuitting = true
-    releaseDetection?.({ claude: { state: 'found' }, codex: { state: 'found' } })
-    await install
-
-    expect(mocks.installClaude).not.toHaveBeenCalled()
-    expect(mocks.installCodex).not.toHaveBeenCalled()
-  })
-
-  it('does not remove an agent enabled by a newer settings update', async () => {
-    let releaseDetection: ((value: Record<string, { state: 'found' }>) => void) | undefined
-    mocks.detect.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseDetection = resolve
-        })
-    )
-    let claudeEnabled = false
-    const update = applyAgentStatusHooksEnabled(
+    expect(readFileSync(path, 'utf8')).toContain('orca-managed-kimi-hooks')
+    await applyAgentStatusHooksEnabled(
       true,
-      { agentCmdOverrides: {}, disabledTuiAgents: ['claude'] },
-      { shouldContinue: (agent) => agent !== 'claude' || claudeEnabled }
+      {
+        agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['codex'] },
+        disabledTuiAgents: ['kimi']
+      },
+      { agents: ['kimi'], shouldContinue: () => false }
     )
-    try {
-      await vi.waitFor(() => expect(mocks.detect).toHaveBeenCalledTimes(1))
-      claudeEnabled = true
-      releaseDetection?.({ codex: { state: 'found' } })
-      await update
-      expect(mocks.removeClaude).not.toHaveBeenCalled()
-      expect(mocks.installCodex).toHaveBeenCalledTimes(1)
-    } finally {
-      releaseDetection?.({ codex: { state: 'found' } })
-      await update
-    }
+    expect(readFileSync(path, 'utf8').trim()).toBe('model = "keep"')
   })
 
-  // R42: on a WSL host the bridge's panes in the same distro still run on these entries.
+  function codexStopHook(command: string): string {
+    return JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } })
+  }
 
-  it('awaits only the selected asynchronous removers during quit', async () => {
-    let finishRemoval: ((value: ReturnType<typeof status>) => void) | undefined
-    mocks.removeCodexAsync.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishRemoval = resolve
-        })
+  function codexHomes() {
+    const systemHomePath = join(testHome, '.codex')
+    const runtimeHomePath = join(testHome, 'managed')
+    mkdirSync(systemHomePath)
+    mkdirSync(runtimeHomePath)
+    const retired = codexStopHook('/bin/sh "/old/agent-hooks/codex-hook.sh"')
+    const systemHooks = join(systemHomePath, 'hooks.json')
+    const runtimeHooks = join(runtimeHomePath, 'hooks.json')
+    writeFileSync(systemHooks, retired)
+    return { systemHomePath, runtimeHomePath, retired, systemHooks, runtimeHooks }
+  }
+
+  const allSelected: AgentHookConsentGlobalSettings = {
+    agentHookAdmission: { version: 3, phase: 'settled' }
+  }
+
+  function startAccount(
+    home: string | null,
+    getSettings: () => AgentHookConsentGlobalSettings,
+    selectedHome = () => home
+  ) {
+    vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue(hashes.CODEX_ANSWER_AWAITED)
+    vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockResolvedValue(
+      hashes.CODEX_ANSWER_AWAITED
     )
-    let settled = false
-    const removal = removeManagedAgentHooksAsync({ agents: ['codex'] }).then((results) => {
-      settled = true
-      return results
+    vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
+    startDesktopAgentHooks({
+      store: {
+        profileBornThisLoad: false,
+        getSettings,
+        updateSettingsAndFlush: async () => {}
+      },
+      providerMaintenanceReady: Promise.resolve(),
+      isPackaged: false,
+      installManagedHooks: false,
+      isQuitting: () => false,
+      resolveCodexAccountHomes: () => (home ? [home] : []),
+      resolveCodexLaunchHome: selectedHome
     })
-    try {
-      await vi.waitFor(() => expect(mocks.removeCodexAsync).toHaveBeenCalledTimes(1))
-      await Promise.resolve()
-      expect(mocks.removeClaudeAsync).not.toHaveBeenCalled()
-      expect(settled).toBe(false)
-      finishRemoval?.(status('codex', 'not_installed'))
-      await expect(removal).resolves.toEqual([
-        expect.objectContaining({ agent: 'codex', state: 'not_installed' })
-      ])
-      expect(settled).toBe(true)
-    } finally {
-      finishRemoval?.(status('codex', 'not_installed'))
-      await removal
-    }
+    return reconciliation.settledForTesting()
+  }
+
+  it('removes managed hooks from a separate account on explicit off, preserving user hooks', async () => {
+    const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
+    writeFileSync(systemHooks, codexStopHook('keep-me'))
+    let settings = { ...allSelected, agentStatusHooksEnabled: true }
+    await startAccount(runtimeHomePath, () => settings)
+    expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
+    settings = { ...settings, agentStatusHooksEnabled: false }
+    const [status] = await applyAgentStatusHooksEnabled(false, settings, { agents: ['codex'] })
+    expect(status.managedHooksPresent).toBe(false)
+    expect(readFileSync(runtimeHooks, 'utf8')).not.toContain(managedScriptFileName('codex'))
+    expect(readFileSync(runtimeHooks, 'utf8')).toContain('keep-me')
+  })
+
+  function configMirror(
+    selection: AgentHookConsentGlobalSettings = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
+  ) {
+    const { runtimeHomePath, systemHomePath, runtimeHooks } = codexHomes()
+    const source = join(systemHomePath, 'config.toml')
+    writeFileSync(source, 'model = "one"\n')
+    const settings = { ...getDefaultSettings(testHome), ...selection }
+    const launch = createCodexRuntimeHomeLaunchPreparation({
+      getSettings: () => settings,
+      getRuntimeHome: () => ({
+        async prepareForCodexLaunchAsync(_target, _env, options) {
+          options?.deferConfigSync?.({ runtimeHomePath, systemHomePath })
+          return runtimeHomePath
+        }
+      })
+    })
+    return { runtimeHomePath, runtimeHooks, source, launch }
+  }
+
+  it('serializes a config-only settings promotion and a project trust grant on the same TOML', async () => {
+    const { runtimeHomePath, source, launch } = configMirror()
+    await launch()
+    writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "two"\n')
+    const gate = suspension()
+    mirrorGate = gate
+    const mirror = launch()
+    await gate.entered
+    const grant = runExclusivelyForCodexTrustConfig(source, async () => {
+      const beforeGrant = readFileSync(source, 'utf8')
+      grantCodexProjectTrust([source], testHome, join(testHome, 'ledger.json'))
+      return beforeGrant
+    })
+    gate.release()
+    const [, beforeGrant] = await Promise.all([mirror, grant])
+    expect(beforeGrant).toContain('model = "two"')
+    const saved = readFileSync(source, 'utf8')
+    expect(saved).toContain('model = "two"')
+    expect(saved).toContain('trust_level = "trusted"')
   })
 })

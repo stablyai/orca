@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { SquareTerminal } from 'lucide-react'
+import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -13,13 +14,13 @@ import { AI_VAULT_AGENTS } from '../../../../../../shared/ai-vault/contracts/ai-
 import {
   runNativeChatCliFork,
   useNativeChatCliForkPending
-} from '../../../tab-bar/native-chat-cli-fork-run'
+} from '../../../tab-bar/session-actions/native-chat-cli-fork-run'
 import {
   resolveTabSessionHistorySubject,
   resolveNativeChatCliForkIdentity,
   type NativeChatCliForkIdentity,
   type NativeChatTabSession
-} from '../../../tab-bar/tab-session-history-switch'
+} from '../../../tab-bar/session-actions/tab-session-history-switch'
 
 function createExecutionHostSelector(
   tabId: string,
@@ -65,6 +66,7 @@ export function NativeChatResumeInCliButton({
   nativeChat: NativeChatTabSession
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const confirm = useContext(ConfirmationDialogContext)
   const tab = { id: tabId, worktreeId }
   const { sessionId, agent: nativeAgent } = nativeChat
   const selectExecutionHost = useMemo(
@@ -75,11 +77,10 @@ export function NativeChatResumeInCliButton({
   const pending = useNativeChatCliForkPending(
     executionHostScope ? { executionHostScope, sessionId: nativeChat.sessionId } : null
   )
-  const commandOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
   const agent = AI_VAULT_AGENTS.find((candidate) => candidate === nativeChat.agent)
   const label = t(
-    'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-    'Continue with Terminal Agent'
+    'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+    'Open a copy in terminal'
   )
   if (!executionHostScope || !agent) {
     return null
@@ -101,7 +102,7 @@ export function NativeChatResumeInCliButton({
               nativeChat
             })
             if (subject?.kind === 'chat') {
-              void runNativeChatCliFork({ subject, tab, agent, commandOverrides })
+              void runNativeChatCliFork({ subject, tab, agent, confirm })
             }
           }}
         >
@@ -109,7 +110,13 @@ export function NativeChatResumeInCliButton({
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>
-        {label}
+        <span className="block">{label}</span>
+        <span className="block">
+          {t(
+            'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCliTooltipChat',
+            'This chat keeps its own session and any running work.'
+          )}
+        </span>
       </TooltipContent>
     </Tooltip>
   )

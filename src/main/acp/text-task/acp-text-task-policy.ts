@@ -1,17 +1,20 @@
 import { AcpRpcError } from '../transport/acp-errors'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import { GROK_TEXT_TASK_ENV } from '../../grok/grok-text-task'
-import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { rm } from 'node:fs/promises'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type {
   RequestPermissionRequest,
   RequestPermissionResponse
 } from '../generated/acp-protocol.generated'
 
-const envelope = z.looseObject({ sessionId: z.string() })
+const envelope = lazyZodSchema(() => z.looseObject({ sessionId: z.string() }))
 
 export function denyAcpTextTaskPermission(
   request: RequestPermissionRequest
@@ -42,11 +45,31 @@ export function acpTextTaskCompletion(
     : undefined
 }
 
+/** The reply text an event adds; the agent's own retry and failure notices add none. */
+export function acpTextTaskReply(
+  dialect: AcpLaunchSpec['dialect'],
+  event: AcpSessionEvent
+): { text: string; failureNotice: boolean } {
+  const notification = event.kind === 'known' ? event.notification : undefined
+  const update = notification?.update
+  if (
+    update?.sessionUpdate !== 'agent_message_chunk' ||
+    update.content.type !== 'text' ||
+    dialect.providerRetry?.(update)
+  ) {
+    return { text: '', failureNotice: false }
+  }
+  const mapped = dialect.notification?.('session/update', notification, Date.now())
+  // A commitOnlyOnFailure notice is model text unless the prompt itself rejects.
+  const failureNotice =
+    mapped?.disposition === 'map' && mapped.failure !== undefined && !mapped.commitOnlyOnFailure
+  return { text: failureNotice ? '' : update.content.text, failureNotice }
+}
+
 export const TASK_ENV_TO_DELETE = [
   ...STRUCTURED_CHILD_ENV_TO_DELETE,
   'ORCA_AGENT_SESSION_ID',
   'ORCA_AGENT_SESSION_SPAWN_TOKEN',
-  'ORCA_TERMINAL_HANDLE',
   'ORCA_STRUCTURED_SESSION',
   'ORCA_CHAT_SCRATCH_DIR',
   'ORCA_CHAT_VISUALS_DIR'
@@ -64,7 +87,7 @@ export async function cleanupAcpTextTaskProtocol(
 }
 
 export function acpTextTaskArgs(spec: AcpLaunchSpec): string[] {
-  const args = spec.args({ fullAccess: false, pluginDir: null })
+  const args = spec.args({ fullAccess: false, pluginDirs: [] })
   if (spec.agent === 'grok') {
     args.splice(1, 0, '--no-leader')
     args.unshift('--permission-mode', 'default')
@@ -95,4 +118,44 @@ export function rejectAcpTextTaskWork(failed: AbortController): never {
   const error = new AcpRpcError(-32601, 'Tools and user input are unavailable during chat naming')
   failed.abort(error)
   throw error
+}
+
+export async function closeAcpTextTaskConnection(input: {
+  connection: AcpStructuredConnection | undefined
+  sessionId: string
+  completed: boolean
+  headless: boolean
+  agent: AcpLaunchSpec['agent']
+  cwd: string | undefined
+  logger: AcpStructuredSessionAdapterDeps['logger']
+}): Promise<void> {
+  const { connection, sessionId, completed, headless, agent, cwd, logger } = input
+  if (!connection) {
+    return
+  }
+  if (sessionId) {
+    if (!completed && !headless) {
+      await cleanupAcpTextTaskProtocol(() => connection.cancel(), logger)
+    }
+    if (agent === 'grok') {
+      await cleanupGrokTextTaskSession(connection, sessionId, cwd, logger)
+    }
+  }
+  if (!(await connection.close().catch(() => false))) {
+    logger?.warn('Naming helper exit is unproven; retained for cleanup', {
+      scope: 'acp-text-task'
+    })
+  }
+}
+
+export async function removeAcpTextTaskDir(
+  cwd: string | undefined,
+  logger: AcpStructuredSessionAdapterDeps['logger']
+): Promise<void> {
+  if (!cwd) {
+    return
+  }
+  await rm(cwd, { recursive: true, force: true }).catch((error) =>
+    logger?.warn('Naming helper files could not be removed', { scope: 'acp-text-task', error })
+  )
 }

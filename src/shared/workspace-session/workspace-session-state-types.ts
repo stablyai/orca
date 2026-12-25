@@ -1,15 +1,25 @@
-import type { ExecutionHostId } from '../execution-host'
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
-import type { WorkspaceKey } from '../workspace-scope'
-import type { Tab, TabGroup, TabGroupLayoutNode, WorkspaceVisibleTabType } from '../tab-types'
+import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
+import type {
+  Tab,
+  TabGroup,
+  TabGroupLayoutNode,
+  WorkspaceVisibleTabType
+} from '../workspace-layout/tab-groups/tab-types'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../workspace-layout/terminal-tab-types'
-import type { BrowserHistoryEntry, BrowserPage, BrowserWorkspace } from '../browser-workspace-types'
+import type {
+  BrowserHistoryEntry,
+  BrowserPage,
+  BrowserWorkspace
+} from '../browser/workspaces/browser-workspace-types'
+import type { BrowserPageAnnotation } from '../browser/element-grab/browser-grab-types'
 import type { WorkspaceDocHistoryEntry } from './workspace-doc-history'
 import type { ClientHostedBrowserCloseIntent } from './client-hosted-browser-close-intent'
-import type { PairedTerminalTabCloseIntent } from '../workspace-layout/paired-terminal-tab-close-intent'
+import type { PairedTerminalTabCloseIntent } from '../workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
 import type { PersistedClientHostedBrowserPage } from './client-hosted-browser-page-record'
-import type { ClosedTerminalTabTombstonesByTabId } from '../workspace-layout/closed-terminal-tab-tombstones'
-import type { ClosedTerminalPanesByPaneKey } from '../workspace-layout/closed-terminal-panes'
+import type { ClosedTerminalTabTombstonesByTabId } from '../workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import type { ClosedTerminalPanesByPaneKey } from '../workspace-layout/terminal-surfaces/closed-terminal-panes'
 
 /** Persist edit-mode files only; reconstruct transient diffs/conflicts from git state. */
 export type PersistedOpenFile = {
@@ -26,11 +36,22 @@ export type PersistedOpenFile = {
   dirtyDraftContent?: string
   /** Base disk signature for re-detecting changed-on-disk conflicts after draft restore. */
   lastKnownDiskSignature?: string
+  /** Other unsaved texts saved for this same file, until recovered into their own tabs. */
+  strandedDrafts?: PersistedOpenFile[]
+  /** Unsaved text a project move carried to its host, until it is saved or discarded. */
+  fromProjectMove?: true
   /** Persist read-only only when true so log tabs stay read-only and older sessions stay writable. */
   readOnly?: boolean
   /** Opt-in streaming append for a read-only local log tab. */
   liveTail?: boolean
+  /** A New Markdown note that has not been named yet: Save asks for a name. */
+  isUntitled?: boolean
+  /** False when the untitled note was created with content, so closing it never deletes it. */
+  deleteUntouchedOnClose?: boolean
 }
+
+/** A saved page carries its unsent notes; the store keeps them in browserAnnotationsByPageId. */
+export type PersistedBrowserPage = BrowserPage & { annotations?: BrowserPageAnnotation[] }
 
 export type WorkspaceSessionState = {
   activeRepoId: string | null
@@ -56,7 +77,7 @@ export type WorkspaceSessionState = {
   /** Persisted browser workspaces, keyed by worktree ID. */
   browserTabsByWorktree?: Record<string, BrowserWorkspace[]>
   /** Persisted browser pages, keyed by workspace ID. */
-  browserPagesByWorkspace?: Record<string, BrowserPage[]>
+  browserPagesByWorkspace?: Record<string, PersistedBrowserPage[]>
   /** Per-worktree active browser workspace ID at shutdown. */
   activeBrowserTabIdByWorktree?: Record<string, string | null>
   /** Runtime-authoritative logical client-hosted pages; desktop browserPagesByWorkspace holds the client half. */
@@ -86,10 +107,12 @@ export type WorkspaceSessionState = {
   activeConnectionIdsAtShutdown?: string[]
   /** Relay PTY session IDs captured at shutdown for startup pty.attach. */
   remoteSessionIdsByTabId?: Record<string, string>
-  /** Cmd+J focus recency, distinct from background activity and navigation history (docs/cmd-j-empty-query-ordering.md). Accept missing/partial legacy maps; seed the active workspace on restore. Keys may be <hostId>|<worktreeId> or legacy bare IDs. */
+  /** Cmd+J focus recency, distinct from background activity and navigation history. Accept missing/partial legacy maps; seed the active workspace on restore. Keys may be <hostId>|<worktreeId> or legacy bare IDs. */
   lastVisitedAtByWorktreeId?: Record<string, number>
   /** Persist default-tab admission so reopening a workspace after closing all tabs does not recreate its template. */
   defaultTerminalTabsAppliedByWorktreeId?: Record<string, true>
+  /** When each teammate's own tab list last changed; the host stamps it on its teammates' partition only. */
+  tabListChangedAtByWorktree?: Record<string, number>
   /** Provider-session resume records captured when workspaces sleep. */
   sleepingAgentSessionsByPaneKey?: Record<string, SleepingAgentSessionRecord>
   /** Host-issued process incarnation for each durable terminal surface. */
@@ -109,10 +132,10 @@ export type WorkspaceSessionState = {
     }
   >
   /** Terminal tabs this client watched the user close, kept until the host's own snapshot stops
-   *  listing them. See shared/closed-terminal-tab-tombstones.ts for why absence alone cannot say it. */
+   *  listing them. See src/shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones.ts for why absence alone cannot say it. */
   closedTerminalTabTombstonesByTabId?: ClosedTerminalTabTombstonesByTabId
-  /** Layout-owner builds: panes main's layout dropped while their terminals may run on. See
-   *  shared/closed-terminal-panes.ts. */
+  /** Panes main's layout dropped while their terminals may run on. See
+   *  src/shared/workspace-layout/terminal-surfaces/closed-terminal-panes.ts. */
   closedTerminalPanesByPaneKey?: ClosedTerminalPanesByPaneKey
 }
 

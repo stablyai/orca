@@ -3,7 +3,7 @@ import type {
   BrowserConsoleResult,
   BrowserNetworkEntry,
   BrowserNetworkLogResult
-} from '../../../../shared/runtime-browser-contracts'
+} from '../../../../shared/browser/runtime/runtime-browser-contracts'
 
 // Shapes agent-browser prints for `console --json` and `network requests --json` (0.27 and 0.41).
 export type AgentBrowserConsoleOutput = { messages: { type: string; text: string }[] }
@@ -23,7 +23,10 @@ function keepLast<T, U>(
   toEntry: (item: T) => U
 ): { entries: U[]; truncated: boolean } {
   const truncated = limit !== undefined && items.length > limit
-  return { entries: (truncated ? items.slice(-limit) : items).map(toEntry), truncated }
+  return {
+    entries: (truncated ? items.slice(Math.ceil(items.length - limit)) : items).map(toEntry),
+    truncated
+  }
 }
 
 export function toBrowserConsoleResult(

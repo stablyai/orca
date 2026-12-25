@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { AgentLaunchSetupSubmenu } from './AgentLaunchSetupSubmenu'
 import { useTranslate } from '@/i18n/use-translate'
-import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
+import { AgentLaunchCard, preloadAgentLaunchPrompt } from './AgentLaunchCard'
 import type {
   AgentPickerDraft,
   AgentPickerEntry,
@@ -10,24 +10,8 @@ import type {
 
 import { useAgentPickerSetup, type AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
 
-export {
-  invalidateAgentPickerDrafts,
-  retireAgentPickerDrafts,
-  useAgentPickerDraftScope
-} from './agent-launch-picker-drafts'
+export { retireAgentPickerDrafts, useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 export type { AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
-
-export type AgentLaunchSetupPanelProps = {
-  entry: AgentPickerEntry
-  draft: AgentPickerDraft
-  getDraft: () => AgentPickerDraft | undefined
-  mode?: 'launch' | 'select'
-  disabled?: boolean
-  autoFocus?: boolean
-  terminalBlocked?: boolean
-  onDraftChange: (draft: AgentPickerDraft) => void
-  onUse: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
-}
 
 export function AgentLaunchSetupButton({
   entry,
@@ -36,8 +20,6 @@ export function AgentLaunchSetupButton({
   preset,
   initial,
   seed,
-  surface,
-  mode = 'launch',
   renderAnchor,
   disabled,
   terminalBlocked,
@@ -52,8 +34,6 @@ export function AgentLaunchSetupButton({
   preset?: AgentPickerSetupIdentity
   initial?: AgentPickerDraft
   seed?: AgentPickerDraft
-  surface?: AgentPickerDraft['surface']
-  mode?: 'launch' | 'select'
   renderAnchor: (trigger: ReactElement) => ReactElement
   disabled?: boolean
   terminalBlocked?: boolean
@@ -69,11 +49,9 @@ export function AgentLaunchSetupButton({
     entry,
     initial,
     seed,
-    surface,
     draftScope,
     draftId,
     preset,
-    mode,
     open
   })
   const changeOpen = (next: boolean) => {
@@ -86,24 +64,23 @@ export function AgentLaunchSetupButton({
     onOpenChange?.(next)
   }
   const panel = (autoFocus: boolean) => (
-    <div className="min-h-0 overflow-y-auto scrollbar-sleek">
+    <div className="flex min-h-0 flex-col overflow-y-auto scrollbar-sleek">
       {setup.ready ? (
-        <AgentLaunchSetupPanel
+        <AgentLaunchCard
+          autoFocus={autoFocus}
           entry={entry}
-          mode={mode}
           draft={setup.draft}
           getDraft={setup.getDraft}
           disabled={disabled}
-          autoFocus={autoFocus}
           terminalBlocked={terminalBlocked}
           onDraftChange={setup.change}
           onUse={(draft) => {
-            if (mode !== 'select' && terminalBlocked && draft.surface === 'terminal') {
+            if (terminalBlocked && draft.surface === 'terminal') {
               return false
             }
             const options = { ...draft, surface: setup.draft.surface }
             delete options.prompt
-            if (!setup.accept(mode === 'select' ? draft : options)) {
+            if (!setup.accept(options)) {
               return false
             }
             const accepted = onUse(draft)
@@ -124,6 +101,7 @@ export function AgentLaunchSetupButton({
       disabled={disabled}
       label={t('agentPicker.configure', 'Configure {{agent}}', { agent: entry.label })}
       returnFocus={returnFocus}
+      onHoverIntent={preloadAgentLaunchPrompt}
     >
       {panel}
     </AgentLaunchSetupSubmenu>

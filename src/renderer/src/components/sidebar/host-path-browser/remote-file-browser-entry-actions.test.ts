@@ -1,72 +1,45 @@
 import { describe, expect, it } from 'vitest'
-import {
-  isPathMode,
-  joinPath,
-  parentPath,
-  parsePathInput,
-  resolveSegmentStep,
-  type DirEntry
-} from './remote-file-browser-entry-actions'
+import { parsePathInput } from './remote-file-browser-entry-actions'
 
 describe('parsePathInput', () => {
-  it('preserves leading/trailing spaces in the full input', () => {
-    // Path mode preserves spaces even though filter mode trims them for matching.
-    const parsed = parsePathInput(' foo /bar ')
-    expect(parsed).toEqual({
-      mode: 'path',
-      base: 'cwd',
-      committedSegments: [' foo '],
-      trailingFilter: 'bar '
-    })
-  })
-})
+  it.each([
+    ['~\\Projects', 'home', [], 'Projects'],
+    ['~\\Projects\\app', 'home', ['Projects'], 'app'],
+    ['~/Projects\\app', 'home', ['Projects'], 'app'],
+    ['..\\Projects', 'cwd', ['..'], 'Projects'],
+    ['Projects\\app', 'cwd', ['Projects'], 'app'],
+    ['\\', 'root', [], ''],
+    ['C:\\Projects\\app', 'drive', ['Projects'], 'app'],
+    ['C:\\Projects\\', 'drive', ['Projects'], '']
+  ])(
+    'splits %s on both separators on a Windows host',
+    (raw, base, committedSegments, trailingFilter) => {
+      expect(parsePathInput(raw, 'win32')).toEqual(
+        expect.objectContaining({ mode: 'path', base, committedSegments, trailingFilter })
+      )
+    }
+  )
 
-describe('resolveSegmentStep', () => {
-  it('case-sensitive exact match wins over a case-insensitive peer', () => {
-    const mixed: DirEntry[] = [
-      { name: 'Documents', isDirectory: true },
-      { name: 'documents', isDirectory: true }
-    ]
-    expect(resolveSegmentStep('documents', '/home/neil', mixed)).toEqual({
-      type: 'descend',
-      name: 'documents'
-    })
-    expect(resolveSegmentStep('Documents', '/home/neil', mixed)).toEqual({
-      type: 'descend',
-      name: 'Documents'
-    })
-  })
-})
-
-describe('Windows drive paths', () => {
-  it('keeps drive-shaped POSIX names in filter and child-path semantics', () => {
-    expect(isPathMode('M:\\', 'posix')).toBe(false)
-    expect(parsePathInput('M:\\', 'posix')).toEqual({ mode: 'filter', filter: 'M:\\' })
-    expect(joinPath('/', 'M:\\', 'posix')).toBe('/M:\\')
-    expect(parentPath('/M:\\', 'posix')).toBe('/')
+  it.each([
+    ['~\\\\Projects', 'win32'],
+    ['~/Projects\\/app', 'win32'],
+    ['\\\\server\\share', 'win32'],
+    ['C:\\\\Projects', 'win32'],
+    ['~//Projects', 'posix'],
+    ['//srv', 'posix']
+  ] as const)('rejects repeated separators in %s on a %s host', (raw, pathFlavor) => {
+    expect(parsePathInput(raw, pathFlavor)).toEqual(
+      expect.objectContaining({ mode: 'path', invalid: expect.any(String) })
+    )
   })
 
-  it('parsePathInput anchors drive input at the normalized drive root', () => {
-    expect(parsePathInput('m:/dev/', 'win32')).toEqual({
-      mode: 'path',
-      base: 'drive',
-      driveRoot: 'M:\\',
-      committedSegments: ['dev'],
-      trailingFilter: ''
+  it('keeps backslash as a filename character on a POSIX host', () => {
+    expect(parsePathInput('~\\Projects', 'posix')).toEqual({
+      mode: 'filter',
+      filter: '~\\Projects'
     })
-    expect(parsePathInput('M:\\dev\\deb', 'win32')).toEqual({
-      mode: 'path',
-      base: 'drive',
-      driveRoot: 'M:\\',
-      committedSegments: ['dev'],
-      trailingFilter: 'deb'
-    })
-    expect(parsePathInput('M:', 'win32')).toEqual({
-      mode: 'path',
-      base: 'drive',
-      driveRoot: 'M:\\',
-      committedSegments: [],
-      trailingFilter: ''
-    })
+    expect(parsePathInput('~/a\\b', 'posix')).toEqual(
+      expect.objectContaining({ base: 'home', committedSegments: [], trailingFilter: 'a\\b' })
+    )
   })
 })

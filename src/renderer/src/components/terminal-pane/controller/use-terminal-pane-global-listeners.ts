@@ -3,55 +3,80 @@ import { useRegularTerminalInputFocus } from '../input/focus/use-regular-termina
 import { useTerminalFontZoom } from '../appearance/useTerminalFontZoom'
 import { useTerminalKeyboardShortcuts } from '../input/keyboard/terminal-keyboard-hook'
 import { useTerminalPaneGlobalEffects } from '../viewport/visibility/use-terminal-pane-global-effects'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 
-export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseController): void {
+export function useTerminalPaneGlobalListeners({
+  tabSurface,
+  paneHost,
+  expansion,
+  search,
+  rename,
+  chat,
+  config,
+  launch,
+  preferences,
+  persistence,
+  titleActions,
+  expandActions,
+  closeActions,
+  mount
+}: Pick<
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'expansion'
+  | 'search'
+  | 'rename'
+  | 'chat'
+  | 'config'
+  | 'launch'
+  | 'preferences'
+  | 'persistence'
+  | 'titleActions'
+  | 'expandActions'
+  | 'closeActions'
+  | 'mount'
+>): void {
   const {
-    clearPaneScrollback,
-    containerRef,
     cwd,
-    expandedPaneIdRef,
-    handleClearPaneTitleShortcut,
-    handleRequestClosePane,
-    handleSearchSelectedText,
-    handleStartRename,
-    effectiveChatViewMode,
     isActive,
     isActiveRef,
     isRendererVisible,
     isVisible,
     isVisibleRef,
     isWorktreeActive,
-    keybindings,
-    macOptionAsAltRef,
+    warmRendererWhileHidden,
+    tabId,
+    worktreeId
+  } = tabSurface
+  const {
+    containerRef,
     managerRef,
     paneCount,
     paneCwdRef,
     paneKittyKeyboardModesRef,
     panePtyBindingsRef,
-    paneTransportsRef,
-    persistLayoutSnapshot,
-    refreshPaneSizes,
-    restoreExpandedLayout,
-    searchOpenRef,
-    searchStateRef,
-    focusSearchInput,
-    setExpandedPane,
-    setSearchOpen,
-    settings,
-    settingsRef,
-    shouldMeasureHiddenStartup,
-    warmRendererWhileHidden,
-    tabId,
-    toggleExpandPane,
-    worktreeId
-  } = controller
+    paneTransportsRef
+  } = paneHost
+  const { expandedPaneIdRef } = expansion
+  const { searchOpenRef, searchStateRef, focusSearchInput, setSearchOpen } = search
+  const { handleStartRename } = rename
+  const { effectiveChatViewMode } = chat
+  const { keybindings, settings } = config
+  const { shouldMeasureHiddenStartup } = launch
+  const { macOptionAsAltRef, settingsRef } = preferences
+  const { clearPaneScrollback, persistLayoutSnapshot } = persistence
+  const { handleClearPaneTitleShortcut } = titleActions
+  const { refreshPaneSizes, restoreExpandedLayout, setExpandedPane, toggleExpandPane } =
+    expandActions
+  const { handleRequestClosePane, handleSearchSelectedText } = closeActions
+  const { terminalManager } = mount
 
   useTerminalFontZoom({ isActive, containerRef, managerRef, settingsRef })
   useTerminalKeyboardShortcuts({
     tabId,
     worktreeId,
-    isActive,
+    isActive: isActive && Boolean(terminalManager),
     keyboardScopeRef: containerRef,
     managerRef,
     paneTransportsRef,
@@ -79,14 +104,16 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseCont
     terminalShortcutPolicy: settings?.terminalShortcutPolicy ?? 'orca-first'
   })
   useTerminalPaneGlobalEffects({
+    terminalManager,
     tabId,
+    worktreeId,
     cwd,
     isActive,
     isVisible,
     isChatViewMode: effectiveChatViewMode,
     isWorktreeActive,
     isSyncFitEnabled: isRendererVisible || shouldMeasureHiddenStartup,
-    warmRendererWhileHidden: warmRendererWhileHidden === true,
+    warmRendererWhileHidden,
     paneCount,
     managerRef,
     containerRef,
@@ -94,10 +121,18 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseCont
     panePtyBindingsRef,
     isActiveRef,
     isVisibleRef,
-    toggleExpandPane
+    expandedPaneIdRef,
+    toggleExpandPane,
+    persistLayoutSnapshot
   })
 
-  useWebClientTerminalResize({ isActive, isVisible, managerRef, paneTransportsRef })
+  useWebClientTerminalResize({
+    terminalManager,
+    isActive,
+    isVisible,
+    managerRef,
+    paneTransportsRef
+  })
 
-  useRegularTerminalInputFocus({ containerRef })
+  useRegularTerminalInputFocus({ containerRef, isVisible })
 }

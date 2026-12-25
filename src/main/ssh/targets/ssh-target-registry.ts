@@ -6,11 +6,11 @@ import type {
   SshTargetAddResult,
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../shared/ssh-types'
+} from '../../../shared/remote-runtime/ssh/ssh-types'
 
 /** Keep runtime SSH access free of Electron imports from ipc/ssh.ts. Resolve callbacks on each call because handler registration may replace the manager. */
 
-/** orcad has no SSH stack yet still advertises ssh.target-management.v1 (D3), so clients show this. */
+/** orcad has no SSH stack yet still advertises ssh.target-management.v1, so clients show this. */
 export const SSH_TARGET_MANAGEMENT_UNSERVED_MESSAGE =
   "This Orca server runs without the desktop app, so it can't manage SSH hosts yet."
 
@@ -99,7 +99,7 @@ export function setSshConnectionManagerResolver(
   registeredGetSshConnectionManager = resolve
 }
 
-/** Null means no registered SSH stack, never a connection exit (docs/reference/ssh-execution-boundary.md). Resolve each call because handlers may replace the manager. */
+/** Null means no registered SSH stack, never a connection exit (docs/agents-md-refs/ssh-execution-boundary.md). Resolve each call because handlers may replace the manager. */
 export function getSshConnectionManager(): SshConnectionManager | null {
   return registeredGetSshConnectionManager?.() ?? null
 }

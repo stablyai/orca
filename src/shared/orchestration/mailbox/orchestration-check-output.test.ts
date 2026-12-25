@@ -1,28 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import { formatOrchestrationCheckText } from './orchestration-check-output'
 
-describe('formatted delivery acknowledgment', () => {
-  it('prints bodies and payloads for the plain check the wake tells agents to run', () => {
-    const text = formatOrchestrationCheckText(
+describe('formatOrchestrationCheckText message text', () => {
+  it('gives back code as it was sent, tabs included, and still spells out terminal controls', () => {
+    const output = formatOrchestrationCheckText(
       {
         messages: [
           {
-            id: 'msg_question',
-            type: 'question',
-            from_handle: 'dispatch:ctx_worker',
-            to_handle: 'run:run_review',
-            subject: 'Question',
-            body: 'Should I preserve the old API or remove it?',
-            payload: '{"taskId":"task_1","dispatchId":"ctx_worker"}'
+            id: 'msg_code_fixture',
+            delivery_contract: 'current_delivery',
+            type: 'worker_done',
+            from_handle: 'term_worker',
+            subject: 'patch',
+            body: 'func main() {\n\tif ok {\n\t\trun()\u001b[2J\u0007\u009b31m\n\t}\n}\nkey\tvalue'
           }
         ],
-        count: 1,
-        deliveryId: 'delivery_review',
-        deliveryAcknowledged: true
+        count: 1
       },
-      'run:run_review'
+      'term_lead'
     )
-    expect(text).toContain('Should I preserve the old API or remove it?')
-    expect(text).toContain('"dispatchId":"ctx_worker"')
+    expect(output).toContain(
+      [
+        '[body]',
+        '  func main() {',
+        '  \tif ok {',
+        '  \t\trun()\\x1b[2J\\x07\\x9b31m',
+        '  \t}',
+        '  }',
+        '  key\tvalue'
+      ].join('\n')
+    )
   })
 })

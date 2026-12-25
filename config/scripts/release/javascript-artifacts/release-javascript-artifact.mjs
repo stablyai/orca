@@ -16,7 +16,7 @@ import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 import { DESKTOP_RC_TAG, DESKTOP_STABLE_TAG } from '../versioning/release-tag-patterns.mjs'
-import { getTarProgram } from '../../../../src/shared/zip-extractor-command.ts'
+import { getTarProgram } from '../../../../src/shared/archives/zip-extractor-command.ts'
 
 const REQUIRED_FILES = [
   'cli/index.js',
@@ -24,8 +24,9 @@ const REQUIRED_FILES = [
   'preload/index.js',
   'renderer/index.html',
   'renderer/.vite/manifest.json',
+  // Release builds project only the manifest; packaged apps serve the web client from renderer/.
   'renderer/.orca-web-client-files.json',
-  'web/web-index.html',
+  'renderer/web-index.html',
   'mobile-web/manifest.json',
   'package.json'
 ]

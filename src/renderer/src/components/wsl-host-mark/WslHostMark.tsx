@@ -4,9 +4,10 @@ import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { cn } from '@/lib/utils'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { useAppStore } from '@/store/index'
+import { cn } from '@/lib/class-names'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { relayedWslHostOf } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   isWslHostRuntimeEnvironment,
   type OrcadDeploymentLink
@@ -26,6 +27,11 @@ export function selectWslHostDistro(
   const host = parseExecutionHostId(hostId)
   if (host?.kind !== 'runtime') {
     return null
+  }
+  // A paired machine's own WSL host, reached through it, carries the same mark.
+  const relayed = relayedWslHostOf(hostId)
+  if (relayed) {
+    return relayed.distro
   }
   const environment = (state.runtimeEnvironments ?? []).find(
     (candidate) => candidate.id === host.environmentId

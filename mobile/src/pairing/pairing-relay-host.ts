@@ -3,14 +3,15 @@ import type {
   MobileRelayEndpoint
 } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { MobileRelayPairingJournal } from './mobile-relay-pairing-journal'
-import type { HostProfile } from '../transport/hosts/host-profile'
+import type { HostProfile } from '../host-catalog/host-profile'
 import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 
 export function directHost(
   offer: PairingOffer,
   hostId: string,
   name: string,
-  lastConnected: number
+  lastConnected: number,
+  openedBy?: string
 ): HostProfile {
   return {
     id: hostId,
@@ -18,7 +19,8 @@ export function directHost(
     endpoint: offer.endpoint,
     deviceToken: offer.deviceToken,
     publicKeyB64: offer.publicKeyB64,
-    lastConnected
+    lastConnected,
+    openedBy
   }
 }
 

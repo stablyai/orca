@@ -1,9 +1,9 @@
+import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
 import { restoreExpandedLayoutFrom } from '../layout/expand/expanded-pane-layout'
-import '../parking/output-watchers/terminal-parked-tab-watchers'
 import { captureParkedTerminalPaneCandidates } from '../parking/output-watchers/terminal-parked-watcher-registry'
 import { shouldDetachPaneTransportOnUnmount } from './pane-transport-unmount'
 import { cancelQueuedTerminalPaneSplitRequests } from '../layout/split/terminal-pane-split-request-routing'
@@ -13,9 +13,9 @@ import {
   releaseDeferredSplitPaneHandoff,
   type DeferredSplitPaneHandoffHandle
 } from '../layout/split/deferred-split-pane-handoff'
-import { isTerminalTabPresent } from '@/store/terminals/terminal-tab-retirement'
+import { isTerminalTabPresent } from '@/store/terminals/retirement/terminal-tab-retirement'
 import { clearTerminalFontSizeOverride } from '../appearance/terminal-font-size-overrides'
-import { e2eConfig } from '@/lib/e2e-config'
+import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { useAppStore } from '@/store/index'
 
 export function cleanupTerminalPaneMount(args: {
@@ -66,6 +66,8 @@ export function cleanupTerminalPaneMount(args: {
     window.clearTimeout(timer)
   }
   refs.selectionCaptureTimersRef.current.clear()
+  disposeAll(refs.osc52DisposablesRef.current)
+  disposeAll(refs.osc7DisposablesRef.current)
   disposeAll(refs.mouseHideDisposablesRef.current)
   disposeAll(refs.imeCompositionDisposablesRef.current)
   disposeAll(refs.imeNativeTextForwarderDisposablesRef.current)
@@ -78,7 +80,10 @@ export function cleanupTerminalPaneMount(args: {
       const binding = panePtyBindingsRef.current.get(pane.id) as
         | { isUntouchedFreshSpawnPty?: (candidate: string) => boolean }
         | undefined
+      const noticePtyId =
+        ptyId ?? currentStore.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[pane.leafId]
       return {
+        noticeLifetime: noticePtyId ? getTerminalNoticeLifetime(noticePtyId) : undefined,
         ptyId,
         workspaceOwner: captureNotificationTransportOwner(paneTransportsRef.current.get(pane.id)),
         paneId: pane.id,

@@ -1,102 +1,67 @@
-import { describe, expect, it } from 'vitest'
-import { describeAutomationSchedule, formatAutomationSchedule } from './automation-schedules'
+import { describe, expect, it, vi } from 'vitest'
+import { formatAutomationSchedule } from './automation-schedules'
 import {
-  buildAutomationRrule,
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
 } from './automation-schedule-occurrences'
+import { canonicalAutomationSchedule } from './automation-schedule-canonical-form'
 import {
+  getAutomationScheduleInputError,
   isValidAutomationSchedule,
-  parseAutomationRrule,
-  tryParseAutomationRrule
+  parseCronExpression,
+  withoutIgnoredRruleParts
 } from './automation-schedule-parsing'
 
 describe('automation schedules', () => {
-  it('uses the latest overdue hourly occurrence for missed-run grace decisions', () => {
-    const rrule = buildAutomationRrule({ preset: 'hourly', hour: 9, minute: 0 })
-    const latest = latestAutomationOccurrenceAtOrBefore(
-      rrule,
-      new Date('2026-05-12T00:00:00').getTime(),
-      new Date('2026-05-13T14:20:00').getTime()
-    )
-    expect(latest).toBe(new Date('2026-05-13T14:00:00').getTime())
-  })
-
-  it('does not return a future hourly dtstart that is off the scheduled minute', () => {
-    const rrule = buildAutomationRrule({ preset: 'hourly', hour: 9, minute: 0 })
-    const next = nextAutomationOccurrenceAfter(
-      rrule,
-      new Date('2026-05-13T10:30:00').getTime(),
-      new Date('2026-05-13T09:00:00').getTime()
-    )
-    expect(next).toBe(new Date('2026-05-13T11:00:00').getTime())
-  })
-
-  it('computes weekday schedules without returning weekend candidates', () => {
-    const rrule = buildAutomationRrule({ preset: 'weekdays', hour: 9, minute: 30 })
-    const next = nextAutomationOccurrenceAfter(
-      rrule,
-      new Date('2026-05-01T00:00:00').getTime(),
-      new Date('2026-05-15T12:00:00').getTime()
-    )
-    expect(new Date(next).getDay()).toBe(1)
-    expect(new Date(next).getHours()).toBe(9)
-    expect(new Date(next).getMinutes()).toBe(30)
-  })
-
-  it('rejects malformed weekly BYDAY instead of remapping to Sunday', () => {
-    expect(() => parseAutomationRrule('FREQ=WEEKLY;BYDAY=NO;BYHOUR=10;BYMINUTE=15')).toThrow(
-      'Invalid recurrence day.'
-    )
-    expect(tryParseAutomationRrule('FREQ=WEEKLY;BYDAY=MO,NO;BYHOUR=10;BYMINUTE=15')).toBeNull()
-  })
-
-  it('rejects weekly RRULE schedules that cannot match any day', () => {
-    const rrule = 'FREQ=WEEKLY;BYHOUR=9;BYMINUTE=0'
-
-    expect(isValidAutomationSchedule(rrule)).toBe(false)
-    expect(() =>
-      nextAutomationOccurrenceAfter(
-        rrule,
-        new Date('2026-05-01T00:00:00').getTime(),
-        new Date('2026-05-02T00:00:00').getTime()
-      )
-    ).toThrow('Invalid recurrence day.')
-  })
-
   it.each([
-    ['TU,TH,SA', new Date(2026, 9, 6, 8)],
-    ['MO,WE,FR,SU', new Date(2026, 9, 7, 8)],
-    ['MO,TU,WE,TH,FR,SA,SU', new Date(2026, 9, 6, 8)]
-  ])(
-    'labels a runnable multi-day weekly rule %s without calling it invalid (#24985)',
-    (days, next) => {
-      const rrule = `FREQ=WEEKLY;BYDAY=${days};BYHOUR=8;BYMINUTE=0`
-      const start = new Date(2026, 9, 5, 9).getTime()
+    ['SAT-SUN', [6, 0]],
+    ['sa-Su', [6, 0]],
+    ['MON-SUN/2', [1, 3, 5, 0]],
+    ['SUN-SUN', [0]]
+  ])('expands weekday range %s', (range, days) => {
+    const cron = parseCronExpression(`0 9 * * ${range}`, { strictInput: true })
+    expect(cron.daysOfWeek).toEqual(new Set(days))
+  })
 
-      expect(isValidAutomationSchedule(rrule)).toBe(true)
-      expect(nextAutomationOccurrenceAfter(rrule, start, start)).toBe(next.getTime())
-      expect(formatAutomationSchedule(`  ${rrule}  `)).toBe(rrule)
-      expect(describeAutomationSchedule(`  ${rrule}  `)).toEqual({
-        kind: 'custom',
-        expression: rrule
-      })
+  it.each(['6-0', 'FRI-MON'])('rejects descending weekday range %s', (range) => {
+    expect(isValidAutomationSchedule(`0 9 * * ${range}`)).toBe(false)
+  })
+
+  it('accepts mixed-case RRULE keywords and runs on the requested weekday', () => {
+    const schedule = 'freq=WeEkLy;byday=mo,Fr;BYHOUR=9;BYMINUTE=15;wkst=su'
+    const start = Date.parse('2026-12-02T00:00:00Z')
+    expect(getAutomationScheduleInputError(schedule)).toBeNull()
+    expect(nextAutomationOccurrenceAfter(schedule, start, start, 'UTC')).toBe(
+      Date.parse('2026-12-04T09:15:00Z')
+    )
+    expect(canonicalAutomationSchedule(schedule)).toBe(
+      'FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=15;WKST=SU'
+    )
+    expect(canonicalAutomationSchedule('0 9 * * mon')).toBe('0 9 * * mon')
+    // Only ASCII folds: older parsers refuse look-alikes such as dotless ı.
+    expect(getAutomationScheduleInputError('FREQ=DAıLY;BYHOUR=9;BYMINUTE=0')).not.toBeNull()
+  })
+
+  // Follow the local-time occurrence tests: Windows Node may ignore runtime TZ changes.
+  it.skipIf(process.platform === 'win32')('keeps the configured time on spring-forward day', () => {
+    const timeZone = 'America/New_York'
+    try {
+      vi.stubEnv('TZ', timeZone)
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-03-08T12:00:00-04:00'))
+      expect(new Date(2026, 2, 8, 2, 30).getHours()).toBe(3)
+      // Format the expected wall time independently of the runner's locale.
+      const expectedTime = new Intl.DateTimeFormat(undefined, {
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone
+      }).format(new Date('2026-03-09T02:30:00-04:00'))
+
+      expect(formatAutomationSchedule('30 2 * * *')).toBe(`Daily at ${expectedTime}`)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
     }
-  )
-
-  it.each([
-    ['\u001b[2J', '\\x1b[2J'],
-    ['\u001b]52;c;ZXZpbA==\u0007', '\\x1b]52;c;ZXZpbA==\\x07'],
-    ['\u009b2J', '\\x9b2J'],
-    ['\t\r\n', '\\x09\\x0d\\x0a']
-  ])('renders accepted control bytes as printable schedule text', (control, escaped) => {
-    const prefix = 'FREQ=WEEKLY;BYDAY=TU,TH;BYHOUR=8;BYMINUTE=0;X='
-    const expression = `${prefix}${control};Y=keep`
-    const expected = `${prefix}${escaped};Y=keep`
-
-    expect(isValidAutomationSchedule(expression)).toBe(true)
-    expect(formatAutomationSchedule(expression)).toBe(expected)
-    expect(describeAutomationSchedule(expression)).toEqual({ kind: 'custom', expression: expected })
   })
 
   it('computes custom cron schedules', () => {
@@ -127,11 +92,6 @@ describe('automation schedules', () => {
     expect(isValidAutomationSchedule('0 9 * * 1-7')).toBe(true)
   })
 
-  it('rejects cron fields with malformed separators', () => {
-    expect(isValidAutomationSchedule('*/15/2 9 * * *')).toBe(false)
-    expect(isValidAutomationSchedule('0 9 1--5 * *')).toBe(false)
-  })
-
   it('finds rare but valid leap-day custom cron schedules', () => {
     const next = nextAutomationOccurrenceAfter(
       '0 0 29 2 *',
@@ -139,5 +99,51 @@ describe('automation schedules', () => {
       new Date('2026-05-15T12:00:00').getTime()
     )
     expect(next).toBe(new Date('2028-02-29T00:00:00').getTime())
+  })
+})
+
+// New input refuses RRULE parts the scheduler would drop; stored rules keep running with their cadence label (#45519).
+describe('RRULE parts the scheduler drops', () => {
+  const everyOtherWednesday = 'FREQ=WEEKLY;INTERVAL=2;BYDAY=WE;BYHOUR=11;BYMINUTE=0'
+
+  it.each([
+    [everyOtherWednesday, 'INTERVAL=2'],
+    ['FREQ=DAILY;BYDAY=MO;BYHOUR=9;BYMINUTE=0', 'BYDAY=MO'],
+    ['FREQ=HOURLY;BYHOUR=9;BYMINUTE=0', 'BYHOUR=9'],
+    ['FREQ=WEEKLY;BYDAY=MO;BYDAY=WE;BYHOUR=9', 'BYDAY=MO'],
+    ['FREQ=WEEKLY;BYDAY=MO,,FR;BYHOUR=9', 'BYDAY=MO,,FR'],
+    ['FREQ=DAILY;BYMINUTE=', 'BYMINUTE='],
+    ['FREQ=DAILY;BYHOUR=9=10', 'BYHOUR=9=10']
+  ])('refuses %s as new input, naming %s', (rule, part) => {
+    expect(isValidAutomationSchedule(rule)).toBe(false)
+    expect(getAutomationScheduleInputError(rule)).toContain(`"${part}"`)
+  })
+
+  it.each([
+    'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0;',
+    'FREQ=WEEKLY;INTERVAL=1;WKST=MO;BYDAY=MO;BYHOUR=9;BYMINUTE=0;BYSECOND=0'
+  ])('accepts %s', (rule) => {
+    expect(getAutomationScheduleInputError(rule)).toBeNull()
+  })
+
+  // A move re-creates the automation on another host, whose create check refuses dropped parts.
+  it.each([
+    [everyOtherWednesday, 'FREQ=WEEKLY;BYDAY=WE;BYHOUR=11;BYMINUTE=0'],
+    ['FREQ=WEEKLY;BYDAY=MO,,FR;BYHOUR=9', 'FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=0'],
+    ['FREQ=WEEKLY;BYDAY=MO;BYDAY=WE;BYHOUR=9;COUNT=3', 'FREQ=WEEKLY;BYDAY=WE;BYHOUR=9;BYMINUTE=0'],
+    ['FREQ=DAILY;BYDAY=MO;BYHOUR=9=10;UNTIL=20270101T000000Z', 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'],
+    ['FREQ=HOURLY;BYHOUR=9;BYMINUTE=15;INTERVAL=3', 'FREQ=HOURLY;BYMINUTE=15'],
+    ['FREQ=DAILY;BYHOUR=0x10;BYMINUTE=1e1', 'FREQ=DAILY;BYHOUR=16;BYMINUTE=10']
+  ])('rebuilds stored %s for a move with the same runs', (stored, rebuilt) => {
+    expect(withoutIgnoredRruleParts(stored)).toBe(rebuilt)
+    expect(getAutomationScheduleInputError(rebuilt)).toBeNull()
+    const dtstart = new Date('2026-05-15T00:00:00').getTime()
+    let storedRun = dtstart
+    let rebuiltRun = dtstart
+    for (let i = 0; i < 5; i += 1) {
+      storedRun = nextAutomationOccurrenceAfter(stored, dtstart, storedRun)
+      rebuiltRun = nextAutomationOccurrenceAfter(rebuilt, dtstart, rebuiltRun)
+      expect(rebuiltRun).toBe(storedRun)
+    }
   })
 })

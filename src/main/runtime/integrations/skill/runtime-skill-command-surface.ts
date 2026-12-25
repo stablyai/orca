@@ -1,10 +1,10 @@
 import '../../../../shared/git/admission/git-admission-state'
-import '../../../crash-reporting/main-process-lifecycle-identity'
+import '../../../crash-reporting/process-exits/main-process-lifecycle-identity'
 import { join } from 'node:path'
 import {
   assertAgentSkillSharingAllowed,
   isAgentSkillSharingEnabled
-} from '../../../../shared/agent-skill-sharing-gate'
+} from '../../../../shared/skills/sharing/agent-skill-sharing-gate'
 import {
   AGENT_SKILL_BUNDLE_NAME_TAKEN_CODE,
   AGENT_SKILL_NOT_SHAREABLE_CODE,
@@ -12,12 +12,13 @@ import {
   AgentSkillSharingError,
   type AgentSkillShareOperation,
   type AgentSkillShareRequest
-} from '../../../../shared/agent-skill-sharing-contract'
-import type { DiscoveredSkill } from '../../../../shared/skills'
-import { SharingUnavailableOnHostError } from '../../../../shared/sharing-unavailable-on-host'
-import { SKILL_SHARE_NAME_TAKEN_ERROR } from '../../../../shared/skill-sharing-contract'
+} from '../../../../shared/skills/sharing/agent-skill-sharing-contract'
+import type { DiscoveredSkill } from '../../../../shared/skills/discovery/skills'
+import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
+import { SKILL_SHARE_NAME_TAKEN_ERROR } from '../../../../shared/skills/sharing/skill-sharing-contract'
 import { selectDiscoveredSkills } from '../../../skills/sharing/agent-skill-selection'
 import { SkillSharePreparationService } from '../../../skills/sharing/skill-share-preparation'
+import { readActiveProfileCloud } from '../../../orca-profiles/profile-index-store'
 import { RuntimeSkillInstallQueries } from './runtime-skill-install-queries'
 import type {
   RuntimeSkillCommandSurface,
@@ -26,7 +27,7 @@ import type {
 import type {
   SkillCloudOptions,
   SkillCloudPublishRequest
-} from '../../../../shared/skill-cloud-contract'
+} from '../../../../shared/skills/sharing/skill-cloud-contract'
 import type { SkillCloudService } from '../../../skills/cloud/skill-cloud-package-service'
 
 export class RuntimeSkillCommands
@@ -48,12 +49,19 @@ export class RuntimeSkillCommands
   }
   assertAgentSkillSharingAllowed(): void {
     // A host with no sharing service must not blame the device setting it cannot change.
-    this.requireCloud()
-    assertAgentSkillSharingAllowed(() => isAgentSkillSharingEnabled(this.host.getSettings()))
+    const cloud = this.requireCloud()
+    assertAgentSkillSharingAllowed(
+      () => isAgentSkillSharingEnabled(this.host.getSettings()),
+      cloud.publishingServerName()
+    )
+  }
+  private async activeCloudAccount(): Promise<string> {
+    const cloud = await readActiveProfileCloud(this.userDataPath())
+    return JSON.stringify([cloud?.userId, cloud?.cloudProfileId, cloud?.activeOrgId ?? ''])
   }
   private requireCloud(): SkillCloudService {
     if (!this.skillCloudService) {
-      throw new SharingUnavailableOnHostError()
+      throw new SharingUnavailableOnHostError('skills')
     }
     return this.skillCloudService
   }
@@ -73,12 +81,21 @@ export class RuntimeSkillCommands
     try {
       const selected = selectDiscoveredSkills(discoveredSkills, request.skillSelectors)
       const cloud = this.requireCloud()
+      // Each cloud call signs in on its own; a share must not finish under another account.
+      const account = await this.activeCloudAccount()
+      const assertWritable = async (): Promise<void> => {
+        this.assertAgentSkillSharingAllowed()
+        if ((await this.activeCloudAccount()) !== account) {
+          throw new Error('The signed-in Orca account changed during the skill request.')
+        }
+      }
       const preparations = new SkillSharePreparationService(
         join(this.userDataPath(), 'agent-skill-share-operations'),
         {
           findOwnedPackageId: (name, input) => cloud.findOwnedPackageId(name, input),
-          publishVersion: (input) => cloud.publishVersion(input),
-          createShare: (packageId, input) => cloud.createShare(packageId, input)
+          // Preparation and sign-in refresh can outlast a switch or account change, so each cloud write rechecks.
+          publishVersion: (input) => cloud.publishVersion(input, assertWritable),
+          createShare: (packageId, input) => cloud.createShare(packageId, input, assertWritable)
         },
         { installStateDirectory: join(this.userDataPath(), 'skill-installs') }
       )
@@ -120,10 +137,11 @@ export class RuntimeSkillCommands
             throw error
           })
         preparationId = preview.preparationId
+        await assertWritable()
+        // Checked after the account read: an abort during it finds no upload to cancel.
         if (signal?.aborted) {
           throw signal.reason ?? new Error('skill-share-cancelled')
         }
-        this.assertAgentSkillSharingAllowed()
         const published = await preparations.publish({
           preparationId,
           releaseNotes: request.releaseNotes

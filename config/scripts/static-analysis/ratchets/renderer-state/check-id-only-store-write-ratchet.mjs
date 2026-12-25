@@ -8,7 +8,7 @@ import { readTrackedSources, runEntryRatchet } from '../../ratchet-baseline/ratc
 // Match parameter names regardless of types; known limit: IDs inside object parameters are not detected.
 
 const BASELINE_PATH = 'config/id-only-store-write-baseline.txt'
-const COMPOSITION = 'src/main/persistence/loading-store/store-domain-composition.ts'
+const COMPOSITION = 'src/main/persistence/loading-store/store-parts.ts'
 // The only type names that make an id-named parameter host-carrying.
 const HOST_TARGET_TYPE = /^(?:RepoHostTarget|HostWorktreeTarget)\b/
 const ID_PARAM = /^(?:id|ids|\w*Ids?|(?:\w*(?:Worktree|Workspace)|worktree|workspace)Keys?)$/
@@ -23,6 +23,7 @@ export const NOT_HOST_TWINNED_PARAMS = new Map([
   ['AutomationPersistence.automationId', 'automation ids are minted UUIDs'],
   ['HostRepoCatalogSnapshotPersistence.environmentId', 'the id names the host itself'],
   ['OrcadSourceExportPersistence.targetId', 'the id names the host itself'],
+  ['PairedPortForwardPersistence.environmentId', 'the id names the host itself'],
   ['RemoteLayoutSnapshotPersistence.environmentId', 'the id names the host itself'],
   ['SessionHostPartitionOperations.hostId', 'the id names the host itself'],
   ['SshLeaseRecoveryOperations.targetId', 'the id names the host itself'],
@@ -37,6 +38,7 @@ const UNIQUE_FOLDER_ID = 'folder workspace ids are minted UUIDs, one row per id 
 /** Matches exempt by method, with the reason. Keep each reason true. */
 export const NOT_HOST_TWINNED = new Map([
   ['AutomationPersistence.advanceAutomationNextRun', 'automation ids are minted UUIDs'],
+  ['AutomationPersistence.advanceAutomationNextRuns', 'automation ids are minted UUIDs'],
   ['AutomationPersistence.deleteAutomation', 'automation ids are minted UUIDs'],
   ['AutomationPersistence.disableAutomations', 'automation ids are minted UUIDs'],
   ['AutomationPersistence.updateAutomation', 'automation ids are minted UUIDs'],
@@ -44,6 +46,7 @@ export const NOT_HOST_TWINNED = new Map([
     'MetadataLineageOperations.removeUnhostedWorktreeMeta',
     'acts only on a row no host stamped; it refuses a stamped one'
   ],
+  ['MetadataLineageOperations.removeWorkspaceLineageForRemovedFolder', UNIQUE_FOLDER_ID],
   [
     'OrcadMigrationBlobInstallPersistence.installDeferredOrcadMigrationShellHistory',
     'a retry trigger: the id only gates a store-wide reinstall; nothing is written under it'
@@ -75,7 +78,7 @@ export const NOT_HOST_TWINNED = new Map([
   ['SshProfileOperations.updateSshTarget', 'the id names the host itself']
 ])
 
-/** `[className, file]` for every operations class the Store mixes in, in composition order. */
+/** `[className, file]` for every class `createStoreParts` builds, in construction order. */
 export function listStoreOperationClasses(root) {
   const text = fs.readFileSync(path.join(root, COMPOSITION), 'utf8')
   // Each value name a one-line import brings in (an operations class may share its import).
@@ -93,14 +96,12 @@ export function listStoreOperationClasses(root) {
         .map((name) => [name, m[2]])
     )
   )
-  const list = /STORE_DOMAIN_OPERATION_CLASSES = \[([\s\S]*?)\]/.exec(text)
-  if (!list) {
-    throw new Error(`${COMPOSITION}: STORE_DOMAIN_OPERATION_CLASSES not found`)
+  const builder = text.indexOf('export function createStoreParts')
+  if (builder === -1) {
+    throw new Error(`${COMPOSITION}: createStoreParts not found`)
   }
-  return list[1]
-    .split(',')
-    .map((name) => name.trim())
-    .filter(Boolean)
+  return [...text.slice(builder).matchAll(/\bnew ([A-Z]\w*)\(/g)]
+    .map((match) => match[1])
     .map((name) => {
       const specifier = imports.get(name)
       if (!specifier) {
@@ -213,7 +214,7 @@ export function main(root = process.cwd(), arg = undefined) {
       ],
       collect: collectIdOnlyStoreWrites,
       fix: [
-        'Take the row, not its id: RepoHostTarget (src/shared/repo-host-identity.ts) for repo rows,',
+        'Take the row, not its id: RepoHostTarget (src/shared/repository/repo-host-identity.ts) for repo rows,',
         'HostWorktreeTarget (src/shared/worktree/host-qualified-identity.ts) for worktree rows. A caller',
         'with only an id resolves the row where its host is known (RPC selector, IPC hostId).'
       ]

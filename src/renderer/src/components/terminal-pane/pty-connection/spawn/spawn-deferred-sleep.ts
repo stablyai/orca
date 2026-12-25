@@ -1,98 +1,55 @@
 import { isColdRestoreStartup, paneResumeRecord } from '../startup/pane-resume-record'
-import { releaseDeferredCwdFence } from './fresh-spawn-start'
+import type { RetainedWake } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
+import { releaseDeferredCwdFence, runRequestedPaneWake } from './deferred-spawn-release'
+import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
 import { isMainResumedSleepPaneCurrent, mainResumedSleepPane } from './main-resumed-sleep-pane'
 import { useAppStore } from '@/store/index'
-import { writeTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import {
-  agentProviderSessionsEqual,
-  type AgentProviderSessionMetadata,
-  type SleepingAgentSessionRecord
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { stablePaneHasLivePty } from '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import {
   clearPaneSpawnDeferral,
   getPaneSpawnDeferral,
   setPaneSpawnDeferral
-} from '@/lib/pane-spawn-deferral-registry'
+} from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import {
   cancelDeferredRestoreRetry,
   queueDeferredRestoreRetry
-} from '@/lib/pane-spawn-deferral-drain'
+} from '@/components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-drain'
 import {
   canResumeHostAutomaticRestores,
   resumeHostAutomaticRestores
 } from '@/runtime/hosts/connections/resume-host-automatic-restores'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { releaseHiddenAgentResumeHold } from './hidden-agent-resume-deferral'
+import type { MainPaneStartThenAttachSession } from './main-pane-start-request-session'
+import {
+  releaseHiddenAgentResumeHold,
+  type HiddenAgentResumeDeferral
+} from './hidden-agent-resume-deferral'
 import { startPaneThroughMainThenAttach } from './main-pane-start-request'
 import type { FreshSpawnOptions, PendingStartupCommand } from '../startup/fresh-spawn-types'
 
-const SESSION_RUNNING_ELSEWHERE_NOTICE =
-  '\r\n\x1b[2mThis agent session is already running in another tab.\x1b[0m\r\n'
-
 type DeferredSpawn = {
   reason: SpawnDeferralReason
+  request?: RetainedWake
   startupOverride: PendingStartupCommand | null | undefined
   options: FreshSpawnOptions
-}
-
-function providerSessionLiveInAnotherPane(resume: SleepingAgentSessionRecord): boolean {
-  const state = useAppStore.getState()
-  return Object.values(state.agentStatusByPaneKey).some((entry) => {
-    const pane = entry.paneKey === resume.paneKey ? null : parsePaneKey(entry.paneKey)
-    return (
-      pane !== null &&
-      entry.agentType === resume.agent &&
-      agentProviderSessionsEqual(resume.agent, entry.providerSession, resume.providerSession) &&
-      stablePaneHasLivePty(
-        pane.tabId,
-        pane.leafId,
-        state.ptyIdsByTabId,
-        state.terminalLayoutsByTabId[pane.tabId]
-      )
-    )
-  })
-}
-
-function providerSessionQueuedInAnotherTab(
-  resume: SleepingAgentSessionRecord,
-  ownTabId: string
-): boolean {
-  const state = useAppStore.getState()
-  const sameSession = (
-    agent: string | undefined,
-    providerSession: AgentProviderSessionMetadata | undefined
-  ): boolean =>
-    agent === resume.agent &&
-    agentProviderSessionsEqual(resume.agent, providerSession, resume.providerSession)
-  return (
-    Object.entries(state.pendingStartupByTabId).some(
-      ([tabId, startup]) =>
-        tabId !== ownTabId && sameSession(startup.launchAgent, startup.resumeProviderSession)
-    ) ||
-    Object.entries(state.automaticAgentResumeClaimsByTabId).some(
-      ([tabId, claim]) =>
-        tabId !== ownTabId && sameSession(claim.launchAgent, claim.providerSession)
-    )
-  )
+  /** Preserves dead-session reattach identity and WSL restore args across deferral retries. */
+  retry?: () => Promise<string | null>
 }
 
 /** Adds "Resume automatic restores" once the pane's host proves it can clear the pause. */
 function offerHostResume(
-  session: ConnectPanePtySession,
+  session: Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'cacheKey'>,
   deferral: { reason: SpawnDeferralReason; resume: () => void }
 ): void {
   const environmentId: string | null = session.runtimeEnvironmentId ?? null
-  void canResumeHostAutomaticRestores(environmentId).then((supported) => {
-    if (!supported || getPaneSpawnDeferral(session.cacheKey)?.resume !== deferral.resume) {
+  void canResumeHostAutomaticRestores(environmentId).then((preview) => {
+    if (!preview || getPaneSpawnDeferral(session.cacheKey)?.resume !== deferral.resume) {
       return
     }
     setPaneSpawnDeferral(session.cacheKey, {
       ...deferral,
       resumeAutomaticRestores: () => {
-        void resumeHostAutomaticRestores(environmentId)
+        void resumeHostAutomaticRestores(environmentId, preview)
           .catch((error: unknown) => {
             console.warn('[terminal] could not resume automatic restores', error)
           })
@@ -103,8 +60,31 @@ function offerHostResume(
   })
 }
 
+export type SpawnDeferredSleep = {
+  requestedPaneWake: RetainedWake | null
+  pendingSpawnDeferral: SpawnDeferralReason | null
+  deferredSpawn: DeferredSpawn | null
+  keepUnrunResumeHandle: (startupOverride: PendingStartupCommand | null | undefined) => void
+  enterSpawnDeferredSleep: (
+    reason: SpawnDeferralReason,
+    startupOverride: PendingStartupCommand | null | undefined,
+    options: FreshSpawnOptions,
+    requestedUserResume: boolean,
+    retry?: () => Promise<string | null>
+  ) => void
+  resumeDeferredSpawn: () => Promise<string | null>
+  resumeDeferredSpawnOnReveal: () => void
+  disposeSpawnDeferral: () => void
+}
+
+type SpawnDeferredSleepSession = MainPaneStartThenAttachSession &
+  SpawnDeferredSleep &
+  HiddenAgentResumeDeferral &
+  Pick<ConnectPanePtySession, 'spawnColdRestoreAgentResume' | 'tabGeneration'>
+
 /** A restore the host kept asleep: the pane shows a sleeping overlay and retries when opened. */
-export function installSpawnDeferredSleep(session: ConnectPanePtySession): void {
+export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): void {
+  session.requestedPaneWake = null
   // Set by the transport for the spawn in flight; read when that spawn settles without a PTY.
   session.pendingSpawnDeferral = null
   session.deferredSpawn = null
@@ -126,11 +106,19 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
     reason: SpawnDeferralReason,
     startupOverride: PendingStartupCommand | null | undefined,
     options: FreshSpawnOptions,
-    visibleAtSpawn: boolean
+    requestedUserResume: boolean,
+    retry?: () => Promise<string | null>
   ): void => {
     releaseDeferredCwdFence(session)
     session.keepUnrunResumeHandle(startupOverride)
-    session.deferredSpawn = { reason, startupOverride, options }
+    session.deferredSpawn?.request?.release()
+    session.deferredSpawn = {
+      reason,
+      startupOverride,
+      options,
+      request: session.requestedPaneWake ?? undefined,
+      ...(retry ? { retry } : {})
+    }
     const deferral = { reason, resume: () => void session.resumeDeferredSpawn() }
     setPaneSpawnDeferral(session.cacheKey, deferral)
     if (reason === 'paused') {
@@ -144,30 +132,22 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
       )
     }
     session.settlePaneAttachAttempt?.('failed')
-    if (!visibleAtSpawn) {
-      // Why: a pane opened while its hidden restore was in flight resumes as the user's own.
+    if (!requestedUserResume) {
+      // Why: a pane opened (on desktop or mobile) while its automatic restore was in flight retries as user-resume.
       queueMicrotask(() => session.resumeDeferredSpawnOnReveal())
     }
   }
 
-  session.resumeDeferredSpawn = (): Promise<string | null> => {
+  const resumeDeferred = (): Promise<string | null> => {
     const deferred: DeferredSpawn | null = session.deferredSpawn
     if (!deferred || session.disposed || session.transport.getPtyId()) {
       return Promise.resolve(null)
     }
+    session.deferredSpawn?.request?.release()
     session.deferredSpawn = null
     cancelDeferredRestoreRetry(session.cacheKey)
-    const resume = paneResumeRecord(session, deferred.startupOverride)
-    if (
-      resume &&
-      (providerSessionLiveInAnotherPane(resume) ||
-        providerSessionQueuedInAnotherTab(resume, session.deps.tabId))
-    ) {
+    if (skipPaneResumeOwnedElsewhere(session, deferred.startupOverride)) {
       clearPaneSpawnDeferral(session.cacheKey)
-      // Why no spawn: the session runs or is starting elsewhere, and a second `--resume` forks it.
-      writeTerminalOutput(session.pane.terminal, SESSION_RUNNING_ELSEWHERE_NOTICE, {
-        foreground: session.deps.isVisibleRef.current === true
-      })
       return Promise.resolve(null)
     }
     // Retain session ownership until PTY binding so activation cannot resume it in another tab mid-spawn.
@@ -178,16 +158,27 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
         clearPaneSpawnDeferral(session.cacheKey)
       }
     }
-    const startup = deferred.startupOverride
+    // Rebuild fresh-spawn cold-restore startup so a newer mail-wake launchToken replaces any pre-deferral token; deferred.retry rebuilds its own plan.
+    const startup = deferred.retry
+      ? deferred.startupOverride
+      : isColdRestoreStartup(deferred.startupOverride)
+        ? (session.buildColdRestoreAgentResumeStartup() ?? deferred.startupOverride)
+        : deferred.startupOverride
     const mainStartup =
       isColdRestoreStartup(startup) && mainResumedSleepPane(session, startup) ? startup : null
     const generation = session.transportStreamGeneration
     const visibleAtDispatch = session.deps.isVisibleRef.current === true
     const spawned: Promise<string | null> = mainStartup
-      ? session.spawnColdRestoreAgentResume(mainStartup, deferred.options, !visibleAtDispatch)
-      : startPaneThroughMainThenAttach(session, () =>
-          session.startFreshSpawn(startup, deferred.options)
+      ? session.spawnColdRestoreAgentResume(
+          mainStartup,
+          deferred.options,
+          !visibleAtDispatch && !session.requestedPaneWake
         )
+      : deferred.retry
+        ? deferred.retry()
+        : startPaneThroughMainThenAttach(session, () =>
+            session.startFreshSpawn(startup, deferred.options)
+          )
     return spawned.then(
       (ptyId: string | null) => {
         settle()
@@ -217,6 +208,14 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
     )
   }
 
+  session.resumeDeferredSpawn = (): Promise<string | null> => {
+    const requested = session.deferredSpawn?.request?.current()
+    return requested &&
+      requested === session.getSleepingRecordForPane(useAppStore.getState())?.record
+      ? runRequestedPaneWake(session, resumeDeferred)
+      : resumeDeferred()
+  }
+
   session.resumeDeferredSpawnOnReveal = (): void => {
     if (session.deferredSpawn && session.deps.isVisibleRef.current) {
       void session.resumeDeferredSpawn()
@@ -224,6 +223,7 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
   }
 
   session.disposeSpawnDeferral = (): void => {
+    session.deferredSpawn?.request?.release('retry')
     session.deferredSpawn = null
     cancelDeferredRestoreRetry(session.cacheKey)
     clearPaneSpawnDeferral(session.cacheKey)

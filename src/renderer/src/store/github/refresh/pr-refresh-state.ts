@@ -3,8 +3,7 @@ import type {
   GitHubPRRefreshSkippedReason,
   PRRefreshErrorType,
   PRRefreshOutcome
-} from '../../../../../shared/github/pull-request-refresh-types'
-import { capRecordByInsertionOrder } from '../cache/cache-policy'
+} from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 export type PRRefreshState = {
   status: 'queued' | 'in-flight' | 'paused' | 'skipped' | 'error'
@@ -164,11 +163,4 @@ export function capPrRefreshStates(
     }
   }
   return capped
-}
-
-export function capPrRefreshSequences(
-  sequences: Record<string, number>,
-  maxEntries?: number
-): Record<string, number> {
-  return capRecordByInsertionOrder(sequences, maxEntries)
 }

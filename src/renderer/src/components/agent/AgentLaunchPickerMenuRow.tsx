@@ -1,4 +1,4 @@
-import { terminalPendingLabel } from '../tab-bar/new-tab-agent-menu-model'
+import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useId } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -6,13 +6,17 @@ import {
   DropdownMenuShortcut,
   useDropdownMenuClose
 } from '@/components/ui/dropdown-menu'
-import { AgentIcon } from '@/lib/agent-catalog'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentLaunchSetupButton, type AgentPickerSetupIdentity } from './AgentLaunchSetupButton'
 import { applyAgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
-import { chatUnavailableLabel } from '../tab-bar/tab-agent-row-presentation'
-import type { NewTabAgentMenuRow } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
+import {
+  agentMenuRowTooOld,
+  agentPickerSurfaceReady,
+  type NewTabAgentMenuRow
+} from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
@@ -32,9 +36,7 @@ function pickerLaunchRow(entry: AgentPickerEntry, surface: AgentPickerSurface): 
 export type AgentPickerMenuLaunch = (
   row: NewTabAgentMenuRow,
   draft?: AgentPickerDraft,
-  entry?: AgentPickerEntry,
-  /** Select mode: the surface explicitly accepted by a named launch action. */
-  surface?: AgentPickerSurface
+  entry?: AgentPickerEntry
 ) => boolean | void | Promise<boolean>
 
 // Why: catalog and seed reads land one agent at a time after the menu opens; only that row re-renders.
@@ -46,8 +48,10 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   initialEffort,
   openSetup,
   onSetupOpenChange,
+  returnFocus,
   label = entry.label,
   searchDefault,
+  searchExcluded,
   source,
   selected,
   mode,
@@ -66,6 +70,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   initialModel?: string
   initialEffort?: string
   openSetup: string | null
+  returnFocus?: () => void
   onSetupOpenChange: (
     setup: {
       id: string
@@ -77,6 +82,8 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   label?: string
   /** The row Enter in the search field would pick. */
   searchDefault?: boolean
+  /** Outside the query, listed only to anchor its open setup; Enter in the search skips it. */
+  searchExcluded?: boolean
   source?: AgentPickerDraft
   selected?: AgentPickerDraft
   mode?: 'launch' | 'select'
@@ -111,10 +118,16 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   const unavailable = entry.rows.find((row) => row.kind === 'chat-unavailable')
   const setDefault =
     onSetDefault && entry.surfaces.length ? () => onSetDefault(entry.agent) : undefined
+  // Why: a launch chord never opens a chat that installs the agent first, so it can't sit beside that row.
+  const shortcutFor = (shown: AgentPickerSurface): string | undefined =>
+    shortcut && agentPickerSurfaceReady(entry, shown) ? shortcut : undefined
   if (setupDisabled) {
+    const shownSurface = selected?.surface ?? entry.defaultSurface
+    const shownShortcut = shortcutFor(shownSurface)
     return (
       <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={setDefault}>
         <DropdownMenuItem
+          className="min-h-9"
           disabled={disabled || launchBlocked || !entry.surfaces.length}
           data-search-default={searchDefault || undefined}
           aria-description={launchBlocked ? terminalPendingLabel(t) : undefined}
@@ -134,11 +147,19 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
               <span className="truncate text-xs text-muted-foreground">{entry.description}</span>
             ) : null}
           </span>
-          {shortcut ? <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut> : null}
+          {entry.rows.some(agentMenuRowTooOld) ? (
+            <span className="text-xs text-muted-foreground">
+              {chatUnavailableLabel('too-old', t)}
+            </span>
+          ) : shownSurface === 'chat' && entrySetupLabel(entry) ? (
+            <span className="text-xs text-muted-foreground">{entrySetupLabel(entry)}</span>
+          ) : null}
+          {shownShortcut ? <DropdownMenuShortcut>{shownShortcut}</DropdownMenuShortcut> : null}
         </DropdownMenuItem>
       </AgentDefaultContextMenu>
     )
   }
+  const anchorShortcut = shortcutFor(surface)
   return (
     <AgentLaunchSetupButton
       draftScope={draftScope}
@@ -146,11 +167,10 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       preset={preset}
       entry={entry}
       initial={source}
-      seed={initial ?? selected ?? source}
-      surface={selected?.surface}
-      mode={mode}
+      seed={initial ?? source}
       terminalBlocked={terminalBlocked}
       open={openSetup === setupId}
+      returnFocus={returnFocus}
       disabled={disabled || setupDisabled || !entry.surfaces.length}
       onOpenChange={(next) => {
         if (next || openSetup === setupId) {
@@ -161,11 +181,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
         }
       }}
       onUse={(draft) => {
-        const chosen = mode === 'select' ? draft.surface : undefined
-        const result =
-          chosen === undefined
-            ? runLaunch(pickerLaunchRow(entry, draft.surface), draft, entry)
-            : runLaunch(pickerLaunchRow(entry, draft.surface), draft, entry, chosen)
+        const result = runLaunch(pickerLaunchRow(entry, draft.surface), draft, entry)
         if (result !== false) {
           closeMenu()
         }
@@ -175,12 +191,13 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
         <div
           data-agent-launch-row
           data-search-default={searchDefault || undefined}
+          data-search-excluded={searchExcluded || undefined}
           onClick={(event) => {
             event.preventDefault()
             if (disabled || launchBlocked || !entry.surfaces.length) {
               return
             }
-            const draft = initial ?? (mode === 'select' ? selected : undefined)
+            const draft = initial
             const surface = draft?.surface ?? entry.defaultSurface
             const row = draft
               ? pickerLaunchRow(entry, surface)
@@ -209,13 +226,15 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
             <Button
               type="button"
               variant="menu-launch"
-              size="menu"
+              size="menu-launch"
               aria-disabled={launchBlocked || undefined}
               aria-describedby={launchBlocked ? reasonId : undefined}
             >
               <AgentIcon agent={entry.agent} size={14} />
               <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-              {shortcut ? <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut> : null}
+              {anchorShortcut ? (
+                <DropdownMenuShortcut>{anchorShortcut}</DropdownMenuShortcut>
+              ) : null}
               {launchBlocked ? (
                 <span
                   id={reasonId}
@@ -227,6 +246,8 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
                 <span className="text-xs text-muted-foreground">
                   {chatUnavailableLabel(unavailable.reason)}
                 </span>
+              ) : surface === 'chat' && entrySetupLabel(entry) ? (
+                <span className="text-xs text-muted-foreground">{entrySetupLabel(entry)}</span>
               ) : null}
             </Button>
           </AgentDefaultContextMenu>

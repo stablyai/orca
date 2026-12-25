@@ -1,12 +1,16 @@
-import { waitForAiVaultScan } from '../../ai-vault-scan-cancellation'
-import { openTranscriptReadStream } from '../../../native-chat/wsl-transcript-fs-access'
-import { createInterface } from 'node:readline'
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
+import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
+import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import {
+  isZstdTranscriptPath,
+  zstdTranscriptStream
+} from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
 import type {
   AiVaultSession,
   AiVaultSessionTitleKind
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { readCodexSessionIndexTitle } from './session-scanner-codex-title-index'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   accumulatorSessionIdentity,
   cloneSessionAccumulator,
@@ -14,7 +18,7 @@ import {
   finalizeSession,
   sessionIdFromFileName,
   updateTimeline
-} from '../../session-scanner-accumulator'
+} from '../../parsing/session-scanner-accumulator'
 import {
   consumeCodexCompletedMessage,
   consumeCodexLegacyEventMessage,
@@ -32,14 +36,10 @@ import {
   addCodexUsage,
   normalizeCodexUsage,
   subtractCodexUsage
-} from '../../session-scanner-token-values'
-import { asRecord } from '../../session-scanner-record-value'
-import {
-  extractGitBranch,
-  extractModel,
-  extractString,
-  parseJsonObject
-} from '../../session-scanner-values'
+} from '../../parsing/session-scanner-token-values'
+import { asRecord, extractGitBranch, extractModel } from '../../parsing/session-record-fields'
+import { extractString } from '../../../../shared/text/trimmed-string'
+import { parseJsonObject } from '../../parsing/session-json-object'
 import { readCodexTimelineOnlyRecord } from './session-scanner-codex-record-fast-path'
 import { extractCodexSessionMetadataTitle } from './session-scanner-codex-session-meta'
 import {
@@ -53,31 +53,37 @@ export async function parseCodexSessionFile(
   executionHostId?: ExecutionHostId,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  const lines = createInterface({
-    input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
-    crlfDelay: Infinity
-  })
-  return parseCodexSessionLines({
-    file,
-    lines,
-    platform,
-    codexHome,
-    executionHostId,
-    messages,
-    titleReader: (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
-  })
+  // readTranscriptLines decodes UTF-8 across chunk boundaries, so both streams stay binary.
+  const raw = openTranscriptReadStream(file.path, {}, 'scan')
+  const input = isZstdTranscriptPath(file.path) ? zstdTranscriptStream(raw) : raw
+  const lines = readTranscriptLines(input)
+  try {
+    return await parseCodexSessionLines({
+      file,
+      lines,
+      platform,
+      codexHome,
+      executionHostId,
+      messages,
+      titleReader: (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
+    })
+  } finally {
+    // An abandoned zstd decoder would keep inflating.
+    input.destroy()
+  }
 }
-type CodexSessionParseState = {
+export type CodexSessionParseState = {
   accumulator: SessionAccumulator
   previousTotals: CodexUsageSnapshot | null
   // Non-user origin excludes worker and internal transcripts stored alongside user sessions.
   nonUserOrigin: CodexNonUserOrigin | null
   sawSessionMeta: boolean
+  inInitialContext: boolean
   historyMode: string | null
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
 }
-function createCodexParseState(
+export function createCodexParseState(
   file: FileWithMtime,
   messages?: TranscriptMessageSink
 ): CodexSessionParseState {
@@ -91,11 +97,12 @@ function createCodexParseState(
     previousTotals: null,
     nonUserOrigin: null,
     sawSessionMeta: false,
+    inInitialContext: false,
     historyMode: null,
     titleSource: null
   }
 }
-function cloneCodexParseState(state: CodexSessionParseState): CodexSessionParseState {
+export function cloneCodexParseState(state: CodexSessionParseState): CodexSessionParseState {
   return {
     // previousTotals snapshots are replaced, never mutated, so sharing is safe.
     ...state,
@@ -121,6 +128,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
       return
     }
     state.sawSessionMeta = true
+    state.inInitialContext = true
     state.historyMode = extractString(payload.history_mode)
     const sessionId = extractString(payload.id)
     if (sessionId) {
@@ -137,6 +145,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
 
   if (record.type === 'turn_context' && payload) {
+    state.inInitialContext = false
     accumulator.cwd = extractString(payload.cwd) ?? accumulator.cwd
     const model = extractModel(payload)
     if (model) {
@@ -153,13 +162,22 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     if (state.historyMode === 'paginated') {
       return
     }
-    if (consumeCodexResponseMessage(accumulator, payload, record.timestamp)) {
+    const initialCwd = state.inInitialContext ? accumulator.cwd : null
+    if (consumeCodexResponseMessage(accumulator, payload, record.timestamp, initialCwd)) {
       state.titleSource = 'user'
     }
     return
   }
 
   if (record.type !== 'event_msg') {
+    return
+  }
+
+  if (payload.type === 'thread_settings_applied') {
+    // A resume can change folders before the next turn. Forks may carry their parent's settings.
+    if (payload.thread_id == null || payload.thread_id === accumulator.sessionId) {
+      accumulator.cwd = extractString(asRecord(payload.thread_settings)?.cwd) ?? accumulator.cwd
+    }
     return
   }
 
@@ -171,6 +189,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
 
   if (payload.type === 'user_message' || payload.type === 'agent_message') {
+    state.inInitialContext = false
     if (consumeCodexLegacyEventMessage(accumulator, payload, record.timestamp)) {
       state.titleSource = 'user'
     }
@@ -243,19 +262,7 @@ async function finalizeCodexParseState(
   })
 }
 
-export function createCodexSessionResumeState(
-  file: FileWithMtime,
-  codexHome: string | null,
-  messages?: TranscriptMessageSink
-): ResumableSessionParseState {
-  return codexResumeStateFromParseState(
-    createCodexParseState(file, messages),
-    codexHome,
-    (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
-  )
-}
-
-function codexResumeStateFromParseState(
+export function codexResumeStateFromParseState(
   state: CodexSessionParseState,
   codexHome: string | null,
   titleReader: (sessionId: string) => Promise<string | null>

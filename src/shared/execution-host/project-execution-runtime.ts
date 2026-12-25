@@ -65,6 +65,18 @@ export type ResolveProjectExecutionRuntimeArgs = {
 
 type RuntimeSource = 'project-override' | 'global-default'
 
+/** The distro whose own Git runs for the project; undefined for Git for Windows or an unresolved runtime. */
+export function wslGitDistroOfRuntime(
+  resolution: ProjectExecutionRuntimeResolution | undefined
+): string | undefined {
+  // Windows Git can't use a worktree WSL Git would create inside the distro.
+  return resolution?.status === 'resolved' &&
+    resolution.runtime.kind === 'wsl' &&
+    resolution.runtime.git !== 'windows-host'
+    ? resolution.runtime.distro
+    : undefined
+}
+
 export function resolveProjectExecutionRuntime(
   args: ResolveProjectExecutionRuntimeArgs
 ): ProjectExecutionRuntimeResolution {

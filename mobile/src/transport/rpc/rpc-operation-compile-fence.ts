@@ -8,13 +8,11 @@ import {
   bindDeferredRpcOperation,
   captureRpcOperationSettlement,
   defineRpcOperation,
-  runRpcOperation,
-  startRpcOperation
+  runRpcOperation
 } from './rpc-operation'
 import { rpcResultVariants } from './rpc-operation-result-reader'
 import {
   pushTestWithoutParams,
-  workspaceListAtBarrier,
   workspaceListOrNull,
   workspaceRowsReader,
   worktreePsProbe,
@@ -119,19 +117,7 @@ declare const fenceUnknownParams: {
 }[RpcMethodName] & {}
 export const fenceOnlyDeclaredUnknown: 'plugins.panelAction' = fenceUnknownParams
 
-export async function fenceBarrierAndParams(): Promise<void> {
-  await runRpcOperation(
-    client,
-    // @ts-expect-error this family interprets after all requests, so it has no on-settle run
-    workspaceListAtBarrier,
-    {}
-  )
-  startRpcOperation(
-    client,
-    // @ts-expect-error an on-settle family must not be parked behind someone else's barrier
-    worktreePsProbe,
-    {}
-  )
+export async function fenceSendParams(): Promise<void> {
   await runRpcOperation(
     client,
     workspaceListOrNull,
@@ -213,14 +199,10 @@ export function fenceDeferredArguments(): void {
   fenceDeferred.request(client)
   // @ts-expect-error request params are method-keyed, including deferred requests
   fenceDeferred.request(client, { worktree: 3 })
-  // @ts-expect-error single-flight operations also require their method's params
-  fenceDeferred.requestSingleFlight(client, 'host')
   // @ts-expect-error on-settle operations cannot defer interpretation behind a caller guard
   bindDeferredRpcOperation(workspaceListOrNull)
   // @ts-expect-error caller-barrier operations cannot interpret as each request settles
   runRpcOperation(client, fenceDeferred.operation, { worktree: 'w' })
-  // @ts-expect-error a caller-barrier operation cannot acquire all-settled behavior implicitly
-  startRpcOperation(client, fenceDeferred.operation, { worktree: 'w' })
   // @ts-expect-error capturing must not decode a caller-barrier operation before its guard
   captureRpcOperationSettlement(client, fenceDeferred.operation, { worktree: 'w' })
 }

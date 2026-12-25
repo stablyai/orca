@@ -2,12 +2,12 @@ import { join } from 'node:path'
 import {
   isSkillInstallProviderId,
   type SkillInstallProviderId
-} from '../../../shared/skill-install-providers'
+} from '../../../shared/skills/installation/skill-install-providers'
 import { detectInstalledAgentsWithShellPathHydration } from '../../preflight/installed-agent-detection'
 import {
   readUserClaudeConfigDir,
   resolveClaudeDefaultHome
-} from '../../claude-accounts/claude-profile-paths'
+} from '../../claude-accounts/profiles/claude-profile-paths'
 import {
   resolveEnvironmentSkillProviderRoots,
   withClaudeSkillProviderRoot
@@ -27,14 +27,19 @@ export async function localBundledSkillInput(options: {
   destination: BundledSkillTargetRequest['destination']
   /** `--agent`; detected on this host when omitted. */
   agents?: readonly SkillInstallProviderId[]
+  /** Added to the detected agents, e.g. a default agent the PATH probe misses. */
+  includeAgent?: SkillInstallProviderId
   /** Use the app account router when supplied; otherwise ignore CLAUDE_CONFIG_DIR injected by Orca managed-account terminals. */
   claudeConfigDirectory?: string | null
   selection: BundledSkillSelection
 }): Promise<BundledSkillServiceInput> {
   const { destination, selection } = options
-  const agents =
-    options.agents ??
-    (await detectInstalledAgentsWithShellPathHydration()).filter(isSkillInstallProviderId)
+  const agents = options.agents ?? [
+    ...new Set([
+      ...(await detectInstalledAgentsWithShellPathHydration()).filter(isSkillInstallProviderId),
+      ...(options.includeAgent ? [options.includeAgent] : [])
+    ])
+  ]
   return {
     destination,
     agents,

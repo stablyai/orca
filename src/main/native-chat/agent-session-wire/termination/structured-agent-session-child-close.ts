@@ -24,14 +24,27 @@ export async function joinStructuredAgentSessionChildClose(
 ): Promise<StructuredAgentSessionChildCloseVerdict> {
   // Capture startup state before provider release loses that evidence.
   const unanswered = child.phase === 'starting'
-  const closed = await closeProviderRoot(context, sessionId, observeClose)
+  let observedOutcomeLost = Boolean(child.outcomeLost)
+  const closed = await closeProviderRoot(context, sessionId, child, (evidence) => {
+    if (evidence?.outcomeLost) {
+      observedOutcomeLost = true
+    }
+    observeClose?.(evidence)
+  })
   if (!closed) {
     return 'unverifiable'
   }
   if (closed === 'kill-delivered') {
     observeClose?.({ deathEvidenceKind: closed })
   }
-  await endClosedStructuredAgentSessionChild(context, sessionId, child, unanswered, closed)
+  await endClosedStructuredAgentSessionChild(
+    context,
+    sessionId,
+    child,
+    unanswered,
+    closed,
+    observedOutcomeLost || Boolean(child.outcomeLost)
+  )
   return 'exited'
 }
 
@@ -40,11 +53,13 @@ async function endClosedStructuredAgentSessionChild(
   sessionId: string,
   child: StructuredAgentSessionProviderChild,
   unanswered: boolean,
-  closed: boolean | 'kill-delivered'
+  closed: boolean | 'kill-delivered',
+  outcomeLost: boolean
 ): Promise<void> {
   await context.endExitedChild(sessionId, child, {
     expected: true,
     ...(closed === 'kill-delivered' ? { deathEvidenceKind: closed } : {}),
+    ...(outcomeLost ? { outcomeLost: true as const } : {}),
     reason: 'closed by Orca',
     ...(unanswered ? { startupUnanswered: true } : {})
   })
@@ -71,11 +86,23 @@ export async function joinClosingStructuredAgentSessionChild(
     return { ok: true }
   }
   const unanswered = child.phase === 'starting'
-  const closing = closeProviderRoot(context, sessionId)
+  let observedOutcomeLost = Boolean(child.outcomeLost)
+  const closing = closeProviderRoot(context, sessionId, child, (evidence) => {
+    if (evidence?.outcomeLost) {
+      observedOutcomeLost = true
+    }
+  })
   const closed = await (lock ? lock.wait(closing) : closing)
   if (closed) {
     const end = () =>
-      endClosedStructuredAgentSessionChild(context, sessionId, child, unanswered, closed)
+      endClosedStructuredAgentSessionChild(
+        context,
+        sessionId,
+        child,
+        unanswered,
+        closed,
+        observedOutcomeLost || Boolean(child.outcomeLost)
+      )
     await (lock
       ? lock.commit(async () => {
           if (context.sessions.get(sessionId)?.child === child) {
@@ -96,6 +123,7 @@ export async function joinClosingStructuredAgentSessionChild(
 function closeProviderRoot(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
+  child: StructuredAgentSessionProviderChild,
   observeClose?: AgentSessionCloseObserver
 ): Promise<boolean | 'kill-delivered'> {
   const { adapter, logger } = context.deps
@@ -107,7 +135,12 @@ function closeProviderRoot(
   return stopAgentSessionProviderRoot(
     async () => {
       const close = adapter.disposeSession ?? adapter.closeSession
-      return (await close?.call(adapter, sessionId, observeClose)) === true
+      // The clear's divider waits on this stop, so the old agent gets only a brief grace.
+      const closing =
+        child.close?.cause === 'context-clear'
+          ? close?.call(adapter, sessionId, observeClose, { grace: 'brief' })
+          : close?.call(adapter, sessionId, observeClose)
+      return (await closing) === true
     },
     // Proven exit stands; descendant/follow-up failures are log-only.
     (error) =>
@@ -146,8 +179,9 @@ export async function releaseLeaseOfEndedStructuredAgentSessionChild(
   context: Pick<StructuredAgentSessionLifetimeContext, 'deps' | 'sessions' | 'now'>,
   sessionId: string
 ): Promise<boolean> {
-  const ended = context.sessions.get(sessionId)?.lastEndedChild
-  if (!ended || !structuredAgentSessionEndedChildHoldsLease(context, sessionId)) {
+  const session = context.sessions.get(sessionId)
+  const ended = session?.lastEndedChild
+  if (!session || !ended || !structuredAgentSessionEndedChildHoldsLease(context, sessionId)) {
     return false
   }
   await releaseStoredStructuredAgentSessionOwnerAfterExit({
@@ -155,8 +189,13 @@ export async function releaseLeaseOfEndedStructuredAgentSessionChild(
     sessionId,
     expectedFence: ended.fence,
     now: context.now(),
+    ...(ended.cause === 'exit' && !ended.duringStartup
+      ? { unexpectedExitJournal: session.journal }
+      : {}),
     ...(ended.deathEvidenceKind ? { deathEvidenceKind: ended.deathEvidenceKind } : {}),
-    ...(ended.reason ? { exitReason: ended.reason } : {})
+    ...(ended.outcomeLost ? { outcomeLost: true } : {}),
+    ...(ended.reason ? { exitReason: ended.reason } : {}),
+    ...(ended.failure ? { failure: ended.failure } : {})
   }).catch((error: unknown) =>
     context.deps.logger.warn("releasing an exited agent's lease failed", {
       scope: 'ended-child-lease-release',

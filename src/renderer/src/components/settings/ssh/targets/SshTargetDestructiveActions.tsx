@@ -155,16 +155,16 @@ export function SshTargetDestructiveActions({
       <SshDestructiveActionDialog
         open={!!pendingRemove}
         title={t(
-          'auto.components.settings.SshTargetDestructiveActions.4808966c41',
-          'Remove SSH Target'
+          'auto.components.settings.SshTargetDestructiveActions.916f480036',
+          'Remove SSH target'
         )}
         description={t(
           'auto.components.settings.SshTargetDestructiveActions.3bb0cf0ee4',
           'This will remove the target and end any active remote terminals.'
         )}
         targetLabel={pendingRemove?.label}
-        actionLabel="Remove"
-        busyLabel="Removing"
+        actionLabel={t('auto.components.settings.SshTargetDestructiveActions.remove', 'Remove')}
+        busyLabel={t('auto.components.settings.SshTargetDestructiveActions.removing', 'Removing')}
         isBusy={pendingRemoveIsBusy}
         onOpenChange={(open) => {
           if (pendingRemoveIsBusy) {
@@ -196,7 +196,7 @@ export function SshTargetDestructiveActions({
         }
         description={t(
           'auto.components.settings.SshTargetDestructiveActions.bulkDescription',
-          'Removed hosts disappear from host pickers in workspaces, automations and the sidebar. Your ~/.ssh/config is not changed, and later syncs won’t bring them back.'
+          'Hide these hosts from pickers across Orca. Sync won’t restore them. Your ~/.ssh/config stays unchanged.'
         )}
         targetLabels={pendingBulk?.targets.map((target) => target.label)}
         notice={

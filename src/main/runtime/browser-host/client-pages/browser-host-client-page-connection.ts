@@ -1,25 +1,27 @@
+export type BrowserClientPageConnectionInput = {
+  browserPageId: string
+  placement: RuntimeBrowserClientPlacement
+  pairedDeviceId: string
+  connectionId: string
+  /** File transfers only: a staged profile-switch guest downloads before its generation commits. */
+  admitPendingProfileSwitch?: boolean
+}
+
 import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
 import type { BrowserHostPagePlacementRegistry } from '../reconciliation/browser-host-page-placement'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
-} from '../../../../shared/runtime-browser-placement'
+} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import { requireBrowserHostLeaseState } from '../leases/browser-host-lease-state-resolution'
 import { pendingBrowserHostProfileSwitches } from '../profiles/browser-host-client-profile-switch'
 
 export function requireBrowserClientPageConnection(
-  input: {
-    browserPageId: string
-    placement: RuntimeBrowserClientPlacement
-    pairedDeviceId: string
-    connectionId: string
-    /** File transfers only: a staged profile-switch guest downloads before its generation commits. */
-    admitPendingProfileSwitch?: boolean
-  },
+  input: BrowserClientPageConnectionInput,
   dependencies: {
     authorityRuntimeId: string
     authorityEpoch: string
-    leasesByClientId: Map<string, BrowserHostLeaseState>
+    leasesByKey: Map<string, BrowserHostLeaseState>
     pagePlacements: BrowserHostPagePlacementRegistry
   }
 ): RuntimeBrowserClientPlacement {
@@ -41,7 +43,7 @@ export function requireBrowserClientPageConnection(
   }
   const state = requireBrowserHostLeaseState(
     dependencies.authorityEpoch,
-    dependencies.leasesByClientId,
+    dependencies.leasesByKey,
     {
       authorityEpoch: dependencies.authorityEpoch,
       browserHostClientId: input.placement.browserHostClientId,

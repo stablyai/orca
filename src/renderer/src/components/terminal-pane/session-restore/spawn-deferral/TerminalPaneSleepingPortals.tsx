@@ -1,9 +1,16 @@
+import { Suspense } from 'react'
 import { createPortal } from 'react-dom'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
-import { usePaneSpawnDeferral } from '@/lib/pane-spawn-deferral-registry'
-import { TerminalSleepingPaneOverlay } from './TerminalSleepingPaneOverlay'
-import type { TerminalPaneController } from '../../controller/use-terminal-pane-controller'
+import { usePaneSpawnDeferral } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
+
+const TerminalSleepingPaneOverlay = lazy(() =>
+  import('./TerminalSleepingPaneOverlay').then((module) => ({
+    default: module.TerminalSleepingPaneOverlay
+  }))
+)
 
 function SleepingPanePortal({
   pane,
@@ -17,22 +24,24 @@ function SleepingPanePortal({
     return null
   }
   return createPortal(
-    <TerminalSleepingPaneOverlay
-      reason={deferral.reason}
-      onResume={deferral.resume}
-      onResumeAutomaticRestores={deferral.resumeAutomaticRestores}
-    />,
+    <Suspense fallback={null}>
+      <TerminalSleepingPaneOverlay
+        reason={deferral.reason}
+        onResume={deferral.resume}
+        onResumeAutomaticRestores={deferral.resumeAutomaticRestores}
+      />
+    </Suspense>,
     pane.container,
     `sleeping-pane-${pane.id}`
   )
 }
 
 export function TerminalPaneSleepingPortals({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element {
-  const { managedPanes, tabId } = controller
+  tabSurface,
+  activeView
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'activeView'>): React.JSX.Element {
+  const { tabId } = tabSurface
+  const { managedPanes } = activeView
   return (
     <>
       {managedPanes.map((pane) => (

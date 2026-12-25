@@ -7,7 +7,7 @@ import type { OrcadMigrationSourceCutover } from '../../../shared/orcad-migratio
 import {
   exportOrcadMigrationManifest,
   type OrcadMigrationExportedBlob
-} from '../../persistence/migrating-orcad-catalog/orcad-migration-manifest-export'
+} from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-migration-manifest-export'
 import { resolveOrcadMigrationFence } from './orcad-migration-source-fence'
 import { confirmOrcadMigrationTerminalsUnderFence } from './orcad-migration-terminal-gate'
 import { collectUntransferredDependentBlockers } from '../targets/ssh-target-orcad-dependents'
@@ -33,7 +33,10 @@ export function assertOrcadMigrationSourceUnchanged(
   if (frozenSourceDigest(current) !== frozenSourceDigest(cutover.manifest)) {
     throw new Error('orcad_migration_source_changed')
   }
-  if (collectUntransferredDependentBlockers(context.store, cutover.manifest).length > 0) {
+  if (
+    collectUntransferredDependentBlockers(context.store.parts.orcadSourceExport, cutover.manifest)
+      .length > 0
+  ) {
     throw new Error('orcad_migration_source_dependencies_present')
   }
   const terminals = confirmOrcadMigrationTerminalsUnderFence(

@@ -1,11 +1,11 @@
-import type React from 'react'
 import { useState } from 'react'
+import type React from 'react'
 import { Trash2 } from 'lucide-react'
 import { ThemeColorSwatch } from '../../../plugins/page/PluginThemeSwatch'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SettingsSearchableSelect } from '../../form-controls/SettingsSearchableSelect'
 import { useTranslate } from '@/i18n/use-translate'
-import type { TerminalThemeOption } from '@/lib/terminal-theme'
+import type { TerminalThemeOption } from '@/lib/terminal/appearance/terminal-theme'
 
 type ThemePickerProps = {
   label: string
@@ -16,6 +16,7 @@ type ThemePickerProps = {
   onDeleteImportedTheme?: (theme: TerminalThemeOption) => void
   /** After import, open the picker at the Imported group. */
   importedHighlightSignal?: number
+  disabled?: boolean
 }
 
 export function ThemePicker({
@@ -25,7 +26,8 @@ export function ThemePicker({
   themeOptions,
   onSelectTheme,
   onDeleteImportedTheme,
-  importedHighlightSignal
+  importedHighlightSignal,
+  disabled = false
 }: ThemePickerProps): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -97,6 +99,7 @@ export function ThemePicker({
           value={selectedTheme}
           groups={groups}
           onValueChange={onSelectTheme}
+          disabled={disabled}
           allowReselect
           open={open}
           onOpenChange={setOpen}

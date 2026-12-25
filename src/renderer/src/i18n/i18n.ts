@@ -17,12 +17,13 @@ import {
   getTranslationResourceVersion
 } from './translation-resource-version'
 import { resolveUiLocale } from './supported-languages'
-import type { SupportedUiLocale } from '../../../shared/ui-locale'
-import type { UiLanguage } from '../../../shared/ui-language'
+import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../shared/i18n/ui-locale'
+import type { UiLanguage } from '../../../shared/i18n/ui-language'
 import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
-import { withTimeout } from '../../../shared/promise-timeout-fallback'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { supportedIntlLocale } from './intl-locale-support'
-import { createOrcaI18n } from '../../../shared/orca-i18n-instance'
+import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
 const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> = {
@@ -91,34 +92,24 @@ let plainTranslationCacheScope = ''
 // translate() reads only the active language and its fallbacks, so bundles added for other
 // languages (catalog prefetch, plugin packs) must not re-render every useTranslate() consumer.
 let activeResourceVersion = 0
-const translationScopeListeners = new Set<() => void>()
-const notifyTranslationScope = (): void => {
-  for (const listener of translationScopeListeners) {
-    listener()
-  }
-}
+const translationScopeListeners = createListenerSet()
 const onBundleChange = (language: string): void => {
   if (language === i18n.language || i18n.languages?.includes(language)) {
     activeResourceVersion += 1
-    notifyTranslationScope()
+    translationScopeListeners.notify()
   }
 }
 i18n.store.on('added', onBundleChange)
 i18n.store.on('removed', onBundleChange)
 // The language is part of the scope itself, so re-selecting the same one changes nothing.
-i18n.on('languageChanged', notifyTranslationScope)
+i18n.on('languageChanged', translationScopeListeners.notify)
 
 /** Changes exactly when translate() results can change: init, active language or its resources. */
 export function getTranslationScope(): string {
   return `${i18n.isInitialized}\0${i18n.language}\0${activeResourceVersion}`
 }
 
-export function subscribeTranslationScope(listener: () => void): () => void {
-  translationScopeListeners.add(listener)
-  return () => {
-    translationScopeListeners.delete(listener)
-  }
-}
+export const subscribeTranslationScope = translationScopeListeners.subscribe
 
 export function translate(key: string, fallback: string, options?: TOptions): string {
   if (options !== undefined) {
@@ -142,33 +133,61 @@ export function translate(key: string, fallback: string, options?: TOptions): st
   return value
 }
 
+export class RendererLanguageLoadError extends Error {
+  constructor(readonly completion: Promise<string>) {
+    super('Language catalog unavailable')
+  }
+}
+
 export async function loadRendererUiLanguage(language: UiLanguage): Promise<string> {
   const locale = orcaI18n.resolveResourceLanguage(resolveUiLocale(language))
   const request = i18n.hasResourceBundle(locale, 'translation')
     ? undefined
     : loadLocaleCatalog(locale)
   if (request) {
-    const catalog = await withTimeout(request, 5000, null)
-    if (catalog === null) {
+    const completion = request.then((catalog) => {
+      if (!i18n.hasResourceBundle(locale, 'translation')) {
+        // Freshly parsed and never mutated, so skip i18next's defensive deep copy.
+        i18n.addResourceBundle(locale, 'translation', catalog, false, false, { skipCopy: true })
+      }
+      return locale
+    })
+    const loadedLocale = await withTimeout<string | null>(completion, 5000, null)
+    if (loadedLocale === null) {
       // A retry after a timeout must start a fresh request instead of joining the stalled one.
       if (catalogRequests.get(locale) === request) {
         catalogRequests.delete(locale)
       }
-      throw new Error('Language catalog unavailable')
-    }
-    if (!i18n.hasResourceBundle(locale, 'translation')) {
-      // Freshly parsed and never mutated, so skip i18next's defensive deep copy.
-      i18n.addResourceBundle(locale, 'translation', catalog, false, false, { skipCopy: true })
+      throw new RendererLanguageLoadError(completion)
     }
   }
   return locale
 }
 
-/** Resolve an Intl-compatible BCP-47 tag: plugin pack resources use the pack’s declared tag, then the default locale. */
-export function getIntlLocale(): string {
+/** Test entry point: load the locale catalog, then switch the renderer language. */
+export async function setRendererUiLanguage(language: UiLanguage): Promise<void> {
+  const locale = await loadRendererUiLanguage(language)
+  if (i18n.language !== locale) {
+    await i18n.changeLanguage(locale)
+  }
+}
+
+/** Active UI language as a BCP-47 tag: plugin pack resources map to the pack’s declared tag. */
+export function getUiLanguageTag(): string {
   const active = i18n.language
   const pack = orcaI18n.getPluginLanguagePacks().find((entry) => entry.resourceLanguage === active)
-  return supportedIntlLocale(pack?.locale ?? active, Intl.DateTimeFormat)
+  return pack?.locale ?? active
+}
+
+/** getUiLanguageTag() when Intl supports it, else the default locale. */
+export function getIntlLocale(): string {
+  return supportedIntlLocale(getUiLanguageTag(), Intl.DateTimeFormat)
+}
+
+/** getIntlLocale() for values inside `key`'s copy; English when that copy falls back to English. */
+export function getIntlLocaleForCopy(key: string): string {
+  const copy = i18n.getResource(i18n.language, 'translation', key)
+  return typeof copy === 'string' && copy !== '' ? getIntlLocale() : DEFAULT_UI_LOCALE
 }
 
 export function setRendererPluginLanguagePacks(

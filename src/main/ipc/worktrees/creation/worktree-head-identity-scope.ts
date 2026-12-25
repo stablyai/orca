@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 
 // Missing scope means unknown and requires a full read; only proven narrowing may skip metadata.
 
@@ -6,8 +6,10 @@ export type WorktreeHeadIdentityScope = {
   /** Re-enumerate `worktrees/`: an admin entry may have appeared or vanished. */
   listing: boolean
   primary: boolean
-  /** Global signals, including packed-refs writes or event loss, require every entry. */
+  /** Global signals, including event loss or rebaselines, require re-reading every entry's HEAD. */
   all: boolean
+  /** Packed-refs updates can move branch OIDs without switching any worktree's HEAD symref. */
+  packedRefs?: boolean
   /** Admin entry dir keys (see `headIdentityEntryKey`) whose head may have moved. */
   entryNames: ReadonlySet<string>
 }
@@ -25,6 +27,14 @@ export const FULL_HEAD_IDENTITY_SCOPE: WorktreeHeadIdentityScope = Object.freeze
   listing: true,
   primary: true,
   all: true,
+  entryNames: NO_ENTRY_NAMES
+})
+
+export const PACKED_REFS_HEAD_IDENTITY_SCOPE: WorktreeHeadIdentityScope = Object.freeze({
+  listing: false,
+  primary: true,
+  all: false,
+  packedRefs: true,
   entryNames: NO_ENTRY_NAMES
 })
 
@@ -66,20 +76,27 @@ export function mergeHeadIdentityScopes(
   if (second.all) {
     return second
   }
-  if (second.entryNames.size === 0 && !second.listing && !second.primary) {
+  if (isEmptyHeadIdentityScope(second)) {
     return first
   }
-  if (first.entryNames.size === 0 && !first.listing && !first.primary) {
+  if (isEmptyHeadIdentityScope(first)) {
     return second
   }
   return {
     listing: first.listing || second.listing,
     primary: first.primary || second.primary,
     all: false,
+    ...(first.packedRefs || second.packedRefs ? { packedRefs: true } : {}),
     entryNames: new Set([...first.entryNames, ...second.entryNames])
   }
 }
 
 export function isEmptyHeadIdentityScope(scope: WorktreeHeadIdentityScope): boolean {
-  return !scope.all && !scope.listing && !scope.primary && scope.entryNames.size === 0
+  return (
+    !scope.all &&
+    !scope.listing &&
+    !scope.primary &&
+    !scope.packedRefs &&
+    scope.entryNames.size === 0
+  )
 }

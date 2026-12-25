@@ -1,7 +1,20 @@
 import { NativeChatQuestionText } from './NativeChatQuestionText'
+import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
+import { NativeChatImageAttachments } from '../media/images/NativeChatImageAttachments'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { isAgentInlineImagePath } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
 import { NativeChatAwaitingInputRow } from './NativeChatAwaitingInputRow'
+import { NativeChatUrlRequestReceipt } from './NativeChatUrlRequest'
+import {
+  isPlanApprovalSubject,
+  urlApprovalProgress
+} from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { NativeChatApprovalRecord } from './NativeChatApprovalRecord'
+import { ownApprovalRecordLine } from './native-chat-approval-record'
+import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
+import { approvalJournalTitle } from '../../../../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import {
   NATIVE_CHAT_RECEIPT_COPY,
   nativeChatReceiptAnswerHeading,
@@ -9,14 +22,16 @@ import {
   nativeChatReceiptDevice,
   nativeChatReceiptSubject,
   type NativeChatResolvedPrompt
-} from '../../../../../shared/native-chat/native-chat-resolution-receipt'
+} from '../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 
 export function NativeChatResolutionReceipt({
   body,
   disclosureId,
-  awaiting = true
+  awaiting = true,
+  runtimeContext
 }: {
   body: NativeChatResolvedPrompt
+  runtimeContext?: RuntimeFileOperationArgs | null
   /** Message this receipt stands in for; keys the question row's disclosure. */
   disclosureId?: string
   /** False once the prompting agent ends: report the pending question without implying anyone still waits. */
@@ -34,15 +49,26 @@ export function NativeChatResolutionReceipt({
       />
     ) : null
   }
+  const urlProgress = body.kind === 'approval' ? urlApprovalProgress(body) : null
+  if (body.kind === 'approval' && urlProgress) {
+    return <NativeChatUrlRequestReceipt body={body} {...urlProgress} />
+  }
+  // A plan review keeps its full receipt: the plan is what was answered.
+  if (body.kind === 'approval' && !isPlanApprovalSubject(body.subject)) {
+    return <NativeChatApprovalRecord line={ownApprovalRecordLine(body, t)} />
+  }
   const { resolution } = body
   const device = nativeChatReceiptDevice(resolution, {
     current: t('components.native-chat.receipt.thisComputer', 'this computer'),
     computer: t('components.native-chat.receipt.computer', 'the computer'),
     unknown: t('components.native-chat.receipt.otherDevice', 'another device')
   })
-  const title = body.kind === 'approval' ? (body.displayName ?? body.title) : body.question
+  const title =
+    body.kind === 'approval'
+      ? (body.displayName ?? approvalJournalTitle(body, sayNativeChatApprovalTranslated))
+      : body.question
   // Non-empty only once resolved, and then each question is listed with its answer.
-  const answers = nativeChatReceiptAnswers(body)
+  const answers = nativeChatReceiptAnswers(body, sayNativeChatApprovalTranslated)
   return (
     <div
       className="space-y-1 border-l border-border pl-3 text-xs text-chat-foreground-faint"
@@ -61,14 +87,15 @@ export function NativeChatResolutionReceipt({
       {body.kind === 'approval' && body.detail ? (
         <p className="line-clamp-3 whitespace-pre-wrap break-words">{body.detail}</p>
       ) : null}
-      {answers.map((answer, index) => {
+      {answers.map((answer) => {
         const heading = nativeChatReceiptAnswerHeading(subject, answer)
         return (
-          <div
-            key={body.kind === 'question' ? (body.questions?.[index]?.id ?? 'answer') : 'answer'}
-          >
+          <div key={answer.key}>
             {heading ? <NativeChatQuestionText content={heading} /> : null}
-            <p className="line-clamp-3 whitespace-pre-wrap break-words">
+            <p
+              hidden={answer.answer === '' && answer.attachments !== undefined}
+              className="line-clamp-3 whitespace-pre-wrap break-words"
+            >
               {answer.answer === ''
                 ? t(
                     'components.native-chat.receipt.emptyAnswer',
@@ -80,6 +107,23 @@ export function NativeChatResolutionReceipt({
                     NATIVE_CHAT_RECEIPT_COPY.unavailable
                   ))}
             </p>
+            {answer.attachments ? (
+              <>
+                <NativeChatImageAttachments
+                  className="py-1"
+                  blocks={answer.attachments
+                    .filter(isAgentInlineImagePath)
+                    .map((path) => ({ type: 'image-ref' as const, path }))}
+                  runtimeContext={runtimeContext}
+                />
+                <NativeChatQuestionAttachmentChips
+                  className="py-1"
+                  files={answer.attachments
+                    .filter((path) => !isAgentInlineImagePath(path))
+                    .map((path) => ({ id: path, path }))}
+                />
+              </>
+            ) : null}
           </div>
         )
       })}
