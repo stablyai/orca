@@ -56,6 +56,7 @@ export function buildRelayHookEnvelope(
       : {}),
     compactTrigger: event.compactTrigger,
     toolUseId: event.toolUseId,
+    ...(event.pluginOriginToolRequest ? { pluginOriginToolRequest: true as const } : {}),
     // A live batch end carries the requests it resolved; replays attach retained history separately.
     ...(event.hookEventName === 'PostToolBatch' && event.claudeSettledRequests
       ? { claudeSettledRequests: event.claudeSettledRequests }

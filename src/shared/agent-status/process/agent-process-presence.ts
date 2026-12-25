@@ -225,12 +225,14 @@ function isMainSessionPriorOwnerReturn(args: {
   toolAgentId?: string
   teammateName?: string
   toolUseId?: string
+  pluginOriginToolRequest?: boolean
 }): boolean {
   const eventName = args.hookEventName?.trim()
   return Boolean(
     eventName &&
     !args.toolAgentId &&
     !args.teammateName &&
+    !args.pluginOriginToolRequest &&
     !args.toolUseId?.startsWith(CLAUDE_PLUGIN_TOOL_USE_ID_PREFIX) &&
     !NON_RETURN_HOOK_EVENTS.has(eventName)
   )
@@ -250,6 +252,7 @@ export function transitionProcesslessOwnerSession(args: {
   toolAgentId?: string
   teammateName?: string
   toolUseId?: string
+  pluginOriginToolRequest?: boolean
 }): AgentProcessPresence | undefined {
   const { owner, incomingSession: nextSession } = args
   if (

@@ -52,6 +52,7 @@ export type RemoteAgentStatusEnvelope = {
   continuesFromSession?: unknown
   compactTrigger?: unknown
   toolUseId?: string
+  pluginOriginToolRequest?: unknown
   claudeSettledRequests?: unknown
   toolAgentId?: string
   teammateName?: string
@@ -87,6 +88,7 @@ export type RemoteEnvelopeFields = {
   worktreeId?: string
   promptInteractionKey?: string
   toolUseId?: string
+  pluginOriginToolRequest?: true
   claudeSettledRequests?: readonly ClaudeSettledRequest[]
   toolAgentId?: string
   teammateName?: string
@@ -157,6 +159,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   worktreeId?: string
   promptInteractionKey?: string
   toolUseId?: string
+  pluginOriginToolRequest?: unknown
   claudeSettledRequests?: unknown
   isReplay?: boolean
   toolAgentId?: string
@@ -230,6 +233,8 @@ export function normalizeRemoteEnvelopeFields(envelope: {
       typeof envelope.toolUseId === 'string' && envelope.toolUseId.trim().length > 0
         ? envelope.toolUseId.trim()
         : undefined,
+    pluginOriginToolRequest:
+      source === 'claude' && envelope.pluginOriginToolRequest === true ? true : undefined,
     // Live hooks settle their own requests, except a batch end, which lists the requests it resolved; retained settlements repair replay gaps.
     claudeSettledRequests:
       source !== 'claude'

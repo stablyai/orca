@@ -277,7 +277,8 @@ function transitionHookPresence(
       hookEventName: incoming.hookEventName,
       toolAgentId: incoming.toolAgentId,
       teammateName: incoming.teammateName,
-      toolUseId: incoming.toolUseId
+      toolUseId: incoming.toolUseId,
+      pluginOriginToolRequest: incoming.pluginOriginToolRequest
     })
     if (rotated) {
       return { ...incoming, agentPresence: rotated }

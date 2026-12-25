@@ -29,6 +29,7 @@ import {
 import { claudeRowHasUnlistedLiveWork } from '../providers/claude/lifecycle/claude-pane-hold-evidence'
 import { readString } from '../tool-input-preview'
 import { readClaudeBatchSettledRequests } from '../claude-settled-permission-requests'
+import { hasClaudePluginPermissionOrigin } from '../claude-tool-request-identity'
 import { hasSeparateHookSessionAdmission, readPaneSessionContext } from '../pane-provider-session'
 import { routeJcodeHelperHook } from '../providers/jcode/jcode-helper-permission-wait'
 import { readTurnlessPost } from './turnless-post-placeholder'
@@ -160,6 +161,9 @@ export function normalizeHookPayload(
     sessionId: providerSession?.id,
     isReplay: options.isReplay === true
   })
+  const pluginOriginToolRequest =
+    source === 'claude' &&
+    hasClaudePluginPermissionOrigin(state, paneKey, eventName, hookPayloadRecord)
   if (
     processAdmission.refused ||
     isInheritedHookStatus(
@@ -169,6 +173,7 @@ export function normalizeHookPayload(
         connectionId: null,
         hookEventName: typeof eventName === 'string' ? eventName : undefined,
         toolUseId: readFirstString(hookPayloadRecord, ['tool_use_id', 'toolUseId']),
+        ...(pluginOriginToolRequest ? { pluginOriginToolRequest: true as const } : {}),
         toolAgentId: readFirstString(hookPayloadRecord, ['agent_id', 'agentId']),
         teammateName:
           source === 'claude' && eventName === 'TeammateIdle'
@@ -286,6 +291,7 @@ export function normalizeHookPayload(
     grokPromptBoundary: grokActiveTurn ? true : undefined,
     compactTrigger,
     toolUseId: readFirstString(turnOrder.hookPayload, ['tool_use_id', 'toolUseId']),
+    ...(turnOrder.pluginOriginToolRequest ? { pluginOriginToolRequest: true as const } : {}),
     toolAgentId: readFirstString(hookPayloadRecord, ['agent_id', 'agentId']),
     teammateName:
       source === 'claude' && eventName === 'TeammateIdle'

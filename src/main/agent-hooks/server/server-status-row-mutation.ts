@@ -24,6 +24,7 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
       rooted: _rooted,
       liftRestartTokenFence,
       endedByUser: _endedByUser,
+      pluginOriginToolRequest: _pluginOriginToolRequest,
       spooledAgeMs: _spooledAgeMs,
       ...payload
     } = event

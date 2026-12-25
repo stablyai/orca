@@ -616,4 +616,64 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
       providerSession: { id: 'S-remote' }
     })
   })
+
+  it('rejects a plugin-origin PermissionRequest omitting tool_use_id after lead Stop ended it (#78008)', async () => {
+    const pluginEndedInput = { command: 'echo plugin-ended' }
+    const unseenLeadInput = { command: 'echo unseen-lead' }
+
+    await postClaude({ hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'first' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
+    // Plugin call ended by lead Stop before PermissionRequest arrives (zero open matches).
+    await postClaude({
+      hook_event_name: 'PreToolUse',
+      session_id: 'S2',
+      tool_use_id: 'toolu_plugin_ended',
+      tool_name: 'Bash',
+      tool_input: pluginEndedInput
+    })
+    await postClaude({ hook_event_name: 'Stop', session_id: 'S2' })
+    // Rotate owner back to S1 (with S2 in priorSessions) and settle S1 so nested Codex takes the active row.
+    await postClaude({
+      hook_event_name: 'PreToolUse',
+      session_id: 'S1',
+      tool_name: 'Bash',
+      tool_input: { command: 'echo return-s1' }
+    })
+    await postClaude({ hook_event_name: 'Stop', session_id: 'S1' })
+    await postCodex({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'codex-1',
+      prompt: 'nested codex'
+    })
+    expect(row()).toMatchObject({
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { id: 'codex-1' }
+    })
+
+    await postClaude({
+      hook_event_name: 'PermissionRequest',
+      session_id: 'S2',
+      tool_name: 'Bash',
+      tool_input: pluginEndedInput
+    })
+    expect(row()).toMatchObject({
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { id: 'codex-1' }
+    })
+
+    // An unobserved lead PermissionRequest (e.g. restarted relay, evicted call) still rotates back.
+    await postClaude({
+      hook_event_name: 'PermissionRequest',
+      session_id: 'S2',
+      tool_name: 'Bash',
+      tool_input: unseenLeadInput
+    })
+    expect(row()).toMatchObject({
+      agentType: 'claude',
+      state: 'waiting',
+      providerSession: { id: 'S2' }
+    })
+  })
 })

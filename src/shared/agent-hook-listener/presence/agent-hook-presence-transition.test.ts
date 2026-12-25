@@ -5,6 +5,10 @@ import {
   MAX_PRIOR_OWNER_SESSIONS,
   readAgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
+import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../agent-status/transport/agent-status-legacy-adapter'
+import { withClaudeToolRequestId } from '../claude-tool-request-identity'
+import { admitLegacyAgentStatus, createHookListenerState } from '../listener-state'
+import { normalizeHookPayload } from '../normalization/normalize-hook-payload'
 import { previewHookPresence } from './agent-hook-presence-transition'
 
 const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -305,7 +309,8 @@ describe('previewHookPresence owner session updates', () => {
       { hookEventName: 'SessionEnd' },
       { hookEventName: 'PreToolUse', toolAgentId: 'agent-1' },
       { hookEventName: 'PreToolUse', teammateName: 'worker-1' },
-      { hookEventName: 'PreToolUse', toolUseId: 'toolu_plugin_example' }
+      { hookEventName: 'PreToolUse', toolUseId: 'toolu_plugin_example' },
+      { hookEventName: 'PermissionRequest', pluginOriginToolRequest: true }
     ]) {
       const unchanged = previewHookPresence(
         {
@@ -328,8 +333,8 @@ describe('previewHookPresence owner session updates', () => {
       {
         paneKey: PANE_KEY,
         connectionId: null,
-        hookEventName: 'PreToolUse',
-        payload: { agentType: 'claude', state: 'working', prompt: '' },
+        hookEventName: 'PermissionRequest',
+        payload: { agentType: 'claude', state: 'waiting', prompt: '' },
         providerSession: { key: 'session_id', id: 'S1' }
       },
       cleared
@@ -470,5 +475,83 @@ describe('previewHookPresence owner session updates', () => {
         { allowPriorSessions: true }
       )
     ).not.toHaveProperty('priorSessions')
+  })
+
+  it('rejects ambiguous, single-plugin, and ended-plugin PermissionRequests omitting tool_use_id while allowing unobserved lead requests (#78008)', () => {
+    const state = createHookListenerState()
+    const ambigInput = { command: 'echo ambig' }
+    const singlePluginInput = { command: 'echo single' }
+    const endedPluginInput = { command: 'echo ended' }
+    const unseenLeadInput = { command: 'echo unseen' }
+    const leadOnlyInput = { command: 'echo lead-only' }
+
+    // Seed ambiguous pair (plugin + lead), a single open plugin call, a lead-only call, and an ended plugin call.
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      tool_name: 'Bash',
+      tool_input: endedPluginInput,
+      tool_use_id: 'toolu_plugin_ended'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'Stop', {})
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      tool_name: 'Bash',
+      tool_input: ambigInput,
+      tool_use_id: 'toolu_plugin_ambig'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      tool_name: 'Bash',
+      tool_input: ambigInput,
+      tool_use_id: 'toolu_lead_ambig'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      tool_name: 'Bash',
+      tool_input: singlePluginInput,
+      tool_use_id: 'toolu_plugin_single'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      tool_name: 'Bash',
+      tool_input: leadOnlyInput,
+      tool_use_id: 'toolu_lead_only'
+    })
+
+    // Active nested Codex row under process-less Claude owner S2 with S1 in priorSessions.
+    admitLegacyAgentStatus(
+      state,
+      'main-status-update',
+      {
+        paneKey: PANE_KEY,
+        worktreeId: 'wt-1',
+        connectionId: null,
+        agentPresence: { agent: 'claude', session: 'S2', priorSessions: ['S1'] },
+        providerSession: { key: 'session_id', id: 'codex-1' },
+        hostEvidenceObservedAt: Date.now(),
+        payload: { agentType: 'codex', state: 'working', prompt: 'nested' }
+      },
+      AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+    )
+
+    const normalizePermission = (tool_input: Record<string, unknown>) =>
+      normalizeHookPayload(
+        state,
+        'claude',
+        {
+          env: 'production',
+          paneKey: PANE_KEY,
+          tabId: 'tab-1',
+          worktreeId: 'wt-1',
+          payload: {
+            hook_event_name: 'PermissionRequest',
+            session_id: 'S1',
+            tool_name: 'Bash',
+            tool_input
+          }
+        },
+        'production'
+      )
+
+    expect(normalizePermission(endedPluginInput)).toBeNull()
+    expect(normalizePermission(ambigInput)).toBeNull()
+    expect(normalizePermission(singlePluginInput)).toBeNull()
+    expect(normalizePermission(leadOnlyInput)?.toolUseId).toBe('toolu_lead_only')
+    expect(normalizePermission(unseenLeadInput)?.payload.state).toBe('waiting')
   })
 })
