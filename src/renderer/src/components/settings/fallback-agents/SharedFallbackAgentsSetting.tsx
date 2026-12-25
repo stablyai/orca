@@ -18,6 +18,7 @@ import {
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
 import { FallbackAgentListEditor } from './FallbackAgentListEditor'
+import { pendingWrittenFallbackNames, type WrittenFallbackNames } from './fallback-agent-list-edit'
 import { usePendingSettingValue } from './use-pending-setting-value'
 
 export function SharedFallbackAgentsSetting({
@@ -52,11 +53,12 @@ export function SharedFallbackAgentsSetting({
   const readNames = agents.state === 'ready' ? agents.value : []
   // The same write changed the agent names, which a server's reply only gives the entries' reader.
   // Until the names' re-read brings a change, they are the ones the host wrote, not the stale ones.
-  const [written, setWritten] = useState<{ scope: string; stale: string; names: string[] }>()
-  const namesNow =
-    written?.scope === scope && written.stale === JSON.stringify(readNames)
-      ? written.names
-      : readNames
+  const [written, setWritten] = useState<WrittenFallbackNames>()
+  const pending = pendingWrittenFallbackNames(written, scope, readNames)
+  if (pending !== written) {
+    setWritten(pending)
+  }
+  const namesNow = pending ? pending.names : readNames
   const update = async (next: FallbackAgentEntry[]): Promise<void> => {
     const stale = JSON.stringify(readNames)
     if (await entries.update(next)) {
