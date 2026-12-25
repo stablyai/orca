@@ -50,7 +50,7 @@
     },
     {
       "id": "classic_composer_ready",
-      "why": "The classic screen (hermes without --tui) paints no ready row. Its empty composer shows one of the English example prompts in locales/en.yaml (tips.placeholder), and idle key hints end the bottom bar (hermes_cli/cli_modern_layout.py). A running turn or slash command replaces the example prompt. Below 76 columns, or when the bar is full, Hermes drops the key hints and the wait holds. A draft typed identical to an example prompt still reads as empty.",
+      "why": "The classic screen (hermes without --tui) paints no ready row. Its empty composer shows one of the English example prompts in locales/en.yaml (tips.placeholder), and idle key hints end the bottom bar (hermes_cli/cli_modern_layout.py). A running turn or slash command replaces the example prompt. A ! shell command changes neither row, so it reads as idle; Hermes queues input until it ends. Below 76 columns, or when the bar is full, Hermes drops the key hints and the wait holds. A draft typed identical to an example prompt still reads as empty.",
       "priority": 500,
       "when": {
         "region": "screen",
