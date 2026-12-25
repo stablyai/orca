@@ -53,7 +53,8 @@ export async function readBranchRefSnapshot(
             ref.searchName.length)
       estimatedBytes += bytes
       if (estimatedBytes > maxRetainedBytes || (retention && !retention.reserve(bytes))) {
-        oversized = estimatedBytes > maxRetainedBytes && maxRetainedBytes > 0
+        // Owner metadata consumes part of the budget, so the lease can fill before the raw cap.
+        oversized = maxRetainedBytes > 0
         refs = null
         retention?.release()
       } else {
