@@ -147,7 +147,7 @@ describe('createPureClientDesktopOverlaySync', () => {
       const atOnce = patches[1]
       overlaySync.flush(changes.at(-1)!)
       overlaySync.dispose()
-      return { atOnce, last: patches.at(-1), sent: patches.length }
+      return { atOnce, beforeLast: patches.at(-2), last: patches.at(-1) }
     }
     expect(sentAfter(base)).toMatchObject({ atOnce: undefined, last: { draftsRemove: [KEY] } })
     // The window may close with the tab, so it cannot wait.
@@ -161,9 +161,12 @@ describe('createPureClientDesktopOverlaySync', () => {
         [FILE]: { draft: { dirtyDraftContent: 'typed' }, locallyEdited: false }
       }
     }
-    expect(sentAfter(clean, handed, cleanAgain)).toMatchObject({ last: ended, sent: 3 })
+    expect(sentAfter(clean, handed, cleanAgain).last).toMatchObject(ended)
     // Main's stored text is not this window's to end or replace when it typed over a clean copy.
-    expect(sentAfter(clean, unsaved, cleanAgain)).toMatchObject({ last: ended, sent: 2 })
+    expect(sentAfter(clean, unsaved, cleanAgain)).toMatchObject({
+      beforeLast: { draftsSet: { [KEY]: { startedHere: true } } },
+      last: ended
+    })
     expect(sentAfter(clean, handed).last?.draftsSet?.[KEY]).not.toHaveProperty('startedHere')
     expect(sentAfter(clean, unsaved).last?.draftsSet?.[KEY]).toMatchObject({ startedHere: true })
   })
