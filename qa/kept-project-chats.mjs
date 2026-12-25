@@ -29,7 +29,7 @@ function savedTabs(tag, w) {
   } catch (e) { out.push(`${f.split(/[\\/]/).pop()} not read: ${e.message}`) }
   return out.join('\n') || 'no saved chat rows'
 }
-const record = () => js(`if(!window.__con){window.__con=[];for(const k of ['log','info','warn','error']){const f=console[k];console[k]=(...a)=>{window.__con.push(new Date().toISOString().slice(11,23)+' '+k+' '+a.map(x=>typeof x==='string'?x:(x&&x.stack)||JSON.stringify(x)).join(' ').slice(0,400));f(...a)}}addEventListener('error',e=>window.__con.push('error '+e.message));addEventListener('unhandledrejection',e=>window.__con.push('rejection '+String(e.reason?.stack||e.reason).slice(0,400)))}return window.__con.splice(0)`)
+export const record = () => js(`if(!window.__con){window.__con=[];for(const k of ['log','info','warn','error']){const f=console[k];console[k]=(...a)=>{window.__con.push(new Date().toISOString().slice(11,23)+' '+k+' '+a.map(x=>typeof x==='string'?x:(x&&x.stack)||JSON.stringify(x)).join(' ').slice(0,400));f(...a)}}addEventListener('error',e=>window.__con.push('error '+e.message));addEventListener('unhandledrejection',e=>window.__con.push('rejection '+String(e.reason?.stack||e.reason).slice(0,400)))}return window.__con.splice(0)`)
 export async function run() {
   app(); const id = Date.now().toString(36).slice(-4), w = 'k' + id, tag = 'kp' + id, U = `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`
   const pref = (p) => js(`await g().updateProject('repo:'+g().repos.find(r=>r.path===A.u).id,{localWindowsRuntimePreference:A.p});await zz(2000);return 1`, { u: U, p })
