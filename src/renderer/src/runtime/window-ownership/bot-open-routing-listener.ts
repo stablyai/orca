@@ -20,7 +20,7 @@ import {
   openBotChatTab,
   startAndOpenBotChat
 } from '@/components/bots/bot-session-open'
-import { openBotConnectorsTab, openBotSettings } from '@/lib/bots/settings/bot-settings-open'
+import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import {

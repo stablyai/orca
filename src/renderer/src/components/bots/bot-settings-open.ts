@@ -1,14 +1,14 @@
 import { useAppStore } from '@/store'
 import { openBotHome, readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
-import { botConnectorRowKey, openBotConnectorPage } from './bot-connector-page'
-import type { Bot } from '../../../../../shared/bot-types'
+import { botConnectorRowKey, openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
+import type { Bot } from '../../../../shared/bot-types'
 import {
   type BotSettingsHost,
   type BotSettingsPage,
   type BotSettingsPlace as BotSettingsViewPlace,
   setBotSettingsPlace
-} from './bot-settings-place'
+} from '@/lib/bots/settings/bot-settings-place'
 
 /** A subpage of the bot's settings, or Memory on its History; absent opens the root. */
 export type BotSettingsPlace = BotSettingsPage | 'memory-history'
