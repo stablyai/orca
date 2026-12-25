@@ -61,7 +61,7 @@ export function createRuntimeNotifierTargets(
   const resolveWindowForWorktree = (worktreeId: string): BrowserWindow | null =>
     resolveOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
 
-  // R4: a tab, pane or PTY goes to the window drawing its tab, which in a split workspace may be a tab window.
+  // A tab, pane or PTY goes to the window drawing its tab, which in a split workspace may be a tab window.
   const resolveTabOwnerWindow = (ws: WorkspaceIdentity, tabId: string): BrowserWindow | null =>
     resolveLiveWindow(runtime.windowOwnership.groups.ownerOfTab(ws, tabId))
 
@@ -72,7 +72,7 @@ export function createRuntimeNotifierTargets(
   ): BrowserWindow | null =>
     resolveTabOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId, hostId), tabId)
 
-  /** S10: a file open in a tab window opens (focuses) there; otherwise in the workspace's window. */
+  /** A file open in a tab window opens (focuses) there; otherwise in the workspace's window. */
   const sendToWorktreeFileOwner = <
     P extends { filePath: string; runtimeEnvironmentId?: string | null }
   >(

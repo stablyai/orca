@@ -17,4 +17,13 @@ describe('parseWorkspaceAttachmentInput', () => {
       ].map(readReference)
     ).toEqual(['bitbucket pr 12', 'bitbucket pr 12', 'gitea pr 12', 'gitlab mr 3'])
   })
+
+  it('saves a GitHub link pasted without a scheme as an https URL', () => {
+    expect(parseWorkspaceAttachmentInput('github.com/acme/app/pull/12', 'github-pr')).toEqual({
+      provider: 'github',
+      type: 'pr',
+      number: 12,
+      url: 'https://github.com/acme/app/pull/12'
+    })
+  })
 })

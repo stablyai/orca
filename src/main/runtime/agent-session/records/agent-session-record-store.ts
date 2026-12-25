@@ -57,7 +57,7 @@ import {
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { JournalOperationReceipt } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
 import { agentSessionOperationOutcomeReceipt } from './agent-session-operation-receipt'
-import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-session-journal/journal-domain-first-submitted-prompt'
+import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-session-journal/chat-reads/journal-domain-first-submitted-prompt'
 import { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { createAgentSessionFoundingStore } from './agent-session-founding-store'
 import type {
@@ -68,8 +68,7 @@ import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-j
 
 /** Single-writer records/operation ledger in the host chat-journal database. */
 
-export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
-  AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 10_000
+export const AGENT_SESSION_LEASE_TTL_MS = 180_000
 
 export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>

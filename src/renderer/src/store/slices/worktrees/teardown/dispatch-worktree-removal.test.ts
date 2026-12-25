@@ -18,7 +18,7 @@ vi.mock('sonner', () => ({ toast: { error: toastError, warning: vi.fn(), dismiss
 
 vi.mock('../../../../runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcCallModule>()),
-  callRuntimeRpc
+  callRuntimeRpcResponse: callRuntimeRpc
 }))
 
 const REPO_ID = 'repo-1'

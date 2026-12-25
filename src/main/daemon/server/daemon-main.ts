@@ -1,3 +1,4 @@
+import { releaseMemoryAfterHeavyOutput } from '../emulation/quiet-output-memory-release'
 import { DaemonServer } from './daemon-server'
 import type { DaemonServerOptions } from './daemon-server-options'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
@@ -44,6 +45,7 @@ export type DaemonHandle = {
 }
 
 export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandle> {
+  releaseMemoryAfterHeavyOutput()
   // Directly started test daemons must not join the real host count.
   const hostTerminalLedgerDir =
     opts.hostTerminalLedgerDir ?? (opts.pidPath ? defaultHostTerminalLedgerDir() : null)

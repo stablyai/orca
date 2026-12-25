@@ -150,3 +150,12 @@ it('keeps the launch spent when Electron reports a renderer navigation with no i
 
   expect(noteBrowserStartedLoadCommitted).not.toHaveBeenCalled()
 })
+
+it('routes zoommtg:12345 to the app-launch prompt', () => {
+  const url = 'zoommtg:12345'
+  const preventDefault = vi.fn()
+  guest.emit('will-navigate', { preventDefault, initiator: TOP_FRAME }, url, false, true)
+
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(vi.mocked(requestBrowserExternalAppLaunch).mock.lastCall?.[0].rawUrl).toBe(url)
+})

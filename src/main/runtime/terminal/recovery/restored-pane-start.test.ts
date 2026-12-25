@@ -111,7 +111,7 @@ describe('PaneStarter.startWith', () => {
     ).toBeNull()
     const joined = starter.ensureStarted(pane)
     let attached = false
-    const attach = starter.settled(paneKey).then(() => {
+    const attach = starter.settled(pane).then(() => {
       attached = true
     })
     await Promise.resolve()
@@ -140,7 +140,7 @@ describe('PaneStarter.startWith', () => {
       () => null
     )
     await expect(failed).rejects.toThrow('spawn ENOENT')
-    await starter.settled(paneKey)
+    await starter.settled(pane)
     expect(starter.isSpent(pane)).toBe(true)
     await expect(starter.ensureStarted(pane)).resolves.toBeNull()
   })
@@ -253,4 +253,15 @@ describe('PaneStarter restart during a start', () => {
       expect(starter.liveStart(paneKey)).toBe('pty-replacement')
     }
   )
+})
+
+it('shares a start across Windows spellings of the same worktree', async () => {
+  const { starter, starts } = heldPaneStarter()
+  const opened = await Promise.all(
+    ['repo::C:/Work/App', 'repo::c:\\work\\app'].map((worktreeId) =>
+      starter.ensureStarted({ ...pane, worktreeId })
+    )
+  )
+  expect(starts).toHaveLength(1)
+  expect(opened).toEqual([{ id: 'pty-new' }, { id: 'pty-new' }])
 })

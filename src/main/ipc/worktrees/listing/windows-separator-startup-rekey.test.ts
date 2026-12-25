@@ -714,7 +714,7 @@ it('re-keys every old id of a large repo in one pass, each to its own checkout',
   }
 })
 
-// STA-23533 W2b: the second stale spelling's move must read the row the first move wrote, or it
+// STA-23533: the second stale spelling's move must read the row the first move wrote, or it
 // replaces that row and drops the first spelling's name, comment and links.
 it('keeps the first move’s name, comment and links when a second stale spelling follows', async () => {
   const written = createStore()

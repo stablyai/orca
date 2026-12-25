@@ -13,6 +13,7 @@ import {
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroupCountedSessions } from '../../../../../shared/bots/bot-group-status'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { syncBotHostListing, type BotHostListingInput } from '@/lib/bot-host-listing'
@@ -38,7 +39,7 @@ vi.mock('@/lib/window-activity/window-park-visibility', () => ({
   subscribeWindowParkVisibility: () => () => {}
 }))
 
-import { BotAvatar } from '../BotAvatar'
+import { BotAvatar } from '../avatars/BotAvatar'
 import { BotGroupPanelHeader } from '../BotGroupPanelHeader'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotGroupFacePicturesContext, useBotGroupFacePictures } from './bot-group-face-pictures'
@@ -101,6 +102,7 @@ const storedGroup: BotGroup = {
   members: [{ botId: storedBot.id, sessionId: 'room' }]
 }
 const group = onHost(storedGroup, HOST)
+const NO_COUNTED_SESSIONS: BotGroupCountedSessions = { needsYou: new Set(), working: new Set() }
 
 /** The Items panel's provider wiring (BotGroupItemsPanel): one face-picture store around its rows. */
 function PanelRow({ member }: { member: Bot }): React.JSX.Element {
@@ -124,6 +126,7 @@ function Screen(): React.JSX.Element {
             members={[bot]}
             needsYou={0}
             working={0}
+            countedSessions={NO_COUNTED_SESSIONS}
             next={null}
             now={1}
             filter={null}

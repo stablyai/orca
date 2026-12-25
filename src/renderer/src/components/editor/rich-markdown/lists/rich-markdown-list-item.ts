@@ -1,4 +1,5 @@
 import { ListItem } from '@tiptap/extension-list'
+import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 
 const baseParseMarkdown = ListItem.config.parseMarkdown
 const baseRenderMarkdown = ListItem.config.renderMarkdown
@@ -35,8 +36,13 @@ export const RichMarkdownListItem = ListItem.extend({
     if (!baseRenderMarkdown || !renderChild) {
       return baseRenderMarkdown?.(node, helpers, context) ?? ''
     }
+    // Tiptap's ordered list parser trims every Unicode space; bullets keep them.
+    const encodeEdges = (markdown: string): string =>
+      context?.parentType === 'orderedList' ? encodeEdgeSpaces(markdown) : markdown
+    const renderChildren: typeof helpers.renderChildren = (nodes, separator) =>
+      encodeEdges(helpers.renderChildren(nodes, separator))
     const renderItemChild: typeof renderChild = (child, index) => {
-      const markdown = renderChild(child, index)
+      const markdown = encodeEdges(renderChild(child, index))
       const previous = node.content?.[index - 1]
       // Why: directly under text, an empty bullet's `- ` or a `---` rule is a setext underline that makes the text a heading.
       return previous?.type === 'paragraph' &&
@@ -45,6 +51,10 @@ export const RichMarkdownListItem = ListItem.extend({
         ? `\n${markdown}`
         : markdown
     }
-    return baseRenderMarkdown(node, { ...helpers, renderChild: renderItemChild }, context)
+    return baseRenderMarkdown(
+      node,
+      { ...helpers, renderChildren, renderChild: renderItemChild },
+      context
+    )
   }
 })

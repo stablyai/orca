@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MessageRow } from '../../db/orchestration-records'
-import type { BotRequestRecord } from '../../../../bots/bot-request-view'
+import type { BotRequestRecord } from '../../../../bots/requests/bot-request-view'
 import { peerMailSenderSnapshot } from '../../federation/peer-mail/peer-mail-sender-snapshot'
 import {
   formatMessageBanner,
@@ -62,8 +62,8 @@ const linkedPeer = (row: MessageRow): MessageFormattingOptions => ({
 })
 
 describe('the mail header', () => {
-  it("names this Orca's own sender by its handle, as before", () => {
-    expect(header(message())).toBe('──── From: TERM_ABC (term_abc) (handoff) ────')
+  it("names this Orca's own terminal sender by its handle, once", () => {
+    expect(header(message())).toBe('──── From: term_abc (handoff) ────')
   })
 
   it("names a paired computer's bot, or an agent there, never its raw address", () => {

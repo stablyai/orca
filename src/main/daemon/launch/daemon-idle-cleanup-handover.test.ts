@@ -67,7 +67,7 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       const launch = createOutOfProcessLauncher(dir)
       for (const approval of [null, approved]) {
         await expect(
-          launch(socketPath, tokenPath, pidPath, undefined, undefined, approval)
+          launch({ socketPath, tokenPath, pidPath, restartOwner: approval })
         ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
         expect(inspectProcessLiveness(owner.pid).status).toBe('live')
       }
@@ -156,7 +156,7 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
     try {
       await server.start()
       await observer.ensureConnected()
-      const handle = await createOutOfProcessLauncher(dir)(socketPath, tokenPath, pidPath)
+      const handle = await createOutOfProcessLauncher(dir)({ socketPath, tokenPath, pidPath })
       handle.releaseAdoptionLease?.()
       expect(handle.adopted).toBe(true)
       await expect(observer.request('listSessions', undefined)).resolves.toMatchObject({

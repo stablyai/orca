@@ -1,6 +1,7 @@
+import { runProcessSync } from '@orca/process-host'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { hostname, tmpdir } from 'node:os'
+import * as os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { acquireProfileStateMaintenance } from './profile-state-access'
@@ -11,6 +12,7 @@ const identity = vi.hoisted(() => ({
   machine: vi.fn<() => string | null>(() => 'machine-a'),
   process: vi.fn<(pid: number) => string | null>()
 }))
+vi.mock(import('node:os'), async (importOriginal) => ({ ...(await importOriginal()) }))
 vi.mock('./profile-state-access-identity', () => ({
   profileStateAccessBootIdentity: identity.boot,
   profileStateAccessMachineIdentity: identity.machine,
@@ -27,13 +29,10 @@ const WIN32_REUSED_START = 'win32-creation-ms:1700000900000'
 let root: string
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'profile-state-access-'))
+  root = mkdtempSync(join(os.tmpdir(), 'profile-state-access-'))
   identity.boot.mockReturnValue('boot-a')
   identity.machine.mockReturnValue('machine-a')
   identity.process.mockReset()
-  vi.spyOn(process, 'kill').mockImplementation(() => {
-    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
-  })
 })
 
 afterEach(() => {
@@ -51,7 +50,7 @@ function writeParticipant(record: Record<string, unknown> = {}): string {
     JSON.stringify({
       token,
       pid: OWNER_PID,
-      host: hostname(),
+      host: os.hostname(),
       platform: process.platform,
       pidNamespace: profileStateAccessPidNamespace(),
       bootIdentity: 'boot-a',
@@ -69,6 +68,12 @@ function mockWindowsHost(currentMachine: string | null = WIN32_MACHINE_GUID): vo
   identity.machine.mockReturnValue(currentMachine)
 }
 
+function mockPermissionDenied(): void {
+  vi.spyOn(process, 'kill').mockImplementation(() => {
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+  })
+}
+
 // #61561: a stale owner's PID reused by another account's process answers EPERM, not ESRCH.
 it.each([
   { actualStart: 'linux-start-ticks:1800000900000', reclaimed: true },
@@ -76,6 +81,7 @@ it.each([
 ])(
   'EPERM owner whose process start is $actualStart: reclaimed=$reclaimed',
   ({ actualStart, reclaimed }) => {
+    mockPermissionDenied()
     const path = writeParticipant()
     identity.process.mockImplementation((pid) => (pid === OWNER_PID ? actualStart : RECORDED_START))
     const acquire = (): void => acquireProfileStateMaintenance(root).release()
@@ -108,6 +114,7 @@ it('reclaims a legacy null-machineIdentity Windows owner when a same-user proces
 
 it('reclaims a legacy null-machineIdentity Windows owner when an EPERM process reused its PID', () => {
   mockWindowsHost()
+  mockPermissionDenied()
   const path = writeParticipant({
     platform: 'win32',
     pidNamespace: null,
@@ -176,4 +183,31 @@ it('still blocks a Windows owner that recorded a machineIdentity when the curren
     'Profile state is in use or its owner is unverifiable'
   )
   expect(existsSync(path)).toBe(true)
+})
+
+it('reclaims an exited Windows profile owner across hostname casing differences and keeps a live one', () => {
+  const child = runProcessSync({
+    program: process.execPath,
+    args: ['-p', 'process.pid']
+  })
+  expect(child.code).toBe(0)
+  const exitedPid = Number(child.stdout.trim())
+  expect(exitedPid).toBeGreaterThan(0)
+  expect(() => process.kill(exitedPid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
+
+  mockWindowsHost()
+  vi.spyOn(os, 'hostname').mockReturnValue('Orca-Desktop')
+  const owner = {
+    host: 'ORCA-DESKTOP',
+    bootIdentity: null,
+    machineIdentity: null,
+    processStartIdentity: null
+  }
+  const stale = writeParticipant({ ...owner, pid: exitedPid })
+  acquireProfileStateMaintenance(root).release()
+  expect(existsSync(stale)).toBe(false)
+
+  const live = writeParticipant({ ...owner, pid: process.pid })
+  expect(() => acquireProfileStateMaintenance(root)).toThrow('Profile state is in use')
+  expect(existsSync(live)).toBe(true)
 })

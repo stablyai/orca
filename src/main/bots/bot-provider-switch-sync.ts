@@ -1,4 +1,10 @@
 // Syncs a bot's default agent and launch options when the owner's Home Chat switches harness.
+import type { ConfiguredChatPermission } from '../../shared/agent-launch/permissions/agent-chat-switch-permission'
+import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  hasTypedAgentPermission,
+  resolveAgentPermission
+} from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/bot-launch'
@@ -11,8 +17,7 @@ import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import {
-  newChatPermissionMode,
-  newChatPermissionModeForSettings,
+  configuredChatPermissionMode,
   type NewChatPermissionSettings
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
@@ -120,11 +125,17 @@ export function createConfiguredPermissionMode(deps: {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
   getSettings: () => NewChatPermissionSettings
 }) {
-  return (agent: string, record: AgentSessionRecord): string | null => {
+  return (agent: string, record: AgentSessionRecord): ConfiguredChatPermission => {
+    const settings = deps.getSettings()
     const pinned = deps.botOfRecord(record)?.permissionMode
-    return pinned
-      ? newChatPermissionMode(agent, pinned)
-      : newChatPermissionModeForSettings(agent, deps.getSettings())
+    return {
+      mode: configuredChatPermissionMode(agent, pinned, settings),
+      agentOverride:
+        !pinned &&
+        isTuiAgent(agent) &&
+        hasTypedAgentPermission(settings) &&
+        resolveAgentPermission(agent, settings).source === 'agent'
+    }
   }
 }
 

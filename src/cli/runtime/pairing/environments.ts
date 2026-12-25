@@ -39,7 +39,7 @@ export async function addEnvironmentFromPairingCode(
 /** Only for a code the host just accepted: a saved server with its key is re-paired in place. */
 export async function addOrUpdateEnvironmentFromPairingCode(
   userDataPath: string,
-  args: { name: string; pairingCode: string; runtimeId: string }
+  args: { name: string; pairingCode: string; runtimeId: string; hostPlatform?: NodeJS.Platform }
 ): Promise<AddEnvironmentOutcome> {
   return await translateStoreError(
     async () => await addOrUpdateEnvironmentFromPairingCodeInStore(userDataPath, args)

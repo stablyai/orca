@@ -1,4 +1,4 @@
-// Perf contract (layout-owner census, Performance row): every layout write re-projected main's
+// Perf contract: every layout write re-projected main's
 // terminal surfaces, 3.5 ms p50 per write at 1,900 workspaces. A read with no write, and routing
 // that moved nothing, must not project at all; a write projects once, and reads routing at most
 // once per workspace. The bounds hold for an incremental index too.

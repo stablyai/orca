@@ -4,6 +4,27 @@ import { isLocalEnvironmentSelector, LOCAL_ENVIRONMENT } from './local-environme
 /** How this invocation chose a paired server: `label` names it, `flag` repeats it (absent when inherited from the environment). */
 export type RemoteServerSelection = { label: string; flag?: string }
 
+function environmentArgs(value: string): string[] {
+  // Keep flag-like names in one argument, including dotted names in PowerShell.
+  return value.startsWith('--') ? [`--environment=${value}`] : ['--environment', value]
+}
+
+export function environmentFlag(value: string): string {
+  return environmentArgs(value).map(quoteCliCommandArgument).join(' ')
+}
+
+/** A runtime host is also an environment selector for commands without --host. */
+export function followUpEnvironmentArgs(flags: ReadonlyMap<string, string | boolean>): string[] {
+  const environment = flags.get('environment')
+  if (typeof environment === 'string') {
+    return environmentArgs(environment)
+  }
+  const host = flags.get('host')
+  return typeof host === 'string' && host.startsWith('runtime:')
+    ? environmentArgs(host.slice('runtime:'.length))
+    : []
+}
+
 export function describeRemoteServerSelection(
   flags: ReadonlyMap<string, string | boolean>,
   env: NodeJS.ProcessEnv = process.env
@@ -12,7 +33,7 @@ export function describeRemoteServerSelection(
   if (typeof environment === 'string') {
     const selector: unknown = environment
     // An explicit local route suppresses ambient ORCA_ENVIRONMENT and pairing codes.
-    const flag = `--environment ${quoteCliCommandArgument(environment)}`
+    const flag = environmentFlag(environment)
     return isLocalEnvironmentSelector(selector) ? undefined : { label: flag, flag }
   }
   if (flags.has('pairing-code')) {
@@ -30,7 +51,7 @@ export function describeRemoteServerSelection(
     const environmentId = host.slice('runtime:'.length)
     return {
       label: `--host ${host}`,
-      flag: `--environment ${quoteCliCommandArgument(environmentId)}`
+      flag: environmentFlag(environmentId)
     }
   }
   // Same precedence as RuntimeClient: an empty ORCA_PAIRING_CODE still wins and means local.

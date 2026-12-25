@@ -29,15 +29,14 @@ afterEach(() => {
 })
 
 function applySettings(terminalWordSeparator: string | undefined): void {
-  applyTerminalAppearance(
-    manager,
-    { ...getDefaultSettings('/home/user'), terminalWordSeparator },
-    false,
-    new Map(),
-    'false',
-    new Map(),
-    new Map()
-  )
+  applyTerminalAppearance(manager, {
+    settings: { ...getDefaultSettings('/home/user'), terminalWordSeparator },
+    systemPrefersDark: false,
+    paneTransports: new Map(),
+    effectiveMacOptionAsAlt: 'false',
+    paneMode2031: new Map(),
+    paneLastThemeMode: new Map()
+  })
 }
 
 it('gives open terminals a changed word separator setting', () => {

@@ -8,10 +8,10 @@ import {
   botOwnChatsRead,
   botUpNextUnseenRead,
   workspaceLineageRead
-} from './host-bots-operations'
-import { readHostBots } from './host-bots-read'
+} from './core/host-bots-operations'
+import { readHostBots } from './core/host-bots-read'
 import { groupList } from './bot-group-operations'
-import { readHostAccessRequests } from './bot-access-request-operations'
+import { readHostAccessRequests } from './access/bot-access-request-operations'
 
 export type ListingTarget = {
   hostId: ExecutionHostId

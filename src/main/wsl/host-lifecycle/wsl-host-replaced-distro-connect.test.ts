@@ -1,4 +1,4 @@
-// R38 QA: a distro replaced under the same name kept the old server's pairing, so its new server
+// A distro replaced under the same name kept the old server's pairing, so its new server
 // read as a foreign port and neither Connect nor Move to host could reach it.
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'

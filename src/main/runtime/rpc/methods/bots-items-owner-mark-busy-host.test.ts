@@ -174,7 +174,7 @@ beforeEach(() => {
     chatExists: () => true,
     chatRoot: (id: string) => id,
     threadChats: () => [],
-    automationRunChats: () => [],
+    automationRunChat: () => false,
     notify: () => {},
     sendMail: async () => true
   } as unknown as BotItemsHostDeps)

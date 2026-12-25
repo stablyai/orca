@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EmulatorBridge } from '../../emulator/emulator-bridge'
+import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type * as SimctlSimulatorDevices from '../../emulator/simctl-simulator-devices'
 import type * as ServeSimExecution from '../../emulator/serve-sim-execution'
@@ -95,6 +96,7 @@ function agentWorkspace(reusable: boolean, late = false) {
         }
       ]
     },
+    isDeviceOccupiedByOther: () => false,
     stopActiveForSwitch: async (worktreeId: string) => void stopped.push(worktreeId),
     acquireHelperForDevice: async () => {
       throw new Error('no device should start')
@@ -288,5 +290,62 @@ describe('ending an iOS simulator session', () => {
 
     expect(sim.stoppedHelpers).toEqual(['SIM-A'])
     expect(sim.poweredOff).toEqual([])
+  })
+})
+
+describe('default emulator attach device selection', () => {
+  it.each([
+    {
+      other: 'a free iPhone is booted',
+      device: { id: 'SIM-B', name: 'iPhone 16', backend: 'ios', state: 'booted' },
+      picked: 'SIM-B'
+    },
+    {
+      other: 'a free iPhone is shut down',
+      device: { id: 'SIM-B', name: 'iPhone 16', backend: 'ios', state: 'shutdown' },
+      picked: 'SIM-A'
+    },
+    {
+      other: 'a physical Android phone is connected',
+      device: {
+        id: 'R5CT1234',
+        name: 'Pixel 9',
+        backend: 'android',
+        state: 'booted',
+        detail: 'device'
+      },
+      picked: 'SIM-A'
+    }
+  ] as const)(
+    'picks $picked when another workspace uses the booted SIM-A and $other',
+    async ({ device, picked }) => {
+      const { attach, bridge } = iosHost(['SIM-A'])
+      vi.spyOn(bridge, 'listAllDevices').mockResolvedValue([
+        { id: 'SIM-A', name: 'iPhone 16 Pro', backend: 'ios', state: 'booted', isAvailable: true },
+        { ...device, isAvailable: true }
+      ])
+
+      await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+      await attach.attach({ worktree: 'wt2' })
+
+      expect(bridge.getActiveForWorktree('wt1')?.deviceUdid).toBe('SIM-A')
+      expect(bridge.getActiveForWorktree('wt2')?.deviceUdid).toBe(picked)
+    }
+  )
+
+  it('shares a busy Android emulator, since closing the pane would power off a free one', async () => {
+    const emulator = (id: string) => ({
+      id,
+      name: 'Pixel 9',
+      backend: 'android' as const,
+      state: 'booted' as const,
+      detail: 'emulator',
+      isAvailable: true
+    })
+    const picked = await resolveDefaultAttachDevice(
+      { listAllDevices: async () => [emulator('emulator-5554'), emulator('emulator-5556')] },
+      { isOccupied: (id) => id === 'emulator-5554' }
+    )
+    expect(picked).toBe('emulator-5554')
   })
 })

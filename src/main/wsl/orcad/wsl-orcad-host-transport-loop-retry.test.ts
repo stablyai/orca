@@ -33,7 +33,7 @@ function coldBootTransport(proven: boolean, onLoopSpawn: (attempt: number) => vo
     if (args.includes(WSL_COMMAND_LOOP_ARGV0)) {
       spawned.push('loop')
       onLoopSpawn(spawned.filter((kind) => kind === 'loop').length)
-      return spawnChild(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'pipe' })
+      return spawnChild(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'pipe' })
     }
     spawned.push('direct')
     const guest = args.slice(args.indexOf('--exec') + 1)
@@ -129,7 +129,7 @@ describeOnPosix.each([
 )
 
 describeOnPosix('an unfenced WSL host transport', () => {
-  // Review (F22): the pool awaited a spawn proof even with none registered, so same-tick commands
+  // Review: the pool awaited a spawn proof even with none registered, so same-tick commands
   // each started a loop and all waited out a self-test a cold distro never answers.
   it('starts one loop for same-tick commands, the rest on their own wsl.exe', async () => {
     const spawned: ('loop' | 'direct')[] = []
@@ -139,7 +139,7 @@ describeOnPosix('an unfenced WSL host transport', () => {
         const args = [...(spec.args ?? [])]
         if (args.includes(WSL_COMMAND_LOOP_ARGV0)) {
           spawned.push('loop')
-          return spawnChild(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          return spawnChild(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
             stdio: 'pipe'
           })
         }

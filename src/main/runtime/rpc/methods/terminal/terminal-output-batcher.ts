@@ -3,7 +3,7 @@ import {
   TERMINAL_OUTPUT_BATCH_MAX_BYTES,
   type TerminalOutputCadence
 } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
-import { measureTerminalStreamByteLength } from '../../terminal/terminal-stream-byte-length'
+import { terminalStreamByteLength } from '../../terminal/terminal-stream-byte-length'
 
 const TERMINAL_OUTPUT_FLUSH_MS: Record<TerminalOutputCadence, number> = {
   focused: 5,
@@ -76,15 +76,13 @@ export function createTerminalOutputBatcher(
       }
       chunks.push(data)
       pendingRawLength += rawLength
-      const remainingBudget = Math.max(1, TERMINAL_OUTPUT_BATCH_MAX_BYTES - bytes)
-      const measurement = measureTerminalStreamByteLength(data, {
-        stopAfterBytes: remainingBudget
-      })
-      bytes += measurement.byteLength
+      // Once the batch must flush, the exact byte count is discarded.
+      const remaining = TERMINAL_OUTPUT_BATCH_MAX_BYTES - bytes
+      bytes += data.length >= remaining ? remaining : terminalStreamByteLength(data)
       if (typeof meta?.seq === 'number') {
         lastSeq = meta.seq
       }
-      if (measurement.exceededLimit || bytes >= TERMINAL_OUTPUT_BATCH_MAX_BYTES) {
+      if (bytes >= TERMINAL_OUTPUT_BATCH_MAX_BYTES) {
         flush()
         return
       }

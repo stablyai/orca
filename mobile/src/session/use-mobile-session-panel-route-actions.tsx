@@ -2,6 +2,9 @@ import { useCallback } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import { Bot } from 'lucide-react-native'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { noteUserOpen } from '../query/user-open-intent'
+import { gitStatusOpenKey } from '../source-control/changes/mobile-git-status-query'
 import {
   type ActivePanel,
   resolvePanelAction,
@@ -19,7 +22,39 @@ import {
 import type { MobileSessionPresentationModel } from './use-mobile-session-presentation'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 
-export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentationModel) {
+type MobileSessionPanelRouteActionsScope = Pick<
+  MobileSessionPresentationModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'isFolderWorkspaceRoute'
+  | 'isFloatingWorkspaceRoute'
+  | 'router'
+  | 'worktreeName'
+  | 'activePanel'
+  | 'setActivePanel'
+  | 'setSessionContentRowWidth'
+  | 'canDockPanel'
+  | 'prRepoContextLoaded'
+  | 'prIsGithubRepo'
+  | 'pendingDiffNotesDelivery'
+  | 'setPendingDiffNotesDelivery'
+  | 'creating'
+  | 'creatingBrowser'
+  | 'creatingMarkdown'
+  | 'setShowCreateTabDrawer'
+  | 'createTabAgentLoadState'
+  | 'createTabAgentOptions'
+  | 'agentSessionHistorySupported'
+  | 'clearDeliveredDiffComments'
+  | 'sendDiffNotesToNewAgent'
+  | 'handleCreateTerminal'
+  | 'setCreateError'
+  | 'setShowQuickCommands'
+  | 'quickCommandsSupported'
+  | 'showToast'
+>
+
+export function useMobileSessionPanelRouteActions(scope: MobileSessionPanelRouteActionsScope) {
   const t = useMobileTranslation()
   const hostUpdate = useHostUpdateToast()
   const executionHost = useWorkspaceExecutionHost()
@@ -105,6 +140,11 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
       current: activePanel
     })
     if (action.kind === 'dock') {
+      const hub = (panel: ActivePanel) => panel === 'sourceControl' || panel === 'pr'
+      // Switching between Source Control and PR keeps the same hub, and its read, mounted.
+      if (hub(action.next) && !hub(activePanel)) {
+        noteUserOpen(gitStatusOpenKey(worktreeId))
+      }
       setActivePanel(action.next)
       return
     }
@@ -117,7 +157,8 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
         name: worktreeName || '',
         ...descriptor.params,
         ...params,
-        ...workspaceRouteParams(executionHost)
+        ...workspaceRouteParams(executionHost),
+        [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1'
       }
     })
   }

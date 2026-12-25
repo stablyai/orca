@@ -3,8 +3,11 @@ import {
   arrangeFolders,
   deleteBotFolder,
   moveToFolder,
-  readFolderLayout
+  readFolderLayout,
+  reorderFolder,
+  snapshotVisibleOrder
 } from './bot-sidebar-folders'
+import { applyFolderReorderDrop } from './bot-folder-reorder-drop'
 
 it('keeps a disconnected host’s placement through a partial roster move and reload', () => {
   const saved = readFolderLayout(
@@ -88,4 +91,129 @@ it('keeps following host order after a drop that did not change the order', () =
   const restored = readFolderLayout(JSON.stringify(deleteBotFolder(dropped, 'work')))
   const { visible } = arrangeFolders([{ id: 'b' }, { id: 'a' }], restored, true)
   expect(visible.map((entry) => entry.id)).toEqual(['b', 'a'])
+})
+
+it('keeps mixed folder positions across a partial roster edit and reload', () => {
+  const initial = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'work', name: 'Work', keys: ['local/c'] },
+        { id: 'home', name: 'Home', keys: [] }
+      ]
+    })
+  )
+  const roster = ['local/a', 'peer/b', 'local/c', 'local/d']
+  const before = moveToFolder(
+    initial,
+    ['local/a'],
+    { folder: null, relativeTo: 'folder:work' },
+    roster
+  )
+  const mixed = reorderFolder(before, 'folder:home', 'peer/b', true, roster)
+  const filed = moveToFolder(mixed, ['local/a'], { folder: 'work' })
+  const restored = readFolderLayout(JSON.stringify(filed))
+  const { rows } = arrangeFolders(
+    roster.map((id) => ({ id })),
+    restored,
+    true
+  )
+  expect(rows.map((row) => row.id)).toEqual([
+    'folder:work',
+    'local/c',
+    'local/a',
+    'peer/b',
+    'folder:home',
+    'local/d'
+  ])
+})
+
+it('keeps a newly arrived bot above a folder when the last saved bot above it is filed', () => {
+  const initial = readFolderLayout('{"folders":[{"id":"work","name":"Work","keys":[]}]}')
+  const mixed = moveToFolder(initial, ['local/a'], { folder: null, relativeTo: 'folder:work' }, [
+    'local/a'
+  ])
+  const roster = ['local/x', 'local/a']
+  const filed = moveToFolder(mixed, ['local/a'], { folder: 'work' }, roster)
+  const restored = readFolderLayout(JSON.stringify(filed))
+  expect(
+    arrangeFolders(
+      roster.map((id) => ({ id })),
+      restored,
+      true
+    ).rows.map((row) => row.id)
+  ).toEqual(['local/x', 'folder:work', 'local/a'])
+})
+
+it('snapshots visible non-Manual order before a positional drop while keeping hidden rows', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [{ id: 'work', name: 'Work', keys: ['peer/hidden', 'local/a', 'local/b'] }],
+      loose: ['local/c', 'local/d']
+    })
+  )
+  const visible = ['local/b', 'local/a', 'local/d', 'local/c']
+  const seeded = snapshotVisibleOrder(layout, visible)
+  const moved = moveToFolder(
+    seeded,
+    ['local/c'],
+    { folder: null, relativeTo: 'local/d', after: false },
+    visible
+  )
+  expect(moved.folders[0]?.keys).toEqual(['local/b', 'local/a', 'peer/hidden'])
+  expect(
+    arrangeFolders(
+      visible.map((id) => ({ id })),
+      moved,
+      true
+    ).rows.map((row) => row.id)
+  ).toEqual(['folder:work', 'local/b', 'local/a', 'local/c', 'local/d'])
+})
+
+it('reorders a folder past another folder in non-Manual without switching to Manual', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'work', name: 'Work', keys: ['local/a'] },
+        { id: 'home', name: 'Home', keys: ['local/b'] }
+      ],
+      loose: []
+    })
+  )
+  const savedOrder = ['local/a', 'local/b', 'local/c', 'local/d']
+  const visibleOrder = ['local/b', 'local/a', 'local/d', 'local/c']
+  const result = applyFolderReorderDrop(layout, 'folder:home', 'folder:work', false, {
+    manual: false,
+    savedOrder,
+    visibleOrder
+  })
+  expect(result.switchesToManual).toBe(false)
+  expect(result.layout.folders.map((f) => f.id)).toEqual(['home', 'work'])
+  expect(result.layout.loose).toEqual([])
+})
+
+it('snapshots visible order and switches to Manual when dragging a folder among loose bots', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'work', name: 'Work', keys: ['local/a'] },
+        { id: 'home', name: 'Home', keys: ['local/b'] }
+      ],
+      loose: []
+    })
+  )
+  const savedOrder = ['local/a', 'local/b', 'local/c', 'local/d']
+  const visibleOrder = ['local/b', 'local/a', 'local/d', 'local/c']
+  const result = applyFolderReorderDrop(layout, 'folder:work', 'local/d', true, {
+    manual: false,
+    savedOrder,
+    visibleOrder
+  })
+  expect(result.switchesToManual).toBe(true)
+  expect(
+    arrangeFolders(
+      visibleOrder.map((id) => ({ id })),
+      result.layout,
+      true
+    ).rows.map((row) => row.id)
+  ).toEqual(['folder:home', 'local/b', 'local/d', 'folder:work', 'local/a', 'local/c'])
 })
