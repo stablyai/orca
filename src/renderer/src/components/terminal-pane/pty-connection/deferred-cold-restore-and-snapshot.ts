@@ -11,7 +11,7 @@ import { shouldKeepHiddenStartupRendererQueriesLive } from './output/hidden-star
 import { createForegroundImmediateBudget } from './output/foreground-output-budgets'
 import type { FreshSpawnOptions, ColdRestoreAgentResumeStartup } from './startup/fresh-spawn-types'
 
-import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import type { DeferredColdRestoreSession } from './deferred-cold-restore-and-snapshot-session'
 import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
 import { initializeHiddenOutputRestoreState } from './output-restore/hidden-output-restore-state'
 
@@ -29,7 +29,7 @@ import { deferHiddenAgentResume } from './spawn/hidden-agent-resume-deferral'
 import { attachToMainResumedSleepPane, mainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { startPaneThroughMainThenAttach } from './spawn/main-pane-start-request'
 
-export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySession): void {
+export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreSession): void {
   session.applyColdRestoreAgentResumeStartup = (
     startup: ColdRestoreAgentResumeStartup | null
   ): boolean => {

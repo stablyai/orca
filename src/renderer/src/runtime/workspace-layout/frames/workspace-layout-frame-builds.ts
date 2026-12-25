@@ -57,6 +57,7 @@ export type LayoutFrameBuildHolds = {
   hidesHosted: 'desktopOnly' | 'everyHosted'
   /** A paired server's frames bind each row to its live terminal before the pane mounts. */
   bindsRows?: boolean
+  isSplitAcrossWindows?: (workspaceKey: string) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -111,7 +112,8 @@ function patchFromSlices(
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held)
+    heldWithLocalEmptyGroups(state, keys, holds.held),
+    holds.isSplitAcrossWindows
   )
 }
 

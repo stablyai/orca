@@ -11,6 +11,11 @@ import {
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  HiddenOutputRestore,
+  PaneSessionBase,
+  PaneStreamAdmission
+} from '../pane-session-field-groups'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 
 export type HiddenOutputRestoreDrain = {
@@ -30,7 +35,15 @@ export type HiddenOutputRestoreDrain = {
   ) => boolean
 }
 
-export function bindHiddenOutputRestoreDrain(session: ConnectPanePtySession): void {
+type HiddenOutputRestoreDrainSession = PaneSessionBase &
+  HiddenOutputRestore &
+  PaneStreamAdmission &
+  Pick<
+    ConnectPanePtySession,
+    'setRestoredSnapshotBaseline' | 'noteHiddenOutputRestoreFloodBackpressure'
+  >
+
+export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSession): void {
   // 'drained' = painted all queued bytes; 'overflow' = queue blew its cap (stream outran fetch+replay); 'refetch' = offsets unmappable, need a fresher snapshot.
   session.drainPendingLiveChunksAfterSnapshot = function (
     snapshotSeq: number | undefined
