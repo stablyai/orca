@@ -66,8 +66,9 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
   if (how === 'stored') {
     await restart('after the move out'); kept('after a restart'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'MORE'); await later('MORE')
   }
-  if (how === 'early') {
-    await end('before the early move')
+  if (/^early/.test(how)) { // earlyhold: the host's server is paused from before the start until the tab has left, like a host that answers late
+    const freeze = (sig) => how === 'earlyhold' && log(`server ${sig}: ` + q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `pkill -${sig} -f [o]rcad; pgrep -cf [o]rcad`))
+    await end('before the early move'); freeze('STOP')
     const rec = `return [Object.values(g().strandedEditorDrafts||{}).flat().map(d=>d.dirtyDraftContent),(g().openFiles||[]).filter(f=>/recovered/.test(f.filePath)).length]`
     const start = q.startApp(tag, off), t0 = Date.now(); let M = null, at = null
     while (Date.now() - t0 < 60000 && !Array.isArray(at)) { M ??= await q.win('main').catch(() => null); at = M ? await M.ev(q.rect(VIEW)).catch(() => null) : null; if (!Array.isArray(at)) await q.sleep(20) }
@@ -81,7 +82,7 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
       log(`moved out ${Date.now() - t0} ms after the start at ${JSON.stringify(m)}, just before it: ${JSON.stringify(last)}`)
       if (!last?.[0]?.length) log('SETUP: the stored text was already recovered or not there when the tab left: third case NOT reached')
     }
-    await start; await q.sleep(9000); verdict('tab left early', await texts('tab left early'), 'SECOND', 'MAINTEXT', 'EARLY')
+    freeze('CONT'); await start; await q.sleep(20000); kept('tab left early'); verdict('tab left early', await texts('tab left early'), 'SECOND', 'MAINTEXT', 'EARLY')
     await restart('after the early move'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'EARLY'); await later('EARLY')
   }
   log(`on disk ${JSON.stringify(q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', `${cw}/a.txt`))} (must be the file as committed)`); await kill()
