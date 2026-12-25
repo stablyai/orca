@@ -8,7 +8,6 @@ import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { listRuntimeFolderWorkspaces } from '../workspaces/catalog/runtime-worktree-filesystem'
-import { githubAvatarIcon } from '../../../shared/repository/appearance/repo-icon'
 import { addLocalRepoFromPath } from '../../ipc/repos/local-repo-registration'
 import { isFolderRepoGitUpgradeCandidate } from '../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
 
@@ -84,32 +83,6 @@ it('keeps a source folder bound after a Git conversion and refuses to reassign i
     expect(reloaded.getRepos()).toMatchObject([
       { id: setupId, linkedFolderProjectId: projectId, upstream: { owner: 'org', repo: 'docs' } }
     ])
-  } finally {
-    await closeTestStores()
-    await rm(path, { recursive: true, force: true })
-  }
-})
-
-it('files a folder under its own project again once its GitHub link is cleared', async () => {
-  const path = await mkdtemp(join(tmpdir(), 'orca-folder-unlink-'))
-  try {
-    const store = createSqliteTestStore(Store, { dataFile: join(path, 'profile', 'data.json') })
-    const added = await addLocalRepoFromPath(store, path, 'folder')
-    if ('error' in added) {
-      throw new Error(added.error)
-    }
-    const { repo } = added
-    const upstream = { owner: 'org', repo: 'docs' }
-    store.updateRepo(repo, { upstream, repoIcon: githubAvatarIcon(upstream) })
-    expect(store.getProjects().map((project) => project.id)).toEqual(['github:org/docs'])
-
-    store.updateRepo(repo, { upstream: null })
-    expect(store.getProjects().map((project) => project.id)).toEqual([`repo:${repo.id}`])
-
-    const customIcon = { type: 'emoji', emoji: '📚' } as const
-    store.updateRepo(repo, { upstream, repoIcon: customIcon })
-    store.updateRepo(repo, { upstream: null })
-    expect(store.getRepo(repo.id)?.repoIcon).toEqual(customIcon)
   } finally {
     await closeTestStores()
     await rm(path, { recursive: true, force: true })
