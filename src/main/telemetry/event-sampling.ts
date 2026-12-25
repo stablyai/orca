@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
 import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
 import {
@@ -6,6 +7,19 @@ import {
   workflowOutcomeSlotFromProps
 } from '../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
 import type { Store } from '../persistence/loading-store/store'
+
+export const HEALTH_SAMPLE_RATE = 0.05
+const HEALTH_SAMPLE_THRESHOLD = 500
+const HEALTH_SAMPLE_BUCKETS = 10_000
+
+/** Stable 5% per-install sample, salted with `health:` so it stays independent of other cohorts. */
+export function isHealthSampled(installId: string | null | undefined): boolean {
+  if (!installId) {
+    return false
+  }
+  const digest = createHash('sha256').update(`health:${installId}`).digest()
+  return digest.readUInt32BE(0) % HEALTH_SAMPLE_BUCKETS < HEALTH_SAMPLE_THRESHOLD
+}
 
 // Low-volume protected milestones: never sampled and exempt from the shared session ceiling.
 const PROTECTED_MILESTONE_EVENTS: ReadonlySet<string> = new Set<EventName>([
@@ -46,6 +60,16 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
 const workflowOutcomeSlotsSeen = new Set<number>()
+const deletedChatsDiscardFailuresSeen = new Set<string>()
+
+function deletedChatsDiscardFailureKey(props: Readonly<Record<string, unknown>>): string | null {
+  if (props.failed !== true) {
+    return null
+  }
+  const stage = typeof props.stage === 'string' ? props.stage : ''
+  const reason = typeof props.failure_reason === 'string' ? props.failure_reason : ''
+  return `${stage}:${reason}`
+}
 
 function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string | undefined {
   if (props === null || typeof props !== 'object') {
@@ -61,7 +85,7 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
-  props: unknown,
+  props: Readonly<Record<string, unknown>>,
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.01 | 0.001 | 0 | 1 {
@@ -97,13 +121,20 @@ export function telemetryEventSampleRate(
     const slot = workflowOutcomeSlotFromProps(name, props)
     return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
   }
+  if (name === 'deleted_chats_discard') {
+    if (!isHealthSampled(savedTelemetry()?.installId)) {
+      return 0
+    }
+    const failureKey = deletedChatsDiscardFailureKey(props)
+    return failureKey !== null && deletedChatsDiscardFailuresSeen.has(failureKey) ? 0 : 1
+  }
   return 1
 }
 
 /** Call only once the event is queued, so a dropped first send leaves the next one exact. */
 export function noteTelemetryEventQueued(
   name: EventName,
-  props: unknown,
+  props: Readonly<Record<string, unknown>>,
   now: number,
   store: Store
 ): void {
@@ -115,6 +146,13 @@ export function noteTelemetryEventQueued(
     const slot = workflowOutcomeSlotFromProps(name, props)
     if (slot !== null) {
       workflowOutcomeSlotsSeen.add(slot)
+    }
+    return
+  }
+  if (name === 'deleted_chats_discard') {
+    const failureKey = deletedChatsDiscardFailureKey(props)
+    if (failureKey !== null) {
+      deletedChatsDiscardFailuresSeen.add(failureKey)
     }
     return
   }
@@ -147,4 +185,5 @@ export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   unattributedHookReasonsSeen.clear()
   workflowOutcomeSlotsSeen.clear()
+  deletedChatsDiscardFailuresSeen.clear()
 }

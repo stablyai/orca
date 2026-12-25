@@ -15911,8 +15911,10 @@
           "searchLanguages": "Buscar idiomas…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "No se completó el inicio de sesión de Codex",
           "codexSignInTimedOut": "El inicio de sesión de Codex tardó demasiado en terminar. Vuelve a intentarlo.",
           "codexSignInUnavailable": "El inicio de sesión de Codex no está disponible temporalmente. Vuelve a intentarlo en un minuto.",
+          "claudeSignInClosedEarly": "No se completó el inicio de sesión de Claude",
           "claudeSignInFailed": "Falló el inicio de sesión de Claude. Vuelve a intentarlo.",
           "claudeCliNotFound": "No se encontró la CLI de Claude Code. Instala Claude Code y asegúrate de que `{{command}}` esté en tu {{pathVariable}} (reinicia Orca si acabas de instalarlo) e inténtalo de nuevo."
         },
@@ -23778,7 +23780,7 @@
         "statusCanContinueNow": "{{agent}} ya puede continuar.",
         "titleCanContinueNow": "{{agent}} ya puede continuar",
         "turnOnAutoContinue": "Continuar automáticamente al restablecerse",
-        "titleLimitHit": "{{agent}} alcanzó el límite",
+        "titleLimitHit": "Límite de la cuenta alcanzado",
         "titleModelLimitHit": "Límite de {{model}} alcanzado",
         "titleUnnamedModelLimitHit": "Límite del modelo alcanzado",
         "titleIsBack": "{{agent}} vuelve a estar disponible",
