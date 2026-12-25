@@ -4,8 +4,8 @@ import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-se
 import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
-/** A name given in Codex itself (Desktop, `/rename`) reaches the chat as its provider's title. The
- *  title last seen stays on the record, so Codex's old name never undoes a name regenerated here. */
+/** A title Codex saved itself (a rename, or its own automatic one: the index holds both alike) names
+ *  the chat as any provider's does. The one last seen stays on the record, so it is taken only once. */
 export async function adoptCodexThreadNames(
   {
     store,
