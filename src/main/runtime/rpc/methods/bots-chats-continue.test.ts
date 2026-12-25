@@ -4,7 +4,7 @@ import type { OrcaSessionId } from '../../../../shared/agent-session/identity/or
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { BotChatContinueInConnector } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import {
   registerContinueInConnectorAdapter,
   type ContinueInConnectorAnchor
@@ -238,14 +238,14 @@ describe('bots.chats.continueInConnector RPC security boundaries', () => {
   })
 
   it('rejects worker sub-sessions without calling adapter', async () => {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'test run',
       coordinatorHandle: null,
       coordinatorPaneKey: `chat:${BOT_A_SESSION}`,
       coordinatorOrcaSessionId: BOT_A_SESSION
     })
-    const task = db.createTask({ runId: run.id, spec: 'worker task' })
-    db.createDispatchContext({
+    const task = db.tasks.createTask({ runId: run.id, spec: 'worker task' })
+    db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: `orca_session_id:${WORKER_SESSION}`,
       assigneePaneKey: `chat:${WORKER_SESSION}`,
