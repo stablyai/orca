@@ -1,4 +1,5 @@
 /** orcadFence reserves a target for its managed tunnel and refuses direct relay access. Claim only empty targets; existing state requires catalog migration. */
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   getManagedOrcadFenceEnvironmentId,
@@ -18,14 +19,13 @@ import {
 type ClaimStore = DependentStateStore &
   Pick<
     Store,
-    | 'allocateSshTargetGeneration'
     | 'flushPendingOrThrowAsync'
     | 'getFolderWorkspaces'
     | 'getRepos'
     | 'getSshTarget'
     | 'getSshTargets'
-    | 'updateSshTarget'
-  >
+  > &
+  StorePartsPick<{ sshTargets: 'allocateSshTargetGeneration' | 'updateSshTarget' }>
 
 export class SshTargetOrcadClaims {
   constructor(private readonly store: ClaimStore) {}
@@ -67,11 +67,11 @@ export class SshTargetOrcadClaims {
     if (owned && target.generation && !target.managedServerRemoved) {
       return target
     }
-    const claimed = this.store.updateSshTarget(targetId, {
+    const claimed = this.store.parts.sshTargets.updateSshTarget(targetId, {
       orcadFence: { environmentId },
       // A new claim is the user setting a server up again; lift any earlier removal hold.
       managedServerRemoved: undefined,
-      generation: target.generation ?? this.store.allocateSshTargetGeneration(),
+      generation: target.generation ?? this.store.parts.sshTargets.allocateSshTargetGeneration(),
       ...(deployName && !target.orcadProvisioning
         ? { orcadProvisioning: { requestId: environmentId, name: deployName } }
         : {})
@@ -88,8 +88,8 @@ export class SshTargetOrcadClaims {
     if (target.generation !== undefined) {
       return target.generation
     }
-    const generation = this.store.allocateSshTargetGeneration()
-    if (!this.store.updateSshTarget(targetId, { generation })) {
+    const generation = this.store.parts.sshTargets.allocateSshTargetGeneration()
+    if (!this.store.parts.sshTargets.updateSshTarget(targetId, { generation })) {
       throw new Error(`SSH target "${targetId}" disappeared while assigning its generation.`)
     }
     return generation
@@ -111,7 +111,9 @@ export class SshTargetOrcadClaims {
         })
       )
     }
-    const fenced = this.store.updateSshTarget(targetId, { orcadFence: { environmentId } })
+    const fenced = this.store.parts.sshTargets.updateSshTarget(targetId, {
+      orcadFence: { environmentId }
+    })
     if (!fenced) {
       throw new Error(`SSH target "${targetId}" disappeared while it was being fenced.`)
     }
@@ -123,7 +125,7 @@ export class SshTargetOrcadClaims {
     if (!target || getManagedOrcadFenceEnvironmentId(target) !== environmentId) {
       return null
     }
-    return this.store.updateSshTarget(targetId, {
+    return this.store.parts.sshTargets.updateSshTarget(targetId, {
       orcadFence: undefined,
       orcadProvisioning: undefined
     })
@@ -136,7 +138,7 @@ export class SshTargetOrcadClaims {
       return null
     }
     const owned = getManagedOrcadFenceEnvironmentId(target) === environmentId
-    return this.store.updateSshTarget(targetId, {
+    return this.store.parts.sshTargets.updateSshTarget(targetId, {
       ...(owned ? { orcadFence: undefined, orcadProvisioning: undefined } : {}),
       managedServerRemoved: { removedAt: new Date().toISOString() }
     })

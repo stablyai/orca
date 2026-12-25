@@ -20,6 +20,8 @@ import { translate } from '@/i18n/i18n'
 import { registerDictationComposerTarget } from '../../../dictation/dictation-insertion-target'
 import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-send'
 import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
+import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import { sendUnshownChatDraft } from '../../composer/submit/send-unshown-chat-draft'
 import { registerNativeChatComposerDestination } from '../../composer/focus/native-chat-composer-destination'
 import {
   textAfterPickedCommand,
@@ -185,7 +187,15 @@ export function useNativeChatComposerEditSession({
     }
     editSession.save()
   }, [draftScopeKey, editSession, isPickedSkill, refuseEditCommand])
-  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey)
+  const sendUnshown = async (intent?: NativeChatComposerSendIntent): Promise<boolean> =>
+    structuredTransport !== undefined &&
+    structuredTransport.sendBlockedReason === undefined &&
+    draftScopeKey === structuredAgentSessionDraftScopeKey(structuredTransport.sessionId) &&
+    !disabled &&
+    !submission.goalActive &&
+    !intent?.alternate &&
+    sendUnshownChatDraft(agent, structuredTransport)
+  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey, sendUnshown)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {

@@ -33,7 +33,7 @@ describe('Task/Dispatch concurrency', () => {
   it('reads a concurrent Task result before applying an explicit status correction', () => {
     const first = createDatabase()
     const concurrent = createDatabase(first.path)
-    const task = first.db.createTask({
+    const task = first.db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'concurrent status winner'
     })
@@ -44,18 +44,18 @@ describe('Task/Dispatch concurrency', () => {
       if (!concurrentWon && sql === 'BEGIN IMMEDIATE') {
         concurrentWon = true
         expect(
-          concurrent.db.updateTaskStatus(task.id, 'failed', 'concurrent winner')
+          concurrent.db.taskStatus.updateTaskStatus(task.id, 'failed', 'concurrent winner')
         ).toMatchObject({ status: 'failed' })
       }
       return exec(sql)
     })
 
-    expect(first.db.updateTaskStatus(task.id, 'completed')).toMatchObject({
+    expect(first.db.taskStatus.updateTaskStatus(task.id, 'completed')).toMatchObject({
       status: 'completed',
       result: 'concurrent winner'
     })
     expect(concurrentWon).toBe(true)
-    expect(first.db.getTask(task.id)).toMatchObject({
+    expect(first.db.tasks.getTask(task.id)).toMatchObject({
       status: 'completed',
       result: 'concurrent winner'
     })
@@ -64,7 +64,10 @@ describe('Task/Dispatch concurrency', () => {
   it('holds the Task status writer reservation through its lifecycle reads', () => {
     const first = createDatabase()
     const concurrent = createDatabase(first.path)
-    const task = first.db.createTask({ runId: 'run_legacy_local', spec: 'reserved status winner' })
+    const task = first.db.tasks.createTask({
+      runId: 'run_legacy_local',
+      spec: 'reserved status winner'
+    })
     const sqlite = sqliteFor(first.db)
     const exec = sqlite.exec.bind(sqlite)
     sqliteFor(concurrent.db).pragma('busy_timeout = 0')
@@ -73,19 +76,21 @@ describe('Task/Dispatch concurrency', () => {
       const result = exec(sql)
       if (!concurrentBlocked && sql === 'BEGIN IMMEDIATE') {
         concurrentBlocked = true
-        expect(() => concurrent.db.updateTaskStatus(task.id, 'failed', 'concurrent loser')).toThrow(
-          /database is locked/
-        )
+        expect(() =>
+          concurrent.db.taskStatus.updateTaskStatus(task.id, 'failed', 'concurrent loser')
+        ).toThrow(/database is locked/)
       }
       return result
     })
 
-    expect(first.db.updateTaskStatus(task.id, 'completed', 'reserved winner')).toMatchObject({
+    expect(
+      first.db.taskStatus.updateTaskStatus(task.id, 'completed', 'reserved winner')
+    ).toMatchObject({
       status: 'completed',
       result: 'reserved winner'
     })
     expect(concurrentBlocked).toBe(true)
-    expect(concurrent.db.getTask(task.id)).toMatchObject({
+    expect(concurrent.db.tasks.getTask(task.id)).toMatchObject({
       status: 'completed',
       result: 'reserved winner'
     })
@@ -93,7 +98,7 @@ describe('Task/Dispatch concurrency', () => {
 
   it('rolls back Dispatch failure when Task requeue fails', () => {
     const { db } = createDatabase()
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'atomic retry failure' })
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'atomic retry failure' })
     const dispatch = createRootDispatch(db, task.id, 'term_worker')
     sqliteFor(db).exec(`
       CREATE TRIGGER reject_task_requeue
@@ -104,11 +109,11 @@ describe('Task/Dispatch concurrency', () => {
       END;
     `)
 
-    expect(() => db.failDispatch(dispatch.id, 'must roll back')).toThrow(
+    expect(() => db.dispatchCompletion.failDispatch(dispatch.id, 'must roll back')).toThrow(
       'forced task requeue failure'
     )
-    expect(db.getTask(task.id)?.status).toBe('dispatched')
-    expect(db.getDispatchContextById(dispatch.id)).toMatchObject({
+    expect(db.tasks.getTask(task.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)).toMatchObject({
       status: 'dispatched',
       failure_count: 0,
       last_failure: null,
@@ -120,17 +125,17 @@ describe('Task/Dispatch concurrency', () => {
   it('does not let stale failure overwrite a completed worker report', () => {
     const first = createDatabase()
     const concurrent = createDatabase(first.path)
-    const task = first.db.createTask({
+    const task = first.db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'worker completion wins'
     })
-    const started = first.db.createStartingWorkerDispatch({
+    const started = first.db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
       startOptions: {}
     })
-    first.db.prepareStartingWorkerAuthority({
+    first.db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: started.dispatch.id,
       handle: 'term_worker',
       paneKey: 'tab_worker:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -140,7 +145,7 @@ describe('Task/Dispatch concurrency', () => {
       setupState: 'not_applicable',
       terminalOwnership: 'created'
     })
-    first.db.markWorkerDispatchReady(started.dispatch.id)
+    first.db.workerDispatches.markWorkerDispatchReady(started.dispatch.id)
     const sqlite = sqliteFor(first.db)
     const exec = sqlite.exec.bind(sqlite)
     let completionWon = false
@@ -148,7 +153,7 @@ describe('Task/Dispatch concurrency', () => {
       if (!completionWon && sql === 'BEGIN IMMEDIATE') {
         completionWon = true
         expect(
-          concurrent.db.settleWorkerReport({
+          concurrent.db.workerReports.settleWorkerReport({
             taskId: task.id,
             dispatchId: started.dispatch.id,
             outcome: 'succeeded',
@@ -160,18 +165,22 @@ describe('Task/Dispatch concurrency', () => {
     })
 
     expect(
-      first.db.failDispatch(started.dispatch.id, 'stale failure', { workerProcessExited: true })
+      first.db.dispatchCompletion.failDispatch(started.dispatch.id, 'stale failure', {
+        workerProcessExited: true
+      })
     ).toMatchObject({
       status: 'completed',
       failure_count: 0
     })
     expect(completionWon).toBe(true)
-    expect(first.db.getTask(task.id)).toMatchObject({
+    expect(first.db.tasks.getTask(task.id)).toMatchObject({
       status: 'completed',
       result: 'completed concurrently'
     })
-    expect(first.db.getWorkerDispatch(started.dispatch.id)?.state).toBe('succeeded')
-    expect(first.db.getDispatchContextById(started.dispatch.id)).toMatchObject({
+    expect(first.db.workerDispatches.getWorkerDispatch(started.dispatch.id)?.state).toBe(
+      'succeeded'
+    )
+    expect(first.db.dispatches.getDispatchContextById(started.dispatch.id)).toMatchObject({
       status: 'completed',
       last_failure: null
     })
@@ -179,7 +188,7 @@ describe('Task/Dispatch concurrency', () => {
 
   it('keeps nested dispatch failure atomic with its caller transaction', () => {
     const { db } = createDatabase()
-    const task = db.createTask({
+    const task = db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'nested atomic failure'
     })
@@ -187,13 +196,15 @@ describe('Task/Dispatch concurrency', () => {
     const sqlite = sqliteFor(db)
 
     sqlite.exec('BEGIN IMMEDIATE')
-    expect(db.failDispatch(dispatch.id, 'nested failure')).toMatchObject({ status: 'failed' })
+    expect(db.dispatchCompletion.failDispatch(dispatch.id, 'nested failure')).toMatchObject({
+      status: 'failed'
+    })
     expect(sqlite.isTransaction).toBe(true)
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('failed')
     sqlite.exec('ROLLBACK')
 
-    expect(db.getTask(task.id)?.status).toBe('dispatched')
-    expect(db.getDispatchContextById(dispatch.id)).toMatchObject({
+    expect(db.tasks.getTask(task.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)).toMatchObject({
       status: 'dispatched',
       failure_count: 0,
       last_failure: null
@@ -203,21 +214,21 @@ describe('Task/Dispatch concurrency', () => {
   it('serializes reminted-pane worker authority claims', () => {
     const first = createDatabase()
     const concurrent = createDatabase(first.path)
-    const losingTask = first.db.createTask({
+    const losingTask = first.db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'losing worker'
     })
-    const winningTask = first.db.createTask({
+    const winningTask = first.db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'winning worker'
     })
-    const loser = first.db.createStartingWorkerDispatch({
+    const loser = first.db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: losingTask.id,
       startOptions: {}
     })
-    const winner = concurrent.db.createStartingWorkerDispatch({
+    const winner = concurrent.db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: winningTask.id,
@@ -229,7 +240,7 @@ describe('Task/Dispatch concurrency', () => {
     vi.spyOn(sqlite, 'exec').mockImplementation((sql) => {
       if (!winnerClaimed && sql === 'BEGIN IMMEDIATE') {
         winnerClaimed = true
-        concurrent.db.prepareStartingWorkerAuthority({
+        concurrent.db.workerAuthority.prepareStartingWorkerAuthority({
           dispatchId: winner.dispatch.id,
           handle: 'term_reminted',
           paneKey: 'tab_new:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -244,7 +255,7 @@ describe('Task/Dispatch concurrency', () => {
     })
 
     expect(() =>
-      first.db.prepareStartingWorkerAuthority({
+      first.db.workerAuthority.prepareStartingWorkerAuthority({
         dispatchId: loser.dispatch.id,
         handle: 'term_original',
         paneKey: 'tab_old:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -255,20 +266,24 @@ describe('Task/Dispatch concurrency', () => {
         terminalOwnership: 'created'
       })
     ).toThrow(`already has an active dispatch (${winner.dispatch.id} for task ${winningTask.id})`)
-    expect(first.db.getDispatchContextById(loser.dispatch.id)).toMatchObject({
+    expect(first.db.dispatches.getDispatchContextById(loser.dispatch.id)).toMatchObject({
       assignee_handle: null,
       process_incarnation: null
     })
-    expect(first.db.getWorkerDispatch(loser.dispatch.id)).toMatchObject({
+    expect(first.db.workerDispatches.getWorkerDispatch(loser.dispatch.id)).toMatchObject({
       stage: 'accepted',
       agent_terminal_handle: null
     })
-    expect(first.db.getWorkerTerminalResourceByOwner(loser.dispatch.id)).toBeUndefined()
-    expect(first.db.getDispatchContextById(winner.dispatch.id)).toMatchObject({
+    expect(
+      first.db.workerTerminals.getWorkerTerminalResourceByOwner(loser.dispatch.id)
+    ).toBeUndefined()
+    expect(first.db.dispatches.getDispatchContextById(winner.dispatch.id)).toMatchObject({
       assignee_handle: 'term_reminted',
       process_incarnation: 'winner:1'
     })
-    expect(first.db.getWorkerTerminalResourceByOwner(winner.dispatch.id)).toMatchObject({
+    expect(
+      first.db.workerTerminals.getWorkerTerminalResourceByOwner(winner.dispatch.id)
+    ).toMatchObject({
       terminal_handle: 'term_reminted',
       ownership_state: 'owned'
     })

@@ -1,3 +1,8 @@
+import {
+  verifiedPushEdges,
+  checkedPRActionOutput,
+  incompletePrEvidence
+} from '../../../github/pr-watch/pr-action-output'
 import { capturePRPendingAction } from '../../../github/pr-watch/pr-pending-actions'
 import { withUncappedToolOutput } from '../output/journal-tool-output-cap'
 import type Database from '../../../sqlite/sync-database'
@@ -65,11 +70,24 @@ export function writeJournalDomainLifecycleItem(
     )
     .get(...prefix, itemId)
   const revision = Math.max(previous?.item.revision ?? 0, Number(tombstone?.revision ?? 0)) + 1
+  const evidence =
+    mutation.prActionOutput && mutation.body.kind === 'tool-call'
+      ? checkedPRActionOutput(mutation.body, mutation.prActionOutput)
+      : undefined
+  let body =
+    evidence &&
+    mutation.body.kind === 'tool-call' &&
+    incompletePrEvidence(mutation.body, evidence.urls)
+      ? { ...mutation.body, incompletePrEvidence: true as const }
+      : mutation.body
+  if (body.kind === 'tool-call' && verifiedPushEdges(body, evidence?.updates)) {
+    body = { ...body, verifiedPushEdges: true }
+  }
   const row: JournalItemRow = {
     kind: 'item',
     itemId: rawId,
     revision,
-    body: mutation.body,
+    body,
     ...journalRowBase(
       target.epoch,
       position.sequence,
@@ -83,7 +101,7 @@ export function writeJournalDomainLifecycleItem(
   const rendered = journalRenderItem(
     itemId,
     revision,
-    mutation.body,
+    body,
     row,
     mutation.turnScope,
     mutation.linkage,
@@ -108,7 +126,8 @@ export function writeJournalDomainLifecycleItem(
         target.sessionId,
         withUncappedToolOutput(storedItem, written),
         position.savedAt,
-        previous?.item.body
+        previous?.item.body,
+        evidence
       )
     }
   }

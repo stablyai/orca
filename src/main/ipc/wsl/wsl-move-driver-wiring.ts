@@ -14,10 +14,8 @@ import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
 import type { Store } from '../../persistence/loading-store/store'
 import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export'
-import {
-  setWslMoveSavedTextKeeper,
-  runGatedWslMoveDesktopRewritePass
-} from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import { setWslMoveSavedTextKeeper } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-rewrite-step'
 import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
 import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { ensureWslMoveStartupRegisteredInMain } from '../../persistence/moving-wsl-projects/startup/wsl-move-main-registration'
@@ -55,11 +53,13 @@ import {
 import { buildWslMoveShellHistoryBlobs } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-shell-history-blobs'
 import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/process-inspection'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { fullAppWindows, mainWindow, mainWindowWebContents } from '../../window/app-window-registry'
+import { getWorktreeMirrorDistro } from '../../workspaces/execution-host/project-runtime-git-options'
+import { fullAppWindows, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
-import { proveWslMoveExitedInApp } from './wsl-move-exit-proof-wiring'
+import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
+import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -73,9 +73,16 @@ import {
   setWslMoveReloadLanding,
   setWslMoveReloadableWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { wslMovedWindowItems } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-window-items'
 import { makeTerminalScrollbackSnapshotRef } from '../../pty/scrollback/terminal-scrollback-snapshots'
 import { pauseWorkspacesForProjectMove } from '../../window/renderer-relays/project-move-pause'
+import {
+  resumeProjectMovePausedWorkspaces,
+  secondWindowTitleOfTab,
+  windowsDrawingWorkspace
+} from './wsl-move-workspace-windows'
 import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-table'
+import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isWslDistroRegistered } from '../../wsl/discovery/wsl-distro-registry-id'
 import { ptyPaneKey } from '../../pty/pane/key-state'
 import { tryGetProviderForPty } from '../../providers/pty/registry'
@@ -89,23 +96,27 @@ const unsavedEditsKeeper =
       cutover
     )
 
+const isMainWindow = (senderId: number): boolean => mainWindowWebContents()?.id === senderId
+
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
 export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
   setWslMoveReloadableWindows(() =>
     fullAppWindows().map(({ window }) => wslMoveReloadableWindow(window.webContents))
   )
-  setWslMoveReloadLanding(() => leaveSettingsForWslMoveReload(store))
+  setWslMoveReloadLanding(() => {
+    leaveSettingsForWslMoveReload(store)
+    // Else a second window reopens on ids that are gone from here, and so empty.
+    runtime.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
+  })
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveHandlers(
     () => app.getPath('userData'),
-    (senderId) => mainWindowWebContents()?.id === senderId,
+    isMainWindow,
     () => createWslMoveDriverDeps(store, runtime, 'user', 'move'),
     () => store.getSettings()
   )
-  registerWslMoveWorktreeRepairHandler(
-    store,
-    (senderId) => mainWindowWebContents()?.id === senderId
-  )
+  registerWslMoveWorktreeRepairHandler(store, isMainWindow)
+  registerWslMoveKeptEditsHandler(store, runtime, () => app.getPath('userData'), isMainWindow)
   registerWslMoveOrchestrator(store, (hostConnect) =>
     createWslMoveDriverDeps(store, runtime, hostConnect, 'move')
   )
@@ -168,31 +179,53 @@ export function createWslMoveDriverDeps(
         }
       : {}),
     scrollbackBytes: async (tabId, leafId) =>
-      (await store.statTerminalScrollbackSnapshotSize(
+      (await store.parts.sessions.statTerminalScrollbackSnapshotSize(
         makeTerminalScrollbackSnapshotRef(tabId, leafId)
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
     dispatches: () =>
-      (runtime.getExistingOrchestrationDb()?.listLegacyWorkerTerminalRecoveryRows() ?? []).map(
-        (row) => ({
-          dispatchId: row.dispatch_id,
-          worktreeId: row.worktree_id,
-          state: row.worker_state
-        })
-      )
+      (
+        runtime
+          .getExistingOrchestrationDb()
+          ?.terminalRecovery.listLegacyWorkerTerminalRecoveryRows() ?? []
+      ).map((row) => ({
+        dispatchId: row.dispatch_id,
+        worktreeId: row.worktree_id,
+        state: row.worker_state
+      }))
   }
+  const pausedByThisRun = new Set<string>()
+  const terminalName = (sessionId: string): string | null =>
+    wslMoveTerminalName(store.getWorkspaceSession(), sessionId, (worktreeId, tabId) =>
+      secondWindowTitleOfTab(runtime, worktreeId, tabId)
+    )
   return {
     userDataPath,
     readCatalog: () => ({
       repos: store.getRepos(),
       folderWorkspaces: store.getFolderWorkspaces(),
       projectGroups: store.getProjectGroups(),
-      savedTabs: wslMoveOpenableTabs(store)
+      savedTabs: wslMoveOpenableTabs(store),
+      gitDistroOf: (repo) => getWorktreeMirrorDistro(store, repo)
     }),
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
     exportManifest: (request) => exportWslMoveManifest(store, request),
+    crossProjectRows: () => ({
+      automations: store.listAutomations(),
+      runs: store.listAutomationRuns(),
+      lineage: [
+        ...Object.values(store.getAllWorktreeLineage()).map((row) => ({
+          child: row.worktreeId,
+          parent: row.parentWorktreeId
+        })),
+        ...Object.values(store.getAllWorkspaceLineage()).map((row) => ({
+          child: row.childWorkspaceKey,
+          parent: row.parentWorkspaceKey
+        }))
+      ]
+    }),
     ...wslMoveMappedDrivePorts(store),
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
     refreshTerminals: () => runtime.wslMoveTerminals.refresh(),
@@ -205,17 +238,22 @@ export function createWslMoveDriverDeps(
       holdsUnsavedText(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), file),
     quiesce: {
       sleepWorkspaces: async (workspaceIds, pausedIds) => {
-        const window = mainWindow()
-        if (!window) {
-          throw new Error('renderer_unavailable')
+        for (const id of workspaceIds) {
+          pausedByThisRun.add(id)
         }
-        // Main's pause barrier: keeps browser tabs and waits for the window's session to persist.
-        const outcomes = await pauseWorkspacesForProjectMove(window, runtime, workspaceIds)
+        // Main's pause barrier: keeps browser tabs and waits for each window's session to persist.
+        const outcomes = await pauseWorkspacesForProjectMove(
+          (worktreeId) => windowsDrawingWorkspace(runtime, worktreeId),
+          runtime,
+          workspaceIds
+        )
         const slept = await wslMoveSleepFailures(outcomes, {
           store,
           pausedIds,
           stopChats: (worktreeId) => runtime.stopLocalWorkspaceChats(worktreeId),
           exitCheckFollows: use === 'move',
+          distroRunningState: (distro) =>
+            readWslDistroRunningState(distro, { startedAfter: performance.now() }),
           refreshTerminals: () => runtime.wslMoveTerminals.refreshAfterSleep(),
           hasLiveTerminal: (worktreeId) => runtime.wslMoveTerminals.list([worktreeId]).length > 0
         })
@@ -229,6 +267,7 @@ export function createWslMoveDriverDeps(
       },
       livePtyIds: (workspaceIds) =>
         runtime.wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
+      terminalName,
       captureRestoreHints: (panes, distro, mappedDrives) =>
         captureWslMoveRestoreHints(
           new HistoryReader(getDaemonHistoryDir()),
@@ -237,13 +276,13 @@ export function createWslMoveDriverDeps(
           mappedDrives
         ),
       proveExited: (scope) =>
-        proveWslMoveExitedInApp(store, scope, () =>
+        proveWslMoveExitedInApp(store, scope, terminalName, () =>
           [...scope.workspaceKeys].every((key) =>
             isWslMoveProjectFenced(store, wslMoveProjectRefForWorkspace(key))
           )
         )
     },
-    snapshots: store,
+    snapshots: store.parts.orcadSourceExport,
     sleptScrollback: (panes, distro, migrationId, workspaceIds, reported, mappedDrives) =>
       readWslMoveSleptScrollbackFromHistory(
         new HistoryReader(getDaemonHistoryDir()),
@@ -268,6 +307,7 @@ export function createWslMoveDriverDeps(
     progress: (event: WslMoveProgressEvent) => {
       sendToMainWindow(WSL_MOVE_PROGRESS_CHANNEL, event)
     },
+    resumePausedWorkspaces: (when) => resumeProjectMovePausedWorkspaces(pausedByThisRun, when),
     newMigrationId: () => randomUUID(),
     now: () => new Date()
   }

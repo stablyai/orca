@@ -19,27 +19,27 @@ afterEach(() => db.close())
 describe('handing a closed chat’s Runs over', () => {
   it('sends its workers’ reports, already pointed or still to come, to the chat that reads now', () => {
     db = new OrchestrationDb(':memory:')
-    const own = db.createRun({
+    const own = db.runs.createRun({
       objective: 'home work',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: HOME
     })
-    const room = db.createRun({
+    const room = db.runs.createRun({
       objective: 'room work',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: CLOSED
     })
-    const task = db.createTask({ runId: room.id, spec: 'work' })
-    const dispatch = db.createDispatchContext({
+    const task = db.tasks.createTask({ runId: room.id, spec: 'work' })
+    const dispatch = db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'term_worker',
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
     // A report the closed chat was pointed at but never read.
-    const pointed = db.insertMessage({
+    const pointed = db.messages.insertMessage({
       runId: room.id,
       from: 'term_worker',
       to: dispatchReportMailbox(db, dispatch),
@@ -50,16 +50,16 @@ describe('handing a closed chat’s Runs over', () => {
 
     expect(handOverCoordinatorChatRuns(db, CLOSED, HOME)).toBe(true)
 
-    expect(db.runsBoundToCoordinator(party(CLOSED))).toEqual([])
+    expect(db.runs.runsBoundToCoordinator(party(CLOSED))).toEqual([])
     expect(
-      db
+      db.runs
         .runsBoundToCoordinator(party(HOME))
         .map((run) => run.id)
         .toSorted()
     ).toEqual([own.id, room.id].toSorted())
-    expect(currentRunCoordinatorOrcaSessionId(db.getRun(room.id)!)).toBe(HOME)
+    expect(currentRunCoordinatorOrcaSessionId(db.runs.getRun(room.id)!)).toBe(HOME)
     expect(dispatchReportMailbox(db, dispatch)).toBe(`run:${room.id}`)
-    expect(db.getMessageById(pointed.id)).toMatchObject({ read: 0, delivered_at: null })
+    expect(db.inbox.getMessageById(pointed.id)).toMatchObject({ read: 0, delivered_at: null })
     expect(handOverCoordinatorChatRuns(db, CLOSED, HOME)).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import type { RemoteTerminalViewer } from '../../../terminal/layout/terminal-view-presence'
+import type { RemoteTerminalViewer } from '../../../terminal/view/remote-terminal-viewers'
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
 import type {

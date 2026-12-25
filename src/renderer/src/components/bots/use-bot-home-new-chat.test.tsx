@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
   }))
 }))
 
-vi.mock('./use-bot-chat-identity', () => ({
+vi.mock('./chats/use-bot-chat-identity', () => ({
   useBotChatIdentity: () => mocks.bot
 }))
 vi.mock('@/lib/bot-hosts', () => ({

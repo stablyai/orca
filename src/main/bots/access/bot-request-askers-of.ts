@@ -5,9 +5,13 @@ import {
   distinctAskers,
   OWNER_ACTS_FOR,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
+} from '../../../shared/bots/access/bot-acts-for'
 import type { BotActingTurn, BotRequestActsFor } from './bot-request-asker'
-import { typedInOrcaByPerson, typedOnAnotherDevice, type PersonSends } from '../bot-typed-in-orca'
+import {
+  typedInOrcaByPerson,
+  typedOnAnotherDevice,
+  type PersonSends
+} from '../turns/bot-typed-in-orca'
 
 /** The turn's askers, and someone Orca can't name when a paired device it can't place as the owner or
  *  a teammate typed in the turn, so the receiving bot never reads the request as the owner's. */

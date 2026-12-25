@@ -1,4 +1,4 @@
-import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import { forgetBrowserAgentPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,
@@ -82,8 +82,10 @@ export function buildLayoutFrameStorePatch(
   newRowFields: (tabId: string) => Partial<TerminalTab> | null = () => null,
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
   held: HeldDrawnTabs = NO_HELD_TABS,
-  /** Another window shows some of the workspace's tabs, with their unsaved text. */
-  isSplitAcrossWindows: (key: string) => boolean = () => false
+  /** Set when frames bring a text only with the file's tab. */
+  arrivingFileIds: ReadonlySet<string> | false = false,
+  /** Another window shows the workspace or some of its tabs, with their unsaved text. */
+  isShownInAnotherWindow: (key: string) => boolean = () => false
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
@@ -183,17 +185,18 @@ export function buildLayoutFrameStorePatch(
   const editorElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const isDrawn = (id: string): boolean =>
     builtFileIds.has(id) || stillShown.has(id) || pendingEntities.has(id) || editorElsewhere(id)
+  // Asks the frame, not `built`: a held tab keeps a workspace there that moved to another window.
+  const leftThisWindow = (key: string): boolean =>
+    frameSlices.groupsByWorktree[key] === undefined || isShownInAnotherWindow(key)
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
   const droppedFileIds: string[] = []
   for (const file of state.openFiles) {
     const wasShown = shown.has(file.id)
     const movedText =
-      file.fromProjectMove === true && built.groupsByWorktree[file.worktreeId] !== undefined
-        ? unseenMovedText(file, state.editorDrafts)
-        : undefined
+      file.fromProjectMove === true ? unseenMovedText(file, state.editorDrafts) : undefined
     const drawn = (wasShown || movedText !== undefined) && isDrawn(file.id)
-    const recover = movedText !== undefined && !drawn && !isSplitAcrossWindows(file.worktreeId)
+    const recover = movedText !== undefined && !drawn && !leftThisWindow(file.worktreeId)
     if (recover) {
       const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
       drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, movedText)]
@@ -214,15 +217,18 @@ export function buildLayoutFrameStorePatch(
   }
   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
   const { files: patchedFiles, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
-    state,
+    state: patch.strandedEditorDrafts
+      ? { ...state, strandedEditorDrafts: patch.strandedEditorDrafts }
+      : state,
     built,
     keptFiles,
     addedFiles,
-    droppedFileIds
+    droppedFileIds,
+    arrivingFileIds: arrivingFileIds || null
   })
   const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, isSplitAcrossWindows)
+    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, leftThisWindow)
   }
   if (
     files.length !== state.openFiles.length ||

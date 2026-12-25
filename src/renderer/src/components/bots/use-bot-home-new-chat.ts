@@ -10,7 +10,7 @@ import type { Bot } from '#shared/bot-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
 import { openBotChatTab } from './bot-session-open'
-import { useBotChatIdentity } from './use-bot-chat-identity'
+import { useBotChatIdentity } from './chats/use-bot-chat-identity'
 
 async function focusReplacementHome(
   bot: Bot & { hostId: Parameters<typeof openBotHomeTab>[0]['hostId'] },

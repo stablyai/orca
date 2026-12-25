@@ -17,6 +17,7 @@ import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
 import { readRemoteUrl } from './remote-url-read-cache'
 import { gitReportedPath } from '../source-control/git-pathspec'
+import { readTrackedLetterCase } from '../source-control/tracked-letter-case'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
@@ -168,24 +169,28 @@ export async function getRemoteFileUrl(
   options: LocalGitExecOptions = {}
 ): Promise<string | null> {
   const target = await getRemoteFileTarget(repoPath, options)
-  return target
-    ? buildHostedRemoteFileUrl(
-        target.remote,
-        gitReportedPath(relativePath, repoPath, options),
-        target.ref,
-        line,
-        endLine,
-        target.atBranch
-      )
-    : null
+  if (!target) {
+    return null
+  }
+  // Hosted paths are case-sensitive even where this computer's are not.
+  const trackedPath = await readTrackedLetterCase(repoPath, relativePath, options)
+  return buildHostedRemoteFileUrl(
+    target.remote,
+    trackedPath ?? gitReportedPath(relativePath, repoPath, options),
+    target.ref,
+    line,
+    endLine,
+    target.atBranch
+  )
 }
 
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
-  const remoteUrl = await getRemoteUrl(repoPath)
-  if (!remoteUrl) {
-    return null
-  }
-  const remote =
-    parseHostedRemote(remoteUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl))
+  const originUrl = await getRemoteUrl(repoPath)
+  const origin =
+    originUrl === null
+      ? null
+      : (parseHostedRemote(originUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, originUrl)))
+  // A repo can keep its web host under any other remote name.
+  const remote = origin ?? (await getRemoteFileTarget(repoPath, {}, sha))?.remote ?? null
   return buildHostedRemoteCommitUrl(remote, sha)
 }

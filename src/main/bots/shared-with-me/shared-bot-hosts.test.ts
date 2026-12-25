@@ -8,7 +8,7 @@ import { UNREADABLE_ANSWER } from '../../connector-cloud/connector-cloud-request
 import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { SHARED_BOT_HOSTS_FILENAME, SharedBotHostStore } from './shared-bot-host-store'
 import { removeOldSharedBotHomes } from './shared-bot-home-cleanup'
-import { SHARED_HOSTS_HOLD_WHILE_AWAY } from '../../../shared/bots/shared-bot-hosts'
+import { SHARED_HOSTS_HOLD_WHILE_AWAY } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { SharedBotHostEntry } from './shared-bot-host-store'
 import { ACCEPT_RETRY_MS, nextPairingStep, sendsHeld, type MineShare } from './shared-bot-pairing'
