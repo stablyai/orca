@@ -11,6 +11,7 @@ import type { AcpAgentError } from '../transport/acp-errors'
 import { acpSelectChoices } from '../options/acp-select-choices'
 import type { AcpDialect, AcpTurnEnding } from './acp-dialect'
 
+const INVALID_PARAMS = -32602
 const RATE_LIMITED = -31001
 const SESSION_OPEN_ELSEWHERE = -31011
 const SESSION_ENDED = -31013
@@ -132,5 +133,7 @@ export const MISTRAL_VIBE_ACP_DIALECT: AcpDialect = {
       : undefined,
   sessionLost: (error) => error.code === SESSION_ENDED,
   // A terminal holds the conversation; a replacement would drop it.
-  reopenRefusedKeepSession: (error) => error.code === SESSION_OPEN_ELSEWHERE
+  reopenRefusedKeepSession: (error) => error.code === SESSION_OPEN_ELSEWHERE,
+  reopenFoundNoSession: (error) =>
+    error.code === INVALID_PARAMS && error.message.startsWith('Session not found: ')
 }

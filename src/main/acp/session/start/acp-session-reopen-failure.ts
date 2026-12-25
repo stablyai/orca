@@ -32,8 +32,7 @@ import { providerRequestTimeoutOf } from '../../../provider-process/provider-req
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { withAcpStartupDiagnostic } from './acp-startup-diagnostic'
 
-// Mistral Vibe reports an unknown session as invalid params.
-const ACP_SESSION_NOT_FOUND_CODES = [-32002, -32602]
+const ACP_RESOURCE_NOT_FOUND = -32002
 // Without a `cwd`, OpenCode 2.x lists every folder's sessions.
 const sessionListPage = lazyZodSchema(() =>
   z.object({
@@ -102,6 +101,7 @@ export async function reopenAcpSession<Opened>(input: {
         over: connection.closed || connection.exited || input.abandoned(),
         now: input.now(),
         warn: input.warn,
+        sessionNotFound: error instanceof AcpAgentError && dialect.reopenFoundNoSession?.(error),
         ...(input.catchUpOnRestoreFailure ? { catchUp: true } : {})
       })
     }
@@ -116,6 +116,7 @@ export async function acpReopenTakeover(
     now: number
     warn: (fields: { scope: string; error?: unknown; reason?: string; detail?: string }) => void
     catchUp?: boolean
+    sessionNotFound?: boolean
   }
 ): Promise<Pick<AgentSessionProviderHandleLink, 'supersedesKey' | 'replaces'>> {
   if (temporaryAcpProviderAnswer(error)) {
@@ -136,7 +137,7 @@ export async function acpReopenTakeover(
   }
   if (
     error instanceof AcpRpcError &&
-    ACP_SESSION_NOT_FOUND_CODES.includes(error.code) &&
+    (error.code === ACP_RESOURCE_NOT_FOUND || start.sessionNotFound) &&
     (await resume.mayBeUnsaved())
   ) {
     return { supersedesKey: resume.key }
