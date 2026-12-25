@@ -245,13 +245,39 @@ export function createUnifiedSessionTabsProjection() {
   })
 }
 
+function differsOnlyByInlineFavicon<T extends { faviconUrl?: string | null }>(
+  prev: T,
+  next: T
+): boolean {
+  return (
+    prev === next ||
+    (areInlineFavicons(prev.faviconUrl, next.faviconUrl) &&
+      !changedOutsideTitle(prev, next, ['faviconUrl']))
+  )
+}
+
 export function createBrowserSessionTabsProjection() {
   type BrowserTab = BrowserPage | BrowserWorkspace
   return createWorktreeTabBucketProjection<BrowserTab, BrowserTab>({
     projectTab: (tab) => tab,
-    isSameProjectedTab: (prev, next) =>
-      prev === next ||
-      (areInlineFavicons(prev.faviconUrl, next.faviconUrl) &&
-        !changedOutsideTitle(prev, next, ['faviconUrl']))
+    isSameProjectedTab: differsOnlyByInlineFavicon
   })
+}
+
+export function createBrowserSessionHistoryProjection() {
+  let source: AppState['browserUrlHistory'] | null = null
+  let projected: AppState['browserUrlHistory'] = []
+  return (next: AppState['browserUrlHistory']): AppState['browserUrlHistory'] => {
+    if (source !== next) {
+      source = next
+      const previous = projected
+      if (
+        previous.length !== next.length ||
+        next.some((entry, index) => !differsOnlyByInlineFavicon(previous[index], entry))
+      ) {
+        projected = next
+      }
+    }
+    return projected
+  }
 }

@@ -7,7 +7,6 @@ import {
   preserveBrowserPageLoadingOwner,
   revokeBrowserPageLoadingOwner
 } from '@/lib/browser/browser-page-loading-ownership'
-import { areInlineFavicons } from '../../../../../../shared/browser/browser-favicon-url'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import {
   browserWorkspaceMirrorFieldsEqual,
@@ -132,11 +131,7 @@ export function createBrowserPageStateActions(
             (entry) => entry.normalizedUrl === normalizedPageUrl
           )
           const historyEntry = s.browserUrlHistory[historyIndex]
-          if (
-            historyEntry &&
-            historyEntry.faviconUrl !== updates.faviconUrl &&
-            !areInlineFavicons(historyEntry.faviconUrl, updates.faviconUrl)
-          ) {
+          if (historyEntry && historyEntry.faviconUrl !== updates.faviconUrl) {
             nextState.browserUrlHistory = s.browserUrlHistory.map((entry, index) =>
               index === historyIndex ? { ...entry, faviconUrl: updates.faviconUrl } : entry
             )

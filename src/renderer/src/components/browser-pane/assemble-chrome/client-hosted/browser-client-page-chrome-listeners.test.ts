@@ -66,10 +66,13 @@ function loopbackGuest({ committed = true } = {}) {
   const emitIcon = (favicons = ['http://127.0.0.1:3773/favicon.ico']): void => {
     webview.dispatchEvent(Object.assign(new Event('page-favicon-updated'), { favicons }))
   }
-  const navigate = (url: string): void => {
+  const startNavigation = (url: string): void => {
     webview.dispatchEvent(
       Object.assign(new Event('did-start-navigation'), { isMainFrame: true, isInPlace: false, url })
     )
+  }
+  const navigate = (url: string): void => {
+    startNavigation(url)
     setUrl(url)
     commit(url)
   }
@@ -87,7 +90,18 @@ function loopbackGuest({ committed = true } = {}) {
   const finishLoad = (): void => {
     webview.dispatchEvent(new Event('did-finish-load'))
   }
-  return { webview, answers, bind, emitIcon, navigate, commitReload, finishLoad }
+  return {
+    webview,
+    answers,
+    bind,
+    setUrl,
+    commit,
+    emitIcon,
+    startNavigation,
+    navigate,
+    commitReload,
+    finishLoad
+  }
 }
 
 it('never clears the icon while a guest read is pending or cached', async () => {
@@ -224,6 +238,20 @@ it('never shows a missed icon on another site', () => {
   const pane = guest.bind()
   guest.finishLoad()
   expect(pane.shown).toEqual([])
+  pane.unbind()
+})
+
+it('clears an icon the old page showed again while the next site was still loading', () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon(['https://cdn.example.com/icon.png'])
+  guest.startNavigation('https://example.com/')
+  guest.finishLoad()
+  guest.setUrl('https://example.com/')
+  guest.commit('https://example.com/')
+  guest.finishLoad()
+  expect(pane.shown.at(-1)).toBeNull()
+  expect(pane.published.at(-1)).toBeNull()
   pane.unbind()
 })
 

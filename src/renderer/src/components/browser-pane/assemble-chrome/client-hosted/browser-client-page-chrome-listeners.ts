@@ -125,6 +125,15 @@ export function bindBrowserClientPageChromeListeners(
     }
   }
   const onDidNavigate = (event: { url?: string }): void => {
+    // The old page can finish loading, and show its icon again, after this navigation started.
+    const source = faviconSourceByGuest.get(webview)
+    if (
+      source &&
+      event.url &&
+      browserNavigationLeavesFaviconOrigin(source.documentUrl, event.url)
+    ) {
+      clearFavicon()
+    }
     if (isChromeExtensionPageUrl(event.url)) {
       showExtensionPageFavicon()
     }

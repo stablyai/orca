@@ -1,6 +1,7 @@
 import type { AppState } from '../../../store/types'
 import { SESSION_RELEVANT_FIELDS, shouldPersistWorkspaceSession } from './workspace-session'
 import {
+  createBrowserSessionHistoryProjection,
   createBrowserSessionTabsProjection,
   createTerminalSessionTabsProjection,
   createUnifiedSessionTabsProjection,
@@ -82,6 +83,7 @@ export function createSessionWriteSubscriber({
   const browserHandlesProjection = createBrowserSessionHandlesProjection()
   const browserTabsProjection = createBrowserSessionTabsProjection()
   const browserPagesProjection = createBrowserSessionTabsProjection()
+  const browserHistoryProjection = createBrowserSessionHistoryProjection()
   const reposOwnershipProjection = createReposSessionOwnershipProjection<AppState['repos']>()
   const worktreesOwnershipProjection =
     createWorktreesSessionOwnershipProjection<AppState['worktreesByRepo']>()
@@ -124,11 +126,13 @@ export function createSessionWriteSubscriber({
                     ? browserTabsProjection.project(state.browserTabsByWorktree)
                     : key === 'browserPagesByWorkspace'
                       ? browserPagesProjection.project(state.browserPagesByWorkspace)
-                      : key === 'repos'
-                        ? reposOwnershipProjection(state.repos)
-                        : key === 'worktreesByRepo'
-                          ? worktreesOwnershipProjection(selectWorktreesByRepo(state))
-                          : value
+                      : key === 'browserUrlHistory'
+                        ? browserHistoryProjection(state.browserUrlHistory)
+                        : key === 'repos'
+                          ? reposOwnershipProjection(state.repos)
+                          : key === 'worktreesByRepo'
+                            ? worktreesOwnershipProjection(selectWorktreesByRepo(state))
+                            : value
     }
     return { terminalTabs, unifiedTabs, ptyIds, lastKnownRelay, next }
   }

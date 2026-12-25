@@ -403,6 +403,7 @@ it('saves an animated inline icon once, and its newest frame with the next real 
     }
     expect(swapWrites).toBe(0)
     expect(store.getState().browserPagesByWorkspace['browser-1']?.[0]?.faviconUrl).toBe(frame(39))
+    expect(store.getState().browserUrlHistory[0]?.faviconUrl).toBe(frame(39))
 
     expect(await writesAfter({ title: 'Renamed' })).toBe(1)
     const saved = writes.at(-1)?.patch
