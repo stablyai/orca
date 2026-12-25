@@ -28,6 +28,7 @@ import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
+import { runTrackedWslMovePreview } from '../../telemetry/wsl-move-preview-telemetry'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { readWslBridgeDistroRegistrations } from '../../wsl/discovery/wsl-bridge-distro-registrations'
 
@@ -128,7 +129,11 @@ function registerWslMoveDriverHandlers(
       const parsed = parseWslMoveRequest(request)
       return (
         refuseNewMove(event) ??
-        (parsed && driverDeps ? previewWslMove(driverDeps(), parsed) : invalidRequest())
+        (parsed && driverDeps
+          ? runTrackedWslMovePreview(parsed.distro, 'user', () =>
+              previewWslMove(driverDeps(), parsed)
+            )
+          : invalidRequest())
       )
     }
   )

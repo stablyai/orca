@@ -1,6 +1,9 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { deleteUntouchedUntitledFile } from '@/store/slices/editor/tabs/untitled-file-cleanup'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import {
   assertEditorFileOperationCurrent,
@@ -26,16 +29,17 @@ function closedUnsavedFilesToastTitle(count: number, workspace: string): string 
   )
 }
 
-/** Recovery creates new files only in the active workspace, never at the removed paths; `asDirtyDrafts` keeps the text unsaved in an empty untitled file. */
+/** Recovery creates new files only in the file's named workspace or the active one, never at the removed paths; `asDirtyDrafts` keeps the text unsaved in an empty untitled file. */
 export async function reopenClosedUnsavedFiles(
   closed: readonly ClosedUnsavedFile[],
   { asDirtyDrafts = false }: { asDirtyDrafts?: boolean } = {}
 ): Promise<ClosedUnsavedFile[]> {
   const failed: ClosedUnsavedFile[] = []
   for (const file of closed) {
+    let emptyFile: OpenFile | undefined
     try {
       const state = useAppStore.getState()
-      const worktreeId = state.activeWorktreeId
+      const worktreeId = file.workspace?.worktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
         throw new Error('No active workspace')
       }
@@ -43,17 +47,18 @@ export async function reopenClosedUnsavedFiles(
         state,
         worktreeId,
         undefined,
-        false
+        false,
+        file.workspace?.executionHostId
       )
       // Use provenance ownership so a same-ID workspace on another host cannot supply the recovery path.
       const ownerHostId = operationProvenance.generation.route.executionHostId
-      const activeHostId = state.activeWorkspaceExecutionHostId
+      const wantedHostId = file.workspace?.executionHostId ?? state.activeWorkspaceExecutionHostId
       const worktree = state.getKnownWorktreeById(
         worktreeId,
-        ownerHostId ?? activeHostId ?? undefined
+        ownerHostId ?? wantedHostId ?? undefined
       )
-      if (!worktree || (ownerHostId && activeHostId && activeHostId !== ownerHostId)) {
-        throw new Error('Active workspace owner is ambiguous')
+      if (!worktree || (ownerHostId && wantedHostId && wantedHostId !== ownerHostId)) {
+        throw new Error('Workspace owner is ambiguous')
       }
       const context = getEditorFileOperationContext(
         state,
@@ -85,11 +90,19 @@ export async function reopenClosedUnsavedFiles(
             )
         }
       )
+      if (asDirtyDrafts) {
+        emptyFile = {
+          ...fileInfo,
+          id: fileInfo.filePath,
+          isDirty: false,
+          runtimeEnvironmentId:
+            context.target.kind === 'environment' ? context.target.environmentId : undefined
+        }
+      }
       const store = useAppStore.getState()
       const fileId = await store.openFile(fileInfo, { preview: false, focusEditor: !asDirtyDrafts })
       if (!fileId) {
-        failed.push(file)
-        continue
+        throw new Error('The file did not open')
       }
       if (asDirtyDrafts) {
         const runtimeEnvironmentId = useAppStore
@@ -102,8 +115,15 @@ export async function reopenClosedUnsavedFiles(
         store.setEditorDraft(fileId, file.content)
         store.markFileDirty(fileId, true)
       }
+      await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, fileId, resolve))
+      if (!useAppStore.getState().openFiles.some((open) => open.id === fileId)) {
+        throw new Error('The layout refused its tab')
+      }
     } catch (error) {
       failed.push(file)
+      if (emptyFile) {
+        deleteUntouchedUntitledFile(useAppStore.getState, emptyFile)
+      }
       console.warn('[editor] could not reopen closed unsaved file', {
         filePath: file.filePath,
         error
