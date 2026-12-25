@@ -185,8 +185,7 @@ export function planSidebarFeedRows(
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
-      workspaceStatus: (row) =>
-        feedWorktreeStatus(index, row, defaultHostId, view.workspaceStatuses),
+      workspaceStatus: (w) => feedWorktreeStatus(index, w, defaultHostId, view.workspaceStatuses),
       isSleeping: (worktree) => {
         if (ownershipFilter.isWorktreeForeignOwned(worktree, resolveWorktreeHostId(worktree))) {
           return false
