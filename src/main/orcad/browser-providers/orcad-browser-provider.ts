@@ -288,7 +288,9 @@ export async function resolveOrcadBrowserProvider(
     return declined(electronFailure ?? { reason: 'unconfigured' })
   }
 
-  const agentBrowserPath = (options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary)()
+  const agentBrowserPath = (options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary)(
+    environment.ORCA_AGENT_BROWSER_EXECUTABLE?.trim()
+  )
   if (!agentBrowserPath) {
     return declined({ reason: 'driver_missing' })
   }

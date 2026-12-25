@@ -46,7 +46,7 @@ const BROWSER_UNAVAILABLE_MESSAGES: Record<RuntimeBrowserUnavailableReason, stri
   unconfigured:
     'Browser automation has no backend on this host. Install the Orca desktop app, or set ORCA_BROWSER_EXECUTABLE to a Chromium executable.',
   driver_missing:
-    'ORCA_BROWSER_EXECUTABLE is set, but the bundled agent-browser driver is missing or not executable on this host, so Chromium cannot be driven.',
+    'ORCA_BROWSER_EXECUTABLE is set, but no executable agent-browser driver was found. Set ORCA_AGENT_BROWSER_EXECUTABLE to the absolute path of the agent-browser binary on this host.',
   executable_not_found: 'ORCA_BROWSER_EXECUTABLE points at a path that does not exist.',
   executable_not_executable:
     'ORCA_BROWSER_EXECUTABLE points at a file that is not executable by this host.',
