@@ -18,7 +18,8 @@ type FolderWorkspaceCardPrDisplayArgs = {
   folderIdentity: string
   /** selectSidebarChildrenByParentIdentity */
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
-  repoMap: ReadonlyMap<string, Repo>
+  /** getIndexedRepoMap */
+  repoMap: Map<string, Repo>
   hostedReviewCache: AppState['hostedReviewCache'] | null
   prCache: AppState['prCache'] | null
   settings?: AppState['settings']
@@ -51,7 +52,7 @@ export function getFolderWorkspaceCardPrDisplay({
 
   const reviews = buildParentPrChecksRows({
     worktrees: attachedWorktrees,
-    repoById: repoMap,
+    repoMap,
     settings: settings ?? null,
     hostedReviewCache: hostedReviewCache ?? {},
     prCache: prCache ?? {},

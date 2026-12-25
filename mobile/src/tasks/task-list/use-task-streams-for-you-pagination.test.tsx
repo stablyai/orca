@@ -18,6 +18,7 @@ import { forYouSections, sectionEntries } from './task-entries'
 import { taskStreams } from './task-streams'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 const mockEl = vi.hoisted(
   () => (name: string) => (props: Record<string, unknown>) => createElement(name, props)
@@ -125,10 +126,6 @@ function makeRawItem(
     updatedAt: ts,
     author: 'alice'
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 type PageHandler = (args: {

@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { useShallow } from '@/store/shallow'
 import { useActiveSkillDiscoveryRuntimeTarget } from '../discovery/use-active-skill-discovery-runtime-target'
 import { useWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { servingExecutionHostId } from '@/lib/skills/runtime/bundled-skill-target'
@@ -8,12 +7,9 @@ import {
   type ProjectSkillRuntime
 } from '@/lib/skills/runtime/project-skill-runtime-resolution'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getSkillCommandPlatform } from '@/lib/skills/runtime/skill-runtime-command'
 
@@ -24,19 +20,20 @@ function activeProjectSkillRuntimeIdentity(runtime: ProjectSkillRuntime): string
 
 /** The active project's skill runtime; with hostId, that host's, using the active project only when it lives there. */
 export function useActiveProjectSkillRuntime(hostId?: ExecutionHostId): ProjectSkillRuntime {
-  const runtimeState = useAppStore(
-    useShallow((state) => ({
-      activeRepoId: state.activeRepoId,
-      activeWorktreeId: state.activeWorktreeId,
-      projects: state.projects,
-      repos: state.repos,
-      folderWorkspaces: selectFolderWorkspaces(state),
-      projectGroups: state.projectGroups,
-      settings: state.settings,
-      worktreesByRepo: selectWorktreesByRepo(state)
-    }))
+  const runtimeState = useAppStoreFields(
+    [
+      'activeRepoId',
+      'activeWorktreeId',
+      'projects',
+      'repos',
+      'folderWorkspaces',
+      'projectGroups',
+      'settings',
+      'worktreesByRepo'
+    ],
+    (state) => state
   )
-  const activeWorkspaceHostId = useAppStore((state) =>
+  const activeWorkspaceHostId = useAppStoreFields(workspaceOwnerKeys, (state) =>
     servingExecutionHostId(
       getResolvedExecutionHostIdForWorktree(state, state.activeWorktreeId),
       state.runtimeEnvironments
@@ -45,7 +42,9 @@ export function useActiveProjectSkillRuntime(hostId?: ExecutionHostId): ProjectS
   const currentPlatform = getSkillCommandPlatform()
   const windowsCapabilities = useWindowsTerminalCapabilities(currentPlatform === 'win32')
   const runtimeTarget = useActiveSkillDiscoveryRuntimeTarget()
-  const webClientEnvironmentId = useAppStore(getPairedWebClientEnvironmentId)
+  const webClientEnvironmentId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    getPairedWebClientEnvironmentId({ runtimeEnvironments })
+  )
 
   const resolved = useMemo(() => {
     const input = {

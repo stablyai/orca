@@ -17,7 +17,7 @@ import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { countIo, expectIoAtScale } from '../../../src/shared/testing/operation-count.test-support'
 import { useActivityBotItems } from '../activity/use-activity-bot-items'
-import type { PhoneBot } from '../bots/host-bots-operations'
+import type { PhoneBot } from '../bots/core/host-bots-operations'
 import {
   HOST_LIST_TARGET,
   homeWorktreeCountsKey,

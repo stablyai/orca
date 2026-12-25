@@ -10,7 +10,7 @@ import {
   type AgentChatPermissionChoice
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readAgentPermissionNextMessageFrame } from '../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
-import { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,

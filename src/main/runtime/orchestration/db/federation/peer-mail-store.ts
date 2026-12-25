@@ -95,6 +95,23 @@ export function listHomePeerMailEnvironments(this: OrchestrationDb): string[] {
   return rows.map((row) => row.environment_id)
 }
 
+// Every pull rereads this on each wake, and any write here is a wake. Nothing waiting is one seek of the
+// unacknowledged index; otherwise each of the peer's conversations is one seek, never its history.
+const pendingReplyArm = (direction: 'to_home' | 'to_worker', conversation: string): string => `
+  SELECT c.conversation_id FROM peer_mail_conversations c
+  WHERE EXISTS (
+      SELECT 1 FROM federation_relay_items
+      WHERE direction = '${direction}' AND acked_at IS NULL)
+    AND c.peer_fingerprint = ?1 AND ${conversation}
+    AND EXISTS (
+      SELECT 1 FROM federation_relay_items i
+      WHERE i.dispatch_id = c.conversation_id AND i.direction = '${direction}' AND i.acked_at IS NULL)`
+const PENDING_REPLY_CONVERSATIONS_SQL = `
+${pendingReplyArm('to_home', "c.role = 'peer' AND c.environment_id IS NULL")}
+UNION ALL
+${pendingReplyArm('to_worker', "c.role = 'home' AND c.environment_id = ?2")}
+ORDER BY conversation_id`
+
 /** Conversations a paired Orca opened here that hold replies it has not acknowledged yet, and, for a
  *  paired computer that takes asks (`clientEnvironmentId`), this Orca's conversations holding asks for it. */
 export function listPeerConversationIdsWithPendingReplies(
@@ -102,14 +119,7 @@ export function listPeerConversationIdsWithPendingReplies(
   peerFingerprint: string,
   clientEnvironmentId: string | null = null
 ): string[] {
-  const statement = this.db.prepare(
-    `SELECT DISTINCT c.conversation_id FROM federation_relay_items i
-     JOIN peer_mail_conversations c ON c.conversation_id = i.dispatch_id
-     WHERE i.acked_at IS NULL AND c.peer_fingerprint = ?1
-       AND ((i.direction = 'to_home' AND c.role = 'peer' AND c.environment_id IS NULL)
-         OR (?2 IS NOT NULL AND i.direction = 'to_worker' AND c.role = 'home' AND c.environment_id = ?2))
-     ORDER BY c.conversation_id`
-  )
+  const statement = this.db.prepare(PENDING_REPLY_CONVERSATIONS_SQL)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT over this table returns exactly these columns.
   const rows = statement.all(peerFingerprint, clientEnvironmentId) as { conversation_id: string }[]
   return rows.map((row) => row.conversation_id)

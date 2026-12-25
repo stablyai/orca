@@ -119,24 +119,51 @@ it('keeps a closed worker out of the dock when its agent ends before its termina
   expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
 })
 
-it('shows the failure of a worker stopped because its worktree was removed outside Orca', async () => {
-  const { db, runtime, id } = await start()
-  const stopAndWait = vi.fn(async (ptyId: string) => {
-    runtime.markPtyStopRequested(ptyId)
-    await runtime.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
-      cause: { kind: 'operator_close' },
-      hostExitConfirmed: true
+it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close'])(
+  'attributes a delayed cleanup exit to its own host and request (%s)',
+  async (outcome) => {
+    const { db, runtime, id } = await start()
+    const ssh = 'ssh:other@@shell'
+    const paired = 'remote:server@@shell'
+    runtime.registerPty(ssh, WORKTREE_ID, 'other')
+    runtime.registerPty(paired, WORKTREE_ID)
+    const pending: string[] = []
+    Object.assign(runtime['ptyController']!, {
+      stopAndWait: (ptyId: string) => {
+        runtime.markPtyStopRequested(ptyId)
+        pending.push(ptyId)
+        if (outcome === 'overlapping user close') {
+          runtime.markPtyStopRequested(ptyId, 'operator')
+        }
+        if (outcome !== 'acknowledged') {
+          runtime.clearPtyStopRequest(ptyId)
+          return Promise.resolve(false)
+        }
+        return Promise.resolve(true)
+      }
     })
-    return true
-  })
-  Object.assign(runtime['ptyController']!, { stopAndWait })
-  Object.assign(runtime, {
-    listDetectedWorktreesForResolvedRepo: async () => ({ authoritative: true, worktrees: [] })
-  })
-  await runtime.teardownMissingManagedWorktreeTerminals(MAILBOX_REPO.id, [WORKTREE_ID], null)
-  expect(stopAndWait).toHaveBeenCalledOnce()
-  expectShownFailure(db, id)
-})
+    Object.assign(runtime, {
+      listDetectedWorktreesForResolvedRepo: async () => ({ authoritative: true, worktrees: [] })
+    })
+    await runtime.teardownMissingManagedWorktreeTerminals(MAILBOX_REPO.id, [WORKTREE_ID], null)
+    for (const ptyId of pending) {
+      if (outcome === 'new user close') {
+        runtime.markPtyStopRequested(ptyId)
+      }
+      await runtime.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
+        cause: { kind: 'operator_close' },
+        hostExitConfirmed: true
+      })
+    }
+    expect(runtime['ptysById'].get(ssh)?.connected).toBe(true)
+    expect(runtime['ptysById'].get(paired)?.connected).toBe(true)
+    if (outcome === 'new user close' || outcome === 'overlapping user close') {
+      expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
+    } else {
+      expectShownFailure(db, id)
+    }
+  }
+)
 
 it.each([
   { stop: 'closed by someone', replaced: false, reason: 'operator_close', dock: [] },

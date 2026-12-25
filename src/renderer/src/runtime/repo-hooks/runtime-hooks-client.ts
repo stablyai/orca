@@ -35,11 +35,11 @@ export type IssueCommandReadResult = {
   localFilePath: string
   source: 'local' | 'shared' | 'none'
   localUntracked?: true
-  /** A stopped WSL distro refused the read (E9); the content is unknown, not empty. */
+  /** A stopped WSL distro refused the read; the content is unknown, not empty. */
   refusedWslDistro?: string
 }
 
-/** `background`: a render-driven probe that must not boot a stopped WSL distro (E9); launches omit it. `createSource`: read the ref a create checks out. */
+/** `background`: a render-driven probe that must not boot a stopped WSL distro; launches omit it. `createSource`: read the ref a create checks out. */
 export async function checkRuntimeHooks(
   hostId: ExecutionHostId,
   repoId: string,
@@ -92,7 +92,7 @@ export async function inspectRuntimeSetupScriptImports(
   )
 }
 
-/** `wakeWslDistro`: a launch, a user act that may start the repo's stopped WSL distro (E9). */
+/** `wakeWslDistro`: a launch, a user act that may start the repo's stopped WSL distro. */
 export async function readRuntimeIssueCommand(
   hostId: ExecutionHostId,
   repoId: string,
@@ -141,7 +141,7 @@ export async function checkRuntimeGroupHooks(
 ): Promise<GroupHookCheckResult> {
   const target = getHookInspectionTarget(hostId)
   return target.kind === 'environment'
-    ? callRuntimeRpc<GroupHookCheckResult>(
+    ? callRuntimeRpc(
         target,
         'projectGroup.checkHooks',
         { groupId, ...options },

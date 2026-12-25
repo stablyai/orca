@@ -92,6 +92,8 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
   })
   const store = withDurableRuntimeStore(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
@@ -421,8 +423,8 @@ it.each(['claude', 'antigravity', 'fresh'] as const)(
       () => opening.promise,
       (id) => id
     )
-    runtime['claudePaneStillMoves'] = async () => true
-    runtime['agyTerminalStillMoves'] = async () => true
+    runtime['claudePaneMoves']['stillMoves'] = async () => true
+    runtime['antigravityPaneMoves']['stillMoves'] = async () => true
     runtime['accounts'].getClaudeAccountsSnapshot = () => ({
       activeAccountId: null,
       accounts: []
@@ -448,14 +450,14 @@ it.each(['claude', 'antigravity', 'fresh'] as const)(
     })
     const move =
       agent === 'claude'
-        ? runtime['restartClaudePaneOnSelectedAccount']({
+        ? runtime['claudePaneMoves']['restartOnSelectedAccount']({
             pty: runtime['ptysById'].get(RUNNING)!,
             paneKey: `${TAB}:${LEAF}`,
             session: providerSession,
             keepsUnsentText: false
           })
         : agent === 'antigravity'
-          ? runtime['restartAgyTerminal'](RUNNING, providerSession)
+          ? runtime['antigravityPaneMoves']['restartTerminal'](RUNNING, providerSession)
           : runtime.restartAgentPaneInPlace(RUNNING, { agent: 'claude', providerSession: null })
     runtime.registerPty(RUNNING, WORKSPACE, null, {
       tabId: TAB,

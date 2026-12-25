@@ -85,6 +85,10 @@ jobs:
             /package.json
             /README.md
             /docs/readme/
+            /docs/ARCHITECTURE.md
+            /mobile/README.md
+            /src/shared/settings/README.md
+            /.github/CONTRIBUTING.md
             /.github/scripts/check-root-directory-entries.mjs
             /.github/scripts/check-required-pr-context.mjs
             /.github/scripts/check-pull-request-job-timeouts.mjs
@@ -113,7 +117,7 @@ jobs:
           node .github/scripts/check-root-directory-entries.mjs "$DIFF_BASE" HEAD
 
       # The full Git index retains link targets outside the sparse working tree.
-      - name: Check README local links
+      - name: Check README links and paths named in code guides
         run: node config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
 
       - name: Set up Bun for required workflow validation

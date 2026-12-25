@@ -8,7 +8,7 @@ import { BotGroupPeerScopeSchema, type BotGroupPeerScope } from '../../shared/bo
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../runtime/orchestration/db/messages/message-sender-dispatch'
-import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { isBotAnswer } from './bot-group-remote-answers'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { lineageAncestors } from './bot-item-dispatch-facts'

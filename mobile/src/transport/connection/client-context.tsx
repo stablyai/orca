@@ -195,7 +195,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const disconnectHostClient = useCallback(
     (hostId: string) => {
       userDisconnectedRef.current.add(hostId)
-      closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
+      manualDemandRef.current.delete(hostId)
+      closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: true })
     },
     [closeEntry]
   )
@@ -381,6 +382,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       forgetHostClient,
       disconnectHostClient,
       ...selectors,
+      hasPendingAcquisition: (hostId) => pendingAcquisitionsRef.current.has(hostId),
       getKnownState: (hostId) =>
         userDisconnectedRef.current.has(hostId) ? 'disconnected' : selectors.getKnownState(hostId),
       subscribeHostState,
