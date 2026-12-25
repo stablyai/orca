@@ -64,6 +64,11 @@ const SIZE_PAGES_FOR_TALL_DIAGRAMS_SCRIPT = `
       page.style.display = 'flow-root'
       group[0].before(page)
       page.append(...group)
+      // The forced break keeps the top margin of ancestors this page starts, which its height does not include.
+      for (let start = page; !start.previousElementSibling && start !== document.body; ) {
+        start = start.parentElement
+        start.style.marginTop = '0'
+      }
       return page
     })
   const heights = pages.map((page) => page.getBoundingClientRect().height)
