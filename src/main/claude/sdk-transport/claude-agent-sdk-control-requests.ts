@@ -240,7 +240,8 @@ export type ClaudeControlSurface = {
     settings: Parameters<Query['applyFlagSettings']>[0],
     options?: ClaudeControlOptions
   ) => Promise<void>
-  stopTask: (taskId: string, options?: ClaudeControlOptions) => Promise<void>
+  /** Resolve the ID synchronously at dispatch, after runClaudeControl's deferred invocation. */
+  stopTask: (target: () => string, options?: ClaudeControlOptions) => Promise<void>
   /** The blocking subagent or command started by `toolUseId` returns at once and keeps running. */
   backgroundTask: (toolUseId: string, options?: ClaudeControlOptions) => Promise<boolean>
   supportedModels: (options?: ClaudeControlOptions) => Promise<unknown[]>
@@ -298,8 +299,8 @@ export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeCon
         (query) => query.applyFlagSettings(settings),
         options?.timeoutMs
       ).then(() => {}),
-    stopTask: (taskId, options) =>
-      run('stop_task', (query) => query.stopTask(taskId), options?.timeoutMs).then(() => {}),
+    stopTask: (target, options) =>
+      run('stop_task', (query) => query.stopTask(target()), options?.timeoutMs),
     backgroundTask: (toolUseId, options) =>
       run('background_tasks', (query) => query.backgroundTasks(toolUseId), options?.timeoutMs),
     supportedModels: (options) =>

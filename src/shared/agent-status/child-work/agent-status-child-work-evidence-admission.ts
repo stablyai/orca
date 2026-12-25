@@ -234,7 +234,10 @@ export function applyAgentChildWorkLive(
       : ctx.admission.announce({ ...fields, fence: existing.invocation, lifetime: 'current' })
   counted(ctx, handle.id, result, 'admitted')
   admitted(result, false)
-  return undefined
+  // Claude can classify an unknown task after its first report. Adoption keeps the same run.
+  return result.accepted && existing.kind === 'unknown' && child.kind === 'command'
+    ? { childWorkId: result.childWorkId, invocation: existing.invocation }
+    : undefined
 }
 
 export function applyResultModel(

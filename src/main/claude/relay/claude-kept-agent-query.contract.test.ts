@@ -6,6 +6,7 @@ import {
   ClaudeControlRequestTimeoutError,
   createClaudeControlSurface
 } from '../sdk-transport/claude-agent-sdk-control-requests'
+import { stopCurrentClaudeBackgroundTasks } from '../structured/turns/claude-structured-control-actions'
 import { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
 
 type Line = Record<string, unknown> & { request_id?: string; request?: Record<string, unknown> }
@@ -82,6 +83,37 @@ function keptRig() {
   }, {})
   return { kept, written }
 }
+
+it('does not write or acknowledge a Claude stop if its task ID changes hands before dispatch', async () => {
+  const { kept, written } = keptRig()
+  const session = {
+    connection: createClaudeControlSurface(kept),
+    fence: 1,
+    acquisitionGeneration: 'a'
+  }
+  const acknowledged: string[] = []
+  let owner = 1
+  const stop = (reviewed: number) =>
+    stopCurrentClaudeBackgroundTasks({
+      sessions: new Map([['chat', session]]),
+      sessionId: 'chat',
+      session,
+      fence: 1,
+      timeoutMs: 1000,
+      taskIds: ['shell'],
+      targetCurrent: (id) => id === 'shell' && owner === reviewed,
+      acknowledge: ({ taskId }) => acknowledged.push(taskId)
+    })
+
+  const stale = stop(owner)
+  owner++
+  expect(await stale).toEqual({ cancelled: false })
+  expect(written).toEqual([])
+  expect(acknowledged).toEqual([])
+  expect(await stop(owner)).toEqual({ cancelled: true })
+  expect(written.map((line) => line.request)).toEqual([{ subtype: 'stop_task', task_id: 'shell' }])
+  expect(acknowledged).toEqual(['shell'])
+})
 
 it('retires only the expired kept control request when replies arrive late', async () => {
   vi.useFakeTimers()

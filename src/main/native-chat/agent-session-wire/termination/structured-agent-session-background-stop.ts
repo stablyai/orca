@@ -49,6 +49,7 @@ export async function stopStructuredAgentSessionBackgroundWork(
             sessionId: ctx.sessionId,
             fence: ctx.fence,
             taskIds: targets.map((target) => target.providerId),
+            ...(targetCurrent ? { targetCurrent } : {}),
             acknowledge: (acknowledgement) => void acknowledged.push(acknowledgement)
           })
           // Preserve earlier acknowledgements even if the batch later fails.

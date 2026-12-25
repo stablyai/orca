@@ -268,7 +268,9 @@ it.each([
 it('requires fresh consent when a provider reuses a reviewed command handle before Stop arrives', async () => {
   const server = new AgentHookServer()
   let children: AgentChildWorkView[] = []
+  let beforeDispatch: (() => void) | undefined
   const current = await createQueuedMessageTestRig({
+    agent: 'claude',
     hostDeps: {
       statusSink: {
         publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
@@ -283,7 +285,10 @@ it('requires fresh consent when a provider reuses a reviewed command handle befo
     },
     wrapAdapter: (adapter) => ({
       ...adapter,
-      stopBackgroundTasks: async () => ({ cancelled: true })
+      stopBackgroundTasks: async ({ taskIds, targetCurrent }) => {
+        beforeDispatch?.()
+        return { cancelled: taskIds.some((id) => targetCurrent?.(id) !== false) }
+      }
     })
   })
   rig = current
@@ -299,26 +304,48 @@ it('requires fresh consent when a provider reuses a reviewed command handle befo
     return current.host.cancel(QUEUED_RIG_CALLER, CancelParams.parse({ envelope, ...fields }))
   }
   const handle = { idKind: 'task_id', id: 'shell-1' } as const
-  const start = (observedAt: number): AgentChildWorkEvidence => ({
+  const start = (
+    observedAt: number,
+    kind: 'unknown' | 'command' = 'command'
+  ): AgentChildWorkEvidence => ({
     type: 'live',
     observedAt,
-    child: { handle, kind: 'command', residency: 'background', state: 'working', stoppable: true }
+    child: {
+      handle,
+      kind,
+      name: 'build',
+      residency: 'background',
+      state: 'working',
+      stoppable: true
+    }
   })
+  current.host.publishChildWorkEvidence(SESSION, [start(0, 'unknown')])
+  const [unclassified] = children
   current.host.publishChildWorkEvidence(SESSION, [start(1)])
   const [original] = children
-  expect(original.providerId).toBe(handle.id)
+  expect(original).toMatchObject({
+    id: unclassified.id,
+    invocation: unclassified.invocation,
+    kind: 'command',
+    providerId: handle.id
+  })
+  expect(await stop(original)).toMatchObject({ ok: true, value: { cancelled: true } })
   let land = () => {}
-  current.host.publishChildWorkEvidence(
-    SESSION,
-    [{ type: 'removed', handle, observedAt: 2 }, start(3)],
-    {
-      appendItem: () => {},
-      publishChildWork: (_, publish) => {
-        land = () => publish(current.journal(), 1)
-        return { accepted: true }
+  beforeDispatch = () =>
+    current.host.publishChildWorkEvidence(
+      SESSION,
+      [{ type: 'removed', handle, observedAt: 2 }, start(3)],
+      {
+        appendItem: () => {},
+        publishChildWork: (_, publish) => {
+          land = () => publish(current.journal(), 1)
+          return { accepted: true }
+        }
       }
-    }
-  )
+    )
+  // The adapter already has the ID when ownership changes.
+  expect(await stop(original)).toMatchObject({ ok: true, value: { cancelled: false } })
+  beforeDispatch = undefined
   // Live ownership moved, but even the host's stored view still shows the reviewed run.
   expect(children[0]).toBe(original)
   expect(await stop(original)).toMatchObject({ ok: true, value: { cancelled: false } })

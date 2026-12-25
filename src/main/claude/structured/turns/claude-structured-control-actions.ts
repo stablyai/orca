@@ -127,25 +127,46 @@ export async function cancelClaudeTurn(
   }
 }
 
+type ClaudeTaskSession = Pick<ClaudeSession, 'fence' | 'acquisitionGeneration'> & {
+  connection: Pick<ClaudeSession['connection'], 'stopTask'>
+}
+
 /** Acknowledgements are provisional: the CLI also reports success for unknown tasks. */
-export async function stopClaudeBackgroundTasks(
-  session: ClaudeSession,
-  timeoutMs: number | undefined,
-  isCurrent: ClaudeTurnCancellationGuard,
-  taskIds: readonly string[],
-  acknowledge: (acknowledgement: AgentChildWorkStopAcknowledgement) => void = () => {}
-): Promise<{ cancelled: boolean }> {
+export async function stopCurrentClaudeBackgroundTasks(input: {
+  sessions: ReadonlyMap<string, ClaudeTaskSession>
+  session: ClaudeTaskSession
+  sessionId: string
+  fence: number
+  taskIds: readonly string[]
+  timeoutMs: number | undefined
+  targetCurrent?: (taskId: string) => boolean
+  acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
+}): Promise<{ cancelled: boolean }> {
+  const { sessions, session, sessionId, fence } = input
+  const acquisitionGeneration = session.acquisitionGeneration
+  const isCurrent = () =>
+    sessions.get(sessionId) === session &&
+    session.fence === fence &&
+    session.acquisitionGeneration === acquisitionGeneration
   let cancelled = false
   // Continue after individual failures; a timeout aborts to avoid one deadline per task.
   let failure: { error: unknown } | undefined
-  for (const taskId of taskIds) {
-    if (!(await isCurrent())) {
+  for (const taskId of input.taskIds) {
+    if (!isCurrent()) {
       break
     }
     try {
-      await session.connection.stopTask(taskId, { timeoutMs })
+      await session.connection.stopTask(
+        () => {
+          if (!isCurrent() || input.targetCurrent?.(taskId) === false) {
+            throw new ClaudeControlRequestError('stop_task', 'The task is no longer current')
+          }
+          return taskId
+        },
+        { timeoutMs: input.timeoutMs }
+      )
       cancelled = true
-      acknowledge({ taskId })
+      input.acknowledge?.({ taskId })
     } catch (error) {
       if (error instanceof ClaudeControlRequestTimeoutError) {
         throw error
@@ -159,30 +180,6 @@ export async function stopClaudeBackgroundTasks(
     throw failure.error
   }
   return { cancelled }
-}
-
-export async function stopCurrentClaudeBackgroundTasks(input: {
-  sessions: ReadonlyMap<string, ClaudeSession>
-  session: ClaudeSession
-  sessionId: string
-  fence: number
-  taskIds: readonly string[]
-  timeoutMs: number | undefined
-  acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
-}): Promise<{ cancelled: boolean }> {
-  const { sessions, session, sessionId, fence } = input
-  const acquisitionGeneration = session.acquisitionGeneration
-  const isCurrent = () =>
-    sessions.get(sessionId) === session &&
-    session.fence === fence &&
-    session.acquisitionGeneration === acquisitionGeneration
-  return stopClaudeBackgroundTasks(
-    session,
-    input.timeoutMs,
-    isCurrent,
-    input.taskIds,
-    input.acknowledge
-  )
 }
 
 export async function answerClaudePrompt(
