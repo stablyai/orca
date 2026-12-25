@@ -25,7 +25,7 @@ import { scheduleCodexHookReconcile } from '../../../codex/hooks/reconciliation/
 import { buildLaunchProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
-import type { BuildPtyHostEnvOptions } from './types'
+import type { BuildPtyHostEnvOptions } from '../../../pty/host-env/types'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
   clearPiAgentShadowEnv,
@@ -36,11 +36,11 @@ import {
   resolveScopedPiAgentSourceDir
 } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
-import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
+import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../pty/host-env/spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { applyManagedDataAccountEnvironment } from '../../../managed-data-accounts/launch-environment'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
-import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
+import { applyRemoteViewerClipboardEnv } from '../../../pty/host-env/remote-viewer-clipboard-env'
 
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(

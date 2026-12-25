@@ -82,7 +82,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
 
   protected readonly sessionRowTerminals = new SessionRowTerminals({
     findPty: (...row) => this.findPtyForMobileTerminalTab(...row),
-    handleOfPty: (ptyId) => this.handleByPtyId.get(ptyId) ?? this.findHandleForPtyRecord(ptyId),
+    handleOfPty: (ptyId) => this.handleByPtyId.get(ptyId) ?? this.terminalHandles.findForPty(ptyId),
     leafPtyIdsOf: (row) => this.getMobileTerminalLeafPtyIds(row),
     paneKeyOf: (row) => this.getMobileTerminalPaneKey(row),
     getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId)
@@ -127,8 +127,16 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       this.clientBrowserPageSaves.save(worktreeId)
     },
     getRows: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
-    publish: (...rows) =>
-      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(...rows))
+    publish: (worktreeId, rows) => {
+      let stored = this.storeMobileSessionSnapshot(worktreeId, rows)
+      if (this.pendingBrowserMetadata.has(worktreeId)) {
+        this.headlessBrowserTabs.reconcile(worktreeId, stored)
+        stored = this.mobileSessionTabsByWorktree.get(worktreeId) ?? stored
+        this.cancelBrowserMetadataChanges(worktreeId)
+        this.sessionTabsPublication.cancelScheduled(worktreeId)
+      }
+      this.emitMobileSessionTabsSnapshot(stored)
+    }
   })
 
   private readonly unattributedTabClose = new UnattributedSessionTabClose({
@@ -136,7 +144,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     ownProjectedFrame: (worktreeId, clientNavigationId) =>
       this.clientTabLists.ownFrame(worktreeId, clientNavigationId, false, true),
     emitToClient: (frame, clientNavigationId) =>
-      this.emitMobileSessionTabsSnapshotToClient(frame, clientNavigationId),
+      this.sessionTabsPublication.sendToClient(frame, clientNavigationId),
     republish: (worktreeId) => this.republishMobileSessionTabsSnapshot(worktreeId)
   })
 
@@ -157,7 +165,10 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       this,
       {
         ...(notifier?.closeSessionTab
-          ? { closeSessionTabInWindow: (tabId, wt) => notifier.closeSessionTab!(tabId, wt) }
+          ? {
+              closeSessionTabInWindow: (tabId, wt) =>
+                notifier.closeSessionTab!(tabId, wt, { force })
+            }
           : {}),
         ownsMainLayoutTab: (id, tabId) =>
           startedMainTerminalSurfaces(this)?.ownedTabOf(id, tabId)?.id === tabId,

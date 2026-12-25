@@ -3,8 +3,8 @@
 // anything else (a bubble, the agent's words, a turn's bar or diff, a boxed card) keeps the
 // transcript's row gap. This is the one place that says which rows are one-line rows.
 import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat-types'
-import { botItemNoteIsQuiet } from '../../../bots/bot-item-note-lines'
-import { rowDrawsNothing } from '../../../bots/bot-item-note-runs'
+import { botItemNoteIsQuiet } from '../../../bots/items/bot-item-note-lines'
+import { rowDrawsNothing } from '../../../bots/items/bot-item-note-runs'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf,

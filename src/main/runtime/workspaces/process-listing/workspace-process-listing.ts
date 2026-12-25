@@ -123,7 +123,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
     const rowSources = ps.collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
-      hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
+      hookSnapshots: this.paneAgentStatuses.list(undefined, savedAgentRecords),
       readStructuredSummary,
       screenMayHoldDialog: (ptyId) => this.restoredAgentDialogs.mayStand(ptyId)
     })
@@ -198,15 +198,19 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
     return runtimeVisibleRepos(this.store)
   }
 
-  enrichMissingRepoGitRemoteIdentities(): void {
+  // One identity: enrichment calls each distinct callback, and a burst of config writes coalesces.
+  private readonly onRepoIdentitiesEnriched = (): void => {
+    this.invalidateResolvedWorktreeCache()
+    this.notifyReposChanged()
+  }
+
+  enrichMissingRepoGitRemoteIdentities(recheckRepoId?: string): void {
     if (!this.store) {
       return
     }
     scheduleMissingRepoGitRemoteIdentityEnrichment(this.store, {
-      onChanged: () => {
-        this.invalidateResolvedWorktreeCache()
-        this.notifyReposChanged()
-      }
+      onChanged: this.onRepoIdentitiesEnriched,
+      recheckRepoId
     })
   }
 
