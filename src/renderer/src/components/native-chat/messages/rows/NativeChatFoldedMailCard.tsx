@@ -21,8 +21,9 @@ import {
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import {
-  senderActivityBadge,
+  isWorkerMailSender,
   sessionWorkerActivityBadge,
+  unlistedWorkerActivityBadge,
   type WorkerActivityBadge
 } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { useAgentMessageSenderName } from '../agent-senders/native-chat-agent-message-sender-label'
@@ -73,8 +74,8 @@ function FoldedWorkerMailCard(props: FoldedMailCardProps) {
   )
   const badge = worker
     ? sessionWorkerActivityBadge(worker)
-    : sender?.relation === 'worker' || sender?.party.address.startsWith('dispatch:')
-      ? senderActivityBadge(view.dot)
+    : isWorkerMailSender(sender)
+      ? unlistedWorkerActivityBadge(view.dot)
       : null
   return <FoldedMailCardContent {...props} badge={badge} />
 }

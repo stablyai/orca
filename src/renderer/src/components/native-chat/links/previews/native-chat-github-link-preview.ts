@@ -2,6 +2,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { peekRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { GITHUB_IDLE_PREVIEW_CAPABILITY as IDLE_PREVIEW } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { GITHUB_PREFETCH_NOT_STARTED } from '@/lib/work-items/github/github-prefetch-not-started'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { useAppStore } from '@/store/index'
 import type { GitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
@@ -28,7 +29,6 @@ import {
 
 const previews = createHoverPreviewCache<GitHubWorkItem>({ freshMs: 60_000, maxEntries: 200 })
 type PreviewRequest = GitHubIssueOrPRLink & { prefetch?: AbortSignal }
-const PREFETCH_MISS = new Error('GitHub prefetch unavailable')
 const RESTARTED = Symbol('restarted')
 
 export const subscribeGitHubLinkPreview = previews.subscribe
@@ -74,13 +74,11 @@ async function fetchPreview(
   options: PreviewReadOptions,
   accepts?: () => boolean
 ): Promise<GitHubWorkItem | null> {
-  const request = lookup(repo, link, link.type, options, accepts)
-  const item = await (link.prefetch ? request.catch(() => null) : request)
-  if (link.prefetch && !item) {
-    throw PREFETCH_MISS
-  }
-  // Hosts without the preview lookup answer null for a PR asked for as an issue (bare #N links).
-  return item || link.type !== 'issue' ? item : lookup(repo, link, 'pr', options, accepts)
+  const item = await lookup(repo, link, link.type, options, accepts)
+  // Hosts without the preview lookup, which get no prefetch, answer null for a PR asked for as an issue.
+  return item || link.type !== 'issue' || link.prefetch
+    ? item
+    : lookup(repo, link, 'pr', options, accepts)
 }
 
 /** Lets a reopened card paint its last answer without a loading frame. */
@@ -247,7 +245,7 @@ async function loadPreviewFromCatalog(
           accepts
         )
       const request = load().catch((error: unknown) => {
-        if (error !== PREFETCH_MISS) {
+        if (error !== GITHUB_PREFETCH_NOT_STARTED) {
           throw error
         }
         return !link.prefetch && accepts() ? load() : null
