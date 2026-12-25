@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { ArrowUpDown, Bot as BotIcon, Users, X } from 'lucide-react-native'
+import { ArrowUpDown, Users, X } from 'lucide-react-native'
+import { MobileBotFaceIcon } from '../components/icons/MobileBotFaceIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import type { useMobileTranslation } from '../i18n/use-mobile-translation'
 
@@ -26,7 +27,7 @@ export function botCreateMenuActions(input: {
   return [
     {
       label: t('bots.section.newBot', 'New bot'),
-      icon: BotIcon,
+      icon: MobileBotFaceIcon,
       closeBeforePress: true,
       onPress: input.onNewBot
     },

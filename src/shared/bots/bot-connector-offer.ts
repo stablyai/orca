@@ -37,7 +37,7 @@ export const ConnectorOfferSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1),
     source: z.enum(OFFER_SOURCES),
-    /** A workspace or org the owner named that the bot isn't in yet: the card adds it. */
+    /** A GitHub organization the owner named that the bot isn't in yet: the card adds it. */
     workspace: z.string().trim().min(1).max(200).optional(),
     /** Already connected: the card adds access (GitHub repositories or organizations, or another
      *  Slack or Linear workspace). */
@@ -48,6 +48,14 @@ export const ConnectorOfferSchema = lazyZodSchema(() =>
 )
 
 export type ConnectorOffer = z.infer<typeof ConnectorOfferSchema>
+
+/** Only GitHub cards scope by org (`--workspace`); Slack and Linear cards are always unscoped. */
+export function connectorOfferWorkspace(
+  source: OfferSource,
+  workspace: string | undefined
+): string | undefined {
+  return source === 'github' ? workspace : undefined
+}
 
 /** What a connected source's add-access card adds: GitHub's install page covers both repositories and orgs. */
 export function addAccessWhat(source: LinkedOfferSource): string {
@@ -77,7 +85,8 @@ export function connectorOfferText(
   if (offer.addAccess && offer.source !== 'google') {
     return `${botName} asks to add ${addAccessWhat(offer.source)}. Add them from ${name} on ${botName}'s page in Orca on your computer.`
   }
-  const what = offer.workspace ? `${name} (${offer.workspace})` : name
+  const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
+  const what = workspace ? `${name} (${workspace})` : name
   return `${botName} asks to connect ${what}. Connect it from Add connector on ${botName}'s page in Orca on your computer.`
 }
 
@@ -113,13 +122,20 @@ function connected(bot: OfferingBot, source: LinkedOfferSource): boolean {
       : bot.github !== null
 }
 
-/** Whether a Linear workspace the owner named is one the bot is in; the others' names live in the cloud. */
-function inNamedLinearWorkspace(bot: OfferingBot, workspace: string): boolean {
-  const wanted = workspace.toLowerCase()
-  return botLinearWorkspaces(bot).some(
-    (entry) =>
-      entry.workspaceName.toLowerCase() === wanted || entry.urlKey?.toLowerCase() === wanted
-  )
+/** Whether a linked connect card (`slack`/`linear`/`github`) is connected; Slack and Linear are unscoped. */
+export function isLinkedConnectorOfferConnected(
+  bot: OfferingBot,
+  offer: Pick<ConnectorOffer, 'source' | 'workspace'> & { source: LinkedOfferSource },
+  connectedNames?: readonly string[]
+): boolean {
+  if (!connected(bot, offer.source)) {
+    return false
+  }
+  const wanted = connectorOfferWorkspace(offer.source, offer.workspace)?.toLowerCase()
+  if (!wanted) {
+    return true
+  }
+  return connectedNames?.some((name) => name.toLowerCase() === wanted) ?? false
 }
 
 /**
@@ -165,31 +181,24 @@ export function signInOfferReply(
 }
 
 /** What `bot connectors --offer` answers. A source the bot has gets the card that adds access (more GitHub
- *  repositories or organizations, or another workspace), except a Linear workspace it is already in. The
- *  bot eval's stand-in answers with it too. */
+ *  repositories or organizations, or another workspace). The bot eval's stand-in answers with it too. */
 export function connectorOfferReply(
   bot: OfferingBot,
   source: LinkedOfferSource,
   workspace: string | undefined
 ): { offered: boolean; message: string; addAccess?: true } {
   const name = CONNECTOR_OFFER_NAMES[source]
-  if (source === 'linear' && workspace && inNamedLinearWorkspace(bot, workspace)) {
-    return {
-      offered: false,
-      message: `${name} is already connected in ${workspace}; no card was shown.`
-    }
-  }
-  // A workspace named for Slack or Linear gets its own Add workspace card; GitHub's page picks the org.
-  if (connected(bot, source) && (source === 'github' || !workspace)) {
+  const scoped = connectorOfferWorkspace(source, workspace)
+  if (connected(bot, source)) {
     return {
       offered: true,
       addAccess: true,
-      message: `${name} is already connected. Your owner now sees a card in this chat to add ${addAccessWhat(source)}${workspace ? ` (${workspace})` : ''}; don't ask which. Before using a new one, check with \`orca bot connectors\`.`
+      message: `${name} is already connected. Your owner now sees a card in this chat to add ${addAccessWhat(source)}${scoped ? ` (${scoped})` : ''}; don't ask which. Before using a new one, check with \`orca bot connectors\`.`
     }
   }
   return {
     offered: true,
-    message: `Your owner now sees a Connect card for ${name}${workspace ? ` (${workspace})` : ''} in this chat; it turns to Connected once they connect it.${CONNECTOR_OFFER_NO_DIRECTIONS} Before using it, check with \`orca bot connectors\`.`
+    message: `Your owner now sees a Connect card for ${name}${scoped ? ` (${scoped})` : ''} in this chat; it turns to Connected once they connect it.${CONNECTOR_OFFER_NO_DIRECTIONS} Before using it, check with \`orca bot connectors\`.`
   }
 }
 

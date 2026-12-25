@@ -1,6 +1,11 @@
+import { mkdtemp, rm } from 'node:fs/promises'
 import http from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { build } from 'esbuild'
+import * as workers from '../worker-threads/worker-thread-entry-path'
 import type { Session } from 'electron'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import type { ProxySession } from '../network/electron-default-proxy-session'
 import { setMainHttpClient } from '../network/http-client'
@@ -56,6 +61,22 @@ async function startHttpProxy(
 }
 
 describe('link preview proxy routing and SSRF boundaries', () => {
+  beforeAll(async () => {
+    if ('Bun' in globalThis) {
+      return
+    }
+    // Node needs the worker's built entry when running tests from source.
+    const dir = await mkdtemp(join(tmpdir(), 'orca-preview-'))
+    const entry = join(__dirname, '../network/page-metadata/page-metadata-worker-entry.ts')
+    await build({ entryPoints: [entry], outdir: dir, bundle: true, platform: 'node' })
+    const layout = workers.currentWorkerEntryLayout(dir)
+    const worker = vi.spyOn(workers, 'currentWorkerEntryLayout').mockReturnValue(layout)
+    return async () => {
+      worker.mockRestore()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   afterEach(() => {
     setMainHttpClient(null)
     setNetworkProxySettingsSource(null)

@@ -184,7 +184,7 @@ export function ensureBrowserPageViewport(
 
   const content = document.createElement('div')
   content.dataset.browserPageContent = ''
-  content.className = 'relative mx-auto'
+  content.className = 'relative mx-auto overflow-clip'
 
   scroller.appendChild(content)
   container.appendChild(scroller)

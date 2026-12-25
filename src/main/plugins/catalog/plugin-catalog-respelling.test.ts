@@ -36,11 +36,14 @@ afterEach(async () => {
 
 describe('plugin catalog re-registered under another URL spelling', () => {
   it('passes the takeover guard, while another repository, host, port or ref is still refused', () => {
-    for (const url of [`${CATALOG_URL}.git`, 'git@github.com:example/catalog.git']) {
-      const catalog = { url, ref: 'main' }
-      expect(pluginCatalogTakeoverError(pluginKey, installedSource, catalog, registered(url))).toBe(
-        null
-      )
+    for (const catalog of [
+      { url: `${CATALOG_URL}.git`, ref: 'main' },
+      { url: 'git@github.com:example/catalog.git', ref: 'main' },
+      { url: CATALOG_URL, ref: 'refs/heads/main' }
+    ]) {
+      expect(
+        pluginCatalogTakeoverError(pluginKey, installedSource, catalog, [{ source: catalog }])
+      ).toBe(null)
     }
     for (const catalog of [
       { url: 'https://github.com/evil/catalog.git', ref: 'main' },
@@ -48,13 +51,51 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       { url: 'https://github.com:8443/example/catalog', ref: 'main' },
       { url: 'other@github.com:example/catalog.git', ref: 'main' },
       { url: `${CATALOG_URL}-fork`, ref: 'main' },
-      { url: `${CATALOG_URL}.git`, ref: 'release' }
+      { url: `${CATALOG_URL}.git`, ref: 'release' },
+      { url: CATALOG_URL, ref: 'refs/tags/main' }
     ]) {
       const error = pluginCatalogTakeoverError(pluginKey, installedSource, catalog, [
         { source: catalog }
       ])
       expect(error).toContain('remove it first')
     }
+  })
+
+  it('adds a catalog once per repository and branch, among the catalogs the team allows', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-catalog-repeated-'))
+    roots.push(root)
+    const capabilities = {
+      flags: { 'plugins.memberSources': true },
+      refreshedAt: 1,
+      teamPolicy: {
+        orgIds: ['org_a'],
+        internalCatalogs: [{ kind: 'git' as const, url: CATALOG_URL, ref: 'refs/heads/main' }]
+      }
+    }
+    const service = new PluginMarketplaceService({
+      pluginsDataDir: root,
+      fetcher: async () => ({
+        marketplaceCommit: 'b'.repeat(40),
+        marketplace: pluginMarketplaceListingSchema.parse({
+          name: 'Example',
+          owner: 'example',
+          plugins: []
+        })
+      }),
+      getTeamCapabilities: () => capabilities
+    })
+    const add = async (url: string, ref: string) =>
+      (await service.addSource({ kind: 'git', url, ref })).source
+
+    const first = { kind: 'git', url: `${CATALOG_URL}.git`, ref: 'main' }
+    expect(await add(first.url, first.ref)).toEqual(first)
+    expect(await add('git@github.com:example/catalog', 'refs/heads/main')).toEqual(first)
+    expect((await add(CATALOG_URL, 'refs/tags/main')).ref).toBe('refs/tags/main')
+
+    capabilities.flags['plugins.memberSources'] = false
+    expect((await add(CATALOG_URL, 'refs/heads/main')).url).toBe(CATALOG_URL)
+    capabilities.flags['plugins.memberSources'] = true
+    expect((await add(CATALOG_URL, 'refs/heads/main')).url).toBe(CATALOG_URL)
   })
 
   it('refuses a respelling in the takeover guard when the repository has more than one spelling', () => {

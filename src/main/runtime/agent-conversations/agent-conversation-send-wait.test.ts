@@ -24,7 +24,7 @@ import {
   HOST_TEST_THREAD,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { readTestHostJournal } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestHostJournal } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { withTestAgentSessionDatabase } from '../agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
@@ -98,9 +98,12 @@ async function start(agent: 'codex' | 'claude' = 'codex') {
     )
   const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
-  /** Orca quits and starts again over the same orchestration database and chat records. */
-  const restart = async (): Promise<void> => {
-    await current.quitRestartHostProcess()
+  /** Orca quits and starts again over the same orchestration database and chat records.
+   *  `whileClosed` edits the saved chat between the two, when no host holds its position. */
+  const restart = async (whileClosed?: () => Promise<void>): Promise<void> => {
+    await current.host.flushAllStreamedEvents()
+    await whileClosed?.()
+    current.crashRestartHostProcess()
     setStructuredAgentSessionHost(current.host)
     h.reopenDatabase()
     dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
@@ -684,16 +687,17 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   expect(await inputsFor(current, checkpointA.chat.operationId)).toBe(0)
 
   // Simulate rewind updating context_boundary (> 1 changes the conversation's public epoch).
-  await withTestAgentSessionDatabase(current.root, (sql) => {
-    expect(
-      sql
-        .prepare(
-          'UPDATE journal_chat_state SET context_boundary = MAX(2, last_sequence + 2) WHERE session_id = ?'
-        )
-        .run(CHAT).changes
-    ).toBeGreaterThan(0)
-  })
-  await restart()
+  await restart(() =>
+    withTestAgentSessionDatabase(current.root, (sql) => {
+      expect(
+        sql
+          .prepare(
+            'UPDATE journal_chat_state SET context_boundary = MAX(2, last_sequence + 2) WHERE session_id = ?'
+          )
+          .run(CHAT).changes
+      ).toBeGreaterThan(0)
+    })
+  )
 
   const refusedRetry = resultOf<AgentSendResult>(
     await send(REQUEST_A, 'never enter rewound chat', { replayOnly: true })
@@ -720,16 +724,17 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   const checkpointB: AgentSendReceipt = JSON.parse(pendingB?.receipt ?? 'null')
   expect(await inputsFor(current, checkpointB.chat.operationId)).toBe(1)
 
-  await withTestAgentSessionDatabase(current.root, (sql) => {
-    expect(
-      sql
-        .prepare(
-          'UPDATE journal_chat_state SET context_boundary = MAX(4, last_sequence + 4) WHERE session_id = ?'
-        )
-        .run(CHAT).changes
-    ).toBeGreaterThan(0)
-  })
-  await restart()
+  await restart(() =>
+    withTestAgentSessionDatabase(current.root, (sql) => {
+      expect(
+        sql
+          .prepare(
+            'UPDATE journal_chat_state SET context_boundary = MAX(4, last_sequence + 4) WHERE session_id = ?'
+          )
+          .run(CHAT).changes
+      ).toBeGreaterThan(0)
+    })
+  )
 
   const replayed = resultOf<AgentSendResult>(
     await send(REQUEST_B, 'already admitted before rewind', { replayOnly: true })
@@ -901,4 +906,19 @@ it('returns within the deadline under reader contention and propagates abort int
     status: 'unproven',
     reason: 'unread'
   })
+})
+
+it('leaves a chat host install that outlasts the deadline or the caller', async () => {
+  const { runtime, send, agentWait, dispatch } = await start()
+  receiptOf(await send(REQUEST_A, 'cold host'))
+  setStructuredAgentSessionHost(null)
+  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockReturnValue(new Promise(() => {}))
+  const unread = { status: 'unproven', reason: 'unread', orcaSessionId: CHAT }
+  expect(await agentWait(REQUEST_A, 50)).toMatchObject(unread)
+
+  const caller = new AbortController()
+  const params = { requestId: REQUEST_A, timeoutMs: 60_000 }
+  const waiting = dispatch('agent.wait', params, {}, { signal: caller.signal })
+  setImmediate(() => caller.abort())
+  expect(resultOf<AgentWaitResult>(await waiting)).toMatchObject(unread)
 })

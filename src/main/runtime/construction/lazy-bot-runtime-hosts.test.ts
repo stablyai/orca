@@ -1,4 +1,4 @@
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { makeTestBot } from '../../bots/bot.test-fixture'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../../shared/bots/bot-group-room-mail'
@@ -16,6 +16,12 @@ const room: BotGroup = {
   members: [],
   replyMode: { kind: 'all' }
 }
+
+// Warm transforms outside the first test, then discard imports so even a filtered run honors doMock.
+beforeAll(async () => {
+  await import('../orca-runtime')
+  vi.resetModules()
+})
 
 async function coldRuntime() {
   const { OrcaRuntimeService } = await import('../orca-runtime')
@@ -39,7 +45,7 @@ async function coldRuntime() {
 afterEach(() => {
   vi.useRealTimers()
   vi.doUnmock('../../bots/bot-subsystems')
-  vi.doUnmock('../../bots/bot-structured-host')
+  vi.doUnmock('../../bots/hosts/bot-structured-host')
   vi.resetModules()
 })
 
@@ -107,7 +113,7 @@ it('lists a moved room after its last bot leaves without starting bots for an em
 })
 
 it('discovers a legacy room and allocates just one home across overlapping recovery passes', async () => {
-  vi.doMock('../../bots/bot-structured-host', async (load) => ({
+  vi.doMock('../../bots/hosts/bot-structured-host', async (load) => ({
     ...(await load<Record<string, unknown>>()),
     requireStructuredHost: async () => ({})
   }))

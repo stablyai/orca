@@ -2,7 +2,7 @@
   "expo": {
     "name": "Orca",
     "slug": "orca-mobile",
-    "version": "0.0.81",
+    "version": "0.0.83",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -30,6 +30,7 @@
       "backgroundColor": "#111111"
     },
     "ios": {
+      "icon": "../resources/icon-source/icon.icon",
       "deploymentTarget": "16.4",
       "supportsTablet": true,
       "bundleIdentifier": "com.stably.orca.mobile",
@@ -91,7 +92,7 @@
         "android.permission.USE_FINGERPRINT"
       ],
       "package": "dev.orca.app",
-      "versionCode": 45,
+      "versionCode": 47,
       "googleServicesFile": "./google-services.json"
     },
     "plugins": [

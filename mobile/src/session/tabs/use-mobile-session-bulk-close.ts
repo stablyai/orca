@@ -9,7 +9,29 @@ import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import type { MobileSessionCloseActionsModel } from './use-mobile-session-close-actions'
 
-export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel) {
+type MobileSessionBulkCloseScope = Pick<
+  MobileSessionCloseActionsModel,
+  | 'worktreeId'
+  | 'client'
+  | 'connState'
+  | 'sessionTabs'
+  | 'sessionTabsRef'
+  | 'activeSessionTabIdRef'
+  | 'markdownDocsRef'
+  | 'orphanedMarkdownTabIdsRef'
+  | 'pendingTerminalActivationAttemptRef'
+  | 'activeSessionTab'
+  | 'scheduleDelayedAction'
+  | 'applySessionTabs'
+  | 'fetchSessionTabs'
+  | 'switchSessionTab'
+  | 'handleCloseSessionTab'
+  | 'pendingTerminalRecoveryContextKey'
+  | 'parkedPendingTerminalContext'
+  | 'retryPendingTerminalRecovery'
+>
+
+export function useMobileSessionBulkClose(scope: MobileSessionBulkCloseScope) {
   const t = useMobileTranslation()
   const {
     worktreeId,
@@ -18,7 +40,7 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
     sessionTabs,
     sessionTabsRef,
     activeSessionTabIdRef,
-    markdownDocs,
+    markdownDocsRef,
     orphanedMarkdownTabIdsRef,
     pendingTerminalActivationAttemptRef,
     activeSessionTab,
@@ -62,11 +84,11 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
   }
   const bulkCloseActions = createBulkCloseSheetActions({
     sessionTabsRef,
-    markdownDocs,
+    markdownDocsRef,
     orphanedMarkdownTabIdsRef,
     activeSessionTabIdRef,
     switchSessionTab,
-    closeSessionTab: handleCloseSessionTab,
+    closeSessionTab: (tab) => handleCloseSessionTab(tab, undefined, { ignoreMissing: true }),
     confirmBulkClose: (count) =>
       new Promise<boolean>((resolve) => {
         setBulkCloseCount(count)

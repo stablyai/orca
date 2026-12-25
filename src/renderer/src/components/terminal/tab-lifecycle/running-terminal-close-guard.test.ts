@@ -28,7 +28,7 @@ vi.mock('./pty-running-work-probe', () => ({
 }))
 
 vi.mock('./terminal-close-copy-kind', () => ({
-  resolveBusyPtyCloseCopyKind: () => 'agent'
+  resolveBusyPtyCloseSubject: () => ({ copyKind: 'agent' })
 }))
 
 function terminalTab(id: string): TerminalTab {

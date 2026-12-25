@@ -65,6 +65,7 @@ export function NativeChatAutoReviewDenialRow({
           { agent, action: denial.summary }
         )}
         bodyClassName="text-chat-warning"
+        revealChevronOnHover
       >
         {/* The row's summary truncates; the person sees the whole action before approving it. */}
         {`${denial.summary}\n\n`}

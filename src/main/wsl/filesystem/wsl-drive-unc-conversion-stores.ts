@@ -1,12 +1,11 @@
 /**
- * The stores outside the profile that name a converted worktree (D1c), each converted once the
+ * The stores outside the profile that name a converted worktree, each converted once the
  * profile names the drive paths and recorded in the journal's ledger. Each is idempotent: a step
  * that crashed before its ledger entry finds its own earlier work and changes nothing.
  */
 import { existsSync, readdirSync, readFileSync, renameSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PTY_SESSION_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { isRecord } from '../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { JournalSqlOwner } from '../../native-chat/agent-session-journal/journal-sql-owner'
 import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
 import {
@@ -16,6 +15,7 @@ import {
 } from '../../filesystem/durable-file-write'
 import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type WslDriveUncConversionStorePaths = {
   /** The daemon's `terminal-history`: one folder per terminal session, named by its id. */
@@ -127,7 +127,7 @@ function rewriteShellHistoryMeta(dir: string, oldId: string, newId: string): voi
     // every later startup before the chats are re-keyed.
     return
   }
-  if (isRecord(meta) && meta.worktreeId === oldId) {
+  if (isPlainRecord(meta) && meta.worktreeId === oldId) {
     const payload = JSON.stringify({ ...meta, worktreeId: newId })
     writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)
   }

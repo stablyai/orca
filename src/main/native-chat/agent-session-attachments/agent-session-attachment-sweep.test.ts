@@ -7,7 +7,7 @@ import { JournalSqlDatabase } from '../agent-session-journal/database/journal-sq
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import { structuredAgentSessionAttachmentSweepFacts } from '../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,

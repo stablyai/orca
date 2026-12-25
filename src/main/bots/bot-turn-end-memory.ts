@@ -175,10 +175,14 @@ export function endBotTurnMemory(
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
         const hadTopics = given.get(sessionId)?.topics
-        if (edited && hadTopics && botMemoryTopicsKey(hadTopics) === topicsAtStart) {
-          if (botMemoryTopicsKey(topics) !== topicsAtStart && (await alone())) {
-            update(sessionId, { topics })
-          }
+        if (
+          edited &&
+          hadTopics &&
+          botMemoryTopicsKey(hadTopics) === topicsAtStart &&
+          botMemoryTopicsKey(topics) !== topicsAtStart &&
+          (await alone())
+        ) {
+          update(sessionId, { topics })
         }
         // Not known yet: everything in the file is new.
         const before = recorded ?? ''
@@ -217,13 +221,10 @@ export function endBotTurnMemory(
           ? (soulEdit.text ?? (await fs.readText(join(entry.folder, 'SOUL.md'))))
           : null
         const memory = fingerprint(tagged.text)
+        const keptEmpty = isEmptyBotMemoryChange(tagged.kept)
         // Only a file the turn changed has anything to take; an unchanged one is already had.
-        const changed =
-          memoryAtStart !== null &&
-          memory !== memoryAtStart &&
-          // Not when facts were put back or kept out: its next turn is sent them.
-          isEmptyBotMemoryChange(tagged.kept) &&
-          edited
+        // Not when facts were put back or kept out: its next turn is sent them.
+        const changed = memoryAtStart !== null && memory !== memoryAtStart && keptEmpty && edited
         const commitChange = hasChange
           ? change
           : recorded === null
@@ -271,7 +272,7 @@ export function endBotTurnMemory(
         // Advance memoryRecord past an unnamed commit when this chat already holds the same file.
         const caughtUp =
           !ownMemory &&
-          isEmptyBotMemoryChange(tagged.kept) &&
+          keptEmpty &&
           now.memory === memory &&
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
         const ownSoul =
@@ -304,7 +305,7 @@ export function endBotTurnMemory(
         if (change) {
           record.noted(entry.botId, { kind: 'chat', sessionId: writer, source: by }, change)
         }
-        if (!isEmptyBotMemoryChange(tagged.kept)) {
+        if (!keptEmpty) {
           const keptBy =
             windowEdited && ((await alone()) || (hasChange && writer === sessionId))
               ? sessionId
@@ -319,7 +320,7 @@ export function endBotTurnMemory(
           : undefined
         return {
           text: tagged.text,
-          writer: isEmptyBotMemoryChange(tagged.kept) ? writer : '',
+          writer: keptEmpty ? writer : '',
           ...(onCommitted ? { onCommitted } : {})
         }
       },

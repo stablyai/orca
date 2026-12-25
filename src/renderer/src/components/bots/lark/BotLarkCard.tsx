@@ -14,16 +14,17 @@ import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
-import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
-import { BotConnectorSection } from '../bot-connector-people'
-import type { BotConnectorTitle } from '../bot-connector-titles'
-import { BotConnectorRow } from '../BotConnectorRow'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
+import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostics-copy'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { botErrorMessage } from '../bot-presentation'
-import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
+import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
+import { LarkHearAppsNote } from './LarkHearAppsNote'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
   formatLarkPairingCommand,
@@ -209,6 +210,11 @@ export function BotLarkCard(p: {
           { service, host: hostLabel }
         )}
       />
+    ) : face.kind === 'config-error' ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.disconnected', 'Disconnected')}
+        detail={face.live?.wsFailureDetail}
+      />
     ) : face.kind === 'auth-error' ? (
       <LarkCardCallout
         title={t('bots.lark.connection.disconnected', 'Disconnected')}
@@ -363,6 +369,11 @@ export function BotLarkCard(p: {
             </div>
           </BotConnectorSection>
           <BotWhoCanAskInsetList bot={bot} service={people} />
+          <LarkHearAppsNote
+            bot={bot}
+            app={app}
+            className="mt-2 text-xs leading-5 text-muted-foreground"
+          />
         </>
       }
     >

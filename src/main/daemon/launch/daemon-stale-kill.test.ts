@@ -418,7 +418,7 @@ describe('killStaleDaemon signal errors', () => {
     expect(takeLastDaemonExit(undefined, ownerA)).toBeNull()
     expect(await runShutdownScenario('acked')).toEqual({ accepted: 1, stopped: 1 })
 
-    // 1b) M1: Failed shutdown write with A STILL ALIVE & connected, while B's live PID record is in pidPath:
+    // 1b) Failed shutdown write with A STILL ALIVE & connected, while B's live PID record is in pidPath:
     //     must reject with DaemonEndpointOwnershipError WITHOUT invoking onTargetStopped or onShutdownAccepted.
     rmSync(socketPath, { force: true })
     rmSync(pidPath, { force: true })
@@ -470,7 +470,7 @@ describe('killStaleDaemon signal errors', () => {
       rmSync(socketPath, { force: true })
     }
 
-    // 1c) M2: A accepts one socket probe after shutdown disconnect, then exits 139 before liveness inspection:
+    // 1c) A accepts one socket probe after shutdown disconnect, then exits 139 before liveness inspection:
     //     re-probe must see dead socket and return cleaned:true (not false takeover abort) while preserving 139.
     rmSync(socketPath, { force: true })
     rmSync(pidPath, { force: true })
@@ -527,7 +527,7 @@ describe('killStaleDaemon signal errors', () => {
       rmSync(socketPath, { force: true })
     }
 
-    // 1d) L1: PID reuse (signal 0 stays live) + missing socket + missing pidPath + matching watched clean exit 0:
+    // 1d) PID reuse (signal 0 stays live) + missing socket + missing pidPath + matching watched clean exit 0:
     //     must immediately reconcile clean exit instead of timing out for 5s and rethrowing.
     rmSync(socketPath, { force: true })
     rmSync(pidPath, { force: true })
@@ -566,7 +566,7 @@ describe('killStaleDaemon signal errors', () => {
       rmSync(socketPath, { force: true })
     }
 
-    // 1e) Round 27 M2: PID reuse leaves A's stale PID record while watched clean exit 0 arrived:
+    // 1e) PID reuse leaves A's stale PID record while watched clean exit 0 arrived:
     //     verifyUnackedShutdownExit retains launch guard (rethrows original error) AND fires
     //     onShutdownAccepted + onTargetStopped + consumes exit 0.
     rmSync(socketPath, { force: true })
@@ -606,7 +606,7 @@ describe('killStaleDaemon signal errors', () => {
       m2TimeoutKillSpy.mockRestore()
     }
 
-    // 1f) Round 28 M1: Acknowledged A released socket/pid to live B while A finishes disposal after setImmediate:
+    // 1f) Acknowledged A released socket/pid to live B while A finishes disposal after setImmediate:
     //     settleNonIdleShutdownExit retires A immediately, completes onTargetStopped once A exits, and keeps takeover guard.
     rmSync(socketPath, { force: true })
     rmSync(pidPath, { force: true })
@@ -666,7 +666,7 @@ describe('killStaleDaemon signal errors', () => {
       expect(m1DrainAccepted).toBe(1)
       expect(m1DrainStopped).toBe(1)
 
-      // 1g) Round 30 M3 + L4: Lost shutdown reply + B takeover while A drains for 1,900ms (within 5s budget):
+      // 1g) Lost shutdown reply + B takeover while A drains for 1,900ms (within 5s budget):
       //     gate fake timer advance on actual entry into waitForTargetProcessExit.
       clearDaemonExitRecords()
       const lostChild = new EventEmitter()
@@ -706,7 +706,7 @@ describe('killStaleDaemon signal errors', () => {
       rmSync(socketPath, { force: true })
     }
 
-    // 1h) Round 30 M4: Initially missing socket for targeted adopted A with ESRCH returns cleaned:true
+    // 1h) Initially missing socket for targeted adopted A with ESRCH returns cleaned:true
     //     and runs onTargetStopped without firing onShutdownAccepted.
     rmSync(socketPath, { force: true })
     rmSync(pidPath, { force: true })

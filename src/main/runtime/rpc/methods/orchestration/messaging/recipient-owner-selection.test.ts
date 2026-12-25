@@ -10,7 +10,7 @@ const select = (senderCoordinates: boolean) =>
     boundRuns: () => [],
     dispatches: () => [],
     ownerRunIds: () => ['run-r'],
-    chatRecipient: true,
+    readsOwnMail: true,
     senderCoordinates: () => senderCoordinates,
     fallback: () => ({ ok: true, to: CHAT, runId: 'run-r' })
   })

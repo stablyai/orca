@@ -74,8 +74,8 @@ it('keeps attributing quota across agy refreshing its keychain login in place, n
   expect((await h.service.listAccounts()).activeAccountId).toBe(a)
   const readsBeforeRefresh = vi.mocked(h.backend.read).mock.calls.length
 
-  // agy refreshes in place (same cdat, new fingerprint): prompt-free attribution survives,
-  // but stale expiresAt and oauthGrant are dropped, and launches still verify the secret.
+  // agy refreshes in place BEFORE a read (same cdat, new fingerprint): prompt-free attribution
+  // survives (#60744), stale expiresAt/oauthGrant are dropped, and launches still verify the secret.
   h.setNative(credential('a', 3))
   const listed = await h.service.listAccounts()
   expect(listed.activeAccountId).toBe(a)
@@ -84,11 +84,25 @@ it('keeps attributing quota across agy refreshing its keychain login in place, n
   expect(listed.currentAccount?.expiredAt).toBeUndefined()
   const before = await startRead()
   expect(before.oauthGrant).toBeUndefined()
-  h.setNative(credential('a', 4))
   expect((await finish(before, 40)).account?.id).toBe(a)
   expect(
     h.getVault().accounts.find((x) => x.id === a)?.usage?.[0]?.rateLimits.session?.usedPercent
   ).toBe(40)
+  expect(h.backend.read).toHaveBeenCalledTimes(readsBeforeRefresh)
+
+  // A fingerprint change IN THE MIDDLE of a read (even under the same cdat) drops the reading
+  // instead of filing it under the old account; a steady retry after it succeeds.
+  const midRefresh = await startRead()
+  h.setNative(credential('a', 4))
+  expect(await finish(midRefresh, 95)).toMatchObject({ switched: true, account: null })
+  expect(
+    h.getVault().accounts.find((x) => x.id === a)?.usage?.[0]?.rateLimits.session?.usedPercent
+  ).toBe(40)
+  const retry = await startRead()
+  expect((await finish(retry, 45)).account?.id).toBe(a)
+  expect(
+    h.getVault().accounts.find((x) => x.id === a)?.usage?.[0]?.rateLimits.session?.usedPercent
+  ).toBe(45)
   expect(h.backend.read).toHaveBeenCalledTimes(readsBeforeRefresh)
 
   // Launches never carry over across a refreshed fingerprint.
@@ -103,7 +117,7 @@ it('keeps attributing quota across agy refreshing its keychain login in place, n
   expect(await finish(spanning, 90)).toMatchObject({ switched: true, account: null })
   expect(
     h.getVault().accounts.find((x) => x.id === a)?.usage?.[0]?.rateLimits.session?.usedPercent
-  ).toBe(40)
+  ).toBe(45)
 
   // If a switch publishes B to Keychain but readback fails, verifiedLogin was already cleared on disk
   // before the write so B is never misattributed back to A via unchanged cdat.
@@ -132,8 +146,25 @@ it('keeps attributing quota across agy refreshing its keychain login in place, n
   await h.service.readCurrentAccount()
   h.setNative(credential('b', 6))
   expect((await h.service.listAccounts()).activeAccountId).toBe(b)
+  const beforeNewItem = await startRead()
   h.setNative(credential('a', 7), '20261208150000Z')
+  expect(await finish(beforeNewItem, 100)).toMatchObject({ switched: true, account: null })
   expect((await h.service.listAccounts()).activeAccountId).toBeNull()
+  // A steady read against an unverified Keychain item with saved accounts settles unconfirmed.
+  const unreadBefore = await startRead()
+  expect(await finish(unreadBefore, 100)).toMatchObject({
+    switched: true,
+    unconfirmed: true,
+    account: null
+  })
+  // Keychain -> file store transition mid-fetch also drops instead of falling through.
+  await h.service.readCurrentAccount()
+  const beforeKindFlip = await startRead()
+  const fileCred = (await h.backend.read())!
+  const origQuiet = h.backend.readWithoutPrompt!
+  h.backend.readWithoutPrompt = vi.fn(async () => ({ credential: fileCred }))
+  expect(await finish(beforeKindFlip, 88)).toMatchObject({ switched: true, account: null })
+  h.backend.readWithoutPrompt = origQuiet
 })
 
 it('uses id_token_email in usage snapshots only when identity is absent and preserves saved verified emails', async () => {

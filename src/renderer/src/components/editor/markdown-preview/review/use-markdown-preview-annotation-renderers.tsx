@@ -96,7 +96,7 @@ export function useMarkdownPreviewAnnotationRenderers({
           side: 'modified'
         })
         if (result) {
-          setActiveAnnotationBlockKey(null)
+          setActiveAnnotationBlockKey((current) => (current === blockKey ? null : current))
           return true
         }
         // The composer keeps the draft for retry.

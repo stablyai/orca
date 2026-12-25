@@ -9,6 +9,8 @@ import type { AgentSessionExecutionOptions } from '../../../../../shared/agent-s
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
+import { StructuredAgentRegistry } from '../../providers/structured-agent-registry'
+import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -513,6 +515,78 @@ describe('send-bound in-chat switching edge invariants', () => {
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   })
+
+  it.each([
+    { wakes: 'none' as const, switches: true },
+    { wakes: undefined, switches: false }
+  ])(
+    'holds a pick while a subagent runs, then switches only if no wake-up can follow (wakes: $wakes)',
+    async ({ wakes, switches }) => {
+      let childWork: AgentChildWorkView[] = []
+      const current = await createRig({
+        agent: undefined,
+        hostDeps: {
+          agents: new StructuredAgentRegistry(
+            claudeAndCodexDeclared()
+              .registrations()
+              .map(({ definition, adapter }) => ({
+                definition:
+                  definition.agent === 'codex' && wakes === undefined
+                    ? { ...definition, wakesOnBackgroundExit: undefined }
+                    : definition,
+                adapter
+              }))
+          ),
+          statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
+        }
+      })
+      await current.settleAccepted(await current.workingSend(), 'running')
+      const handle = { idKind: 'task_id', id: 'sub-1' } as const
+      current.host.publishChildWorkEvidence(SESSION, [
+        {
+          type: 'live',
+          observedAt: HOST_TEST_NOW,
+          child: {
+            handle,
+            kind: 'agent',
+            residency: 'background',
+            state: 'working',
+            stoppable: true
+          }
+        }
+      ])
+      const deliveries = current.dispatch.mock.calls.length
+      const pick = await current.send('On Claude', undefined, {
+        targetSelection: { agent: 'claude' }
+      }).result
+      if (!pick.ok || !('queued' in pick.value)) {
+        throw new Error('expected pick to queue while the subagent runs')
+      }
+      const { messageId } = pick.value.queued
+      expect(await current.sendNow(messageId)).toMatchObject({
+        ok: false,
+        refusal: { details: { reason: 'backgroundTasksRunning' } }
+      })
+
+      const settledAt = HOST_TEST_NOW + 60_000
+      childWork = [childRecord({ id: 'sub-1', kind: 'agent', state: 'done', settledAt })]
+      current.host.publishChildWorkEvidence(SESSION, [
+        { type: 'ended', observedAt: settledAt, handle, outcome: 'succeeded' }
+      ])
+      if (switches) {
+        await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+        expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+        expect(await current.drafts()).toEqual([])
+      } else {
+        expect(await current.sendNow(messageId)).toMatchObject({
+          ok: false,
+          refusal: { details: { reason: 'backgroundTasksRunning' } }
+        })
+        expect(current.dispatch.mock.calls).toHaveLength(deliveries)
+        expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      }
+    }
+  )
 
   it('switches away from an exited agent whose child work settled after its last turn', async () => {
     let childWork: AgentChildWorkView[] = []

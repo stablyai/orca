@@ -57,6 +57,7 @@ export function MobileQueuedMessageComposer({
     connState,
     scopeKey: editor.scopeKey,
     structuredNativeChat: true,
+    attachmentSessionId: context?.phoneAttachments ? sessionId : null,
     showToast: (message) => context?.onError(message),
     onImagesUploaded: (scope, images) =>
       updateMobileNativeChatDraftInputs(scope, (current) => ({

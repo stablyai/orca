@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { accountHoldVerdict } from './structured-agent-session-usage-limit-account-verdict'
 import { UsageLimitRelaunchedCuts } from './structured-agent-session-usage-limit-relaunch'
 
 const T = 1_800_000_000_000
@@ -79,4 +80,44 @@ it('ignores a windowless or failed reading and room that predates newer spending
   expect(cuts.roomAt('chat', 'cut', 'account-b', failed, T + 2_000)).toBeUndefined()
   expect(cuts.roomAt('chat', 'cut', 'account-b', spent(T + 4_000), T + 4_000)).toBeUndefined()
   expect(cuts.roomAt('chat', 'cut', 'account-b', room(T + 3_000), T + 5_000)).toBeUndefined()
+})
+
+it('projects elapsed windows for relaunch room and account verdict while keeping raw covering evidence', () => {
+  const cuts = relaunched()
+  const elapsedSessionWithWeeklyRoom: ProviderRateLimits = {
+    provider: 'codex',
+    session: { usedPercent: 100, windowMinutes: 300, resetsAt: T + 2_000, resetDescription: null },
+    weekly: { usedPercent: 35, windowMinutes: 10_080, resetsAt: T + DAY, resetDescription: null },
+    updatedAt: T + 1_000,
+    error: null,
+    status: 'ok'
+  }
+  expect(cuts.roomAt('chat', 'cut', 'account-b', elapsedSessionWithWeeklyRoom, T + 2_000)).toBe(
+    T + 1_000
+  )
+  const elapsedRoomOnly: ProviderRateLimits = {
+    ...elapsedSessionWithWeeklyRoom,
+    session: { usedPercent: 20, windowMinutes: 300, resetsAt: T + 2_000, resetDescription: null },
+    weekly: null,
+    updatedAt: T + 1_500
+  }
+  expect(cuts.roomAt('chat', 'cut', 'account-b', elapsedRoomOnly, T + 2_000)).toBeUndefined()
+
+  // Moved cut releases on current weekly room once the 5h window has reset.
+  const hold = { cut: 'cut' }
+  const verdict = accountHoldVerdict({
+    cut: { turnItemId: 'cut', resetsAt: T + 10_000, turnEndedAt: T },
+    movedCut: true,
+    awaitingRoom: false,
+    relaunched: false,
+    scope: {
+      scope: 's',
+      account: { key: 'account-b', read: () => elapsedSessionWithWeeklyRoom, refresh: () => false }
+    },
+    hold,
+    demand: { provider: 'codex', scope: 'all' },
+    now: T + 2_000,
+    roomAt: () => undefined
+  })
+  expect(verdict.resetsAt).toBe(T + 1_000)
 })

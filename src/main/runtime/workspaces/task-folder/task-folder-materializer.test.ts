@@ -137,4 +137,45 @@ describe('TaskFolder materializer (real git)', () => {
     })
     expect(branches.trim()).toBe('')
   })
+
+  it('copies worktree.include entries whose names start with .. while rejecting traversal', async () => {
+    const root = await makeSandbox()
+    const apiRepo = path.join(root, 'acme', 'api')
+    await initRealGitRepo(apiRepo, {
+      'README.md': 'api',
+      '.gitignore': '..env\n..local/\n'
+    })
+    await fs.writeFile(path.join(apiRepo, '..env'), 'DOTDOT=1\n', 'utf8')
+    await fs.mkdir(path.join(apiRepo, '..local'), { recursive: true })
+    await fs.writeFile(path.join(apiRepo, '..local', 'settings.json'), '{"ok":true}\n', 'utf8')
+    await fs.writeFile(path.join(root, 'acme', 'escape.env'), 'SECRET=1\n', 'utf8')
+
+    const taskRoot = path.join(root, 'workspaces', 'feat-dotdot')
+    const created = await createTaskFolderWorkspace({
+      projectId: 'proj_acme',
+      taskRootPath: taskRoot,
+      branchName: 'feat-dotdot',
+      forceMultiRepoLayout: true,
+      members: [{ memberId: 'm-api', displayName: 'api', kind: 'git', sourcePath: apiRepo }],
+      worktreeIncludeByMember: {
+        'm-api': ['..env', '..local/settings.json', '../escape.env']
+      }
+    })
+
+    const apiCheckout = created.members.find((m) => m.memberId === 'm-api')!
+    expect(await fs.readFile(path.join(apiCheckout.checkoutPath, '..env'), 'utf8')).toBe(
+      'DOTDOT=1\n'
+    )
+    expect(
+      await fs.readFile(path.join(apiCheckout.checkoutPath, '..local', 'settings.json'), 'utf8')
+    ).toBe('{"ok":true}\n')
+    await expect(fs.lstat(path.join(apiCheckout.checkoutPath, 'escape.env'))).rejects.toMatchObject(
+      { code: 'ENOENT' }
+    )
+    await expect(fs.lstat(path.join(taskRoot, 'escape.env'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+
+    await removeTaskFolderWorkspace(created)
+  })
 })

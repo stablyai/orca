@@ -22,7 +22,7 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
 import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
@@ -284,7 +284,7 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
     expect(permRes.ok).toBe(false)
     if (!permRes.ok) {
       expect(permRes.error.message).toMatch(
-        /ask your owner to check the app's file permissions in Feishu \/ Lark/
+        /Ask your owner to check the app's file permissions in Feishu \/ Lark/
       )
     }
 

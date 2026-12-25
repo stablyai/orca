@@ -33,7 +33,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     setActiveTabType
   } = controller
   const handleNewTab = useCallback(
-    (shellOverride?: string, options?: { autoFocus?: boolean }) => {
+    (shellOverride?: string) => {
       if (!activeWorktreeId) {
         return
       }
@@ -48,7 +48,6 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
             environmentId: runtimeEnvironmentId,
             targetGroupId,
             shell: shellOverride,
-            autoFocus: options?.autoFocus,
             activate: true
           },
           { userAct: true }
@@ -56,11 +55,11 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         return
       }
       if (!shellOverride && targetGroupId) {
-        void openNewTerminalTabInActiveWorkspace(targetGroupId, options)
+        void openNewTerminalTabInActiveWorkspace(targetGroupId)
         return
       }
       const tabId = createBrowserUuid()
-      createTab(activeWorktreeId, undefined, shellOverride, { id: tabId, ...options })
+      createTab(activeWorktreeId, undefined, shellOverride, { id: tabId })
       if (
         !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some(
           (tab) => tab.id === tabId
@@ -70,25 +69,27 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
       }
       setActiveTabType('terminal', activeWorktreeId)
       persistAgentLaunchTabOrder(activeWorktreeId, tabId)
-      if (options?.autoFocus !== false) {
-        focusTerminalTabSurface(tabId)
-      }
+      focusTerminalTabSurface(tabId)
     },
     [activeWorktreeId, createTab, openNewTerminalTabInActiveWorkspace, setActiveTabType]
   )
 
-  const handleNewSimulatorTab = useCallback(() => {
-    if (!activeWorktreeId) {
-      return
-    }
-    const targetGroupId =
-      useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
-      useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
-    void openMobileEmulatorTab(activeWorktreeId, {
-      placement: 'rightSplit',
-      targetGroupId: targetGroupId ?? undefined
-    }).catch(showClientCreationActionError)
-  }, [activeWorktreeId])
+  const handleNewSimulatorTab = useCallback(
+    (options?: { chooseDevice?: boolean }) => {
+      if (!activeWorktreeId) {
+        return
+      }
+      const targetGroupId =
+        useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
+        useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+      void openMobileEmulatorTab(activeWorktreeId, {
+        ...options,
+        placement: 'rightSplit',
+        targetGroupId: targetGroupId ?? undefined
+      }).catch(showClientCreationActionError)
+    },
+    [activeWorktreeId]
+  )
 
   const openNewBrowserTab = useCallback(
     (splitDirection?: TabSplitDirection) => {

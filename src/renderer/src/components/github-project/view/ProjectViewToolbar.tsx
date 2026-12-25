@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -105,6 +106,13 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
           <span className="ml-auto rounded-full border border-border/50 bg-background px-2 py-0.5 text-[11px]">
             {visibleTable?.totalCount ?? table.totalCount}
           </span>
+          {visibleTable?.hiddenRows && visibleTable.rows.length > 0 ? (
+            <span className="text-[11px] text-muted-foreground">
+              {t('projectViews.hiddenByRepoScope', '{{count}} hidden by repository scope', {
+                count: visibleTable.hiddenRows.unmatched + visibleTable.hiddenRows.unselected
+              })}
+            </span>
+          ) : null}
           {selectedViewUrl ? (
             <Button
               variant="outline"
@@ -210,7 +218,9 @@ function ProjectSearchInput({
             event.preventDefault()
             apply(value)
           } else if (event.key === 'Escape') {
-            setValue(applied)
+            event.preventDefault()
+            // Why: blur() runs onBlur at once; without the flush it saves the edit.
+            flushSync(() => setValue(applied))
             event.currentTarget.blur()
           }
         }}

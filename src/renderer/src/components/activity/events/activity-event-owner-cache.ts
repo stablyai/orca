@@ -62,11 +62,12 @@ export function resolveActivityOwnerCache(
   }
   const scope = standaloneActivityWorktreeScope()
   const previous = cache.owners
-  const sameResolverInputs = !args.resolveWorktree
-    ? true
-    : args.resolveWorktreeInputs !== undefined &&
-      previous?.resolveWorktreeInputs !== undefined &&
-      sameItems(previous.resolveWorktreeInputs, args.resolveWorktreeInputs)
+  const sameResolverInputs =
+    !args.resolveWorktree && !args.confirmsWorktreeAbsence
+      ? true
+      : args.resolveWorktreeInputs !== undefined &&
+        previous?.resolveWorktreeInputs !== undefined &&
+        sameItems(previous.resolveWorktreeInputs, args.resolveWorktreeInputs)
   if (
     previous &&
     previous.worktreeMap === args.worktreeMap &&
