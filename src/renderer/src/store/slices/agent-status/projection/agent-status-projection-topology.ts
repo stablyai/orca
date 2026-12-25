@@ -1,5 +1,5 @@
 import type { AppState } from '../../../types'
-import { structuredTabsShowingConversation } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { structuredTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   orchestrationForStatusRows,
   remoteRowContextsFor

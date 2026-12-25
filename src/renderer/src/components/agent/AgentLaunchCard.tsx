@@ -25,7 +25,7 @@ import {
 import { AgentLaunchModelButton } from './AgentLaunchModelButton'
 import { ProjectAccountRow, projectAccountSaveKey } from './ProjectAccountRow'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
-import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
+import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 const loadPromptComposer = () => import('./AgentLaunchPromptComposer')
 const AgentLaunchPromptComposer = lazy(() =>

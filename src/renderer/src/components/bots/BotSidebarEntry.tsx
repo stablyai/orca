@@ -61,7 +61,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   alwaysExpanded = false,
   ignoreSleepingWorkers = false,
   onShortcutWorkersChange,
-  selection
+  selection,
+  asks
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -77,6 +78,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   ignoreSleepingWorkers?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   selection?: BotSidebarRowSelection
+  asks?: number
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -140,6 +142,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         home={home}
         isActive={isActive && !chatRowIsCurrent}
         onOpen={onOpen}
+        asks={asks}
         windowMarkerKey={windowMarkerKey}
         windowMarkerCounts={liveCounts}
         dragHandle={dragIndex !== undefined && !offline}

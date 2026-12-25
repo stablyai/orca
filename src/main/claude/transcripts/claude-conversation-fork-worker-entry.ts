@@ -1,10 +1,10 @@
 import { once } from 'node:events'
+import { readTranscriptLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import { mainChain } from './claude-transcript-tail'
 import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { createReadStream } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import { createInterface } from 'node:readline'
 import { parentPort, workerData } from 'node:worker_threads'
 
 import { publishClaudeConversationTranscript } from './claude-conversation-transcript-publication'
@@ -53,7 +53,7 @@ async function fork(input: ClaudeConversationForkWork) {
   const entries: SessionStoreEntry[] = []
   const stream = createReadStream(input.sourcePath)
   try {
-    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+    for await (const line of readTranscriptLines(stream)) {
       try {
         const value = JSON.parse(line)
         if (value && typeof value.type === 'string') {
@@ -119,7 +119,7 @@ async function recover(filePath: string) {
   const rows: Record<string, unknown>[] = []
   const stream = createReadStream(filePath)
   try {
-    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+    for await (const line of readTranscriptLines(stream)) {
       try {
         const value = JSON.parse(line)
         if (
