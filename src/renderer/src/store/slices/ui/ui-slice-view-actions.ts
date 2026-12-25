@@ -206,9 +206,19 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
       }))
     },
     closeCalendarPage: () =>
-      set((state) => ({
-        activeView: state.previousViewBeforeCalendar
-      })),
+      set((state) => {
+        const calendarDisabled = state.settings?.showCalendarButton !== true
+        return {
+          activeView: state.previousViewBeforeCalendar,
+          previousViewBeforeCalendar: 'terminal',
+          ...(calendarDisabled && state.previousViewBeforePlugins === 'calendar'
+            ? { previousViewBeforePlugins: 'terminal' }
+            : {}),
+          ...(calendarDisabled && state.previousViewBeforeMobile === 'calendar'
+            ? { previousViewBeforeMobile: 'terminal' }
+            : {})
+        }
+      }),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }

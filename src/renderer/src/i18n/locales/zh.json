@@ -222,7 +222,7 @@
     "appearance": {
       "showCalendarButton": {
         "label": "显示日历与待办入口",
-        "description": "在最左侧导航栏显示日历与待办快捷入口。",
+        "description": "在最左侧导航栏显示日历与待办入口，并启用本地桌面提醒。",
         "keywordCalendar": "日历",
         "keywordTodo": "待办",
         "keywordSchedule": "定时"
@@ -36017,6 +36017,7 @@
       "switchCity": "切换天气城市",
       "cityPickerTitle": "切换天气城市",
       "cityPlaceholder": "输入城市名并回车…",
+      "searchCity": "搜索城市",
       "cityNotFound": "未找到该城市或当前离线，可选择常用城市。",
       "noForecast": "暂无当日预报",
       "tempShort": "{{value}}°C",
@@ -36047,8 +36048,13 @@
       "edit": "编辑",
       "delete": "删除",
       "cancel": "取消",
+      "retry": "重试",
       "saveChanges": "保存修改",
       "addTodo": "添加待办"
+    },
+    "errors": {
+      "saveFailed": "无法保存到本地存储，请清理存储空间后重试。",
+      "botLoadFailed": "部分 Bot 事项或定时任务加载失败。"
     },
     "detail": {
       "heading": "事项详情",
@@ -36075,7 +36081,7 @@
       "attrMeta": "属性：{{value}}",
       "noReminder": "未设置",
       "todoReminder": "{{time}} 本地桌面弹窗（零 Token）",
-      "botAutoReminder": "每天 {{time}} 自动执行",
+      "botAutoReminder": "在 {{time}} 自动执行",
       "botAutoDefault": "由 Orca 定时自动化自动执行",
       "botItemSync": "实时同步自 Bot 事项",
       "readOnlySync": "只读同步"

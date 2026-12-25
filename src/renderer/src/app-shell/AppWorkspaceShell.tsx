@@ -4,6 +4,7 @@ import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/l
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isRailDestinationShown } from '@/components/app-rail/app-rail-destinations'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/right-sidebar-visibility'
@@ -124,6 +125,13 @@ function SkillsPageRoute(): React.JSX.Element | null {
   return available ? <SkillsPage /> : null
 }
 
+function RailCalendarPageRoute(): React.JSX.Element | null {
+  const calendarEnabled = useAppStoreFields(['settings', 'appRailPreview'], (state) =>
+    isRailDestinationShown(state, 'calendar')
+  )
+  return calendarEnabled ? <RailCalendarPage /> : null
+}
+
 function CalendarRailRuntimeHost({
   activeView
 }: {
@@ -132,12 +140,16 @@ function CalendarRailRuntimeHost({
   const calendarRailEnabled = useAppStoreFields(['settings', 'appRailPreview'], (state) =>
     isRailDestinationShown(state, 'calendar')
   )
+  const calendarReminderEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showCalendarButton === true
+  )
   useEffect(() => {
     if (!calendarRailEnabled && activeView === 'calendar') {
       appStoreActions.closeCalendarPage()
     }
   }, [calendarRailEnabled, activeView])
-  if (!calendarRailEnabled) {
+  if (!calendarReminderEnabled || !isMainWindow()) {
     return null
   }
   return (
@@ -160,7 +172,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
-      {activeView === 'calendar' ? <RailCalendarPage /> : null}
+      {activeView === 'calendar' ? <RailCalendarPageRoute /> : null}
       <BotDialogMounts />
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <PendingCreationSurface

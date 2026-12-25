@@ -1,8 +1,7 @@
 import React, { useState } from 'react'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { CalendarDaySidebar } from './CalendarDaySidebar'
 import { CalendarDetailDock } from './CalendarDetailDock'
@@ -14,11 +13,11 @@ import type { CalendarTodoItem } from './calendar-todo-model'
 import { useCalendarWeather } from './use-calendar-weather'
 import { useRailCalendarState } from './use-rail-calendar-state'
 
-function resolveCalendarLocale(uiLanguage: string | undefined): {
+export function resolveCalendarLocale(intlLocaleTag: string): {
   intlLocale: string
   locale: 'zh' | 'en'
 } {
-  const activeLang = uiLanguage && uiLanguage !== 'auto' ? uiLanguage : getIntlLocale()
+  const activeLang = intlLocaleTag.trim() || 'en-US'
   const normalized = activeLang.toLowerCase()
   if (normalized.startsWith('zh')) {
     return {
@@ -26,13 +25,13 @@ function resolveCalendarLocale(uiLanguage: string | undefined): {
       locale: 'zh'
     }
   }
-  return { intlLocale: activeLang || 'en-US', locale: 'en' }
+  return { intlLocale: activeLang, locale: 'en' }
 }
 
 export default function RailCalendarPage(): React.JSX.Element {
   const t = useTranslate()
-  const uiLanguage = useAppStoreKey('settings', (settings) => settings?.uiLanguage)
-  const { intlLocale, locale } = resolveCalendarLocale(uiLanguage)
+  const intlLocaleTag = useIntlLocale()
+  const { intlLocale, locale } = resolveCalendarLocale(intlLocaleTag)
   const fallbackBotLabel = t('railCalendar.defaultBotOwner', 'Orca Automation')
   const defaultSelf = t('railCalendar.defaultPerson', 'Self')
 
@@ -64,8 +63,17 @@ export default function RailCalendarPage(): React.JSX.Element {
     setDialogOpen(true)
   }
 
-  const handleQuickAdd = (title: string): void => {
-    state.addTodo({
+  const notifySaveFailure = (): void => {
+    toast.error(
+      t(
+        'railCalendar.errors.saveFailed',
+        'Could not save to local storage. Free up browser storage space and try again.'
+      )
+    )
+  }
+
+  const handleQuickAdd = (title: string): boolean => {
+    const saved = state.addTodo({
       title,
       date: state.selectedDate,
       reminderTime: null,
@@ -74,6 +82,22 @@ export default function RailCalendarPage(): React.JSX.Element {
       priority: 'medium',
       notes: ''
     })
+    if (!saved) {
+      notifySaveFailure()
+    }
+    return saved
+  }
+
+  const handleToggleComplete = (id: string): void => {
+    if (!state.toggleComplete(id)) {
+      notifySaveFailure()
+    }
+  }
+
+  const handleDeleteTodo = (id: string): void => {
+    if (!state.removeTodo(id)) {
+      notifySaveFailure()
+    }
   }
 
   return (
@@ -96,12 +120,12 @@ export default function RailCalendarPage(): React.JSX.Element {
         onClosePage={() => appStoreActions.closeCalendarPage()}
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="@container/calendar-body flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-sleek @[760px]/calendar-body:flex-row @[760px]/calendar-body:overflow-hidden">
         <div
           data-testid="calendar-left-pane"
           data-stage={state.detailStage}
           data-expanded={state.detailStage === 'expanded' ? 'true' : 'false'}
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          className="flex min-w-0 shrink-0 flex-col overflow-hidden @[760px]/calendar-body:min-h-0 @[760px]/calendar-body:flex-1"
         >
           <CalendarFullMonthGrid
             monthTitle={monthTitle}
@@ -125,9 +149,10 @@ export default function RailCalendarPage(): React.JSX.Element {
             onExpandDetail={state.expandDetail}
             onCollapseDetail={state.collapseDetail}
             onCreateTodo={handleOpenCreate}
-            onToggleComplete={state.toggleComplete}
+            onToggleComplete={handleToggleComplete}
             onEditTodo={handleOpenEdit}
-            onDeleteTodo={state.removeTodo}
+            onDeleteTodo={handleDeleteTodo}
+            canOpenBotTarget={state.canOpenBotEntryTarget}
             onOpenBotTarget={state.openBotEntryTarget}
           />
         </div>
@@ -140,8 +165,10 @@ export default function RailCalendarPage(): React.JSX.Element {
           selectedItemId={state.selectedItemId}
           todos={state.selectedDayTodos}
           botEntries={state.selectedDayBots}
+          botLoadError={state.botLoadError}
+          onRetryBots={state.refreshBots}
           onSelectItem={state.selectItem}
-          onToggleComplete={state.toggleComplete}
+          onToggleComplete={handleToggleComplete}
           onQuickAdd={handleQuickAdd}
         />
       </div>
@@ -155,10 +182,9 @@ export default function RailCalendarPage(): React.JSX.Element {
         onOpenChange={setDialogOpen}
         onSubmit={(draft) => {
           if (dialogMode === 'edit' && editingTodo) {
-            state.editTodo(editingTodo.id, draft)
-          } else {
-            state.addTodo(draft)
+            return state.editTodo(editingTodo.id, draft)
           }
+          return state.addTodo(draft)
         }}
       />
     </RailPage>

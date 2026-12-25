@@ -59,6 +59,19 @@ export function formatTimeHm(date: Date): string {
   return `${padTwo(date.getHours())}:${padTwo(date.getMinutes())}`
 }
 
+/** Rounds `now + 60_000` up to a minute boundary so minute-precision reminders stay >= 1 min ahead. */
+export function computeNextMinuteReminderTarget(now: number = Date.now()): {
+  date: string
+  reminderTime: string
+} {
+  const targetMs = Math.ceil((now + 60_000) / 60_000) * 60_000
+  const target = new Date(targetMs)
+  return {
+    date: formatDateKey(target),
+    reminderTime: formatTimeHm(target)
+  }
+}
+
 export function parseDateKey(dateKey: string): Date | null {
   const match = DATE_KEY_PATTERN.exec(dateKey.trim())
   if (!match) {

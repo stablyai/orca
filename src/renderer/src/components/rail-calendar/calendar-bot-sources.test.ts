@@ -3,10 +3,12 @@ import {
   filterBotEntriesForView,
   mapAutomationsToCalendarEntries,
   mapBotItemsToCalendarEntries,
+  runWithConcurrencyLimit,
   sortCalendarBotEntries,
   type CalendarAutomationSource,
   type CalendarBotItemSource
 } from './calendar-bot-sources'
+import { collectCalendarAutomationTargets } from './use-calendar-bot-entries'
 
 describe('calendar bot read-only source aggregation', () => {
   it('maps real automations and open bot items without hardcoding bot identities', () => {
@@ -117,6 +119,7 @@ describe('calendar bot read-only source aggregation', () => {
       dateKey: '2026-12-28',
       timeLabel: '16:45',
       automationId: 'auto-once',
+      isOneShotWait: true,
       botId: 'bot-b',
       botName: 'Release Bot'
     })
@@ -148,5 +151,68 @@ describe('calendar bot read-only source aggregation', () => {
       itemNumber: 22,
       summary: 'Waiting for 65s stability window'
     })
+  })
+
+  it('preserves remote listing authority, summary descriptionSnippet, and active runtime automation targets', async () => {
+    const runAt = new Date(2026, 11, 28, 9, 0, 0, 0).getTime()
+    const remoteEntries = mapAutomationsToCalendarEntries(
+      [
+        {
+          id: 'auto-shared-id',
+          name: 'Remote night check',
+          prompt: 'Verify remote cluster',
+          enabled: true,
+          nextRunAt: runAt,
+          runContext: null,
+          bot: { botId: 'bot-r' },
+          rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
+        }
+      ],
+      [{ id: 'bot-r', name: 'Remote Bot', hostId: 'runtime:env-prod' }],
+      'Orca Automation',
+      { kind: 'environment', environmentId: 'env-prod' }
+    )
+    expect(remoteEntries).toHaveLength(1)
+    expect(remoteEntries[0]).toMatchObject({
+      id: 'automation:runtime:env-prod:auto-shared-id',
+      hostId: 'runtime:env-prod',
+      botName: 'Remote Bot'
+    })
+    expect(remoteEntries[0]?.isOneShotWait).toBeUndefined()
+
+    const snippetEntries = mapBotItemsToCalendarEntries(
+      [
+        {
+          uid: 'item-snippet',
+          number: 9,
+          owner: { botId: 'bot-r', name: 'Remote Bot' },
+          title: 'Inspect logs',
+          description: null,
+          descriptionSnippet: 'Summary preview from summary:true read',
+          status: 'planned',
+          question: null,
+          wait: null,
+          snoozedUntil: null,
+          lastActivityAt: runAt,
+          createdAt: runAt
+        }
+      ],
+      { id: 'bot-r', name: 'Remote Bot', hostId: 'runtime:env-prod' },
+      'Orca Automation'
+    )
+    expect(snippetEntries[0]).toMatchObject({
+      id: 'bot-item:runtime:env-prod:bot-r:item-snippet',
+      summary: 'Summary preview from summary:true read'
+    })
+
+    // Queries configured remote runtime environments even with zero catalog bots.
+    const targets = collectCalendarAutomationTargets([], [{ id: 'env-prod' }])
+    expect(targets).toEqual([{ kind: 'environment', environmentId: 'env-prod' }, { kind: 'local' }])
+
+    // Processes > 24 items completely with bounded concurrency.
+    const inputs = Array.from({ length: 30 }, (_, index) => index + 1)
+    const outputs = await runWithConcurrencyLimit(inputs, 4, async (value) => value * 2)
+    expect(outputs).toHaveLength(30)
+    expect(outputs[29]).toBe(60)
   })
 })

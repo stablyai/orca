@@ -146,9 +146,10 @@ export function CalendarWeatherChip({
               type="submit"
               size="sm"
               variant="secondary"
+              aria-label={t('railCalendar.weather.searchCity', 'Search city')}
               disabled={searching || !query.trim()}
             >
-              <Search className="size-3.5" />
+              <Search className="size-3.5" aria-hidden />
             </Button>
           </form>
 

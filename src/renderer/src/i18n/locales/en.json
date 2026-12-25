@@ -1328,7 +1328,7 @@
     "appearance": {
       "showCalendarButton": {
         "label": "Show Calendar & To-Do button",
-        "description": "Show the Calendar & To-Do shortcut in the left navigation rail.",
+        "description": "Show the Calendar & To-Do shortcut in the left navigation rail and enable local desktop reminders.",
         "keywordCalendar": "calendar",
         "keywordTodo": "todo",
         "keywordSchedule": "schedule"
@@ -36079,6 +36079,7 @@
       "switchCity": "Switch weather city",
       "cityPickerTitle": "Weather city",
       "cityPlaceholder": "Enter city name...",
+      "searchCity": "Search city",
       "cityNotFound": "City not found or offline. Try a preset city.",
       "noForecast": "No forecast for this date",
       "tempShort": "{{value}}°C",
@@ -36109,8 +36110,13 @@
       "edit": "Edit",
       "delete": "Delete",
       "cancel": "Cancel",
+      "retry": "Retry",
       "saveChanges": "Save changes",
       "addTodo": "Add to-do"
+    },
+    "errors": {
+      "saveFailed": "Could not save to local storage. Free up browser storage space and try again.",
+      "botLoadFailed": "Could not load some Bot items or schedules."
     },
     "detail": {
       "heading": "Item details",

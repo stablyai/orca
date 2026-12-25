@@ -18,9 +18,11 @@ type CalendarDaySidebarProps = {
   selectedItemId: string | null
   todos: readonly CalendarTodoItem[]
   botEntries: readonly CalendarBotEntry[]
+  botLoadError?: boolean
+  onRetryBots?: () => void
   onSelectItem: (id: string) => void
   onToggleComplete: (id: string) => void
-  onQuickAdd: (title: string) => void
+  onQuickAdd: (title: string) => boolean
 }
 
 function CalendarSidebarTodoRow({
@@ -46,6 +48,9 @@ function CalendarSidebarTodoRow({
       data-active={active ? 'true' : undefined}
       onClick={() => onSelectItem(todo.id)}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) {
+          return
+        }
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           onSelectItem(todo.id)
@@ -162,6 +167,8 @@ export function CalendarDaySidebar({
   selectedItemId,
   todos,
   botEntries,
+  botLoadError = false,
+  onRetryBots,
   onSelectItem,
   onToggleComplete,
   onQuickAdd
@@ -193,14 +200,15 @@ export function CalendarDaySidebar({
     if (!trimmed) {
       return
     }
-    onQuickAdd(trimmed)
-    setQuickTitle('')
+    if (onQuickAdd(trimmed)) {
+      setQuickTitle('')
+    }
   }
 
   return (
     <aside
       data-testid="calendar-day-sidebar"
-      className="flex w-[288px] shrink-0 flex-col gap-2.5 overflow-hidden border-l border-cal-border bg-cal-surface-soft p-3"
+      className="flex w-full shrink-0 flex-col gap-2.5 overflow-hidden border-t border-cal-border bg-cal-surface-soft p-3 @[760px]/calendar-body:w-[288px] @[760px]/calendar-body:border-t-0 @[760px]/calendar-body:border-l"
     >
       <div className="flex shrink-0 items-baseline justify-between gap-2 border-b border-cal-border pb-2">
         <span className="text-sm font-semibold text-cal-text">{dayHeading}</span>
@@ -273,6 +281,29 @@ export function CalendarDaySidebar({
               <span className="tabular-nums">{botEntries.length}</span>
             </div>
 
+            {botLoadError ? (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2 rounded-md border border-cal-border bg-cal-surface px-2 py-1.5 text-2xs text-cal-text-sub"
+              >
+                <span className="min-w-0 truncate">
+                  {t(
+                    'railCalendar.errors.botLoadFailed',
+                    'Could not load some Bot items or schedules.'
+                  )}
+                </span>
+                {onRetryBots ? (
+                  <button
+                    type="button"
+                    onClick={onRetryBots}
+                    className="shrink-0 font-medium text-cal-accent hover:underline"
+                  >
+                    {t('railCalendar.actions.retry', 'Retry')}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             {botEntries.length > 0 ? (
               <div className="flex flex-col gap-1.5">
                 {botEntries.map((entry) => (
@@ -284,11 +315,11 @@ export function CalendarDaySidebar({
                   />
                 ))}
               </div>
-            ) : (
+            ) : !botLoadError ? (
               <div className="px-1 py-1 text-2xs text-cal-text-sub">
                 {t('railCalendar.empty.bot', 'No Bot items for this day')}
               </div>
-            )}
+            ) : null}
           </div>
         ) : null}
       </div>

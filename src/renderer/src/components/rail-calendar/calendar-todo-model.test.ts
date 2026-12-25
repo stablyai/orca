@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addDaysToDateKey,
+  computeNextMinuteReminderTarget,
   createCalendarTodo,
   deleteCalendarTodo,
   filterPersonalTodos,
@@ -11,7 +12,8 @@ import {
 import {
   CALENDAR_TODOS_STORAGE_KEY,
   loadCalendarTodos,
-  saveCalendarTodos
+  saveCalendarTodos,
+  subscribeCalendarStorage
 } from './calendar-todo-storage'
 
 function createMemoryStorage(): Storage {
@@ -113,6 +115,58 @@ describe('calendar todo CRUD and persistence', () => {
       assigner: '',
       handler: '',
       priority: 'medium'
+    })
+  })
+
+  it('returns false and does not notify subscribers when storage.setItem throws', () => {
+    const failingStorage: Storage = {
+      ...createMemoryStorage(),
+      setItem: () => {
+        throw new Error('QuotaExceededError')
+      }
+    }
+    let notified = 0
+    const unsubscribe = subscribeCalendarStorage(() => {
+      notified += 1
+    })
+    try {
+      const todo = createCalendarTodo(
+        {
+          title: 'Quota test',
+          date: '2026-12-25',
+          reminderTime: null,
+          priority: 'medium',
+          notes: ''
+        },
+        1_000,
+        'todo-quota'
+      )
+      expect(saveCalendarTodos([todo], failingStorage)).toBe(false)
+      expect(notified).toBe(0)
+
+      const okStorage = createMemoryStorage()
+      expect(saveCalendarTodos([todo], okStorage)).toBe(true)
+      expect(notified).toBe(1)
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('rounds +1 min reminder targets up to a minute boundary so reminders stay >= 60s ahead', () => {
+    const at103045 = new Date(2026, 11, 25, 10, 30, 45, 0).getTime()
+    expect(computeNextMinuteReminderTarget(at103045)).toEqual({
+      date: '2026-12-25',
+      reminderTime: '10:32'
+    })
+    const at103000 = new Date(2026, 11, 25, 10, 30, 0, 0).getTime()
+    expect(computeNextMinuteReminderTarget(at103000)).toEqual({
+      date: '2026-12-25',
+      reminderTime: '10:31'
+    })
+    const at235930 = new Date(2026, 11, 25, 23, 59, 30, 0).getTime()
+    expect(computeNextMinuteReminderTarget(at235930)).toEqual({
+      date: '2026-12-26',
+      reminderTime: '00:01'
     })
   })
 })

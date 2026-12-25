@@ -87,12 +87,17 @@ export function computeNextReminderDelayMs(
   return Math.min(Math.max(1_000, nearestFuture - now + 200), MAX_REMINDER_SLEEP_MS)
 }
 
-export async function deliverCalendarReminderNotification(input: {
+export type CalendarReminderDeliveryInput = {
   id: string
   title: string
   body: string
   attentionKey: string
-}): Promise<CalendarReminderDeliveryOutcome> {
+  isDisposed?: () => boolean
+}
+
+export async function deliverCalendarReminderNotification(
+  input: CalendarReminderDeliveryInput
+): Promise<CalendarReminderDeliveryOutcome> {
   const dispatch = typeof window !== 'undefined' ? window.api?.notifications?.dispatch : undefined
   if (typeof dispatch === 'function') {
     try {
@@ -106,21 +111,51 @@ export async function deliverCalendarReminderNotification(input: {
       if (result.delivered) {
         return { channel: 'desktop', delivered: true }
       }
+      if (input.isDisposed?.()) {
+        return { channel: 'toast', delivered: false, reason: 'disposed' }
+      }
       toast.info(input.title, { description: input.body })
       return { channel: 'toast', delivered: true, reason: result.reason }
     } catch {
+      if (input.isDisposed?.()) {
+        return { channel: 'toast', delivered: false, reason: 'disposed' }
+      }
       toast.info(input.title, { description: input.body })
       return { channel: 'toast', delivered: true, reason: 'dispatch-error' }
     }
+  }
+  if (input.isDisposed?.()) {
+    return { channel: 'toast', delivered: false, reason: 'disposed' }
   }
   toast.info(input.title, { description: input.body })
   return { channel: 'toast', delivered: true, reason: 'no-desktop-bridge' }
 }
 
+export type CalendarReminderWatcherOptions = {
+  deliver?: (input: CalendarReminderDeliveryInput) => Promise<CalendarReminderDeliveryOutcome>
+  storage?: Storage | null
+  now?: () => number
+}
+
 /** Starts a local-only reminder watcher using a single next-due timeout; returns a dispose callback. */
-export function startCalendarReminderWatcher(): () => void {
+export function startCalendarReminderWatcher(
+  options: CalendarReminderWatcherOptions = {}
+): () => void {
+  const deliver = options.deliver ?? deliverCalendarReminderNotification
+  const nowFn = options.now ?? Date.now
+  const hasExplicitStorage = Object.hasOwn(options, 'storage')
+  const readTodos = (): CalendarTodoItem[] =>
+    hasExplicitStorage ? loadCalendarTodos(options.storage) : loadCalendarTodos()
+  const readFired = (): string[] =>
+    hasExplicitStorage ? loadFiredReminderKeys(options.storage) : loadFiredReminderKeys()
+  const writeFired = (keys: readonly string[]): boolean =>
+    hasExplicitStorage ? saveFiredReminderKeys(keys, options.storage) : saveFiredReminderKeys(keys)
+
   let timerId: ReturnType<typeof setTimeout> | null = null
   let disposed = false
+  // Retain delivered keys in memory so a storage quota error cannot re-fire during this session.
+  const sessionFiredKeys = new Set<string>(readFired())
+  const pendingKeys = new Set<string>()
 
   const clearScheduledTimer = (): void => {
     if (timerId !== null) {
@@ -129,48 +164,79 @@ export function startCalendarReminderWatcher(): () => void {
     }
   }
 
+  const collectExcludedKeys = (): Set<string> => {
+    for (const key of readFired()) {
+      sessionFiredKeys.add(key)
+    }
+    const excluded = new Set<string>(sessionFiredKeys)
+    for (const key of pendingKeys) {
+      excluded.add(key)
+    }
+    return excluded
+  }
+
+  const scheduleNext = (todos: readonly CalendarTodoItem[]): void => {
+    if (disposed) {
+      return
+    }
+    clearScheduledTimer()
+    const nextDelay = computeNextReminderDelayMs(todos, collectExcludedKeys(), nowFn())
+    if (nextDelay !== null && !disposed) {
+      timerId = setTimeout(runCheckAndReschedule, nextDelay)
+    }
+  }
+
   const runCheckAndReschedule = (): void => {
     if (disposed) {
       return
     }
     clearScheduledTimer()
-    const now = Date.now()
-    const todos = loadCalendarTodos()
-    const firedList = loadFiredReminderKeys()
-    const firedSet = new Set(firedList)
-    const dueList = findDueCalendarReminders(todos, firedSet, now)
+    const now = nowFn()
+    const todos = readTodos()
+    const excludedKeys = collectExcludedKeys()
+    const dueList = findDueCalendarReminders(todos, excludedKeys, now)
 
-    if (dueList.length > 0) {
-      const nextFired = [...firedList]
-      for (const due of dueList) {
-        firedSet.add(due.reminderKey)
-        nextFired.push(due.reminderKey)
-        const bodyParts = [
-          due.todo.reminderTime
-            ? translate('railCalendar.reminder.dueAt', 'Scheduled for {{time}}', {
-                time: due.todo.reminderTime
-              })
-            : null,
-          due.todo.notes.trim() || null
-        ].filter((part): part is string => Boolean(part))
-        void deliverCalendarReminderNotification({
-          id: `calendar-todo:${due.reminderKey}`,
-          attentionKey: `calendar-reminder:${due.reminderKey}`,
-          title: translate('railCalendar.reminder.notificationTitle', 'To-Do Reminder: {{title}}', {
-            title: due.todo.title
-          }),
-          body:
-            bodyParts.join(' · ') ||
-            translate('railCalendar.reminder.defaultBody', 'A scheduled personal to-do is due now.')
+    for (const due of dueList) {
+      pendingKeys.add(due.reminderKey)
+      excludedKeys.add(due.reminderKey)
+      const bodyParts = [
+        due.todo.reminderTime
+          ? translate('railCalendar.reminder.dueAt', 'Scheduled for {{time}}', {
+              time: due.todo.reminderTime
+            })
+          : null,
+        due.todo.notes.trim() || null
+      ].filter((part): part is string => Boolean(part))
+      void deliver({
+        id: `calendar-todo:${due.reminderKey}`,
+        attentionKey: `calendar-reminder:${due.reminderKey}`,
+        title: translate('railCalendar.reminder.notificationTitle', 'To-Do Reminder: {{title}}', {
+          title: due.todo.title
+        }),
+        body:
+          bodyParts.join(' · ') ||
+          translate('railCalendar.reminder.defaultBody', 'A scheduled personal to-do is due now.'),
+        isDisposed: () => disposed
+      })
+        .then((outcome) => {
+          pendingKeys.delete(due.reminderKey)
+          if (outcome.delivered) {
+            sessionFiredKeys.add(due.reminderKey)
+            writeFired([...readFired(), ...sessionFiredKeys])
+          }
+          if (!disposed) {
+            scheduleNext(readTodos())
+          }
         })
-      }
-      saveFiredReminderKeys(nextFired)
+        .catch(() => {
+          pendingKeys.delete(due.reminderKey)
+          if (!disposed) {
+            scheduleNext(readTodos())
+          }
+        })
     }
 
-    const nextDelay = computeNextReminderDelayMs(todos, firedSet, Date.now())
-    if (nextDelay !== null && !disposed) {
-      timerId = setTimeout(runCheckAndReschedule, nextDelay)
-    }
+    scheduleNext(todos)
   }
 
   runCheckAndReschedule()

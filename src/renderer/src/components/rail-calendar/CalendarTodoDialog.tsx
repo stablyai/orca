@@ -11,13 +11,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   addDaysToDateKey,
-  formatDateKey,
-  formatTimeHm,
+  computeNextMinuteReminderTarget,
   type CalendarTodoDraft,
   type CalendarTodoItem,
   type CalendarTodoPriority
@@ -30,7 +30,7 @@ type CalendarTodoDialogProps = {
   editingTodo: CalendarTodoItem | null
   todayKey: string
   onOpenChange: (open: boolean) => void
-  onSubmit: (draft: CalendarTodoDraft) => void
+  onSubmit: (draft: CalendarTodoDraft) => boolean
 }
 
 function CalendarTodoScheduleFields({
@@ -167,6 +167,60 @@ function CalendarTodoPeopleFields({
   )
 }
 
+function isCalendarTodoPriority(value: string): value is CalendarTodoPriority {
+  return value === 'high' || value === 'medium' || value === 'low'
+}
+
+function CalendarTodoPriorityField({
+  priority,
+  onChangePriority
+}: {
+  priority: CalendarTodoPriority
+  onChangePriority: (value: CalendarTodoPriority) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const priorityOptions: { value: CalendarTodoPriority; label: string }[] = [
+    { value: 'high', label: t('railCalendar.priority.high', 'High priority') },
+    { value: 'medium', label: t('railCalendar.priority.medium', 'Medium priority') },
+    { value: 'low', label: t('railCalendar.priority.low', 'Low priority') }
+  ]
+  return (
+    <div className="space-y-1.5">
+      <Label id="calendar-todo-priority-label">{t('railCalendar.form.priority', 'Priority')}</Label>
+      <RadioGroup
+        value={priority}
+        onValueChange={(value) => {
+          if (isCalendarTodoPriority(value)) {
+            onChangePriority(value)
+          }
+        }}
+        aria-labelledby="calendar-todo-priority-label"
+        className="grid-cols-3"
+      >
+        {priorityOptions.map((option) => {
+          const selected = priority === option.value
+          return (
+            <RadioGroupItemSlot key={option.value} value={option.value}>
+              <button
+                type="button"
+                data-testid={`calendar-priority-${option.value}`}
+                className={cn(
+                  'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cal-selected-ring',
+                  selected
+                    ? 'border-cal-selected-ring bg-cal-selected-bg font-semibold text-cal-accent shadow-xs'
+                    : 'border-cal-border bg-cal-surface text-cal-text-sub hover:border-cal-selected-ring hover:bg-cal-selected-bg hover:text-cal-text'
+                )}
+              >
+                {option.label}
+              </button>
+            </RadioGroupItemSlot>
+          )
+        })}
+      </RadioGroup>
+    </div>
+  )
+}
+
 export function CalendarTodoDialog({
   open,
   mode,
@@ -187,6 +241,7 @@ export function CalendarTodoDialog({
   const [priority, setPriority] = useState<CalendarTodoPriority>('medium')
   const [notes, setNotes] = useState('')
   const [showError, setShowError] = useState(false)
+  const [saveError, setSaveError] = useState(false)
 
   useEffect(() => {
     if (!open) {
@@ -210,14 +265,15 @@ export function CalendarTodoDialog({
       setNotes('')
     }
     setShowError(false)
+    setSaveError(false)
     const frame = requestAnimationFrame(() => titleInputRef.current?.focus())
     return () => cancelAnimationFrame(frame)
   }, [open, mode, editingTodo, initialDate, defaultSelf])
 
   const handleSetInOneMinute = (): void => {
-    const nextMinute = new Date(Date.now() + 60_000)
-    setDate(formatDateKey(nextMinute))
-    setReminderTime(formatTimeHm(nextMinute))
+    const nextMinute = computeNextMinuteReminderTarget()
+    setDate(nextMinute.date)
+    setReminderTime(nextMinute.reminderTime)
   }
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
@@ -227,7 +283,7 @@ export function CalendarTodoDialog({
       titleInputRef.current?.focus()
       return
     }
-    onSubmit({
+    const saved = onSubmit({
       title: title.trim(),
       date: date || todayKey,
       reminderTime: reminderTime.trim() ? reminderTime.trim() : null,
@@ -236,18 +292,17 @@ export function CalendarTodoDialog({
       priority,
       notes
     })
+    if (!saved) {
+      setSaveError(true)
+      return
+    }
+    setSaveError(false)
     onOpenChange(false)
   }
 
-  const priorityOptions: { value: CalendarTodoPriority; label: string }[] = [
-    { value: 'high', label: t('railCalendar.priority.high', 'High priority') },
-    { value: 'medium', label: t('railCalendar.priority.medium', 'Medium priority') },
-    { value: 'low', label: t('railCalendar.priority.low', 'Low priority') }
-  ]
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="calendar-todo-dialog" className="sm:max-w-[500px]">
+      <DialogContent scrollable data-testid="calendar-todo-dialog" className="sm:max-w-[500px]">
         <form onSubmit={handleSubmit} className="cal-sky-surface space-y-4">
           <DialogHeader>
             <DialogTitle>
@@ -304,32 +359,7 @@ export function CalendarTodoDialog({
               onChangeHandler={setHandler}
             />
 
-            <div className="space-y-1.5">
-              <Label>{t('railCalendar.form.priority', 'Priority')}</Label>
-              <div className="grid grid-cols-3 gap-2" role="radiogroup">
-                {priorityOptions.map((option) => {
-                  const selected = priority === option.value
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      data-testid={`calendar-priority-${option.value}`}
-                      onClick={() => setPriority(option.value)}
-                      className={cn(
-                        'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cal-selected-ring',
-                        selected
-                          ? 'border-cal-selected-ring bg-cal-selected-bg font-semibold text-cal-accent shadow-xs'
-                          : 'border-cal-border bg-cal-surface text-cal-text-sub hover:border-cal-selected-ring hover:bg-cal-selected-bg hover:text-cal-text'
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
+            <CalendarTodoPriorityField priority={priority} onChangePriority={setPriority} />
 
             <div className="space-y-1.5">
               <Label htmlFor="calendar-todo-notes">
@@ -347,6 +377,15 @@ export function CalendarTodoDialog({
                 )}
               />
             </div>
+
+            {saveError ? (
+              <p role="alert" className="text-xs text-destructive">
+                {t(
+                  'railCalendar.errors.saveFailed',
+                  'Could not save to local storage. Free up browser storage space and try again.'
+                )}
+              </p>
+            ) : null}
           </div>
 
           <DialogFooter>

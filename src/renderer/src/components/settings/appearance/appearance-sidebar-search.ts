@@ -106,7 +106,7 @@ export const getShowCalendarButtonEntry = createLocalizedCatalog((): SettingsSea
   title: translate('settings.appearance.showCalendarButton.label', 'Show Calendar & To-Do button'),
   description: translate(
     'settings.appearance.showCalendarButton.description',
-    'Show the Calendar & To-Do shortcut in the left navigation rail.'
+    'Show the Calendar & To-Do shortcut in the left navigation rail and enable local desktop reminders.'
   ),
   keywords: searchKeywords([
     ['settings.appearance.showCalendarButton.keywordCalendar', 'calendar'],

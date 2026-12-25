@@ -49,6 +49,7 @@ export function CalendarFullMonthGrid({
       data-collapsed={collapsed ? 'true' : 'false'}
       data-full-height={fullHeight ? 'true' : 'false'}
       aria-hidden={collapsed || undefined}
+      inert={collapsed || undefined}
       className={cn(
         'grid transition-[grid-template-rows,opacity] duration-200 ease-out',
         fullHeight ? 'min-h-0 flex-1' : 'shrink-0',
@@ -98,7 +99,11 @@ export function CalendarFullMonthGrid({
                 onClick={() => onSelectDate(cell.dateKey)}
                 className={cn(
                   'flex min-w-0 flex-col gap-0.5 overflow-hidden border-b border-cal-border px-1.5 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cal-selected-ring focus-visible:ring-inset',
-                  fullHeight ? 'min-h-0' : isSixWeekMonth ? 'min-h-[76px]' : 'min-h-[88px]',
+                  fullHeight
+                    ? 'min-h-[56px] @[760px]/calendar-body:min-h-0'
+                    : isSixWeekMonth
+                      ? 'min-h-[76px]'
+                      : 'min-h-[88px]',
                   !isLastColumn && 'border-r border-cal-border-soft',
                   !cell.inCurrentMonth && 'opacity-58',
                   cell.isSelected

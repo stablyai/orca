@@ -25,6 +25,7 @@ type CalendarDetailDockProps = {
   onToggleComplete: (id: string) => void
   onEditTodo: (todo: CalendarTodoItem) => void
   onDeleteTodo: (id: string) => void
+  canOpenBotTarget: (entry: CalendarBotEntry) => boolean
   onOpenBotTarget: (entry: CalendarBotEntry) => void
 }
 
@@ -106,6 +107,7 @@ function CalendarDetailHeader({
   onToggleComplete,
   onEditTodo,
   onDeleteTodo,
+  canOpenBotTarget,
   onOpenBotTarget
 }: {
   detail: SelectedCalendarDetail
@@ -114,6 +116,7 @@ function CalendarDetailHeader({
   onToggleComplete: (id: string) => void
   onEditTodo: (todo: CalendarTodoItem) => void
   onDeleteTodo: (id: string) => void
+  canOpenBotTarget: (entry: CalendarBotEntry) => boolean
   onOpenBotTarget: (entry: CalendarBotEntry) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -167,14 +170,16 @@ function CalendarDetailHeader({
             </button>
           </>
         ) : detail?.kind === 'bot' ? (
-          <button
-            type="button"
-            className={ACTION_BTN_CLASS}
-            onClick={() => onOpenBotTarget(detail.entry)}
-          >
-            <span>{t('railCalendar.detail.openTarget', 'Open')}</span>
-            <ChevronRight className="size-3" />
-          </button>
+          canOpenBotTarget(detail.entry) ? (
+            <button
+              type="button"
+              className={ACTION_BTN_CLASS}
+              onClick={() => onOpenBotTarget(detail.entry)}
+            >
+              <span>{t('railCalendar.detail.openTarget', 'Open')}</span>
+              <ChevronRight className="size-3" />
+            </button>
+          ) : null
         ) : (
           <button type="button" className={ACTION_BTN_CLASS} onClick={onCreateTodo}>
             <Plus className="size-3" />
@@ -200,6 +205,7 @@ export function CalendarDetailDock({
   onToggleComplete,
   onEditTodo,
   onDeleteTodo,
+  canOpenBotTarget,
   onOpenBotTarget
 }: CalendarDetailDockProps): React.JSX.Element {
   const t = useTranslate()
@@ -267,6 +273,7 @@ export function CalendarDetailDock({
         data-stage={detailStage}
         data-expanded={expanded ? 'true' : 'false'}
         aria-hidden={collapsed || undefined}
+        inert={collapsed || undefined}
         className={cn(
           'grid transition-[grid-template-rows,opacity] duration-200 ease-out',
           collapsed
@@ -287,6 +294,7 @@ export function CalendarDetailDock({
             onToggleComplete={onToggleComplete}
             onEditTodo={onEditTodo}
             onDeleteTodo={onDeleteTodo}
+            canOpenBotTarget={canOpenBotTarget}
             onOpenBotTarget={onOpenBotTarget}
           />
 

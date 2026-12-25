@@ -56,6 +56,8 @@ export type NotificationDeliveryDependencies = {
   repliesInSlack?: (sessionId: string) => boolean
   /** Authoritative local check for bot chats when the renderer's bot catalog is not yet hydrated. */
   isBotSession?: (request: NotificationDispatchRequest) => boolean
+  /** Gate caller-supplied calendar reminders on the persisted Calendar opt-in setting. */
+  isCalendarReminderEnabled?: () => boolean
 }
 
 export type NotificationDeliveryService = {
@@ -126,6 +128,9 @@ export function createNotificationDeliveryService(
         }
       }
       const settings = deps.readNotificationSettings()
+      if (request.source === 'calendar-reminder' && deps.isCalendarReminderEnabled?.() !== true) {
+        return { delivered: false, reason: 'source-disabled' }
+      }
       if (
         request.viewedPrompt &&
         (!alertsOnViewedPrompts(settings) ||

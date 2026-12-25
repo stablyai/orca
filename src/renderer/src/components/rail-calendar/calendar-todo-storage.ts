@@ -96,16 +96,17 @@ export function loadCalendarTodos(
 export function saveCalendarTodos(
   todos: readonly CalendarTodoItem[],
   storage: Storage | null = getDefaultStorage()
-): void {
+): boolean {
   if (!storage) {
-    return
+    return false
   }
   try {
     storage.setItem(CALENDAR_TODOS_STORAGE_KEY, JSON.stringify(todos))
   } catch {
-    // Ignore quota/storage errors in restricted environments.
+    return false
   }
   notifyCalendarStorageListeners()
+  return true
 }
 
 export function loadFiredReminderKeys(storage: Storage | null = getDefaultStorage()): string[] {
@@ -130,15 +131,16 @@ export function loadFiredReminderKeys(storage: Storage | null = getDefaultStorag
 export function saveFiredReminderKeys(
   keys: readonly string[],
   storage: Storage | null = getDefaultStorage()
-): void {
+): boolean {
   if (!storage) {
-    return
+    return false
   }
   const deduped = Array.from(new Set(keys)).slice(-MAX_FIRED_REMINDER_KEYS)
   try {
     storage.setItem(CALENDAR_FIRED_REMINDERS_STORAGE_KEY, JSON.stringify(deduped))
+    return true
   } catch {
-    // Ignore storage write errors.
+    return false
   }
 }
 

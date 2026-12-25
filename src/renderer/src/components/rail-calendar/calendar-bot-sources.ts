@@ -1,7 +1,11 @@
 import type { Automation } from '#shared/automations/automation-definition'
 import type { Bot } from '#shared/bot-types'
 import { isOpenBotItemStatus, type BotItem, type BotItemStatus } from '#shared/bots/bot-items'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import {
   addDaysToDateKey,
   formatDateKey,
@@ -12,6 +16,10 @@ import {
 
 export type CalendarBotEntryKind = 'automation' | 'bot-item'
 export type CalendarBotEntryStatus = 'enabled' | 'paused' | BotItemStatus
+
+export type CalendarAutomationSourceTarget =
+  | { kind: 'local' }
+  | { kind: 'environment'; environmentId: string }
 
 export type CalendarBotEntry = {
   id: string
@@ -26,19 +34,41 @@ export type CalendarBotEntry = {
   status: CalendarBotEntryStatus
   summary: string
   automationId?: string
+  isOneShotWait?: boolean
   itemNumber?: number
   rrule?: string
 }
 
-function botDisplayNameById(bots: readonly Pick<Bot, 'id' | 'name'>[]): Map<string, string> {
+type CalendarBotNameRef = Pick<Bot, 'id' | 'name'> & { hostId?: ExecutionHostId }
+
+function buildBotDisplayNameLookups(bots: readonly CalendarBotNameRef[]): {
+  byHostAndId: Map<string, string>
+  byId: Map<string, string>
+} {
+  const byHostAndId = new Map<string, string>()
   const byId = new Map<string, string>()
   for (const bot of bots) {
     const trimmed = bot.name.trim()
-    if (trimmed) {
-      byId.set(bot.id, trimmed)
+    if (!trimmed) {
+      continue
+    }
+    byId.set(bot.id, trimmed)
+    if (bot.hostId) {
+      byHostAndId.set(`${bot.hostId}:${bot.id}`, trimmed)
     }
   }
-  return byId
+  return { byHostAndId, byId }
+}
+
+function resolveAutomationHostId(
+  automation: Pick<Automation, 'runContext'>,
+  sourceTarget?: CalendarAutomationSourceTarget | null
+): ExecutionHostId {
+  // Preserve the remote listing authority even when runContext is null or names the remote's local host.
+  if (sourceTarget?.kind === 'environment') {
+    return toRuntimeExecutionHostId(sourceTarget.environmentId)
+  }
+  return automation.runContext?.hostId ?? LOCAL_EXECUTION_HOST_ID
 }
 
 export type CalendarAutomationSource = Pick<
@@ -60,16 +90,18 @@ export type CalendarBotItemSource = Pick<
   | 'lastActivityAt'
   | 'createdAt'
 > & {
+  descriptionSnippet?: string | null
   question?: Pick<NonNullable<BotItem['question']>, 'gist'> | null
   wait?: Pick<NonNullable<BotItem['wait']>, 'text'> | null
 }
 
 export function mapAutomationsToCalendarEntries(
   automations: readonly CalendarAutomationSource[],
-  bots: readonly Pick<Bot, 'id' | 'name'>[],
-  fallbackBotLabel: string
+  bots: readonly CalendarBotNameRef[],
+  fallbackBotLabel: string,
+  sourceTarget?: CalendarAutomationSourceTarget | null
 ): CalendarBotEntry[] {
-  const botNames = botDisplayNameById(bots)
+  const { byHostAndId, byId } = buildBotDisplayNameLookups(bots)
   const entries: CalendarBotEntry[] = []
 
   for (const automation of automations) {
@@ -84,11 +116,14 @@ export function mapAutomationsToCalendarEntries(
     }
     const scheduledAt = new Date(nextTimestamp)
     const botId = automation.bot?.botId ?? null
+    const hostId = resolveAutomationHostId(automation, sourceTarget)
     const resolvedBotName =
-      (botId ? botNames.get(botId) : undefined) ?? automation.createdBy?.name ?? fallbackBotLabel
-    const hostId: ExecutionHostId = automation.runContext?.hostId ?? 'local'
+      (botId ? (byHostAndId.get(`${hostId}:${botId}`) ?? byId.get(botId)) : undefined) ??
+      automation.createdBy?.name ??
+      fallbackBotLabel
+    const isOneShotWait = Boolean(automation.once)
     entries.push({
-      id: `automation:${automation.id}`,
+      id: `automation:${hostId}:${automation.id}`,
       kind: 'automation',
       title: automation.name.trim() || automation.id,
       dateKey: formatDateKey(scheduledAt),
@@ -100,6 +135,7 @@ export function mapAutomationsToCalendarEntries(
       status: automation.enabled ? 'enabled' : 'paused',
       summary: automation.prompt.trim(),
       automationId: automation.id,
+      ...(isOneShotWait ? { isOneShotWait: true } : {}),
       rrule: automation.rrule
     })
   }
@@ -109,7 +145,7 @@ export function mapAutomationsToCalendarEntries(
 
 export function mapBotItemsToCalendarEntries(
   items: readonly CalendarBotItemSource[],
-  bot: Pick<Bot, 'id' | 'name' | 'hostId'>,
+  bot: Pick<Bot, 'id' | 'name'> & { hostId: ExecutionHostId },
   fallbackBotLabel: string
 ): CalendarBotEntry[] {
   const entries: CalendarBotEntry[] = []
@@ -127,12 +163,15 @@ export function mapBotItemsToCalendarEntries(
           : item.createdAt
     const anchorDate = new Date(anchorTimestamp)
     const summary =
-      [item.question?.gist?.trim(), item.wait?.text?.trim(), item.description?.trim()].find(
-        (part): part is string => Boolean(part)
-      ) ?? ''
+      [
+        item.question?.gist?.trim(),
+        item.wait?.text?.trim(),
+        item.description?.trim(),
+        item.descriptionSnippet?.trim()
+      ].find((part): part is string => Boolean(part)) ?? ''
 
     entries.push({
-      id: `bot-item:${bot.id}:${item.uid}`,
+      id: `bot-item:${bot.hostId}:${bot.id}:${item.uid}`,
       kind: 'bot-item',
       title: item.title.trim() || `#${item.number}`,
       dateKey: formatDateKey(anchorDate),
@@ -148,6 +187,32 @@ export function mapBotItemsToCalendarEntries(
   }
 
   return entries
+}
+
+export async function runWithConcurrencyLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+  isCancelled?: () => boolean
+): Promise<R[]> {
+  if (items.length === 0) {
+    return []
+  }
+  const concurrency = Math.max(1, Math.min(limit, items.length))
+  const results: R[] = []
+  let nextIndex = 0
+  const runners = Array.from({ length: concurrency }, async () => {
+    while (nextIndex < items.length) {
+      if (isCancelled?.()) {
+        return
+      }
+      const current = nextIndex
+      nextIndex += 1
+      results[current] = await worker(items[current]!)
+    }
+  })
+  await Promise.all(runners)
+  return results
 }
 
 export function sortCalendarBotEntries(entries: readonly CalendarBotEntry[]): CalendarBotEntry[] {

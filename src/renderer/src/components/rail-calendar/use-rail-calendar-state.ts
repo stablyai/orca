@@ -36,6 +36,7 @@ import {
   type CalendarTwoStageSelection
 } from './calendar-two-stage-state'
 import { useCalendarBotEntries } from './use-calendar-bot-entries'
+import { useLocalTodayKey } from './use-local-today-key'
 
 export type { CalendarDayGridItem } from './calendar-grid'
 
@@ -57,6 +58,8 @@ export type RailCalendarState = {
   selectedDayTodos: CalendarTodoItem[]
   selectedDayBots: CalendarBotEntry[]
   selectedDetail: SelectedCalendarDetail
+  botLoadError: boolean
+  refreshBots: () => void
   selectDate: (dateKey: string) => void
   selectItem: (itemId: string) => void
   expandDetail: () => void
@@ -65,15 +68,16 @@ export type RailCalendarState = {
   nextMonth: () => void
   jumpToToday: () => void
   setSourceFilter: (filter: CalendarSourceFilter) => void
-  addTodo: (draft: CalendarTodoDraft) => void
-  editTodo: (id: string, draft: CalendarTodoDraft) => void
-  toggleComplete: (id: string) => void
-  removeTodo: (id: string) => void
+  addTodo: (draft: CalendarTodoDraft) => boolean
+  editTodo: (id: string, draft: CalendarTodoDraft) => boolean
+  toggleComplete: (id: string) => boolean
+  removeTodo: (id: string) => boolean
+  canOpenBotEntryTarget: (entry: CalendarBotEntry) => boolean
   openBotEntryTarget: (entry: CalendarBotEntry) => void
 }
 
 export function useRailCalendarState(fallbackBotLabel: string): RailCalendarState {
-  const [todayKey, setTodayKey] = useState(() => formatDateKey(new Date()))
+  const [todayKey, setTodayKey] = useLocalTodayKey()
   const [cursor, setCursor] = useState(() => {
     const initial = new Date()
     return { year: initial.getFullYear(), monthIndex: initial.getMonth() }
@@ -158,10 +162,13 @@ export function useRailCalendarState(fallbackBotLabel: string): RailCalendarStat
   }, [resolvedSelectedItemId, selectedDayTodos, selectedDayBots])
 
   const mutateTodos = useCallback(
-    (transform: (list: CalendarTodoItem[]) => CalendarTodoItem[]) => {
+    (transform: (list: CalendarTodoItem[]) => CalendarTodoItem[]): boolean => {
       const next = transform(storedTodos)
+      if (!saveCalendarTodos(next)) {
+        return false
+      }
       setStoredTodos(next)
-      saveCalendarTodos(next)
+      return true
     },
     [storedTodos]
   )
@@ -200,14 +207,16 @@ export function useRailCalendarState(fallbackBotLabel: string): RailCalendarStat
     setCursor({ year: today.getFullYear(), monthIndex: today.getMonth() })
     const nextItems = gridItemsByDate.get(key)
     setStageState((prev) => selectDateInTwoStage(prev, key, nextItems?.[0]?.id ?? null))
-  }, [gridItemsByDate])
+  }, [gridItemsByDate, setTodayKey])
 
   const addTodo = useCallback(
-    (draft: CalendarTodoDraft) => {
+    (draft: CalendarTodoDraft): boolean => {
       const created = createCalendarTodo(draft)
       const next = [created, ...storedTodos]
+      if (!saveCalendarTodos(next)) {
+        return false
+      }
       setStoredTodos(next)
-      saveCalendarTodos(next)
       setStageState((prev) => ({
         ...prev,
         selectedDate: created.date,
@@ -217,21 +226,22 @@ export function useRailCalendarState(fallbackBotLabel: string): RailCalendarStat
       if (parsed) {
         setCursor({ year: parsed.getFullYear(), monthIndex: parsed.getMonth() })
       }
+      return true
     },
     [storedTodos]
   )
 
   const editTodo = useCallback(
-    (id: string, draft: CalendarTodoDraft) =>
+    (id: string, draft: CalendarTodoDraft): boolean =>
       mutateTodos((list) => updateCalendarTodo(list, id, draft)),
     [mutateTodos]
   )
   const toggleComplete = useCallback(
-    (id: string) => mutateTodos((list) => toggleCalendarTodoCompleted(list, id)),
+    (id: string): boolean => mutateTodos((list) => toggleCalendarTodoCompleted(list, id)),
     [mutateTodos]
   )
   const removeTodo = useCallback(
-    (id: string) => mutateTodos((list) => deleteCalendarTodo(list, id)),
+    (id: string): boolean => mutateTodos((list) => deleteCalendarTodo(list, id)),
     [mutateTodos]
   )
 
@@ -248,6 +258,8 @@ export function useRailCalendarState(fallbackBotLabel: string): RailCalendarStat
     selectedDayTodos,
     selectedDayBots,
     selectedDetail,
+    botLoadError: botSources.loadError,
+    refreshBots: botSources.refresh,
     selectDate,
     selectItem,
     expandDetail,
@@ -260,6 +272,7 @@ export function useRailCalendarState(fallbackBotLabel: string): RailCalendarStat
     editTodo,
     toggleComplete,
     removeTodo,
+    canOpenBotEntryTarget: botSources.canOpenEntryTarget,
     openBotEntryTarget: botSources.openEntryTarget
   }
 }

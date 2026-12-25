@@ -24,7 +24,7 @@ export function CalendarRailEntrySetting({
         label={t('settings.appearance.showCalendarButton.label', 'Show Calendar & To-Do button')}
         description={t(
           'settings.appearance.showCalendarButton.description',
-          'Show the Calendar & To-Do shortcut in the left navigation rail.'
+          'Show the Calendar & To-Do shortcut in the left navigation rail and enable local desktop reminders.'
         )}
         setting="showCalendarButton"
         checked={settings.showCalendarButton === true}
