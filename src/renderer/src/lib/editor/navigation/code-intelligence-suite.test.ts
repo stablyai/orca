@@ -151,6 +151,23 @@ describe('tsconfig-paths-resolver & path security', () => {
     })
     expect(repeatedFromRoot).toContain('src/generated/item.ts')
 
+    const inheritedByReference = await generatedItemCandidates({
+      '/repo/tsconfig.json': { references },
+      '/repo/tsconfig.app.json': { extends: './tsconfig.base.json' },
+      '/repo/tsconfig.base.json': { compilerOptions: { paths: { '@/*': ['./src/*'] } } },
+      '/repo/tsconfig.node.json': { compilerOptions: { paths: bothAliases } }
+    })
+    expect(inheritedByReference).toContain('src/generated/item.ts')
+
+    const differentTargets = await generatedItemCandidates({
+      '/repo/tsconfig.json': { references },
+      '/repo/tsconfig.app.json': { compilerOptions: { paths: bothAliases } },
+      '/repo/tsconfig.node.json': {
+        compilerOptions: { paths: { '@/generated/*': ['./generated/*', './src/generated/*'] } }
+      }
+    })
+    expect(differentTargets).toContain('src/generated/item.ts')
+
     const overriddenParent = await generatedItemCandidates({
       '/repo/tsconfig.json': {
         extends: './tsconfig.base.json',
