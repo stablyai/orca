@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { chmod, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +8,10 @@ import {
   WSL_HOOK_FS_METHODS,
   WSL_POLYTOKEN_ADMISSION_METHOD
 } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import {
+  WSL_POLYTOKEN_CAPTURE,
+  WSL_POLYTOKEN_POSIX_RESTORE
+} from '#shared/shell/wsl/wsl-polytoken-profile'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import { forwardWslPolytokenProfile } from '../../pty/shell-startup/wsl-orca-env'
@@ -23,21 +28,39 @@ import {
 import { prepareWslPolytokenLaunch } from './wsl-polytoken-launch'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 
-it('forwards saved guest directories literally without exporting a Windows host profile', () => {
-  const env = { WSLENV: 'KEEP/u:POLYTOKEN_CONFIG_PATH/p', POLYTOKEN_CONFIG_PATH: 'C:\\host' }
-  forwardWslPolytokenProfile(env, {
-    POLYTOKEN_CONFIG_PATH: '/home/u/profile a ',
-    XDG_CONFIG_HOME: '/home/u/xdg'
-  })
-  expect(env).toEqual({
-    WSLENV: 'KEEP/u:POLYTOKEN_CONFIG_PATH/u:XDG_CONFIG_HOME/u',
-    POLYTOKEN_CONFIG_PATH: '/home/u/profile a ',
-    XDG_CONFIG_HOME: '/home/u/xdg'
-  })
-  const inherited = { POLYTOKEN_CONFIG_PATH: 'C:\\host' }
-  forwardWslPolytokenProfile(inherited, {})
-  expect(inherited).not.toHaveProperty('WSLENV')
-})
+it.skipIf(process.platform === 'win32')(
+  'restores only explicit guest paths after conflicting login exports',
+  () => {
+    const launch = (saved: Record<string, string>) => {
+      const env: Record<string, string> = {
+        WSLENV: 'KEEP/u:POLYTOKEN_CONFIG_PATH/p',
+        POLYTOKEN_CONFIG_PATH: 'C:\\host'
+      }
+      forwardWslPolytokenProfile(env, saved)
+      const guest = Object.fromEntries(
+        env.WSLENV.split(':')
+          .filter((entry) => entry.endsWith('/u'))
+          .map((entry) => {
+            const key = entry.slice(0, -2)
+            return [key, env[key]]
+          })
+      )
+      const command = [
+        WSL_POLYTOKEN_CAPTURE,
+        '_orca_save_polytoken_profile',
+        'export POLYTOKEN_CONFIG_PATH=/login XDG_CONFIG_HOME=/login-xdg',
+        WSL_POLYTOKEN_POSIX_RESTORE,
+        'printf "%s|%s" "$POLYTOKEN_CONFIG_PATH" "$XDG_CONFIG_HOME"'
+      ].join('\n')
+      return execFileSync('/bin/sh', ['-uc', command], { env: guest, encoding: 'utf8' })
+    }
+    expect(launch({ POLYTOKEN_CONFIG_PATH: '/home/u/$USER a ' })).toBe(
+      '/home/u/$USER a |/login-xdg'
+    )
+    expect(launch({ POLYTOKEN_CONFIG_PATH: '', XDG_CONFIG_HOME: '/saved' })).toBe('|/saved')
+    expect(launch({ XDG_CONFIG_HOME: '/saved' })).toBe('/login|/saved')
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'keeps a cancelled publication inactive even if permission returns during cleanup',

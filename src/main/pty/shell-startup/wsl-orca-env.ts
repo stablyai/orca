@@ -25,6 +25,7 @@ import {
   RUNTIME_SOURCE_INCARNATION_ENV,
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../../shared/remote-runtime/host-catalog/runtime-source-env'
+import { WSL_POLYTOKEN_KEYS } from '#shared/shell/wsl/wsl-polytoken-profile'
 import { PI_CLIPBOARD_OSC52_ENV } from '../../ipc/pty/host-env/remote-viewer-clipboard-env'
 
 const WSLENV_ENTRY_SEPARATOR = ':'
@@ -62,14 +63,20 @@ export function forwardWslPolytokenProfile(
   explicitEnv?: Readonly<Record<string, string>>
 ): void {
   const entries = parseWslenvEntries(env.WSLENV ?? process.env.WSLENV)
-  for (const key of ['POLYTOKEN_CONFIG_PATH', 'XDG_CONFIG_HOME']) {
+  const saved: string[] = []
+  for (const key of WSL_POLYTOKEN_KEYS) {
     const value = explicitEnv?.[key]
     if (value === '' || value?.startsWith('/')) {
       env[key] = value
       // Saved paths already name guest directories; /p would translate them a second time.
       upsertWslenvEntry(entries, `${key}/u`)
-      env.WSLENV = entries.join(WSLENV_ENTRY_SEPARATOR)
+      saved.push(key)
     }
+  }
+  if (saved.length) {
+    env.ORCA_WSL_POLYTOKEN_KEYS = saved.join(':')
+    upsertWslenvEntry(entries, 'ORCA_WSL_POLYTOKEN_KEYS/u')
+    env.WSLENV = entries.join(WSLENV_ENTRY_SEPARATOR)
   }
 }
 

@@ -3,6 +3,7 @@ import { getFishCodexShellLaunchPreflight } from '../launch/agents/codex-shell-f
 import { FISH_CWD_REPORT_BLOCK } from '../fish-cwd-report'
 import { buildPosixStdoutFence, type PosixStdoutFence } from '../launch/posix-stdout-fence'
 import { quotePosixShell } from '../launch/shell-argument-quoting'
+import { WSL_POLYTOKEN_CAPTURE, WSL_POLYTOKEN_FISH_RESTORE } from './wsl-polytoken-profile'
 import { wslShellExitMarkerPrintf } from './wsl-shell-exit-marker'
 
 /** Use --exec to preserve guest argv. WSL’s -- expands $name even without a shell, corrupting scripts such as awk field references; host escaping cannot reliably prevent it. */
@@ -58,7 +59,7 @@ export function buildWslCapturedLoginShellCommand(
 
 /** A bridge fish pane's `-C`: run after the user's config.fish, so it adds and never replaces. */
 export function getWslFishInitCommand(): string {
-  return `${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}\n${FISH_CWD_REPORT_BLOCK}\n${WSL_FISH_SHELL_EXIT_MARKER}`
+  return `${WSL_POLYTOKEN_FISH_RESTORE}\n${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}\n${FISH_CWD_REPORT_BLOCK}\n${WSL_FISH_SHELL_EXIT_MARKER}`
 }
 
 // `exit` reports its status so the host can tell fish's own exit from the distro stopping, then
@@ -105,6 +106,7 @@ export function buildWslInteractiveLoginShellCommand(): string {
     'if [ -z "$_orca_wsl_shell" ] || [ ! -x "$_orca_wsl_shell" ]; then',
     '  _orca_wsl_shell=/bin/sh',
     'fi',
+    WSL_POLYTOKEN_CAPTURE,
     '_orca_shell_ready_root=""',
     // Use the host-published content-addressed wrapper root, /p-translated by WSLENV. Retain userData fallback for older hosts.
     'if [ -n "${ORCA_SHELL_READY_ROOT:-}" ]; then',
@@ -120,6 +122,7 @@ export function buildWslInteractiveLoginShellCommand(): string {
     'case "$_orca_wsl_shell_name" in',
     '  bash)',
     '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -f "${_orca_shell_ready_root}/bash/rcfile" ]; then',
+    '      _orca_save_polytoken_profile',
     '      exec "$_orca_wsl_shell" --rcfile "${_orca_shell_ready_root}/bash/rcfile"',
     '    fi',
     '    ;;',
@@ -131,6 +134,7 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '    case "${_orca_fish_version##*version }" in',
     '      [01].*|2.[0-6]|2.[0-6].*) ;;',
     '      *)',
+    '        _orca_save_polytoken_profile',
     '        _orca_fish_ready=""',
     '        if [ -n "$_orca_ready_pending" ]; then',
     `          _orca_fish_ready=${quotePosixShell(`\n${WSL_SHELL_READY_MARKER_PRINTF}\n`)}`,
@@ -142,6 +146,7 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '    ;;',
     '  zsh)',
     '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -d "${_orca_shell_ready_root}/zsh" ]; then',
+    '      _orca_save_polytoken_profile',
     '      export ZDOTDIR="${_orca_shell_ready_root}/zsh"',
     '      _orca_ready_pending=""',
     '    fi',
@@ -155,6 +160,7 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '        *)',
     // If ~/.profile replaces ENV, nothing of ours runs after it to unset this; it then holds only the
     // user's own former ENV value.
+    '          _orca_save_polytoken_profile',
     '          if [ -n "${ENV+x}" ]; then export ORCA_WSL_USER_ENV="$ENV"; fi',
     '          export ENV="${_orca_shell_ready_root}/sh/env"',
     '          ;;',
