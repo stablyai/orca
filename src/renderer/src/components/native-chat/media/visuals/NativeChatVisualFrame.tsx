@@ -10,6 +10,10 @@ import {
   readNativeChatVisualFrameMessage,
   readNativeChatVisualPong
 } from '#shared/native-chat/visuals/native-chat-visual-shell'
+import {
+  isNativeChatVisualOpenImageEnvelope,
+  readNativeChatVisualOpenImageMessage
+} from '#shared/native-chat/visuals/native-chat-visual-open-image'
 import type { NativeChatVisualDocument } from './native-chat-visual-read-client'
 import { createNativeChatVisualHeightGovernor } from '#shared/native-chat/visuals/native-chat-visual-height-governor'
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
@@ -39,6 +43,8 @@ function rememberVisualHeight(revision: string, height: number): void {
 }
 // Allow one link per Chromium activation window so one click cannot open multiple pages.
 const LINK_COOLDOWN_MS = 5_000
+// Throttle repeated image-open envelopes before running payload validation.
+const IMAGE_OPEN_COOLDOWN_MS = 250
 
 type ZoomedVisualImage = { src: string; alt: string; key: number }
 
@@ -151,6 +157,7 @@ export function NativeChatVisualFrame({
     let deferred: ReturnType<typeof setTimeout> | null = null
     let latestReported: number | null = null
     let lastLinkAt = -Infinity
+    let lastImageAt = -Infinity
     const applyHeight = (): void => {
       deferred = null
       if (latestReported === null) {
@@ -176,6 +183,20 @@ export function NativeChatVisualFrame({
         }
         return
       }
+      // Gate image opens on focus, user activation, and cooldown before touching or validating `src`.
+      if (isNativeChatVisualOpenImageEnvelope(event.data, built.channel)) {
+        const now = performance.now()
+        if (!isActiveVisualFrameGesture(frame) || now - lastImageAt < IMAGE_OPEN_COOLDOWN_MS) {
+          return
+        }
+        lastImageAt = now
+        const image = readNativeChatVisualOpenImageMessage(event.data, built.channel)
+        if (image) {
+          imageOpenIdRef.current += 1
+          setZoomedImage({ src: image.src, alt: image.alt, key: imageOpenIdRef.current })
+        }
+        return
+      }
       const message = readNativeChatVisualFrameMessage(event.data, built.channel)
       if (!message) {
         return
@@ -197,11 +218,7 @@ export function NativeChatVisualFrame({
         )
         return
       }
-      if (message.kind === 'open-image') {
-        if (isActiveVisualFrameGesture(frame)) {
-          imageOpenIdRef.current += 1
-          setZoomedImage({ src: message.src, alt: message.alt, key: imageOpenIdRef.current })
-        }
+      if (message.kind !== 'open-link') {
         return
       }
       // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
