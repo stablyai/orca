@@ -260,7 +260,9 @@ export function deriveActivity(
         : 'unavailable'
       : badge === 'working'
         ? 'running'
-        : (badge ?? 'coordinator')
+        : (badge ??
+          // Clients label both alike; only `waiting` means it asked its coordinator something.
+          (db.listPendingQuestionIdsForDispatch(id).length ? 'waiting' : 'coordinator'))
     const statusStartedAt = fresh ? statusVisibleStartedAt(status, backgroundWait) : undefined
     const episode = fresh
       ? JSON.stringify([row.process_incarnation, statusStartedAt, state])

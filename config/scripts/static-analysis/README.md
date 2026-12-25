@@ -22,6 +22,10 @@ pnpm check:ratchets <name> --prune           # drop what you fixed, then commit 
 CI and `pnpm lint` find scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no
 workflow step or `package.json` script.
 
+Locally, `react-compiler-compat` caches per-file results in the clone's Git directory under
+`orca-cache/react-compiler-ratchet-v1/`, shared by its worktrees. CI never uses it; set
+`ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off.
+
 ## Strict checks
 
 When a list reaches zero, delete it and call `runStrictCheck` so any violation fails. These have no
