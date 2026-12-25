@@ -8,7 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { BotHostSignInButton } from '../BotHostSignInButton'
 import { OrcaCloudSignInButton } from '../connectors/orca-cloud-sign-in'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
+import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import type { BotShareContext } from './bot-share-pages'
 import { BotShareOverview, BotShareOverviewSkeleton } from './BotShareOverview'
 import type { BotShareCandidateState } from './use-bot-share-candidate'

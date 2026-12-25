@@ -1270,6 +1270,7 @@
         "update": "Обновление от",
         "message": "Сообщение от",
         "notSentYet": "ещё не отправлено",
+        "workerWaiting": "Ожидание",
         "forItems": "для",
         "notTakenYet": "Ещё не взято в работу",
         "namesAndMore": "{{names}} и ещё {{count}}"
@@ -2669,7 +2670,7 @@
       },
       "workerDock": {
         "starting": "Запуск",
-        "idle": "В ожидании",
+        "idle": "Бездействует",
         "failed": "Ошибка",
         "stopping": "Останавливается…",
         "coordinator": "Ожидает координатора",
@@ -3438,7 +3439,12 @@
       "readFailed": "Не удалось загрузить ботов на {{host}}.",
       "invites": "Приглашения",
       "cantReachMany": "Нет связи с компьютерами: {{count}}. Их боты появятся, когда связь восстановится.",
-      "allBots": "Все боты"
+      "allBots": "Все боты",
+      "listedElsewhere": "Показаны отдельно: {{names}}",
+      "pinPlace": "Закреплено, {{position}} из {{count}}",
+      "pinnedOne": "Закреплено: {{name}}",
+      "pinsNotSaved": "Не удалось сохранить закрепление",
+      "unpinnedOne": "Закрепление снято: {{name}}"
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"
@@ -6652,10 +6658,10 @@
       "nothingForYou": "Вам ничего не назначено"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Ваш ключ хранится на компьютере, который Orca использует для задач.",
       "connect": "Подключить",
       "createWorkspaceIn": "Где создать рабочее пространство",
       "description": "Описание",
-      "keySecurityHint": "Ваш ключ шифруется с помощью хранилища ключей ОС сервера и хранится локально.",
       "linearSettingsLink": "Открыть настройки Linear",
       "linearTeam": "Команда Linear",
       "origin": "Исходный репозиторий",
@@ -6836,11 +6842,15 @@
       "checkNeutral": "Нейтральный результат"
     },
     "jiraConnect": {
+      "savedTitle": "Аккаунт Jira сохранён",
+      "refreshFailed": "Пока не удалось обновить Jira.",
+      "refreshStillFailed": "По-прежнему не удалось обновить Jira.",
+      "savedTargetMoved": "Jira сохранён, но для задач теперь используется другой компьютер.",
+      "tasksComputerStorageHint": "Ваш токен хранится на компьютере, который Orca использует для задач.",
       "title": "Подключить Jira",
       "siteUrl": "your-team.atlassian.net",
       "email": "Почта Atlassian",
       "apiToken": "API-токен",
-      "storageHint": "Токен хранится на этом хосте и шифруется, если ОС это поддерживает.",
       "createToken": "Создать API-токен",
       "failed": "Не удалось подключиться",
       "serverNeedsUpdate": "Сначала обновите Orca на этом сервере. Или подключите Jira в Orca на компьютере.",

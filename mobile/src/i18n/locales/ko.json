@@ -1321,7 +1321,8 @@
         "task": "작업 보낸 쪽",
         "update": "업데이트 보낸 쪽",
         "message": "메시지 보낸 쪽",
-        "notSentYet": "아직 전송되지 않음"
+        "notSentYet": "아직 전송되지 않음",
+        "workerWaiting": "대기 중"
       },
       "kind": {
         "started": "시작됨",
@@ -6305,10 +6306,10 @@
       "nothingForYou": "나에게 할당된 항목 없음"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "키는 Orca가 작업에 사용하는 컴퓨터에 저장됩니다.",
       "connect": "연결",
       "createWorkspaceIn": "워크스페이스 생성 저장소",
       "description": "설명",
-      "keySecurityHint": "키는 호스트 OS 키체인을 통해 암호화되어 로컬에 저장됩니다.",
       "linearSettingsLink": "Linear 설정 열기",
       "linearTeam": "Linear 팀",
       "origin": "origin",
@@ -6392,11 +6393,15 @@
       "hostBusy": "이 호스트가 혼잡합니다. 잠시 후 다시 시도하세요."
     },
     "jiraConnect": {
+      "savedTitle": "Jira 계정이 저장되었습니다",
+      "refreshFailed": "아직 Jira를 새로 고치지 못했습니다.",
+      "refreshStillFailed": "여전히 Jira를 새로 고치지 못했습니다.",
+      "savedTargetMoved": "Jira는 저장되었지만 이제 작업에 다른 컴퓨터가 사용됩니다.",
+      "tasksComputerStorageHint": "토큰은 Orca가 작업에 사용하는 컴퓨터에 저장됩니다.",
       "title": "Jira 연결",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian 이메일",
       "apiToken": "API 토큰",
-      "storageHint": "토큰은 이 호스트에 저장되며 OS가 지원하면 암호화됩니다.",
       "createToken": "API 토큰 만들기",
       "failed": "연결 실패",
       "serverNeedsUpdate": "이 서버는 먼저 Orca 업데이트가 필요합니다. 대신 Orca 데스크톱에서 Jira를 연결하세요.",
