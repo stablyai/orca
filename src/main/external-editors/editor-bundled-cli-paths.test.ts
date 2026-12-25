@@ -129,3 +129,70 @@ describe('bundled Cursor and Grok Build CLI fallback', () => {
     expect(isRemoteSshEditorCommand(grokBuild)).toBe(true)
   })
 })
+
+describe('winc remote-SSH launcher', () => {
+  const configTarget = {
+    ...SSH_TARGET,
+    label: 'iris6',
+    source: 'ssh-config' as const,
+    configHost: 'iris6',
+    host: '240e:b8f:24a:2500:f6a8:dff:feeb:ad1'
+  }
+
+  it('opens SSH config aliases and percent-encodes remote paths in a Winc URL', () => {
+    expect(getRemoteSshEditorKind('/usr/bin/winc')).toBe('winc')
+    expect(isRemoteSshEditorCommand('winc')).toBe(true)
+    expect(isRemoteSshEditorCommand('/usr/bin/winc')).toBe(true)
+    expect(
+      resolveRemoteSshEditorLaunchSpec(
+        'winc',
+        '/home/zhichyu/github.com/infiniflow/infinity',
+        configTarget
+      )
+    ).toMatchObject({
+      ok: true,
+      launchSpec: {
+        kind: 'executable',
+        hideWindowsConsole: true,
+        spawnArgs: ['ssh://iris6/home/zhichyu/github.com/infiniflow/infinity']
+      }
+    })
+    expect(
+      resolveRemoteSshEditorLaunchSpec('winc', '/work/a b:c%#?/d', configTarget)
+    ).toMatchObject({
+      ok: true,
+      launchSpec: { spawnArgs: ['ssh://iris6/work/a%20b%3Ac%25%23%3F/d'] }
+    })
+  })
+
+  it('includes manual credentials and escapes IPv6 host zones', () => {
+    expect(resolveRemoteSshEditorLaunchSpec('winc', '/repo', SSH_TARGET)).toMatchObject({
+      ok: true,
+      launchSpec: { spawnArgs: ['ssh://alice@dev.example.com:22/repo'] }
+    })
+    expect(
+      resolveRemoteSshEditorLaunchSpec('winc', '/repo', {
+        ...SSH_TARGET,
+        host: 'fe80::1%eth0',
+        port: 2222
+      })
+    ).toMatchObject({
+      ok: true,
+      launchSpec: { spawnArgs: ['ssh://alice@[fe80::1%25eth0]:2222/repo'] }
+    })
+  })
+
+  it('requires an SSH config alias when the URL cannot carry connection settings', () => {
+    expect(
+      resolveRemoteSshEditorLaunchSpec('winc', '/repo', {
+        ...SSH_TARGET,
+        identityFile: '/home/alice/.ssh/id_ed25519'
+      })
+    ).toEqual({
+      ok: false,
+      reason: 'ssh-alias-required',
+      host: 'dev.example.com',
+      port: 22
+    })
+  })
+})

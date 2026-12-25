@@ -97,7 +97,7 @@ export function getOpenInEntryAvailability(
         capability.reason === 'local-only-editor'
           ? t(
               'auto.components.sidebar.WorktreeOpenInMenu.remoteEditorHint',
-              'Only VS Code, Cursor, and Zed can open folders on an SSH host.'
+              'Only VS Code, Cursor, Zed, and Winc can open folders on an SSH host.'
             )
           : t(
               'auto.components.sidebar.WorktreeOpenInMenu.remoteRuntimeEditorHint',

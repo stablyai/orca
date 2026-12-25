@@ -8629,13 +8629,13 @@
           "sshAliasRequired": "此编辑器需要此主机的 SSH 配置别名",
           "sshAliasRequiredDetail": "请在本地 SSH 配置中为 {{host}}:{{port}} 添加 Host 别名，重新连接工作区，然后重试",
           "remoteEditorUnsupported": "此应用无法打开 SSH 工作区",
-          "remoteEditorUnsupportedDetail": "请选择 VS Code、Cursor 或 Zed，或在本地使用该应用",
+          "remoteEditorUnsupportedDetail": "请选择 VS Code、Cursor、Zed 或 Winc，或在本地使用该应用",
           "remotePathInvalid": "路径对此 SSH 主机无效",
           "remotePathInvalidDetail": "请先刷新工作区，再重试",
           "pathLaunchFailed": "无法在编辑器中打开此路径",
           "pathLaunchFailedDetail": "请检查此计算机上配置的编辑器命令",
           "wsl": "WSL",
-          "remoteEditorHint": "只有 VS Code、Cursor 和 Zed 可以打开 SSH 主机上的文件夹",
+          "remoteEditorHint": "只有 VS Code、Cursor、Zed 和 Winc 可以打开 SSH 主机上的文件夹",
           "remoteRuntimeEditorHint": "只有在 Orca 通过 SSH 连接到该服务器时，本机应用才能打开它的文件"
         },
         "WorktreeTitleInlineRename": {

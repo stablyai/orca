@@ -77,7 +77,7 @@ export function showOpenFailureToast(
       {
         description: translate(
           'auto.components.sidebar.WorktreeOpenInMenu.remoteEditorUnsupportedDetail',
-          'Choose VS Code, Cursor, or Zed, or use the app locally.'
+          'Choose VS Code, Cursor, Zed, or Winc, or use the app locally.'
         )
       }
     )
