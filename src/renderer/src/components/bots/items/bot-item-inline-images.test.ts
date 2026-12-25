@@ -78,3 +78,20 @@ it('resolves image references using the first definition and deduplicates repeat
   expect(resolve('reference.png')).toBeUndefined()
   expect(remaining).toEqual([2])
 })
+
+it.each([
+  ['without a footnote reference', 'Text', [0, 1, 2]],
+  ['with chained footnote references', 'Text[^first]', [2]]
+] as const)('keeps the correct attachments in the strip %s', (_, body, remaining) => {
+  const markdown = [
+    body,
+    '',
+    '[^first]: Direct ![A](option-a.png) and another footnote[^second].',
+    '',
+    '[^second]: Reference ![B][preview] and a link back[^first].',
+    '',
+    '[preview]: Option%20B%20%232%20%2850%25%29.png'
+  ].join('\n')
+
+  expect(botItemInlineImages(markdown, botItemCommentImages(event)).remaining).toEqual(remaining)
+})

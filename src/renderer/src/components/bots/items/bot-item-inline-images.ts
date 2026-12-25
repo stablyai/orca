@@ -1,4 +1,5 @@
 import remarkParse from 'remark-parse'
+import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import type { BotItemCommentImage } from '#shared/bots/bot-items'
@@ -6,6 +7,7 @@ import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { chatMarkdownRemarkPlugins } from '#shared/markdown/chat-markdown-pipeline'
 
 const parser = unified().use(remarkParse).use(chatMarkdownRemarkPlugins)
+const toHtml = unified().use(remarkRehype)
 
 function attachmentFilename(src: string | undefined): string | undefined {
   if (!src) {
@@ -25,16 +27,13 @@ function attachmentFilename(src: string | undefined): string | undefined {
 export function botItemInlineImages(text: string, images: readonly BotItemCommentImage[]) {
   const referenced = new Map<string, number>()
   if (images.length && text.includes('![')) {
-    const tree = parser.parse(text)
-    const definitions = new Map<string, string>()
-    visit(tree, 'definition', ({ identifier, url }) => {
-      if (!definitions.has(identifier)) {
-        definitions.set(identifier, url)
+    // Use the renderer's conversion to resolve image references and omit unused footnotes.
+    const html = toHtml.runSync(parser.parse(text))
+    visit(html, 'element', ({ tagName, properties }) => {
+      if (tagName !== 'img' || typeof properties.src !== 'string') {
+        return
       }
-    })
-    visit(tree, ['image', 'imageReference'] as const, (node) => {
-      const url = node.type === 'image' ? node.url : definitions.get(node.identifier)
-      const name = attachmentFilename(url)
+      const name = attachmentFilename(properties.src)
       if (!name || referenced.has(name)) {
         return
       }
