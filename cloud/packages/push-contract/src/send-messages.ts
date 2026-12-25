@@ -8,9 +8,7 @@ import { OpaqueIdSchema, SequenceSchema } from './wire-scalars.js'
 
 export const PushNotificationSchema = z
   .object({
-    // Absent for terminal-bell, which the desktop raises without a notification record.
-    // Printable ASCII only: the id becomes the APNs collapse header, and the
-    // desktop builds it from URL-encoded parts, so anything else is not Orca's.
+    // Absent for terminal-bell; printable ASCII only because desktop URL-encoded IDs become APNs collapse headers.
     notificationId: z
       .string()
       .min(1)
@@ -27,7 +25,13 @@ export const PushNotificationSchema = z
     title: z.string().min(1).max(PUSH_LIMITS.titleMaxChars),
     body: z.string().max(PUSH_LIMITS.bodyMaxChars),
     worktreeId: z.string().min(1).max(2048).optional(),
-    paneKey: z.string().min(1).max(2048).optional()
+    paneKey: z.string().min(1).max(2048).optional(),
+    // The workspace's server; mirrors the app's runtime host id (cannot import src/shared).
+    executionHost: z
+      .string()
+      .max(2048)
+      .regex(/^runtime:[^|\s]+$/)
+      .optional()
   })
   .strict()
   .refine(
@@ -56,9 +60,30 @@ export const PushSendRequestSchema = z
 
 export const PushSendStatusSchema = z.enum(['queued', 'dead', 'rate_limited', 'error'])
 
+const ReceiptIdSchema = z.uuid()
+
 export const PushSendResultSchema = z
-  .object({ registrationId: OpaqueIdSchema, status: PushSendStatusSchema })
+  .object({
+    registrationId: OpaqueIdSchema,
+    status: PushSendStatusSchema,
+    receiptId: ReceiptIdSchema.optional()
+  })
   .strict()
+
+// One optional opaque receipt per registration, in send order. Invalid hints never block delivery.
+export function pushReceiptHints(
+  header: string | undefined,
+  count: number
+): (string | undefined)[] {
+  if (header === 'request') {
+    return Array<string>(count).fill('request')
+  }
+  const hints = header?.split(',', count + 1)
+  if (hints?.length !== count) {
+    return []
+  }
+  return hints.map((hint) => (hint === '-' ? undefined : ReceiptIdSchema.safeParse(hint).data))
+}
 
 export type PushNotification = z.infer<typeof PushNotificationSchema>
 export type PushSendRequest = z.infer<typeof PushSendRequestSchema>

@@ -2,10 +2,13 @@ import type { AppState } from '@/store/types'
 import type {
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab
-} from '../../../../shared/runtime-types'
-import type { Tab } from '../../../../shared/tab-types'
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
+import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import type { MobileSessionWorktreeInputs } from './types'
 import {
+  getMobileMarkdownSourceFile,
   isFileActiveEditorSurface,
   isMobileFileDiffSource,
   isUnifiedTabActiveInActiveGroup
@@ -16,18 +19,12 @@ export function buildMobileMarkdownTab(
   file: AppState['openFiles'][number],
   unifiedTab?: Tab
 ): RuntimeMobileSessionMarkdownTab | null {
-  if (file.mode !== 'edit' && file.mode !== 'markdown-preview') {
+  const sourceFile = getMobileMarkdownSourceFile(file, inputs.openFilesById)
+  if (!sourceFile) {
     return null
   }
-  if (file.language !== 'markdown' && file.mode !== 'markdown-preview') {
-    return null
-  }
-  const sourceFile =
-    file.mode === 'markdown-preview' && file.markdownPreviewSourceFileId
-      ? (inputs.openFilesById?.get(file.markdownPreviewSourceFileId) ?? file)
-      : file
   const draftVersion = inputs.editorDraftVersionByFileId.get(sourceFile.id)
-  const title = file.relativePath.split(/[\\/]/).pop() || file.relativePath || 'Markdown'
+  const title = editorTabFileName(file.relativePath, file.filePath) || 'Markdown'
   const unifiedTabId = unifiedTab?.id
   return {
     type: 'markdown',
@@ -36,7 +33,7 @@ export function buildMobileMarkdownTab(
     filePath: file.filePath,
     relativePath: file.relativePath,
     language: 'markdown',
-    mode: file.mode,
+    mode: file.mode === 'markdown-preview' ? 'markdown-preview' : 'edit',
     isDirty: file.isDirty || sourceFile.isDirty,
     isActive: unifiedTabId
       ? isUnifiedTabActiveInActiveGroup(inputs, unifiedTabId)
@@ -44,9 +41,11 @@ export function buildMobileMarkdownTab(
     sourceFileId: sourceFile.id,
     sourceFilePath: sourceFile.filePath,
     sourceRelativePath: sourceFile.relativePath,
+    ...(sourceFile.isUntitled ? { isUntitled: true as const } : {}),
     documentVersion: draftVersion ?? `file:${sourceFile.id}`,
     color: unifiedTab?.color ?? null,
-    isPinned: unifiedTab?.isPinned === true
+    isPinned: unifiedTab?.isPinned === true,
+    ...editorRowHost(file)
   }
 }
 
@@ -55,7 +54,7 @@ export function buildMobileFileTab(
   file: AppState['openFiles'][number],
   unifiedTab?: Tab
 ): RuntimeMobileSessionFileTab {
-  const title = file.relativePath.split(/[\\/]/).pop() || file.relativePath || 'File'
+  const title = editorTabFileName(file.relativePath, file.filePath) || 'File'
   const diffSource = isMobileFileDiffSource(file.diffSource) ? file.diffSource : undefined
   const unifiedTabId = unifiedTab?.id
   return {
@@ -67,11 +66,13 @@ export function buildMobileFileTab(
     language: file.language,
     mode: file.mode === 'diff' ? 'diff' : 'edit',
     ...(diffSource ? { diffSource } : {}),
+    ...(diffSource === 'staged' && file.branchOldPath ? { oldPath: file.branchOldPath } : {}),
     isDirty: file.isDirty,
     color: unifiedTab?.color ?? null,
     isPinned: unifiedTab?.isPinned === true,
     isActive: unifiedTabId
       ? isUnifiedTabActiveInActiveGroup(inputs, unifiedTabId)
-      : isFileActiveEditorSurface(inputs, file)
+      : isFileActiveEditorSurface(inputs, file),
+    ...editorRowHost(file)
   }
 }

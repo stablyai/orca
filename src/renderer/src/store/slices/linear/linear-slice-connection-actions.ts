@@ -1,234 +1,127 @@
-import type { LinearViewer } from '../../../../../shared/linear/workspace-types'
-import type { LinearSlice, LinearSliceGet, LinearSliceSet } from './linear-slice-contract'
+import type { LinearSlice } from './linear-slice-contract'
 import {
   linearConnect,
   linearDisconnect,
   linearDisconnectWorkspace,
   linearSelectWorkspace,
-  linearStatus,
   linearTestConnection
-} from '@/runtime/runtime-linear-client'
-import { getProviderRuntimeContextKey } from '@/lib/provider-runtime-context'
-import { translate } from '@/i18n/i18n'
+} from '@/runtime/linear/runtime-linear-client'
 import {
   beginLinearMutation,
-  invalidateLinearCaches,
-  isCurrentLinearMutation
+  isCurrentLinearMutation,
+  isCurrentLinearStatusRead,
+  getLinearStatusReadGeneration
 } from './linear-slice-request-state'
-import { isCurrentLinearRuntimeContext } from './linear-slice-scope'
-import { linearStatusScopeSignature } from './linear-cache'
+import { looksLikeAuthError } from './linear-cache'
+import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
+import { detachLinearIssuePublication } from './linear-issue-write-publication'
+import { isCurrentLinearRuntimeContext, type LinearReadScope } from './linear-slice-scope'
+import {
+  acknowledgeLinearAccount,
+  publishLinearAccountStatus,
+  removeLinearAccountWorkspaces,
+  readLinearAccountStatus
+} from './linear-slice-status-actions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createLinearConnectionActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
-): Pick<
-  LinearSlice,
+type LinearConnectionAction =
   | 'testLinearConnection'
   | 'connectLinear'
   | 'selectLinearWorkspace'
   | 'disconnectLinear'
   | 'disconnectLinearWorkspace'
-> {
+
+/** Each body takes the scope read when the user acted: the default host can change while this chunk loads. */
+type LinearConnectionBodies = {
+  [K in LinearConnectionAction]: (
+    scope: LinearReadScope,
+    ...args: Parameters<LinearSlice[K]>
+  ) => ReturnType<LinearSlice[K]>
+}
+
+export function createLinearConnectionActions(
+  set: AppStoreSet,
+  get: AppStoreGet
+): LinearConnectionBodies {
+  const begin = (scope: LinearReadScope) => {
+    const mutation = beginLinearMutation()
+    const generation = getLinearStatusReadGeneration()
+    return {
+      current: () =>
+        isCurrentLinearMutation(mutation) &&
+        isCurrentLinearStatusRead(generation) &&
+        isCurrentLinearRuntimeContext(scope.runtimeContextKey, get().settings)
+    }
+  }
   return {
-    testLinearConnection: async (workspaceId) => {
-      const requestGeneration = beginLinearMutation()
-      const contextKey = getProviderRuntimeContextKey(get().settings)
+    testLinearConnection: async (scope, workspaceId) => {
+      const { current } = begin(scope)
       try {
-        const result = (await linearTestConnection(get().settings, workspaceId)) as
-          | { ok: true; viewer: LinearViewer }
-          | { ok: false; error: string }
-        if (
-          !isCurrentLinearMutation(requestGeneration) ||
-          !isCurrentLinearRuntimeContext(contextKey, get().settings)
-        ) {
-          return result
-        }
-        const status = await linearStatus(get().settings)
-        if (
-          isCurrentLinearMutation(requestGeneration) &&
-          isCurrentLinearRuntimeContext(contextKey, get().settings)
-        ) {
-          const prev = get().linearStatus
-          if (linearStatusScopeSignature(prev) !== linearStatusScopeSignature(status)) {
-            invalidateLinearCaches()
-            set({
-              linearStatus: status,
-              linearIssueCache: {},
-              linearSearchCache: {},
-              linearListCache: {},
-              linearTeamCache: {},
-              linearProjectCache: {},
-              linearProjectDetailCache: {},
-              linearProjectIssueCache: {},
-              linearCustomViewCache: {},
-              linearCustomViewDetailCache: {},
-              linearCustomViewIssueCache: {},
-              linearCustomViewProjectCache: {},
-              linearStatusChecked: true,
-              linearStatusContextKey: contextKey
-            })
-          } else if (!get().linearStatusChecked || get().linearStatusContextKey !== contextKey) {
-            // Preserve the status reference when the probe did not change scope.
-            set({ linearStatusChecked: true, linearStatusContextKey: contextKey })
+        const result = await linearTestConnection(scope.settings, workspaceId)
+        if (current()) {
+          if (result.ok) {
+            acknowledgeLinearAccount(set, get, scope, result.viewer, result.workspace)
+          } else if (
+            looksLikeAuthError(result.error) ||
+            isIntegrationCredentialDecryptionError(result.error)
+          ) {
+            void readLinearAccountStatus(set, get, scope)
           }
         }
         return result
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Test failed'
-        return { ok: false as const, error: message }
+        return { ok: false as const, error: error instanceof Error ? error.message : 'Test failed' }
       }
     },
-
-    connectLinear: async (apiKey: string) => {
-      const requestGeneration = beginLinearMutation()
-      const contextKey = getProviderRuntimeContextKey(get().settings)
+    connectLinear: async (scope, apiKey) => {
+      const { current } = begin(scope)
       try {
-        const result = await linearConnect(get().settings, apiKey)
-        if (
-          result.ok &&
-          isCurrentLinearMutation(requestGeneration) &&
-          isCurrentLinearRuntimeContext(contextKey, get().settings)
-        ) {
-          invalidateLinearCaches()
-          set({
-            linearIssueCache: {},
-            linearSearchCache: {},
-            linearListCache: {},
-            linearTeamCache: {},
-            linearProjectCache: {},
-            linearProjectDetailCache: {},
-            linearProjectIssueCache: {},
-            linearCustomViewCache: {},
-            linearCustomViewDetailCache: {},
-            linearCustomViewIssueCache: {},
-            linearCustomViewProjectCache: {}
-          })
-          const status = await linearStatus(get().settings)
-          if (
-            !isCurrentLinearMutation(requestGeneration) ||
-            !isCurrentLinearRuntimeContext(contextKey, get().settings)
+        const result = await linearConnect(scope.settings, apiKey)
+        if (current()) {
+          if (result.ok) {
+            acknowledgeLinearAccount(set, get, scope, result.viewer, result.workspace)
+          } else if (
+            looksLikeAuthError(result.error) ||
+            isIntegrationCredentialDecryptionError(result.error)
           ) {
-            return {
-              ok: false as const,
-              error: translate(
-                'auto.store.slices.linear.37d36984d0',
-                'Linear connection was superseded by a newer request.'
-              )
-            }
-          }
-          set({
-            linearStatus: status,
-            linearStatusChecked: true,
-            linearStatusContextKey: contextKey
-          })
-        } else if (result.ok) {
-          return {
-            ok: false as const,
-            error: translate(
-              'auto.store.slices.linear.37d36984d0',
-              'Linear connection was superseded by a newer request.'
-            )
+            void readLinearAccountStatus(set, get, scope)
           }
         }
-        return result as { ok: true; viewer: LinearViewer } | { ok: false; error: string }
+        return result
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Connection failed'
-        return { ok: false as const, error: message }
+        return {
+          ok: false as const,
+          error: error instanceof Error ? error.message : 'Connection failed'
+        }
       }
     },
-
-    selectLinearWorkspace: async (workspaceId) => {
-      const requestGeneration = beginLinearMutation()
-      const contextKey = getProviderRuntimeContextKey(get().settings)
-      const status = await linearSelectWorkspace(get().settings, workspaceId)
-      if (
-        !isCurrentLinearMutation(requestGeneration) ||
-        !isCurrentLinearRuntimeContext(contextKey, get().settings)
-      ) {
-        return
+    selectLinearWorkspace: async (scope, workspaceId) => {
+      const { current } = begin(scope)
+      const status = await linearSelectWorkspace(scope.settings, workspaceId)
+      if (current()) {
+        publishLinearAccountStatus(set, get, scope, status)
       }
-      invalidateLinearCaches()
-      set({
-        linearStatus: status,
-        linearIssueCache: {},
-        linearSearchCache: {},
-        linearListCache: {},
-        linearTeamCache: {},
-        linearProjectCache: {},
-        linearProjectDetailCache: {},
-        linearProjectIssueCache: {},
-        linearCustomViewCache: {},
-        linearCustomViewDetailCache: {},
-        linearCustomViewIssueCache: {},
-        linearCustomViewProjectCache: {},
-        linearStatusChecked: true,
-        linearStatusContextKey: contextKey
-      })
     },
-
-    disconnectLinear: async () => {
-      const requestGeneration = beginLinearMutation()
-      const contextKey = getProviderRuntimeContextKey(get().settings)
-      await linearDisconnect(get().settings)
-      if (
-        !isCurrentLinearMutation(requestGeneration) ||
-        !isCurrentLinearRuntimeContext(contextKey, get().settings)
-      ) {
-        return
+    disconnectLinear: async (scope) => {
+      const { current } = begin(scope)
+      detachLinearIssuePublication(scope, true)
+      await linearDisconnect(scope.settings)
+      if (current()) {
+        publishLinearAccountStatus(set, get, scope, { connected: false, viewer: null })
       }
-      invalidateLinearCaches()
-      set({
-        linearStatus: { connected: false, viewer: null },
-        linearIssueCache: {},
-        linearSearchCache: {},
-        linearListCache: {},
-        linearTeamCache: {},
-        linearProjectCache: {},
-        linearProjectDetailCache: {},
-        linearProjectIssueCache: {},
-        linearCustomViewCache: {},
-        linearCustomViewDetailCache: {},
-        linearCustomViewIssueCache: {},
-        linearCustomViewProjectCache: {},
-        linearStatusChecked: true,
-        linearStatusContextKey: contextKey
-      })
     },
-
-    disconnectLinearWorkspace: async (workspaceId) => {
-      const requestGeneration = beginLinearMutation()
-      const contextKey = getProviderRuntimeContextKey(get().settings)
-      await linearDisconnectWorkspace(get().settings, workspaceId)
-      if (
-        !isCurrentLinearMutation(requestGeneration) ||
-        !isCurrentLinearRuntimeContext(contextKey, get().settings)
-      ) {
-        return
+    disconnectLinearWorkspace: async (scope, workspaceId) => {
+      const { current } = begin(scope)
+      await linearDisconnectWorkspace(scope.settings, workspaceId)
+      if (current()) {
+        removeLinearAccountWorkspaces(set, get, scope, [workspaceId])
+        if (
+          get().linearStatusContextKey !== scope.runtimeContextKey ||
+          !get().linearStatus.workspaces
+        ) {
+          void readLinearAccountStatus(set, get, scope)
+        }
       }
-      const status = await linearStatus(get().settings)
-      if (
-        !isCurrentLinearMutation(requestGeneration) ||
-        !isCurrentLinearRuntimeContext(contextKey, get().settings)
-      ) {
-        return
-      }
-      invalidateLinearCaches()
-      set({
-        linearStatus: status,
-        linearIssueCache: {},
-        linearSearchCache: {},
-        linearListCache: {},
-        linearTeamCache: {},
-        linearProjectCache: {},
-        linearProjectDetailCache: {},
-        linearProjectIssueCache: {},
-        linearCustomViewCache: {},
-        linearCustomViewDetailCache: {},
-        linearCustomViewIssueCache: {},
-        linearCustomViewProjectCache: {},
-        linearStatusChecked: true,
-        linearStatusContextKey: contextKey
-      })
     }
   }
 }

@@ -4,6 +4,23 @@ import type {
   ClaudeUsageLocationBreakdown,
   ClaudeUsageSession
 } from './types'
+import { addLongContext, totalClaudeTokens } from './claude-billable-tokens'
+import { longContextTurnTokens, resolveClaudeSessionModel } from './claude-model-pricing'
+
+function cloneClaudeLocationBreakdown(
+  location: ClaudeUsageLocationBreakdown
+): ClaudeUsageLocationBreakdown {
+  return location.longContext
+    ? { ...location, longContext: { ...location.longContext } }
+    : { ...location }
+}
+
+function cloneClaudeSession(session: ClaudeUsageSession): ClaudeUsageSession {
+  return {
+    ...session,
+    locationBreakdown: session.locationBreakdown.map(cloneClaudeLocationBreakdown)
+  }
+}
 
 export function mergeClaudeSessions(
   target: Map<string, ClaudeUsageSession>,
@@ -12,7 +29,7 @@ export function mergeClaudeSessions(
   for (const session of sessions) {
     const existing = target.get(session.sessionId)
     if (!existing) {
-      target.set(session.sessionId, structuredClone(session))
+      target.set(session.sessionId, cloneClaudeSession(session))
       continue
     }
 
@@ -24,7 +41,7 @@ export function mergeClaudeSessions(
       existing.lastCwd = session.lastCwd
       existing.lastGitBranch = session.lastGitBranch
     }
-    existing.model = session.model ?? existing.model
+    existing.model = resolveClaudeSessionModel(existing.model, session.model)
     existing.turnCount += session.turnCount
     existing.totalInputTokens += session.totalInputTokens
     existing.totalOutputTokens += session.totalOutputTokens
@@ -43,8 +60,9 @@ export function mergeClaudeSessions(
         existingLocation.cacheReadTokens += location.cacheReadTokens
         existingLocation.cacheWriteTokens += location.cacheWriteTokens
         existingLocation.cacheWrite1hTokens += location.cacheWrite1hTokens
+        addLongContext(existingLocation, location.longContext)
       } else {
-        existing.locationBreakdown.push({ ...location })
+        existing.locationBreakdown.push(cloneClaudeLocationBreakdown(location))
       }
     }
   }
@@ -55,10 +73,15 @@ export function mergeClaudeDailyAggregates(
   dailyAggregates: ClaudeUsageDailyAggregate[]
 ): void {
   for (const aggregate of dailyAggregates) {
-    const key = [aggregate.day, aggregate.model ?? 'unknown', aggregate.projectKey].join('::')
+    const key = `${aggregate.day}::${aggregate.model ?? 'unknown'}::${aggregate.projectKey}`
     const existing = target.get(key)
     if (!existing) {
-      target.set(key, { ...aggregate })
+      target.set(
+        key,
+        aggregate.longContext
+          ? { ...aggregate, longContext: { ...aggregate.longContext } }
+          : { ...aggregate }
+      )
       continue
     }
     existing.turnCount += aggregate.turnCount
@@ -68,6 +91,7 @@ export function mergeClaudeDailyAggregates(
     existing.cacheReadTokens += aggregate.cacheReadTokens
     existing.cacheWriteTokens += aggregate.cacheWriteTokens
     existing.cacheWrite1hTokens += aggregate.cacheWrite1hTokens
+    addLongContext(existing, aggregate.longContext)
   }
 }
 
@@ -75,11 +99,9 @@ export function finalizeClaudeSessions(
   sessionsById: Map<string, ClaudeUsageSession>
 ): ClaudeUsageSession[] {
   for (const session of sessionsById.values()) {
-    session.locationBreakdown.sort((left, right) => {
-      const leftTotal = left.inputTokens + left.outputTokens
-      const rightTotal = right.inputTokens + right.outputTokens
-      return rightTotal - leftTotal
-    })
+    session.locationBreakdown.sort(
+      (left, right) => totalClaudeTokens(right) - totalClaudeTokens(left)
+    )
     const primaryLocation = session.locationBreakdown[0] ?? null
     if (primaryLocation) {
       session.primaryRepoId = primaryLocation.repoId
@@ -122,6 +144,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
     }
 
     const session = sessionsById.get(turn.sessionId)!
+    const longContext = longContextTurnTokens(turn.model, turn)
     if (turn.timestamp < session.firstTimestamp) {
       session.firstTimestamp = turn.timestamp
     }
@@ -130,7 +153,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
       session.lastCwd = turn.cwd
       session.lastGitBranch = turn.gitBranch
     }
-    session.model = turn.model ?? session.model
+    session.model = resolveClaudeSessionModel(session.model, turn.model)
     session.turnCount++
     session.totalInputTokens += turn.inputTokens
     session.totalOutputTokens += turn.outputTokens
@@ -147,6 +170,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
       location.cacheReadTokens += turn.cacheReadTokens
       location.cacheWriteTokens += turn.cacheWriteTokens
       location.cacheWrite1hTokens += turn.cacheWrite1hTokens
+      addLongContext(location, longContext)
     } else {
       session.locationBreakdown.push({
         locationKey: turn.projectKey,
@@ -158,11 +182,12 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
         outputTokens: turn.outputTokens,
         cacheReadTokens: turn.cacheReadTokens,
         cacheWriteTokens: turn.cacheWriteTokens,
-        cacheWrite1hTokens: turn.cacheWrite1hTokens
+        cacheWrite1hTokens: turn.cacheWrite1hTokens,
+        ...(longContext && { longContext })
       })
     }
 
-    const dailyKey = [turn.day, turn.model ?? 'unknown', turn.projectKey].join('::')
+    const dailyKey = `${turn.day}::${turn.model ?? 'unknown'}::${turn.projectKey}`
     const existingDaily = dailyByKey.get(dailyKey)
     if (existingDaily) {
       existingDaily.turnCount++
@@ -174,6 +199,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
       existingDaily.cacheReadTokens += turn.cacheReadTokens
       existingDaily.cacheWriteTokens += turn.cacheWriteTokens
       existingDaily.cacheWrite1hTokens += turn.cacheWrite1hTokens
+      addLongContext(existingDaily, longContext)
     } else {
       dailyByKey.set(dailyKey, {
         day: turn.day,
@@ -188,7 +214,8 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
         outputTokens: turn.outputTokens,
         cacheReadTokens: turn.cacheReadTokens,
         cacheWriteTokens: turn.cacheWriteTokens,
-        cacheWrite1hTokens: turn.cacheWrite1hTokens
+        cacheWrite1hTokens: turn.cacheWrite1hTokens,
+        ...(longContext && { longContext })
       })
     }
   }

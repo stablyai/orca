@@ -1,0 +1,106 @@
+name: Prepare Windows package Rust helpers
+description: Validate the Windows packaging helpers and run the agent hook tests.
+
+inputs:
+  warm:
+    description: Prepare the shared cache on main.
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the Windows Rust build scope
+      id: rust-scope
+      shell: bash
+      run: |
+        node config/scripts/native-build/windows/windows-rust-build-scope.mjs >> "$GITHUB_OUTPUT"
+        cat >> "$GITHUB_OUTPUT" <<'EOF'
+        paths<<PATHS
+        native/windows-cli-launcher/.build
+        native/windows-agent-hook/.build
+        native/windows-agent-hook/target/debug
+        native/orca-terminal-host/.build
+        ~/.cargo/registry/cache
+        ~/.cargo/registry/index
+        PATHS
+        EOF
+
+    # Wrappers validate each executable, so an older key for this toolchain is safe.
+    - name: Restore Windows packaging helpers and hook test dependencies
+      id: restore
+      if: inputs.warm != 'true' || github.event_name != 'pull_request'
+      # A distinct ref keeps the runner's action download separate from the concurrent pnpm install.
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      continue-on-error: true
+      with:
+        path: ${{ steps.rust-scope.outputs.paths }}
+        key: windows-cli-launcher-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-scope.outputs.toolchain }}-${{ steps.rust-scope.outputs.app-version }}-${{ hashFiles('.github/actions/prepare-windows-package-rust/action.yml', 'native/windows-cli-launcher/src/**', 'native/windows-cli-launcher/build.rs', 'native/windows-cli-launcher/Cargo.toml', 'native/windows-cli-launcher/Cargo.lock', 'native/windows-cli-launcher/app.manifest', 'native/windows-cli-launcher/.cargo/**', 'native/windows-agent-hook/src/**', 'native/windows-agent-hook/build.rs', 'native/windows-agent-hook/Cargo.toml', 'native/windows-agent-hook/Cargo.lock', 'native/windows-agent-hook/app.manifest', 'native/windows-agent-hook/.cargo/**', 'native/orca-terminal-host/src/**', 'native/orca-terminal-host/Cargo.toml', 'native/orca-terminal-host/Cargo.lock', 'native/orca-terminal-host/.cargo/**', 'config/scripts/native-build/windows/build-windows-cli-launcher.mjs', 'config/scripts/native-build/windows/build-windows-agent-hook.mjs', 'config/scripts/native-build/windows/windows-rust-executable-build.mjs', 'config/scripts/native-build/windows/windows-pe-imports.mjs', 'config/scripts/native-build/build-orca-terminal-host.mjs', 'config/scripts/native-build/rust-binary-build.mjs', 'resources/build/icon.ico') }}
+        restore-keys: |
+          windows-cli-launcher-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-scope.outputs.toolchain }}-
+
+    # Require cargo early; otherwise packaged Rust launcher fails deep inside builder native hooks.
+    - name: Ensure the Rust toolchain for the Windows CLI launcher
+      shell: pwsh
+      run: |
+        if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+        }
+        cargo --version
+
+    # Build agent-hook once before tests so suites share the binary instead of compiling concurrently.
+    - name: Build the Windows agent hook
+      shell: bash
+      run: node config/scripts/native-build/windows/build-windows-agent-hook.mjs
+
+    # The hook decides which process Orca treats as the agent; its walk tests must run where it compiles.
+    - name: Test the Windows agent hook
+      if: inputs.warm != 'true'
+      shell: bash
+      env:
+        ORCA_HOOK_BUILD_VERSION: 0.0.0
+        CARGO_INCREMENTAL: '0'
+        CARGO_PROFILE_TEST_DEBUG: '0'
+      working-directory: native
+      run: cargo test --locked --manifest-path windows-agent-hook/Cargo.toml
+
+    - name: Build the Windows CLI launcher
+      shell: bash
+      run: node config/scripts/native-build/windows/build-windows-cli-launcher.mjs
+
+    - name: Build the Windows Rust PTY terminal host
+      shell: bash
+      run: node config/scripts/native-build/build-orca-terminal-host.mjs
+
+    # Keep compiled dependencies but force every checkout to compile the actual hook tests.
+    - name: Prepare and limit the Windows package cache
+      id: size
+      if: inputs.warm == 'true' && steps.restore.outputs.cache-hit != 'true'
+      continue-on-error: true
+      shell: pwsh
+      env:
+        CACHE_PATHS: ${{ steps.rust-scope.outputs.paths }}
+        ORCA_HOOK_BUILD_VERSION: 0.0.0
+        CARGO_INCREMENTAL: '0'
+        CARGO_PROFILE_TEST_DEBUG: '0'
+      run: |
+        Push-Location native
+        cargo test --locked --no-run --manifest-path windows-agent-hook/Cargo.toml
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        cargo clean --locked --manifest-path windows-agent-hook/Cargo.toml --package orca-agent-hook
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Pop-Location
+        $paths = $env:CACHE_PATHS.Trim() -split '\r?\n'
+        $bytes = (Get-ChildItem -Path $paths -File -Recurse -Force | Measure-Object Length -Sum).Sum
+        Write-Host "Windows package Rust cache inputs: $bytes bytes"
+        if ($bytes -gt 0 -and $bytes -le 40MB) { "fits=true" >> $env:GITHUB_OUTPUT }
+
+    - name: Save the Windows package cache
+      if: >-
+        github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+        steps.size.outputs.fits == 'true' && steps.restore.outputs.cache-primary-key != ''
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      continue-on-error: true
+      with:
+        path: ${{ steps.rust-scope.outputs.paths }}
+        key: ${{ steps.restore.outputs.cache-primary-key }}

@@ -1,0 +1,314 @@
+import { link, lstat, mkdir } from 'node:fs/promises'
+import { dirname, join, relative } from 'node:path'
+import { resolveBackgroundBackfillPaths } from './codex-session-backfill-paths'
+import {
+  createCodexSessionBackfillAuditPass,
+  readCodexSessionTargetStat,
+  type CodexSessionBackfillAuditPass
+} from './codex-session-backfill-audit-pass'
+import { describeCodexSessionBackfillErrorCode } from './codex-session-backfill-audit'
+import {
+  isCodexSessionRolloutPath,
+  listCodexSessionBackfillFilesForDates
+} from './codex-session-backfill-date'
+import {
+  captureCodexSessionBackfillMarkerGeneration,
+  readCodexSessionBackfillBaseline as readBaseline,
+  markCodexSessionBackfillMarkerNeedsFullScan,
+  writeCodexSessionBackfillMarker as writeBackfillMarker
+} from './codex-session-backfill-marker'
+import { resolveCodexSessionBackfillScanPlan } from './codex-session-backfill-scan-dates'
+import {
+  createBackfillSummary,
+  type CodexSessionBackfillOptions,
+  type CodexSessionBackfillScanProgress,
+  type CodexSessionBackfillPaths,
+  type CodexSessionBackfillSummary
+} from './codex-session-backfill-types'
+import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { errorMessage } from '../../../../shared/errors/error-message'
+
+let backgroundBackfillTask: Promise<CodexSessionBackfillSummary | null> | null = null
+
+export { resolveCodexSessionBackfillPaths } from './codex-session-backfill-paths'
+
+export function startCodexSessionBackfillInBackground(
+  options: CodexSessionBackfillOptions = {},
+  systemCodexHomePathOverride?: string
+): Promise<CodexSessionBackfillSummary | null> {
+  if (backgroundBackfillTask) {
+    return backgroundBackfillTask
+  }
+  const task = runCodexSessionBackfillOncePerHost(options, systemCodexHomePathOverride).catch(
+    (error: unknown) => {
+      console.warn('[codex-session-backfill] Background session backfill failed:', error)
+      // The stop callback itself may have thrown. The scheduler rechecks eligibility before heal.
+      return null
+    }
+  )
+  backgroundBackfillTask = task
+  void task.finally(() => {
+    if (backgroundBackfillTask === task) {
+      backgroundBackfillTask = null
+    }
+  })
+  return task
+}
+
+async function runCodexSessionBackfillOncePerHost(
+  options: CodexSessionBackfillOptions,
+  systemCodexHomePathOverride?: string
+): Promise<CodexSessionBackfillSummary | null> {
+  const paths = resolveBackgroundBackfillPaths(systemCodexHomePathOverride)
+  if (options.fullScanRequired) {
+    markCodexSessionBackfillMarkerNeedsFullScan(paths.markerPath)
+  }
+  let markerGeneration
+  let baseline
+  for (let attempt = 1; ; attempt++) {
+    if (options.shouldStop?.()) {
+      return createBackfillSummary(true)
+    }
+    markerGeneration = captureCodexSessionBackfillMarkerGeneration()
+    baseline = await readBaseline(paths.markerPath, paths.systemSessionsRoot)
+    if (options.shouldStop?.()) {
+      return createBackfillSummary(true)
+    }
+    if (markerGeneration === captureCodexSessionBackfillMarkerGeneration()) {
+      break
+    }
+    if (attempt === 3) {
+      return null
+    }
+  }
+  const scanPlan = resolveCodexSessionBackfillScanPlan(baseline, options)
+  if (!scanPlan) {
+    return null
+  }
+  const progress: CodexSessionBackfillScanProgress = { recentDates: [], truncated: false }
+  const summary = await backfillManagedCodexSessionsIntoSystemHome(
+    paths,
+    { ...options, ...scanPlan },
+    progress,
+    // Resumed scans also visit a moving window of fresh dates that a restart can miss.
+    !options.scanCursor &&
+      !baseline?.scanCursor &&
+      (!baseline || (baseline.needsScan && !options.fullScanRequired && !options.scanFrom))
+  )
+  const canCommit = (): boolean => {
+    summary.stopped ||= options.shouldStop?.() === true
+    return !summary.stopped && options.canWriteCompletionMarker?.() !== false
+  }
+  if (!canCommit()) {
+    return summary.stopped ? summary : null
+  }
+  // Leave failed passes uncertified so the next startup retries without overwriting published files.
+  if (
+    summary.failedFiles === 0 &&
+    summary.failedDirectories === 0 &&
+    summary.failedHealAuditRecords === 0
+  ) {
+    const committed = await writeBackfillMarker(
+      paths.markerPath,
+      paths.systemSessionsRoot,
+      summary,
+      markerGeneration,
+      {
+        canCommit,
+        coverage:
+          !scanPlan.scanFrom &&
+          (!scanPlan.boundedScan || (!baseline?.hasBaseline && !progress.truncated))
+            ? 'full'
+            : 'bounded',
+        coveredScanDates: baseline?.pendingScanDates ?? [],
+        progress,
+        resumed: !!scanPlan.scanCursor,
+        scanFrom: scanPlan.scanFrom,
+        retainPendingScanDates: options.retainPendingScanDates === true
+      }
+    )
+    summary.stopped ||= options.shouldStop?.() === true
+    return committed || summary.stopped ? summary : null
+  }
+  return summary
+}
+
+/** Hardlink mutable rollouts without replacing existing targets; cross-volume snapshots cannot stay coherent. */
+export async function backfillManagedCodexSessionsIntoSystemHome(
+  paths: CodexSessionBackfillPaths,
+  options: CodexSessionBackfillOptions = {},
+  progress: CodexSessionBackfillScanProgress = { recentDates: [], truncated: false },
+  canReplay = false
+): Promise<CodexSessionBackfillSummary> {
+  const summary = createBackfillSummary(false)
+  const auditPass = await createCodexSessionBackfillAuditPass(paths.auditLogPath, canReplay)
+  try {
+    const ensuredTargetDirectories = new Set<string>()
+    if (await checkManagedSessionsRoot(paths, summary, auditPass)) {
+      for await (const managedSessionFilePath of listCodexSessionBackfillFilesForDates(
+        paths.managedSessionsRoot,
+        options,
+        progress,
+        async (directoryPath, error) => {
+          // Incomplete walks must remain retryable instead of certifying unreadable dates.
+          summary.failedDirectories += 1
+          await auditPass.appendRecord({
+            action: 'scan-failed',
+            source: directoryPath,
+            error: errorMessage(error)
+          })
+        }
+      )) {
+        if (options.shouldStop?.()) {
+          // Opt-out permits at most the file mutation already in flight.
+          summary.stopped = true
+          break
+        }
+        summary.scannedFiles += 1
+        if (!isCodexSessionRolloutPath(paths.managedSessionsRoot, managedSessionFilePath)) {
+          summary.skippedUnexpectedFiles += 1
+          continue
+        }
+        // Sequential async writes bound disk pressure without blocking UI or PTY work.
+        await backfillOneManagedSessionFile(
+          paths,
+          managedSessionFilePath,
+          summary,
+          ensuredTargetDirectories,
+          auditPass
+        )
+      }
+    }
+    summary.scanTruncated = progress.truncated
+    summary.stopped ||= options.shouldStop?.() === true
+    await auditPass.finish(summary)
+  } finally {
+    await auditPass.flush().catch(() => {})
+    auditPass.release()
+  }
+  // Recheck opt-out after the async append so a stopped pass cannot certify completion.
+  summary.stopped ||= options.shouldStop?.() === true
+  return summary
+}
+
+async function checkManagedSessionsRoot(
+  paths: CodexSessionBackfillPaths,
+  summary: CodexSessionBackfillSummary,
+  auditPass: CodexSessionBackfillAuditPass
+): Promise<boolean> {
+  try {
+    await lstat(paths.managedSessionsRoot)
+    return true
+  } catch (error) {
+    if (isFileMissing(error)) {
+      return false
+    }
+    // Access failures cannot count as absence and incorrectly certify completion.
+    summary.failedDirectories += 1
+    await auditPass.appendRecord({
+      action: 'scan-failed',
+      source: paths.managedSessionsRoot,
+      error: errorMessage(error)
+    })
+    return false
+  }
+}
+
+async function backfillOneManagedSessionFile(
+  paths: CodexSessionBackfillPaths,
+  managedSessionFilePath: string,
+  summary: CodexSessionBackfillSummary,
+  ensuredTargetDirectories: Set<string>,
+  auditPass: CodexSessionBackfillAuditPass
+): Promise<void> {
+  if (await isSymbolicLink(managedSessionFilePath)) {
+    // Bridge symlinks already point into the system home; materializing them could duplicate history.
+    summary.skippedSymlinkFiles += 1
+    return
+  }
+  const relativePath = relative(paths.managedSessionsRoot, managedSessionFilePath)
+  const systemSessionFilePath = join(paths.systemSessionsRoot, relativePath)
+  if (
+    await auditPass.probeTargetOrSkip(
+      summary,
+      paths.systemSessionsRoot,
+      managedSessionFilePath,
+      systemSessionFilePath
+    )
+  ) {
+    return
+  }
+
+  let linkAttempted = false
+  try {
+    const targetDirectory = dirname(systemSessionFilePath)
+    if (!ensuredTargetDirectories.has(targetDirectory)) {
+      await mkdir(targetDirectory, { recursive: true })
+      ensuredTargetDirectories.add(targetDirectory)
+    }
+    linkAttempted = true
+    const linked = await linkCodexRolloutUnlessHeld(managedSessionFilePath, () =>
+      link(managedSessionFilePath, systemSessionFilePath)
+    )
+    if (linked === 'held') {
+      // Being deleted with its workspace; left uncertified so a kept rollout is retried.
+      summary.failedFiles += 1
+      return
+    }
+    summary.linkedFiles += 1
+    await auditPass.recordPublished('hardlink', managedSessionFilePath, systemSessionFilePath)
+  } catch (linkError) {
+    if (linkAttempted && hasErrorCode(linkError, 'EEXIST')) {
+      // A concurrent publisher may have died before auditing; enqueue its existing target for healing.
+      await auditPass.recordExisting(
+        summary,
+        managedSessionFilePath,
+        systemSessionFilePath,
+        await readCodexSessionTargetStat(systemSessionFilePath)
+      )
+      return
+    }
+    if (isFileMissing(linkError)) {
+      ensuredTargetDirectories.delete(dirname(systemSessionFilePath))
+    }
+    const sourceStat = await readCodexSessionTargetStat(managedSessionFilePath)
+    if (linkAttempted && isUnsupportedHardlinkError(linkError)) {
+      summary.skippedUnsupportedFilesystemFiles += 1
+      await auditPass.recordDiagnostic(
+        {
+          action: 'copy-unsupported',
+          source: managedSessionFilePath,
+          target: systemSessionFilePath,
+          linkErrorCode: describeCodexSessionBackfillErrorCode(linkError)
+        },
+        sourceStat
+      )
+      return
+    }
+    summary.failedFiles += 1
+    await auditPass.recordDiagnostic(
+      {
+        action: 'failed',
+        source: managedSessionFilePath,
+        target: systemSessionFilePath,
+        linkError: errorMessage(linkError),
+        linkErrorCode: describeCodexSessionBackfillErrorCode(linkError)
+      },
+      sourceStat
+    )
+  }
+}
+
+async function isSymbolicLink(filePath: string): Promise<boolean> {
+  try {
+    return (await lstat(filePath)).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+function isUnsupportedHardlinkError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  return code === 'EXDEV' || code === 'ENOTSUP' || code === 'EOPNOTSUPP' || code === 'ENOSYS'
+}

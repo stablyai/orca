@@ -1,16 +1,12 @@
-// Normalizes serve-sim's raw /ax node tree into a compact nested tree whose
-// frames are in 0..1 device coordinates. serve-sim's helper reports frames in
-// absolute pixels; `tap`/`gesture` take normalized 0..1 — so we normalize here
-// to let agents feed element positions straight back into input commands.
-// Frame derivation mirrors normalizeAxTree in serve-sim/src/ax.ts: the first
-// root's frame is the device screen.
+// Normalize pixel frames against the first root's screen frame for reuse in tap/gesture commands.
 
 export type NormalizedAxFrame = { x: number; y: number; width: number; height: number }
 
 // Matches serve-sim's own snapshot cap; an unbounded tree can flood agent output.
 const MAX_AX_NODES = 500
 
-// One accessibility element, position normalized, children nested (raw tree shape).
+export type AxOrientation = 'portrait' | 'landscape'
+
 export type NormalizedAxNode = {
   role: string
   type: string
@@ -20,6 +16,8 @@ export type NormalizedAxNode = {
   id?: string
   frame: NormalizedAxFrame
   children: NormalizedAxNode[]
+  /** On the first root: which way up the app is drawn, which can differ from the device's rotation. */
+  orientation?: AxOrientation
   // Present when children were dropped by the node cap.
   truncated?: true
 }
@@ -56,7 +54,10 @@ function round4(value: number): number {
   return Math.round(value * 10_000) / 10_000
 }
 
-function normalizeFrame(frame: NormalizedAxFrame, screen: NormalizedAxFrame): NormalizedAxFrame {
+export function normalizeFrame(
+  frame: NormalizedAxFrame,
+  screen: NormalizedAxFrame
+): NormalizedAxFrame {
   return {
     x: round4((frame.x - screen.x) / screen.width),
     y: round4((frame.y - screen.y) / screen.height),
@@ -89,7 +90,6 @@ function normalizeNode(
     frame: normalizeFrame(readFrame(node.frame), screen),
     children
   }
-  // AXUniqueId is often null; only surface it when the helper provides one.
   const uniqueId = asString(node.AXUniqueId)
   if (uniqueId) {
     normalized.id = uniqueId
@@ -109,6 +109,9 @@ export function normalizeServeSimAxTree(roots: unknown[]): NormalizedAxNode[] {
       break
     }
     normalized.push(normalizeNode(root, screen, budget))
+  }
+  if (normalized[0]) {
+    normalized[0].orientation = screen.width > screen.height ? 'landscape' : 'portrait'
   }
   return normalized
 }

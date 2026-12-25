@@ -1,52 +1,116 @@
-import type { PtyRendererDelivery } from '../session'
-import { getPtyIpc } from '../../pty-host-bindings'
+import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
+import { getPtyIpc } from '../pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { createPtyWriteInput } from './write-input'
+import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
+import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
+import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 
 export function installPtyWriteIpcHandlers(deps: {
-  mainWindow?: PtyRendererDelivery
+  ptyWindowHolders: PtyWindowHolderRegistry
+  pendingHeldInputWriteByPty?: Map<string, Promise<void>>
   runtime?: OrcaRuntimeService
 }): void {
   const ipcMain = getPtyIpc()
-  const { runtime } = deps
+  const { runtime, pendingHeldInputWriteByPty } = deps
   const {
     writePtyInput,
     writePtyInputAccepted,
     isPtyWritePayload,
     isPtyViewportClaimPayload,
-    isPtyWriteEventFromMainWindow
+    isHoldingWindowForPty,
+    isTrustedPtyWindowEvent
   } = createPtyWriteInput(deps)
 
   const hostViewportClaimTails = new Map<string, Promise<boolean>>()
+  const runAfterHeldInput = <T>(ptyId: string, run: () => T | Promise<T>): T | Promise<T> => {
+    const heldTail = pendingHeldInputWriteByPty?.get(ptyId)
+    if (!heldTail || !pendingHeldInputWriteByPty) {
+      return run()
+    }
+    const next = heldTail.then(run, run)
+    const settled = next.then(
+      () => {},
+      () => {}
+    )
+    pendingHeldInputWriteByPty.set(ptyId, settled)
+    void settled.finally(() => {
+      if (pendingHeldInputWriteByPty.get(ptyId) === settled) {
+        pendingHeldInputWriteByPty.delete(ptyId)
+      }
+    })
+    return next
+  }
+  // Input from every client lands here; agent sleep reads it back with who else is viewing.
+  installPtyTerminalAttentionIpcHandler(deps)
+
+  ipcMain.removeAllListeners('pty:noteUserInput')
+  ipcMain.on('pty:noteUserInput', (event) => {
+    if (isTrustedPtyWindowEvent(event)) {
+      observeTerminalUserInput()
+    }
+  })
 
   ipcMain.on('pty:write', (event, args: unknown) => {
-    if (!isPtyWriteEventFromMainWindow(event) || !isPtyWritePayload(args)) {
+    if (
+      isActiveManagedAuthBlocked() ||
+      !isPtyWritePayload(args) ||
+      !isHoldingWindowForPty(event, args.id)
+    ) {
       return
     }
-    const claimTail = hostViewportClaimTails.get(args.id)
-    if (claimTail) {
-      void claimTail.then((claimed) => (claimed ? writePtyInput(args) : false))
-      return
-    }
-    writePtyInput(args)
+    void runAfterHeldInput(args.id, () => {
+      const claimTail = hostViewportClaimTails.get(args.id)
+      return claimTail
+        ? claimTail.then((claimed) => (claimed ? writePtyInput(args) : false))
+        : writePtyInput(args)
+    })
   })
   ipcMain.handle('pty:writeAccepted', (event, args: unknown): boolean | Promise<boolean> => {
-    if (!isPtyWriteEventFromMainWindow(event) || !isPtyWritePayload(args)) {
+    if (
+      isActiveManagedAuthBlocked() ||
+      !isPtyWritePayload(args) ||
+      !isHoldingWindowForPty(event, args.id)
+    ) {
       return false
     }
-    const claimTail = hostViewportClaimTails.get(args.id)
-    return claimTail
-      ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))
-      : writePtyInputAccepted(args)
+    return runAfterHeldInput(args.id, () => {
+      const claimTail = hostViewportClaimTails.get(args.id)
+      return claimTail
+        ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))
+        : writePtyInputAccepted(args)
+    })
   })
+  ipcMain.removeHandler('pty:evaluateDraftHook')
+  ipcMain.handle(
+    'pty:evaluateDraftHook',
+    async (
+      event,
+      args: unknown
+    ): Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }> => {
+      if (
+        isActiveManagedAuthBlocked() ||
+        !isPtyWritePayload(args) ||
+        !isHoldingWindowForPty(event, args.id)
+      ) {
+        return { allowed: false }
+      }
+      const enter =
+        typeof args === 'object' && args !== null && 'enter' in args && args.enter === true
+      if (!runtime) {
+        return { allowed: true, text: args.data, enter }
+      }
+      return runtime.evaluateLaunchDraftPluginHook(args.id, args.data, args.inputKind, enter)
+    }
+  )
 
   ipcMain.removeAllListeners('pty:claimViewport')
   ipcMain.on('pty:claimViewport', (event, args: unknown) => {
-    if (!isPtyWriteEventFromMainWindow(event) || !runtime || !isPtyViewportClaimPayload(args)) {
+    if (!runtime || !isPtyViewportClaimPayload(args) || !isHoldingWindowForPty(event, args.id)) {
       return
     }
     const prior = hostViewportClaimTails.get(args.id)
-    // Why: two panes can mirror one PTY — never let a later no-op claim replace the in-flight resize that the following host input must await.
+    // A second mirrored pane must join the in-flight resize claim before input, never replace it with a no-op.
     const claim = (
       prior
         ? prior.then(
@@ -55,7 +119,7 @@ export function installPtyWriteIpcHandlers(deps: {
           )
         : runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
     ).catch((error) => {
-      // Why: a failed claim silently discards every gated keystroke for this pane.
+      // Claim failure drops gated input; surface it instead of failing silently.
       console.error('[pty] remote desktop host claim failed; gated input will be discarded', error)
       return false
     })

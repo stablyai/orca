@@ -1,0 +1,152 @@
+/**
+ * This desktop's view state of a moved project that the manifest never carries, laid over the
+ * host partition's seed: unsaved editor drafts (drafts stay on this desktop, as the SSH move's
+ * draft rename keeps them), markdown frontmatter visibility (keyed by a UNC file id the export
+ * cannot rewrite) and closed-terminal-tab tombstones. Only for workspaces seeded in this run, so
+ * anything the user since changed on the host stays as it is.
+ */
+import type { ClosedTerminalTabTombstone } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  holdsUnsavedText,
+  unsavedDraftFiles,
+  withUnsavedTexts
+} from '../../../../shared/workspace-session/repeated-editor-files'
+import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
+import type { WslMoveRewriteScope } from './wsl-move-rewrite-scope'
+import { wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
+
+type ViewStateScope = Pick<
+  WslMoveRewriteScope,
+  'inScope' | 'isShownWorktree' | 'worktreeId' | 'path'
+> & {
+  /** The environment the moved files open under on this desktop: their editor ids name it. */
+  destinationEnvironmentId: string
+}
+
+type LocalViewState = Pick<
+  WorkspaceSessionState,
+  | 'openFilesByWorktree'
+  | 'activeFileIdByWorktree'
+  | 'markdownFrontmatterVisible'
+  | 'closedTerminalTabTombstonesByTabId'
+>
+
+/** `seed` with this desktop's view state of `seededWorkspaceIds` laid over it; null if unchanged. */
+export function withWslMoveSeededViewState(
+  seed: WorkspaceSessionState,
+  local: LocalViewState,
+  scope: ViewStateScope,
+  seededWorkspaceIds: ReadonlySet<string>
+): WorkspaceSessionState | null {
+  const seeded = (owner: string): string | null => {
+    if (!scope.inScope(owner)) {
+      return null
+    }
+    const hostKey = scope.worktreeId(owner)
+    return seededWorkspaceIds.has(hostKey) ? hostKey : null
+  }
+  const drafts = withDrafts(seed, local, scope, seededWorkspaceIds)
+  const frontmatter = withFrontmatter(seed, local, scope, seeded)
+  const tombstones = withClosedTabTombstones(seed, local, seeded)
+  if (!drafts && !frontmatter && !tombstones) {
+    return null
+  }
+  return {
+    ...seed,
+    ...(drafts ? { openFilesByWorktree: drafts } : {}),
+    ...(frontmatter ? { markdownFrontmatterVisible: frontmatter } : {}),
+    ...(tombstones ? { closedTerminalTabTombstonesByTabId: tombstones } : {})
+  }
+}
+
+type SeededKey = (owner: string) => string | null
+
+function withDrafts(
+  seed: WorkspaceSessionState,
+  local: LocalViewState,
+  scope: ViewStateScope,
+  seededWorkspaceIds: ReadonlySet<string>
+): WorkspaceSessionState['openFilesByWorktree'] | null {
+  const openFilesByWorktree = { ...seed.openFilesByWorktree }
+  let changed = false
+  for (const [hostKey, edits] of Object.entries(wslMoveUnsavedEdits(local, scope))) {
+    if (!seededWorkspaceIds.has(hostKey)) {
+      continue
+    }
+    openFilesByWorktree[hostKey] = (openFilesByWorktree[hostKey] ?? []).map((held) => {
+      const edit = edits.find((file) => file.filePath === held.filePath)
+      if (!edit || holdsUnsavedText(held)) {
+        return held
+      }
+      changed = true
+      // Owned by the host now, as the SSH move's draft rename makes it, so saves reach the host.
+      return withUnsavedTexts(
+        { ...held, runtimeEnvironmentId: scope.destinationEnvironmentId },
+        unsavedDraftFiles([edit])
+      )
+    })
+  }
+  return changed ? openFilesByWorktree : null
+}
+
+/** `editor:<worktree>:<runtime>:<path>`, each part URI-encoded (ownedEditorFileId). */
+function parseEditorFileId(
+  id: string
+): { worktreeId: string; runtimeKey: string; filePath: string } | null {
+  const parts = id.split(':')
+  if (parts.length !== 4 || parts[0] !== 'editor') {
+    return null
+  }
+  try {
+    const [worktreeId, runtimeKey, filePath] = parts.slice(1).map(decodeURIComponent)
+    return { worktreeId, runtimeKey, filePath }
+  } catch {
+    return null
+  }
+}
+
+function withFrontmatter(
+  seed: WorkspaceSessionState,
+  local: LocalViewState,
+  scope: ViewStateScope,
+  seeded: SeededKey
+): Record<string, boolean> | null {
+  const next = { ...seed.markdownFrontmatterVisible }
+  let changed = false
+  for (const [id, visible] of Object.entries(local.markdownFrontmatterVisible ?? {})) {
+    const parsed = parseEditorFileId(id)
+    // Another host's file keeps its own id; only this computer's files moved.
+    const hostKey = parsed?.runtimeKey === 'local' ? seeded(parsed.worktreeId) : null
+    if (!parsed || !hostKey) {
+      continue
+    }
+    const hostId = ownedEditorFileId(
+      scope.path(parsed.filePath),
+      hostKey,
+      scope.destinationEnvironmentId
+    )
+    if (!Object.hasOwn(next, hostId)) {
+      next[hostId] = visible
+      changed = true
+    }
+  }
+  return changed ? next : null
+}
+
+function withClosedTabTombstones(
+  seed: WorkspaceSessionState,
+  local: LocalViewState,
+  seeded: SeededKey
+): Record<string, ClosedTerminalTabTombstone> | null {
+  const next = { ...seed.closedTerminalTabTombstonesByTabId }
+  let changed = false
+  for (const [tabId, tombstone] of Object.entries(local.closedTerminalTabTombstonesByTabId ?? {})) {
+    const hostKey = seeded(tombstone.worktreeId)
+    if (hostKey && !Object.hasOwn(next, tabId)) {
+      next[tabId] = { ...tombstone, worktreeId: hostKey }
+      changed = true
+    }
+  }
+  return changed ? next : null
+}

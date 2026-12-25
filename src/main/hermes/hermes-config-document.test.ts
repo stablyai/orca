@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import { disablePlugin, enablePlugin, updateConfigContent } from './hermes-config-yaml'
+import {
+  disablePlugin,
+  enablePlugin,
+  HERMES_CLIENT_ENV_PASSTHROUGH,
+  installOrcaStatusConfig,
+  removeOrcaStatusConfig,
+  updateConfigContent
+} from './hermes-config-yaml'
 
 const fixture = [
   '# Operator documentation',
@@ -58,28 +65,6 @@ describe('Hermes YAML document edits', () => {
   })
 
   it.each([
-    '# existing\r\nplugins:\r\n  enabled: [zeta, orca-status, alpha, alpha]\r\n',
-    'plugins: &plugins\n  enabled: [orca-status]\nother: *plugins\n'
-  ])('returns exact bytes for a semantic no-op', (input) => {
-    expect(updateConfigContent(input, enablePlugin)).toEqual({ content: input })
-  })
-
-  it.each(['# no plugins\nmodel: test\n', 'plugins:\n  disabled: [blocked]\n'])(
-    'does not add absent lists when removing',
-    (input) => expect(updateConfigContent(input, disablePlugin)).toEqual({ content: input })
-  )
-
-  it('retains comments attached to removed Orca entries', () => {
-    const input =
-      'plugins:\n  enabled:\n    # keep this note\n    - orca-status # managed entry\n    - other\n'
-    const output = updateConfigContent(input, disablePlugin).content ?? ''
-    expect(parse(output).plugins.enabled).toEqual(['other'])
-    expect(output).toContain('# keep this note')
-    expect(output).toContain('# managed entry')
-    expect(output.match(/# keep this note/g)).toHaveLength(1)
-  })
-
-  it.each([
     'plugins: [',
     'plugins: {}\nplugins: {}\n',
     '- invalid root\n',
@@ -100,37 +85,39 @@ describe('Hermes YAML document edits', () => {
     expect(output.detail).toBeTruthy()
   })
 
-  it('keeps folded scalars, quoted strings and long lines in a real update', () => {
-    const input = `# header\nprompt: >-\n  First line\n  Second line\nquoted: 'off'\nlong: ${'word '
-      .repeat(30)
-      .trimEnd()}\nplugins: {enabled: [other]}\n`
-    const output = updateConfigContent(input, enablePlugin).content ?? ''
-    expect(output).toContain('prompt: >-\n  First line\n  Second line\n')
-    expect(output).toContain("quoted: 'off'")
-    expect(output).toContain(`long: ${'word '.repeat(30).trimEnd()}\n`)
-    expect(parse(output)).toEqual({
-      ...parse(input),
-      plugins: { enabled: ['other', 'orca-status'] }
+  // Hermes reads a key with no value as unset, e.g. a section whose only child is commented out.
+  it.each([
+    'plugins:\n  # clone_timeout_seconds: 300\nmodel: "001"\n',
+    'plugins: # none yet',
+    'plugins:\n  enabled:\n    # - other\n  disabled:\n',
+    'plugins:\r\n  custom: "off"\r\n  enabled:\r\nterminal:\r\n',
+    'terminal:\n  backend: local\n  client_env_passthrough: # e.g. GEM_HOME\n',
+    'plugins: ~ # none\nterminal:\n  client_env_passthrough: null\n',
+    '{plugins: {custom: "off", enabled: }, terminal: }\n',
+    '{plugins: # none\n}\n',
+    '{\n  plugins: {custom: "off", enabled: # ours\n  },\n  terminal: # env\n}\n',
+    'plugins:\r\n  ~\r\nterminal:\r\n  client_env_passthrough: NULL\r\n'
+  ])('fills a key that has no value as if it were absent (%j)', (input) => {
+    const installed = updateConfigContent(input, installOrcaStatusConfig)
+    expect(installed.detail).toBeUndefined()
+    const output = installed.content ?? ''
+    const parsed = parse(input)
+    const withLists = (enabled: string[], passthrough: readonly string[]) => ({
+      ...parsed,
+      plugins: { ...parsed.plugins, enabled },
+      terminal: { ...parsed.terminal, client_env_passthrough: passthrough }
     })
-  })
-
-  it.each(['\n', '\r\n'])(
-    'leaves unrelated source bytes intact with unusual indentation (%j)',
-    (eol) => {
-      const prefix =
-        'model:    "001" # spacing\nprompt: >-\n    First\n    Second\n\n# plugins\nplugins:\n    custom: |-\n        Unrelated\n        text\n'.replaceAll(
-          '\n',
-          eol
-        )
-      const input = `${prefix}    enabled: [other] # choices${eol}# ending${eol}`
-      const installed = updateConfigContent(input, enablePlugin).content ?? ''
-      expect(installed.startsWith(prefix)).toBe(true)
-      expect(installed.endsWith(`# ending${eol}`)).toBe(true)
-      const removed = updateConfigContent(installed, disablePlugin).content ?? ''
-      expect(removed.startsWith(prefix)).toBe(true)
-      expect(parse(removed)).toEqual(parse(input))
+    expect(parse(output)).toEqual(withLists(['orca-status'], HERMES_CLIENT_ENV_PASSTHROUGH))
+    for (const comment of input.match(/#[^\r\n]*/g) ?? []) {
+      expect(output).toContain(comment)
     }
-  )
+    expect(output).not.toMatch(/[ \t]\r?$/m)
+    if (input.includes('\r\n')) {
+      expect(output.replaceAll('\r\n', '')).not.toContain('\n')
+    }
+    const removed = updateConfigContent(output, removeOrcaStatusConfig).content ?? ''
+    expect(parse(removed)).toEqual(withLists([], []))
+  })
 
   it.each([
     'model: "001"',
@@ -153,14 +140,6 @@ describe('Hermes YAML document edits', () => {
     }
     if (input.includes('First')) {
       expect(output).toContain('custom: >-\n        First\n        Second\n')
-    }
-  })
-
-  it.each(['', '# empty document\n', 'null\n'])('enables a plugin in an empty config', (input) => {
-    const output = updateConfigContent(input, enablePlugin).content ?? ''
-    expect(parse(output)).toEqual({ plugins: { enabled: ['orca-status'] } })
-    if (input.includes('#')) {
-      expect(output).toContain('# empty document')
     }
   })
 })

@@ -1,17 +1,8 @@
 {
+  "goldenFormatVersion": 6,
   "operation": "session.pr-triage-launch",
   "family": "session.pr-triage",
   "namedDeltas": [],
-  "runnerVersion": 1,
-  "baseline": "1cae30b028e6b967575d65f18e8a0e868583e993",
-  "lockfileSha256": "9317f3a98ab047f9f96fe26fd8531b8a632ac5954064b322f41a904148cbf6bb",
-  "recorderSha256": "0317fe2aebe4743ce5e7ae194531aa91b4fe0a84df457640851fe6dfdb9362af",
-  "adapterSha256": "5f65c5b318f4764b0f58a5e7b593333759a9cfa799db45b11190ac26f4083335",
-  "scenarioSha256": "8307180e88773739a587bb3000327888da9ab609554ec66ea46d92b5a816221a",
-  "platform": "darwin",
-  "scenarioVersion": 1,
-  "projectionVersion": 2,
-  "goldenFormatVersion": 5,
   "values": {
     "02188f091419": {
       "name": "settings.get#1",
@@ -156,13 +147,17 @@
         }
       }
     },
-    "3fde28ed6a57": {
-      "launched": {
-        "kind": "prompt-not-sent",
-        "prompt": "Fix the failing checks"
-      }
+    "742db574bda3": {
+      "name": "preflight.detectAgents#1",
+      "ordinal": 6,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"preflight.detectAgents\",\"params\":{\"worktreeId\":\"repo-9::/w\"}}"
     },
-    "9c16efc31903": {
+    "e0eef7c9fafe": {
+      "name": "repo.list#1",
+      "ordinal": 3,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"repo.list\"}"
+    },
+    "e5392ac00e18": {
       "name": "preflight.detectAgents#1",
       "ordinal": 5,
       "args": [
@@ -173,7 +168,7 @@
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "worktreeId": "repo-9::/w"
           }
         },
         {
@@ -194,11 +189,6 @@
         }
       }
     },
-    "e0eef7c9fafe": {
-      "name": "repo.list#1",
-      "ordinal": 3,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"repo.list\"}"
-    },
     "eb79a9b3682a": {
       "status": "fulfilled",
       "startedAt": 0,
@@ -207,10 +197,17 @@
         "$rpc": "undefined"
       }
     },
-    "f49d184679d1": {
-      "name": "preflight.detectAgents#1",
-      "ordinal": 6,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"preflight.detectAgents\"}"
+    "ef7ff8bff3d5": {
+      "launched": {
+        "kind": "prompt-not-sent",
+        "opens": {
+          "paneKey": {
+            "$rpc": "null"
+          },
+          "worktreeId": "repo-9::/w"
+        },
+        "prompt": "Fix the failing checks"
+      }
     }
   },
   "recording": {
@@ -219,12 +216,12 @@
       {
         "id": "prompt-not-sent",
         "observation": {
-          "sender": ["3e6a0417d2ee", "02188f091419", "9c16efc31903", "29436402d701"],
-          "payloads": ["e0eef7c9fafe", "1c2564f1daca", "f49d184679d1", "28339abecf78"],
+          "sender": ["3e6a0417d2ee", "02188f091419", "e5392ac00e18", "29436402d701"],
+          "payloads": ["e0eef7c9fafe", "1c2564f1daca", "742db574bda3", "28339abecf78"],
           "settlements": {
             "launch": "eb79a9b3682a"
           },
-          "state": "3fde28ed6a57",
+          "state": "ef7ff8bff3d5",
           "effects": []
         }
       }

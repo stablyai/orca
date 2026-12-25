@@ -1,0 +1,247 @@
+import {
+  isAgentSessionId,
+  type AgentSessionExecutionLocation
+} from '../../agent-session/lifecycle/agent-session-record'
+import { isAgentStatusRunId, type AgentStatusRunId } from './agent-status-run'
+import { canonicalExecutionHostId, parseExecutionHostId } from '../../execution-host/execution-host'
+import { isPlainRecord } from '../../validation/plain-record'
+import { isWorkspaceIdSpacingValid } from '../../worktree/id'
+import { hasExactKeys } from './agent-status-record-keys'
+
+const SUBJECT_KEY_PREFIX = 'agent-status-subject-v1:'
+const MAX_SCOPE_PART_LENGTH = 512
+const MAX_PANE_KEY_LENGTH = 512
+
+export type AgentStatusExecutionScope = AgentSessionExecutionLocation
+
+export type AgentStatusPtyRunSubject = AgentStatusExecutionScope & {
+  kind: 'pty-run'
+  runId: AgentStatusRunId
+}
+
+export type AgentStatusPtySubject = AgentStatusExecutionScope & {
+  kind: 'pty'
+  paneKey: string
+}
+
+export type AgentStatusStructuredSessionSubject = AgentStatusExecutionScope & {
+  kind: 'structured-session'
+  sessionId: string
+}
+
+export type AgentStatusSubject =
+  | AgentStatusPtyRunSubject
+  | AgentStatusPtySubject
+  | AgentStatusStructuredSessionSubject
+
+type AgentStatusSubjectKeyTuple = readonly [
+  kind: AgentStatusSubject['kind'],
+  executionHostId: string,
+  wslDistro: string | null,
+  workspaceId: string,
+  workspaceKind: AgentStatusExecutionScope['workspaceKind'],
+  identity: string
+]
+
+function isBoundedText(value: unknown, maxLength: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= maxLength &&
+    !value.includes('\0')
+  )
+}
+
+function isBoundedIdentity(value: unknown, maxLength: number): value is string {
+  return isBoundedText(value, maxLength) && value === value.trim()
+}
+
+function parseExecutionScope(record: Record<string, unknown>): AgentStatusExecutionScope | null {
+  if (!isBoundedIdentity(record.executionHostId, MAX_SCOPE_PART_LENGTH)) {
+    return null
+  }
+  const parsedHost = parseExecutionHostId(record.executionHostId)
+  if (
+    !parsedHost ||
+    canonicalExecutionHostId(record.executionHostId) !== record.executionHostId ||
+    (parsedHost.kind !== 'local' && record.wslDistro !== null) ||
+    (record.wslDistro !== null && !isBoundedIdentity(record.wslDistro, MAX_SCOPE_PART_LENGTH)) ||
+    !isBoundedText(record.workspaceId, MAX_SCOPE_PART_LENGTH) ||
+    !isWorkspaceIdSpacingValid(record.workspaceId) ||
+    (record.workspaceKind !== 'git-worktree' && record.workspaceKind !== 'folder')
+  ) {
+    return null
+  }
+  return {
+    executionHostId: parsedHost.id,
+    wslDistro: record.wslDistro,
+    workspaceId: record.workspaceId,
+    workspaceKind: record.workspaceKind
+  }
+}
+
+export function parseAgentStatusExecutionScope(value: unknown): AgentStatusExecutionScope | null {
+  if (
+    !isPlainRecord(value) ||
+    !hasExactKeys(value, ['executionHostId', 'wslDistro', 'workspaceId', 'workspaceKind'])
+  ) {
+    return null
+  }
+  return parseExecutionScope(value)
+}
+
+/** Strictly decode an untrusted subject without trimming or dropping unknown fields. */
+export function parseAgentStatusSubject(value: unknown): AgentStatusSubject | null {
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  const scope = parseExecutionScope(value)
+  if (!scope) {
+    return null
+  }
+  if (
+    value.kind === 'pty-run' &&
+    hasExactKeys(value, [
+      'kind',
+      'executionHostId',
+      'wslDistro',
+      'workspaceId',
+      'workspaceKind',
+      'runId'
+    ]) &&
+    isAgentStatusRunId(value.runId)
+  ) {
+    return { ...scope, kind: 'pty-run', runId: value.runId }
+  }
+  if (
+    value.kind === 'pty' &&
+    hasExactKeys(value, [
+      'kind',
+      'executionHostId',
+      'wslDistro',
+      'workspaceId',
+      'workspaceKind',
+      'paneKey'
+    ]) &&
+    isBoundedIdentity(value.paneKey, MAX_PANE_KEY_LENGTH)
+  ) {
+    return { ...scope, kind: 'pty', paneKey: value.paneKey }
+  }
+  if (
+    value.kind === 'structured-session' &&
+    hasExactKeys(value, [
+      'kind',
+      'executionHostId',
+      'wslDistro',
+      'workspaceId',
+      'workspaceKind',
+      'sessionId'
+    ]) &&
+    isAgentSessionId(value.sessionId)
+  ) {
+    return { ...scope, kind: 'structured-session', sessionId: value.sessionId }
+  }
+  return null
+}
+
+function subjectKeyTuple(subject: AgentStatusSubject): AgentStatusSubjectKeyTuple {
+  const identity =
+    subject.kind === 'pty-run'
+      ? subject.runId
+      : subject.kind === 'pty'
+        ? subject.paneKey
+        : subject.sessionId
+  return [
+    subject.kind,
+    subject.executionHostId,
+    subject.wslDistro,
+    subject.workspaceId,
+    subject.workspaceKind,
+    identity
+  ]
+}
+
+// Stored subjects are frozen, and the status store keys every record by one on each mutation.
+const frozenSubjectKeys = new WeakMap<AgentStatusSubject, string>()
+
+/** Stable serialized identity for maps, persistence, and snapshot transport. */
+export function serializeAgentStatusSubject(subject: AgentStatusSubject): string {
+  const cached = frozenSubjectKeys.get(subject)
+  if (cached !== undefined) {
+    return cached
+  }
+  const parsed = parseAgentStatusSubject(subject)
+  if (!parsed) {
+    throw new Error('Invalid agent status subject')
+  }
+  const key = `${SUBJECT_KEY_PREFIX}${JSON.stringify(subjectKeyTuple(parsed))}`
+  if (Object.isFrozen(subject)) {
+    frozenSubjectKeys.set(subject, key)
+  }
+  return key
+}
+
+export function deserializeAgentStatusSubject(value: string): AgentStatusSubject | null {
+  if (!value.startsWith(SUBJECT_KEY_PREFIX)) {
+    return null
+  }
+  let tuple: unknown
+  try {
+    tuple = JSON.parse(value.slice(SUBJECT_KEY_PREFIX.length))
+  } catch {
+    return null
+  }
+  if (!Array.isArray(tuple) || tuple.length !== 6) {
+    return null
+  }
+  const [kind, executionHostId, wslDistro, workspaceId, workspaceKind, identity] = tuple
+  if (kind === 'pty-run') {
+    return parseAgentStatusSubject({
+      kind,
+      executionHostId,
+      wslDistro,
+      workspaceId,
+      workspaceKind,
+      runId: identity
+    })
+  }
+  if (kind === 'pty') {
+    return parseAgentStatusSubject({
+      kind,
+      executionHostId,
+      wslDistro,
+      workspaceId,
+      workspaceKind,
+      paneKey: identity
+    })
+  }
+  if (kind === 'structured-session') {
+    return parseAgentStatusSubject({
+      kind,
+      executionHostId,
+      wslDistro,
+      workspaceId,
+      workspaceKind,
+      sessionId: identity
+    })
+  }
+  return null
+}
+
+export function agentStatusSubjectsEqual(
+  left: AgentStatusSubject,
+  right: AgentStatusSubject
+): boolean {
+  return serializeAgentStatusSubject(left) === serializeAgentStatusSubject(right)
+}
+
+export function makeStructuredAgentStatusSubject(
+  scope: AgentStatusExecutionScope,
+  sessionId: string
+): AgentStatusStructuredSessionSubject {
+  const subject = parseAgentStatusSubject({ ...scope, kind: 'structured-session', sessionId })
+  if (!subject || subject.kind !== 'structured-session') {
+    throw new Error('Invalid structured agent status subject')
+  }
+  return subject
+}

@@ -1,8 +1,6 @@
 name: Mobile iOS Release
 
-# Why a separate workflow from Android: iOS releases go through App Store
-# review, which can take days. Decoupling the triggers lets an Android release
-# ship immediately without waiting on iOS, and vice versa.
+# Release iOS independently so App Store review cannot block Android.
 on:
   push:
     tags:
@@ -22,30 +20,25 @@ on:
         description: 'Optional TestFlight external tester changelog'
         required: false
         type: string
-      shell:
-        description: 'Which shell the binary mounts: native screens, or the web page delivered over the air. Default native; `ota` is the only value that changes it.'
-        required: false
-        default: native
-        type: choice
-        options:
-          - native
-          - ota
+
+permissions:
+  contents: read
+
+# Why queue max: the default single pending slot lets a third request cancel a waiting release.
+concurrency:
+  group: mobile-ios-release-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   ios-build:
-    # GitHub-hosted macOS runner: required for Xcode. Expo SDK 55's
-    # expo-modules-core declares swift_version 6.0 and uses Swift 6 syntax
-    # (@MainActor isolation). Xcode 16.x (macos-15) can't even parse it
-    # ("unknown attribute 'MainActor'"), so we need Xcode 26.x → macos-26.
-    runs-on: macos-26
+    # Xcode 27.1's iOS SDK enables iPhone Duo resizing; Expo SDK 55 requires Swift 6 syntax.
+    runs-on: xcode-27
     # Archive + upload is ~30–40m when healthy; 90m leaves margin for setup.
     timeout-minutes: 90
 
     env:
-      # Why: this job and ios-distribute resolve gems ~25 minutes apart, so both
-      # must install the committed Gemfile.lock exactly. Frozen turns a lockfile
-      # drift into a setup failure instead of two different fastlane versions in
-      # one release.
+      # Freeze Gemfile.lock in both jobs; installs ~25min apart must not resolve different fastlane versions.
       BUNDLE_FROZEN: 'true'
 
     outputs:
@@ -59,17 +52,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            config
+            mobile
+            resources/icon-source
+            src/packages
+            src/shared
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          # Xcode 26.x ships the Swift 6.x toolchain Expo SDK 55 requires.
-          xcode-version: '26.5'
+          # iOS 27.1 SDK: iPhone Duo resizing and reserved (fold/camera) regions.
+          xcode-version: '27.1'
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -77,6 +78,8 @@ jobs:
           install: false
 
       - name: Install dependencies
+        id: ios-dependencies
+        background: true
         run: pnpm install --frozen-lockfile
 
       - name: Setup Ruby and fastlane
@@ -85,6 +88,17 @@ jobs:
           ruby-version: '3.3'
           bundler-cache: true
           working-directory: mobile
+
+      # Hash the checkout before Fastlane writes a per-release build number to app.json.
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ios-cocoapods-v1-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/app.json', 'mobile/plugins/**') }}
+          restore-keys: |
+            ios-cocoapods-v1-
+
+      - wait: ios-dependencies
 
       - name: Resolve release version and build number
         env:
@@ -106,16 +120,10 @@ jobs:
           ORCA_IOS_APS_ENVIRONMENT: production
         run: npx expo prebuild --platform ios --no-install
 
-      - name: Install CocoaPods
-        run: npx pod-install ios
-
-      # Why: `-allowProvisioningUpdates` + the App Store Connect API key can
-      # create/refresh provisioning profiles, but it cannot recreate the
-      # distribution certificate's PRIVATE KEY across runs. So we import a
-      # pre-exported distribution .p12 (created once via Apple Developer) into a
-      # throwaway keychain. The keychain is ephemeral to the runner and torn
-      # down with the VM; nothing secret is written to the repo.
+      # Import exported distribution .p12 into ephemeral runner keychain in parallel with CocoaPods install.
       - name: Import distribution certificate
+        id: import-cert
+        background: true
         env:
           IOS_DIST_CERT_P12: ${{ secrets.IOS_DIST_CERT_P12 }}
           IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
@@ -140,6 +148,12 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
           rm -f "$CERT_PATH"
 
+      - name: Install CocoaPods
+        working-directory: mobile/ios
+        run: bundle exec pod install
+
+      - wait: import-cert
+
       - name: Build and upload to TestFlight
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -149,13 +163,9 @@ jobs:
           # Keep fastlane non-interactive and quiet about analytics in CI.
           FASTLANE_SKIP_UPDATE_CHECK: '1'
           FASTLANE_HIDE_CHANGELOG: '1'
-          # The one build-time constant that decides whether this binary mounts the web page or
-          # the native screens. A tag push and a schedule carry no inputs, so both read native.
-          EXPO_PUBLIC_MOBILE_SHELL: ${{ inputs.shell || 'native' }}
-        run: |
-          set -euo pipefail
-          echo "Mobile shell: $EXPO_PUBLIC_MOBILE_SHELL"
-          bundle exec fastlane ios build_and_upload
+          # Metro's release transform of the 3.6 MB Mermaid module needs >2 GB heap; the runner's default cap sits at that edge.
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: bundle exec fastlane ios build_and_upload
 
       - name: Upload .ipa artifact
         if: always()
@@ -164,6 +174,71 @@ jobs:
           name: orca-mobile-ipa
           path: mobile/build/*.ipa
           if-no-files-found: ignore
+
+      # A crash report's frames name the Hermes bundle or a binary offset; `pnpm mobile:symbolicate` reads these.
+      # Never fails the release: a missing map costs readable stacks, not a build testers are waiting for.
+      - name: Bundle source maps and symbols
+        id: sourcemaps
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          # zip succeeds with a file missing; a half-filled asset would look complete.
+          test -s build/main.jsbundle.map
+          test -s build/Orca.app.dSYM.zip
+          zip -q -X -j "$RUNNER_TEMP/orca-mobile-ios-sourcemaps-${{ steps.release_metadata.outputs.version }}-${{ steps.release_metadata.outputs.build_number }}.zip" \
+            build/main.jsbundle.map \
+            build/Orca.app.dSYM.zip
+
+      - name: Upload source maps artifact
+        if: steps.sourcemaps.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-mobile-ios-sourcemaps
+          path: ${{ runner.temp }}/orca-mobile-ios-sourcemaps-*.zip
+          if-no-files-found: error
+
+  # iOS ships through TestFlight and the App Store, so this pre-release holds only what symbolication needs.
+  ios-symbols-release:
+    name: Publish source maps and symbols
+    needs: ios-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A failed upload costs readable stacks; it must not mark a shipped build's run as failed.
+    continue-on-error: true
+
+    permissions:
+      contents: write
+
+    steps:
+      # Absent when the build could not bundle them; the build's own warning says why.
+      - name: Download source maps
+        id: sourcemaps
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-mobile-ios-sourcemaps
+          path: ${{ runner.temp }}/sourcemaps
+
+      - name: Publish to the mobile-ios-symbols-v release
+        if: steps.sourcemaps.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Not mobile-ios-v*: that tag starts this workflow, and a manual run must leave it free to push later.
+          TAG: mobile-ios-symbols-v${{ needs.ios-build.outputs.release_version }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # --latest=false keeps the desktop release as the repo's latest.
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Orca Mobile iOS symbols $TAG" \
+              --prerelease \
+              --latest=false \
+              --notes "Source maps and debug symbols for Orca Mobile iOS crash reports. Install the app from the App Store or TestFlight."
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/sourcemaps/*.zip --clobber --repo "$GITHUB_REPOSITORY"
 
   ios-distribute:
     name: Distribute to external TestFlight testers
@@ -184,6 +259,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: mobile/fastlane
 
       - name: Setup Ruby and fastlane
         uses: ruby/setup-ruby@v1

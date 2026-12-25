@@ -1,18 +1,14 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
+import { hasColumn } from './schema-column-probes'
 
-/**
- * `dispatch:<id>` mailboxes had no consumer generation, so every process that ever attached to a
- * Dispatch shared one Delivery and either could acknowledge it. Both worker-side attachment tables
- * get their own counter: a federated worker host holds no `dispatch_contexts` row for the Dispatch
- * it serves, only a `remote_dispatch_attachments` row.
- */
-export function migrateV36(this: OrchestrationDb, current: number): void {
+/** Give both local and federated worker attachments consumer generations so stale workers cannot acknowledge replacement mail. */
+export function migrateV36(db: Database.Database, current: number): void {
   if (current >= 36) {
     return
   }
   for (const table of ['dispatch_contexts', 'remote_dispatch_attachments']) {
-    if (!this.hasColumn(table, 'consumer_generation')) {
-      this.db.exec(`ALTER TABLE ${table} ADD COLUMN consumer_generation INTEGER NOT NULL DEFAULT 0`)
+    if (!hasColumn(db, table, 'consumer_generation')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN consumer_generation INTEGER NOT NULL DEFAULT 0`)
     }
   }
 }

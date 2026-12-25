@@ -1,9 +1,14 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import { isTerminalLeafId, makePaneKey, parsePaneKey } from '../../../shared/stable-pane-id'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import { ACTIVITY_MARK_FIELDS } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import { rewriteEveryPersonsActivityMarks } from '../../../shared/agent-status/activity-marks/every-person-activity-marks'
+import {
+  isTerminalLeafId,
+  makePaneKey,
+  parsePaneKey
+} from '../../../shared/workspace-layout/stable-pane-id'
 
 type PaneLeafRemap = Map<string, Map<string, string>>
 
-/** Resolves the pane key a legacy entry should move to, or `null` when it stays put. */
 function resolveRemappedPaneKey(
   paneKey: string,
   leafIdByInputLeafIdByTabId: PaneLeafRemap
@@ -27,9 +32,7 @@ function remapPaneKeys<T extends number>(
   values: Record<string, T> | undefined,
   leafIdByInputLeafIdByTabId: PaneLeafRemap
 ): { values: Record<string, T> | undefined; changed: boolean } {
-  // Why the classify-first pass: these maps grow with every pane ever opened and this runs on
-  // every session write, but post-migration no key is ever rewritten. Rebuilding the whole
-  // object only to discard it was pure garbage; the rewrite below is unchanged.
+  // Classify first to avoid rebuilding large unchanged maps on every session write.
   if (
     !values ||
     !Object.keys(values).some(
@@ -41,7 +44,7 @@ function remapPaneKeys<T extends number>(
 
   const next: Record<string, T> = {}
   for (const [paneKey, value] of Object.entries(values)) {
-    // Carry values over when a legacy leaf is promoted to a UUID; keep the max on collision.
+    // Promoted UUID keys retain the largest value on collision.
     const target = resolveRemappedPaneKey(paneKey, leafIdByInputLeafIdByTabId) ?? paneKey
     const existing = next[target]
     next[target] = existing === undefined ? value : (Math.max(existing, value) as T)
@@ -49,26 +52,22 @@ function remapPaneKeys<T extends number>(
   return { values: next, changed: true }
 }
 
-export function remapAcknowledgedAgentPaneKeys(
-  acknowledgements: PersistedState['ui']['acknowledgedAgentsByPaneKey'],
+/** Every person's Activity marks with their pane keys remapped; the same `ui` when none moved. */
+export function remapActivityMarkPaneKeys(
+  ui: PersistedState['ui'] | undefined,
   leafIdByInputLeafIdByTabId: PaneLeafRemap
-): { acknowledgements: PersistedState['ui']['acknowledgedAgentsByPaneKey']; changed: boolean } {
-  const result = remapPaneKeys(acknowledgements, leafIdByInputLeafIdByTabId)
-  return { acknowledgements: result.values, changed: result.changed }
-}
-
-export function remapManuallyUnreadTurnPaneKeys(
-  turns: PersistedState['ui']['manuallyUnreadTurnsByPaneKey'],
-  leafIdByInputLeafIdByTabId: PaneLeafRemap
-): { turns: PersistedState['ui']['manuallyUnreadTurnsByPaneKey']; changed: boolean } {
-  const result = remapPaneKeys(turns, leafIdByInputLeafIdByTabId)
-  return { turns: result.values, changed: result.changed }
-}
-
-export function remapActivityClearedAtPaneKeys(
-  cutoffs: PersistedState['ui']['activityClearedAtByPaneKey'],
-  leafIdByInputLeafIdByTabId: PaneLeafRemap
-): { cutoffs: PersistedState['ui']['activityClearedAtByPaneKey']; changed: boolean } {
-  const result = remapPaneKeys(cutoffs, leafIdByInputLeafIdByTabId)
-  return { cutoffs: result.values, changed: result.changed }
+): PersistedState['ui'] | undefined {
+  if (!ui) {
+    return ui
+  }
+  return rewriteEveryPersonsActivityMarks(ui, (marks) => {
+    let next = marks
+    for (const field of ACTIVITY_MARK_FIELDS) {
+      const remapped = remapPaneKeys(marks[field], leafIdByInputLeafIdByTabId)
+      if (remapped.changed) {
+        next = { ...next, [field]: remapped.values }
+      }
+    }
+    return next
+  })
 }

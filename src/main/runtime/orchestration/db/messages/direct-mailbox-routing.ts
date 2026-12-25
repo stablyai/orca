@@ -1,6 +1,7 @@
-import type { MessageType } from '../../types'
+import type { MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT, type MailboxRoutingPage } from './mailbox-routing-page'
+import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 import { activeDispatchOwnsAddressSql } from '../runs/run-coordinator-mail-routing'
 
 export function hasUndeliveredDirectMessageForRun(
@@ -36,14 +37,16 @@ export function getLatestUnreadDirectMessageSequenceForRun(
   return row?.sequence
 }
 
-// Why: change mailbox ownership without changing unread or acknowledgment state.
+// Transfer mailbox ownership without changing read or acknowledgment state.
 export function routeDirectMessagePage(
   this: OrchestrationDb,
   mailboxHandle: string,
   runId: string,
   directHandle: string,
   throughSequence?: number,
-  preserveActiveDispatchOwnership = false
+  preserveActiveDispatchOwnership = false,
+  /** Mail new to its new owner, so that owner is woken for it; an in-flight pointer keeps its stamps to settle. */
+  freshDelivery = false
 ): MailboxRoutingPage {
   this.db.exec('BEGIN IMMEDIATE')
   try {
@@ -77,7 +80,21 @@ export function routeDirectMessagePage(
            AND delivery_contract = 'current_delivery' AND id IN (${placeholders})`
       )
       .run(mailboxHandle, runId, directHandle, ...page.map((row) => row.id))
+    if (freshDelivery) {
+      this.db
+        .prepare(
+          `UPDATE messages INDEXED BY idx_messages_id
+              SET delivered_at = NULL, pointer_pty_id = NULL, pointer_process_incarnation = NULL
+            WHERE id IN (${placeholders}) AND pointer_enter_pending = 0`
+        )
+        .run(...page.map((row) => row.id))
+    }
     this.db.exec('COMMIT')
+    noteRoutedMessagesToRunMailbox(
+      this,
+      mailboxHandle,
+      page.map((row) => row.id)
+    )
     return {
       routedCount: Number(result.changes),
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,
@@ -103,9 +120,17 @@ export function routeUnreadDirectMessagesToDispatchMailbox(
   dispatchId: string,
   runId: string,
   directHandle: string,
-  throughSequence?: number
+  throughSequence?: number,
+  freshDelivery = false
 ): MailboxRoutingPage {
-  return this.routeDirectMessagePage(`dispatch:${dispatchId}`, runId, directHandle, throughSequence)
+  return this.routeDirectMessagePage(
+    `dispatch:${dispatchId}`,
+    runId,
+    directHandle,
+    throughSequence,
+    false,
+    freshDelivery
+  )
 }
 
 export function routeUnreadDispatchMailboxToRunMailbox(
@@ -146,6 +171,11 @@ export function routeUnreadDispatchMailboxToRunMailbox(
       )
       .run(`run:${runId}`, runId, dispatchMailbox, ...page.map((row) => row.id))
     this.db.exec('COMMIT')
+    noteRoutedMessagesToRunMailbox(
+      this,
+      `run:${runId}`,
+      page.map((row) => row.id)
+    )
     return {
       routedCount: Number(result.changes),
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,

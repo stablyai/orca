@@ -1,0 +1,37 @@
+import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, HiddenRestoreProgress } from '../pane-session-field-groups'
+
+export type HiddenOutputFloodRepaint = {
+  isForegroundRestoreBackpressureContext: () => boolean
+  noteHiddenOutputRestoreFloodBackpressure: () => void
+}
+
+type HiddenOutputFloodRepaintSession = PaneSessionBase &
+  HiddenOutputFloodRepaint &
+  HiddenRestoreProgress &
+  Pick<ConnectPanePtySession, 'restoreFlood'>
+
+export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSession): void {
+  // Own-restore backpressure markers must defer to quiet repaint rather than re-arm the rc.7.perf fetch loop.
+  session.isForegroundRestoreBackpressureContext = function (): boolean {
+    return (
+      shouldWritePtyOutputForeground(session.deps.isVisibleRef.current) &&
+      (session.hiddenRestore.inFlight !== null || session.restoreFlood.active)
+    )
+  }
+
+  // Why one repaint: flood-dropped bytes leave a gap the live stream can't heal; once quiet, one snapshot restore repaints from main's authoritative buffer.
+  session.noteHiddenOutputRestoreFloodBackpressure = function (): void {
+    session.restoreFlood.extend()
+    const ptyId = session.transport.getPtyId()
+    if (ptyId === null) {
+      return
+    }
+    session.restoreFlood.repaintOnceQuiet(
+      session.pane.terminal,
+      () => !session.disposed && session.transport.getPtyId() === ptyId,
+      () => session.markHiddenOutputRestoreNeeded()
+    )
+  }
+}

@@ -1,55 +1,77 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { toast } from 'sonner'
-import { getDefaultVoiceSettings } from '../../../../shared/constants'
+import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
 import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
   ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
   notifyOrchestrationSetupStateChanged
-} from '@/lib/orchestration-setup-state'
-import { useAppStore } from '@/store'
+} from '@/components/orchestration/setup/orchestration-setup-state'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { ChatUiHereTipDialog } from './ChatUiHereTipDialog'
+import { BotsTeammateTipDialog } from './BotsTeammateTipDialog'
+import { NewBotDialog } from '../bots/create/NewBotDialog'
+import { useBotsEnabled, useHasBot } from '@/lib/bot-catalog'
+import {
+  setAgentDefaultSurfaceFromFeatureTip,
+  openChatUiFeatureTipSettings
+} from './chat-ui-here-actions'
 import { CliSetupTipDialog } from './CliSetupTipDialog'
 import { CmdJPaletteTipDialog } from './CmdJPaletteTipDialog'
 import { installCliFromFeatureTip } from './feature-tip-cli-install-action'
 import { getFeatureTipForModal } from './feature-tip-modal-state'
+import { localizeFeatureTip } from './feature-tip-copy'
 import {
   getOrcaCliFeatureTipTelemetrySource,
+  trackChatUiFeatureTipAction,
   trackCmdJPaletteFeatureTipAcknowledged,
   trackOrcaCliFeatureTipSetupClicked,
   trackOrcaCliFeatureTipSetupResult
 } from './feature-tip-telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { isWebClientLocation } from '@/lib/web-client-location'
-import { translate } from '@/i18n/i18n'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useTranslate } from '@/i18n/use-translate'
+import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 import { SessionSearchTipDialog } from './SessionSearchTipDialog'
 import { useSessionSearchTipSetup } from './use-session-search-tip-setup'
 import { VoiceDictationTipDialog } from './VoiceDictationTipDialog'
+import { appStoreActions } from '@/store/actions'
 
 export default function FeatureTipsModal(): JSX.Element | null {
-  const activeModal = useAppStore((s) => s.activeModal)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const seenTipIds = useAppStore((s) => s.featureTipsSeenIds)
-  const featureInteractions = useAppStore((s) => s.featureInteractions)
-  const markFeatureTipsSeen = useAppStore((s) => s.markFeatureTipsSeen)
-  const modalData = useAppStore((s) => s.modalData)
-  const showAiVaultSearch = useAppStore((s) => s.showAiVaultSearch)
+  const t = useTranslate()
+  const activeModal = useAppStoreKey('activeModal')
+  const closeModal = appStoreActions.closeModal
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
+  const seenTipIds = useAppStoreKey('featureTipsSeenIds')
+  const featureInteractions = useAppStoreKey('featureInteractions')
+  const chatUiLaunchTipVariant = useAppStoreKey('chatUiLaunchTipVariant') ?? 'none'
+  const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
+  const modalData = useAppStoreKey('modalData')
+  const showAiVaultSearch = appStoreActions.showAiVaultSearch
   const mountedRef = useMountedRef()
   const activeModalRef = useRef(activeModal)
   const setupRequestIdRef = useRef(0)
   const [primaryBusy, setPrimaryBusy] = useState(false)
   const [skillTerminalOpen, setSkillTerminalOpen] = useState(false)
+  // Outlives the tip, which closes as the New bot dialog opens.
+  const [newBotOpen, setNewBotOpen] = useState(false)
   const isOpen = activeModal === 'feature-tips'
-  const currentTip = getFeatureTipForModal({
+  const botsEnabled = useBotsEnabled()
+  const hasBot = useHasBot(botsEnabled && !isWebClientLocation())
+  const rawTip = getFeatureTipForModal({
     cliInstalled: true,
+    hasBot,
     modalData,
     seenTipIds,
     featureInteractions,
+    chatUiLaunchTipVariant,
     settings,
-    webClient: isWebClientLocation()
+    webClient: isWebClientLocation(),
+    botsEnabled
   })
+  const currentTip = rawTip ? localizeFeatureTip(rawTip) : null
   const sessionSearchSetup = useSessionSearchTipSetup({
     dialogOpen: isOpen && currentTip?.id === 'agent-session-search'
   })
@@ -66,6 +88,9 @@ export default function FeatureTipsModal(): JSX.Element | null {
 
   const handleOpenChange = (open: boolean): void => {
     if (!open) {
+      if (currentTip?.id === 'chat-ui-here') {
+        trackChatUiFeatureTipAction(chatUiLaunchTipVariant, 'dismissed')
+      }
       setupRequestIdRef.current += 1
       markCurrentTipSeen()
       setSkillTerminalOpen(false)
@@ -88,9 +113,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
   }
 
   const openShortcutsSettings = (): void => {
-    // Why: dismiss the tip when navigating away — the tip's job is done once
-    // the user clicks through to rebind, and leaving it mounted behind the
-    // settings page would re-appear on close.
+    // Dismiss before opening Settings so closing Settings cannot resurrect the tip.
     markCurrentTipSeen()
     closeModal()
     openSettingsTarget({ pane: 'shortcuts', repoId: null })
@@ -111,6 +134,23 @@ export default function FeatureTipsModal(): JSX.Element | null {
     openSettingsPage()
   }
 
+  const handleTerminalChoice = async (): Promise<void> => {
+    if (chatUiLaunchTipVariant === 'chat-ui-on') {
+      handleSkip()
+      await setAgentDefaultSurfaceFromFeatureTip('terminal')
+      return
+    }
+    trackChatUiFeatureTipAction(chatUiLaunchTipVariant, 'stay_in_terminal')
+    handleSkip()
+  }
+
+  const openAgentSettings = (): void => {
+    trackChatUiFeatureTipAction(chatUiLaunchTipVariant, 'open_settings')
+    markCurrentTipSeen()
+    closeModal()
+    openChatUiFeatureTipSettings()
+  }
+
   const enableOrchestrationSkillSetup = (): void => {
     localStorage.setItem(ORCHESTRATION_ENABLED_STORAGE_KEY, '1')
     localStorage.removeItem(ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY)
@@ -124,9 +164,21 @@ export default function FeatureTipsModal(): JSX.Element | null {
 
     markFeatureTipsSeen([currentTip.id])
     switch (currentTip.action) {
+      case 'use-chat-ui': {
+        closeModal()
+        if (chatUiLaunchTipVariant !== 'chat-ui-off') {
+          trackChatUiFeatureTipAction(chatUiLaunchTipVariant, 'dismissed')
+          break
+        }
+        await setAgentDefaultSurfaceFromFeatureTip('chat')
+        break
+      }
+      case 'create-bot': {
+        closeModal()
+        setNewBotOpen(true)
+        break
+      }
       case 'learn-cmd-j-palette': {
-        // Why: passive education tip — acknowledging just dismisses; the rebind
-        // path lives in Settings and is reachable from the palette itself.
         trackCmdJPaletteFeatureTipAcknowledged(
           getOrcaCliFeatureTipTelemetrySource(modalData.source)
         )
@@ -163,8 +215,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
       case 'setup-cli': {
         const setupRequestId = setupRequestIdRef.current + 1
         setupRequestIdRef.current = setupRequestId
-        // Why: this modal is lazily mounted; closing it does not unmount the
-        // component, so async install results must not reopen UI after dismissal.
+        // Closing this lazily mounted modal does not unmount it; ignore dismissed installs’ async results.
         const canApplySetupResult = (): boolean =>
           mountedRef.current &&
           activeModalRef.current === 'feature-tips' &&
@@ -181,7 +232,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
             }
             enableOrchestrationSkillSetup()
             toast.success(
-              translate(
+              t(
                 'auto.components.feature.tips.FeatureTipsModal.ce13a742d0',
                 'Registered `orca` in PATH.'
               )
@@ -195,14 +246,14 @@ export default function FeatureTipsModal(): JSX.Element | null {
             return
           }
           toast.warning(
-            translate(
+            t(
               'auto.components.feature.tips.FeatureTipsModal.1da82af45b',
               'Orca CLI needs attention'
             ),
             {
               description:
-                result.status.detail ??
-                translate(
+                formatCliUserFacingDetail(result.status.detail) ||
+                t(
                   'auto.components.feature.tips.FeatureTipsModal.d1a86c7eb5',
                   'Open Settings to finish CLI setup.'
                 )
@@ -211,7 +262,13 @@ export default function FeatureTipsModal(): JSX.Element | null {
           closeModal()
           openCliSettings()
         } catch (error) {
-          const message = error instanceof Error ? error.message : 'Failed to install Orca CLI.'
+          const message =
+            error instanceof Error
+              ? error.message
+              : t(
+                  'auto.components.feature.tips.FeatureTipsModal.cliInstallFailed',
+                  'Failed to install Orca CLI.'
+                )
           if (
             import.meta.env.DEV &&
             message.includes('Development mode uses a generated launcher for validation only')
@@ -222,7 +279,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
             }
             enableOrchestrationSkillSetup()
             toast.info(
-              translate(
+              t(
                 'auto.components.feature.tips.FeatureTipsModal.53905bd076',
                 'Development preview: opening skills setup terminal.'
               )
@@ -233,7 +290,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
 
           trackOrcaCliFeatureTipSetupResult(telemetrySource, 'failed')
           if (canApplySetupResult()) {
-            toast.error(message)
+            toast.error(formatCliUserFacingDetail(message) || message)
           }
         } finally {
           if (canApplySetupResult()) {
@@ -242,6 +299,10 @@ export default function FeatureTipsModal(): JSX.Element | null {
         }
       }
     }
+  }
+
+  if (newBotOpen) {
+    return <NewBotDialog open onOpenChange={setNewBotOpen} />
   }
 
   if (!isOpen || !currentTip) {
@@ -258,6 +319,38 @@ export default function FeatureTipsModal(): JSX.Element | null {
         onOpenChange={handleOpenChange}
         onPrimaryAction={() => void handlePrimaryAction()}
         onSkip={handleSkip}
+      />
+    )
+  }
+
+  if (currentTip.action === 'use-chat-ui') {
+    if (chatUiLaunchTipVariant === 'none') {
+      return null
+    }
+    return (
+      <ChatUiHereTipDialog
+        open={isOpen}
+        tip={currentTip}
+        variant={chatUiLaunchTipVariant}
+        swapButtons={
+          settings?.telemetry?.chatUiLaunchTipButtonEmphasis === 'swapped' ||
+          settings?.telemetry?.chatUiLaunchTipCohort === 'treatment-swapped-buttons'
+        }
+        onOpenChange={handleOpenChange}
+        onPrimaryAction={() => void handlePrimaryAction()}
+        onSkip={() => void handleTerminalChoice()}
+        onSettingsClick={openAgentSettings}
+      />
+    )
+  }
+
+  if (currentTip.action === 'create-bot') {
+    return (
+      <BotsTeammateTipDialog
+        open={isOpen}
+        tip={currentTip}
+        onOpenChange={handleOpenChange}
+        onPrimaryAction={() => void handlePrimaryAction()}
       />
     )
   }

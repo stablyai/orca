@@ -1,0 +1,14 @@
+import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { TerminalAdoptOrphans } from '../../../../../shared/rpc-contract/terminal/terminal-orphan-params'
+
+export const TERMINAL_ORPHAN_METHODS = [
+  defineLayoutWriteMethod({
+    name: 'terminal.adoptOrphans',
+    // Adopting before placement could adopt a PTY the host is about to place itself.
+    requires: ['unshownPlacement'],
+    permission: 'workspace',
+    share: 'not-shared',
+    params: TerminalAdoptOrphans,
+    handler: async (params, { runtime }) => runtime.adoptTerminalOrphans(params)
+  })
+]

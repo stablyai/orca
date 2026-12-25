@@ -1,47 +1,41 @@
 'use client'
 
-import { useDocsSearch } from 'fumadocs-core/search/client'
-import { GitBranch, MessageCircle, Search, X } from 'lucide-react'
+import { GitBranch, Hash, MessageCircle, Search, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
-import { stripSearchExcerptMarkdown } from './search-excerpt.mjs'
+import { loadSearchIndex } from '@/lib/search/load-search-index'
+import {
+  normalizeTerm,
+  searchDocs,
+  WORD_PATTERN,
+  type SearchIndex,
+  type SearchResults
+} from '@/lib/search/search-docs'
 
-function renderHighlighted(text: string) {
-  const excerpt = stripSearchExcerptMarkdown(text)
+const NO_RESULTS: SearchResults = { hits: [], matchedWords: new Set() }
+
+function Highlighted({ text, words }: { text: string; words: ReadonlySet<string> }) {
   const nodes: React.ReactNode[] = []
-  const regex = /<mark>([\s\S]*?)<\/mark>/g
   let last = 0
-  let m: RegExpExecArray | null
-  let i = 0
-  while ((m = regex.exec(excerpt)) !== null) {
-    if (m.index > last) {
-      nodes.push(<Fragment key={i++}>{excerpt.slice(last, m.index)}</Fragment>)
+  for (const match of text.matchAll(WORD_PATTERN)) {
+    if (words.has(normalizeTerm(match[0]))) {
+      nodes.push(
+        text.slice(last, match.index),
+        <mark key={match.index} className="bg-transparent font-semibold text-foreground">
+          {match[0]}
+        </mark>
+      )
+      last = match.index + match[0].length
     }
-    nodes.push(
-      <mark key={i++} className="rounded-sm bg-accent px-0.5 text-accent-foreground">
-        {m[1]}
-      </mark>
-    )
-    last = m.index + m[0].length
   }
-  if (last < excerpt.length) {
-    nodes.push(<Fragment key={i++}>{excerpt.slice(last)}</Fragment>)
-  }
-  return nodes
+  return [...nodes, text.slice(last)]
 }
 
 type Props = {
   dialogId?: string
   onClose: () => void
-}
-
-type SearchResult = {
-  id: string
-  url: string
-  type: 'page' | 'heading' | 'text'
-  content: string
 }
 
 const DIALOG_FOCUSABLE_SELECTOR =
@@ -105,22 +99,21 @@ const POPULAR_SEARCHES: {
 ]
 
 export default function SearchDialog({ dialogId = 'docs-search-dialog', onClose }: Props) {
-  const { search, setSearch, query } = useDocsSearch({
-    type: 'fetch',
-    api: '/docs/api/search'
-  })
+  const [search, setSearch] = useState('')
+  const [index, setIndex] = useState<SearchIndex | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
 
-  const results = useMemo<SearchResult[]>(() => {
-    if (!query.data || query.data === 'empty') {
-      return []
-    }
-    return query.data
-  }, [query.data])
+  const hasQuery = search.trim().length > 0
+  const { hits, matchedWords } = useMemo(
+    () => (index ? searchDocs(index, search) : NO_RESULTS),
+    [index, search]
+  )
+  const results = useMemo(() => hits.flatMap((hit) => [hit, ...hit.sections]), [hits])
 
   const selectedIndex = Math.min(activeIndex, Math.max(results.length - 1, 0))
 
@@ -129,21 +122,25 @@ export default function SearchDialog({ dialogId = 'docs-search-dialog', onClose 
     return () => window.clearTimeout(focusTimer)
   }, [])
 
-  const [debouncedQuery, setDebouncedQuery] = useState('')
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQuery(search), 350)
-    return () => clearTimeout(t)
-  }, [search])
-
-  const showEmpty =
-    search.trim().length > 0 &&
-    debouncedQuery === search &&
-    !query.isLoading &&
-    results.length === 0
+    let active = true
+    loadSearchIndex().then(
+      (loaded) => active && setIndex(loaded),
+      () => active && setLoadFailed(true)
+    )
+    return () => {
+      active = false
+    }
+  }, [])
 
   function handleSearchChange(value: string) {
     setSearch(value)
     setActiveIndex(0)
+    listRef.current?.scrollTo({ top: 0 })
+    if (loadFailed) {
+      setLoadFailed(false)
+      loadSearchIndex().then(setIndex, () => setLoadFailed(true))
+    }
   }
 
   useEffect(() => {
@@ -215,7 +212,7 @@ export default function SearchDialog({ dialogId = 'docs-search-dialog', onClose 
         role="dialog"
         aria-modal="true"
         aria-label="Search documentation"
-        className="relative w-full max-w-xl overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-floating"
+        className="relative w-full max-w-2xl overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-floating"
       >
         <div className="flex items-center gap-3 border-b border-border px-4">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -238,10 +235,12 @@ export default function SearchDialog({ dialogId = 'docs-search-dialog', onClose 
         </div>
 
         <div ref={listRef} className="scrollbar-sleek max-h-[60vh] overflow-y-auto">
-          {query.isLoading && (
-            <div className="px-4 py-6 text-sm text-muted-foreground">Searching…</div>
+          {hasQuery && !index && (
+            <div className="px-4 py-6 text-sm text-muted-foreground">
+              {loadFailed ? 'Search couldn’t load. Keep typing to try again.' : 'Searching…'}
+            </div>
           )}
-          {showEmpty && (
+          {hasQuery && index && results.length === 0 && (
             <div className="px-4 py-6">
               <div className="text-sm text-muted-foreground">
                 No results for &ldquo;{search}&rdquo;.
@@ -287,7 +286,7 @@ export default function SearchDialog({ dialogId = 'docs-search-dialog', onClose 
               </div>
             </div>
           )}
-          {!search && !query.isLoading && (
+          {!hasQuery && (
             <div className="px-3 py-3">
               <div className="px-2 pb-2 text-xs text-muted-foreground">Popular searches</div>
               <ul className="space-y-0.5">
@@ -321,74 +320,56 @@ export default function SearchDialog({ dialogId = 'docs-search-dialog', onClose 
               </ul>
             </div>
           )}
-          {results.length > 0 && (
-            <div className="px-3 py-3">
-              {(() => {
-                const groups: { page: SearchResult | null; items: SearchResult[] }[] = []
-                for (const r of results) {
-                  if (r.type === 'page') {
-                    groups.push({ page: r, items: [] })
-                  } else {
-                    if (groups.length === 0) {
-                      groups.push({ page: null, items: [] })
-                    }
-                    groups.at(-1)!.items.push(r)
-                  }
-                }
-                let idx = -1
-                return groups.map((g, gi) => {
-                  const pageIdx = g.page ? ++idx : -1
-                  return (
-                    <div key={gi} className="mb-4 last:mb-0">
-                      {g.page && (
-                        <Link
-                          href={g.page.url}
-                          onClick={onClose}
-                          onMouseEnter={() => setActiveIndex(pageIdx)}
-                          data-idx={pageIdx}
-                          data-selected={pageIdx === selectedIndex}
-                          className={cn(
-                            'mb-1 block rounded-md px-2 py-1 font-mono text-[11px] uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-                            pageIdx === selectedIndex
-                              ? 'bg-accent text-accent-foreground'
-                              : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-                          )}
-                        >
-                          {g.page.content ? renderHighlighted(g.page.content) : g.page.url}
-                        </Link>
-                      )}
-                      <ul className="space-y-0.5">
-                        {g.items.map((r) => {
-                          const i = ++idx
-                          const active = i === selectedIndex
-                          return (
-                            <li key={r.id}>
-                              <Link
-                                href={r.url}
-                                onClick={onClose}
-                                onMouseEnter={() => setActiveIndex(i)}
-                                data-idx={i}
-                                data-selected={active}
-                                className={cn(
-                                  'block rounded-md px-2 py-1 text-[13px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-                                  active
-                                    ? 'bg-accent text-accent-foreground'
-                                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-                                )}
-                              >
-                                <div className="truncate">
-                                  {r.content ? renderHighlighted(r.content) : r.url}
-                                </div>
-                              </Link>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    </div>
-                  )
-                })
-              })()}
-            </div>
+          {hits.length > 0 && (
+            <ul className="space-y-1 p-2">
+              {hits.map((hit) => (
+                <li key={hit.url}>
+                  {[hit, ...hit.sections].map((result) => {
+                    const i = results.indexOf(result)
+                    const isPage = 'title' in result
+                    return (
+                      <Link
+                        key={result.url}
+                        href={result.url}
+                        onClick={onClose}
+                        onMouseMove={() => setActiveIndex(i)}
+                        data-idx={i}
+                        data-selected={i === selectedIndex}
+                        className={cn(
+                          'block rounded-md px-3 py-2 text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                          !isPage && 'ms-3 rounded-s-none border-s border-border py-1.5',
+                          i === selectedIndex && 'bg-accent'
+                        )}
+                      >
+                        {isPage ? (
+                          <div className="flex items-baseline justify-between gap-3">
+                            <span className="truncate text-sm font-semibold text-foreground">
+                              {result.title}
+                            </span>
+                            <span className="max-w-[45%] shrink-0 truncate text-[11px]">
+                              {result.breadcrumbs.join(' › ')}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 text-[13px] text-foreground">
+                            <Hash
+                              className="size-3 shrink-0 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{result.heading}</span>
+                          </div>
+                        )}
+                        {result.snippet && (
+                          <div className="mt-0.5 truncate text-xs leading-snug">
+                            <Highlighted text={result.snippet} words={matchedWords} />
+                          </div>
+                        )}
+                      </Link>
+                    )
+                  })}
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>

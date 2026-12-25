@@ -1,10 +1,17 @@
-import { getDefaultPersistedState, getDefaultWorkspaceSession } from '../../shared/constants'
-import type { Automation, AutomationRun } from '../../shared/automations-types'
-import type { PersistedState } from '../../shared/persisted-state-types'
-import type { Project, ProjectHostSetup } from '../../shared/project-types'
-import type { Repo } from '../../shared/repo-types'
-import type { TerminalTab, TerminalLayoutSnapshot } from '../../shared/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
+import {
+  getDefaultPersistedState,
+  getDefaultWorkspaceSession
+} from '../../shared/orca-profiles/constants'
+import type { Automation } from '../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
+import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
+import type { Repo } from '../../shared/repository/repo-types'
+import type {
+  TerminalTab,
+  TerminalLayoutSnapshot
+} from '../../shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 
 const LOCAL_WORKTREE_ID = 'repo-local::/fixture/local'
@@ -269,23 +276,4 @@ export function buildProfileStateCutoverFixture(
   return Object.assign(state, {
     futureTopLevelExtension: { keep: 'forward-compatible', nullable: null }
   })
-}
-
-function sortForStableJson(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(sortForStableJson)
-  }
-  if (!value || typeof value !== 'object') {
-    return value
-  }
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, child]) => [key, sortForStableJson(child)])
-  )
-}
-
-/** Compares state semantics while ignoring object insertion order and preserving array order. */
-export function canonicalProfileStateJson(state: unknown): string {
-  return JSON.stringify(sortForStableJson(state))
 }

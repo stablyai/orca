@@ -1,0 +1,150 @@
+// The workspaces a window save changes in a main-owned layout. Its layout fields are main's own merge, which already names the keys it wrote; of the window's other fields only one is read per workspace.
+
+import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
+import {
+  collectRecordDiffKeys,
+  isEmptyOptionalRecord,
+  reportedKeys
+} from '../../shared/workspace-layout/persistence/runtime-pass-through-touched'
+import type { TouchedSessionRecords } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
+import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
+import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../shared/workspace-session/workspace-session-state-types'
+import { isLayoutField } from './window-save-view'
+import type { WrittenWorkspaceScope } from './loading-store/workspace-sessions/workspace-session-write-listeners'
+import {
+  addKey,
+  hasExactWorktreeClaim,
+  hasOwnRecordKey,
+  keyedBy,
+  recordOf,
+  type KeyedBy
+} from './window-session-written-fields'
+
+export { addKey, keyedBy }
+
+function recordFieldKeys(args: {
+  written: { workspaces: Set<string>; refs: Set<string> }
+  field: string
+  kind: KeyedBy
+  storedFields: Readonly<Record<string, unknown>>
+  nextFields: Readonly<Record<string, unknown>>
+  nextIsPatch: boolean
+  touched: TouchedSessionRecords
+  entries?: WorkspaceSessionEntriesPatch
+}): boolean {
+  const { written, field, kind, storedFields, nextFields, nextIsPatch, touched, entries } = args
+  if (kind === 'none') {
+    return true
+  }
+  const prevValue = storedFields[field]
+  const nextValue = nextFields[field]
+  if (!isLayoutField(field) && prevValue === nextValue) {
+    return true
+  }
+  let keys: Iterable<string>
+  if (isLayoutField(field)) {
+    keys = touched.has(field) ? touched.get(field)! : []
+  } else {
+    const reported = entries ? reportedKeys(entries, field) : null
+    if (reported !== null) {
+      keys = reported
+    } else if (kind === 'whole') {
+      return (
+        (isEmptyOptionalRecord(prevValue) && isEmptyOptionalRecord(nextValue)) ||
+        structuralValuesEqual(prevValue, nextValue)
+      )
+    } else {
+      const prevRecord = isWorkspaceSessionRecord(prevValue) ? prevValue : undefined
+      const nextRecord = isWorkspaceSessionRecord(nextValue) ? nextValue : undefined
+      if ((prevValue !== undefined && !prevRecord) || (nextValue !== undefined && !nextRecord)) {
+        return false
+      }
+      keys = collectRecordDiffKeys(prevRecord, nextRecord, kind !== 'workspace-claim')
+    }
+  }
+  for (const key of keys) {
+    if (kind === 'workspace-claim') {
+      const claimChanged =
+        hasOwnRecordKey(prevValue, key) !== hasOwnRecordKey(nextValue, key) &&
+        hasExactWorktreeClaim(storedFields, null, key) !==
+          (nextIsPatch
+            ? hasExactWorktreeClaim(storedFields, nextFields, key)
+            : hasExactWorktreeClaim(nextFields, null, key))
+      if (claimChanged) {
+        written.workspaces.add(key)
+      }
+      continue
+    }
+    if (!addKey(written, kind, key, [recordOf(nextValue, key), recordOf(prevValue, key)])) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * `saved` is what main stores, `touched` the keys main's merge wrote to its layout fields, and `entries` the
+ * window's changed keys when it sent only those. Undefined when only a whole reload is exact.
+ */
+export function windowWrittenWorkspaces(
+  stored: WorkspaceSessionState,
+  saved: WorkspaceSessionPatch,
+  touched: TouchedSessionRecords,
+  entries: WorkspaceSessionEntriesPatch | undefined
+): WrittenWorkspaceScope | undefined {
+  const written = { workspaces: new Set<string>(), refs: new Set<string>() }
+  const storedFields: Readonly<Record<string, unknown>> = stored
+  const savedFields: Readonly<Record<string, unknown>> = saved
+  for (const field of Object.keys(saved)) {
+    if (
+      !recordFieldKeys({
+        written,
+        field,
+        kind: keyedBy(field),
+        storedFields,
+        nextFields: savedFields,
+        nextIsPatch: true,
+        touched,
+        entries
+      })
+    ) {
+      return undefined
+    }
+  }
+  return written
+}
+
+/**
+ * Exact `windowWrittenWorkspaces` scope for a full window save (e.g. `stageWorkspaceSessionBeforeUnload`)
+ * carrying no `entries` patch: layout fields come from `touched`, non-layout keyed fields are diffed
+ * against `stored`, and any whole-partition field change falls back to `undefined` (unscoped).
+ */
+export function windowWrittenWorkspacesForFullSave(
+  stored: WorkspaceSessionState,
+  saved: WorkspaceSessionState,
+  touched: TouchedSessionRecords
+): WrittenWorkspaceScope | undefined {
+  const written = { workspaces: new Set<string>(), refs: new Set<string>() }
+  const storedFields: Readonly<Record<string, unknown>> = stored
+  const savedFields: Readonly<Record<string, unknown>> = saved
+  for (const field of new Set([...Object.keys(storedFields), ...Object.keys(savedFields)])) {
+    if (
+      !recordFieldKeys({
+        written,
+        field,
+        kind: keyedBy(field),
+        storedFields,
+        nextFields: savedFields,
+        nextIsPatch: false,
+        touched
+      })
+    ) {
+      return undefined
+    }
+  }
+  return written
+}

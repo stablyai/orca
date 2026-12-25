@@ -1,30 +1,52 @@
-import type { DiffSource } from '@/store/slices/editor'
+import type {
+  BranchCompareSnapshot,
+  DiffSource
+} from '../../../../../../shared/editor/views/editor-tab-view-types'
+import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { getCompareVersion } from '@/store/slices/editor/git/git-status-reconciliation'
+import { listedPathSpelling } from '../../../../../../shared/git/status/git-path-decoration'
+import { SOURCE_CONTROL_AREAS } from '../../../../../../shared/source-control/listing/source-control-section-order'
 
 const EMPTY_OPEN_ROW_KEYS: ReadonlySet<string> = new Set()
 
 const SIGNATURE_SEPARATOR = '::'
 
-/**
- * Build the stable string that identifies the active editor file for highlight
- * matching: `${diffSource}::${relativePath}`. Kept as a primitive so the zustand
- * selector that produces it stays referentially stable across unrelated store
- * updates.
- */
+const ROW_AREAS = [...SOURCE_CONTROL_AREAS, 'branch'] as const
+
+/** Use a primitive diffSource::relativePath signature so selectors stay stable across unrelated store updates. */
 export function buildActiveOpenFileSignature(
   diffSource: DiffSource | undefined,
-  relativePath: string
-): string {
+  relativePath: string,
+  branchCompare?: BranchCompareSnapshot,
+  branchSummary?: GitBranchCompareSummary | null,
+  commitOid?: string,
+  scopeCommitOid?: string | null
+): string | null {
+  // A commit scope lists only that commit's files, so only its own commit diffs match.
+  const inCommitScope = Boolean(scopeCommitOid)
+  if (
+    inCommitScope !== (diffSource === 'commit') ||
+    (inCommitScope && commitOid !== scopeCommitOid)
+  ) {
+    return null
+  }
+  if (
+    diffSource === 'branch' &&
+    (!branchCompare ||
+      !branchSummary ||
+      branchCompare.baseRef !== branchSummary.baseRef ||
+      branchCompare.compareVersion !== getCompareVersion(branchSummary))
+  ) {
+    return null
+  }
   return `${diffSource ?? 'edit'}${SIGNATURE_SEPARATOR}${relativePath}`
 }
 
-/**
- * Expand an active-open-file signature into the `${area}::${path}` row keys used
- * by the Source Control tree/list. Staged/unstaged diffs match their side; plain
- * edit tabs prefer working-tree rows and fall back to staged-only rows.
- */
+/** Match diffs to their staging side; plain editors prefer working-tree rows with staged-only fallback. */
 export function buildActiveOpenRowKeys(
   signature: string | null,
-  availableRowKeys?: ReadonlySet<string>
+  availableRowKeys: Pick<ReadonlySet<string>, 'has'> | undefined,
+  foldsUnicodeSpellings: () => boolean
 ): ReadonlySet<string> {
   if (!signature) {
     return EMPTY_OPEN_ROW_KEYS
@@ -36,13 +58,25 @@ export function buildActiveOpenRowKeys(
   }
 
   const diffSource = signature.slice(0, separatorIndex)
-  const path = signature.slice(separatorIndex + SIGNATURE_SEPARATOR.length)
-  if (path.length === 0) {
+  const openPath = signature.slice(separatorIndex + SIGNATURE_SEPARATOR.length)
+  if (openPath.length === 0) {
     return EMPTY_OPEN_ROW_KEYS
   }
+  const path = listedPathSpelling(
+    openPath,
+    (spelling) =>
+      !availableRowKeys ||
+      ROW_AREAS.some((area) => availableRowKeys.has(`${area}${SIGNATURE_SEPARATOR}${spelling}`)),
+    foldsUnicodeSpellings
+  )
 
-  if (diffSource === 'staged') {
-    return filterAvailableRowKeys([`staged::${path}`], availableRowKeys)
+  if (diffSource === 'staged' || diffSource === 'branch') {
+    return filterAvailableRowKeys([`${diffSource}::${path}`], availableRowKeys)
+  }
+
+  // Commit scope rows reuse the branch section and its row keys.
+  if (diffSource === 'commit') {
+    return filterAvailableRowKeys([`branch::${path}`], availableRowKeys)
   }
 
   const workingTreeKeys = [`unstaged::${path}`, `untracked::${path}`]
@@ -63,7 +97,7 @@ export function buildActiveOpenRowKeys(
 
 function filterAvailableRowKeys(
   candidates: string[],
-  availableRowKeys: ReadonlySet<string> | undefined
+  availableRowKeys: Pick<ReadonlySet<string>, 'has'> | undefined
 ): ReadonlySet<string> {
   if (!availableRowKeys) {
     return new Set(candidates)

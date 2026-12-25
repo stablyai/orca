@@ -1,0 +1,97 @@
+import { expect, it } from 'vitest'
+import { isQuietBotResult, quietBotAnswer } from './bot-quiet-result'
+
+it('reads a message as only the marker however the model dressed it', () => {
+  for (const text of ['NO_REPLY', '\n\nNO_REPLY\n', '**NO_REPLY.**', '`NO_REPLY`!']) {
+    expect(isQuietBotResult(text)).toBe(true)
+  }
+  for (const text of [
+    '',
+    '  ',
+    'Done.\n\nNO_REPLY',
+    'NO_REPLY NO_REPLY',
+    'XNO_REPLY',
+    'NO_REPLY is a marker',
+    'NO_REPLYgm, nothing new here',
+    'NO_REPLY\ngm',
+    'NO_REPLYseventeenCharsXXX',
+    'NO_REPLY_TOKEN'
+  ]) {
+    expect(isQuietBotResult(text)).toBe(false)
+  }
+})
+
+it.each([
+  ['Checked it.\n\nNO_REPLY', 'Checked it.'],
+  ['Checked it.\n\nNO_REPLYgm', 'Checked it.'],
+  ['Done. NO_REPLYitems', 'Done.'],
+  ['NO_REPLYgm\nChecked it.', 'Checked it.'],
+  ['NO_REPLYgm Checked it.', 'Checked it.'],
+  ['NO_REPLY_TOKEN is set.', 'NO_REPLY_TOKEN is set.'],
+  ['NO_REPLYseventeenCharsXXX Checked it.', 'NO_REPLYseventeenCharsXXX Checked it.'],
+  ['Done. **NO_REPLY**', 'Done.'],
+  ['NO_REPLY Checked it.', 'Checked it.'],
+  ['NO_REPLY\r\nChecked it.\r\n**NO_REPLY**', 'Checked it.'],
+  ['NO_REPLY\r\n\r\n**NO_REPLY**\r\n  Done.\r\n\r\nNO_REPLY\r\n**NO_REPLY**', '  Done.'],
+  ['NO_REPLY\n  **NO_REPLY**\r\n\tNO_REPLY\n  Done.', '  Done.'],
+  ['`NO_REPLY` is broken', '`NO_REPLY` is broken'],
+  ['Use NO_REPLY when nothing needs a reply.', 'Use NO_REPLY when nothing needs a reply.'],
+  ['Use NO_REPLY', 'Use NO_REPLY'],
+  ['````\nNO_REPLY\n````', '````\nNO_REPLY\n````'],
+  ['The NO_REPLYgm reply leaked.', 'The NO_REPLYgm reply leaked.'],
+  ['NO_REPLY NO_REPLY', 'NO_REPLY NO_REPLY'],
+  [
+    "Wait — that's just my thought. Outputting strictly NO_REPLY now.NO_REPLY",
+    "Wait — that's just my thought. Outputting strictly NO_REPLY now."
+  ],
+  ["Let's just output NO_REPLY.NO_REPLY", "Let's just output NO_REPLY."],
+  ['Outputting **NO_REPLY**.NO_REPLY', 'Outputting **NO_REPLY**.'],
+  ['Outputting "NO_REPLY".NO_REPLY', 'Outputting "NO_REPLY".'],
+  ['Got it. Noted.NO_REPLY', 'Got it. Noted.'],
+  ['Is a reply needed? No.NO_REPLY', 'Is a reply needed? No.'],
+  ['Done!NO_REPLY', 'Done!'],
+  ['Ready?NO_REPLY', 'Ready?'],
+  ['Wait...NO_REPLY', 'Wait...'],
+  ['Done.**NO_REPLY**', 'Done.'],
+  ['Done.`NO_REPLY`', 'Done.'],
+  ['Done.NO_REPLYgm', 'Done.'],
+  ['Done.NO_REPLY\nNO_REPLY', 'Done.'],
+  ['Updated `src/foo.ts`.NO_REPLY', 'Updated `src/foo.ts`.'],
+  ['Updated `src/foo.ts``.NO_REPLY', 'Updated `src/foo.ts``.NO_REPLY'],
+  ['See *foo**.NO_REPLY', 'See *foo**.NO_REPLY'],
+  ['Use ` as the delimiter. Done.NO_REPLY', 'Use ` as the delimiter. Done.'],
+  ['Check `a` and done.NO_REPLY', 'Check `a` and done.'],
+  ['Done.NO_REPLY_TOKEN', 'Done.NO_REPLY_TOKEN'],
+  ['Check `foo.NO_REPLY`', 'Check `foo.NO_REPLY`'],
+  ['Check `foo.NO_REPLY`.', 'Check `foo.NO_REPLY`.'],
+  ['Use `` as delimiter, then `a b.`NO_REPLY`', 'Use `` as delimiter, then `a b.`NO_REPLY`'],
+  ['See "foo.NO_REPLY"', 'See "foo.NO_REPLY"'],
+  ['See (foo.NO_REPLY)', 'See (foo.NO_REPLY)'],
+  ['See **foo.NO_REPLY**', 'See **foo.NO_REPLY**'],
+  ['See _foo.NO_REPLY_', 'See _foo.NO_REPLY_'],
+  ['See a.b.NO_REPLY', 'See a.b.NO_REPLY'],
+  ['See foo_bar.NO_REPLY', 'See foo_bar.NO_REPLY'],
+  ['See src/foo.NO_REPLY', 'See src/foo.NO_REPLY'],
+  ['See https://example.com/a.NO_REPLY', 'See https://example.com/a.NO_REPLY'],
+  ['See getBot().NO_REPLY', 'See getBot().NO_REPLY'],
+  ['Use obj?.NO_REPLY', 'Use obj?.NO_REPLY'],
+  ['Use obj!.NO_REPLY', 'Use obj!.NO_REPLY'],
+  ['Check .NO_REPLY', 'Check .NO_REPLY'],
+  ['See foo.NO_REPLY.ts', 'See foo.NO_REPLY.ts'],
+  ['    Done.NO_REPLY', '    Done.NO_REPLY'],
+  ['Answer\n\n    Done.NO_REPLY', 'Answer\n\n    Done.NO_REPLY'],
+  ['Answer\n    Done.NO_REPLY', 'Answer\n    Done.'],
+  ['\tDone.NO_REPLY', '\tDone.NO_REPLY'],
+  ['```ts\nDone.NO_REPLY', '```ts\nDone.NO_REPLY'],
+  ['```ts\nconst x = 1\n```\nDone.NO_REPLY', '```ts\nconst x = 1\n```\nDone.'],
+  ['Done.**NO_REPLY', 'Done.**NO_REPLY']
+])('keeps the words of a non-quiet bot answer (%j)', (input, expected) => {
+  expect(
+    quietBotAnswer(input, {
+      botAnswer: true,
+      streaming: false,
+      inAutomationTurn: false,
+      inActingTurn: false
+    })
+  ).toEqual({ words: expected, quiet: false, nothingToReport: false })
+})
