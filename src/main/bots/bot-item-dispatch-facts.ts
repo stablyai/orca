@@ -2,7 +2,7 @@
 // started for (`worker-start --item`), the chat that started it, and a Dispatch's lineage.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { Bot } from '../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import type { BotItemLinkInput } from './bot-items-input'
 import {
   lineageLiveSession,

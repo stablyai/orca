@@ -59,7 +59,7 @@ export type WslMoveHost = {
   capabilities: readonly string[]
   /**
    * What a missing WSL capability means: `update-pending`, it waits on an update; `restart-offered`,
-   * it was not started as a WSL host and its row offers Restart as WSL host; `current`, it waits on
+   * it was not started as this distro's WSL host and its row offers Restart as WSL host; `current`, it waits on
    * no update and offers no restart. Absent when the host is not ready.
    */
   serverState?: WslMoveHostServerState
