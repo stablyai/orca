@@ -187,7 +187,7 @@ export default function PluginBytesCustomEditorSurface({
       <div className="min-h-0 flex-1">
         <PluginCustomEditorFrame
           editor={editor}
-          fileId={fileId}
+          file={file}
           viewStateKey={viewStateKey}
           viewStateOwner={viewStateOwner}
           content=""

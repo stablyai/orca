@@ -1,4 +1,9 @@
 import { randomBytes } from 'node:crypto'
+import type { PluginCapability } from '../../../../shared/plugins/capabilities/plugin-capabilities'
+import {
+  pluginEditorCallerSchema,
+  type PluginPanelCaller
+} from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 
 export type PluginPanelSessionBinding = {
   pluginKey: string
@@ -16,6 +21,29 @@ type PluginPanelSession = PluginPanelSessionBinding & {
 }
 
 export type ResolvedPluginPanelSession = PluginPanelSessionBinding & { publicId: string }
+
+/** The public worker context for this session. The desktop supplies the editor view separately. */
+export function pluginPanelCaller(
+  session: ResolvedPluginPanelSession,
+  editor?: unknown,
+  capabilities: readonly PluginCapability[] = []
+): PluginPanelCaller {
+  const caller: PluginPanelCaller = {
+    id: session.publicId,
+    surface: session.surface,
+    contributionId: session.contributionId
+  }
+  if (session.surface === 'editor' && editor) {
+    const parsed = pluginEditorCallerSchema.safeParse(editor)
+    if (parsed.success) {
+      caller.documentId = parsed.data.documentId
+      if (parsed.data.document && capabilities.some(({ kind }) => kind === 'workspace:read')) {
+        caller.document = parsed.data.document
+      }
+    }
+  }
+  return caller
+}
 
 const MAX_PANEL_SESSIONS = 1_024
 
