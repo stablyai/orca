@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BrowserPageAnnotation } from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import { holdNotesForSend } from '@/components/notes/delivery/notes-send-in-flight'
+import { holdNotesForSend } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { browserAnnotationsStillSendable } from './use-browser-page-annotation-send'
 
 const RECT = { x: 10, y: 10, width: 100, height: 28 }

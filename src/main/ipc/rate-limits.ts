@@ -3,6 +3,7 @@ import { checkDshGateway, type DshGatewayStore } from '../dsh/check-dsh-gateway'
 import { translateMain } from '../i18n/main-i18n'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
+  HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
@@ -135,7 +136,8 @@ export function registerRateLimitHandlers(
       _event,
       target: RateLimitRuntimeTarget,
       providers: TargetUsageReadProvider[],
-      explicit?: boolean
+      explicit?: boolean,
+      heldLogins?: HeldTargetUsageLogins
     ) =>
       rateLimits.readUsageForRuntimeTarget(
         target,
@@ -147,7 +149,8 @@ export function registerRateLimitHandlers(
             codex: getSelectedCodexAccountIdForTarget(settings, target)
           }
         },
-        explicit === true
+        explicit === true,
+        heldLogins
       )
   )
   // Isolated from Claude/Codex so slow WSL agy probes never delay fast OAuth/account reads.

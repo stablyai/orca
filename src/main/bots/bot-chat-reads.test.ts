@@ -9,14 +9,14 @@ import type {
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runJournalTransaction } from '../native-chat/agent-session-journal/database/journal-database'
-import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/journal-domain-current-item'
+import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/items/journal-domain-current-item'
 import {
   readJournalDomainOperationWindow,
   type JournalOperationWindowAnchors
-} from '../native-chat/agent-session-journal/journal-domain-operation-window'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
-import { readJournalSqlDatabase } from '../native-chat/agent-session-journal/journal-sql-database-read'
-import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
+} from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
+import { readJournalSqlDatabase } from '../native-chat/agent-session-journal/chat-reads/journal-sql-database-read'
+import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { botChatJournal, botChatReads } from './bot-chat-reads'
 import { ownerChatLines } from './bot-memory-tidy-up'
 import { NO_BOT_MEMORY_SOURCES } from './bot-turn-rows'
@@ -29,7 +29,7 @@ const target = { sessionId: 'chat', epoch: 'epoch' }
 const db = new Database(':memory:')
 afterAll(() => db.close())
 
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
     journalReads: async () => ({

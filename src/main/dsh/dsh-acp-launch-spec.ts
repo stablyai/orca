@@ -5,10 +5,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
-import {
-  isValidEnvironmentVariableName,
-  readEnvironmentVariable
-} from '../../shared/shell/launch/environment-overlay'
+import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
 import type { AcpInstructionsDelivery } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
@@ -24,6 +21,7 @@ import {
   readDshGatewayKey,
   type DshLocalGateway
 } from '../../shared/settings/dsh-local-gateway'
+import { dshInstallDirectories } from './dsh-install-directories'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -34,40 +32,6 @@ const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
       targetless: [],
       markers: ['-r', '--resume']
     })
-}
-
-function dshInstallDirectories(input: {
-  env: Readonly<Record<string, string>>
-  homePath: string
-}): string[] {
-  const { env, homePath } = input
-  if (process.platform === 'darwin') {
-    return [
-      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin',
-      join(
-        homePath,
-        'Applications',
-        'DeepSeek Harness.app',
-        'Contents',
-        'Resources',
-        'runtime',
-        'cli',
-        'bin'
-      ),
-      join(homePath, '.local', 'bin'),
-      '/usr/local/bin'
-    ]
-  }
-  if (process.platform === 'win32') {
-    const localAppData =
-      readEnvironmentVariable(env, 'LOCALAPPDATA')?.trim() || join(homePath, 'AppData', 'Local')
-    const programFiles = readEnvironmentVariable(env, 'ProgramFiles')?.trim() || 'C:\\Program Files'
-    return [
-      join(localAppData, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin'),
-      join(programFiles, 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin')
-    ]
-  }
-  return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
 const GATEWAY_PLACEHOLDER = 'ORCA_DSH_GATEWAY_PLACEHOLDER'

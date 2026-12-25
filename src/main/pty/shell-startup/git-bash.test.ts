@@ -11,6 +11,8 @@ import {
   isGitForWindowsBashPath,
   readCachedGitBashAvailability,
   refreshGitBashAvailabilityAsync,
+  refreshGitBashForConfiguredShell,
+  resolveCachedWindowsTerminalShell,
   resolveEffectiveWindowsTerminalShellAsync,
   resolveGitBashPath,
   resolveGitBashPathAsync,
@@ -113,20 +115,59 @@ describe('Git Bash async discovery and cache', () => {
     vi.unstubAllEnvs()
   })
 
-  it('reuses the warm availability cache for default async probes instead of re-walking disk', async () => {
+  it('never launches a cached Git Bash that was removed or moved', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    stubWindowsEnv('')
-    setGitBashAvailabilityCacheForTests(true)
+    stubWindowsEnv()
+    const existing = new Set<string>()
+    accessMock.handler = async (path) => {
+      if (!existing.has(path)) {
+        throw fsError('ENOENT')
+      }
+    }
 
-    expect(await isGitBashAvailableAsync()).toBe(true)
-    expect(await resolveEffectiveWindowsTerminalShellAsync('git-bash')).toBe('git-bash')
+    seedDefaultGitBashAvailability(DEFAULT_BASH)
+    const plan = createLocalPtyLaunchPlan(
+      { cols: 80, rows: 24, shellOverride: 'git-bash' },
+      () => ({})
+    )
+    expect(plan).toBeInstanceOf(DeferredLocalPtyLaunchPlan)
+    if (plan instanceof DeferredLocalPtyLaunchPlan) {
+      expect(plan.finish(await plan.pending).shellPath).not.toMatch(/bash/i)
+    }
 
-    seedDefaultGitBashAvailability(SCOOP_BASH)
-    expect(await resolveGitBashPathAsync()).toBe(SCOOP_BASH)
-    expect(readCachedGitBashAvailability()).toBe(true)
-    seedDefaultGitBashAvailability(null)
-    expect(await resolveGitBashPathAsync()).toBeNull()
+    seedDefaultGitBashAvailability(DEFAULT_BASH)
+    expect(await resolveEffectiveWindowsTerminalShellAsync('git-bash')).toBe('powershell.exe')
     expect(readCachedGitBashAvailability()).toBe(false)
+
+    seedDefaultGitBashAvailability(DEFAULT_BASH)
+    vi.stubEnv('GIT_INSTALL_ROOT', `${SCOOP}\\apps\\git\\current`)
+    existing.add(SCOOP_BASH)
+    expect(await resolveGitBashPathAsync()).toBe(SCOOP_BASH)
+  })
+
+  it('gives setup, quoting and spawn the same shell before and after a refresh finds Git Bash', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    stubWindowsEnv()
+    accessMock.handler = async (path) => {
+      if (path !== DEFAULT_BASH) {
+        throw fsError('ENOENT')
+      }
+    }
+    const settings = { terminalWindowsShell: 'git-bash' }
+    const decisions = async () => ({
+      setup: (await resolveSetupRunnerShellAsync(settings, 'win32'))?.family,
+      quoted: resolveCachedWindowsTerminalShell('git-bash'),
+      spawned: await resolveEffectiveWindowsTerminalShellAsync('git-bash')
+    })
+
+    seedDefaultGitBashAvailability(null)
+    expect(await decisions()).toEqual({
+      setup: 'cmd',
+      quoted: 'powershell.exe',
+      spawned: 'powershell.exe'
+    })
+    await refreshGitBashForConfiguredShell('git-bash')
+    expect(await decisions()).toEqual({ setup: 'posix', quoted: 'git-bash', spawned: 'git-bash' })
   })
 
   it('fresh capability checks reflect immediate install and removal and update the unified cache', async () => {

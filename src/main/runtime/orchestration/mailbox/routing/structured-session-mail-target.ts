@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
@@ -45,6 +46,16 @@ export function structuredSessionMailCustody(
     return { sessionId: reach.session.sessionId, dispatchId: null }
   }
   return reach.kind === 'unverifiable' ? 'unverifiable' : 'elsewhere'
+}
+
+/** Whether the address is of a kind a chat can own; a terminal's own handle never is. */
+export function chatMayHoldMailbox(mailboxHandle: string): boolean {
+  return (
+    mailboxHandle.startsWith('dispatch:') ||
+    mailboxHandle.startsWith('run:') ||
+    mailboxHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+    isStructuredWorkerHandle(mailboxHandle)
+  )
 }
 
 function withDispatch(custody: StructuredMailboxCustody, dispatchId: string | null) {
@@ -156,7 +167,7 @@ export function structuredSessionIdleEdgeMailboxes(
   } catch (error) {
     console.warn('[orchestration] skipped a structured session mail edge: no database', {
       sessionId,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     })
     return []
   }

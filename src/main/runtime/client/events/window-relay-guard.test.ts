@@ -40,13 +40,17 @@ const HOST = [
   'peerMailReturned',
   'mcpServersChanged',
   'workspaceCleanupRunFinished',
+  'codexHistorySizeChanged',
   'restartOffersChanged',
   'sleepingMailChanged',
   'accountSelectedElsewhere',
   'applyAgentPaneActivity'
 ]
 const NOTICES: Record<string, Census> = {
-  agentHookNotice: { fields: ['pty'], args: (n) => [n.pty, { kind: 'on' }] },
+  agentHookNotice: {
+    fields: ['pty'],
+    args: (n) => [n.pty, { kind: 'on', source: 'first_launch' }]
+  },
   agentHeldForUnsentText: { fields: ['pty'], args: (n) => [n.pty, { agent: 'claude' }] },
   agentLaunchPaneVerdict: {
     fields: ['worktree'],
