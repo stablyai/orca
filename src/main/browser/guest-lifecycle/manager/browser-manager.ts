@@ -33,15 +33,26 @@ export class BrowserManager {
     certificateTrust: () => this.certificateTrustController,
     siteDisplay: () => this.siteDisplayController
   })
-  readonly control = this.parts.control
+  // Operations callers use in families are fields; each narrowed one hides what only other parts call.
+  readonly control: Omit<
+    Parts['control'],
+    'endAgentOnPage' | 'forgetAgentLeads' | 'inheritAgentLead'
+  > = this.parts.control
   readonly devTools = this.parts.devTools
   readonly downloads = this.parts.downloads
   readonly downloadClaims = this.parts.downloadClaims
   readonly downloadIntake = this.parts.downloadIntake
-  readonly grab = this.parts.grab
+  readonly grab: Omit<Parts['grab'], 'cancelAllGrabOps'> = this.parts.grab
   readonly paintHolds = this.parts.paintHolds
-  readonly rowState = this.parts.rowState
-  readonly viewports = this.parts.viewports
+  readonly rowState: Pick<
+    Parts['rowState'],
+    | 'getBrowserPageHttpStatus'
+    | 'getBrowserPageNavigationState'
+    | 'getBrowserPageRemoteTabFaviconUrl'
+    | 'readGuestTabFavicon'
+    | 'setHostedPageReadFavicon'
+  > = this.parts.rowState
+  readonly viewports: Omit<Parts['viewports'], 'reapplyViewportSoon'> = this.parts.viewports
   readonly windowPageRows = this.parts.windowPageRows
 
   setSettingsResolver(resolver: () => BrowserManagerSettings): void {
@@ -196,7 +207,7 @@ export class BrowserManager {
     return this.parts.guests.guestIdByPageId.get(browserPageId) ?? null
   }
 
-  getWebContentsIdByTabId(): Map<string, number> {
+  getWebContentsIdByTabId(): ReadonlyMap<string, number> {
     return this.parts.guests.guestIdByPageId
   }
 

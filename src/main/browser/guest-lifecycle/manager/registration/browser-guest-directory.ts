@@ -15,7 +15,7 @@ type PageBinding = {
   worktreeId?: string
 }
 
-/** What the manager's other parts may read; only registration and retirement change it. */
+/** What the manager's other parts may read; every change is a method of the directory. */
 export type BrowserGuestLookup = {
   readonly guestIdByPageId: ReadonlyMap<string, number>
   readonly pageIdByGuestId: ReadonlyMap<number, string>
@@ -109,6 +109,11 @@ export class BrowserGuestDirectory {
     this.sessionProfileIdByPageId.delete(browserPageId)
     this.worktreeIdByPageId.delete(browserPageId)
     return true
+  }
+
+  /** For a page whose downloads outlived it; `unbindPage` kept its renderer until they settled. */
+  forgetRenderer(browserPageId: string): void {
+    this.rendererIdByPageId.delete(browserPageId)
   }
 
   /** The first half of a guest's retirement: it shows no page and passes no admission check. */

@@ -149,6 +149,7 @@ export class BrowserManagerParts {
   readonly downloads = new BrowserPageDownloads({
     guestIdByPageId: this.guests.guestIdByPageId,
     rendererIdByPageId: this.guests.rendererIdByPageId,
+    forgetRenderer: (browserPageId) => this.guests.forgetRenderer(browserPageId),
     emitPageEvent: (browserPageId, event) => this.pageEvents.emit(browserPageId, event),
     rendererForPage: (browserPageId) => this.guests.rendererForPage(browserPageId)
   })

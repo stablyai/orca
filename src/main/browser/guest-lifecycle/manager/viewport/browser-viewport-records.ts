@@ -137,8 +137,6 @@ export class BrowserViewportRecords {
     this.transientPageIds.clear()
   }
 
-  // Unheld; cleared on load.
-
   /** Holds (or with null drops) an agent's size and tells the page's renderer, its mirror. */
   setHeldAgentViewport(browserTabId: string, held: HeldAgentViewport | null): void {
     if (held) {
