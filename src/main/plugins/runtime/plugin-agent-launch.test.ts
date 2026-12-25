@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PluginHostParams } from '../../../shared/plugins/workers/plugin-host-api'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { pluginHostCallRevoked } from '../workers/host-api/plugin-host-call-scope'
 import { clearPluginOpenedTerminals } from '../workers/host-api/plugin-opened-terminals'
@@ -21,6 +22,7 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
   const resume = Promise.withResolvers<void>()
   const settled = Promise.withResolvers<void>()
   const terminals: string[] = []
+  const terminalOptions: unknown[] = []
   const writtenPrompts: string[] = []
   let approved = true
 
@@ -35,8 +37,9 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       }
       return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
     },
-    createTerminal: async (selector: string) => {
+    createTerminal: async (selector: string, options?: unknown) => {
       terminals.push(selector)
+      terminalOptions.push(options)
       return { handle: terminalId }
     },
     answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
@@ -94,11 +97,19 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     }
   }))
   return {
-    launch: (firstPrompt?: string) =>
+    launch: (
+      firstPrompt?: string,
+      preferences?: Pick<PluginHostParams<'agent.launch'>, 'model' | 'effort'>
+    ) =>
       hostCall(
         plugin,
         'agent.launch',
-        { workspaceId, agent: 'codex', ...(firstPrompt ? { prompt: firstPrompt } : {}) },
+        {
+          workspaceId,
+          agent: 'codex',
+          ...(firstPrompt ? { prompt: firstPrompt } : {}),
+          ...preferences
+        },
         'worker'
       ),
     revoke: () => {
@@ -109,6 +120,7 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     resume: resume.resolve,
     settled: settled.promise,
     terminals,
+    terminalOptions,
     writtenPrompts
   }
 }
@@ -123,6 +135,26 @@ it.each([undefined, prompt])(
     expect(fixture.writtenPrompts).toEqual(firstPrompt ? [firstPrompt] : [])
   }
 )
+
+it('passes model and effort to the terminal launch', async () => {
+  const fixture = launchFixture()
+  await expect(
+    fixture.launch(undefined, { model: 'gpt-5.2-codex', effort: 'high' })
+  ).resolves.toEqual({ ok: true, value: { terminalId } })
+  await fixture.settled
+  expect(fixture.terminalOptions[0]).toMatchObject({
+    launchPreferences: { model: 'gpt-5.2-codex', effort: 'high' }
+  })
+})
+
+it('refuses effort without model before creating a terminal', async () => {
+  const fixture = launchFixture()
+  await expect(fixture.launch(undefined, { effort: 'high' })).resolves.toMatchObject({
+    ok: false,
+    code: 'invalid_params'
+  })
+  expect(fixture.terminals).toEqual([])
+})
 
 it.each(['abort', 'revoke'] as const)(
   'does not spawn after %s during workspace resolution',
