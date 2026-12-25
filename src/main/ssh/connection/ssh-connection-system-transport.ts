@@ -1,5 +1,7 @@
+import { recordSshSignInAwaited } from '../authentication/ssh-credential-decline'
 import { getOrcaControlSocketPath } from '../system-transport/system-ssh-args'
 import { createSystemSshAskpassBridge } from '../system-transport/system-ssh-askpass'
+import type { UserAskpassRequest } from '../system-transport/user-askpass-helper'
 import {
   shouldUseSystemSshLoopbackRoute,
   startSystemSshLoopbackRoute
@@ -19,27 +21,35 @@ import { cloneResolvedConfig, waitForSystemSshProbe } from './ssh-system-ssh-pro
 import { SshConnectionTeardown } from './ssh-connection-teardown'
 
 export abstract class SshConnectionSystemTransport extends SshConnectionTeardown {
+  private userAskpassAnswers = 0
+
   /** Gate every credential rung by generation: stale verifier denials are deliberately unrecorded, so error shape cannot prevent orphan prompts. Undefined falls through to the original failure. */
   protected async requestCredential(
     kind: SshCredentialKind,
     detail: string,
     connectGeneration: number,
     echo?: boolean,
-    abandoned?: AbortSignal
+    abandoned?: AbortSignal,
+    userAskpass?: UserAskpassRequest
   ): Promise<string | null | undefined> {
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       return undefined
     }
     this.openCredentialPrompts += 1
     try {
-      return await this.callbacks.onCredentialRequest?.(
+      const answer = await this.callbacks.onCredentialRequest?.(
         this.target.id,
         kind,
         detail,
         echo,
         this.credentialAbortController.signal,
-        abandoned
+        abandoned,
+        userAskpass
       )
+      if (userAskpass && typeof answer === 'string') {
+        this.userAskpassAnswers += 1
+      }
+      return answer
     } finally {
       this.openCredentialPrompts -= 1
     }
@@ -53,6 +63,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     this.client = null
     this.killProxy()
 
+    const answersBefore = this.userAskpassAnswers
     let interacted = false
     let extendProbeTimeout: (() => void) | null = null
     const askpassBridge = this.systemSshAskpassBridge
@@ -103,6 +114,13 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         this.useSystemSshTransport = false
         this.systemSshResolvedConfig = null
         this.systemSshPath = null
+        if (
+          this.userAskpassAnswers !== answersBefore &&
+          err instanceof Error &&
+          (isAuthError(err) || isPassphraseError(err) || isClosedProxyProbeError(err))
+        ) {
+          recordSshSignInAwaited(this.target.id, this.credentialAbortController.signal)
+        }
       }
       if ((interacted || mayHideTouch) && err instanceof Error) {
         Object.assign(err, { promptedUser: true })
@@ -131,8 +149,9 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
       !gssapiOnly && this.callbacks.onCredentialRequest
         ? await createSystemSshAskpassBridge({
             fallbackHostDetail: this.target.host || this.target.label,
-            requestCredential: (kind, detail, echo, abandoned) =>
-              this.requestCredential(kind, detail, connectGeneration, echo, abandoned)
+            requestCredential: (kind, detail, echo, abandoned, userAskpass) =>
+              this.requestCredential(kind, detail, connectGeneration, echo, abandoned, userAskpass),
+            onUserAskpassRefused: () => recordSshSignInAwaited(this.target.id)
           }).catch((err: unknown) => {
             console.warn('[ssh] Failed to start SSH_ASKPASS bridge:', err)
             return null

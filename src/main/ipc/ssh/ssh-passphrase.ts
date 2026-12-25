@@ -3,6 +3,10 @@ import { SSH_CREDENTIAL_TIMEOUT_MS } from '../../ssh/connection/ssh-connection-t
 import type { SshCredentialKind } from '../../ssh/connection/ssh-connection-callbacks'
 import { recordSshCredentialDeclined } from '../../ssh/authentication/ssh-credential-decline'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
+import {
+  runUserAskpass,
+  type UserAskpassRequest
+} from '../../ssh/system-transport/user-askpass-helper'
 
 /** How long abandoned prompts went unanswered in a row, so short commands cannot keep reopening an ignored prompt. */
 const unansweredMsByAttempt = new WeakMap<AbortSignal, number>()
@@ -18,7 +22,8 @@ export function requestCredential(
   detail: string,
   echo?: boolean,
   signal?: AbortSignal,
-  abandoned?: AbortSignal
+  abandoned?: AbortSignal,
+  userAskpass?: UserAskpassRequest
 ): Promise<string | null | undefined> {
   if (abandoned?.aborted) {
     return Promise.resolve(undefined)
@@ -26,12 +31,14 @@ export function requestCredential(
   const requestId = randomUUID()
   const { promise, resolve } = Promise.withResolvers<string | null | undefined>()
   const openedAt = performance.now()
+  const helperRun = new AbortController()
   let timer: ReturnType<typeof setTimeout>
   const finish = (value: string | null | undefined): void => {
     if (!pendingRequests.delete(requestId)) {
       return
     }
     clearTimeout(timer)
+    helperRun.abort()
     signal?.removeEventListener('abort', onAbort)
     abandoned?.removeEventListener('abort', onAbandoned)
     sshDesktopHost().publish('ssh:credential-resolved', { requestId })
@@ -86,6 +93,13 @@ export function requestCredential(
   signal?.addEventListener('abort', onAbort, { once: true })
   abandoned?.addEventListener('abort', onAbandoned, { once: true })
 
+  if (userAskpass) {
+    void runUserAskpass(userAskpass, helperRun.signal).then((value) =>
+      // No answer is no decline: the caller asks again with Orca's dialog.
+      value === null ? finish(undefined) : submitCredential({ requestId, value })
+    )
+    return promise
+  }
   if (
     !sshDesktopHost().publish('ssh:credential-request', { requestId, targetId, kind, detail, echo })
   ) {

@@ -1,0 +1,285 @@
+import { execFile, execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import {
+  createReadStream,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { createSshConnectionCallbacks } from '../../ipc/ssh/ssh-connection-state-callbacks'
+import { requestCredential } from '../../ipc/ssh/ssh-passphrase'
+import {
+  clearSshCredentialDeclined,
+  isSshCredentialDeclined
+} from '../authentication/ssh-credential-decline'
+import type { SshConnection } from '../connection/ssh-connection'
+import { SshConnectionManager } from '../connection/ssh-connection-manager'
+import { createSystemSshAskpassBridge, type SystemSshAskpassBridge } from './system-ssh-askpass'
+import { runUserAskpass, type UserAskpassRequest } from './user-askpass-helper'
+
+const TARGET = 'user-askpass-host'
+const HOST_KEY_PROMPT = 'Are you sure you want to continue connecting (yes/no/[fingerprint])?'
+let dir: string
+let bridge: SystemSshAskpassBridge | null = null
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'orca user askpass-'))
+})
+
+afterEach(async () => {
+  await bridge?.dispose()
+  bridge = null
+  vi.unstubAllEnvs()
+  clearSshCredentialDeclined(TARGET)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function writeHelper(body: string, firstLine = '#!/bin/sh'): string {
+  const helperPath = join(dir, 'helper.sh')
+  writeFileSync(helperPath, `${firstLine}\n${body}\n`, { mode: 0o700 })
+  return helperPath
+}
+
+function writeLoggingHelper(ending: string): { helperPath: string; prompts: () => string } {
+  const log = join(dir, 'prompts')
+  return {
+    helperPath: writeHelper(`printf '%s\\n' "$1" >> "${log}"\n${ending}`),
+    prompts: () => (existsSync(log) ? readFileSync(log, 'utf8') : '')
+  }
+}
+
+function askAsSsh(
+  { env }: SystemSshAskpassBridge,
+  prompt: string
+): Promise<{ failed: boolean; stdout: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      env.SSH_ASKPASS ?? '',
+      [prompt],
+      { env: { ...process.env, ...env } },
+      (error, stdout) => resolve({ failed: error !== null, stdout })
+    )
+  })
+}
+
+async function openBridge(
+  answer: (userAskpass: UserAskpassRequest | undefined) => Promise<string | null | undefined>
+): Promise<SystemSshAskpassBridge> {
+  const opened = await createSystemSshAskpassBridge({
+    fallbackHostDetail: 'host.example',
+    requestCredential: (_kind, _detail, _echo, _abandoned, userAskpass) => answer(userAskpass)
+  })
+  if (!opened) {
+    throw new Error('Expected an askpass bridge')
+  }
+  bridge = opened
+  return opened
+}
+
+describe.skipIf(process.platform === 'win32')("the user's own SSH_ASKPASS helper", () => {
+  it.each([
+    { require: 'force', display: '', answeredBy: 'helper' },
+    { require: 'Prefer', display: ':0', answeredBy: 'helper' },
+    { require: 'prefer', display: '', answeredBy: 'orca' },
+    { require: '', display: ':0', answeredBy: 'orca' },
+    { require: 'never', display: ':0', answeredBy: 'orca' }
+  ])(
+    'with REQUIRE="$require" and DISPLAY="$display", $answeredBy answers credentials but never host keys',
+    async ({ require, display, answeredBy }) => {
+      const { helperPath, prompts } = writeLoggingHelper('printf "helper\\nsecond line\\n"')
+      vi.stubEnv('SSH_ASKPASS', helperPath)
+      vi.stubEnv('SSH_ASKPASS_REQUIRE', require)
+      vi.stubEnv('DISPLAY', display)
+      vi.stubEnv('WAYLAND_DISPLAY', '')
+      const opened = await openBridge(async (userAskpass) =>
+        userAskpass
+          ? requestCredential(TARGET, 'password', 'host', false, undefined, undefined, userAskpass)
+          : 'orca'
+      )
+
+      expect(await askAsSsh(opened, HOST_KEY_PROMPT)).toEqual({ failed: true, stdout: '' })
+      expect(prompts()).toBe('')
+
+      const prompt = 'Verify "$(echo pwned)" `id` password: '
+      expect(await askAsSsh(opened, prompt)).toEqual({ failed: false, stdout: `${answeredBy}\n` })
+      expect(prompts()).toBe(answeredBy === 'helper' ? `${prompt}\n` : '')
+    }
+  )
+
+  it('runs a helper script that has no #! line, as OpenSSH does', async () => {
+    const helperPath = writeHelper('printf "%s" "$1"', '# no interpreter line')
+    const prompt = `it's "$(echo pwned)" \`id\` password: `
+    const { signal } = new AbortController()
+
+    expect(await runUserAskpass({ helperPath, prompt }, signal)).toBe(prompt)
+    expect(await runUserAskpass({ helperPath: join(dir, 'missing'), prompt }, signal)).toBeNull()
+  })
+
+  it('leaves only the prompt it cannot answer to the dialog', async () => {
+    const { helperPath, prompts } = writeLoggingHelper(
+      'case "$1" in *second*) echo helper ;; *third*) echo ;; *) exit 1 ;; esac'
+    )
+    vi.stubEnv('SSH_ASKPASS', helperPath)
+    vi.stubEnv('SSH_ASKPASS_REQUIRE', 'force')
+    const opened = await openBridge(async (userAskpass) =>
+      userAskpass
+        ? requestCredential(TARGET, 'password', 'host', false, undefined, undefined, userAskpass)
+        : 'orca'
+    )
+
+    expect((await askAsSsh(opened, 'first password:')).stdout).toBe('orca\n')
+    expect((await askAsSsh(opened, 'second password:')).stdout).toBe('helper\n')
+    expect((await askAsSsh(opened, 'third password:')).stdout).toBe('orca\n')
+    expect(prompts()).toBe('first password:\nsecond password:\nthird password:\n')
+    expect(opened.wasCancelled()).toBe(false)
+    expect(isSshCredentialDeclined(TARGET)).toBe(false)
+  })
+
+  it('ends the helper and its dialog without a decline when its ssh has gone', async () => {
+    const fifo = join(dir, 'alive')
+    execFileSync('mkfifo', [fifo])
+    // The child inherits fd 3, so the pipe ends only once the whole group is dead.
+    const helperPath = writeHelper(`exec 3> "${fifo}"\necho open >&3\nsleep 600\necho late`)
+    const alive = createReadStream(fifo)
+    const command = new AbortController()
+    const answer = requestCredential(TARGET, 'password', 'host', false, undefined, command.signal, {
+      helperPath,
+      prompt: 'password:'
+    })
+    await once(alive, 'data')
+    command.abort()
+
+    expect(await answer).toBeUndefined()
+    await once(alive.resume(), 'end')
+    expect(isSshCredentialDeclined(TARGET)).toBe(false)
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('a helper answer the host refuses', () => {
+  const target: SshTarget = {
+    id: TARGET,
+    label: 'host',
+    host: 'host.example',
+    port: 22,
+    username: 'dev',
+    proxyCommand: 'unused',
+    identityFileNone: true,
+    systemSshConnectionReuse: false
+  }
+  let manager: SshConnectionManager
+  let prompts: () => string
+
+  const acceptPassword = (password: string): void =>
+    writeFileSync(join(dir, 'accepted'), `${password}\n`)
+
+  beforeEach(() => {
+    const sshPath = join(dir, 'ssh')
+    writeFileSync(
+      sshPath,
+      `#!/bin/sh
+[ "$1" = -G ] && exit 1
+for try in 1 2 3; do
+  if [ "$("$SSH_ASKPASS" "password:")" = "$(cat "${join(dir, 'accepted')}")" ]; then
+    echo ORCA-SYSTEM-SSH-OK
+    [ -f "${join(dir, 'session')}" ] && . "${join(dir, 'session')}"
+    exit 0
+  fi
+  [ "$try" = 3 ] || echo 'Permission denied, please try again.' >&2
+done
+echo 'dev@host.example: Permission denied (password).' >&2
+exit 255
+`,
+      { mode: 0o700 }
+    )
+    const mistyped = join(dir, 'mistyped')
+    const helper = writeLoggingHelper(
+      `if [ -f "${mistyped}" ]; then rm "${mistyped}"; echo wrong; else echo stored; fi`
+    )
+    prompts = helper.prompts
+    vi.stubEnv('ORCA_SYSTEM_SSH_PATH', sshPath)
+    vi.stubEnv('SSH_ASKPASS', helper.helperPath)
+    vi.stubEnv('SSH_ASKPASS_REQUIRE', 'force')
+    manager = new SshConnectionManager(createSshConnectionCallbacks())
+  })
+
+  afterEach(() => manager.disconnect(TARGET))
+
+  const runCommand = async (connection: SshConnection): Promise<unknown> => {
+    const channel = await connection.exec('true')
+    channel.resume()
+    return (await once(channel, 'close'))[0]
+  }
+
+  it('is not sent again by background connects, only by an explicit one', async () => {
+    acceptPassword('changed')
+    await expect(manager.connect(target)).rejects.toThrow('Permission denied')
+    const refusedPrompts = 'password:\npassword:\npassword:\n'
+    expect(prompts()).toBe(refusedPrompts)
+
+    await expect(manager.connect(target)).rejects.toThrow('needs you to sign in')
+    expect(prompts()).toBe(refusedPrompts)
+
+    // What an explicit Connect does first.
+    clearSshCredentialDeclined(TARGET)
+    acceptPassword('stored')
+    await manager.connect(target)
+    expect(prompts()).toBe(`${refusedPrompts}password:\n`)
+    expect(isSshCredentialDeclined(TARGET)).toBe(false)
+  })
+
+  it('is not sent again by later commands of a live connection', async () => {
+    acceptPassword('stored')
+    const connection = await manager.connect(target)
+    expect(await runCommand(connection)).toBe(0)
+
+    acceptPassword('changed')
+    const promptsBefore = prompts()
+    expect(await runCommand(connection)).toBe(255)
+    expect(await runCommand(connection)).toBe(255)
+    expect(prompts()).toBe(`${promptsBefore}password:\npassword:\n`)
+    expect(isSshCredentialDeclined(TARGET)).toBe(true)
+  })
+
+  it('is not assumed when a signed-in command fails like a refused sign-in', async () => {
+    acceptPassword('stored')
+    const connection = await manager.connect(target)
+    const session = join(dir, 'session')
+
+    writeFileSync(session, "echo 'deploy@inner: Permission denied (publickey).' >&2\nexit 255\n")
+    expect(await runCommand(connection)).toBe(255)
+    expect(isSshCredentialDeclined(TARGET)).toBe(false)
+
+    writeFileSync(join(dir, 'mistyped'), '')
+    writeFileSync(session, "echo 'client_loop: send disconnect: Broken pipe' >&2\nexit 255\n")
+    expect(await runCommand(connection)).toBe(255)
+    expect(existsSync(join(dir, 'mistyped'))).toBe(false)
+    expect(isSshCredentialDeclined(TARGET)).toBe(false)
+
+    rmSync(session)
+    expect(await runCommand(connection)).toBe(0)
+  })
+
+  it('allows the repeats that one sign-in needed', async () => {
+    acceptPassword('stored')
+    const sshPath = join(dir, 'ssh')
+    writeFileSync(
+      sshPath,
+      readFileSync(sshPath, 'utf8').replace(
+        'for try',
+        '"$SSH_ASKPASS" "password:" >/dev/null\nfor try'
+      )
+    )
+    const connection = await manager.connect(target)
+    expect(await runCommand(connection)).toBe(0)
+
+    acceptPassword('changed')
+    expect(await runCommand(connection)).toBe(255)
+    expect(isSshCredentialDeclined(TARGET)).toBe(true)
+  })
+})
