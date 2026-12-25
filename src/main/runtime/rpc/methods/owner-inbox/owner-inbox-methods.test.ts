@@ -356,6 +356,24 @@ describe('owner inbox methods', () => {
       expect(db.getOwnerInboxEntry(read.id)).toMatchObject({ state: 'answered' })
     })
 
+    it('reopens a coordinator asker question when it moves to another Run without reading the answer', async () => {
+      const seat = { coordinatorHandle: 'term_live_a', coordinatorPaneKey: PANE_A }
+      const run = db.createRun({ objective: 'Ship it', ...seat })
+      const question = await ask(PANE_A, 'Merge now?')
+      await answer(question.id, 'Wait', context('owner'))
+      expect(db.getUnreadMessages(`run:${run.id}`)).toHaveLength(1)
+
+      const next = db.createRun({
+        objective: 'Next',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null
+      })
+      db.bindRun({ runId: next.id, ...seat })
+
+      expect(db.getAllMessagesForHandle(`run:${run.id}`)).toEqual([])
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'open', answerText: null })
+    })
+
     it('archives a question without answering it, once, with no mail', async () => {
       const question = await ask(PANE_A, 'Merge now?')
       const owner = context('owner')

@@ -1,3 +1,4 @@
+import { withdrawRunAnswersFromOthers } from '../owner-inbox/owner-inbox-answer-withdrawal'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import type { RunRow } from '../orchestration-records'
 import {
@@ -263,6 +264,7 @@ export function unbindOtherRunsForCoordinator(
         .run(run.id)
       this.fenceUnacknowledgedMailboxDeliveries(`run:${run.id}`)
       dropReaderlessRunQuestions(this, run.id)
+      withdrawRunAnswersFromOthers(this, run.id, { paneKey: null, orcaSessionId: null })
     }
   }
   return changed
