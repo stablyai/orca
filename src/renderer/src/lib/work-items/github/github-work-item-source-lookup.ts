@@ -56,11 +56,7 @@ type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
 
-type GitHubWorkItemDetailsLookupArgs = {
-  repoPath: string
-  repoId: string
-  sourceContext?: TaskSourceContext | null
-  number: number
+type GitHubWorkItemDetailsLookupArgs = Omit<GitHubWorkItemLookupArgs, 'checkContract'> & {
   type: 'issue' | 'pr'
   ownerRepo?: GitHubOwnerRepo | null
   target?: RuntimeClientTarget
@@ -68,12 +64,6 @@ type GitHubWorkItemDetailsLookupArgs = {
   expectedGhAccount?: GhAccountBinding | null
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
-  /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro. */
-  wakeWslDistro?: boolean
-}
-
-function runtimeRepoId(args: Pick<GitHubWorkItemLookupArgs, 'repoId' | 'sourceContext'>): string {
-  return getGitHubRuntimeRepoId(args.sourceContext, args.repoId)
 }
 
 /** Issue readings feed the shared task records; pull requests never have one, so their lookups skip it. */
@@ -111,7 +101,7 @@ export async function lookupGitHubWorkItemForSource(
           target,
           'github.workItem',
           {
-            repo: runtimeRepoId(args),
+            repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId),
             number: args.number,
             type: args.type
           },
@@ -170,7 +160,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           target,
           'github.workItemByOwnerRepo',
           {
-            repo: runtimeRepoId(args),
+            repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId),
             owner: args.owner,
             ownerRepo: args.repo,
             ...(args.host ? { host: args.host } : {}),
@@ -301,10 +291,7 @@ export async function lookupGitHubWorkItemDetailsForSource(
     }
     throw error
   }
-  if (args.accepts?.() === false) {
-    return null
-  }
-  if (contract && !contract.sourceCurrent()) {
+  if (args.accepts?.() === false || (contract && !contract.sourceCurrent())) {
     return null
   }
   if (result && contract?.complete && contract.current()) {
