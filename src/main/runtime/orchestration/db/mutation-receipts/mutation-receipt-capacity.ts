@@ -2,8 +2,16 @@ import type Database from '../../../../sqlite/sync-database'
 import { OrchestrationError } from '../../orchestration-error'
 
 export const MUTATION_RECEIPT_MAX_ROWS = 10_000
-const MUTATION_RECEIPT_MAX_AGE_DAYS = 30
+export const MUTATION_RECEIPT_MAX_AGE_DAYS = 30
 const MUTATION_RECEIPT_PRUNE_BATCH_SIZE = 64
+
+export type MutationReceiptLedgerRetention = {
+  receiptCount: number
+  prunedCount: number
+  lastPrunedAt: string | null
+  maxRows: number
+  maxAgeDays: number
+}
 
 export function migrateMutationReceiptCapacity(db: Database.Database): void {
   // Triggers preserve exact counts across concurrent connections and older binaries.
@@ -13,7 +21,9 @@ export function migrateMutationReceiptCapacity(db: Database.Database): void {
 
     CREATE TABLE IF NOT EXISTS mutation_receipt_ledger (
       singleton     INTEGER PRIMARY KEY CHECK(singleton = 1),
-      receipt_count INTEGER NOT NULL CHECK(receipt_count >= 0)
+      receipt_count INTEGER NOT NULL CHECK(receipt_count >= 0),
+      pruned_count  INTEGER NOT NULL DEFAULT 0 CHECK(pruned_count >= 0),
+      last_pruned_at TEXT
     );
 
     INSERT INTO mutation_receipt_ledger (singleton, receipt_count)
@@ -38,6 +48,22 @@ export function migrateMutationReceiptCapacity(db: Database.Database): void {
       WHERE singleton = 1;
     END;
   `)
+
+  const ledgerColumns = new Set(
+    (
+      db.prepare('PRAGMA table_info(mutation_receipt_ledger)').all() as {
+        name: string
+      }[]
+    ).map((col) => col.name)
+  )
+  if (!ledgerColumns.has('pruned_count')) {
+    db.exec(
+      'ALTER TABLE mutation_receipt_ledger ADD COLUMN pruned_count INTEGER NOT NULL DEFAULT 0 CHECK(pruned_count >= 0)'
+    )
+  }
+  if (!ledgerColumns.has('last_pruned_at')) {
+    db.exec('ALTER TABLE mutation_receipt_ledger ADD COLUMN last_pruned_at TEXT')
+  }
 }
 
 function receiptCount(db: Database.Database): number {
@@ -50,24 +76,62 @@ function receiptCount(db: Database.Database): number {
   return row.receipt_count
 }
 
-export function ensureMutationReceiptCapacity(db: Database.Database): void {
-  db.prepare(
-    `DELETE FROM mutation_receipts
-     WHERE state = 'completed'
-       AND updated_at < datetime('now', ?)`
-  ).run(`-${MUTATION_RECEIPT_MAX_AGE_DAYS} days`)
+export function getMutationReceiptLedgerRetention(
+  db: Database.Database
+): MutationReceiptLedgerRetention {
+  const row = db
+    .prepare(
+      'SELECT receipt_count, pruned_count, last_pruned_at FROM mutation_receipt_ledger WHERE singleton = 1'
+    )
+    .get() as
+    | { receipt_count: number; pruned_count: number; last_pruned_at: string | null }
+    | undefined
+  if (!row) {
+    throw new Error('Mutation receipt ledger metadata is missing.')
+  }
+  return {
+    receiptCount: row.receipt_count,
+    prunedCount: row.pruned_count,
+    lastPrunedAt: row.last_pruned_at ?? null,
+    maxRows: MUTATION_RECEIPT_MAX_ROWS,
+    maxAgeDays: MUTATION_RECEIPT_MAX_AGE_DAYS
+  }
+}
 
+export function ensureMutationReceiptCapacity(db: Database.Database): void {
+  const ageResult = db
+    .prepare(
+      `DELETE FROM mutation_receipts
+       WHERE state = 'completed'
+         AND updated_at < datetime('now', ?)`
+    )
+    .run(`-${MUTATION_RECEIPT_MAX_AGE_DAYS} days`)
+
+  let capDeleted = 0
   const count = receiptCount(db)
   if (count >= MUTATION_RECEIPT_MAX_ROWS) {
+    const capResult = db
+      .prepare(
+        `DELETE FROM mutation_receipts
+         WHERE rowid IN (
+           SELECT rowid FROM mutation_receipts
+           WHERE state = 'completed'
+           ORDER BY updated_at ASC, rowid ASC
+           LIMIT ?
+         )`
+      )
+      .run(count - MUTATION_RECEIPT_MAX_ROWS + MUTATION_RECEIPT_PRUNE_BATCH_SIZE)
+    capDeleted = Number(capResult.changes)
+  }
+
+  const totalDeleted = Number(ageResult.changes) + capDeleted
+  if (totalDeleted > 0) {
     db.prepare(
-      `DELETE FROM mutation_receipts
-       WHERE rowid IN (
-         SELECT rowid FROM mutation_receipts
-         WHERE state = 'completed'
-         ORDER BY updated_at ASC, rowid ASC
-         LIMIT ?
-       )`
-    ).run(count - MUTATION_RECEIPT_MAX_ROWS + MUTATION_RECEIPT_PRUNE_BATCH_SIZE)
+      `UPDATE mutation_receipt_ledger
+       SET pruned_count = pruned_count + ?,
+           last_pruned_at = datetime('now')
+       WHERE singleton = 1`
+    ).run(totalDeleted)
   }
 
   if (receiptCount(db) >= MUTATION_RECEIPT_MAX_ROWS) {

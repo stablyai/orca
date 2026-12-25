@@ -23,12 +23,15 @@ export const ORCHESTRATION_MUTATION_REQUEST_METHODS = [
         authenticatedCallerFingerprint ?? db.getOrCreateLocalMutationCallerFingerprint()
       const row = db.getMutationReceipt(callerFingerprint, params.request)
       if (!row) {
+        const ledgerRetention = db.getMutationReceiptLedgerRetention()
         return {
           requestId: params.request,
           state: 'absent',
+          ledgerRetention,
           interpretation: describeMutationRequestState({
             requestId: params.request,
-            state: 'absent'
+            state: 'absent',
+            ledgerRetention
           })
         }
       }
