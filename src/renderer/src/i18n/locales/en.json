@@ -5029,9 +5029,9 @@
         "unreadableSkillSource": "A skill folder did not respond, so this status may be incomplete."
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS just showed a file prompt",
+        "fileAccessTitle": "macOS asked for file access",
         "titleMany": "macOS showed {{count}} file prompts",
-        "subtitle": "Full Disk Access stops these prompts.",
+        "subtitle": "Full Disk Access can reduce these prompts.",
         "enable": "Turn on Full Disk Access",
         "close": "Close",
         "dismiss": "Don't show again"
@@ -16147,6 +16147,7 @@
           "stoppedServerConfirm": "Orca’s server on this host isn’t running, so nothing runs inside it. Updating starts the new server, and terminals in the kept terminal daemon keep running.",
           "chip": "WSL",
           "notStartedAsWslHost": "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this.",
+          "distroIdUnproven": "This server started without the ID Windows gives this distro, so projects can't move here. Restart it to fix this.",
           "connectOnLaunch": "Connect on launch",
           "connectOnLaunchHelp": "Connect at launch only if the distro is already running.",
           "connectOnLaunchSaveFailed": "Could not save Connect on launch.",
@@ -29658,6 +29659,7 @@
       "automationsPendingMany": "{{n}} automations are off on the host for now. Orca keeps asking the host to turn them back on.",
       "reset": "The move stopped and everything was put back. The projects work on this computer as before; paused terminals start again when you open them.",
       "resetReason": "Why it stopped: {{detail}}",
+      "resetHostNotProven": "The Orca server in {{distro}} couldn't confirm that it runs in this distro. Quit and reopen Orca, then connect the {{distro}} host in Settings. If the host offers Restart as WSL host, choose it. Then try again.",
       "waiting": "The move may have reached the {{distro}} host, but the host is not answering. These projects stay read-only here until it does. Connect the host in Settings, then open this dialog again and start a move: Orca finishes or undoes this one first.",
       "reloading": "Reloading…",
       "reload": "Reload now",
@@ -29691,6 +29693,7 @@
       "hostUpdateRequired": "The {{distro}} host runs an older version of Orca. Update it in Settings, then try again.",
       "hostLaunchUnproven": "The Orca server in {{distro}} runs this version of Orca but can't take these projects, so updating won't help. It may have been started outside WSL hosts, such as by an SSH host. Remove the {{distro}} host in Settings, then add it again.",
       "hostNotWslLaunched": "The Orca server in {{distro}} was not started as a WSL host (an SSH host for this distro usually started it), so it can't take these projects. Updating won't help. Choose Restart as WSL host on the {{distro}} host in Settings, then try again.",
+      "hostDistroIdUnproven": "The Orca server in {{distro}} started without the ID Windows gives this distro, so it can't take these projects. Choose Restart as WSL host on the {{distro}} host in Settings, then try again.",
       "terminalsBlocked": "Some terminals, agents or automations in these projects are busy. Nothing was moved.",
       "exportIncomplete": "Some saved state in these projects cannot move yet, so nothing was moved:",
       "exportIncompletePreview": "Some saved state in these projects can't move yet:",
@@ -29713,7 +29716,8 @@
       "mappedDriveUnverifiable": "Orca could not check a drive letter some projects are saved on. Make sure the drive is connected, then try again.",
       "nothingMovable": "None of these projects can move to the {{distro}} host yet. Each one says why.",
       "unsavedTextNotKept": "Nothing was moved, because the move could not keep the unsaved changes in these files. Save or close them, then try again:",
-      "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again."
+      "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again.",
+      "windowNotPaused": "Nothing was moved, because Orca could not pause its window “{{window}}”. Try again. If this keeps happening, close that window first."
     },
     "step": {
       "preparing": "Preparing",
@@ -29898,6 +29902,21 @@
       "title": "Finishing the project move…",
       "giveBackTitle": "Getting your projects ready to move again…",
       "description": "Your unsaved text is kept. You can type again in a moment. Terminals and chats keep running."
+    },
+    "leftOut": {
+      "remove": "Remove from this computer",
+      "nowOnHost": "Its folder is now a project on the {{distro}} host.",
+      "removeFolderConfirm": "This only removes {{name}} from Orca on this computer. Its files stay where they are, and its group’s Archive script doesn’t run.",
+      "adding": "Adding…",
+      "openChats_one": "{{count}} open chat in this project will be closed.",
+      "openChats_other": "{{count}} open chats in this project will be closed.",
+      "openTerminals_one": "{{count}} open terminal in this project will be closed.",
+      "openTerminals_other": "{{count}} open terminals in this project will be closed.",
+      "addConfirm": "This opens the same folder as a new project on the {{distro}} host, and starts {{distro}} if it’s stopped. Its chats, history and automations stay on this computer and don’t come along. The copy here stays until you remove it, but can’t move to the host any more.",
+      "addFolderConfirm": "This opens the same folder as a new folder project on the {{distro}} host, outside its group here, and starts {{distro}} if it’s stopped. Its chats, history and automations stay on this computer and don’t come along. The copy here stays until you remove it.",
+      "removeFailed": "Couldn’t remove {{name}} from Orca",
+      "removeLeavesHistory": "Nothing changes on the {{distro}} host. This copy’s tabs and terminal history are removed from Orca, and its chats no longer show under a project. Its automations stay listed but stop running. None of this goes to the host.",
+      "nowInHostProject": "On the {{distro}} host, its folder opens in the project at {{path}}."
     }
   },
   "onboarding": {

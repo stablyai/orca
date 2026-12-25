@@ -1,5 +1,8 @@
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMovePreview } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { WslMovePreviewBody, wslMoveNotMovingLines } from './WslMovePreviewBody'
 
@@ -23,9 +26,16 @@ const PREVIEW_LEAVING_TWO: WslMovePreview = {
       details: [
         "1 automations can't move with this project yet.",
         "The host won't show which of its workspaces are nested with those in billing"
-      ]
+      ],
+      hostPath: '/home/dev/storefront'
     },
-    { kind: 'folder-workspace', id: 'notes', reason: 'saved-state-blocked' }
+    {
+      kind: 'folder-workspace',
+      id: 'notes',
+      reason: 'saved-state-blocked',
+      hostPath: '/home/dev/notes'
+    },
+    { kind: 'repo', id: 'docs', reason: 'host-path-conflict', hostPath: '/home/dev/docs' }
   ],
   blockers: []
 }
@@ -58,9 +68,36 @@ export const longPathRefusal = defineFixture({
   )
 })
 
+const localRepo = (id: string): Repo => ({
+  id,
+  path: `\\\\wsl.localhost\\Ubuntu\\home\\dev\\${id}`,
+  displayName: id,
+  badgeColor: '',
+  addedAt: 1
+})
+
 export const projectsLeftForSavedState = defineFixture({
   width: DIALOG_CONTENT_WIDTH,
-  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  store: {
+    settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' },
+    repos: ['billing', 'storefront', 'docs'].map(localRepo),
+    folderWorkspaces: [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the list reads.
+      {
+        id: 'notes',
+        name: 'notes',
+        folderPath: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes'
+      } as FolderWorkspace
+    ],
+    runtimeEnvironments: [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields that make it Ubuntu's host.
+      {
+        id: 'wsl:ubuntu',
+        name: 'Ubuntu',
+        orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' }
+      } as PublicKnownRuntimeEnvironment
+    ]
+  },
   render: () => (
     <WslMovePreviewBody
       distro="Ubuntu"

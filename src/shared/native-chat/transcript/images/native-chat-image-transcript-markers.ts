@@ -212,7 +212,17 @@ function imageTranscriptUnitAt(
 export function normalizeImageTranscriptMessages(
   messages: readonly NativeChatMessage[]
 ): NativeChatMessage[] {
-  const rows = nativeChatImageTranscriptUnits(messages).flatMap(normalizeImageTranscriptUnit)
+  const rows: NativeChatMessage[] = []
+  for (const unit of nativeChatImageTranscriptUnits(messages)) {
+    const first = unit[0]!
+    if (unit.length === 1 && first.role !== 'user') {
+      rows.push(first)
+    } else {
+      for (const row of normalizeImageTranscriptUnit(unit)) {
+        rows.push(row)
+      }
+    }
+  }
   return rows.length === messages.length && rows.every((row, index) => row === messages[index])
     ? (messages as NativeChatMessage[])
     : rows
