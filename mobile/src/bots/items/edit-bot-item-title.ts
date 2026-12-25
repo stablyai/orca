@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { botFailureMessage } from '../bot-failure-message'
+import { botFailureMessage } from '../core/bot-failure-message'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
