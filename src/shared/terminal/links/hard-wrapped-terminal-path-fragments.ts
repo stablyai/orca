@@ -27,8 +27,9 @@ export function isHardWrappedPathContinuation(text: string): boolean {
 }
 
 const FILE_LISTING_ROWS = 8
-// A nested `node_modules/a/` + `node_modules/b/` path can repeat its folder too, but its rows end in a separator.
-const LISTED_FILE_FOLDER_PATTERN = /^(?:[A-Za-z]:)?[\\/]?[^\\/]+[\\/](?=.*[^\\/]$)/
+// One wrapped path can repeat a folder too: `node_modules` nests in itself, and other repeats end their rows in a separator.
+const LISTED_FILE_FOLDER_PATTERN =
+  /^(?:[A-Za-z]:)?[\\/]?(?!node_modules[\\/])[^\\/]+[\\/](?=.*[^\\/]$)/
 
 /** Joining the rows of a file listing costs rows² host checks and finds no file. */
 export function isFileListing(rows: { row: HardWrappedPathFragmentRow }[]): boolean {
