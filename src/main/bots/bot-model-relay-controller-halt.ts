@@ -14,7 +14,7 @@ import {
   type RelayCooldown,
   type RelayFailureEntry
 } from '#shared/bots/bot-model-relay-state'
-import type { SyncBotRelayOptions } from './bot-launch-sync'
+import type { SyncBotRelayOptions } from './chats/bot-launch-sync'
 import { modelRelayFailureSummary, modelRelayTranslate } from './bot-model-relay-copy'
 import {
   modelLabel,

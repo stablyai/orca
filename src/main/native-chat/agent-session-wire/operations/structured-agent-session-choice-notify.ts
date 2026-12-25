@@ -4,6 +4,7 @@ import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import type * as bo from '../../../telemetry/bot-outcomes'
 import * as origin from '../../../runtime/rpc/callers/rpc-change-origin'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
@@ -11,12 +12,12 @@ import type { confirmIdleStructuredAgentSessionOption } from '../options/structu
 
 export type ProviderSwitchSource = 'explicit' | 'default-follow' | 'model-relay'
 
-export type ProviderSwitchedHook = (
+export type ProviderSwitchedHook = ((
   record: AgentSessionRecord,
   previousProvider: StructuredAgentId,
   typedBy?: AgentJournalMessageItem['typedBy'],
   source?: ProviderSwitchSource
-) => Promise<void> | void
+) => Promise<void> | void) & { isOwnerHomeSwitch?: bo.BotOwnerHomeSwitchCheck<AgentSessionRecord> }
 
 export type SessionChoiceChangedHook = (
   record: AgentSessionRecord,

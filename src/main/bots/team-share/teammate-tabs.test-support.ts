@@ -164,7 +164,7 @@ export async function rig(
     )
     if (!options.firstOpen) {
       const list = personWorkspaceKey({ folderWorkspaceId: homeFolder, ...TEAMMATE })
-      opened.profile.setWorkspaceSession(
+      opened.profile.parts.sessionSnapshots.setWorkspaceSession(
         {
           ...opened.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION),
           unifiedTabs: { [list]: [] }
@@ -172,9 +172,9 @@ export async function rig(
         TEAMMATE_HOMES_SESSION_PARTITION
       )
     }
-    const db = opened.runtime.getOrchestrationDb()
+    const { botConversationActsFor: store } = opened.runtime.getOrchestrationDb()
     for (const sessionId of [B, C, ...Object.keys(chats)]) {
-      db.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
+      store.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
     }
   }
   profile = opened.profile

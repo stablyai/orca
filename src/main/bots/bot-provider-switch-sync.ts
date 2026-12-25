@@ -22,12 +22,15 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionCaller } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import type { ProviderSwitchSource } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
+import type {
+  ProviderSwitchSource,
+  ProviderSwitchedHook
+} from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
 import type { BotController } from './bot-controller'
-import { botHomeFolder } from './bot-home'
+import { botHomeFolder } from './workspaces/bot-home'
 import { getBotModelRelayController } from './bot-model-relay-registry'
-import { linkBotOwnSkills } from './bot-own-skills'
-import { botEffectiveLaunchOptions } from './bot-start-options'
+import { linkBotOwnSkills } from './skills/bot-own-skills'
+import { botEffectiveLaunchOptions } from './chats/bot-start-options'
 import {
   configuredChatPermissionMode,
   type NewChatPermissionSettings
@@ -55,7 +58,7 @@ export function createBotProviderSwitchSync(
     onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
-  return async (
+  const sync: ProviderSwitchedHook = async (
     record: AgentSessionRecord,
     _previousProvider?: string,
     typedBy?: AgentJournalMessageItem['typedBy'],
@@ -121,6 +124,16 @@ export function createBotProviderSwitchSync(
       console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
     })
   }
+  sync.isOwnerHomeSwitch = (r, t, tb) => {
+    const b = deps.botOfRecord(r)
+    const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    const other =
+      tb && tb.by !== 'host' && (tb.own === false || (tb.own !== true && !!b?.shares?.length))
+    return Boolean(
+      b && isBotAgent(t) && !other && botHomeOfSession(b, r.sessionId, rootOf) === 'owner'
+    )
+  }
+  return sync
 }
 
 export function createBotSessionChoiceSync(

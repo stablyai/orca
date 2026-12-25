@@ -132,8 +132,10 @@ beforeEach(() => {
     tabs(OWNERS, [])
   ])
   // Chat records: Alice's and the owner's chats live in the bot's home.
-  db.recordBotConversationActsFor(ALICES_CHAT, { actsFor: [alice] })
-  db.recordBotConversationActsFor(OWNERS_CHAT, { actsFor: [...OWNER_ACTS_FOR] })
+  db.botConversationActsFor.recordBotConversationActsFor(ALICES_CHAT, { actsFor: [alice] })
+  db.botConversationActsFor.recordBotConversationActsFor(OWNERS_CHAT, {
+    actsFor: [...OWNER_ACTS_FOR]
+  })
   const workspaceOf = new Map([
     [ALICES_CHAT, HOME],
     [OWNERS_CHAT, HOME],

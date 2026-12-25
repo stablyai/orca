@@ -187,6 +187,7 @@ export async function installOnJournal(
     const delivery = deps.attentionDelivery
     installed.subscribeTurnCompletions({
       id: 'host-attention-delivery',
+      userNotifications: true,
       includePrompts: true,
       emit: (event) => {
         if (event.type === 'end') {
@@ -244,6 +245,7 @@ export async function installOnJournal(
       const onTurnAttention = turnAttention.onTurnAttention
       stopTurnAttention = installed.subscribeTurnCompletions({
         id: 'host-turn-attention',
+        routeWorkerPrompt: (event) => onTurnAttention(event, installed.readStatusSummary),
         includePrompts: true,
         emit: (event) => onTurnAttention(event, installed.readStatusSummary)
       })

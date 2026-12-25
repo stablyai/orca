@@ -7,7 +7,7 @@ import {
   getBotModelRelayController,
   subscribeBotModelRelayClaimEnded
 } from './bot-model-relay-registry'
-import { watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
+import { watchChatClosingOnItsOwnTurn } from './runs/bot-run-chat-own-close'
 import type { BotRunSend, BotTurnEnd } from './bot-run-turn-watch'
 
 export function batchWorkSignature(

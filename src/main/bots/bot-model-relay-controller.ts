@@ -3,7 +3,7 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import type { Bot, BotAgent } from '#shared/bot-types'
 import type { RelaySlot, RelaySlotSetup } from '#shared/bots/bot-model-relay'
 import type { RelayFailureClassification } from '#shared/bots/bot-model-relay-failure'
-import type { SyncBotRelayOptions } from './bot-launch-sync'
+import type { SyncBotRelayOptions } from './chats/bot-launch-sync'
 import { BotModelRelayControllerConfig } from './bot-model-relay-controller-config'
 import { BotModelRelayFailover } from './bot-model-relay-controller-failover'
 import { BotModelRelayHalt } from './bot-model-relay-controller-halt'

@@ -108,7 +108,8 @@ const block = lazyZodSchema(() =>
         .object({
           sessionId: z.string(),
           sourceForked: z.literal(true).optional(),
-          sourceMissing: z.literal(true).optional()
+          sourceMissing: z.literal(true).optional(),
+          sourceKeepsSchedules: z.literal(true).optional()
         })
         .optional(),
       harnessSwitch: AgentJournalHarnessSwitchSchema.optional(),

@@ -31,9 +31,9 @@ import {
   flushBotChatTreeAddedSessions,
   markBotChatTreeRecordChanges
 } from './bot-chat-tree-incremental'
-import { BotHomeRecords, type RecordWorkspaceChange } from '../bot-home-records'
-import { BotDispatchChanges } from '../bot-dispatch-changes'
-import { BotDispatchOwners } from '../bot-dispatch-owners'
+import { BotHomeRecords, type RecordWorkspaceChange } from '../workspaces/bot-home-records'
+import { BotDispatchChanges } from '../work/bot-dispatch-changes'
+import { BotDispatchOwners } from '../work/bot-dispatch-owners'
 
 export type BotChatTreeIndexDeps = {
   bots: () => readonly Bot[]

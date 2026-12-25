@@ -14,8 +14,8 @@ import {
   runtimeBotChats,
   startBotSession
 } from '../../../bots/bot-chat-session'
-import { chatThatTookIt } from '../../../bots/bot-automation-sessions'
-import { forgetPairedReads } from '../../../bots/bot-paired-handed-agents'
+import { chatThatTookIt } from '../../../bots/runs/bot-automation-sessions'
+import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { ownerOnly } from './bots-caller-gates'
 import { defineMethod, InvalidArgumentError } from '../core'

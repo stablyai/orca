@@ -8,8 +8,8 @@
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 1 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 1 src/main/claude-accounts/runtime-auth-service.ts
-1 src/main/codex-accounts/runtime-home/routing/runtime-home-service-home-routing.ts
-1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
+1 src/main/codex-accounts/runtime-home/wsl/legacy-wsl-auth-drains.ts
+1 src/main/codex-accounts/runtime-home/wsl/wsl-codex-home-paths.ts
 1 src/main/daemon/endpoint/identity/daemon-process-identity-query.ts
 1 src/main/daemon/process-scopes/terminal-scopes.ts
 1 src/main/emulator/serve-sim-runtime-materializer.ts

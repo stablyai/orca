@@ -5,7 +5,7 @@
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botRequestRecord } from './bot-request-record'
 import { readBotTurnRequests } from './bot-turn-requests'
 import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-request-sender-notice'
@@ -24,7 +24,7 @@ import { readChatRequestFailure } from '../../../../orchestration/workers/turn-s
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
-import { alertBotSideChatFailure } from '../../../../../bots/bot-side-chat-failure-alert'
+import { alertBotSideChatFailure } from '../../../../../bots/runs/bot-side-chat-failure-alert'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
@@ -79,32 +79,39 @@ export async function settleBotRequestFailure(
   ) {
     return
   }
+  const finish = async (): Promise<void> => {
+    const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
+    const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
+    // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
+    const reason = text ? redactFailure(text) : undefined
+    noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
+    // A send never handed to the agent never reached it: the request is still open, and Orca hands it
+    // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
+    // that, and is never told to take it over. The mail lane keeps a rejected send held and resends
+    // it once a later send in that chat is accepted (settleStructuredMailAttempt's 'rejected' case).
+    if (
+      failure.kind === 'refused-send' &&
+      submission &&
+      agentSubmissionNeverHandedOver(submission)
+    ) {
+      await tellPendingNotStarted(runtime, failure, submission, reason)
+      return
+    }
+    // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
+    await settleBotRequests(runtime, failure.sessionId, failure.id, {
+      why,
+      reason,
+      refusedSend: failure.kind === 'refused-send'
+    })
+    await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
+  }
   if (
     (await botModelRelayTookTurnOver(failure.sessionId, [failure.id])) &&
-    !deferBotRequestFailureForRelay(runtime, failure, settleBotRequestFailure)
+    !deferBotRequestFailureForRelay(failure, finish)
   ) {
     return
   }
-  const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
-  const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
-  // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
-  const reason = text ? redactFailure(text) : undefined
-  noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
-  // A send never handed to the agent never reached it: the request is still open, and Orca hands it
-  // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
-  // that, and is never told to take it over. The mail lane keeps a rejected send held and resends
-  // it once a later send in that chat is accepted (settleStructuredMailAttempt's 'rejected' case).
-  if (failure.kind === 'refused-send' && submission && agentSubmissionNeverHandedOver(submission)) {
-    await tellPendingNotStarted(runtime, failure, submission, reason)
-    return
-  }
-  // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
-  await settleBotRequests(runtime, failure.sessionId, failure.id, {
-    why,
-    reason,
-    refusedSend: failure.kind === 'refused-send'
-  })
-  await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
+  await finish()
 }
 
 /** The open requests a send never handed to its agent carried each get their one notice. A sender
@@ -121,13 +128,13 @@ async function tellPendingNotStarted(
   const requestIds = await botRequestsTurnAnswered(
     journal.reads,
     failure.id,
-    (messageId) => (db.getBotRequest(messageId) ? [messageId] : []),
+    (messageId) => (db.botRequests.getBotRequest(messageId) ? [messageId] : []),
     { reportFallback: false }
   )
   if (requestIds.length === 0) {
     return
   }
-  const messages = requestIds.map((id) => db.getMessageById(id))
+  const messages = requestIds.map((id) => db.inbox.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   await journal.readInOrder(async (reads) => {
     // The mailbox reserves the card id across retries. Hold journal writes through the notice.
@@ -200,8 +207,8 @@ async function settleBotRequests(
   }
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
   const open = requestIds.flatMap((id) => {
-    const request = db.getBotRequest(id)
-    return request?.purpose === 'handoff' && db.getBotRequestOutcome(id) === null
+    const request = db.botRequests.getBotRequest(id)
+    return request?.purpose === 'handoff' && db.botRequestOutcomes.getBotRequestOutcome(id) === null
       ? [{ id, request }]
       : []
   })
@@ -221,7 +228,7 @@ async function settleBotRequests(
             return false
           }
           // A parent yields while a linked child request is still open; child settlement wakes it.
-          return !db.hasOpenChildBotRequest({
+          return !db.botRequestOutcomes.hasOpenChildBotRequest({
             fromBotId: bot.id,
             fromHandles: handles,
             parentId: id
@@ -231,7 +238,7 @@ async function settleBotRequests(
   if (toSettle.length === 0) {
     return
   }
-  const messages = toSettle.map(({ id }) => db.getMessageById(id))
+  const messages = toSettle.map(({ id }) => db.inbox.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   // Follow-up mail defers acting-turn parents only; a parent recovered via a child's wake has no
   // child link on a later unrelated turn, so settle it now instead of deferring again.
@@ -279,7 +286,9 @@ export async function dropUnreadBotRequests(
   try {
     const db = runtime.getOrchestrationDb()
     const matchesTarget = (message: MessageRow) => !onlyTo || message.to_handle.endsWith(onlyTo)
-    const unread = db.listUnreadBotRequests(botId).filter(({ message }) => matchesTarget(message))
+    const unread = db.botRequestOutcomes
+      .listUnreadBotRequests(botId)
+      .filter(({ message }) => matchesTarget(message))
     // A question is dropped as a take: the reconciler tells its asker, and retries an asker it
     // can't verify yet. One being handed to the chat now is taken unread; a handover that still
     // reaches the chat reads it, and a later answer still lands.
@@ -287,8 +296,8 @@ export async function dropUnreadBotRequests(
       if (request.purpose === 'question') {
         runLifecycleWriteTransaction(db.db, 'drop_bot_question', () => {
           const dropped: MailTaker = { kind: 'dropped', why }
-          if (db.getStructuredMailSendsForMessages([message.id]).length === 0) {
-            db.markAsRead([message.id], dropped)
+          if (db.structuredMailSends.getStructuredMailSendsForMessages([message.id]).length === 0) {
+            db.inbox.markAsRead([message.id], dropped)
           } else {
             stampQuestionTakes(db, [message.id], dropped)
           }
@@ -305,7 +314,7 @@ export async function dropUnreadBotRequests(
     // terminal chat/bot drops settle read-but-unanswered handoffs.
     if (why !== 'paused') {
       const ownedRuns = onlyTo ? ownedRunMailboxes(db, onlyTo) : null
-      for (const { message } of db.listOpenBotHandoffs(botId)) {
+      for (const { message } of db.botRequestOutcomes.listOpenBotHandoffs(botId)) {
         const ownedRunRead = Boolean(message.read) && Boolean(ownedRuns?.has(message.to_handle))
         if (matchesTarget(message) || ownedRunRead) {
           droppedById.set(message.id, message)
@@ -324,7 +333,7 @@ export async function dropUnreadBotRequests(
         'dropped',
         why,
         undefined,
-        wasRead ? () => {} : () => db.markAsRead([message.id], { kind: 'dropped', why }),
+        wasRead ? () => {} : () => db.inbox.markAsRead([message.id], { kind: 'dropped', why }),
         wasRead
       )
     }

@@ -17,7 +17,7 @@ import {
 } from '#shared/bots/bot-model-relay'
 import type { RelayFailureClassification } from '#shared/bots/bot-model-relay-failure'
 import type { BotModelRelayRuntimeState } from '#shared/bots/bot-model-relay-state'
-import type { SyncBotRelayOptions } from './bot-launch-sync'
+import type { SyncBotRelayOptions } from './chats/bot-launch-sync'
 import type { BotModelRelayStore } from './bot-model-relay-store'
 import type { BotModelRelayController } from './bot-model-relay-controller'
 import { getBotModelRelayController, setBotModelRelayController } from './bot-model-relay-registry'

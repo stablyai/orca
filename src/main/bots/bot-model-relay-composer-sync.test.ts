@@ -11,7 +11,7 @@ import {
   createBotProviderSwitchSync,
   createBotSessionChoiceSync
 } from './bot-provider-switch-sync'
-import { keepSessionPicksOnBot } from './bot-session-option-picks'
+import { keepSessionPicksOnBot } from './chats/bot-session-option-picks'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 describe('bot model relay composer sync and Model 1 protection', () => {

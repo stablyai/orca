@@ -1,3 +1,4 @@
+import type { ApprovalCoordinator } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { SessionEnvResolver } from '../launch/structured-session-env-resolver'
 import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
@@ -177,7 +178,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     onTurnAttention: (
       event: AgentSessionTurnCompletionEvent,
       readStatus: (sessionId: string) => AgentSessionStatusSummary | undefined
-    ) => void
+    ) => void | Promise<ApprovalCoordinator | null>
     start: () => void
     stop: () => void
   }

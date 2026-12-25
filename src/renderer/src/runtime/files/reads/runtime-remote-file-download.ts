@@ -1,7 +1,4 @@
-import type {
-  RuntimeFilePreviewResult,
-  RuntimeFileReadChunkResult
-} from '../../../../../shared/file-content/runtime-file-read'
+import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
@@ -25,7 +22,7 @@ export async function remoteChunkedDownloadAvailable(
   remoteArgs: RemoteFileDownloadArgs
 ): Promise<boolean> {
   try {
-    await callRuntimeRpc<RuntimeFileReadChunkResult>(
+    await callRuntimeRpc(
       remoteArgs.target,
       'files.readChunk',
       {
@@ -51,7 +48,7 @@ export async function readRemoteDownloadChunk(
   offset: number,
   expectedEnvironmentPairingRevision?: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
 ): Promise<RuntimeFileReadChunkResult> {
-  return callRuntimeRpc<RuntimeFileReadChunkResult>(
+  return callRuntimeRpc(
     remoteArgs.target,
     'files.readChunk',
     {
@@ -96,7 +93,7 @@ export function downloadGrantedRuntimeFile(
     grant.target.environmentId
   )
   return streamDownloadedFile(suggestedName, (offset) =>
-    callRuntimeRpc<RuntimeFileReadChunkResult>(
+    callRuntimeRpc(
       grant.target,
       'files.readTerminalArtifactChunk',
       {
@@ -155,7 +152,7 @@ export async function downloadRemoteFileViaPreview(
   suggestedName: string
 ): Promise<RuntimeFileDownloadResult> {
   try {
-    const result = await callRuntimeRpc<RuntimeFilePreviewResult>(
+    const result = await callRuntimeRpc(
       remoteArgs.target,
       'files.readPreview',
       { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },

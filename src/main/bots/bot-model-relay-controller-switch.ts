@@ -13,7 +13,7 @@ import {
   type BotModelRelayRuntimeState
 } from '#shared/bots/bot-model-relay-state'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { SyncBotRelayOptions } from './bot-launch-sync'
+import type { SyncBotRelayOptions } from './chats/bot-launch-sync'
 import { modelRelayTranslate } from './bot-model-relay-copy'
 import type { BotModelRelayStore } from './bot-model-relay-store'
 import {

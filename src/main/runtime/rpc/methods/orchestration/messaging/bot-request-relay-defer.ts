@@ -1,4 +1,3 @@
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import {
   getBotModelRelayController,
@@ -8,12 +7,8 @@ import {
 const MAX_DEFERRED_RELAY_FAILURES = 256
 
 type DeferredEntry = {
-  runtime: OrcaRuntimeService
   failure: StructuredAgentSessionRequestFailure
-  settle: (
-    runtime: OrcaRuntimeService,
-    failure: StructuredAgentSessionRequestFailure
-  ) => Promise<void>
+  settle: () => Promise<void>
 }
 
 const deferredRelayFailures = new Map<string, DeferredEntry>()
@@ -38,7 +33,7 @@ function ensureDeferredRelayListener(): void {
     }
     for (const entry of matched) {
       void entry
-        .settle(entry.runtime, entry.failure)
+        .settle()
         .catch((error: unknown) =>
           console.warn('[bots] settling deferred request failure after relay abort failed', error)
         )
@@ -49,7 +44,6 @@ function ensureDeferredRelayListener(): void {
 /** Retains a deferred request failure while a network hold is pending so an abort still settles it.
  *  Returns true when the claim already aborted before registration and should settle immediately. */
 export function deferBotRequestFailureForRelay(
-  runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure,
   settle: DeferredEntry['settle']
 ): boolean {
@@ -70,7 +64,7 @@ export function deferBotRequestFailureForRelay(
       deferredRelayFailures.delete(oldest)
     }
   }
-  deferredRelayFailures.set(key, { runtime, failure, settle })
+  deferredRelayFailures.set(key, { failure, settle })
   ensureDeferredRelayListener()
   return false
 }

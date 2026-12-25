@@ -74,7 +74,7 @@ function askedConversation(
        ORDER BY c.rowid DESC`
     )
     .all(params.pairing, params.localParty)
-    .map((row) => db.getPeerMailConversation(String(row.conversation_id)))
+    .map((row) => db.peerMail.getPeerMailConversation(String(row.conversation_id)))
     .find(
       (row) =>
         clientEnvironmentParts(row?.environment_id ?? '')?.installationId === params.installationId

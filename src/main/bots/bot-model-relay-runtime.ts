@@ -8,7 +8,7 @@ import { modelRelayFailureSummary, modelRelayTranslate } from './bot-model-relay
 import { modelServicesReachable } from './bot-model-relay-network'
 import { BotModelRelayStore, modelRelayFileIo, modelRelayStoreFile } from './bot-model-relay-store'
 import { runtimeBotOwnerNotice } from './automations/bot-could-not-finish'
-import { syncBotRelaySetup } from './bot-launch-sync'
+import { syncBotRelaySetup } from './bot-effective-setup'
 
 export type BotModelRelayRuntimeSource = {
   bots: { list(): Bot[] }
