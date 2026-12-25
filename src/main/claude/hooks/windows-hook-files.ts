@@ -157,7 +157,7 @@ export function getWindowsClaudeHookEntry(): string {
     'if not exist "%ORCA_CLAUDE_HOOK_IMPL%" goto :missing_impl',
     // Transfer control without CALL's second expansion of percent signs in the path.
     // A payload that exists but cannot start (locked, quarantined) falls through to the neutral reply.
-    '"%ORCA_CLAUDE_HOOK_IMPL%"',
+    '"%ORCA_CLAUDE_HOOK_IMPL%" %1',
     ':missing_impl',
     'echo {}',
     // Require canonical ORCA_PANE_KEY before draining stdin so alias-only callers return immediately.

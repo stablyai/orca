@@ -78,8 +78,8 @@ export function createRuntimeTerminalWorkerApprovals(
     },
     canAnswerPane: (paneKey) => {
       const pty = host.getPtyRecordForPaneKey(paneKey)
-      // Windows hooks print `{}` before they post; WSL and SSH relays answer for Claude.
-      return process.platform !== 'win32' && pty !== null && pty.connectionId === null && !pty.isWsl
+      // WSL and SSH relays answer for Claude.
+      return pty !== null && pty.connectionId === null && !pty.isWsl
     },
     processIncarnation: (handle) => host.terminalWorkerResolution.getProcessIncarnation(handle),
     readScreen: (paneKey) => {

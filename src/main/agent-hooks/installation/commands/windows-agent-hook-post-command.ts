@@ -39,12 +39,18 @@ export function buildWindowsAgentHookPostCommand(
 }
 
 // curl.exe avoids PowerShell startup and code-page corruption of UTF-8 payloads.
-export function buildWindowsAgentHookCurlPostCommand(source: AgentHookSource): string {
+export function buildWindowsAgentHookCurlPostCommand(
+  source: AgentHookSource,
+  decision?: { header: string; maxTimeSeconds: number; replyFile: string }
+): string {
   const invoke = (authArg: string): string =>
     [
       '  "%SystemRoot%\\System32\\curl.exe" -sS -X POST',
       `"http://127.0.0.1:%ORCA_AGENT_HOOK_PORT%/hook/${source}"`,
-      '--connect-timeout 0.5 --max-time 1.5 --noproxy "127.0.0.1"',
+      `--connect-timeout 0.5 --max-time ${decision?.maxTimeSeconds ?? 1.5} --noproxy "127.0.0.1"`,
+      ...(decision
+        ? [`-f -H "X-Orca-Hook-Decision: ${decision.header}"`, `-o "${decision.replyFile}"`]
+        : []),
       '-H "Content-Type: application/x-www-form-urlencoded"',
       authArg,
       '--data-urlencode "paneKey=%ORCA_PANE_KEY%"',

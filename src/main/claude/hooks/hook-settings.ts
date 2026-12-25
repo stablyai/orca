@@ -214,13 +214,15 @@ export function findManagedEventHookForms(
     const hooks = Array.isArray(definitions)
       ? definitions.flatMap((definition) => definition.hooks ?? [])
       : []
-    const form = claudeManagedHookForms(eventName, formsFor(eventName)).findIndex((expected) =>
+    const forms = formsFor(eventName)
+    const form = claudeManagedHookForms(eventName, forms).findIndex((expected) =>
       hooks.some((hook) => hasSameManagedHookInvocation(hook, expected))
     )
     if (form === -1) {
       missing.push(eventName)
     } else {
-      matchedForms.push(form)
+      // An async form keeps its launcher's index.
+      matchedForms.push(form % forms.length)
     }
   }
   return { missing, matchedForms }

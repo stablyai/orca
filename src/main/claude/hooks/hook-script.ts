@@ -32,6 +32,8 @@ import {
 import {
   buildPosixClaudeDecisionModeLines,
   buildPosixClaudeDecisionPreludeLines,
+  buildWindowsClaudePermissionAnswerLines,
+  WINDOWS_CLAUDE_PERMISSION_ANSWER_BRANCH,
   wrapPosixClaudeDecisionPost
 } from './claude-hook-decision-script'
 import {
@@ -44,7 +46,7 @@ export function getManagedScript(
   options: {
     source?: AgentHookSource
     skipExternalClaudeHooks?: boolean
-    // Only Claude Code itself reads PreToolUse decisions; compatible CLIs keep print-then-post.
+    // Only Claude Code itself reads PreToolUse and PermissionRequest decisions; compatible CLIs keep print-then-post.
     decidesPreToolUse?: boolean
     /** Spool tool events only for the WSL guest relay hand-over path. */
     spoolToolEvents?: boolean
@@ -52,12 +54,9 @@ export function getManagedScript(
 ): string {
   const source = options.source ?? 'claude'
   const skipExternal = options.skipExternalClaudeHooks === true
+  const decides = options.decidesPreToolUse === true
   if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal DisableDelayedExpansion',
-      // Permission hooks fail closed on empty stdout, including skip paths.
-      'echo {}',
+    const guardLines = [
       ...(skipExternal ? buildWindowsClaudeVSCodeHookGuardLines() : []),
       // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops ORCA_PANE_KEY; restore it before any guard reads it.
       ...buildWindowsScrubSafeEnvRestoreLines(),
@@ -74,15 +73,23 @@ export function getManagedScript(
             // Devin imports Claude hooks; skip duplicate posts to preserve Devin attribution.
             'if not "%DEVIN_PROJECT_DIR%"=="" exit /b 0'
           ]
-        : []),
+        : [])
+    ]
+    return [
+      '@echo off',
+      'setlocal DisableDelayedExpansion',
+      ...(decides ? [WINDOWS_CLAUDE_PERMISSION_ANSWER_BRANCH] : []),
+      // Permission hooks fail closed on empty stdout, including skip paths.
+      'echo {}',
+      ...guardLines,
       // Avoid a PowerShell startup per hook.
       buildWindowsAgentHookCurlPostCommand(source),
       'exit /b 0',
+      ...(decides ? buildWindowsClaudePermissionAnswerLines(guardLines) : []),
       ''
     ].join('\r\n')
   }
 
-  const decides = options.decidesPreToolUse === true
   return [
     '#!/bin/sh',
     // Permission hooks fail closed on empty stdout, including skip paths.
