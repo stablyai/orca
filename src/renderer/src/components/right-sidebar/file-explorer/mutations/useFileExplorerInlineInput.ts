@@ -10,7 +10,7 @@ import { basename, dirname, joinPath } from '@/lib/path'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
-import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
+import { commitFileExplorerOp, markFileExplorerCreation } from './fileExplorerUndoRedo'
 import {
   createRuntimePath,
   deleteRuntimePath
@@ -200,7 +200,7 @@ export function useFileExplorerInlineInput({
           })
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
-          const historyMark = getFileExplorerHistoryMark()
+          const historyMark = markFileExplorerCreation(fullPath, activeWorktreeId)
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,

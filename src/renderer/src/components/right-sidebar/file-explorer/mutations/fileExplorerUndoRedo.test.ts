@@ -1,11 +1,13 @@
 import { beforeEach, expect, it } from 'vitest'
 import {
+  beginFileExplorerMove,
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
   dropFileExplorerHistoryThrough,
   fileExplorerHasRedo,
   fileExplorerHasUndo,
   getFileExplorerHistoryMark,
+  markFileExplorerDeletion,
   redoFileExplorer,
   undoFileExplorer
 } from './fileExplorerUndoRedo'
@@ -233,4 +235,26 @@ it('leaves out an op that finished after a worktree switch cleared history', asy
   await expect(undoFileExplorer()).resolves.toBe(true)
   await expect(undoFileExplorer()).resolves.toBe(false)
   expect(undone).toEqual(['new worktree'])
+})
+
+it('undoes folder moves between edits at the old and new paths even when the replies arrive in reverse', async () => {
+  const undone: string[] = []
+  const op = (path: string) => ({
+    undo: async () => {
+      undone.push(path)
+    },
+    redo: async () => {}
+  })
+  const move = beginFileExplorerMove('/docs', '/guides')
+  const finish = move.beginRename()
+  const before = markFileExplorerDeletion([{ path: '/docs/a.md' }])
+  const after = markFileExplorerDeletion([{ path: '/guides/b.md' }])
+  commitFileExplorerOp(after.sequence, op('restore guides/b.md'))
+  finish()
+  await move.commit(op('move guides to docs'))
+  commitFileExplorerOp(before.sequence, op('restore docs/a.md'))
+  await undoFileExplorer()
+  await undoFileExplorer()
+  await undoFileExplorer()
+  expect(undone).toEqual(['restore guides/b.md', 'move guides to docs', 'restore docs/a.md'])
 })
