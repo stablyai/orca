@@ -168,6 +168,19 @@
   }
 }
 
+/* Align the turn-diff card's inner rows with sibling timeline rows when the transcript has side gutter,
+   clamping to 0 in tight panes, bot group chats, and standalone fixtures so borders never clip. */
+.native-chat-turn-diff-card {
+  --turn-diff-bleed: 0px;
+  margin-inline: calc(var(--turn-diff-bleed) * -1);
+}
+
+@container native-chat-scroll (width >= 360px) {
+  .native-chat-transcript-inset .native-chat-turn-diff-card {
+    --turn-diff-bleed: min(calc(var(--spacing) * 2.5 + 1px), 14px);
+  }
+}
+
 /* Registered so find reads the fade as px. */
 @property --native-chat-dock-fade {
   syntax: '<length>';

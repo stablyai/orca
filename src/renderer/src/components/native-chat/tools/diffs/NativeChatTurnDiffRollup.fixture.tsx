@@ -67,7 +67,7 @@ export const opened = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />,
   interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button')?.click()
+    frame.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
   }
 })
 export const hideShown = defineFixture({
