@@ -4,6 +4,7 @@ import type {
   RuntimeTerminalFocus,
   RuntimeTerminalShow
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
+import { isUnobservedTerminalExit } from '../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { RuntimeTerminalReveal } from '../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { RuntimeClient } from '../runtime/client'
 import { resolveEnvironment } from '../runtime/pairing/environments'
@@ -26,9 +27,12 @@ export async function revealPairedTerminalOnLocalDesktop(
       { terminal: handle },
       { timeoutMs: REVEAL_STEP_TIMEOUT_MS }
     )
-    const { worktreeId, tabId, leafId, orphaned } = shown.result.terminal
-    // Only the server can give a tabless terminal a tab, or refuse an exited one, which has lost its tab.
-    if (orphaned) {
+    const { worktreeId, tabId, leafId, orphaned, connected, exitCause, verdict } =
+      shown.result.terminal
+    // Servers up to v1.4.309 still name the closed tab of an exited terminal; a verdict vouches for the pane.
+    const exited = !verdict && !connected && exitCause && !isUnobservedTerminalExit(exitCause)
+    // Only the server can give a tabless terminal a tab, or refuse an exited one.
+    if (orphaned || exited) {
       return null
     }
     const desktop = new RuntimeClient(client.userDataPath, REVEAL_STEP_TIMEOUT_MS, null, null)

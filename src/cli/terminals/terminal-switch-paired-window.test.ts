@@ -7,6 +7,7 @@ import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
 } from '../../shared/remote-runtime/host-store/runtime-environment-store-execution'
+import type { RuntimeTerminalShow } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import { runCliMain } from '../cli-main'
 import { RuntimeClient } from '../runtime/client'
 import { addEnvironmentFromPairingCode } from '../runtime/pairing/environments'
@@ -45,7 +46,7 @@ afterEach(async () => {
 /** Switches to a terminal on a paired computer whose own window is open; returns which windows moved. */
 async function switchPairedTerminal(options: {
   knownHere: boolean
-  terminal?: { connected?: boolean; orphaned?: boolean }
+  terminal?: Partial<RuntimeTerminalShow>
 }) {
   const moved: string[] = []
   vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async function (
@@ -85,9 +86,22 @@ it('moves the window in front of the caller, and the paired computer only as a f
   expect(await switchPairedTerminal({ knownHere: true })).toEqual(['this computer'])
   expect(await switchPairedTerminal({ knownHere: false })).toEqual(['paired computer'])
   // A pane whose process is not connected, as after a dropped SSH link, still has a tab to show.
-  expect(await switchPairedTerminal({ knownHere: true, terminal: { connected: false } })).toEqual([
-    'this computer'
+  const linkDropped = { kind: 'unknown', reason: 'stop_unverified' } as const
+  expect(
+    await switchPairedTerminal({
+      knownHere: true,
+      terminal: { connected: false, exitCause: linkDropped }
+    })
+  ).toEqual(['this computer'])
+  // A server up to v1.4.309 still names an exited terminal's closed tab, and must refuse it itself.
+  const exited = { connected: false, exitCause: { kind: 'exited', exitCode: 0 } } as const
+  expect(await switchPairedTerminal({ knownHere: true, terminal: exited })).toEqual([
+    'paired computer'
   ])
+  // A verdict means the server still holds the exited terminal's pane.
+  expect(
+    await switchPairedTerminal({ knownHere: true, terminal: { ...exited, verdict: 'exited' } })
+  ).toEqual(['this computer'])
   // Only its own computer can give a tabless terminal a tab.
   expect(await switchPairedTerminal({ knownHere: true, terminal: { orphaned: true } })).toEqual([
     'paired computer'
