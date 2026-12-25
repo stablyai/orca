@@ -56,3 +56,23 @@ describe('a pause refusal', () => {
     )
   })
 })
+
+it('counts a project left here for its tabs outside the distro, without its folders', () => {
+  const refused = [
+    {
+      kind: 'repo' as const,
+      id: 'app',
+      reason: 'outside-workspace-tabs',
+      outsideWorkspaces: ['C:\\trees\\app-wt']
+    }
+  ]
+  const refusal = { outcome: 'refused' as const, code: 'wsl_move_nothing_new' as const, refused }
+  const move = wslMoveOutcomeProps(refusal, { phase: null, bytesTotal: 0, durationMs: 0 })
+  const orchestrator = wslMoveOrchestratorEventProps('timer', record, refusal)
+  for (const row of [move, orchestrator]) {
+    expect(row.left_out_reason).toBe('outside_workspace_tabs')
+    expect(JSON.stringify(row)).not.toContain('trees')
+  }
+  expect(eventSchemas.wsl_move.safeParse(move).success).toBe(true)
+  expect(eventSchemas.wsl_move_orchestrator.safeParse(orchestrator).success).toBe(true)
+})
