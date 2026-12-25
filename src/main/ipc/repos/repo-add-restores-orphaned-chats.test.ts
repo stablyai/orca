@@ -52,8 +52,10 @@ import { registerProjectHostSetupHandlers } from './project-host-setup-handlers'
 import { registerRepoCreationHandlers } from './repo-creation-handlers'
 import {
   beginProjectRemoval,
-  readProjectIdentity
+  readProjectIdentity,
+  settledRemovedProjects
 } from '../../runtime/repositories/removed-project-ledger'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 
 const OLD = '382f7d9d-4836-4375-9a02-529501637cc7'
 
@@ -159,6 +161,43 @@ describe('desktop re-add of a removed project (#40409)', () => {
     expect(basename(repo.path)).toBe('new-name')
     expect(chats.locations()).toEqual([
       { workspaceId: `${repo.id}::${repo.path}`, workspaceKind: 'git-worktree' }
+    ])
+  })
+
+  it('a folder swapped for another while the removal tears down inherits no chats', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-readd-')))
+    const oldDir = join(sandbox, 'old-name')
+    const newDir = join(sandbox, 'new-name')
+    await mkdir(oldDir)
+    const chats = savedChatStore(`${OLD}::${oldDir}`)
+    chatHost.current = {
+      deps: { store: chats },
+      tabs: { rekeyWorkspaceLocations: () => undefined }
+    }
+    beginProjectRemoval({ id: OLD, path: oldDir, kind: 'folder' })()
+    await settledRemovedProjects({ id: OLD, path: oldDir, kind: 'folder' })
+    const finishTeardown = beginProjectRemoval({ id: OLD, path: oldDir, kind: 'folder' })
+    await rename(oldDir, newDir)
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const repo: Repo = {
+      id: 'new-repo',
+      path: newDir,
+      kind: 'folder',
+      displayName: 'app',
+      badgeColor: '',
+      addedAt: 0
+    }
+    store.addRepo(repo)
+
+    const restored = restoreOrphanedChats(store, repo)
+    await readProjectIdentity(repo)
+    await new Promise((resolve) => setImmediate(resolve))
+    await rename(newDir, join(sandbox, 'moved-again'))
+    await mkdir(newDir)
+    finishTeardown()
+    await restored
+    expect(chats.locations()).toEqual([
+      { workspaceId: `${OLD}::${oldDir}`, workspaceKind: 'git-worktree' }
     ])
   })
 })

@@ -128,7 +128,8 @@ export async function settledRemovedProjects(
       .filter((pending) => matchedIds.has(pending.location.repoId))
       .map((pending) => pending.settled)
   )
-  return matching()
+  // A removal recorded during that wait may still be tearing down; its chats stay put.
+  return matching().filter((tombstone) => matchedIds.has(tombstone.repoId))
 }
 
 /** Once a removed project's chats were moved, it cannot be claimed again by another re-add. */

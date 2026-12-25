@@ -28,14 +28,15 @@ export async function restoreOrphanedChats(store: ProjectStore, repo: Repo): Pro
     if (!isRepoOnCatalogHost(repo)) {
       return
     }
-    const identity = await readProjectIdentity(repo)
     // A removed id that is live again keeps its chats.
-    const candidates = (await settledRemovedProjects(repo, identity)).filter(
+    const candidates = (await settledRemovedProjects(repo, await readProjectIdentity(repo))).filter(
       (tombstone) => !store.getRepo(tombstone.repoId)
     )
     if (candidates.length === 0) {
       return
     }
+    // Read again: the folder may have been replaced while the removal settled.
+    const identity = await readProjectIdentity(repo)
     // The re-added project may itself have been removed while we waited.
     if (!store.getRepo(repo.id)) {
       return
