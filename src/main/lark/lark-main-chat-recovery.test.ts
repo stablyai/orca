@@ -9,6 +9,7 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import type { FakeLarkAppConfig } from './__tests__/fake-lark-http-types'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { LarkHostService } from './lark-host-service'
+import { createParentLookupBudget } from './lark-main-chat-recovery-state'
 import { LarkRestClient } from './lark-rest-client'
 
 const APP_ID = 'cli_a1b2c3d4e5f60903'
@@ -601,5 +602,131 @@ describe('Lark main_chat parent recovery authorization, lookup budget, and order
     expect(
       server!.getMessageRequests.slice(getsBefore).filter((r) => r.messageId === statusCardId)
     ).toEqual([])
+  })
+
+  it('recovers unpersisted parentId belonging to conversation B even when root_id points to stored conversation A', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const inst = await bootHost()
+
+    // Seed two stored main_chat conversations in CHAT_ID: A (rootMessageId=om_conv_A) and B (rootMessageId=om_conv_B).
+    inst.host.stateStore.upsertThread({
+      appId: APP_ID,
+      threadId: 'om_conv_A',
+      rootMessageId: 'om_conv_A',
+      chatId: CHAT_ID,
+      botId: 'bot-recovery',
+      replyMode: 'main_chat'
+    })
+    inst.host.stateStore.upsertThread({
+      appId: APP_ID,
+      threadId: 'om_conv_B',
+      rootMessageId: 'om_conv_B',
+      chatId: CHAT_ID,
+      botId: 'bot-recovery',
+      replyMode: 'main_chat'
+    })
+    await inst.host.stateStore.flush()
+
+    // B's preview card P was sent replying to om_conv_B (while quoting A propagated root_id=om_conv_A),
+    // and P's replyMessageId binding did not survive restart.
+    appConfig!.messagesById!['om_preview_B'] = [
+      {
+        message_id: 'om_preview_B',
+        chat_id: CHAT_ID,
+        parent_id: 'om_conv_B',
+        root_id: 'om_conv_A',
+        msg_type: 'interactive',
+        sender: { id: APP_ID, sender_type: 'app' },
+        body: { content: JSON.stringify({ title: 'B preview' }) }
+      }
+    ]
+    appConfig!.messagesById!['om_human_on_A'] = [
+      {
+        message_id: 'om_human_on_A',
+        chat_id: CHAT_ID,
+        parent_id: 'om_conv_A',
+        root_id: 'om_conv_A',
+        msg_type: 'text',
+        sender: { id: 'ou_owner', sender_type: 'user' },
+        body: { content: JSON.stringify({ text: 'Human comment in A' }) }
+      }
+    ]
+
+    // Follow-up referencing parent_id=om_preview_B and root_id=om_conv_A MUST recover P and route to B, NOT A!
+    await pushGroup(
+      'om_follow_B_via_root_A',
+      'continue conversation B',
+      { parent_id: 'om_preview_B', root_id: 'om_conv_A' },
+      false
+    )
+    await vi.waitFor(() => expect(inst.deliveries).toHaveLength(1))
+    expect(inst.deliveries[0]).toEqual({
+      kind: 'start',
+      externalId: `${APP_ID}:om_conv_B`,
+      deliveryId: 'om_follow_B_via_root_A'
+    })
+
+    // Direct reply to A's opening message (exact threadId match on parent_id) needs ZERO getMessage calls.
+    const getsAfterB = server!.getMessageRequests.length
+    await pushGroup(
+      'om_direct_reply_A',
+      'reply directly to A',
+      { parent_id: 'om_conv_A', root_id: 'om_conv_A' },
+      false
+    )
+    await vi.waitFor(() => expect(inst.deliveries).toHaveLength(2))
+    expect(inst.deliveries[1]).toEqual({
+      kind: 'start',
+      externalId: `${APP_ID}:om_conv_A`,
+      deliveryId: 'om_direct_reply_A'
+    })
+    expect(server!.getMessageRequests.slice(getsAfterB)).toEqual([])
+
+    // Reply to a non-own human message under root_id=om_conv_A still falls back to A after inspecting parent.
+    await pushGroup(
+      'om_human_fallback_A',
+      'continue A via human comment',
+      { parent_id: 'om_human_on_A', root_id: 'om_conv_A' },
+      false
+    )
+    await vi.waitFor(() => expect(inst.deliveries).toHaveLength(3))
+    expect(inst.deliveries[2]).toEqual({
+      kind: 'send',
+      externalId: `${APP_ID}:om_conv_A`,
+      deliveryId: 'om_human_fallback_A'
+    })
+  })
+
+  it('never evicts live per-chat lookup buckets at cap and reclaims expired buckets after window', () => {
+    let clock = 1_700_000_040_000
+    const consume = createParentLookupBudget(() => clock)
+
+    // Exhaust app_1 / chat_1's 10-lookup window.
+    for (let i = 0; i < 10; i += 1) {
+      expect(consume('app_1', 'chat_1')).toBe(true)
+    }
+    expect(consume('app_1', 'chat_1')).toBe(false)
+
+    // Fill the remaining 499 live chat bucket slots across other apps (each within its 50/60s app limit).
+    let filled = 0
+    for (let a = 2; a <= 12 && filled < 499; a += 1) {
+      for (let c = 0; c < 50 && filled < 499; c += 1) {
+        expect(consume(`app_${a}`, `chat_${c}`)).toBe(true)
+        filled += 1
+      }
+    }
+
+    // At 500 live buckets: a 501st unseen chat fails closed instead of evicting app_1/chat_1.
+    expect(consume('app_overflow', 'chat_501')).toBe(false)
+    // Live bucket for app_1/chat_1 MUST remain intact (still blocked at 10/10, never reset!).
+    expect(consume('app_1', 'chat_1')).toBe(false)
+    // app_2 hit its 50/60s app cap, while app_11 (49/50 app, 1/10 chat) still uses its live bucket at 500 cap.
+    expect(consume('app_2', 'chat_0')).toBe(false)
+    expect(consume('app_11', 'chat_0')).toBe(true)
+
+    // Advance past 60s window -> expired buckets are swept so both new and prior chats recover.
+    clock += 61_000
+    expect(consume('app_overflow', 'chat_501')).toBe(true)
+    expect(consume('app_1', 'chat_1')).toBe(true)
   })
 })

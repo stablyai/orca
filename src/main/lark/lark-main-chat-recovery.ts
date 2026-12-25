@@ -3,25 +3,27 @@ import type { Bot } from '../../shared/bot-types'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { isOwnLarkMessage } from './lark-action-context'
 import type { LarkAppCredential } from './lark-credential-store'
-import {
-  effectiveLarkGroupReplyMode,
-  findGroupThreadForEvent,
-  resolveLarkGroupThread
-} from './lark-group-reply-mode'
+import { effectiveLarkGroupReplyMode, findGroupThreadForEvent } from './lark-group-reply-mode'
 import { awaitWithinTimeout } from './lark-http-response'
 import {
   applyThreadHandledRecord,
+  buildLarkThreadContext,
   createParentLookupBudget,
   registerChatOpening,
   setThreadPendingPreviewRecord,
   type LarkThreadPendingPreview
 } from './lark-main-chat-recovery-state'
-import { isLarkAddressedToOther, larkConversationExternalId } from './lark-message-text'
+import { isLarkAddressedToOther } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore, LarkThreadRecord } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
-export { applyThreadHandledRecord, setThreadPendingPreviewRecord, type LarkThreadPendingPreview }
+export {
+  applyThreadHandledRecord,
+  buildLarkThreadContext,
+  setThreadPendingPreviewRecord,
+  type LarkThreadPendingPreview
+}
 
 const PARENT_LOOKUP_TIMEOUT_MS = 3_000
 const MAX_NON_OWN_PARENTS = 500
@@ -31,6 +33,17 @@ const chatOpenings = new WeakMap<Map<string, Promise<void>>, Map<string, Set<Pro
 
 const isMainChatRecord = (t: Pick<LarkThreadRecord, 'replyMode' | 'threadId'>): boolean =>
   effectiveLarkGroupReplyMode(t.replyMode, t.threadId) === 'main_chat'
+
+const hasExactParentBinding = (
+  stateStore: LarkStateStore,
+  appId: string,
+  parentId?: string
+): boolean =>
+  Boolean(
+    parentId &&
+    (stateStore.findThread(appId, { replyMessageId: parentId }) ||
+      stateStore.findThread(appId, { threadId: parentId }))
+  )
 
 function mapFor<V>(
   weak: WeakMap<Map<string, Promise<void>>, Map<string, V>>,
@@ -83,7 +96,7 @@ async function waitForGroupParent(
   hasMainChatInGroup: () => boolean,
   waitForOpenings?: readonly Promise<void>[]
 ): Promise<void> {
-  if (waitForOpenings && !findGroupThreadForEvent(deps.stateStore, event.appId, event)) {
+  if (waitForOpenings && !hasExactParentBinding(deps.stateStore, event.appId, event.parentId)) {
     await awaitWithinTimeout(Promise.allSettled(waitForOpenings), PARENT_LOOKUP_TIMEOUT_MS).catch(
       () => undefined
     )
@@ -92,9 +105,8 @@ async function waitForGroupParent(
     eligible &&
     event.parentId &&
     deps.resolveMainChatParent &&
-    !findGroupThreadForEvent(deps.stateStore, event.appId, event) &&
+    !hasExactParentBinding(deps.stateStore, event.appId, event.parentId) &&
     !pending(event.parentId) &&
-    !pending(event.rootId) &&
     hasMainChatInGroup()
   ) {
     await deps.resolveMainChatParent(app, event)
@@ -130,13 +142,21 @@ export async function runLarkGroupInOrder(
   const existingNow = !threadId
     ? findGroupThreadForEvent(deps.stateStore, appId, event)?.threadId
     : undefined
-  const unboundNow = !threadId && !existingNow && !pending(event.parentId) && !pending(event.rootId)
+  const unboundOpening =
+    !threadId && !existingNow && !pending(event.parentId) && !pending(event.rootId)
+  // Root-only matches must not suppress parent recovery when parentId itself is unrecorded.
+  const parentUnboundNow = Boolean(
+    !threadId &&
+    event.parentId &&
+    !hasExactParentBinding(deps.stateStore, appId, event.parentId) &&
+    !pending(event.parentId)
+  )
   const eligible = canRecoverMainChatParent(deps.getBot?.(app.botId), app, event, mentionedBot)
   const openingsMap = !threadId ? mapFor(chatOpenings, topicQueues) : undefined
   const activeOpenings = openingsMap?.get(chatKey)
   // Snapshot older openings before registering this opening so waits stay strictly acyclic.
   const waitForOpenings =
-    unboundNow && event.parentId && eligible && activeOpenings && activeOpenings.size > 0
+    parentUnboundNow && eligible && activeOpenings && activeOpenings.size > 0
       ? [...activeOpenings]
       : undefined
   const hasMainChatInGroup = (): boolean =>
@@ -144,15 +164,10 @@ export async function runLarkGroupInOrder(
       .listThreadsForApp(appId)
       .some((t) => t.chatId === event.chatId && isMainChatRecord(t))
   const needsRecoveryNow = Boolean(
-    unboundNow &&
-    event.parentId &&
-    deps.resolveMainChatParent &&
-    eligible &&
-    !deps.stateStore.findThread(appId, { replyMessageId: event.parentId }) &&
-    hasMainChatInGroup()
+    parentUnboundNow && deps.resolveMainChatParent && eligible && hasMainChatInGroup()
   )
   const finishOpening =
-    openingsMap && unboundNow && mentionedBot && eligible
+    openingsMap && unboundOpening && mentionedBot && eligible
       ? registerChatOpening(openingsMap, chatKey)
       : undefined
 
@@ -212,29 +227,6 @@ export async function runLarkGroupInOrder(
   }
 }
 
-export function buildLarkThreadContext(
-  deps: { stateStore: LarkStateStore },
-  appId: string,
-  event: Pick<LarkInboundMessageEvent, 'chatId' | 'threadId' | 'parentId' | 'rootId'>,
-  isGroup: boolean,
-  fallbackThread: LarkThreadRecord | null
-): {
-  active: LarkThreadRecord | null
-  place: { kind: 'group' | 'dm'; chatId: string; threadId?: string; externalId?: string }
-} {
-  const active = isGroup ? resolveLarkGroupThread(deps, appId, event, fallbackThread) : null
-  const muteThreadId = isGroup ? (active?.threadId ?? event.threadId ?? event.rootId) : undefined
-  return {
-    active,
-    place: {
-      kind: isGroup ? 'group' : 'dm',
-      chatId: event.chatId,
-      threadId: active?.threadId,
-      externalId: muteThreadId ? larkConversationExternalId(appId, muteThreadId) : undefined
-    }
-  }
-}
-
 /**
  * Self-heals an unpersisted main-chat bot reply binding (e.g. host crashed after Feishu published a
  * preview card but before disk flush completed) by inspecting GET /open-apis/im/v1/messages/:parentId.
@@ -267,7 +259,7 @@ export function createMainChatParentResolver(
       event.threadId ||
       event.chatType !== 'group' ||
       nonOwnParents.has(cacheKey) ||
-      stateStore.findThread(app.appId, { replyMessageId: parentId })
+      hasExactParentBinding(stateStore, app.appId, parentId)
     ) {
       return Promise.resolve()
     }

@@ -1,5 +1,8 @@
 // Pure state-record helpers and isolated per-chat/per-app lookup budget for main-chat recovery.
-import type { LarkThreadRecord } from './lark-state-store'
+import { resolveLarkGroupThread } from './lark-group-reply-mode'
+import { larkConversationExternalId } from './lark-message-text'
+import type { LarkStateStore, LarkThreadRecord } from './lark-state-store'
+import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 export type LarkThreadPendingPreview = {
   readonly cardMessageId?: string
@@ -76,19 +79,28 @@ export function createParentLookupBudget(
     if (recent.length === 0) {
       map.delete(key)
     } else {
-      map.delete(key)
       map.set(key, recent)
     }
     return recent
   }
 
-  const record = (map: Map<string, number[]>, key: string, recent: number[], ts: number): void => {
-    recent.push(ts)
-    map.delete(key)
-    map.set(key, recent)
-    if (map.size > MAX_BUDGET_BUCKETS) {
-      map.delete(map.keys().next().value!)
+  const sweepExpired = (map: Map<string, number[]>, cutoff: number): void => {
+    for (const [k, list] of map) {
+      const live = list.filter((t) => t > cutoff)
+      if (live.length === 0) {
+        map.delete(k)
+      } else if (live.length !== list.length) {
+        map.set(k, live)
+      }
     }
+  }
+
+  const ensureSlot = (map: Map<string, number[]>, key: string, cutoff: number): boolean => {
+    if (map.has(key) || map.size < MAX_BUDGET_BUCKETS) {
+      return true
+    }
+    sweepExpired(map, cutoff)
+    return map.size < MAX_BUDGET_BUCKETS
   }
 
   return (appId, chatId) => {
@@ -103,9 +115,37 @@ export function createParentLookupBudget(
     if (appRecent.length >= MAX_PARENT_LOOKUPS_PER_APP_WINDOW) {
       return false
     }
-    record(perChat, chatKey, chatRecent, ts)
-    record(perApp, appId, appRecent, ts)
+    if (!ensureSlot(perChat, chatKey, cutoff) || !ensureSlot(perApp, appId, cutoff)) {
+      return false
+    }
+    chatRecent.push(ts)
+    perChat.set(chatKey, chatRecent)
+    appRecent.push(ts)
+    perApp.set(appId, appRecent)
     return true
+  }
+}
+
+export function buildLarkThreadContext(
+  deps: { stateStore: LarkStateStore },
+  appId: string,
+  event: Pick<LarkInboundMessageEvent, 'chatId' | 'threadId' | 'parentId' | 'rootId'>,
+  isGroup: boolean,
+  fallbackThread: LarkThreadRecord | null
+): {
+  active: LarkThreadRecord | null
+  place: { kind: 'group' | 'dm'; chatId: string; threadId?: string; externalId?: string }
+} {
+  const active = isGroup ? resolveLarkGroupThread(deps, appId, event, fallbackThread) : null
+  const muteThreadId = isGroup ? (active?.threadId ?? event.threadId ?? event.rootId) : undefined
+  return {
+    active,
+    place: {
+      kind: isGroup ? 'group' : 'dm',
+      chatId: event.chatId,
+      threadId: active?.threadId,
+      externalId: muteThreadId ? larkConversationExternalId(appId, muteThreadId) : undefined
+    }
   }
 }
 
