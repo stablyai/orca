@@ -1,3 +1,4 @@
+import { groupedBy } from '../collections/grouped-by'
 import type { Bot } from '../bot-types'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
@@ -78,16 +79,75 @@ export function getBotHomes<B extends BotHomeOwner, W extends BotHomeWorkspace>(
   folderWorkspaces: readonly W[],
   placedAt?: BotPlacedAt<B>
 ): { bot: B; home: W }[] {
-  return sortBotsBySidebarOrder(bots, placedAt).flatMap((bot) => {
-    const home = folderWorkspaces.find((workspace) => isBotHome(workspace, bot))
-    return home ? [{ bot, home }] : []
-  })
+  if (bots.length === 0 || folderWorkspaces.length === 0) {
+    return []
+  }
+  const ordered = sortBotsBySidebarOrder(bots, placedAt)
+  const rows: { bot: B; home: W }[] = []
+  // Short lists are cheaper to scan directly.
+  const homes =
+    bots.length >= 6 && folderWorkspaces.length >= 24
+      ? indexBotHomes(bots, folderWorkspaces)
+      : undefined
+  for (const bot of ordered) {
+    const home = homes
+      ? homes.get(bot.folderWorkspaceId)?.get(bot.hostId)
+      : folderWorkspaces.find((workspace) => isBotHome(workspace, bot))
+    if (home) {
+      rows.push({ bot, home })
+    }
+  }
+  return rows
+}
+
+export function indexBotHomes<W extends BotHomeWorkspace>(
+  bots: readonly BotHomeOwner[],
+  folderWorkspaces: readonly W[]
+): Map<string, Map<ExecutionHostId, W | null>> {
+  // A null entry requests the first matching folder on that host.
+  const requested = new Map<string, Map<ExecutionHostId, W | null>>()
+  let remaining = 0
+  for (const bot of bots) {
+    let hosts = requested.get(bot.folderWorkspaceId)
+    if (!hosts) {
+      hosts = new Map()
+      requested.set(bot.folderWorkspaceId, hosts)
+    }
+    if (!hosts.has(bot.hostId)) {
+      hosts.set(bot.hostId, null)
+      remaining += 1
+    }
+  }
+  for (const workspace of folderWorkspaces) {
+    const hosts = requested.get(workspace.id)
+    if (!hosts) {
+      continue
+    }
+    const hostId = getRepoExecutionHostId(workspace)
+    if (hosts.get(hostId) === null) {
+      hosts.set(hostId, workspace)
+      remaining -= 1
+      if (remaining === 0) {
+        break
+      }
+    }
+  }
+  return requested
 }
 
 export type BotOwnerMatchTarget = {
   botId: string
   hostId: ExecutionHostId
   installationId?: string
+}
+
+function botStampKey(installationId: string, botId: string): string {
+  return `${installationId}\0${botId}`
+}
+
+function botStoreKey(hostId: Worktree['hostId'], botId: string): string | undefined {
+  const store = lineageStoreKeyOfRow({ id: '', hostId })
+  return store !== undefined ? `${store}\0${botId}` : undefined
 }
 
 /** Matches `row.botOwner` by `(installationId, botId)`, or same-store `botId` before installationId loads. */
@@ -98,11 +158,11 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
   const byStore = new Map<string, T>()
   for (const t of targets) {
     if (t.installationId) {
-      byQualified.set(`${t.installationId}\0${t.botId}`, t)
+      byQualified.set(botStampKey(t.installationId, t.botId), t)
     } else {
-      const store = lineageStoreKeyOfRow({ id: '', hostId: t.hostId })
-      if (store !== undefined) {
-        byStore.set(`${store}\0${t.botId}`, t)
+      const key = botStoreKey(t.hostId, t.botId)
+      if (key !== undefined) {
+        byStore.set(key, t)
       }
     }
   }
@@ -111,13 +171,18 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
     if (!owner || owner.released) {
       return undefined
     }
-    const exact = byQualified.get(`${owner.installationId}\0${owner.botId}`)
+    const exact = byQualified.get(botStampKey(owner.installationId, owner.botId))
     if (exact) {
       return exact
     }
-    const store = lineageStoreKeyOfRow({ id: '', hostId: row.hostId })
-    return store !== undefined ? byStore.get(`${store}\0${owner.botId}`) : undefined
+    const key = botStoreKey(row.hostId, owner.botId)
+    return key !== undefined ? byStore.get(key) : undefined
   }
+}
+
+/** True when a stamped workspace was created top-level without a parent lineage link. */
+export function isTopLevelBotWorkspace(row: Pick<Worktree, 'botOwner'>): boolean {
+  return row.botOwner?.placement === 'top-level'
 }
 
 export type BotWorkerStampedInput = {
@@ -125,8 +190,38 @@ export type BotWorkerStampedInput = {
   owner: BotOwnerMatchTarget
 }
 
-/** One bot's sidebar workspaces: direct home children plus every row stamped for this bot,
- *  deduplicating stamped descendants beneath their owning parent. */
+/** Limit each bot to its candidate stamps. Matching still checks the host and release state. */
+export function createBotWorkerStampsLookup(
+  rows: readonly Worktree[],
+  ownerCount?: number
+): (owner: BotOwnerMatchTarget) => BotWorkerStampedInput {
+  if ((ownerCount !== undefined && ownerCount <= 1) || rows.length === 0) {
+    return (owner) => ({ owner, rows })
+  }
+  let byInstallation: Map<string | undefined, Worktree[]> | undefined
+  let byStore: Map<string | undefined, Worktree[]> | undefined
+  return (owner) => {
+    if (owner.installationId) {
+      byInstallation ??= groupedBy(
+        rows,
+        (row) => row.botOwner && botStampKey(row.botOwner.installationId, row.botOwner.botId)
+      )
+      return {
+        owner,
+        rows: byInstallation.get(botStampKey(owner.installationId, owner.botId)) ?? []
+      }
+    }
+    byStore ??= groupedBy(
+      rows,
+      (row) => row.botOwner && botStoreKey(row.hostId, row.botOwner.botId)
+    )
+    const key = botStoreKey(owner.hostId, owner.botId)
+    return { owner, rows: key === undefined ? [] : (byStore.get(key) ?? []) }
+  }
+}
+
+/** One bot's sidebar workspaces: direct home children plus every row stamped for this bot
+ *  (including top-level creates), deduplicating stamped descendants beneath their owning parent. */
 export function getBotWorkerWorktrees(
   home: BotHomeWorkspace,
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
@@ -191,8 +286,8 @@ export function getBotWorkerWorktrees(
   return buildWorktreeLineageTree(roots, childrenOf)
 }
 
-/** Host identities of the worktrees the Bots section lists: stamped owners first, then the legacy chain walk. */
-export function getBotListedWorktreeIdentities(
+/** Host identities hidden from Projects while Hide bot workspaces is on: bot-listed rows plus top-level creates. */
+export function getBotHiddenWorktreeIdentities(
   homes: readonly BotHomeWorkspace[],
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
   stamped?: { rows: readonly Worktree[]; owners: readonly BotOwnerMatchTarget[] }

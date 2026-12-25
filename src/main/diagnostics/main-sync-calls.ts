@@ -164,7 +164,7 @@ function fileName(path: string): string {
 }
 
 function isPathSource(source: string): boolean {
-  return source === 'fsync' || source.startsWith('fs.')
+  return source === 'fsync' || source.startsWith('fs.') || source.startsWith('child_process.')
 }
 
 export function resetSyncCallsForTests(): void {

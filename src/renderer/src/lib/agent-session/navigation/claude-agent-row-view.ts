@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
@@ -155,15 +155,20 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
       )
     } else if (result.status === 'unsupported') {
       toast.info(
-        parentDestination
+        result.reason === 'policy-blocked'
           ? translate(
-              'auto.lib.claudeAgentRowView.parentNavigationSetup',
-              'Claude could not open the parent conversation. Enable subagent navigation in Settings → Agents, then restart Claude in this pane.'
+              'auto.lib.claudeAgentRowView.subagentNavigationPolicyBlocked',
+              'Your organization’s Claude policy blocks plugins, so Orca can’t open subagents from the sidebar.'
             )
-          : translate(
-              'auto.lib.claudeAgentRowView.subagentNavigationSetup',
-              'Enable Claude subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.'
-            )
+          : parentDestination
+            ? translate(
+                'auto.lib.claudeAgentRowView.parentNavigationSetup',
+                'Claude could not open the parent conversation. Enable subagent navigation in Settings → Agents, then restart Claude in this pane.'
+              )
+            : translate(
+                'auto.lib.claudeAgentRowView.subagentNavigationSetup',
+                'Enable Claude CLI subagent shortcuts in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.'
+              )
       )
     } else {
       toast.info(viewFailure(parentDestination))

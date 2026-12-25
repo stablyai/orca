@@ -10,12 +10,13 @@ import {
   getConsentState,
   setOptIn as telemetrySetOptIn
 } from '../../../diagnostics/telemetry/telemetry'
-import { useAppStore } from '../../../store/index'
 import { PrivacyDiagnosticsSection } from './PrivacyDiagnosticsSection'
 import { PRIVACY_SETTING_ANCHORS } from './privacy-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { appStoreActions } from '@/store/actions'
+import { SettingScopeLabel, usePickedSettingsHostName } from '../host-scope/setting-scope-label'
 
 export type EnvBlockedReason = 'do_not_track' | 'orca_disabled' | 'ci'
 export type BlockedReason = { kind: 'env'; reason: EnvBlockedReason }
@@ -57,10 +58,11 @@ export function computeBlockedReason(consent: TelemetryConsentState | null): Blo
 
 export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const pickedHost = usePickedSettingsHostName()
   const [consent, setConsent] = useState<TelemetryConsentState | null>(null)
   const [inFlight, setInFlight] = useState(false)
   const mountedRef = useMountedRef()
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
+  const fetchSettings = appStoreActions.fetchSettings
 
   useEffect(() => {
     let stale = false
@@ -100,16 +102,17 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
         className="flex items-center justify-between gap-4 py-2"
       >
         <div className="space-y-0.5">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ShieldCheck className="size-4" />
             <Label>
               {t('auto.components.settings.PrivacyPane.fe904ac984', 'Share anonymous usage data')}
             </Label>
+            <SettingScopeLabel setting="telemetry" />
           </div>
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.PrivacyPane.8bfdd23a88',
-              'Help us figure out what to build next. Orca sends anonymous counts of which features you use and where things break.'
+              'Send anonymous feature usage and error counts to help improve Orca.'
             )}{' '}
             <button
               type="button"
@@ -119,6 +122,14 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
               {t('auto.components.settings.PrivacyPane.77410e0566', 'Privacy policy')}
             </button>
           </p>
+          {pickedHost === null ? null : (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'components.settings.hostScope.usageDataThisComputer',
+                'This switch covers only this computer. Servers Orca sets up over WSL or SSH don’t send anonymous usage data themselves. Another computer running the Orca app has its own switch.'
+              )}
+            </p>
+          )}
         </div>
         <Switch
           checked={toggleChecked}

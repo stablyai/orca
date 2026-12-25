@@ -5,6 +5,7 @@ import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native
 import { nativeChatSlotCopyText } from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
+import type { NativeChatReplyBot } from '../../composer/reply/native-chat-reply-context'
 
 /** Answers and approval choices reveal at the press; Stop and dismissing a prompt do not. */
 export function useNativeChatInteractiveSendReveal(
@@ -62,6 +63,8 @@ export type NativeChatMessageListHandle = {
   revealFindRow: (messageId: string, onFailed?: () => void) => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
   messageCopyText: (messageId: string) => string | null
+  /** The group member who wrote this message, whom a Reply to it addresses. */
+  messageReplyBot?: (messageId: string) => NativeChatReplyBot | null
 }
 
 /** This pane's own transcript; an unmounted pane's reveal reaches nothing, a hidden one's waits until shown. */

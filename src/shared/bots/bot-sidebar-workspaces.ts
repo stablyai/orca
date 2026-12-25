@@ -2,7 +2,7 @@ import { visibleWithOverflow } from '../list-overflow'
 import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
 
 /** Lines a bot shows before "Show N more". */
-export const BOT_ACTIVE_WORKSPACE_LINE_LIMIT = 8
+const BOT_ACTIVE_WORKSPACE_LINE_LIMIT = 8
 
 /** The lines shown before "Show N more": the first few, plus the open one wherever it ranks. */
 export function capBotWorkspaceLines<T>(
@@ -25,30 +25,25 @@ export function botWorkerWorkspaceStatus(
   return status === 'permission' && !agentAsks ? 'active' : status
 }
 
-export type BotWorkspaceLiveCounts = { permission: number; working: number; failed: number }
+export type BotWorkspaceLiveCounts = { permission: number; working: number }
 
-/** What a folded bot row shows: how many of its workspaces need you, are working, or failed. */
-export function countLiveBotWorkspaces(
-  statuses: readonly WorktreeStatus[]
-): BotWorkspaceLiveCounts {
-  const counts: BotWorkspaceLiveCounts = { permission: 0, working: 0, failed: 0 }
+/** What a folded bot row shows: how many of its workspaces need you or are working. */
+export function countLiveBotWorkspaces(statuses: Iterable<WorktreeStatus>): BotWorkspaceLiveCounts {
+  const counts: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
   for (const status of statuses) {
     if (status === 'permission') {
       counts.permission += 1
     } else if (status === 'working' || status === 'monitoring') {
       counts.working += 1
-    } else if (status === 'failed') {
-      counts.failed += 1
     }
   }
   return counts
 }
 
-/** A folded bot's glyph: its most urgent live workspace's status, or none. */
-export function botFoldLiveStatus(
-  counts: BotWorkspaceLiveCounts
-): 'permission' | 'working' | 'failed' | null {
-  return (['permission', 'working', 'failed'] as const).find((status) => counts[status] > 0) ?? null
+/** A folded bot's glyph: its most urgent live workspace's status, or none. A failure is news for the
+ *  bot that started the worker, so only the worker's own line marks it. */
+export function botFoldLiveStatus(counts: BotWorkspaceLiveCounts): 'permission' | 'working' | null {
+  return (['permission', 'working'] as const).find((status) => counts[status] > 0) ?? null
 }
 
 /** The bot's dot: the busiest of the bot and its workspaces, needs you over working. */
@@ -64,7 +59,7 @@ export function rollUpBotStatus(
 }
 
 /** Agent kinds a bot worker line shows by logo before "+N". */
-export const BOT_WORKSPACE_LINE_AGENT_KINDS = 2
+const BOT_WORKSPACE_LINE_AGENT_KINDS = 2
 /** A worker line's logos overlap as a small stack: each logo's size, how far the next one starts, and the clear gap between them. */
 export const BOT_WORKSPACE_LINE_LOGO = { size: 12, step: 8, gap: 1.5 } as const
 
@@ -80,17 +75,16 @@ export type BotWorkspaceLineAgent = {
 
 type LineAgentInput = { agentType: string | null | undefined; subagent: boolean; state: string }
 
-const needsYou = (agent: LineAgentInput): boolean =>
-  agent.state === 'blocked' || agent.state === 'waiting'
+export const botLineAgentNeedsYou = (state: string): boolean =>
+  state === 'blocked' || state === 'waiting'
 
-const kindOf = (agent: LineAgentInput): string =>
+const kindOf = (agent: Pick<LineAgentInput, 'agentType'>): string =>
   agent.agentType && agent.agentType !== 'unknown' ? agent.agentType : 'unknown'
 
-/** Top-level agents only: a subagent works for its parent. Null when no agent works there. */
-export function botWorkspaceLineAgent(
-  agents: readonly LineAgentInput[]
-): BotWorkspaceLineAgent | null {
-  const own = agents.filter((agent) => !agent.subagent)
+// Logo placement depends only on kind. Only the remaining agents can change the +N indicator.
+export function groupBotLineAgents<T extends Pick<LineAgentInput, 'agentType'>>(
+  own: readonly T[]
+): { agentTypes: string[]; others: T[] } | null {
   if (own.length === 0) {
     return null
   }
@@ -105,5 +99,5 @@ export function botWorkspaceLineAgent(
   const kinds = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)!)
   const agentTypes = kinds.length > 0 ? kinds.slice(0, BOT_WORKSPACE_LINE_AGENT_KINDS) : ['unknown']
   const others = own.filter((agent) => !agentTypes.includes(kindOf(agent)))
-  return { agentTypes, others: others.length, othersNeedYou: others.some(needsYou) }
+  return { agentTypes, others }
 }

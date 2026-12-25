@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 
 /**
  * What a drawn panel needs from its host beyond events: plugin image files (as object URLs the
@@ -10,7 +11,7 @@ export type PluginDeclarativeHostServices = {
   /** Ends one `loadImage` (pass what it returned), so the host may drop a URL nothing shows. */
   releaseImage?: (path: string, pending: Promise<string | null>) => void
   /** Opens an `http(s):`/`mailto:` URL once the control carrying `gestureId` has settled. */
-  openLink?: (href: string, gestureId: string) => void
+  openLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
   /** Changes with each tree the plugin sends. An `orca-image:` image Orca had dropped asks again
    *  then, so it shows once the worker registered it again. */
   treeKey?: unknown

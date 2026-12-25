@@ -128,19 +128,18 @@ export function MobileStateButton({
   }
   // The page ignores hitSlop, so the 44 pt target is real padding around the 32 pt button.
   return (
-    <Pressable {...a11y} style={styles.actionTarget}>
-      {({ pressed }) => (
-        <View
-          style={[
-            styles.action,
-            styles.actionInTarget,
-            pressed && styles.actionPressed,
-            disabled && styles.actionDisabled
-          ]}
-        >
-          <Text style={styles.actionText}>{label}</Text>
-        </View>
-      )}
+    <Pressable
+      {...a11y}
+      // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
+      style={({ pressed }) => [
+        styles.actionTarget,
+        pressed && styles.actionPressed,
+        disabled && styles.actionDisabled
+      ]}
+    >
+      <View style={[styles.action, styles.actionInTarget]}>
+        <Text style={styles.actionText}>{label}</Text>
+      </View>
     </Pressable>
   )
 }
@@ -176,11 +175,13 @@ export function MobileLoadErrorState({
   error,
   title,
   onRetry,
+  action,
   bottomInset
 }: {
   error: unknown
   title?: string
   onRetry?: (() => void) | null
+  action?: MobileStateAction | null
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
@@ -191,7 +192,13 @@ export function MobileLoadErrorState({
       title={title ?? t('common.loadError.title', 'Unable to Load')}
       message={message}
       details={details}
-      action={onRetry ? { label: t('common.retry', 'Retry'), onPress: onRetry } : null}
+      action={
+        action !== undefined
+          ? action
+          : onRetry
+            ? { label: t('common.retry', 'Retry'), onPress: onRetry }
+            : null
+      }
       bottomInset={bottomInset}
     />
   )
@@ -237,11 +244,13 @@ export function MobileNoMatchState({
   message,
   onClear,
   clearLabel,
+  secondaryAction,
   bottomInset
 }: {
   message?: string
   onClear?: (() => void) | null
   clearLabel?: string
+  secondaryAction?: MobileStateAction | null
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
@@ -258,6 +267,7 @@ export function MobileNoMatchState({
             }
           : null
       }
+      secondaryAction={secondaryAction}
       bottomInset={bottomInset}
     />
   )

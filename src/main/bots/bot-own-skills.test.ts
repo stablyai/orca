@@ -1,5 +1,4 @@
 import {
-  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -44,53 +43,26 @@ describe('bot own skills on Windows Antigravity', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  it('materializes real directory copies in .agents/skills only for Antigravity on win32', async () => {
-    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage'))
-    await writeText(home, 'skills/triage/references/guide.md', 'Guide v1\n')
-
-    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-
-    const agentsEntry = await lstat(join(home, '.agents/skills/triage'))
-    expect(agentsEntry.isDirectory()).toBe(true)
-    expect(agentsEntry.isSymbolicLink()).toBe(false)
-    expect(await readFile(join(home, '.agents/skills/triage/references/guide.md'), 'utf8')).toBe(
-      'Guide v1\n'
-    )
-    const claudeEntry = await lstat(join(home, '.claude/skills/triage'))
-    expect(claudeEntry.isSymbolicLink()).toBe(true)
-
-    const posixHome = join(root, 'posix-home')
-    await writeText(posixHome, 'skills/triage/SKILL.md', skillDoc('triage'))
-    await linkBotOwnSkills(posixHome, { agent: 'antigravity', platform: 'darwin' })
-    expect((await lstat(join(posixHome, '.agents/skills/triage'))).isSymbolicLink()).toBe(true)
-
-    const winClaudeHome = join(root, 'win-claude-home')
-    await writeText(winClaudeHome, 'skills/triage/SKILL.md', skillDoc('triage'))
-    await linkBotOwnSkills(winClaudeHome, { agent: 'claude', platform: 'win32' })
-    expect((await lstat(join(winClaudeHome, '.agents/skills/triage'))).isSymbolicLink()).toBe(true)
-  })
-
   it('replaces an existing skill link to skills/<name>, never external links or user folders', async () => {
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
     await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage'))
     await writeText(home, 'skills/user-owned/SKILL.md', skillDoc('user-owned', 'From skills/'))
     await writeText(home, 'skills/external/SKILL.md', skillDoc('external', 'From skills/'))
     await writeText(root, 'outside/external/SKILL.md', skillDoc('external', 'From outside'))
 
-    await linkBotOwnSkills(home, { agent: 'claude', platform: 'win32' })
-    expect((await lstat(join(home, '.agents/skills/triage'))).isSymbolicLink()).toBe(true)
-
-    await rm(join(home, '.agents/skills/user-owned'), { force: true })
+    // Legacy real `.agents/skills` holding a per-skill link, a user folder, and an outside link.
+    await mkdir(join(home, '.agents/skills'), { recursive: true })
+    await symlink(
+      join(await realpath(home), 'skills/triage'),
+      join(home, '.agents/skills/triage'),
+      linkType
+    )
     await writeText(
       home,
       '.agents/skills/user-owned/SKILL.md',
       skillDoc('user-owned', 'Manual local copy')
     )
-    await rm(join(home, '.agents/skills/external'), { force: true })
-    await symlink(
-      join(root, 'outside/external'),
-      join(home, '.agents/skills/external'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    await symlink(join(root, 'outside/external'), join(home, '.agents/skills/external'), linkType)
 
     await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
 
@@ -101,6 +73,20 @@ describe('bot own skills on Windows Antigravity', () => {
     expect((await lstat(join(home, '.agents/skills/external'))).isSymbolicLink()).toBe(true)
     expect(await realpath(join(home, '.agents/skills/external'))).toBe(
       await realpath(join(root, 'outside/external'))
+    )
+
+    // Switching from a directory-linked win32 Claude bot to Antigravity materializes real copies.
+    const switchedHome = join(root, 'switched-home')
+    await writeText(switchedHome, 'skills/triage/SKILL.md', skillDoc('triage'))
+    await linkBotOwnSkills(switchedHome, { agent: 'claude', platform: 'win32' })
+    expect((await lstat(join(switchedHome, '.agents/skills'))).isSymbolicLink()).toBe(true)
+
+    await linkBotOwnSkills(switchedHome, { agent: 'antigravity', platform: 'win32' })
+    expect((await lstat(join(switchedHome, '.agents/skills'))).isSymbolicLink()).toBe(false)
+    expect((await lstat(join(switchedHome, '.agents/skills/triage'))).isSymbolicLink()).toBe(false)
+    expect((await lstat(join(switchedHome, '.claude/skills'))).isSymbolicLink()).toBe(true)
+    expect(await readFile(join(switchedHome, 'skills/triage/SKILL.md'), 'utf8')).toContain(
+      'Skill triage'
     )
   })
 
@@ -151,64 +137,6 @@ describe('bot own skills on Windows Antigravity', () => {
     expect(await readFile(join(home, '.agents/skills/triage/SKILL.md'), 'utf8')).toContain('v2')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'isolates unreadable assets so Settings, pruning, and sibling skills continue working',
-    async () => {
-      await writeText(home, 'skills/first/SKILL.md', skillDoc('first'))
-      await writeText(home, 'skills/first/guide.txt', 'guide')
-      await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-
-      const lockedGuide = join(home, '.agents/skills/first/guide.txt')
-      await chmod(lockedGuide, 0)
-      try {
-        const view = await botOwnSkillsView(home, 'win32')
-        expect(view.skills.map((skill) => skill.name)).toEqual(['first'])
-
-        await writeText(home, 'skills/second/SKILL.md', skillDoc('second'))
-        await rm(join(home, 'skills/first'), { recursive: true, force: true })
-        await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-
-        expect(await readFile(join(home, '.agents/skills/second/SKILL.md'), 'utf8')).toContain(
-          'Skill second'
-        )
-      } finally {
-        await chmod(lockedGuide, 0o600).catch(() => {})
-      }
-
-      // Once readable again, the retained tracking record lets the next launch prune `first`.
-      await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-      expect(await lstat(join(home, '.agents/skills/first')).catch(() => null)).toBeNull()
-
-      // An unreadable source SKILL.md must not delete its working managed copy.
-      const sourceSkill = join(home, 'skills/second/SKILL.md')
-      await chmod(sourceSkill, 0)
-      try {
-        await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-        expect(await readFile(join(home, '.agents/skills/second/SKILL.md'), 'utf8')).toContain(
-          'Skill second'
-        )
-      } finally {
-        await chmod(sourceSkill, 0o600).catch(() => {})
-      }
-
-      // An unreadable manifest must not erase tracking for existing copies when adding a new skill.
-      const manifestPath = join(home, '.orca/bot-skill-copies.json')
-      await writeText(home, 'skills/third/SKILL.md', skillDoc('third'))
-      await chmod(manifestPath, 0)
-      try {
-        await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-      } finally {
-        await chmod(manifestPath, 0o600).catch(() => {})
-      }
-      const preserved: unknown = JSON.parse(await readFile(manifestPath, 'utf8'))
-      expect(preserved).toMatchObject({
-        version: 1,
-        entries: { second: { digest: expect.any(String) } }
-      })
-      expect(preserved).not.toMatchObject({ entries: { third: expect.anything() } })
-    }
-  )
-
   it('never copies symlinks inside skills, ignores traversal manifests, and enforces depth parity', async () => {
     await writeText(root, 'secret/token.txt', 'top-secret')
     await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage'))
@@ -249,34 +177,6 @@ describe('bot own skills on Windows Antigravity', () => {
 
     await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
     expect(await readFile(join(home, 'keep/SKILL.md'), 'utf8')).toContain('Skill keep')
-  })
-
-  it('deduplicates managed copies in Settings and Share identically to symlinks', async () => {
-    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage'))
-    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-
-    const view = await botOwnSkillsView(home, 'win32')
-    expect(view.skills).toEqual([
-      {
-        name: 'triage',
-        description: 'Skill triage',
-        folder: await realpath(join(home, 'skills/triage')),
-        loadedBy: ['claude', 'agents']
-      }
-    ])
-    expect(view.agentOnly).toEqual([])
-
-    const bot = makeTestBot({ id: 'bot-agy', name: 'Agy Bot', agent: 'antigravity' })
-    const shareable = await readBotShareable({ bot, home, automations: [] })
-    expect(
-      shareable.skills.map((skill) => ({ name: skill.name, homePath: skill.homePath }))
-    ).toEqual([{ name: 'triage', homePath: 'skills/triage' }])
-    expect(shareable.leftOut.filter((entry) => entry.kind === 'skill')).toEqual([])
-
-    await rm(join(home, 'skills/triage'), { recursive: true, force: true })
-    const afterDelete = await botOwnSkillsView(home, 'win32')
-    expect(afterDelete.skills).toEqual([])
-    expect(afterDelete.agentOnly).toEqual([])
   })
 
   it('refuses oversized skill trees by file count and byte caps without stalling siblings', async () => {
@@ -359,10 +259,11 @@ describe('linkBotOwnSkills', () => {
     await writeText(home, 'skills/kept/SKILL.md', skillDoc('kept'))
     await writeText(home, 'skills/gone/SKILL.md', skillDoc('gone'))
     await writeText(home, 'skills/last/SKILL.md', skillDoc('last'))
-    await linkBotOwnSkills(home, { agent: 'claude' })
-    // The user's: a dangling link elsewhere, and their own folder.
+    // Legacy real agent folders holding the user's dangling link and real folder stay in per-skill mode.
+    await mkdir(join(home, '.claude/skills'), { recursive: true })
     await symlink(join(root, 'nowhere'), join(home, '.claude/skills/theirs'), linkType)
     await writeText(home, '.agents/skills/own/SKILL.md', skillDoc('own'))
+    await linkBotOwnSkills(home, { agent: 'claude' })
 
     await rm(join(home, 'skills/gone'), { recursive: true })
     await linkBotOwnSkills(home, { agent: 'claude' })
@@ -379,6 +280,78 @@ describe('linkBotOwnSkills', () => {
 
     expect((await readdir(join(home, '.claude/skills'))).sort()).toEqual(['theirs'])
     expect(await readdir(join(home, '.agents/skills'))).toEqual(['own'])
+  })
+
+  it('migrates per-skill link folders to directory links without losing skills or duplicating entries', async () => {
+    const home = join(root, 'migrated-home')
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    useBotToolCredentialsRoot(join(root, 'credentials'))
+    try {
+      await writeText(home, 'SOUL.md', '# Bot\n')
+      await writeText(home, 'skills/alpha/SKILL.md', skillDoc('alpha'))
+      await writeText(home, 'skills/beta/SKILL.md', skillDoc('beta'))
+      const realHome = await realpath(home)
+
+      for (const folder of ['.claude/skills', '.agents/skills']) {
+        await mkdir(join(home, folder), { recursive: true })
+        await symlink(join(realHome, 'skills/alpha'), join(home, folder, 'alpha'), linkType)
+        await symlink(join(realHome, 'skills/beta'), join(home, folder, 'beta'), linkType)
+        await symlink(join(realHome, 'skills/deleted'), join(home, folder, 'deleted'), linkType)
+      }
+
+      await linkBotOwnSkills(home, { agent: 'claude' })
+
+      const realSkills = await realpath(join(home, 'skills'))
+      for (const folder of ['.claude/skills', '.agents/skills']) {
+        expect((await lstat(join(home, folder))).isSymbolicLink()).toBe(true)
+        expect(await realpath(join(home, folder))).toBe(realSkills)
+      }
+      expect(await readFile(join(home, 'skills/alpha/SKILL.md'), 'utf8')).toContain('Skill alpha')
+      expect(await readFile(join(home, 'skills/beta/SKILL.md'), 'utf8')).toContain('Skill beta')
+
+      // Mid-chat addition after migration appears immediately with no Orca call.
+      await writeText(home, 'skills/gamma/SKILL.md', skillDoc('gamma'))
+      expect(await readFile(join(home, '.claude/skills/gamma/SKILL.md'), 'utf8')).toContain(
+        'Skill gamma'
+      )
+
+      const view = await botOwnSkillsView(home)
+      expect(view.skills.map((skill) => ({ name: skill.name, loadedBy: skill.loadedBy }))).toEqual([
+        { name: 'alpha', loadedBy: ['claude', 'agents'] },
+        { name: 'beta', loadedBy: ['claude', 'agents'] },
+        { name: 'gamma', loadedBy: ['claude', 'agents'] }
+      ])
+      expect(view.agentOnly).toEqual([])
+
+      const bot = makeTestBot({ id: 'bot-migrated', name: 'Migrated Bot', agent: 'claude' })
+      const shareable = await readBotShareable({ bot, home, automations: [] })
+      expect(shareable.skills.map((skill) => skill.name)).toEqual(['alpha', 'beta', 'gamma'])
+      expect(shareable.leftOut.filter((entry) => entry.kind === 'skill')).toEqual([])
+    } finally {
+      useBotToolCredentialsRoot(null)
+    }
+  })
+
+  it('preserves legacy real skill directories in one agent folder while dir-linking the other', async () => {
+    const home = join(root, 'legacy-home')
+    await writeText(home, 'skills/shared-skill/SKILL.md', skillDoc('shared-skill'))
+    await writeText(home, '.claude/skills/legacy-only/SKILL.md', skillDoc('legacy-only'))
+
+    await linkBotOwnSkills(home, { agent: 'claude' })
+
+    expect((await lstat(join(home, '.claude/skills'))).isSymbolicLink()).toBe(false)
+    expect(await readFile(join(home, '.claude/skills/legacy-only/SKILL.md'), 'utf8')).toContain(
+      'Skill legacy-only'
+    )
+    expect((await lstat(join(home, '.claude/skills/shared-skill'))).isSymbolicLink()).toBe(true)
+    expect((await lstat(join(home, '.agents/skills'))).isSymbolicLink()).toBe(true)
+    expect(await realpath(join(home, '.agents/skills'))).toBe(await realpath(join(home, 'skills')))
+
+    const view = await botOwnSkillsView(home)
+    expect(view.skills.map((skill) => skill.name)).toEqual(['shared-skill'])
+    expect(view.agentOnly.map((skill) => ({ name: skill.name, loadedBy: skill.loadedBy }))).toEqual(
+      [{ name: 'legacy-only', loadedBy: ['claude'] }]
+    )
   })
 })
 

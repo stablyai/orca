@@ -1,4 +1,5 @@
 import type { DomTextSearchScope } from '@/lib/text-search/dom-text-search-highlights'
+import { nativeChatDockFade } from '../../appearance/native-chat-dock-fade'
 
 // Share visibility rules between picking and revealing so a match deemed visible is never needlessly scrolled.
 
@@ -28,6 +29,8 @@ function outside(rect: Box, box: Box): boolean {
 }
 
 export type NativeChatFindGeometry = {
+  /** The transcript's view above its end fade. */
+  view: () => Box
   /** Fully inside the transcript's view and every scroll box around it, and not under the bar. */
   inView: (match: Range, bar: Box | null) => boolean
   /** Cut off by a box that cannot scroll (a folded prompt, a truncated label): never shown. */
@@ -62,11 +65,19 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
   }
   const clipsOfMatch = (match: Range): readonly Clip[] =>
     clipsOf(match.startContainer.parentElement)
+  let fade: number | undefined
+  // Text under the transcript's end fade is dimmed, so a match there still needs scrolling into view.
+  const view = (): Box => {
+    const rect = transcript.getBoundingClientRect()
+    fade ??= nativeChatDockFade(transcript)
+    return { top: rect.top, bottom: rect.bottom - fade, left: rect.left, right: rect.right }
+  }
   return {
+    view,
     inView: (match, bar) => {
       const rect = match.getBoundingClientRect()
       return (
-        within(rect, transcript.getBoundingClientRect()) &&
+        within(rect, view()) &&
         !(bar && overlaps(rect, bar)) &&
         clipsOfMatch(match).every(
           (clip) => !clip.scrolls || within(rect, clip.element.getBoundingClientRect())

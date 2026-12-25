@@ -1,0 +1,120 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  REMOTE_SERVER_UPDATE_CAPABILITY,
+  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
+} from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RemoteServerPolicyContext,
+  RemoteServerReleaseDeps
+} from '../../../updater/releases/remote-server-release-policy'
+import type { PlatformManifestStatus } from '../../../updater/releases/updater-release-readiness'
+import type { TeamUpdatePolicy } from '../../../updater/releases/updater-release-policy'
+import { enforceRemoteServerUpdaterPolicy } from './remote-server-updater-policy-gate'
+
+vi.mock('electron', () => ({ app: { isPackaged: true, getVersion: () => '2.0.0' } }))
+
+const ready: PlatformManifestStatus = { readiness: 'ready', daemonProtocolVersion: null }
+
+function hostStatus(overrides: Partial<RuntimeStatus> = {}): RuntimeStatus {
+  return {
+    runtimeId: 'rt_host',
+    rendererGraphEpoch: 1,
+    graphStatus: 'ready',
+    authoritativeWindowId: null,
+    desktopWindowStatus: 'available',
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    runtimeProtocolVersion: 3,
+    minCompatibleRuntimeClientVersion: 2,
+    appVersion: '2.0.0',
+    hostPlatform: 'linux',
+    capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY, REMOTE_SERVER_UPDATE_PINNED_CAPABILITY],
+    remoteUpdateSupport: { installMode: 'interactive', automatic: true, reason: 'available' },
+    ...overrides
+  }
+}
+
+function policy(teamPolicy?: TeamUpdatePolicy): () => RemoteServerPolicyContext {
+  return () => ({ teamPolicy, emergencyFloor: null, memberChannel: null, getUpdateDelayDays: null })
+}
+
+function check(options: {
+  params: Record<string, unknown>
+  team?: TeamUpdatePolicy
+  status?: RuntimeStatus | null
+  probe?: PlatformManifestStatus
+  fetchReleaseTags?: RemoteServerReleaseDeps['fetchReleaseTags']
+}) {
+  const resolveTarget = vi.fn()
+  const probeTagReadiness = vi.fn(async () => options.probe ?? ready)
+  const decision = enforceRemoteServerUpdaterPolicy({
+    method: 'updater.check',
+    params: options.params,
+    runtimeId: 'rt_host',
+    getPolicyContext: policy(options.team),
+    getHostStatus: async () => (options.status === undefined ? hostStatus() : options.status),
+    resolveTarget,
+    deps: {
+      probeTagReadiness,
+      fetchReleaseTags: options.fetchReleaseTags,
+      now: () => Date.UTC(2026, 11, 1)
+    }
+  })
+  return { decision, resolveTarget, probeTagReadiness }
+}
+
+const refusal = (code: string) => ({ kind: 'respond', response: { ok: false, error: { code } } })
+
+describe('exact remote update target', () => {
+  it('refuses an rc target on a stable-only team and a perf target without the perf opt-in', async () => {
+    await expect(
+      check({
+        params: { targetTag: 'v2.1.0-rc.1' },
+        team: { orgIds: ['org'], updateChannel: 'stable' }
+      }).decision
+    ).resolves.toMatchObject(refusal('remote_update_policy_blocked'))
+    await expect(
+      check({ params: { targetTag: 'v2.1.0-rc.1.perf' } }).decision
+    ).resolves.toMatchObject(refusal('remote_update_policy_blocked'))
+    await expect(
+      check({ params: { targetTag: 'v2.1.0-rc.1.perf', includePerfPrerelease: true } }).decision
+    ).resolves.toEqual({
+      kind: 'forward',
+      params: { targetTag: 'v2.1.0-rc.1.perf', includePerfPrerelease: true },
+      validatedRuntimeId: 'rt_host'
+    })
+  })
+
+  it('refuses a release still inside the team delay and forwards it once aged out', async () => {
+    const team = { orgIds: ['org'], updateDelayDays: 7 }
+    const delayed = (oldEnough: boolean) => async () => ({
+      tags: [],
+      state: 'ready' as const,
+      releaseDelay: {
+        heldRelease: null,
+        isTagOldEnough: () => oldEnough,
+        hasTag: (tag: string) => tag === 'v2.1.0'
+      }
+    })
+    await expect(
+      check({ params: { targetTag: 'v2.1.0' }, team, fetchReleaseTags: delayed(false) }).decision
+    ).resolves.toMatchObject(refusal('remote_update_requested_version_unavailable'))
+    await expect(
+      check({ params: { targetTag: 'v2.1.0' }, team, fetchReleaseTags: delayed(true) }).decision
+    ).resolves.toMatchObject({ kind: 'forward', params: { targetTag: 'v2.1.0' } })
+  })
+
+  it('fails closed for a target it cannot validate on the unmanaged pass-through paths', async () => {
+    const unpinnable = hostStatus({ capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY] })
+    for (const status of [null, unpinnable]) {
+      await expect(
+        check({ params: { targetTag: 'v2.1.0' }, status }).decision
+      ).resolves.toMatchObject(refusal('remote_update_requested_version_unavailable'))
+      await expect(check({ params: {}, status }).decision).resolves.toMatchObject({
+        kind: 'forward',
+        params: {}
+      })
+    }
+  })
+})

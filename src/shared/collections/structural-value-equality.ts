@@ -84,3 +84,30 @@ export function structuralValuesEqual(a: unknown, b: unknown): boolean {
 export function structuralValuesEqualIgnoringUndefined(a: unknown, b: unknown): boolean {
   return valuesEqual(a, b, UNION_OF_KEYS)
 }
+
+/** Preserve insertion order for settings such as environment variables displayed as rows. */
+export function structuralValuesEqualInOrder(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false
+    }
+  } else if (
+    !isPlainRecord(a) ||
+    !isPlainRecord(b) ||
+    Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)
+  ) {
+    return false
+  }
+  const keys = Object.keys(a)
+  const other = Object.keys(b)
+  return (
+    keys.length === other.length &&
+    keys.every(
+      (key, i) =>
+        key === other[i] && structuralValuesEqualInOrder(Reflect.get(a, key), Reflect.get(b, key))
+    )
+  )
+}

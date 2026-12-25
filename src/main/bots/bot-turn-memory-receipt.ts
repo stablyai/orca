@@ -3,11 +3,8 @@ import type {
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotMemoryRecord } from './bot-memory-record'
-import {
-  botMemoryChange,
-  onlyBotMemoryFactsChanged,
-  parseBotMemoryFacts
-} from '../../shared/bot-memory-lines'
+import { botMemoryLineFact } from '../../shared/bot-memory-line-fact'
+import { botMemoryChange, onlyBotMemoryFactsChanged } from '../../shared/bot-memory-lines'
 import {
   botMemoryUpdatedNoteBody,
   type BotMemoryUpdatedNote
@@ -29,7 +26,7 @@ export function botTurnMemoryReceipt(
 ): ReturnType<typeof botMemoryUpdatedNoteBody> | null {
   const change = botMemoryChange(before.memory ?? '', memory ?? '')
   const words = (lines: typeof change.added): string[] =>
-    lines.map(({ line }) => parseBotMemoryFacts(line)[0]?.text ?? line)
+    lines.map(({ line }) => botMemoryLineFact(line).text)
   const changedTopics = [...new Set([...before.topics.keys(), ...topics.keys()])]
     .filter((name) => before.topics.get(name)?.fingerprint !== topics.get(name)?.fingerprint)
     .map((name) => `memory/${name}`)
@@ -64,8 +61,7 @@ export async function writeBotTurnMemoryReceipt(
     !writeNote ||
     !turn.before ||
     !turn.edited ||
-    record.changedBesides(turn.botId, turn.sessionId, turn.before.version) ||
-    !(await alone())
+    record.changedBesides(turn.botId, turn.sessionId, turn.before.version)
   ) {
     return
   }
@@ -75,10 +71,11 @@ export async function writeBotTurnMemoryReceipt(
     turn.memory ?? turn.before.memory,
     turn.topics
   )
-  if (receipt) {
-    await writeNote?.(
-      `bot-memory-updated:${turn.turnId}:${turn.items.at(-1)?.sequence ?? 0}`,
-      receipt
-    )?.catch(() => {})
+  if (!receipt || !(await alone())) {
+    return
   }
+  await writeNote(
+    `bot-memory-updated:${turn.turnId}:${turn.items.at(-1)?.sequence ?? 0}`,
+    receipt
+  )?.catch(() => {})
 }

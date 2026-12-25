@@ -1,3 +1,4 @@
+import { adoptSavedWorkspaceUnread } from '@/store/slices/workspace-attention/saved-workspace-unread'
 import { applyLocalWorktreeMetadataSet } from './worktree-metadata-set-events'
 import { applyWorktreeHeadIdentities } from '../../../store/slices/worktrees/listing/worktree-head-identity-apply'
 import type { WorktreeChangeRefreshQueue } from './worktree-change-refresh-queue'
@@ -75,6 +76,14 @@ export function registerProjectCatalogIpcBridge(
     unsubs.push(window.api.worktrees.onMetadataSet(applyLocalWorktreeMetadataSet))
   }
 
+  if (window.api.worktrees.onUnreadChanged) {
+    unsubs.push(
+      window.api.worktrees.onUnreadChanged((change) =>
+        adoptSavedWorkspaceUnread(useAppStore.setState, change)
+      )
+    )
+  }
+
   if (window.api.worktrees.onHeadIdentitiesChanged) {
     unsubs.push(
       window.api.worktrees.onHeadIdentitiesChanged((data) => {
@@ -133,5 +142,11 @@ export function registerProjectCatalogIpcBridge(
         useAppStore.getState().applyGitHubPRRefreshEvent(event)
       })
     )
+  }
+  const unsubscribePRRefreshBackendReady = window.api.gh?.onPRRefreshBackendReady?.(() => {
+    useAppStore.getState().bumpGitHubPRVisibleRefreshGeneration()
+  })
+  if (unsubscribePRRefreshBackendReady) {
+    unsubs.push(unsubscribePRRefreshBackendReady)
   }
 }

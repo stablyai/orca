@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readKeychainPassword } from '../../../macos-keychain/generic-password'
 import { readCursorLinuxKeyringSecret } from './cursor-linux-keyring'
+import type { CursorKeychainPrompt } from './cursor-keychain-prompt'
 import { decodeCursorIdeToken, readCursorWindowsDpapiSecret } from './cursor-windows-safe-storage'
 import {
   getCursorCliAuthPath,
@@ -20,6 +21,7 @@ import {
   type CursorSessionToken
 } from './cursor-session-token'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 
 // cursor-agent 2026.06+ stores tokens in Keychain instead of auth.json.
 const KEYCHAIN_SERVICE = 'cursor-access-token'
@@ -39,7 +41,7 @@ export type CursorAuthSession = CursorIdentity & {
 
 export type CursorAuthReadResult =
   | { status: 'missing' }
-  | { status: 'error'; error: string }
+  | { status: 'error'; error: string; failureKind?: 'keychain-unavailable' }
   | { status: 'ok'; session: CursorAuthSession }
 
 const EMPTY_IDENTITY: CursorIdentity = {
@@ -69,7 +71,9 @@ export async function readCursorCliIdentity(
   configPath = getCursorCliConfigPath()
 ): Promise<CursorIdentity> {
   try {
-    const parsed = cliConfigSchema.safeParse(JSON.parse(await readFile(configPath, 'utf8')))
+    const parsed = cliConfigSchema.safeParse(
+      JSON.parse(withoutByteOrderMark(await readFile(configPath, 'utf8')))
+    )
     if (!parsed.success) {
       return { ...EMPTY_IDENTITY }
     }
@@ -91,7 +95,7 @@ type TokenReadResult =
 type CliFileReadResult = TokenReadResult | { status: 'in-keyring' }
 
 function parseCliCredentials(text: string): CliFileReadResult {
-  const parsed = cliAuthFileSchema.safeParse(JSON.parse(text))
+  const parsed = cliAuthFileSchema.safeParse(JSON.parse(withoutByteOrderMark(text)))
   const token = parsed.success ? parsed.data.accessToken : null
   if (typeof token === 'string' && token.length > 0) {
     return { status: 'ok', token }
@@ -223,6 +227,7 @@ function desktopIdentity(profile: CursorDesktopProfile): CursorIdentity {
 }
 
 export type CursorAuthReadOptions = {
+  prompt?: CursorKeychainPrompt
   cliAuthPath?: string
   cliConfigPath?: string
   desktopStateDbPath?: string
@@ -308,8 +313,13 @@ export async function readCursorAuthSession(
     const ideToken = await decodeCursorIdeToken(
       stored,
       desktopDbPath,
-      options.retryLinuxKeyringError === true
+      options.retryLinuxKeyringError === true,
+      options.prompt
     )
+    if (process.platform === 'darwin' && ideToken.status !== 'ok') {
+      const error = 'error' in ideToken ? ideToken.error : 'Unable to decrypt the Cursor IDE login'
+      return { status: 'error', error, failureKind: 'keychain-unavailable' }
+    }
     if (ideToken.status === 'error') {
       return { status: 'error', error: ideToken.error }
     }

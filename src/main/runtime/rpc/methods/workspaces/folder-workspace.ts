@@ -1,7 +1,13 @@
-import { defineMethod } from '../../core'
+import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
+import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
+import { defineMethod, type RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/bot-group-runtime'
+import {
+  removeAnsweringCallerFirst,
+  type BeforeCallerStop
+} from '../../../workspaces/removal/reply-before-caller-stop'
 import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
@@ -9,6 +15,16 @@ import {
   FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from '../../../../../shared/rpc-contract/workspaces/folder-workspace-params'
+
+function assertMobileCanChangeFolder({ runtime, clientKind }: RpcContext, id: string) {
+  if (clientKind !== 'mobile') {
+    return
+  }
+  const workspace = runtime.getVisibleFolderWorkspace(id)
+  if (!workspace || isThreadHomeRequestOrGroup(workspace.projectGroupId)) {
+    throw new Error('folder_workspace_not_found')
+  }
+}
 
 export const FOLDER_WORKSPACE_METHODS = [
   defineMethod({
@@ -35,6 +51,9 @@ export const FOLDER_WORKSPACE_METHODS = [
     share: 'not-shared',
     params: FolderWorkspaceCreate,
     handler: async (params, context) => {
+      if (isThreadHomeRequestOrGroup(params.projectGroupId) && !isConsentDesktop(context)) {
+        throw new Error('folder_workspace_project_group_not_found')
+      }
       const viewerSupported = terminalImageViewerSupported(context)
       return context.runtime.createFolderWorkspace({
         ...params,
@@ -49,26 +68,40 @@ export const FOLDER_WORKSPACE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FolderWorkspaceUpdate,
-    handler: async (params, { runtime }) => ({
-      folderWorkspace: await runtime.updateFolderWorkspace(
-        params.folderWorkspaceId,
-        params.updates,
-        { requireUniqueId: params.requireUniqueId }
-      )
-    })
+    handler: async (params, context) => {
+      const { folderPath, isArchived } = params.updates
+      if (folderPath !== undefined || isArchived !== undefined) {
+        assertMobileCanChangeFolder(context, params.folderWorkspaceId)
+      }
+      return {
+        folderWorkspace: await context.runtime.updateFolderWorkspace(
+          params.folderWorkspaceId,
+          params.updates,
+          { requireUniqueId: params.requireUniqueId }
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'folderWorkspace.delete',
     permission: 'workspace',
     share: 'not-shared',
     params: FolderWorkspaceDelete,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
+      assertMobileCanChangeFolder(context, params.folderWorkspaceId)
       assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
-      return runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
-        requireUniqueId: params.requireUniqueId,
-        runHooks: params.runHooks,
-        allowFailedArchiveHook: params.allowFailedArchiveHook
-      })
+      const remove = (beforeCallerStop?: BeforeCallerStop) =>
+        runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
+          requireUniqueId: params.requireUniqueId,
+          runHooks: params.runHooks,
+          allowFailedArchiveHook: params.allowFailedArchiveHook,
+          ...(beforeCallerStop ? { beforeCallerStop } : {})
+        })
+      const outcome = await removeAnsweringCallerFirst(params, params.folderWorkspaceId, remove)
+      return outcome.kind === 'accepted'
+        ? { ...outcome.fields, deleted: false, removing: true as const, stopsCaller: true as const }
+        : outcome.result
     }
   }),
   defineMethod({

@@ -1,8 +1,13 @@
 import type { AppState } from '../../../store/types'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 
 type AgentStatusPendingRetryState = Pick<
   AppState,
+  | 'folderWorkspaces'
+  | 'projectGroups'
   | 'workspaceSessionReady'
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
@@ -19,6 +24,8 @@ export function shouldRetryPendingAgentStatusesAfterStoreUpdate(
 ): boolean {
   return (
     current.workspaceSessionReady !== previous.workspaceSessionReady ||
+    selectFolderWorkspaces(current) !== selectFolderWorkspaces(previous) ||
+    current.projectGroups !== previous.projectGroups ||
     current.tabsByWorktree !== previous.tabsByWorktree ||
     current.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
     current.terminalLayoutsByTabId !== previous.terminalLayoutsByTabId ||

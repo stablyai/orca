@@ -26,3 +26,35 @@ export function botLineLanes<T>(
 export function lanesNeedingYouFirst<T>(lanes: readonly T[], needsYou: (line: T) => boolean): T[] {
   return [...lanes].sort((a, b) => Number(needsYou(b)) - Number(needsYou(a)))
 }
+
+/** Visit every visible line (roots and expanded descendants, waiting siblings first), stopping on cycles. */
+export function walkVisibleBotLines<T>(
+  roots: readonly T[],
+  childrenOf: (line: T) => readonly T[],
+  identityOf: (line: T) => string,
+  options: {
+    readonly isCollapsed: (line: T) => boolean
+    readonly needsYou: (line: T) => boolean
+    readonly onVisit: (line: T, depth: number, children: readonly T[], collapsed: boolean) => void
+  }
+): void {
+  const ancestors = new Set<string>()
+  const visibleChildrenOf = (line: T): readonly T[] =>
+    childrenOf(line).filter((child) => !ancestors.has(identityOf(child)))
+  const visit = (line: T, depth: number): void => {
+    const identity = identityOf(line)
+    ancestors.add(identity)
+    const children = lanesNeedingYouFirst(visibleChildrenOf(line), options.needsYou)
+    const collapsed = options.isCollapsed(line)
+    options.onVisit(line, depth, children, collapsed)
+    if (!collapsed) {
+      for (const child of children) {
+        visit(child, depth + 1)
+      }
+    }
+    ancestors.delete(identity)
+  }
+  for (const root of roots) {
+    visit(root, 0)
+  }
+}

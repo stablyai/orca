@@ -1,6 +1,7 @@
 import React, { useCallback, useLayoutEffect, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 
 export function isSidebarLabelTruncated(
   element: Pick<HTMLElement, 'clientWidth' | 'scrollWidth'> &
@@ -50,47 +51,40 @@ export function TruncatedSidebarLabel({
   checkVerticalTruncation = false
 }: TruncatedSidebarLabelProps): React.JSX.Element {
   const nodeRef = React.useRef<HTMLSpanElement | null>(null)
-  const resizeObserverRef = React.useRef<ResizeObserver | null>(null)
-  const removeResizeListenerRef = React.useRef<(() => void) | null>(null)
+  const stopObservingRef = React.useRef<(() => void) | null>(null)
   const [truncated, setTruncated] = useState(false)
 
   const measureTruncated = useCallback(
     (element: HTMLSpanElement | null) => {
-      const nextTruncated = element
-        ? isSidebarLabelTruncated(element, { checkVerticalTruncation })
-        : false
+      const nextTruncated =
+        tooltipEnabled && element
+          ? isSidebarLabelTruncated(element, { checkVerticalTruncation })
+          : false
       setTruncated((current) => (current === nextTruncated ? current : nextTruncated))
     },
-    [checkVerticalTruncation]
+    [checkVerticalTruncation, tooltipEnabled]
   )
 
   const handleRef = useCallback(
     (node: HTMLSpanElement | null): void => {
-      resizeObserverRef.current?.disconnect()
-      resizeObserverRef.current = null
-      removeResizeListenerRef.current?.()
-      removeResizeListenerRef.current = null
+      stopObservingRef.current?.()
+      stopObservingRef.current = null
 
       nodeRef.current = node
-      if (!node) {
-        measureTruncated(null)
+      if (!node || !tooltipEnabled) {
         return
       }
 
-      measureTruncated(node)
       const updateTruncated = () => measureTruncated(node)
       if (typeof ResizeObserver === 'undefined') {
         window.addEventListener('resize', updateTruncated)
-        removeResizeListenerRef.current = () =>
-          window.removeEventListener('resize', updateTruncated)
+        stopObservingRef.current = () => window.removeEventListener('resize', updateTruncated)
         return
       }
 
-      const observer = new ResizeObserver(updateTruncated)
-      observer.observe(node)
-      resizeObserverRef.current = observer
+      stopObservingRef.current = observeElementResize(node, updateTruncated)
     },
-    [measureTruncated]
+    [measureTruncated, tooltipEnabled]
   )
 
   // Text can change scrollWidth without firing ResizeObserver; remeasure without remounting the observer.

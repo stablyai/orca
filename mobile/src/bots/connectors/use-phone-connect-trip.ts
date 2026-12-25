@@ -143,7 +143,11 @@ export function usePhoneConnectTrips(
         }
         if (!started.ok) {
           if (current()) {
-            end(started.error === CANCELLED ? IDLE : { status: 'failed', error: started.error })
+            end(
+              started.error === CANCELLED
+                ? IDLE
+                : { status: 'failed', error: started.error, errorCode: started.errorCode }
+            )
           }
           return
         }

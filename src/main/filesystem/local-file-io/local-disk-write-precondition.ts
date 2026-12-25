@@ -15,6 +15,7 @@ import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
+import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
   assertLocalWriteTargetIsRegularFile,
@@ -168,17 +169,20 @@ async function createTextFileWithMode(
   return true
 }
 
-/** Serialize compare/write by canonical path then inode across IPC/runtime writers; external-process races remain possible during the read. */
+/** Serialize compare/write by canonical path then inode across IPC/runtime writers; external-process races remain possible during the read.
+ *  `beforeWrite` runs with `requestedPath` just before the write, after a guarded save's check and under its lock. */
 export async function writeLocalTextFileWithDiskPrecondition(
   requestedPath: string,
   content: string,
-  precondition: FileWriteDiskPrecondition | undefined
+  precondition: FileWriteDiskPrecondition | undefined,
+  beforeWrite?: (path: string) => Promise<void>
 ): Promise<FileWriteResult> {
   // A UNC drive-mount file opens only through its drive path; locks key on that one spelling.
   const filePath = windowsFsPath(requestedPath)
   // Unguarded writes bypass locks held by stalled guarded saves.
   if (!precondition) {
     await assertLocalWriteTargetIsRegularFile(filePath)
+    await beforeWrite?.(requestedPath)
     await writeFile(filePath, content, 'utf-8')
     return FILE_WRITE_OK
   }
@@ -191,6 +195,11 @@ export async function writeLocalTextFileWithDiskPrecondition(
       return { ok: false, diskConflict }
     }
     await assertLocalWriteTargetIsRegularFile(filePath)
+    await beforeWrite?.(requestedPath)
+    if (precondition.allowMissing === true) {
+      // The file's folder may have been deleted with it.
+      await ensureDirectory(dirname(filePath))
+    }
     const { createMode } = precondition
     // The IPC path has no schema, so anything but plain permission bits takes the default mode.
     const created =

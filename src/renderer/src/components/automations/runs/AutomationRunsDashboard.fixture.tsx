@@ -2,7 +2,12 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageNav } from '@/components/rail-page/RailPageToolbar'
-import { makeAutomation, makeAutomationListRow, makeRun } from '../automations-page-fixtures'
+import {
+  makeAutomation,
+  makeAutomationListRow,
+  makeRun,
+  makeRunUsage
+} from '../automations-page-fixtures'
 import { AUTOMATIONS_FLUSH_BAND_CLASS } from '../use-automations-list-chrome'
 import {
   buildAutomationRunsDashboardEntries,
@@ -35,7 +40,13 @@ const entriesOf = (count: number) =>
               scheduledFor: at,
               startedAt: at,
               dispatchedAt: at,
-              createdAt: at
+              createdAt: at,
+              usage:
+                index % 3 === 0
+                  ? makeRunUsage({ hasUnpricedModels: true })
+                  : index % 3 === 1
+                    ? makeRunUsage()
+                    : null
             })
           )
         })

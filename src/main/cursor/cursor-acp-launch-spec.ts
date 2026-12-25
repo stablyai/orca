@@ -3,7 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { CURSOR_ACP_DIALECT } from '../acp/acp-dialects/cursor-dialect'
 import { readCursorModelCatalog } from '../acp/acp-dialects/cursor-model-catalog'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { CURSOR_MINIMUM_VERSIONS } from '../acp/launch/acp-minimum-versions'
+import { cursorMinimumVersion } from '../acp/launch/acp-minimum-versions'
 import { deliverCursorInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
@@ -33,15 +33,15 @@ export const CURSOR_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('CURSOR_CONFIG_DIR', cursorConfigDirectory),
   // The install script's default prefix.
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
-  minimumVersions: CURSOR_MINIMUM_VERSIONS,
+  minimumVersions: cursorMinimumVersion,
   modelDiscovery: {
     kind: 'initialize',
     read: (_initialized, connection) => readCursorModelCatalog(connection),
     // Each model's listed defaults are its own, not the model a new session starts on.
     listingNamesConfiguredModel: false
   },
+  // The opening rule is removed right after session open rather than left in the workspace.
   instructions: deliverCursorInstructions,
-  instructionsInWorkspace: true,
   transcriptImport: null,
   sessionHistory: CURSOR_SESSION_HISTORY,
   // No session/close or delete: a naming task's session would stay in the user's Cursor history.

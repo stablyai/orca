@@ -46,6 +46,8 @@ export function ensureRewindCheckpointsTable(db: Database.Database): void {
 
 const SELECT_COLUMNS =
   'session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, status, captured_at'
+const SELECT_R_COLUMNS =
+  'r.session_id, r.item_id, r.checkpoint_ref, r.cwd, r.wsl_distro, r.git_common_dir, r.status, r.captured_at'
 
 function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
   const status = String(raw.status)
@@ -84,26 +86,6 @@ function listSessionRows(db: Database.Database, sessionId: string): RewindCheckp
     .map(decodeRow)
 }
 
-/** Resolve a session's checkpoint submission key -> canonical provider_item_id via the unique item index. */
-function readCheckpointProviderItemId(
-  db: Database.Database,
-  sessionId: string,
-  submissionItemId: string
-): string | null {
-  const row = db
-    .prepare(
-      `SELECT a.provider_item_id FROM journal_chat_state c
-       JOIN journal_submission_attempts a INDEXED BY journal_submission_item
-         ON a.session_id=c.session_id AND a.epoch=c.epoch AND a.item_id=? AND a.current=1
-       WHERE c.session_id=?
-       LIMIT 1`
-    )
-    .get(submissionItemId, sessionId)
-  return row?.provider_item_id === null || row?.provider_item_id === undefined
-    ? null
-    : String(row.provider_item_id)
-}
-
 function lookupCheckpoint(
   db: Database.Database,
   sessionId: string,
@@ -117,12 +99,18 @@ function lookupCheckpoint(
   if (direct) {
     return decodeRow(direct)
   }
-  for (const row of listSessionRows(db, sessionId)) {
-    if (readCheckpointProviderItemId(db, sessionId, row.itemId) === itemId) {
-      return row
-    }
-  }
-  return null
+  const byProvider = db
+    .prepare(
+      `SELECT ${SELECT_R_COLUMNS} FROM journal_rewind_checkpoints r
+       JOIN journal_chat_state c ON c.session_id=r.session_id
+       CROSS JOIN journal_submission_attempts a INDEXED BY journal_submission_item
+         ON a.session_id=c.session_id AND a.epoch=c.epoch AND a.item_id=r.item_id AND a.current=1
+       WHERE r.session_id=? AND a.provider_item_id=?
+       ORDER BY r.captured_at DESC, r.item_id ASC
+       LIMIT 1`
+    )
+    .get(sessionId, itemId)
+  return byProvider ? decodeRow(byProvider) : null
 }
 
 function selectForPrune(
@@ -130,23 +118,25 @@ function selectForPrune(
   sessionId: string,
   itemIds: readonly string[]
 ): RewindCheckpointRow[] {
-  const rows = listSessionRows(db, sessionId)
-  if (rows.length === 0 || itemIds.length === 0) {
+  if (itemIds.length === 0) {
     return []
   }
-  const wanted = new Set(itemIds)
-  const matched: RewindCheckpointRow[] = []
-  for (const row of rows) {
-    if (wanted.has(row.itemId)) {
-      matched.push(row)
-      continue
-    }
-    const providerItemId = readCheckpointProviderItemId(db, sessionId, row.itemId)
-    if (providerItemId && wanted.has(providerItemId)) {
-      matched.push(row)
-    }
-  }
-  return matched
+  const wantedJson = JSON.stringify(itemIds)
+  return db
+    .prepare(
+      `SELECT ${SELECT_R_COLUMNS} FROM journal_rewind_checkpoints r
+       LEFT JOIN journal_chat_state c ON c.session_id=r.session_id
+       LEFT JOIN journal_submission_attempts a INDEXED BY journal_submission_item
+         ON a.session_id=c.session_id AND a.epoch=c.epoch AND a.item_id=r.item_id AND a.current=1
+       WHERE r.session_id=?
+         AND (
+           r.item_id IN (SELECT value FROM json_each(?))
+           OR (a.provider_item_id <> '' AND a.provider_item_id IN (SELECT value FROM json_each(?)))
+         )
+       ORDER BY r.captured_at DESC, r.item_id ASC`
+    )
+    .all(sessionId, wantedJson, wantedJson)
+    .map(decodeRow)
 }
 
 function listExcessRows(

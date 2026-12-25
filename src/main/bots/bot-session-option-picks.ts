@@ -1,21 +1,23 @@
 // A model or option picked in one of a bot's own conversations belongs to that bot, not to the owner's chats.
+import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botLaunchWithPicks } from '../../shared/bots/bot-launch'
 import type { NativeChatSessionOptionSettingsMutation } from '../../shared/native-chat/input/native-chat-session-options'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { BotController } from './bot-controller'
+import { botHomeRootOf } from './bot-home-chat-name'
 import { botOfSession } from './bot-session-tabs'
 
-type SessionLookup = Parameters<typeof botOfSession>[2]
-
 /**
- * Keeps picks made in a bot's conversation (its Chat, a look-around, an automation run) as that
- * bot's model and options, so they never become the owner's default for every new chat. True when
- * the picks belonged to a bot, whether or not its launch changed; false leaves them to the owner's
- * chat defaults.
+ * Keeps picks made in a bot's conversation from becoming the owner's default for every new chat.
+ * Only the owner's Home Chat sets the bot's own model and options; a pick in any other chat stays
+ * there. True when the picks belonged to a bot, whether or not its launch changed; false leaves
+ * them to the owner's chat defaults.
  */
 export async function keepSessionPicksOnBot(
   bots: Pick<BotController, 'enabled' | 'list' | 'update'>,
   mutation: NativeChatSessionOptionSettingsMutation,
-  host?: SessionLookup
+  host: StructuredAgentSessionHost | null = getStructuredAgentSessionHost()
 ): Promise<boolean> {
   if (mutation.type !== 'apply-picks' || !mutation.sessionId || !bots.enabled()) {
     return false
@@ -28,13 +30,16 @@ export async function keepSessionPicksOnBot(
   if (bot.agent !== mutation.agent) {
     return true
   }
-  if (sameLaunch(botLaunchWithPicks(bot.launch, mutation.picks), bot.launch)) {
+  if (!host || botHomeOfSession(bot, mutation.sessionId, botHomeRootOf(host)) !== 'owner') {
+    return true
+  }
+  if (sameLaunch(botLaunchWithPicks(bot.agent, bot.launch, mutation.picks), bot.launch)) {
     return true
   }
   await bots
     .update(bot.id, (current) =>
       current.agent === mutation.agent
-        ? { launch: botLaunchWithPicks(current.launch, mutation.picks) ?? null }
+        ? { launch: botLaunchWithPicks(current.agent, current.launch, mutation.picks) ?? null }
         : {}
     )
     .catch((error: unknown) => {

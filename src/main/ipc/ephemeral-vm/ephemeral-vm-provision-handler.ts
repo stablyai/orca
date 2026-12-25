@@ -33,6 +33,7 @@ import {
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type EphemeralVmProvisionIpcResult =
   | {
@@ -87,19 +88,13 @@ export async function handleEphemeralVmProvision(
   event: IpcMainInvokeEvent,
   args: EphemeralVmProvisionIpcArgs,
   store: Store,
-  pluginService?: PluginService
+  pluginService?:
+    | PluginService
+    | (() => PluginService | undefined | Promise<PluginService | undefined>)
 ): Promise<EphemeralVmProvisionIpcResult> {
   const repo = getRecipeRepo(store, args.repoId)
   if (!repo.ok) {
     return provisionFailure(repo.failure)
-  }
-  const recipe = resolveRecipeForRepo(
-    repo.repo.path,
-    args.recipeId,
-    await getApprovedPluginVmRecipes(pluginService)
-  )
-  if (!recipe) {
-    return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
   }
   const controller = args.provisionId ? new AbortController() : null
   if (args.provisionId && controller) {
@@ -117,6 +112,22 @@ export async function handleEphemeralVmProvision(
   }
   // Retain cancellation registration until every signal-consuming provisioning phase settles.
   try {
+    const resolvedPluginService =
+      typeof pluginService === 'function' ? await pluginService() : pluginService
+    if (controller?.signal.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+    }
+    const recipe = await resolveRecipeForRepo(
+      repo.repo.path,
+      args.recipeId,
+      await getApprovedPluginVmRecipes(resolvedPluginService)
+    )
+    if (controller?.signal.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+    }
+    if (!recipe) {
+      return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
+    }
     let recipeRepoUrl = repo.repo.gitRemoteIdentity?.remoteUrl
     let sourceRef = args.ref
     let expectedRefHead: string | undefined
@@ -208,7 +219,7 @@ export async function handleEphemeralVmProvision(
         }).catch(() => undefined)
         return {
           ok: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
           stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
           stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
         }
@@ -231,7 +242,7 @@ export async function handleEphemeralVmProvision(
       }).catch(() => undefined)
       return {
         ok: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
         stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
         stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
       }

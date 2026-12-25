@@ -14,6 +14,7 @@ import {
   matchesGitHubWorkItemTarget,
   resolveGitHubWorkItemTarget
 } from '../../../../../src/shared/github/work-items/work-item-target'
+import { keepLoadedDescription } from '../../../../../src/shared/github/work-items/keep-loaded-description'
 import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../../src/shared/worktree/id'
@@ -22,11 +23,7 @@ import {
   type HostQuerySignal,
   type HostSignalEvent
 } from '../../../query/host-query'
-import {
-  hostQueryKey,
-  type HostQueryParams,
-  type HostQueryTarget
-} from '../../../query/host-query-key'
+import { hostQueryKey, type HostQueryTarget } from '../../../query/host-query-key'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   clearMobileWorktreeReviewLink,
@@ -34,18 +31,37 @@ import {
 } from '../creation/mobile-pr-link'
 import {
   fetchAssignableUsers,
-  fetchGithubRepoSlug,
   fetchHostedReviewForBranch,
   fetchPRChecks,
   fetchPRForBranch,
   fetchWorkItemDetails
 } from '../github-operations/github-pr-rpc'
 import type { GitHubPrRepoSlug } from '../github-operations/github-pr-repo-slug'
-import { loadPrBranchReview, type PrBranchReview } from './mobile-pr-sidebar-state'
+import {
+  loadPrBranchReview,
+  type PrBranchReview,
+  type PrSidebarProvider
+} from './mobile-pr-sidebar-state'
 import type { PrActionBusyKey } from './actions/pr-actions-engine'
+import {
+  gitlabMrDetailsQuery,
+  type GitLabMrDetailsInput,
+  type GitLabMrSidebarDetails
+} from './mobile-gitlab-mr-queries'
+
+export {
+  gitlabAssignableUsersQuery,
+  gitlabMrChecksQuery,
+  gitlabMrDetailsQuery,
+  gitlabProjectRefFromInput,
+  hostedReviewProviderQuery,
+  NO_GITLAB_MR,
+  type GitLabMrDetailsInput,
+  type GitLabMrSidebarDetails
+} from './mobile-gitlab-mr-queries'
 
 /** A PR repository as flat key params; null when the host decides (the workspace's own repo). */
-export type PrRepoParams = { owner: string | null; name: string | null; host: string | null }
+type PrRepoParams = { owner: string | null; name: string | null; host: string | null }
 
 export function prRepoParams(repo: GitHubOwnerRepo | GitHubPrRepoSlug | null | undefined) {
   return {
@@ -66,7 +82,11 @@ export function prDetailsRepo(pr: PRInfo): GitHubOwnerRepo | null {
   return resolveGitHubWorkItemTarget({ ...pr, type: 'pr' })?.repository ?? null
 }
 
-export type PrBranchInput = { branch: string; head: string | null }
+export type PrBranchInput = {
+  branch: string
+  head: string | null
+  provider?: PrSidebarProvider
+}
 export type PrChecksInput = PrRepoParams & { number: number; head: string | null }
 export type PrDetailsInput = PrRepoParams & { number: number }
 
@@ -89,30 +109,20 @@ export function prActionSlices(action: PrActionBusyKey): readonly PrSlice[] {
 
 /** The reads behind the shown PR, for the tab's polling and writes. */
 export type PrQueryScope = {
+  provider?: PrSidebarProvider
   host: { hostId: string; client: RpcClient | null }
   target: HostQueryTarget
   branchInput: PrBranchInput | null
   checksInput: PrChecksInput | null
   detailsInput: PrDetailsInput | null
+  gitlabDetailsInput?: GitLabMrDetailsInput | null
+  gitlabDetailsFetching?: boolean
 }
 
 // Stand-in inputs for a disabled observer while there is no branch or PR yet.
-export const NO_BRANCH: PrBranchInput = { branch: '', head: null }
+export const NO_BRANCH: PrBranchInput = { branch: '', head: null, provider: 'github' }
 export const NO_PR: PrDetailsInput = { owner: null, name: null, host: null, number: 0 }
 export const NO_CHECKS: PrChecksInput = { ...NO_PR, head: null }
-
-/** Whether the workspace's repo has a GitHub remote, which gates the PR tab. */
-export const githubRepoSlugQuery = defineHostQuery({
-  family: 'github.repoSlug',
-  staleTime: 30 * 60_000,
-  fetch: async (client, target, _input: HostQueryParams) => {
-    const outcome = await fetchGithubRepoSlug(client, target.worktree ?? '')
-    if (!outcome.ok) {
-      throw new Error(outcome.error)
-    }
-    return outcome.result !== null
-  }
-})
 
 // A summary read without a check rollup keeps the complete observation it already had for the same head.
 function keepCheckObservation(
@@ -168,6 +178,7 @@ export const prBranchReviewQuery = defineHostQuery({
         {
           worktreeId: target.worktree ?? '',
           branch: input.branch,
+          provider: input.provider ?? 'github',
           headSha: input.head,
           // Only an action's read re-learns host status; revalidations reuse what this connection knows.
           refresh: read.live,
@@ -206,6 +217,7 @@ export const prChecksQuery = defineHostQuery({
 export const prDetailsQuery = defineHostQuery({
   family: 'pr.details',
   staleTime: Infinity,
+  keepCached: keepLoadedDescription,
   fetch: async (
     client,
     target,
@@ -225,13 +237,8 @@ export const prDetailsQuery = defineHostQuery({
     if (!outcome.ok) {
       throw new Error(outcome.error)
     }
-    if (
-      !matchesGitHubWorkItemTarget(outcome.result?.item, {
-        repository,
-        type: 'pr',
-        number: input.number
-      })
-    ) {
+    const requested = { repository, type: 'pr' as const, number: input.number }
+    if (!matchesGitHubWorkItemTarget(outcome.result?.item, requested)) {
       throw new Error('Unable to load pull request details.')
     }
     // matchesGitHubWorkItemTarget rejects a null result.
@@ -253,14 +260,25 @@ export const prAssignableUsersQuery = defineHostQuery({
   }
 })
 
-/** Rewrites the cached details in place; a missing entry stays missing. */
+/** Rewrites the cached details in place (GitHub or GitLab); a missing entry stays missing. */
 export function patchPrDetails(
   queryClient: QueryClient,
   detailsKey: QueryKey,
   patch: (details: GitHubWorkItemDetails) => GitHubWorkItemDetails
 ): void {
-  queryClient.setQueryData<GitHubWorkItemDetails>(detailsKey, (details) =>
-    details ? patch(details) : details
+  const previousUpdatedAt = queryClient.getQueryState(detailsKey)?.dataUpdatedAt
+  queryClient.setQueryData<GitHubWorkItemDetails | GitLabMrSidebarDetails>(
+    detailsKey,
+    (entry) => {
+      if (!entry) {
+        return entry
+      }
+      if ('details' in entry) {
+        return { ...entry, details: patch(entry.details) }
+      }
+      return patch(entry)
+    },
+    previousUpdatedAt ? { updatedAt: previousUpdatedAt } : undefined
   )
 }
 
@@ -285,8 +303,18 @@ export function prQueryKeys(scope: PrQueryScope | null): {
     summaryKey: scope?.branchInput
       ? hostQueryKey(hostId, prBranchReviewQuery.family, scope.target, scope.branchInput)
       : null,
-    detailsKey: scope?.detailsInput
-      ? hostQueryKey(hostId, prDetailsQuery.family, scope.target, scope.detailsInput)
-      : null
+    detailsKey:
+      scope?.provider === 'gitlab'
+        ? scope.gitlabDetailsInput
+          ? hostQueryKey(
+              hostId,
+              gitlabMrDetailsQuery.family,
+              scope.target,
+              scope.gitlabDetailsInput
+            )
+          : null
+        : scope?.detailsInput
+          ? hostQueryKey(hostId, prDetailsQuery.family, scope.target, scope.detailsInput)
+          : null
   }
 }

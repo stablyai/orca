@@ -16,6 +16,7 @@ import type { WriteSchedulingOperations } from '../profile-writing/write-schedul
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
 
@@ -23,6 +24,7 @@ type BotRuntime = Pick<StoreRuntimeState, 'state'>
 const BOT_SAVE_DOMAINS = [
   'bots',
   'botsNewerAgents',
+  'botsUnreadable',
   'botOrder',
   'botShares',
   'botsPermissionDefaultMigrated'
@@ -219,16 +221,18 @@ export class BotPersistence {
     }
   }
 
-  /** Replaces by id in place, or appends: the cloud's older hello takes the first bots in this order. */
-  saveBot(bot: Bot): void {
-    revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
+  /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the
+   *  first bots in this order. */
+  saveBot(...saved: Bot[]): void {
+    revokeAgentSessionPublicationFences(saved.map((bot) => JSON.stringify(['bot', bot.id])))
     const { runtime, scheduling } = this[botPersistenceContext]
-    const bots = this.getBots()
-    this.setBots(
-      bots.some((entry) => entry.id === bot.id)
-        ? bots.map((entry) => (entry.id === bot.id ? bot : entry))
-        : [...bots, bot]
-    )
+    const byId = new Map(saved.map((bot) => [bot.id, bot]))
+    const added = new Map(byId)
+    const bots = this.getBots().map((entry) => {
+      added.delete(entry.id)
+      return byId.get(entry.id) ?? entry
+    })
+    this.setBots(added.size > 0 ? [...bots, ...added.values()] : bots)
     runtime.state.botsPermissionDefaultMigrated = true
     scheduleSave(scheduling, BOT_SAVE_DOMAINS)
   }
@@ -242,6 +246,17 @@ export class BotPersistence {
     }
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
     const { state } = this[botPersistenceContext].runtime
+    if (Array.isArray(state.botsUnreadable)) {
+      // A later build that can read the rejected copy must not resurrect a deleted bot.
+      const kept = state.botsUnreadable.filter(
+        (raw) => !(isPlainRecord(raw) && raw.id === bot.id && raw.hostId === bot.hostId)
+      )
+      if (kept.length > 0) {
+        state.botsUnreadable = kept
+      } else {
+        delete state.botsUnreadable
+      }
+    }
     if (!remaining.some((entry) => entry.id === bot.id)) {
       const botShares = removeBotShares(state.botShares, bot.id)
       if (botShares === undefined) {

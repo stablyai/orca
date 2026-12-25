@@ -1,6 +1,24 @@
 /** Blocks SharedWorker in isolated browsing contexts once the partition is marked is_guest=true (#56961). */
 export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): void {
-  type PolicyDoc = Document & { featurePolicy?: { allowsFeature?: (f: string) => boolean } }
+  // A top-level Permissions-Policy can hide isolation from JS without changing Chromium's SiteInstance.
+  if (!window.crossOriginIsolated) {
+    try {
+      const root = window.top
+      const rootDocument:
+        | (Document & { featurePolicy?: { allowsFeature?: (feature: string) => boolean } })
+        | undefined = root?.document
+      if (
+        !root?.crossOriginIsolated &&
+        rootDocument?.featurePolicy?.allowsFeature?.('cross-origin-isolated') !== false
+      ) {
+        return
+      }
+    } catch {
+      // A cross-origin frame cannot read the top-level document's policy.
+      return
+    }
+  }
+
   type GuardWin = Window & typeof globalThis
   type Obj = Record<PropertyKey, unknown>
   type Target = GuardWin | Node | Range | SharedWorker | CustomElementRegistry | Obj
@@ -13,7 +31,6 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
   const { defineProperty: nDef, getOwnPropertyDescriptor: nDesc } = Object
   const { apply: nApply, construct: nConstruct, get: nGet } = Reflect
   const [nOwn, nProxy, nPush, nEach] = [Object.getOwnPropertyNames, Proxy, [].push, [].forEach]
-  const wrapped = new WeakSet<Fn>()
   const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object'
   const isFn = (v: unknown): v is Fn => typeof v === 'function'
   const isWin = (v: unknown): v is GuardWin => isObj(v) && 'frames' in v
@@ -27,13 +44,6 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
     }
   }
   const def = (t: Target, p: PropertyKey, d: PropertyDescriptor) => !!safe(() => (nDef(t, p, d), 1))
-  const pol = (d: Document | null | undefined): d is PolicyDoc => Boolean(d && 'featurePolicy' in d)
-  const fp = (d: Document | null) =>
-    pol(d) && d.featurePolicy?.allowsFeature?.('cross-origin-isolated') === false
-  const iso = (t: Window) => t.crossOriginIsolated || fp(t.document)
-  if (safe(() => !iso(window) && !(window.top && window.top !== window && iso(window.top)))) {
-    return
-  }
   const guard = (c: unknown): void => {
     safe(() => {
       if (!isWin(c) || nDesc(c, MARKER)?.value || !isFn(c.SharedWorker)) {
@@ -68,14 +78,6 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
           void (typeof q === 'function' && nApply(nPush, out, nApply(q, n, [SEL])))
         }
       }
-      const scanTarget = (t: unknown) =>
-        safe(() => {
-          scan(c)
-          const src = isObj(t) && 'commonAncestorContainer' in t ? t.commonAncestorContainer : t
-          const doc = (isObj(src) && src.ownerDocument) || src
-          void (isObj(doc) && doc.defaultView && doc.defaultView !== c && scan(doc.defaultView))
-        })
-      const cbH: ProxyHandler<Fn> = { apply: (t, s, a) => (scanTarget(s), nApply(t, s, a)) }
       const wrap = (p: Target | undefined, k: string, apply: Apply, get?: 1) => {
         const pd = p ? nDesc(p, k) : undefined
         const f: unknown = pd?.configurable ? (get ? pd.get : (pd.set ?? pd.value)) : null
@@ -83,24 +85,52 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
         void (p && isFn(f) && def(p, k, { ...pd, [slot]: new nProxy(f, { apply }) }))
       }
       const guardEl = (el: unknown) => isObj(el) && guard(el.contentWindow)
+      type Insertion = { frames: unknown[]; markup: unknown; parent: Insertion | null }
+      let pending: Insertion | null = null
+      const guardInserted = ({ frames, markup }: Insertion) => {
+        if (markup) {
+          const parsed = [...frames]
+          add(markup, parsed)
+          nApply(nEach, parsed, [guardEl])
+        } else {
+          nApply(nEach, frames, [guardEl])
+        }
+      }
+      // Custom-element reactions can reach a new blank frame before the insertion returns.
+      const guardPending = () => {
+        for (let insertion = pending; insertion; insertion = insertion.parent) {
+          safe(() => guardInserted(insertion))
+        }
+      }
       const run =
         (k: string): Apply =>
         (t, self, a) => {
           const fs: unknown[] = []
           const dst = safe(() => {
-            if (!k.includes('HTML')) {
+            if (!k.includes('HTML') && k !== 'write' && k !== 'writeln') {
               const one = k === 'insertBefore' || k === 'replaceChild'
               return (nApply(nEach, one ? [a[0]] : a, [(x: unknown) => add(x, fs)]), 0)
             }
             const [adj, raw] = [k === 'insertAdjacentHTML', a[k === 'insertAdjacentHTML' ? 1 : 0]]
             const up = (k === 'outerHTML' || adj) && isObj(self) && self.parentNode
+            if (k === 'write' || k === 'writeln') {
+              return a.some((part) => typeof part !== 'string' || TAG.test(part))
+                ? c.document.documentElement
+                : 0
+            }
             return typeof raw !== 'string' || TAG.test(raw) ? up || self : 0
           })
+          const insertion = fs.length || dst ? { frames: fs, markup: dst, parent: pending } : null
+          if (insertion) {
+            pending = insertion
+          }
           try {
             return nApply(t, self, a)
           } finally {
-            scanTarget(self)
-            safe(() => (dst && add(dst, fs), nApply(nEach, fs, [guardEl])))
+            if (insertion) {
+              pending = insertion.parent
+              safe(() => guardInserted(insertion))
+            }
           }
         }
       // Guard same-origin child windows synchronously before SharedWorker is captured.
@@ -111,10 +141,12 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
         wrap(el?.prototype, 'contentWindow', (t, s, a) => tap(nApply(t, s, a), guard), 1)
         wrap(el?.prototype, 'contentDocument', (t, s, a) => tap(nApply(t, s, a), docWin), 1)
       }
+      const wrapped = new WeakSet<Fn>()
+      const cbH: ProxyHandler<Fn> = { apply: (t, s, a) => (guardPending(), nApply(t, s, a)) }
       const [ceMap, ceUnmap] = [new WeakMap<Fn, Fn>(), new WeakMap<Fn, Fn>()]
       const mapFn = <T>(m: WeakMap<Fn, Fn>, v: T): T | Fn => (isFn(v) ? (m.get(v) ?? v) : v)
       const elH: ProxyHandler<Fn> = {
-        construct: (t, a, nt) => tap(nConstruct(t, a, mapFn(ceMap, nt)), scanTarget)
+        construct: (t, a, nt) => nConstruct(t, a, mapFn(ceMap, nt))
       }
       for (const k of nOwn(c)) {
         const C = /^HTML.*Element$/.test(k) ? nDesc(c, k)?.value : null
@@ -132,7 +164,7 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
           prev ??
           new nProxy(ctor, {
             get: (tg, p, r) => nGet(tg, p, r === wCtor ? tg : r),
-            construct: (tg, args, nt) => (scan(c), nConstruct(tg, args, mapFn(ceUnmap, nt)))
+            construct: (tg, args, nt) => (guardPending(), nConstruct(tg, args, mapFn(ceUnmap, nt)))
           })
         if (!prev) {
           safe(() => {
@@ -170,14 +202,7 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
         [c.Range?.prototype, 'insertNode surroundContents']
       ]
       muts.forEach(([p, ns]) => ns.split(' ').forEach((k) => wrap(p, k, run(k))))
-      const doc = c.document
-      doc?.addEventListener('load', () => scan(c), true)
-      if (doc?.readyState === 'loading' && isFn(c.MutationObserver)) {
-        const mo = new c.MutationObserver(() => scan(c))
-        const onReady = () => (scan(c), mo.disconnect())
-        mo.observe(doc, { childList: true, subtree: true })
-        doc.addEventListener('DOMContentLoaded', onReady, { once: true, capture: true })
-      }
+      c.document.addEventListener('load', (event) => guardEl(event.target), true)
       scan(c)
     })
   }

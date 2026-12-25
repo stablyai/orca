@@ -2,4 +2,5 @@ import type { ProjectRuntimeResolutionStore } from '../../../workspaces/executio
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 
 export type RegisteredWorktreeRootStore = Pick<RuntimeStore, 'getRepos'> &
+  Partial<Pick<RuntimeStore, 'getAllWorktreeMeta'>> &
   Pick<ProjectRuntimeResolutionStore, 'getProjects' | 'getSettings'>

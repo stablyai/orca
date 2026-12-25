@@ -176,9 +176,23 @@ export function buildAgentStatusLiveEntry(
       : keepsExistingId
         ? existing?.orcaSessionId
         : undefined
+  const inheritsModel = payload.model === undefined && existing?.agentType === identity.agentType
+  // The switch command belongs to the model it came with; keep it while that model is kept (#26191).
+  const modelSwitchCommand =
+    payload.modelSwitchCommand ?? (inheritsModel ? existing?.modelSwitchCommand : undefined)
+  const boundary =
+    payload.sessionBoundary !== undefined
+      ? payload
+      : existing?.state === 'done' &&
+          payload.state === 'done' &&
+          payload.lastAssistantMessage === undefined &&
+          payload.prompt === existing.prompt
+        ? existing
+        : undefined
   const entry: AgentStatusEntry = {
     state: payload.state,
     workingMode: payload.workingMode,
+    ...(payload.commandOnly ? { commandOnly: true as const } : {}),
     prompt: payload.prompt,
     updatedAt,
     // Clockless OSC/launch writes are fresh evidence; never inherit prior observation time.
@@ -191,9 +205,8 @@ export function buildAgentStatusLiveEntry(
     ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
     ...turnEnd,
     agentType: identity.agentType,
-    model:
-      payload.model ?? (existing?.agentType === identity.agentType ? existing.model : undefined),
-    ...(payload.modelSwitchCommand ? { modelSwitchCommand: payload.modelSwitchCommand } : {}),
+    model: payload.model ?? (inheritsModel ? existing?.model : undefined),
+    ...(modelSwitchCommand ? { modelSwitchCommand } : {}),
     paneKey,
     terminalHandle: statusTerminalHandle,
     worktreeId:
@@ -239,14 +252,8 @@ export function buildAgentStatusLiveEntry(
     ...(payload.observation ? { observation: payload.observation } : {}),
     ...(programStatus ? { programStatus } : {}),
     interrupted: payload.interrupted,
-    sessionBoundary:
-      payload.sessionBoundary ??
-      (existing?.state === 'done' &&
-      payload.state === 'done' &&
-      payload.lastAssistantMessage === undefined &&
-      payload.prompt === existing.prompt
-        ? existing.sessionBoundary
-        : undefined)
+    sessionBoundary: boundary?.sessionBoundary,
+    hasEarlierTurns: boundary?.hasEarlierTurns
   }
   entry.firstStateStartedAt = conversationSessionStartedAt(
     entry,

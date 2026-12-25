@@ -1,9 +1,14 @@
 // Who made an item event, as Activity names them: You, the owner or a teammate by name, Orca, the bot,
 // the maker, or another agent.
 import type { Bot } from '../bot-types'
-import type { BotItem, BotItemEvent } from './bot-items'
+import type { BotItem, BotItemActor, BotItemEvent } from './bot-items'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
+
+/** Orca's own system entries never show an avatar or "Orca" sender header. */
+export function showsBotItemSenderHeader(actor: Pick<BotItemActor, 'kind'>): boolean {
+  return actor.kind !== 'orca'
+}
 
 /** `viewer`: the bot as this computer has it; a teammate's copy says who is looking (`shareViewer`).
  *  `viewerAccountId`: the signed-in account on this computer, for non-share paired hosts. */

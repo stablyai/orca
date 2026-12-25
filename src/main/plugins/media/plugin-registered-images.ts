@@ -18,6 +18,11 @@ export type PluginImageRegistration =
 
 type Entry = PluginRegisteredImage & { pluginKey: string }
 
+type PluginApprovalEvents = {
+  onChanged(listener: () => void): () => void
+  findApprovedPlugin(pluginKey: string, allowRefreshPause: boolean): unknown
+}
+
 /**
  * Images plugin workers registered for their components panels, in main's memory only. Why not
  * tied to the worker: Orca reaps idle workers while their panels stay open, and the panel must
@@ -78,6 +83,13 @@ export class PluginRegisteredImages {
         this.remove(key, entry)
       }
     }
+  }
+
+  /** Disable and removal both notify a change; a refresh in flight is not one of them. */
+  pruneOnChange(plugins: PluginApprovalEvents): () => void {
+    return plugins.onChanged(() =>
+      this.prune((pluginKey) => !!plugins.findApprovedPlugin(pluginKey, true))
+    )
   }
 
   private touch(key: string, entry: Entry): void {

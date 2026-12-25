@@ -81,6 +81,7 @@ export function installRuntimeFileCommandSurface(
     listRuntimeFiles: fileSearch.listRuntimeFiles.bind(fileSearch),
     listRuntimeMarkdownDocuments: fileAccess.listRuntimeMarkdownDocuments.bind(fileAccess),
     pathsExistRuntimeFiles: fileAccess.pathsExistRuntimeFiles.bind(fileAccess),
+    hostPathsExistRuntimeFiles: fileAccess.hostPathsExistRuntimeFiles.bind(fileAccess),
     statRuntimeFile: fileAccess.statRuntimeFile.bind(fileAccess),
     stagedFileSaves: stagedFileSaveCommands
   } satisfies RuntimeFileCommandSurface)

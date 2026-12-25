@@ -1,12 +1,31 @@
-import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
-import type { AgentMessageTarget } from './agent-message-target'
-import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
+import {
+  reserveStructuredAgentSessionSend,
+  sendStructuredAgentSessionMessage
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { structuredAgentSessionSendsHeld } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import type {
+  StructuredAgentSessionSendOutcome,
+  StructuredAgentSessionSent
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
 import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
-import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
-import { structuredAgentSessionLaunchHasRetainedInput } from '../launch/structured-agent-session-launch-input'
-import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { useAppStore } from '@/store/index'
+import type { AgentMessageTarget } from './agent-message-target'
+import {
+  isStructuredSessionStarting,
+  resolveStructuredMessageDelivery,
+  resolveStructuredSessionTab
+} from './structured-message-delivery'
+import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
+import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
+
+function structuredSendOutcomeResult(
+  outcome: StructuredAgentSessionSendOutcome
+): ActiveAgentNotesSendResult {
+  return outcome === 'recorded'
+    ? { status: 'sent' }
+    : outcome === 'unconfirmed'
+      ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
+      : { status: 'not-writable', code: 'session-send-refused' }
+}
 
 export async function sendMessageToAgent(args: {
   worktreeId: string
@@ -32,22 +51,12 @@ export async function sendMessageToAgent(args: {
   if (!submit) {
     return { status: 'not-writable', code: 'session-send-refused' }
   }
-  const state = useAppStore.getState()
-  const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-    (candidate) =>
-      candidate.contentType === 'agent-session' && candidate.entityId === target.sessionId
-  )
-  const runtime = tab ? structuredAgentSessionTargetForTab(state, tab) : null
-  if (!runtime) {
+  const resolved = resolveStructuredSessionTab(worktreeId, target.sessionId)
+  if (!resolved) {
     return { status: 'not-writable', code: 'session-send-refused' }
   }
-  const lifecycle = getStructuredAgentSessionLaunchLifecycle(worktreeId, target.sessionId)
   // A chat still starting takes no send yet: the notes wait, as its composer would.
-  if (
-    lifecycle === 'pending' ||
-    (lifecycle === 'visibility-unknown' &&
-      !structuredAgentSessionLaunchHasRetainedInput(worktreeId, target.sessionId))
-  ) {
+  if (isStructuredSessionStarting(worktreeId, target.sessionId)) {
     return { status: 'not-ready', code: 'session-send-refused' }
   }
   const relaunched = relaunchFailedStructuredAgentSessionWithMessage(
@@ -64,20 +73,68 @@ export async function sendMessageToAgent(args: {
         ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
         : { status: 'not-writable', code: 'session-send-refused' }
   }
-  const sent = sendStructuredAgentSessionMessage({
+  if (structuredAgentSessionSendsHeld(target.sessionId)) {
+    return { status: 'not-ready', code: 'session-send-refused' }
+  }
+  const deliveryOrPromise = resolveStructuredMessageDelivery(
+    worktreeId,
+    target.sessionId,
+    resolved.tab,
+    resolved.runtime
+  )
+  if (!(deliveryOrPromise instanceof Promise)) {
+    if (deliveryOrPromise.kind === 'not-writable') {
+      return { status: 'not-writable', code: 'session-send-refused' }
+    }
+    if (deliveryOrPromise.kind === 'not-ready') {
+      return { status: 'not-ready', code: 'session-send-refused' }
+    }
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: target.sessionId,
+      target: deliveryOrPromise.runtime,
+      text: prompt,
+      callerKeepsText: true,
+      ...(deliveryOrPromise.delivery ? { delivery: deliveryOrPromise.delivery } : {})
+    })
+    // The chat's own send is still out: the notes wait, as its composer would.
+    if (!sent) {
+      return { status: 'not-ready', code: 'session-send-refused' }
+    }
+    return structuredSendOutcomeResult(await sent.outcome)
+  }
+  // Claim a FIFO send slot before awaiting bot-list or capability lookups so later composer sends cannot overtake notes.
+  const reservation = reserveStructuredAgentSessionSend({
     sessionId: target.sessionId,
-    target: runtime,
     text: prompt,
     callerKeepsText: true
   })
-  // The chat's own send is still out: the notes wait, as its composer would.
-  if (!sent) {
+  if (!reservation) {
+    void deliveryOrPromise.catch(() => {})
     return { status: 'not-ready', code: 'session-send-refused' }
   }
-  const outcome = await sent.outcome
-  return outcome === 'recorded'
-    ? { status: 'sent' }
-    : outcome === 'unconfirmed'
-      ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
-      : { status: 'not-writable', code: 'session-send-refused' }
+  let sent: StructuredAgentSessionSent | null = null
+  try {
+    const decision = await Promise.race([
+      deliveryOrPromise.catch(() => ({ kind: 'not-writable' as const })),
+      reservation.outcome.then(() => null)
+    ])
+    if (!decision || decision.kind === 'not-writable') {
+      return { status: 'not-writable', code: 'session-send-refused' }
+    }
+    if (decision.kind === 'not-ready') {
+      return { status: 'not-ready', code: 'session-send-refused' }
+    }
+    sent = reservation.send(
+      decision.runtime,
+      decision.delivery ? { delivery: decision.delivery } : undefined
+    )
+  } finally {
+    if (!sent) {
+      reservation.release()
+    }
+  }
+  if (!sent) {
+    return { status: 'not-writable', code: 'session-send-refused' }
+  }
+  return structuredSendOutcomeResult(await sent.outcome)
 }

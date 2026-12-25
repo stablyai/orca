@@ -8,7 +8,7 @@ import {
   REGISTERED_STRUCTURED_AGENTS,
   type AgentLaunchSupportPlace,
   type CreateSupportRuntime,
-  type StructuredCreateSupportWithInstallation
+  type StructuredCreateSupport
 } from './agent-launch-support-place'
 import {
   nativeChatPreferenceFor,
@@ -23,7 +23,6 @@ import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/age
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 import {
-  CHATS_WITHOUT_ORCA_IDENTITY,
   DOWNGRADE_DETAIL,
   LINEAGE_CHATS,
   chatPreferenceOf,
@@ -145,9 +144,6 @@ export function decideAgentLaunchMode(args: {
   if (placement.callerRendersStructured === false) {
     return blocked(BLOCKER_REASON['client-capability'])
   }
-  if (preference === 'lineage' && CHATS_WITHOUT_ORCA_IDENTITY.includes(agent)) {
-    return blocked('chat_cannot_run_orca_commands')
-  }
   if (preference === 'lineage') {
     return {
       mode: 'structured',
@@ -197,7 +193,8 @@ export async function resolveAgentLaunchModeOnHost(
       launchCwdRelation(context) === 'custom'
     )
   }
-  const support = await readStructuredCreateSupport(runtime, place, agent)
+  const lineage = chatPreferenceOf(receipt) === 'lineage'
+  const support = await readStructuredCreateSupport(runtime, place, agent, lineage)
   const settlement = context ? { ...context, agent } : undefined
   try {
     return downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
@@ -208,7 +205,7 @@ export async function resolveAgentLaunchModeOnHost(
 
 export function downgradeAgentLaunchModeForHost(
   receipt: AgentLaunchModeReceipt,
-  support: StructuredCreateSupportWithInstallation | null,
+  support: StructuredCreateSupport | null,
   vocabulary: AgentLaunchModeVocabulary = DEFAULT_LAUNCH_VOCABULARY,
   context?: AgentLaunchModeSettlement
 ): AgentLaunchModeReceipt {
@@ -218,6 +215,11 @@ export function downgradeAgentLaunchModeForHost(
   const preference = chatPreferenceOf(receipt)
   if (support === null) {
     return downgraded(BLOCKER_REASON['runtime-capability-unknown'], vocabulary, preference)
+  }
+  if (support.chatToolIdentityGap) {
+    const reason = 'chat_cannot_run_orca_commands'
+    const detail = `${support.chatToolIdentityGap}, so ${DOWNGRADE_DETAIL[reason]}`
+    return unavailableLaunchMode(reason, vocabulary, preference, context, true, detail)
   }
   if (support.installation) {
     const { agent, installedVersion, minimumVersion } = support.installation

@@ -6,6 +6,9 @@ import {
   getWorktreeIdsWithLiveAgent,
   isInactiveWorkspace
 } from '@/lib/workspace/activity/worktree-activity-state'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   getVisibleWorktreeBrowserActivityTabs,
   getVisibleWorktreeTerminalActivityTabs,
@@ -40,10 +43,16 @@ export function createWorkspaceAsleepCheck(
     )
 }
 
-/** Whether "Hide sleeping" drops a row: asleep and not the exempt default-branch checkout. */
+/** Whether "Hide sleeping" drops a row: asleep, owned by this window, and not the exempt default-branch checkout. */
 export function createSleepingSweepHiddenCheck(state: AppState): (worktree: Worktree) => boolean {
   const isAsleep = createWorkspaceAsleepCheck(state)
-  return (worktree) =>
-    !isSleepingSweepExempt(worktree.isMainWorktree, state.alwaysShowDefaultBranchWorkspace) &&
-    isAsleep(worktree)
+  const repoMap = getIndexedRepoMap(state.repos)
+  return (worktree) => {
+    const resolvedHostId = getWorktreeExecutionHostId(worktree, repoMap.get(worktree.repoId))
+    return (
+      getWorkspaceMarkerWindowKey(worktree.id, resolvedHostId) === null &&
+      !isSleepingSweepExempt(worktree.isMainWorktree, state.alwaysShowDefaultBranchWorkspace) &&
+      isAsleep(worktree)
+    )
+  }
 }

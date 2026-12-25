@@ -19,9 +19,9 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import type { MobileBotAccessDecisionContent } from '../MobileBotAccessDecision'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { slackCall, slackRemove } from './bot-slack-operations'
 import { slackErrorMessage, slackRowFace } from './mobile-slack-copy'
 import {
@@ -148,7 +148,7 @@ export function MobileBotSlackPage(props: {
           ).then(async (result) => {
             setBusy(false)
             if (!result.ok) {
-              props.showToast(slackErrorMessage(result.error, props.hostName, t), 2400)
+              props.showToast(slackErrorMessage(result, props.hostName, t), 2400)
             }
             await slack.refresh()
             // Left meanwhile: the page the owner moved to stays.

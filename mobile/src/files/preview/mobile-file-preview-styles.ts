@@ -29,6 +29,7 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
   },
   scroll: {
     flex: 1,
+    minHeight: 0,
     backgroundColor: colors.bgBase
   },
   textContent: {

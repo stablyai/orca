@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { toast } from 'sonner'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
@@ -7,6 +7,8 @@ import { translate } from '@/i18n/i18n'
 import { markGitHubHostedReviewReadyForReview } from './hosted-review-github-actions'
 import { markGitLabHostedReviewReadyForReview } from './hosted-review-gitlab-actions'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import type { HostedReviewActionState } from './use-hosted-review-action-state'
 
 export function useReadyHostedReviewAction({
   reviewNumber,
@@ -17,7 +19,7 @@ export function useReadyHostedReviewAction({
   shortLabel,
   reviewLabel,
   onRefreshReview,
-  setActionError
+  actionState
 }: {
   reviewNumber: number
   gitlabProject?: GitLabProjectRef
@@ -27,12 +29,11 @@ export function useReadyHostedReviewAction({
   shortLabel: string
   reviewLabel: string
   onRefreshReview: () => Promise<void>
-  setActionError: (message: string | null) => void
+  actionState: Pick<HostedReviewActionState, 'readying' | 'setReadying' | 'setActionError'>
 }): {
-  readying: boolean
   handleMarkReadyForReview: () => Promise<void>
 } {
-  const [readying, setReadying] = useState(false)
+  const { readying, setReadying, setActionError } = actionState
   const handleMarkReadyForReview = useCallback(async () => {
     if (readying) {
       return
@@ -66,13 +67,12 @@ export function useReadyHostedReviewAction({
       )
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : translate(
-              'auto.components.right.sidebar.HostedReviewActions.markReadyFailed',
-              'Failed to mark {{review}} ready for review',
-              { review: reviewLabel }
-            )
+        readIpcErrorDetail(err) ??
+        translate(
+          'auto.components.right.sidebar.HostedReviewActions.markReadyFailed',
+          'Failed to mark {{review}} ready for review',
+          { review: reviewLabel }
+        )
       setActionError(message)
       toast.error(message)
     } finally {
@@ -89,8 +89,9 @@ export function useReadyHostedReviewAction({
     reviewLabel,
     reviewNumber,
     setActionError,
+    setReadying,
     shortLabel
   ])
 
-  return { readying, handleMarkReadyForReview }
+  return { handleMarkReadyForReview }
 }

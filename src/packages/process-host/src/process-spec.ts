@@ -75,6 +75,8 @@ export type ProcessResult = {
   stderrBytes?: Buffer
   timedOut: boolean
   outputTruncated?: boolean
+  stdoutTruncated?: boolean
+  stderrTruncated?: boolean
 }
 
 export const DEFAULT_PROCESS_TIMEOUT_MS = 30_000

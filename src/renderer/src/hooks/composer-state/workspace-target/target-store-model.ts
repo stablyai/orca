@@ -12,7 +12,6 @@ import type {
 } from '../../../../../shared/worktree/types'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { ComposerDecisions } from '../composer-decisions'
 import type { ComposerStoreActions } from './composer-store-actions'
 import type { SparsePreset } from '../../../../../shared/worktree/create-types'
 import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -22,6 +21,9 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { WorkspaceHostScope } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+
+/** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
+export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 
 export type ComposerTargetStoreModel = {
   initialRepoId: string | undefined
@@ -35,6 +37,7 @@ export type ComposerTargetStoreModel = {
   initialWorkspaceTarget: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus: WorkspaceStatus | undefined
   initialBaseBranch: string | undefined
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   persistDraft: boolean
   onCreated: (() => void) | undefined
@@ -44,7 +47,6 @@ export type ComposerTargetStoreModel = {
   telemetrySource: WorkspaceCreateTelemetrySource | undefined
   enableIssueAutomation: boolean
   initialProjectGroupId: string | undefined
-  decisions: ComposerDecisions
   actions: ComposerStoreActions
   setNewWorkspaceDraft: ComposerStoreActions['setNewWorkspaceDraft']
   clearNewWorkspaceDraft: ComposerStoreActions['clearNewWorkspaceDraft']
@@ -62,6 +64,8 @@ export type ComposerTargetStoreModel = {
   projectGroups: readonly ProjectGroup[]
   projectHostSetups: readonly ProjectHostSetup[]
   activeRepoId: string | null
+  activeWorkspaceExecutionHostId: ExecutionHostId | null
+  defaultWorktreeHostId: ExecutionHostId | null
   settings: GlobalSettings | null
   newWorkspaceDraft: UISlice['newWorkspaceDraft']
   worktreesByRepo: Record<string, Worktree[]>

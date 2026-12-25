@@ -4,7 +4,8 @@ import type {
   WslMoveRequest
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
-import { prepareWslMove, refusal, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
+import { prepareWslMove, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 import {
   claimWslMoveRun,
   releaseWslMoveRun,
@@ -15,6 +16,8 @@ import { wslMoveScopeCounts } from '../manifest-scope/wsl-move-scope-counts'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { isRecoverableRemoteRuntimeConnectionError } from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 
+import { runAsWslBridgeMove } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+
 export const WSL_MOVE_PREVIEW_RETRY_MS = 1_500
 
 const defaultWait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -24,6 +27,15 @@ export async function previewWslMove(
   request: WslMoveRequest,
   /** The automatic mover's preview: settle an interrupted move first, or its fence never lifts. */
   options: { settleInterrupted?: WslMoveInterruptedSettle } = {}
+): Promise<WslMovePreview> {
+  // A bridge project offline is still read once more to move it.
+  return runAsWslBridgeMove(() => previewUnscoped(deps, request, options))
+}
+
+async function previewUnscoped(
+  deps: WslMoveDriverDeps,
+  request: WslMoveRequest,
+  options: { settleInterrupted?: WslMoveInterruptedSettle }
 ): Promise<WslMovePreview> {
   if (!options.settleInterrupted) {
     return previewRetryingTransientHost(deps, request)

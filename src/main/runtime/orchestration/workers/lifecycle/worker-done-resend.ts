@@ -1,3 +1,4 @@
+import { MAIL_EXAMPLE_NOTE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
 
@@ -19,7 +20,7 @@ export function workerDoneResendCommand(
   const ids = open
     ? `--task-id ${open.task_id} --dispatch-id ${open.id}`
     : '--task-id <task id> --dispatch-id <dispatch id>'
-  return `\`orchestration send --from ${address} --type worker_done --subject "<short status>" --body "<summary>" ${ids} --outcome <succeeded|failed>\``
+  return `\`orchestration send --from ${address} --type worker_done --subject '<short status>' --body '<summary>' ${ids} --outcome <succeeded|failed>\` ${MAIL_EXAMPLE_NOTE}`
 }
 
 // The open Dispatch is only a hint: the resent report must name its ids itself (#9650).

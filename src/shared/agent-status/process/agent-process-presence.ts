@@ -15,6 +15,8 @@ export type AgentProcessPresence = {
   /** Provider session that claimed the pane; later turns of the owner reuse it. */
   session?: string
   ended?: true
+  /** Ended by no user (a signal, a power-off), so the pane's saved resume stays. Saved. */
+  resumeKept?: true
   /** This host verifies process ownership before accepting a different provider. */
   sessionOwner?: true
   /** Positive host observation of suspension, distinct from an unavailable process read. */
@@ -95,6 +97,12 @@ export function readAgentProcessPresence(value: unknown): AgentProcessPresence |
     ...(process ? { process } : {}),
     ...(session ? { session } : {}),
     ...('ended' in value && value.ended === true ? { ended: true as const } : {}),
+    ...('ended' in value &&
+    value.ended === true &&
+    'resumeKept' in value &&
+    value.resumeKept === true
+      ? { resumeKept: true as const }
+      : {}),
     ...('sessionOwner' in value && value.sessionOwner === true
       ? { sessionOwner: true as const }
       : {}),

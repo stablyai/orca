@@ -38,6 +38,35 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
       'updates.failure.automaticInstallCheckpointFailed',
       UPDATER_FAILURE_COPY.automaticInstallCheckpointFailed
     ),
+  restartToInstallFailedMac: () =>
+    translate(
+      'updates.failure.restartToInstallFailedMac',
+      UPDATER_FAILURE_COPY.restartToInstallFailedMac
+    ),
+  installerStartFailed: () =>
+    translate('updates.failure.installerStartFailed', UPDATER_FAILURE_COPY.installerStartFailed),
+  runningInstancesCheckFailed: () =>
+    translate(
+      'updates.failure.runningInstancesCheckFailed',
+      UPDATER_FAILURE_COPY.runningInstancesCheckFailed
+    ),
+  serveRestartPrepareFailed: () =>
+    translate(
+      'updates.failure.serveRestartPrepareFailed',
+      UPDATER_FAILURE_COPY.serveRestartPrepareFailed
+    ),
+  serveNotSupervised: () =>
+    translate('updates.failure.serveNotSupervised', UPDATER_FAILURE_COPY.serveNotSupervised),
+  serveUpdateIncomplete: (param) => {
+    const reason = param('reason')
+    return reason === null
+      ? null
+      : translate(
+          'updates.failure.serveUpdateIncomplete',
+          UPDATER_FAILURE_COPY.serveUpdateIncomplete,
+          { reason }
+        )
+  },
   releaseNotReady: () =>
     translate('updates.failure.releaseNotReady', UPDATER_FAILURE_COPY.releaseNotReady),
   updateServerUnreachable: () =>

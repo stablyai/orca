@@ -6,6 +6,8 @@ export type StructuredSubjectRead = {
   target: RuntimeClientTarget
   observedCursor: AgentJournalCursor
   observationKey: string
+  /** Set when the user marked the row read; absent for an on-screen view. */
+  intent?: 'explicit'
 }
 export type AgentSubjectRead = { subjectKey: string; structured?: StructuredSubjectRead }
 /** `explicit`: the user marked the row read without viewing it (Activity, dashboard, a jump). */

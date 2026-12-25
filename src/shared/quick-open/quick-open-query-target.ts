@@ -1,4 +1,5 @@
 import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
+import { parseLineColumn } from '../file-links/file-link-location'
 import { isQuickOpenQueryTooLarge } from './quick-open-path-search'
 
 export type QuickOpenQueryTarget = { pathQuery: string; line?: number; column?: number }
@@ -8,20 +9,26 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
     return { pathQuery: query }
   }
   const trimmed = query.trim()
-  const match = /^(.*?):([0-9]+)(?::([0-9]+))?$/.exec(trimmed)
+  // Why `:?`: compilers print `path:line[:col]:` before their message, and that colon gets copied too.
+  const match = /^(.*?):([0-9]+)(?::([0-9]+))?:?$/.exec(trimmed)
   if (!match || !match[1] || /^[A-Za-z]$/.test(match[1]) || match[1].endsWith(':')) {
     return { pathQuery: trimmed }
   }
-  const line = Number(match[2])
-  const column = match[3] === undefined ? undefined : Number(match[3])
-  if (
-    !Number.isSafeInteger(line) ||
-    line < 1 ||
-    (column !== undefined && (!Number.isSafeInteger(column) || column < 1))
-  ) {
+  const { line, column } = parseLineColumn(match[2], match[3])
+  if (line === null) {
     return { pathQuery: trimmed }
   }
-  return { pathQuery: match[1], line, ...(column === undefined ? {} : { column }) }
+  return { pathQuery: match[1], line, ...(column === null ? {} : { column }) }
+}
+
+/** A query naming a listed file exactly searches for that file, not a location in a shorter name. */
+export function preferListedQuickOpenTarget(
+  query: string,
+  parsed: QuickOpenQueryTarget,
+  files: readonly string[]
+): QuickOpenQueryTarget {
+  const trimmed = query.trim()
+  return parsed.pathQuery !== trimmed && files.includes(trimmed) ? { pathQuery: trimmed } : parsed
 }
 
 export function isQuickOpenAbsolutePath(query: string): boolean {

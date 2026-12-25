@@ -104,17 +104,27 @@ export function botItemSnoozeDayRange(now: number): { first: Date; last: Date } 
   return { first, last }
 }
 
+const SNOOZE_TIME_TODAY: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+const SNOOZE_TIME_WEEK: Intl.DateTimeFormatOptions = {
+  weekday: 'short',
+  hour: 'numeric',
+  minute: '2-digit'
+}
+const SNOOZE_TIME_DATE: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit'
+}
+
 /** How a wake time reads: "6:00 PM" today, "Thu 9:00 AM" within the week, else "Nov 30, 9:00 AM". */
 export function botItemSnoozeTimeFormat(until: number, now: number): Intl.DateTimeFormatOptions {
-  const time = { hour: 'numeric', minute: '2-digit' } as const
   const day = new Date(until)
   const today = new Date(now)
   if (day.toDateString() === today.toDateString()) {
-    return time
+    return SNOOZE_TIME_TODAY
   }
-  return until - now < 6 * 24 * 60 * 60_000
-    ? { weekday: 'short', ...time }
-    : { month: 'short', day: 'numeric', ...time }
+  return until - now < 6 * 24 * 60 * 60_000 ? SNOOZE_TIME_WEEK : SNOOZE_TIME_DATE
 }
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string

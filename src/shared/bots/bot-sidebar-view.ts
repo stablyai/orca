@@ -1,3 +1,4 @@
+import type { WorkerRowDisplay } from '../settings/thread-row-display'
 import type { WorkspaceViewChoice } from '../workspace-view/workspace-view-options'
 import { botPreviewSignalPriority, type BotPreviewSignal } from './bot-collapsed-preview'
 
@@ -23,8 +24,12 @@ export type BotSidebarView = {
   hideSleepingBots: boolean
   /** Agents shared with this account drop off; its own stay. */
   hideSharedBots: boolean
+  /** Bots and bot groups owned by another window drop off. */
+  hidePoppedOutBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
+  /** What worker lines show; a display choice, not a filter. */
+  workerDisplay: WorkerRowDisplay
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
@@ -32,7 +37,27 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,
-  hideSleepingWorkers: false
+  hidePoppedOutBots: false,
+  hideSleepingWorkers: false,
+  workerDisplay: {
+    projectBadge: false,
+    projectName: false,
+    agentIcon: true,
+    timestamp: true,
+    status: true
+  }
+}
+
+function normalizeWorkerDisplay(value: unknown): WorkerRowDisplay {
+  const saved: Partial<Record<keyof WorkerRowDisplay, unknown>> =
+    typeof value === 'object' && value !== null ? value : {}
+  return {
+    projectBadge: saved.projectBadge === true,
+    projectName: saved.projectName === true,
+    agentIcon: saved.agentIcon !== false,
+    timestamp: saved.timestamp !== false,
+    status: saved.status !== false
+  }
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -45,16 +70,19 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,
-    hideSleepingWorkers: saved.hideSleepingWorkers === true
+    hidePoppedOutBots: saved.hidePoppedOutBots === true,
+    hideSleepingWorkers: saved.hideSleepingWorkers === true,
+    workerDisplay: normalizeWorkerDisplay(saved.workerDisplay)
   }
 }
 
-/** How many options differ from the default, for the button's badge. */
+/** How many filters are on, for the button's badge. */
 export function countActiveBotSidebarFilters(view: BotSidebarView): number {
   return (
     Number(view.hidePausedBots) +
     Number(view.hideSleepingBots) +
     Number(view.hideSharedBots) +
+    Number(view.hidePoppedOutBots) +
     Number(view.hideSleepingWorkers)
   )
 }
@@ -68,6 +96,15 @@ export function withoutSharedBots<E extends { kind: 'bot' | 'group' }>(
   return view.hideSharedBots
     ? entries.filter((entry) => entry.kind !== 'bot' || !isShared(entry))
     : entries
+}
+
+/** Hide popped-out bots leaves out bots and bot groups owned by another window. */
+export function withoutPoppedOutBots<E extends { kind: 'bot' | 'group' }>(
+  entries: readonly E[],
+  view: BotSidebarView,
+  isPoppedOut: (entry: E) => boolean
+): readonly E[] {
+  return view.hidePoppedOutBots ? entries.filter((entry) => !isPoppedOut(entry)) : entries
 }
 
 type ArrangedEntry =

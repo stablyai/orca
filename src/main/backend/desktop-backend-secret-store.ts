@@ -10,7 +10,8 @@ import {
 import {
   setSecretStore,
   type SecretSealing,
-  type SecretStore
+  type SecretStore,
+  type SecretStoreFormat
 } from '../../shared/secure-storage/secret-store'
 
 export type DesktopSecretsControlCaller = (
@@ -36,8 +37,10 @@ export class DesktopBackendSecretStore implements SecretStore {
     this.status = initialStatus
   }
 
-  isEncryptionAvailable(): boolean {
-    return this.status.encryptionAvailable
+  isEncryptionAvailable(format?: SecretStoreFormat): boolean {
+    return format === 'electron-sync'
+      ? this.status.electronSyncAvailable
+      : this.status.encryptionAvailable
   }
 
   describeProtectionGap(): string | null {
@@ -60,13 +63,13 @@ export class DesktopBackendSecretStore implements SecretStore {
     throw new Error('Desktop backend secrets require async unsealing (decryptStringAsync).')
   }
 
-  async encryptStringAsync(plainText: string): Promise<Buffer> {
-    if (!this.status.encryptionAvailable) {
+  async encryptStringAsync(plainText: string, format?: SecretStoreFormat): Promise<Buffer> {
+    if (!this.isEncryptionAvailable(format)) {
       throw new Error('secrets_unavailable: encryption is unavailable')
     }
     const raw = await this.callControl(
       DESKTOP_SECRETS_SEAL_METHOD,
-      { plaintext: plainText },
+      { plaintext: plainText, format },
       this.signal
     )
     const { ciphertext } = DesktopSecretsSealResultSchema.parse(raw)
@@ -77,8 +80,8 @@ export class DesktopBackendSecretStore implements SecretStore {
     return buffer
   }
 
-  async decryptStringAsync(cipher: Buffer): Promise<string> {
-    if (!this.status.encryptionAvailable) {
+  async decryptStringAsync(cipher: Buffer, format?: SecretStoreFormat): Promise<string> {
+    if (!this.isEncryptionAvailable(format)) {
       throw new Error('secrets_unavailable: encryption is unavailable')
     }
     if (cipher.length === 0) {
@@ -86,7 +89,7 @@ export class DesktopBackendSecretStore implements SecretStore {
     }
     const raw = await this.callControl(
       DESKTOP_SECRETS_UNSEAL_METHOD,
-      { ciphertext: cipher.toString('base64') },
+      { ciphertext: cipher.toString('base64'), format },
       this.signal
     )
     const { plaintext } = DesktopSecretsUnsealResultSchema.parse(raw)

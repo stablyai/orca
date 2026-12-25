@@ -3,21 +3,17 @@ import { OrcaRuntimeWithSplitTerminal } from './terminal-split'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalPaneSplitSource } from '../../../../shared/feature-education/feature-education-telemetry'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import {
-  recordPtySurface,
-  spawnSurfaceClaimSequence
-} from '../surface/pty-recorded-surface-topology'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { randomUUID } from 'node:crypto'
 import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { ownerSurfacing } from './terminal-presentation'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { spawnInAdmittedPane, withdrawRuntimePane } from './runtime-pane-admission'
-import { UNMEASURED_PTY_SIZE } from '../../../ipc/pty/delivery/pty-first-size'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
 import { recordFreshLaunch } from './launch-evidence'
+import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 // Rejected splits need only a quick teardown verdict before fallback kill; unreachable hosts must not stall rejection.
@@ -65,7 +61,10 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       createdWorktree,
       { wslUserAct: opts.wslUserAct === true }
     )
-    const sourceAuthority = this.resolveTerminalSplitSourceAuthority(
+    await this.checkFreshTerminalStart(workspace, workspace.path, parentTabId, {
+      command: opts.command
+    })
+    const sourceAuthority = this.terminalSplitSources.resolve(
       list,
       parentTabId,
       parsedPaneKey.leafId,
@@ -78,12 +77,9 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       sourceAuthority.liveIncarnationId ?? sourceAuthority.persistedIncarnationId
     const leafId = randomUUID()
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.createPreAllocatedTerminalHandle()
-    const paneKey = makePaneKey(parentTabId, leafId)
     const splitArgs: Parameters<typeof spawnInAdmittedPane>[2] = {
       // A window-owned split has no size of its own until the window lays it out.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN
-        ? this.firstPaneSize({ workspaceId: workspace.id, tabId: parentTabId, leafId })
-        : UNMEASURED_PTY_SIZE),
+      ...this.firstPaneSize({ workspaceId: workspace.id, tabId: parentTabId, leafId }),
       cwd: workspace.path,
       command: opts.command,
       commandDelivery: 'provider',
@@ -106,7 +102,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       persistHostSessionBinding: true,
       ...teammateTerminalStart(list),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
-      // Layout-owner build: views mounting the pane from main's frame attach, never spawn.
+      // Views mounting the pane from main's frame attach, never spawn.
       ...this.paneStartStatusArgs({}),
       ...(sourceAuthority.persisted
         ? {
@@ -134,22 +130,17 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     this.registerPty(result.id, list, workspace.connectionId)
     const createdPty = this.getOrCreatePtyWorktreeRecord(result.id)
     if (createdPty) {
-      recordPtySurface(
-        this.terminalIdentity,
-        createdPty,
-        parentTabId,
-        paneKey,
-        spawnSurfaceClaimSequence(this.graphSequence)
-      )
+      recordPtySurface(this.terminalIdentity, createdPty)
       createdPty.runtimeSessionOwned = pty.runtimeSessionOwned
       createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
       if (!result.isReattach) {
         recordFreshLaunch(createdPty)
+        awaitTerminalLaunchPaint(createdPty, opts.command)
       }
       this.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
-      this.setPairedRendererSessionOwnership(
+      this.pairedRendererTerminals.setOwned(
         createdPty.ptyId,
-        this.pairedRendererSessionOwnedPtyIds.has(pty.ptyId)
+        this.pairedRendererTerminals.ptyIds.has(pty.ptyId)
       )
     }
 
@@ -175,7 +166,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
 
     try {
       const revalidateSourceAuthority = (): void => {
-        const current = this.resolveTerminalSplitSourceAuthority(
+        const current = this.terminalSplitSources.resolve(
           list,
           parentTabId,
           parsedPaneKey.leafId,
@@ -198,7 +189,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         revalidateSourceAuthority()
       }
       if (createdPty) {
-        this.publishPtyBackedMobileSessionTerminal(list, createdPty, {
+        this.ptyBackedSessionTabs.publish(list, createdPty, {
           tabId: parentTabId,
           leafId,
           title: null,
@@ -207,7 +198,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         })
       }
     } catch (error) {
-      this.setPairedRendererSessionOwnership(result.id, false)
+      this.pairedRendererTerminals.setOwned(result.id, false)
       let stopped = false
       try {
         stopped =
@@ -233,7 +224,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       throw error
     }
     const committedSourceAuthority = sourceAuthority.persisted
-      ? this.resolveTerminalSplitSourceAuthority(
+      ? this.terminalSplitSources.resolve(
           workspace.id,
           parentTabId,
           parsedPaneKey.leafId,

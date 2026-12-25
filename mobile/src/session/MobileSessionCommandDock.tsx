@@ -21,10 +21,22 @@ import {
   MobileTerminalKeyboardToggle,
   MobileTerminalLeadingButton
 } from '../terminal/session/input-controls/MobileTerminalInputActions'
-import { MobileSessionAccessoryKeys } from '../terminal/session/accessory-keys/MobileSessionAccessoryKeys'
-import { MobileTerminalMoreKeysSheet } from '../terminal/session/accessory-keys/MobileTerminalMoreKeysSheet'
-import { sessionCommandDockShown } from './mobile-session-command-dock-shown'
-import { useSessionTerminalKeyRail } from '../terminal/session/accessory-keys/use-session-terminal-key-rail'
+import {
+  MobileSessionAccessoryKeys,
+  type MobileSessionAccessoryKeysController
+} from '../terminal/session/accessory-keys/MobileSessionAccessoryKeys'
+import {
+  MobileTerminalMoreKeysSheet,
+  type MobileTerminalMoreKeysSheetController
+} from '../terminal/session/accessory-keys/MobileTerminalMoreKeysSheet'
+import {
+  sessionCommandDockShown,
+  type SessionCommandDockVisibilityState
+} from './mobile-session-command-dock-shown'
+import {
+  useSessionTerminalKeyRail,
+  type SessionTerminalKeyRailController
+} from '../terminal/session/accessory-keys/use-session-terminal-key-rail'
 import { terminalDockStylesSheet } from '../terminal/session/accessory-keys/terminal-dock-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { SHEET_CURVE } from '../components/motion/sheet-motion-values'
@@ -36,10 +48,40 @@ import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persist
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import { useTerminalInInstalledApp } from '../terminal/session/accessory-keys/terminal-in-installed-app'
-import { usePhoneDockExpansion } from '../terminal/session/accessory-keys/use-phone-dock-expansion'
+import {
+  usePhoneDockExpansion,
+  type PhoneDockExpansionController
+} from '../terminal/session/accessory-keys/use-phone-dock-expansion'
 
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
+
+export type MobileSessionCommandDockController = Pick<
+  MobileSessionController,
+  | 'dockBottomInset'
+  | 'insets'
+  | 'liveInputHiddenRef'
+  | 'dictationMode'
+  | 'dictationEnabled'
+  | 'canSend'
+  | 'dictation'
+  | 'liveDictationText'
+  | 'cancelDictation'
+  | 'handleDictationToggle'
+  | 'handleDictationPressIn'
+  | 'handleDictationPressOut'
+  | 'isAttaching'
+  | 'isAttachmentBusy'
+  | 'attachImage'
+  | 'focusLiveInput'
+  | 'dismissSoftwareKeyboard'
+> &
+  SessionTerminalKeyRailController &
+  SessionCommandDockVisibilityState &
+  PhoneDockExpansionController &
+  MobileTerminalMoreKeysSheetController &
+  MobileSessionAccessoryKeysController &
+  LiveInputFieldController
 
 // The key row above one live field in the chat composer's pill: every letter typed goes straight to the terminal, shell or agent.
 export function MobileSessionCommandDock({
@@ -47,7 +89,7 @@ export function MobileSessionCommandDock({
   terminalHeight,
   onOverlapChange
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionCommandDockController
   terminalHeight: number
   /** How far the open keys reach up over the terminal, which lifts its output like the keyboard. */
   onOverlapChange?: (overlap: number) => void
@@ -77,8 +119,15 @@ export function MobileSessionCommandDock({
   const phoneBar =
     useTerminalInInstalledApp() &&
     !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
-  const { insets } = controller
+  const { insets, liveInputHiddenRef } = controller
+  const dockShown = sessionCommandDockShown(controller)
   const phoneDock = phoneBar && !rail.keysInRail
+  useLayoutEffect(() => {
+    liveInputHiddenRef.current = dockShown && phoneDock
+    return () => {
+      liveInputHiddenRef.current = false
+    }
+  }, [dockShown, liveInputHiddenRef, phoneDock])
   const expansion = usePhoneDockExpansion({
     controller,
     enabled: phoneDock,
@@ -104,7 +153,7 @@ export function MobileSessionCommandDock({
     isAttachmentBusy,
     attachImage
   } = controller
-  if (!sessionCommandDockShown(controller)) {
+  if (!dockShown) {
     return null
   }
   const dictating =
@@ -182,7 +231,7 @@ export function MobileSessionCommandDock({
                         keyboardUp={keyboardLift > 0}
                         buttonStyle={inputStyles.ghostButton}
                         disabledButtonStyle={inputStyles.disabled}
-                        onShowKeyboard={() => controller.liveInputRef.current?.focus()}
+                        onShowKeyboard={controller.focusLiveInput}
                         onDismissKeyboard={controller.dismissSoftwareKeyboard}
                       />
                     </View>
@@ -222,13 +271,25 @@ export function MobileSessionCommandDock({
   )
 }
 
+export type LiveInputFieldController = Pick<
+  MobileSessionController,
+  | 'liveInputCapture'
+  | 'handleLiveInputChange'
+  | 'handleLiveInputKeyPress'
+  | 'bindLiveInputField'
+  | 'liveInputRef'
+  | 'submitLiveInput'
+  | 'canSend'
+  | 'dockKeys'
+>
+
 // Only this field reads the typed text, so a keystroke re-renders it and not the dock or session.
 function LiveInputField({
   controller,
   onFocus,
   trailing
 }: {
-  controller: MobileSessionController
+  controller: LiveInputFieldController
   onFocus: () => void
   trailing: ReactNode
 }) {

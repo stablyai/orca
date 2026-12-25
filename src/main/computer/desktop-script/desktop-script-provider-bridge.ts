@@ -3,13 +3,14 @@ import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import { isExecutableFile } from '../../cli/command-paths/cli-install-path-format'
 import { reportComputerDiagnostic } from '../sidecar-transport/computer-sidecar-diagnostics'
 import { RuntimeClientError } from '../runtime-client-error'
-import type { DesktopScriptPlatform } from './desktop-script-provider-paths'
+import type { DesktopScriptPlatform } from './desktop-script-provider-layout'
 import {
   FALLBACK_WINDOWS_EXECUTION_POLICY,
   PREFERRED_WINDOWS_EXECUTION_POLICY,
   isExecutionPolicyBlocked,
   windowsPowerShellRuntimeArgs
 } from './runtime-host/windows-powershell-execution-policy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const REQUEST_TIMEOUT_MS = 30_000
 const FORCE_KILL_GRACE_MS = 1_000
@@ -215,7 +216,7 @@ function runBridgeProcess(
       )
       child?.once('exit', clearForceKillTimer)
     } catch (error) {
-      finish(mapBridgeError(error instanceof Error ? error.message : String(error)))
+      finish(mapBridgeError(errorMessage(error)))
     }
   })
 }

@@ -1,12 +1,18 @@
 // How a chat draws item changes: the item mail the bot reads stays hidden, the agent's note that
-// only links workers to items joins those workers' Started rows next to it, and every item note
-// that asks nothing leaves the chat (the item's Activity keeps comments and status moves).
+// only links workers to items joins those workers' Started rows next to it, the agent's own item
+// status notes and asks stay, and owner/teammate comments and moves leave the chat.
+import type { AgentJournalItemBody } from '../agent-session/journal/agent-session-journal-types'
+import { orchestrationMailNotice } from '../agent-session/journal/agent-session-message-source'
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../native-chat/native-chat-orca-card'
 import { nativeChatRowRendersContent } from '../native-chat/transcript/row-content/native-chat-row-content'
 import { nativeChatBotNoteAskedItems } from '../native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { isBotItemMailSource } from './bot-item-owner'
-import type { BotItemNoteItem, BotItemNoteView } from './bot-item-note'
+import {
+  isAgentOwnItemStatusNote,
+  type BotItemNoteItem,
+  type BotItemNoteView
+} from './bot-item-note'
 
 /** Item mail ids: only Orca's item code mints one, as no send, ask or reply takes a caller's message id. */
 export const BOT_ITEM_MAIL_ID_PREFIX = 'msg_item_'
@@ -19,7 +25,7 @@ export function isBotItemMail(message: NativeChatMessage): boolean {
 export function rowDrawsNothing(message: NativeChatMessage): boolean {
   return (
     isBotItemMail(message) ||
-    (!isNativeChatOrcaCard(message) && !nativeChatRowRendersContent(message.blocks))
+    (!nativeChatRowRendersContent(message.blocks) && !isNativeChatOrcaCard(message))
   )
 }
 
@@ -34,6 +40,10 @@ function hidden(message: NativeChatMessage): NativeChatMessage {
   return row
 }
 
+function keepsNote(note: BotItemNoteView): boolean {
+  return nativeChatBotNoteAskedItems(note).length > 0 || isAgentOwnItemStatusNote(note)
+}
+
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   messages: T,
@@ -44,15 +54,13 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   }
   const out = messages.map((message) =>
     isBotItemMail(message) ||
-    (message.botItemNote &&
-      nativeChatBotNoteAskedItems(message.botItemNote).length === 0 &&
-      !linkedDispatches(message))
+    (message.botItemNote && !keepsNote(message.botItemNote) && !linkedDispatches(message))
       ? hidden(message)
       : message
   )
   joinWorkerLinksToStarts(out, turnKeys)
   for (const [index, row] of out.entries()) {
-    if (row.botItemNote && nativeChatBotNoteAskedItems(row.botItemNote).length === 0) {
+    if (row.botItemNote && !keepsNote(row.botItemNote)) {
       out[index] = hidden(messages[index]!)
     }
   }
@@ -113,7 +121,11 @@ function joinWorkerLinksToStarts(
       }
       // The link may land just before its start, whose card the host appends a moment later.
       for (let between = Math.min(start, index) + 1; between < Math.max(start, index); between++) {
-        if (!rowDrawsNothing(out[between]!)) {
+        const middle = out[between]!
+        if (
+          !rowDrawsNothing(middle) &&
+          !(middle.botItemNote && nativeChatBotNoteAskedItems(middle.botItemNote).length === 0)
+        ) {
           return false
         }
       }
@@ -162,4 +174,14 @@ function linkedItems(note: BotItemNoteView, ref: string): BotItemNoteItem[] {
     }
   }
   return [...items.values()]
+}
+
+/** The item events (`e41`) a chat message brought as item mail. */
+export function botItemMailEvents(body: AgentJournalItemBody | undefined): string[] {
+  const notice = body?.kind === 'message' ? orchestrationMailNotice(body.from) : null
+  return (notice?.messages ?? []).flatMap(({ messageId }) =>
+    messageId?.startsWith(BOT_ITEM_MAIL_ID_PREFIX)
+      ? [messageId.slice(BOT_ITEM_MAIL_ID_PREFIX.length)]
+      : []
+  )
 }

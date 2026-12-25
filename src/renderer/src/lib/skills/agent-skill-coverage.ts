@@ -3,6 +3,7 @@ import type {
   SkillDiscoverySource
 } from '../../../../shared/skills/discovery/skills'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import {
   getNativeChatAgentProfile,
   readsSkillSource
@@ -12,15 +13,12 @@ import {
   type SkillInstallProviderId
 } from '../../../../shared/skills/installation/skill-install-providers'
 
-const skillOwnerAgent = (agent: TuiAgent): TuiAgent =>
-  agent === 'claude-agent-teams' ? 'claude' : agent
-
 export function agentReadsSkill(
   agent: TuiAgent,
   skill: DiscoveredSkill,
   sources: readonly SkillDiscoverySource[]
 ): boolean {
-  const owner = skillOwnerAgent(agent)
+  const owner = optionCatalogAgent(agent)
   const profile = getNativeChatAgentProfile(owner)
   // Only agents Orca can install to own-folder roots should fail shared-root coverage checks.
   const reader =
@@ -40,6 +38,6 @@ export function agentReadsSkill(
 
 /** The provider whose folders an install for `agent` targets; undefined when Orca installs none for it. */
 export function skillInstallProviderForAgent(agent: TuiAgent): SkillInstallProviderId | undefined {
-  const owner = skillOwnerAgent(agent)
+  const owner = optionCatalogAgent(agent)
   return isSkillInstallProviderId(owner) ? owner : undefined
 }

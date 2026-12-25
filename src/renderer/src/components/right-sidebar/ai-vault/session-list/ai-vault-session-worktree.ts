@@ -3,13 +3,7 @@ import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import {
-  buildAiVaultSessionWorktreeMap,
-  type AiVaultSessionWorktreeInfo
-} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
-
-import './ai-vault-session-worktree-affordances'
+import { createAiVaultSessionWorktreeResolver } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
 /** Include worktrees and folder: rows; put git first to win equal-path ties in the stable sort. */
 export function aiVaultSessionOwnerWorkspaces(
@@ -31,18 +25,15 @@ export function useAiVaultSessionOwnerWorkspaces(
   )
 }
 
-/** Keep active-worktree state out of this map; callers stamp current per row to avoid rebuilding candidates × sessions. */
-export function useAiVaultSessionWorktreeMap({
-  sessions,
+export function useAiVaultSessionWorktreeResolver({
   repos = [],
   worktrees
 }: {
-  sessions: readonly AiVaultSession[]
   repos?: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
   worktrees: readonly Worktree[]
-}): ReadonlyMap<string, AiVaultSessionWorktreeInfo> {
+}): ReturnType<typeof createAiVaultSessionWorktreeResolver> {
   return useMemo(
-    () => buildAiVaultSessionWorktreeMap({ sessions, repos, worktrees }),
-    [repos, sessions, worktrees]
+    () => createAiVaultSessionWorktreeResolver({ repos, worktrees }),
+    [repos, worktrees]
   )
 }

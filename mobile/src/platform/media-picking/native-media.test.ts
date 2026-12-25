@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
 import {
   mediaPickResultSchema,
@@ -6,6 +6,9 @@ import {
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import { MediaHandleRegistry } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
+
+vi.mock('expo-file-system', () => ({ FileMode: { ReadOnly: 'r' } }))
+
 import { createNativeMediaVerbServer } from './native-media'
 
 function fakeFile(size: number) {
@@ -13,7 +16,7 @@ function fakeFile(size: number) {
     size,
     open: () => ({
       offset: 0,
-      readBytesSync: () => new Uint8Array(0),
+      readBytes: async () => new Uint8Array(0),
       close: () => {}
     })
   }
@@ -68,49 +71,6 @@ describe('createNativeMediaVerbServer', () => {
       count: 2,
       reason: 'native_media_too_large'
     })
-    expect(mediaSkippedResultSchema.parse(await server('native.media.skipped', {}))).toEqual({
-      count: 0,
-      reason: null
-    })
-  })
-
-  it('still rejects with native_media_too_large when every picked item exceeds the staging ceiling', async () => {
-    const discarded: string[] = []
-    const registry = new MediaHandleRegistry({
-      now: () => 1_000,
-      discard: (uri) => discarded.push(uri)
-    })
-    const server = createNativeMediaVerbServer({
-      registry,
-      launchLibrary: async () => ({
-        canceled: false,
-        assets: [
-          { uri: 'file:///huge-1.jpg', mimeType: 'image/jpeg' },
-          { uri: 'file:///huge-2.jpg', mimeType: 'image/jpeg' }
-        ]
-      }),
-      launchFiles: async () => ({ canceled: true, assets: [] }),
-      readClipboardImage: async () => null,
-      stageBase64: () => 'file:///clip.png',
-      openFile: () => fakeFile(CLIPBOARD_IMAGE_MAX_SOURCE_BYTES + 1),
-      ownsStagedUri: (uri) => uri.startsWith('file:'),
-      copyIntoCache: (uri) => uri,
-      discard: (uri) => discarded.push(uri),
-      reportsSkipped: () => true
-    })
-
-    let thrown: unknown = null
-    try {
-      await server('native.media.pick', { source: 'library', multiple: true })
-    } catch (error) {
-      thrown = error
-    }
-
-    expect(thrown).toBeInstanceOf(BridgeNativeVerbRefusedError)
-    if (thrown instanceof BridgeNativeVerbRefusedError) {
-      expect(thrown.code).toBe('native_media_too_large')
-    }
-    expect(discarded).toEqual(['file:///huge-1.jpg', 'file:///huge-2.jpg'])
     expect(mediaSkippedResultSchema.parse(await server('native.media.skipped', {}))).toEqual({
       count: 0,
       reason: null

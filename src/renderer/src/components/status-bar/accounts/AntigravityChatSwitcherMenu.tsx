@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
   DropdownMenu,
@@ -8,11 +8,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import {
-  callAntigravityAccounts,
-  selectAntigravityAccount
-} from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+  readObservedOwnerPausedAccounts,
+  observedOwnerPauseChanged
+} from '@/runtime/provider-accounts/observations/owner-accounts-stream'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { useTranslate } from '@/i18n/use-translate'
+import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import {
   handleRunningAntigravityTerminalsAfterSelect,
   readAntigravityRunningSessionsPolicy
@@ -27,17 +32,12 @@ import type {
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
+import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { providerChatAccountControl, type ChatAccountAction } from './ProviderAccountChatButton'
 
 // Chats run on the host itself, never in a WSL distro.
 const HOST: AntigravityAccountTarget = { runtime: 'host' }
-
-/** The account a chat's next message runs on: the selection, which launches put back. */
-function chatAccountId(state: AntigravityAccountState): string | null {
-  return state.selectedAccountId ?? state.activeAccountId
-}
 
 /** Selects `accountId` for a chat once it may still move: the new rows, null when it may not, or
  *  undefined when the select failed (its toast says why). */
@@ -92,45 +92,54 @@ export function AntigravityChatSwitcherMenu({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [owner] = useState(chatAction.target)
-  const [state, setState] = useState<AntigravityAccountState | null>(null)
+  const distro = useAppStoreKey('runtimeEnvironments', (environments) =>
+    wslHostDistroForTarget(owner, environments)
+  )
+  const environmentId = owner.kind === 'environment' && !distro ? owner.environmentId : null
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      environmentId
+        ? observedOwnerPauseChanged.on(listener, toRuntimeExecutionHostId(environmentId))
+        : () => {},
+    [environmentId]
+  )
+  const read = useCallback(
+    () => (environmentId ? readObservedOwnerPausedAccounts(environmentId)?.antigravity : undefined),
+    [environmentId]
+  )
+  const remotePaused = useSyncExternalStore(subscribe, read, read)
+  const localPaused = useAppStoreKeyWhen(
+    owner.kind === 'local',
+    'settings',
+    (settings) =>
+      settings?.automaticAccountSwitching === true
+        ? settings.pausedAccounts?.antigravity
+        : undefined,
+    undefined
+  )
+  const paused = useMemo(
+    () => (localPaused ? new Set(localPaused) : remotePaused),
+    [localPaused, remotePaused]
+  )
   const [open, setOpen] = useState(false)
   const [switching, setSwitching] = useState(false)
-  const mounted = useRef(true)
   const focusHandoff = useStatusBarMenuFocusHandoff()
-
-  const load = useCallback(async (): Promise<void> => {
-    try {
-      const next = await callAntigravityAccounts(owner, HOST, 'List')
-      if (mounted.current) {
-        setState(next)
-      }
-    } catch (error) {
-      console.error('Failed to load Antigravity accounts for the chat:', error)
-    }
-  }, [owner])
-
-  useEffect(() => {
-    mounted.current = true
-    void load()
-    return () => {
-      mounted.current = false
-    }
-  }, [load])
+  const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
+    useAgyAccountList(owner, HOST, { follow: true })
 
   const select = async (accountId: string): Promise<void> => {
     if (switching) {
       return
     }
     setSwitching(true)
+    const startedAt = captureSequence()
     const next = await selectChatAccount(owner, chatAction, state, accountId, t)
-    if (mounted.current) {
-      if (next) {
-        setState(next)
-      }
-      setSwitching(false)
+    if (next) {
+      apply(next, startedAt)
     }
+    setSwitching(false)
     if (next === undefined) {
-      void load()
+      void refresh({ fresh: true, quiet: true })
     }
   }
 
@@ -145,7 +154,7 @@ export function AntigravityChatSwitcherMenu({
   if (!control || control.add) {
     return control?.button ?? null
   }
-  const current = state ? chatAccountId(state) : null
+  const current = selectedAccountId ?? activeAccountId
   return (
     <DropdownMenu
       open={open}
@@ -154,7 +163,7 @@ export function AntigravityChatSwitcherMenu({
         if (next) {
           focusHandoff.reset()
           // Another surface may have switched or saved an account since this chat last looked.
-          void load()
+          void refresh({ fresh: true, quiet: true })
         }
       }}
       modal={false}
@@ -185,12 +194,11 @@ export function AntigravityChatSwitcherMenu({
                 label={label}
                 detail={detail}
                 active={active}
-                disabled={switching || active}
+                paused={HOST.runtime === 'host' && account.id !== null && paused?.has(account.id)}
+                disabled={switching}
                 onSelect={(event) => {
                   event.preventDefault()
-                  if (!active) {
-                    void select(account.id)
-                  }
+                  void select(account.id)
                 }}
               />
             )
