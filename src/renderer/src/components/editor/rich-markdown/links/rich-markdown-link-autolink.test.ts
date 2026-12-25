@@ -83,7 +83,8 @@ describe('rich markdown typed urls left unlinked', () => {
       }
     ]
     const markdown = saved((editor) => editor.commands.setContent({ type: 'doc', content }))
-    expect(markdown).toContain(`| ${url}`)
+    expect(markdown).toContain(`| ${url} |`)
+    expect(markdown).toContain(`- ${url}`)
     expect(markdown).toContain('https://example.com/c\\_d, x')
   })
 

@@ -55,8 +55,26 @@ export function preserveLiteralMarkdownSource(
     }
   }
 
-  const withLiteralUrls = (markdown: string): string => {
-    const candidate = unescapeBareUrls(markdown)
+  let literalUrls = false
+  // Depends on @tiptap/markdown's private per-text-node encoder; recheck on upgrade.
+  const encode: (text: string, node: JSONContent, parent?: JSONContent) => string =
+    manager['encodeTextForMarkdown'].bind(manager)
+  manager['encodeTextForMarkdown'] = (text: string, node: JSONContent, parent?: JSONContent) => {
+    const encoded = encode(text, node, parent)
+    return literalUrls ? unescapeBareUrls(encoded, node, parent) : encoded
+  }
+
+  const withLiteralUrls = (markdown: string, renderBlock: () => string): string => {
+    if (!/:\/\/|www\./.test(markdown)) {
+      return markdown
+    }
+    literalUrls = true
+    let candidate = markdown
+    try {
+      candidate = renderBlock()
+    } finally {
+      literalUrls = false
+    }
     if (candidate === markdown) {
       return markdown
     }
@@ -87,7 +105,7 @@ export function preserveLiteralMarkdownSource(
     if (cached?.markdown === markdown) {
       return cached.result
     }
-    let result = withLiteralUrls(markdown)
+    let result = withLiteralUrls(markdown, () => render(node, ...args))
     // Other blocks keep optional escapes; only inside a bare url an escape changes what is read.
     if (LITERAL_BLOCK_TYPES.has(node.type!)) {
       for (const unescape of OPTIONAL_UNESCAPES) {

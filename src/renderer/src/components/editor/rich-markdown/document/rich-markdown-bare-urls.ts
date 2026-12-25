@@ -1,30 +1,39 @@
+import type { JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { splitAtProseUrlTerminators } from '../../../../../../shared/text/prose-url-boundary'
 
 // A bare url up to an unmatched parenthesis or trailing punctuation, and the underscores right after it. GitHub links
-// `www.` only in lowercase and after a space, `*`, `_`, `~` or `(`. After a bare `[` it is the label of a link.
+// `www.` only in lowercase and after a space, `*`, `_`, `~` or `(`.
 const BARE_URL =
-  /(?:(?<![A-Za-z\d]|(?<!\\)\[)https?:\/\/|(?<![^\s*_~(])www\.)(?=[A-Za-z\d])(?:[^\s<()]|\([^\s<()]*\))*(?:[^\s<()?!.,:;*_'"~&\\]|\([^\s<()]*\))(?:\\_)*/g
-// `\\` and `\*` stay: `*` could close bold or italic around the url.
+  /(?:(?<![A-Za-z\d])https?:\/\/|(?<![^\s*_~(])www\.)(?=[A-Za-z\d])(?:[^\s<()]|\([^\s<()]*\))*(?:[^\s<()?!.,:;*_'"~&\\]|\([^\s<()]*\))(?:\\_)*/g
 const URL_ESCAPE = /\\\\|\\([_[\]~])/g
 // GitHub does not link a url with an underscore in its host name, so there only underscores inside a word are safe.
 const UNDERSCORED_HOST = /^(?:https?:\/\/)?[^/?#]*\\_/
 const WORD_UNDERSCORE = /\\\\|\\(_)(?=[\p{L}\p{N}])(?<=[\p{L}\p{N}]\\_)/gu
 
 /** Backslashes count as text inside a bare url, so an escape there breaks the link. */
-export function unescapeBareUrls(markdown: string): string {
-  if (!/:\/\/|www\./.test(markdown)) {
-    return markdown
+export function unescapeBareUrls(encoded: string, node: JSONContent, parent?: JSONContent): string {
+  // Code has no escapes, and inside a link's label no url is linked.
+  if (
+    parent?.type === 'codeBlock' ||
+    node.marks?.some(({ type }) => type === 'link' || type === 'code')
+  ) {
+    return encoded
   }
-  return splitAtProseUrlTerminators(markdown)
+  const startsLine = !node.marks?.length && parent?.content?.[0] === node
+  return splitAtProseUrlTerminators(encoded)
     .map((piece, index) =>
       piece.replace(BARE_URL, (url, offset: number) => {
-        // The preview reads `www.me@example.com` as an address, and the text before a later piece ends in CJK punctuation.
+        // At the start of a piece, CJK punctuation or the end of other text comes before it.
         const unlinkedWww =
-          url.startsWith('www.') && ((index > 0 && offset === 0) || /^[^/?#]*@/.test(url))
+          url.startsWith('www.') &&
+          ((offset === 0 && (index > 0 || !startsLine)) ||
+            // The preview reads this as an email address.
+            /^[^/?#]*@/.test(url))
         // The preview ends a url before `][`, and reads `[a](b)` in one as a link.
         const splitInPreview = /\\\](?:\\\[|\()/.test(piece.slice(offset, offset + url.length + 1))
-        if (unlinkedWww || splitInPreview) {
+        // A `*` could close bold or italic around the url, so a url with one keeps every escape.
+        if (unlinkedWww || splitInPreview || url.includes('\\*')) {
           return url
         }
         return url.replace(
