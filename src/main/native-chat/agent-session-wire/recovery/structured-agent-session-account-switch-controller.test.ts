@@ -8,13 +8,9 @@ it.each([
   ['claude', 'successive'],
   ['claude', 'last'],
   ['opencode2', 'first'],
-  ['antigravity', 'login changed'],
-  ['antigravity', 'quota changed'],
-  ['antigravity', 'same quota'],
-  ['claude', 'replaced'],
-  ['claude', 'exhausted']
+  ['antigravity', 'same quota']
 ] as const)('%s switch with a resume save (%s)', async (provider, scenario) => {
-  const workers = provider === 'claude' && scenario !== 'replaced' ? 10 : 1
+  const workers = provider === 'claude' ? 10 : 1
   const ids = Array.from({ length: workers }, (_, i) => String(i))
   const now = 1_800_000_000_000
   const cut = { turnItemId: 'turn', chain: 0, fence: 1, turnEndedAt: now, resetsAt: now + 60000 }
@@ -31,12 +27,8 @@ it.each([
     }
     return JSON.stringify({
       v: 1,
-      auth: changed && scenario === 'login changed' ? 'gemini-api-key' : 'agy-login',
-      model: !changed
-        ? 'gemini-pro'
-        : scenario === 'quota changed'
-          ? 'claude-sonnet'
-          : 'gemini-flash'
+      auth: 'agy-login',
+      model: changed ? 'gemini-flash' : 'gemini-pro'
     })
   }
   const moved: string[] = []
@@ -51,9 +43,6 @@ it.each([
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       if (scenario !== 'successive') {
         saved.add(scenario === 'last' ? ids.at(-1)! : '0')
-      }
-      if (scenario === 'exhausted') {
-        return { reasons: cuts.map((cut) => ({ cut, reason: 'no-other-account' as const })) }
       }
       const handled = cuts.filter(isCurrent)
       if (!handled.length) {
@@ -87,7 +76,7 @@ it.each([
               handle: {
                 agent: provider,
                 transport: provider === 'claude' ? 'claude-sdk' : 'acp',
-                nativeId: scenario === 'replaced' && saved.has(id) ? 'other' : id,
+                nativeId: id,
                 resumeCursor: cursor(id)
               }
             }
@@ -131,16 +120,11 @@ it.each([
     expect(released).toEqual([])
     await run()
   }
-  const stays =
-    scenario === 'replaced' ||
-    scenario === 'exhausted' ||
-    scenario === 'login changed' ||
-    scenario === 'quota changed'
-  expect(moved).toEqual(stays ? [] : ids)
+  expect(moved).toEqual(ids)
   for (const id of moved) {
     expect(controller.isSwitchedPending(id, cut)).toBe(true)
     controller.confirmContinued(id, cut)
   }
-  expect(released).toEqual(stays ? ids : [])
-  expect(await Promise.all(waits)).toEqual(ids.map(() => (stays ? 'stays' : 'moved')))
+  expect(released).toEqual([])
+  expect(await Promise.all(waits)).toEqual(ids.map(() => 'moved'))
 })

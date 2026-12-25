@@ -10,7 +10,7 @@ import { useAgentMenuObservation } from '../agent/launch-menu/use-new-tab-agent-
 import type {
   AgentMenuRowsTarget,
   NewTabAgentMenuModel
-} from '../agent/launch-menu/new-tab-agent-menu-model'
+} from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { botAgentChoices, readyBotDefaultAgent } from '../../../../shared/bots/bot-agent-choices'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 

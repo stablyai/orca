@@ -102,6 +102,11 @@ export function readBotOwnChats(bot: BotRef): readonly BotRowLineChat[] | undefi
   return read && (read.value?.chats ?? [])
 }
 
+export function useConfirmedBotOthersWorkScope(bot: BotRef): BotOthersWorkScope | null {
+  const work = ownWork.useCurrent(bot)
+  return useMemo(() => (work === null ? null : botOthersWorkScope(work?.others)), [work])
+}
+
 /** What of the agent's work is someone else's, for its status to leave out. */
 export function useBotOthersWorkScope(bot: BotRef | null): BotOthersWorkScope {
   const others = ownWork.useValue(bot)?.others

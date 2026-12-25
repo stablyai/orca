@@ -183,6 +183,8 @@ export class StructuredAgentSessionClientDelivery {
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.statusFeed.readChildWork(sessionId)
 
+  lastSendAt = (id: string): number | undefined => this.statusFeed.lastSendAt(id)
+
   readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
 
   childWorkOpen = (id: string, filter?: 'non-agent') => this.statusFeed.childWorkOpen(id, filter)

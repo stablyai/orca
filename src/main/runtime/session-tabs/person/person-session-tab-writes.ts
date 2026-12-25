@@ -2,9 +2,23 @@
 // its person (`TabPerson`): a user action the caller's, a system write the chat's stamp
 // (`chatTabPerson`). A teammate person's chat tab lands in their own workspace (`PersonChatTabs`);
 // an owner person's goes to the host's list.
+import { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
+import { TeammateWorkspaceFrames, TeammateWorkspaceEnding } from './teammate-workspace-frame'
+import { SessionTabListOwners } from './session-tab-list-owners'
+import { ClientTabListReads } from './client-tab-list-reads'
+import type {
+  RuntimeMobileSessionTabsResult,
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { BotShareDevices } from '../../../bots/team-share/bot-share-access'
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { HeldPageStarts, heldPageOf } from './teammate-workspace-surfaces'
+import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as Projection } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
+import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
+import { createKeyedTrailingEdgeCoalescer } from '../../client/events/keyed-trailing-edge-coalescer'
 import { chatTabPersonOf, sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { ClientPageList } from '../../browser/client-pages/runtime-browser-client-page'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   homeTabListOf,
   HOST_STATE_PERSON,
@@ -23,17 +37,55 @@ import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-s
 import { PersonChatTabs } from './person-chat-tabs'
 import { randomUUID } from 'node:crypto'
 import type { RuntimeEdgeCommandSurface } from '../../construction/runtime-edge-command-controller'
-import { OrcaRuntimeWithPersonSessionTabs } from './person-session-tab-publication'
 import { holderOfTabList, personTabListOf } from './person-workspace-target'
-import type { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh as ActivationMethods } from '../../session-lifecycle/projection/perform-mobile-session-pty-records-refresh'
-import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession as HydrationMethods } from '../restoration/mobile-session-hydration'
+import type { OrcaRuntimeWithMobileSessionTabActivation as ActivationMethods } from '../../session-lifecycle/projection/mobile-session-tab-activation'
+import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as HydrationMethods } from '../restoration/mobile-session-membership'
 
 /** A chat tab write: the publication, and the person it is for. */
 export type PersonChatTabPublication = StructuredSessionTabPublicationInput & { person: TabPerson }
 
-export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeWithPersonSessionTabs {
+export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeWithRuntimeId {
+  /** Set by the RPC server once it starts (`OrcaRuntimeWithBots`). */
+  declare botShareDevices: BotShareDevices | null
+
+  protected abstract createMobileSessionTabsDelivery(
+    ...args: Parameters<Publication['createMobileSessionTabsDelivery']>
+  ): ReturnType<Publication['createMobileSessionTabsDelivery']>
+  protected abstract withMobileSessionTabSenders(
+    result: RuntimeMobileSessionTabsResult
+  ): RuntimeMobileSessionTabsResult
+  protected abstract getMobileSessionTabsForWorktree(
+    ...args: Parameters<Publication['getMobileSessionTabsForWorktree']>
+  ): ReturnType<Publication['getMobileSessionTabsForWorktree']>
+  protected abstract emitMobileSessionTabsSnapshotToClient(
+    ...args: Parameters<Publication['emitMobileSessionTabsSnapshotToClient']>
+  ): ReturnType<Publication['emitMobileSessionTabsSnapshotToClient']>
+  protected abstract projectMobileSessionTabsForClient(
+    snapshot: RuntimeMobileSessionTabsResult,
+    clientNavigationId?: string
+  ): RuntimeMobileSessionTabsResult
+  protected abstract getMobileSessionProjectionHost(): ReturnType<
+    Projection['getMobileSessionProjectionHost']
+  >
+  protected abstract emptyMobileSessionTabsResult(
+    ...args: Parameters<Publication['emptyMobileSessionTabsResult']>
+  ): RuntimeMobileSessionTabsResult
+  protected abstract toMobileSessionTabsResult(
+    snapshot: RuntimeMobileSessionTabsSnapshot
+  ): RuntimeMobileSessionTabsResult
+  abstract getExplicitSessionWorktreeIdSelector(selector: string | undefined): string | null
+  abstract listMobileSessionTabs(
+    worktreeSelector: string,
+    clientNavigationId?: string,
+    options?: { includeInitialSurfaceLaunch?: true; includeAgentSenders?: boolean }
+  ): Promise<RuntimeMobileSessionTabsResult>
+
+  abstract currentLocalStructuredSessionPresentation(
+    sessionId: string
+  ): { worktreeId: string; tabId: string } | null
+
   abstract restoreStructuredAgentSessionTabs(): Promise<void>
-  abstract notifyMobileSessionTabsChanged(worktreeId?: string): void
+  abstract notifyMobileSessionTabsChanged(worktreeId?: string, change?: 'metadata'): void
 
   abstract projectStructuredAgentSessionTab(input: StructuredSessionRawPublicationInput): void
   protected abstract changeWindowlessChatTabs(
@@ -59,6 +111,58 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
   declare readonly browserTabCreate: RuntimeEdgeCommandSurface['browserTabCreate']
   declare readonly browserTabClose: RuntimeEdgeCommandSurface['browserTabClose']
 
+  protected readonly heldPageStarts = new HeldPageStarts()
+
+  readonly teammateWorkspaceFrames = new TeammateWorkspaceFrames({
+    getStore: () => this.store,
+    hydrate: (list) => {
+      this.browserMetadataChanges.flush(list)
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list)
+    },
+    getRows: (list) => this.mobileSessionTabsByWorktree.get(list),
+    storeRows: (list, rows) => this.storeMobileSessionSnapshot(list, rows),
+    emptyResult: (...empty) => this.emptyMobileSessionTabsResult(...empty),
+    toResult: (rows) => this.toMobileSessionTabsResult(rows),
+    withSenders: (frame) => this.withMobileSessionTabSenders(frame),
+    projectForClient: (...frame) => this.projectMobileSessionTabsForClient(...frame)
+  })
+
+  readonly teammateWorkspaceEnding = new TeammateWorkspaceEnding({
+    getStore: () => this.store,
+    getPtys: () => this.ptysById,
+    getPtyController: () => this.ptyController,
+    getListedWorkspaces: () => this.mobileSessionTabsByWorktree.keys(),
+    removeWorkspace: (store, key) => this.removeWorktreeMetadataAndHistory(store, key)
+  })
+
+  protected readonly sessionTabListOwners = new SessionTabListOwners({
+    getStore: () => this.store,
+    getBots: () => this.store?.getBots?.() ?? [],
+    getShareDevices: () => this.botShareDevices,
+    getSelections: () => this.clientSessionTabSelections
+  })
+
+  readonly clientTabLists = new ClientTabListReads(
+    {
+      getBots: () => this.store?.getBots?.() ?? [],
+      explicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
+      resolveWorkspace: (selector) => this.resolveWorkspaceSelector(selector),
+      projectForClient: (...frame) => this.projectMobileSessionTabsForClient(...frame),
+      getHostTabs: (...tabs) => this.getMobileSessionTabsForWorktree(...tabs),
+      listTabs: (...tabs) => this.listMobileSessionTabs(...tabs)
+    },
+    this.sessionTabListOwners,
+    this.teammateWorkspaceFrames
+  )
+
+  /** Reads the saved lists and devices' picks, and keeps both saved in their one field. */
+  protected wireSessionTabLists(persisted: PersistedMobileClientTabSelections | undefined): void {
+    getRuntimeBrowserPageRegistry(this).setHolderLookup((pageId) =>
+      heldPageOf(this.heldPageStarts, this.store, pageId)
+    )
+    this.sessionTabListOwners.attach(persisted)
+  }
+
   protected readonly personChatTabs = new PersonChatTabs({
     snapshots: () => this.mobileSessionTabsByWorktree,
     storeSnapshot: (list, snapshot) => this.storeMobileSessionSnapshot(list, snapshot),
@@ -76,7 +180,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
   })
 
   /** A teammate's browser tab create, filed into their own list `list` (resolved once at admission,
-   *  `browserTabListOf`): stamped as its page is published, so no host list ever shows it. */
+   *  `CallerTabLists.browserListOf`): stamped as its page is published, so no host list ever shows it. */
   async createOwnListBrowserTab(
     params: Parameters<RuntimeEdgeCommandSurface['browserTabCreate']>[0],
     caller: Parameters<RuntimeEdgeCommandSurface['browserTabCreate']>[1],
@@ -126,10 +230,50 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return homeTabListOf(person, worktreeId, this.store?.getBots?.() ?? [])
   }
 
+  private browserMetadataClosing = false
+  protected readonly pendingBrowserMetadata = new Map<string, number>()
+  protected readonly browserMetadataChanges = createKeyedTrailingEdgeCoalescer(
+    (list) => {
+      const failures = this.pendingBrowserMetadata.get(list)
+      if (failures === undefined) {
+        return
+      }
+      this.pendingBrowserMetadata.delete(list)
+      try {
+        this.notifyMobileSessionTabsChanged(list, 'metadata')
+      } catch (error) {
+        // The guest already received its acknowledgement. Retry the latest rows on the same timer.
+        if (!this.browserMetadataClosing && failures < 4) {
+          this.pendingBrowserMetadata.set(list, failures + 1)
+          this.browserMetadataChanges.schedule(list)
+          return
+        }
+        console.warn('[browser-host-lease] metadata publication failed:', error)
+      }
+    },
+    { flushMs: 50, maxWaitMs: 100 }
+  )
+
+  flushBrowserMetadataChanges(): void {
+    // An RPC can still arrive while shutdown waits for the transport to stop.
+    this.browserMetadataClosing = true
+    this.browserMetadataChanges.flushAll()
+  }
+
+  protected cancelBrowserMetadataChanges(list: string): void {
+    this.pendingBrowserMetadata.delete(list)
+    this.browserMetadataChanges.cancel(list)
+  }
+
   /** The one way a browser page's change is announced, from every page write and client-page path:
    *  only the list that holds the page (its workspace) hears, and saves it. */
-  notifyBrowserPageList(page: ClientPageList): void {
-    this.notifyMobileSessionTabsChanged(page.workspaceId)
+  notifyBrowserPageList(page: ClientPageList, change?: 'metadata'): void {
+    if (change === 'metadata' && !this.browserMetadataClosing) {
+      this.pendingBrowserMetadata.set(page.workspaceId, 0)
+      this.browserMetadataChanges.schedule(page.workspaceId)
+      return
+    }
+    this.notifyMobileSessionTabsChanged(page.workspaceId, change)
   }
 
   /** The chat tab write (reveal, create, Fork, publish) for the person it names: true when that is a
