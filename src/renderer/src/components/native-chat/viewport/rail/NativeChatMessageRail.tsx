@@ -222,7 +222,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
 
   return (
     <div
-      className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
+      className="native-chat-rail-layer pointer-events-none absolute inset-0 z-10 [container-type:size]"
       onPointerLeave={close}
       onWheel={browse}
     >
@@ -280,7 +280,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
         }}
         style={search ? { top: railSearchCenter(items.length, results.length) } : undefined}
         className={cn(
-          'pointer-events-auto absolute top-1/2 right-2.5 z-30 flex w-5 -translate-y-1/2 flex-col',
+          'pointer-events-auto absolute top-1/2 z-30 flex -translate-y-1/2 flex-col',
           search &&
             'motion-safe:transition-[top,height] motion-safe:duration-200 motion-safe:ease-out'
         )}
@@ -351,7 +351,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                 aria-hidden
                 className={cn(
                   'h-[2px] rounded-full bg-foreground transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none',
-                  item.id !== litId ? 'w-2 opacity-0' : expanded ? 'w-5' : 'w-2.5 opacity-30',
+                  item.id !== litId ? 'w-2 opacity-0' : expanded ? 'w-full' : 'w-2.5 opacity-30',
                   open && target.travel !== null && 'transition-none'
                 )}
               />

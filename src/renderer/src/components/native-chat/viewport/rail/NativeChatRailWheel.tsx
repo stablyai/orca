@@ -94,7 +94,7 @@ export function NativeChatRailControls({
         open ? 'opacity-100' : 'opacity-0'
       )}
     >
-      <div className="pointer-events-auto absolute inset-x-0 bottom-full flex flex-col items-center gap-1 pb-1">
+      <div className="pointer-events-auto absolute inset-x-0 bottom-full flex flex-col items-end gap-1 pb-1">
         {onSearch && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -105,7 +105,7 @@ export function NativeChatRailControls({
                 tabIndex={-1}
                 aria-label={label}
                 data-native-chat-rail-search
-                className="[@container(height<320px)]:absolute [@container(height<320px)]:right-full [@container(height<320px)]:bottom-0"
+                className="w-full [@container(height<320px)]:absolute [@container(height<320px)]:right-full [@container(height<320px)]:bottom-0"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={onSearch}
               >
@@ -117,9 +117,12 @@ export function NativeChatRailControls({
             </TooltipContent>
           </Tooltip>
         )}
-        <span aria-hidden>{Math.max(0, index)}</span>
+        {/* Counts too wide for the rail grow away from the scrollbar. */}
+        <span aria-hidden className="min-w-full">
+          {Math.max(0, index)}
+        </span>
       </div>
-      <span aria-hidden className="absolute inset-x-0 top-full pt-1">
+      <span aria-hidden className="absolute top-full right-0 min-w-full pt-1">
         {total - index - 1}
       </span>
     </div>
