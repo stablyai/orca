@@ -1,13 +1,23 @@
 import type React from 'react'
 import { useId } from 'react'
+import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import {
+  isTuiAgentEnabled,
+  normalizeDisabledTuiAgents
+} from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { nativeChatShowsPromptSuggestions } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
   HISTORY_CLEAN_SIDECAR_PREDICTORS,
   type PromptSuggestionPredictorConfig
 } from '../../../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
+import {
+  hostAcceptsSettingWrite,
+  readHostOwnedSetting,
+  resolveHostOwnedSetting
+} from '../../../../../shared/settings/host-owned-settings'
 import { getCommitMessageAgentSpec } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -18,10 +28,32 @@ import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useHostSetting,
-  useSettingsHostLabel
+  useServerSettingValue,
+  useSettingsHostLabel,
+  type HostSetting
 } from '../host-scope/use-host-setting'
 
 const PREDICTOR_AUTO_VALUE = 'auto'
+
+type RemotePromptSuggestionPredictorSnapshot = {
+  value: PromptSuggestionPredictorConfig
+  writable: boolean
+  disabledTuiAgents: TuiAgent[]
+}
+
+function readRemotePromptSuggestionPredictor(
+  reply: Readonly<Record<string, unknown>>
+): RemotePromptSuggestionPredictorSnapshot | undefined {
+  const value = readHostOwnedSetting(reply, 'nativeChatPromptSuggestionPredictor')
+  if (value === undefined) {
+    return undefined
+  }
+  return {
+    value,
+    writable: hostAcceptsSettingWrite(reply, 'nativeChatPromptSuggestionPredictor'),
+    disabledTuiAgents: normalizeDisabledTuiAgents(reply.disabledTuiAgents)
+  }
+}
 
 function predictorOptionLabel(agentId: TuiAgent): string {
   if (agentId === 'claude') {
@@ -55,6 +87,7 @@ export function ChatPromptSuggestionsSetting({
   const masterEnabled = nativeChatShowsPromptSuggestions(settings)
 
   const isRemoteHost = hostScope.target.kind === 'environment'
+  const updateFailedMessage = getHostSettingUpdateFailedMessage(hostLabel, t)
 
   const fallback = useHostSetting({
     owner: hostScope.target,
@@ -62,43 +95,86 @@ export function ChatPromptSuggestionsSetting({
     settingKey: 'nativeChatPromptSuggestionsFallback',
     localSettings: settings,
     updateLocalSettings: updateSettingsOrThrow,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+    updateFailedMessage
   })
-  const predictor = useHostSetting({
-    owner: hostScope.target,
-    available: hostScope.available,
-    settingKey: 'nativeChatPromptSuggestionPredictor',
-    localSettings: settings,
-    updateLocalSettings: updateSettingsOrThrow,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  const remotePredictor = useServerSettingValue({
+    environmentId:
+      hostScope.target.kind === 'environment' && hostScope.available
+        ? hostScope.target.environmentId
+        : null,
+    read: readRemotePromptSuggestionPredictor,
+    updateFailedMessage
   })
+
+  const predictorSetting: HostSetting<PromptSuggestionPredictorConfig> = isRemoteHost
+    ? !hostScope.available
+      ? { state: 'error' }
+      : remotePredictor.setting.state === 'ready'
+        ? { state: 'ready', value: remotePredictor.setting.value.value }
+        : remotePredictor.setting
+    : {
+        state: 'ready',
+        value: resolveHostOwnedSetting(settings, 'nativeChatPromptSuggestionPredictor')
+      }
+  const predictorReadOnly =
+    isRemoteHost &&
+    hostScope.available &&
+    remotePredictor.setting.state === 'ready' &&
+    !remotePredictor.setting.value.writable
+  const disabledTuiAgents: readonly TuiAgent[] | undefined = isRemoteHost
+    ? hostScope.available && remotePredictor.setting.state === 'ready'
+      ? remotePredictor.setting.value.disabledTuiAgents
+      : undefined
+    : settings.disabledTuiAgents
 
   const fallbackEnabled = fallback.setting.state === 'ready' && fallback.setting.value === true
   const showHostControls = masterEnabled || isRemoteHost
   const currentPredictor: PromptSuggestionPredictorConfig =
-    predictor.setting.state === 'ready' ? predictor.setting.value : { mode: 'auto' }
+    predictorSetting.state === 'ready' ? predictorSetting.value : { mode: 'auto' }
   const predictorSelectValue =
     currentPredictor.mode === 'agent' ? currentPredictor.agentId : PREDICTOR_AUTO_VALUE
 
-  const availableAgents: TuiAgent[] =
-    hostScope.target.kind === 'local'
-      ? HISTORY_CLEAN_SIDECAR_PREDICTORS.filter((agentId) =>
-          isTuiAgentEnabled(agentId, settings.disabledTuiAgents)
-        )
-      : [...HISTORY_CLEAN_SIDECAR_PREDICTORS]
+  const availableAgents: TuiAgent[] = HISTORY_CLEAN_SIDECAR_PREDICTORS.filter((agentId) =>
+    isTuiAgentEnabled(agentId, disabledTuiAgents)
+  )
+  const savedAgentId = currentPredictor.mode === 'agent' ? currentPredictor.agentId : null
+  const savedPredictorDisabled =
+    savedAgentId !== null && !isTuiAgentEnabled(savedAgentId, disabledTuiAgents)
   const selectableAgents =
-    currentPredictor.mode === 'agent' && !availableAgents.includes(currentPredictor.agentId)
-      ? [...availableAgents, currentPredictor.agentId]
+    savedAgentId !== null && !availableAgents.includes(savedAgentId)
+      ? [...availableAgents, savedAgentId]
       : availableAgents
+
+  const updatePredictor = async (value: PromptSuggestionPredictorConfig): Promise<void> => {
+    if (!isRemoteHost) {
+      try {
+        await updateSettingsOrThrow({ nativeChatPromptSuggestionPredictor: value })
+      } catch (error) {
+        toast.error(updateFailedMessage, { description: errorMessage(error) })
+      }
+      return
+    }
+    if (!hostScope.available) {
+      return
+    }
+    const currentDisabled =
+      remotePredictor.setting.state === 'ready'
+        ? remotePredictor.setting.value.disabledTuiAgents
+        : []
+    await remotePredictor.update(
+      { nativeChatPromptSuggestionPredictor: value },
+      { value, writable: true, disabledTuiAgents: currentDisabled }
+    )
+  }
 
   const handlePredictorChange = (value: string): void => {
     if (value === PREDICTOR_AUTO_VALUE) {
-      void predictor.update({ mode: 'auto' })
+      void updatePredictor({ mode: 'auto' })
       return
     }
-    const agentId = selectableAgents.find((candidate) => candidate === value)
+    const agentId = availableAgents.find((candidate) => candidate === value)
     if (agentId) {
-      void predictor.update({ mode: 'agent', agentId })
+      void updatePredictor({ mode: 'agent', agentId })
     }
   }
 
@@ -153,21 +229,38 @@ export function ChatPromptSuggestionsSetting({
                 'Suggestion predictor'
               )}
               description={
-                predictor.setting.state === 'unsupported'
+                predictorSetting.state === 'unsupported'
                   ? getHostSettingUnsupportedNote(hostLabel, t)
                   : t(
                       'components.settings.nativeChat.promptSuggestionsPredictorCopy',
                       'Which enabled agent generates sidecar follow-ups when available. Claude and Codex chats always keep their native suggestions.'
                     )
               }
+              note={
+                predictorSetting.state === 'ready' &&
+                savedPredictorDisabled &&
+                currentPredictor.mode === 'agent' ? (
+                  <p role="note" className="mt-1 select-text text-xs text-status-warning-text">
+                    {isRemoteHost
+                      ? t(
+                          'components.settings.nativeChat.promptSuggestionsPredictorDisabledRemoteNote',
+                          '{{agent}} is disabled on {{host}}. Sidecar suggestions are paused until you re-enable it or pick another predictor.',
+                          { agent: predictorOptionLabel(currentPredictor.agentId), host: hostLabel }
+                        )
+                      : t(
+                          'components.settings.nativeChat.promptSuggestionsPredictorDisabledNote',
+                          '{{agent}} is disabled. Sidecar suggestions are paused until you re-enable it or pick another predictor.',
+                          { agent: predictorOptionLabel(currentPredictor.agentId) }
+                        )}
+                  </p>
+                ) : undefined
+              }
               labelId={predictorLabelId}
               control={
                 <Select
                   value={predictorSelectValue}
                   disabled={
-                    predictor.setting.state !== 'ready' ||
-                    predictor.readOnly ||
-                    !hostScope.available
+                    predictorSetting.state !== 'ready' || predictorReadOnly || !hostScope.available
                   }
                   onValueChange={handlePredictorChange}
                 >
@@ -183,10 +276,9 @@ export function ChatPromptSuggestionsSetting({
                     </SelectItem>
                     {selectableAgents.map((agentId) => {
                       const label = predictorOptionLabel(agentId)
-                      const disabledAgent =
-                        hostScope.target.kind === 'local' && !availableAgents.includes(agentId)
+                      const disabledAgent = !isTuiAgentEnabled(agentId, disabledTuiAgents)
                       return (
-                        <SelectItem key={agentId} value={agentId}>
+                        <SelectItem key={agentId} value={agentId} disabled={disabledAgent}>
                           {disabledAgent
                             ? t(
                                 'components.settings.nativeChat.promptSuggestionsPredictorDisabled',

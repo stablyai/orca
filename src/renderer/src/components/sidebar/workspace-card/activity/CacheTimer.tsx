@@ -8,7 +8,7 @@ import { cn } from '@/lib/class-names'
 import { Timer } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { useShallow } from '@/store/shallow'
-import { usePromptCacheCountdownNow } from './prompt-cache-countdown-clock'
+import { usePromptCacheRemainingMs } from './prompt-cache-countdown-clock'
 import {
   getChatPromptCacheStartedAt,
   getMostUrgentChatPromptCacheStartedAt,
@@ -90,8 +90,7 @@ export default function CacheTimer({
   ttlMs: number
 }): React.JSX.Element {
   const t = useTranslate()
-  const now = usePromptCacheCountdownNow(true)
-  const remainingMs = Math.max(0, ttlMs - (now - startedAt))
+  const remainingMs = usePromptCacheRemainingMs(startedAt + ttlMs)
 
   const totalSeconds = Math.ceil(remainingMs / 1000)
   const minutes = Math.floor(totalSeconds / 60)

@@ -1,7 +1,7 @@
-import { refreshBots, updateBot } from '@/lib/bot-catalog'
-import { readBotHostState, readBots } from '@/lib/bot-catalog-snapshot'
+import { refreshBotHost, updateBot } from '@/lib/bot-catalog'
+import { readBotHostIds, readBotHostState, readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { refreshBotGroups, reorderBotGroups } from '@/lib/bot-group-list'
+import { refreshBotHostGroups, reorderBotGroups } from '@/lib/bot-group-list'
 import { readBotListsRead } from '@/lib/bot-lists-read'
 import {
   isSharedBotHost,
@@ -47,7 +47,8 @@ function replayMove(now: readonly string[], shown: readonly string[], moved: str
   return rest.toSpliced(next === -1 ? rest.indexOf(shown[at - 1] ?? '') + 1 : next, 0, moved)
 }
 
-/** Saves the order of the rows a window shows. One window at a time, on what the last one left. */
+/** Saves the order of the rows a window shows. One window at a time, on what the last one left on this
+ *  computer; other computers' rows are as this window last read them. */
 export async function saveBotOrder(
   shown: readonly string[],
   known: readonly BotSidebarSelectionEntry[],
@@ -55,8 +56,9 @@ export async function saveBotOrder(
   moved?: string
 ): Promise<void> {
   const save = async (): Promise<void> => {
-    const fresh = Promise.all([refreshBots(), refreshBotGroups()])
-    // A server that doesn't answer must not hold the drop.
+    // Only this computer (a web window's server), listed first: waiting for others loses the drop on quit.
+    const [own] = readBotHostIds()
+    const fresh = Promise.all([refreshBotHost(own), refreshBotHostGroups(own).catch(console.error)])
     await waitForPromiseWithSignal(fresh, AbortSignal.timeout(READ_LIMIT_MS)).catch(() => {})
     const homes = known.map(({ home }) => home)
     const every = getHostKeyedBotSidebarEntries(readBots(), readBotGroups(), homes)

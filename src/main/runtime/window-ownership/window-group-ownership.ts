@@ -122,7 +122,7 @@ export function groupOwnersOfClaims(
   return owners
 }
 
-/** S5: drop claims on groups a read layout no longer has; a tab window left with none closes (S4). */
+/** Drop claims on groups a read layout no longer has; a tab window left with none closes. */
 export function pruneMissingGroupClaims(
   windows: readonly WindowClaims[],
   layouts: ReadonlyMap<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>
@@ -188,7 +188,7 @@ export function ptyHolderMoves(
   return moves
 }
 
-/** The PTYs a workspace move must leave in their tab windows (N5); empty unless the workspace is split. */
+/** The PTYs a workspace move must leave in their tab windows; empty unless the workspace is split. */
 export function ptysInClaimedGroups(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader,
@@ -211,7 +211,7 @@ export function ptysInClaimedGroups(
   return kept
 }
 
-/** §3.4: each split workspace's claimed tabs per tab window, for every window's strip chip. */
+/** Each split workspace's claimed tabs per tab window, for every window's strip chip. */
 export function splitByWorkspaceOf(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader

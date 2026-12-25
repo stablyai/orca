@@ -1,9 +1,7 @@
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+
 const SCOPED_ALTERNATIVES =
   'Delete specific cookies with Network.deleteCookies (name plus domain or url), or clear one site with Storage.clearDataForOrigin and its http(s) origin.'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function includesCookies(storageTypes: unknown): boolean {
   if (typeof storageTypes !== 'string') {
@@ -94,13 +92,13 @@ export function screenAgentCdpCommand(
   } catch {
     inner = undefined
   }
-  if (!isRecord(inner)) {
+  if (!isPlainRecord(inner)) {
     return { refusal: 'Target.sendMessageToTarget needs message to be a JSON CDP command.' }
   }
   if (typeof inner.method === 'string') {
     const nested = screenAgentCdpCommand(
       inner.method,
-      isRecord(inner.params) ? inner.params : undefined
+      isPlainRecord(inner.params) ? inner.params : undefined
     )
     if (nested.refusal !== null) {
       return nested

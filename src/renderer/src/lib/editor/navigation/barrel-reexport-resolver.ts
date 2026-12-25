@@ -47,11 +47,13 @@ export async function resolveThroughBarrelReexports(
     if (params.signal?.aborted) {
       return []
     }
-    const { links, localExport, sites, exportedSites } = await readModuleExports(
-      grammarId,
-      currentContent,
-      symbolName
-    )
+    const {
+      links,
+      localExport,
+      sites,
+      exportedSites,
+      defaultExportLine = []
+    } = await readModuleExports(grammarId, currentContent, symbolName)
     if (params.signal?.aborted) {
       return []
     }
@@ -72,10 +74,10 @@ export async function resolveThroughBarrelReexports(
         })
       }
     }
-    let fallback: SymbolDefinitionSite[] = []
+    let fallback: SymbolDefinitionSite[] = defaultExportLine
     if (explicitLinks.length === 0) {
       if (localExport || (!requireExport && links.length === 0)) {
-        return sites.map((site) => ({ ...currentTarget, ...site }))
+        return (sites.length > 0 ? sites : fallback).map((site) => ({ ...currentTarget, ...site }))
       }
       fallback = requireExport ? [] : sites
     }
@@ -101,6 +103,10 @@ export async function resolveThroughBarrelReexports(
       }
       visitedMaxHops.set(visitKey, nextHops)
       if (link.isNamespace) {
+        // A module has no signature, so hover keeps the export line.
+        if (params.passive && fallback.length > 0) {
+          break
+        }
         return [toModuleStartTarget(nextTarget)]
       }
       totalReads += 1

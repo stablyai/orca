@@ -221,6 +221,7 @@ export function BotGroupContextMenuBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteGroup = useBotGroupDelete()
+  const offline = useBotHostOffline(group.hostId)
   return (
     <BotSidebarRowMenuItems
       entryKey={botSidebarEntryKey(group)}
@@ -229,7 +230,7 @@ export function BotGroupContextMenuBody({
       isUnread={home.isUnread}
       onRename={onRename}
       menuHeader={
-        <BotRowWindowMenuItems bot={group} home={home} windowKey={windowKey} offline={false} />
+        <BotRowWindowMenuItems bot={group} home={home} windowKey={windowKey} offline={offline} />
       }
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>

@@ -1,4 +1,4 @@
-import { assertBotLinkOpenAuthority } from '../../../../../bots/bot-link-open-authority'
+import { assertBotLinkOpenAuthority } from '../../../../../bots/connectors/bot-link-open-authority'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -13,7 +13,6 @@ import {
   isAgentSessionWireRefusalCode
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentSessionReveal } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-admission'
 import { refuseAgentSessionMutation } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
@@ -27,9 +26,6 @@ import {
   type StructuredSessionSurface
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { RevealParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
   defineLayoutWriteMethod({
@@ -164,7 +160,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         }
         if (
           caller?.kind === 'paired-device' &&
-          !(await ctx.runtime.reopenMobileSessionTabForClient(
+          !(await ctx.runtime.clientTabNavigation.reopenChat(
             personList ?? revealed.workspaceId,
             revealed.sessionId,
             caller.deviceId

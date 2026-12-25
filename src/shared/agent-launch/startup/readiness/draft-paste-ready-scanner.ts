@@ -45,6 +45,9 @@ const DECRST_COLOR_PALETTE_UPDATES = '\x1b[?2031l'
 // Copilot's composer row: a rule then `❯` at column 1. Its trust menu draws `❯ 1. Yes` inside a box, never after a rule row.
 // Evidence: Copilot CLI 1.0.107 draws this at ~1.2-2.4s, then animates its loading spinner and mascot past 4s.
 const COPILOT_COMPOSER_READY = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`)
+// Kimi Code's input row, a box side then `>`: its trust prompt, startup spinner and welcome card never draw it.
+// Evidence: kimi-code 2.11.0 source (custom-editor.ts, composer-view.ts); both of its renderers draw the row alike.
+const KIMI_COMPOSER_ROW = new RegExp(`│${SGR_RUN} ${SGR_RUN}>${SGR_RUN} `)
 const DECSET_ALT_SCREEN = '\x1b[?1049h'
 const DECRST_ALT_SCREEN = '\x1b[?1049l'
 
@@ -110,6 +113,15 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     ],
     marker: ZCODE_COMPOSER_BOX_CORNER,
     // ZCode banner animates indefinitely; keep quiet fallback for inline builds whose alt-screen marker never arms.
+    quietAnchor: DECSET_BRACKETED_PASTE
+  },
+  'kimi-composer-prompt': {
+    markerAnchors: [
+      { enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN },
+      // Its regular mode (the default before 2.9) draws inline, with no alt screen.
+      { enter: DECSET_BRACKETED_PASTE, exit: DECRST_BRACKETED_PASTE }
+    ],
+    marker: KIMI_COMPOSER_ROW,
     quietAnchor: DECSET_BRACKETED_PASTE
   },
   // agy's composer; its trust dialog, sign-in menu and a shell prompt never draw it. No quiet fallback:
