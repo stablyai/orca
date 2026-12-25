@@ -4,7 +4,11 @@ import type { WslUncPathInfo } from '../../../shared/file-access/wsl-paths'
 import { runCodexAppServerSession } from '../../codex/app-server/codex-app-server-session'
 import { readRecord, readString } from '../../codex/app-server/codex-item-field-readers'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
-import { codexSpawnEnoent, isSpawnEnoent } from '../../codex-cli/windows-only-agent-cli'
+import {
+  codexSpawnEnoent,
+  isSpawnEnoent,
+  isWindowsOnlyAgentCommand
+} from '../../codex-cli/windows-only-agent-cli'
 import { buildWslCodexAppServerArgs } from '../../codex-cli/wsl-codex-command'
 import {
   providerExecutableMissing,
@@ -77,7 +81,8 @@ export async function copyCodexLoginLink(options: {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     }
     if (providerExecutableMissing(error)) {
-      throw new Error(codexSpawnEnoent('codex').message)
+      const missing = isWindowsOnlyAgentCommand(command) ? command : 'codex'
+      throw new Error(codexSpawnEnoent(missing).message)
     }
     if (error instanceof Error && isInterpreterMissing(error, command)) {
       throw new Error(codexSpawnEnoent(command).message)
