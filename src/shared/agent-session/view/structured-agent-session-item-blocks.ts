@@ -74,7 +74,7 @@ export function itemBlocks(source: AgentJournalRenderItem): {
     return { role: body.role, ...connectorMessageShown(body) }
   }
   if (isStructuredAgentSessionToolAction(body)) {
-    const call = structuredAgentSessionToolCallBlock(body, item.itemId, item.observedAt)
+    const call = structuredAgentSessionToolCallBlock(body, item.itemId)
     // Call/result share one row; use its call ID to pair them.
     if (body.kind === 'diff') {
       return { role: 'assistant', blocks: [call, toolResult(item, body.patch, call.callId)] }

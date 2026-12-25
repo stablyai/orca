@@ -5,7 +5,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalToolCallItem
 } from '../../journal/agent-session-journal-types'
-import type { NativeChatTimedToolCallBlock } from '../../../native-chat/native-chat-types'
+import type { NativeChatToolCallBlock } from '../../../native-chat/native-chat-types'
 import {
   mcpAppVersion,
   type AgentJournalMcpApp,
@@ -31,9 +31,8 @@ export function isRunningStructuredAgentSessionToolAction(
 /** Use row itemId when provider call ID is absent so the result cannot pair with another row’s oldest unanswered call. */
 export function structuredAgentSessionToolCallBlock(
   action: StructuredAgentSessionToolAction,
-  itemId: string,
-  startedAt?: number
-): NativeChatTimedToolCallBlock {
+  itemId: string
+): NativeChatToolCallBlock {
   if (action.kind === 'diff') {
     return {
       type: 'tool-call',
@@ -47,7 +46,6 @@ export function structuredAgentSessionToolCallBlock(
     name: action.name,
     input: action.input,
     state: action.state,
-    ...(startedAt !== undefined ? { startedAt } : {}),
     ...(action.endedAs !== undefined ? { endedAs: action.endedAs } : {}),
     callId: action.callId ?? itemId,
     ...(action.mcpIdentity !== undefined ? { mcpIdentity: action.mcpIdentity } : {}),

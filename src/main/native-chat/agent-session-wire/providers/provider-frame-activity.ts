@@ -10,6 +10,7 @@ import {
   readCodexErrorMessage,
   readCodexErrorWillRetry
 } from '../../../codex/app-server/codex-structured-thread-facts'
+import { CODEX_ITEM_START_ACTIVITY } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
 import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry-details'
 import { mapProviderRetryTurnActivity, parseRetryAttemptRatio } from './provider-retry-activity'
 
@@ -79,26 +80,6 @@ export function providerActivityText(value: unknown): string | null {
   return `${clipped.trimEnd()}…`
 }
 
-const CODEX_ITEM_ACTIVITY: Readonly<Record<string, string>> = {
-  agentMessage: 'Drafting a response',
-  plan: 'Updating the plan',
-  reasoning: 'Thinking through the request',
-  commandExecution: 'Running a command',
-  fileChange: 'Editing files',
-  mcpToolCall: 'Using an external tool',
-  dynamicToolCall: 'Using an external tool',
-  functionCallOutput: 'Reviewing tool results',
-  collabAgentToolCall: 'Coordinating with another agent',
-  subAgentActivity: 'Coordinating with another agent',
-  webSearch: 'Searching the web',
-  imageView: 'Inspecting an image',
-  imageGeneration: 'Generating an image',
-  enteredReviewMode: 'Reviewing changes',
-  exitedReviewMode: 'Reviewing changes',
-  contextCompaction: NATIVE_CHAT_COMPACTING_ACTIVITY,
-  hookPrompt: 'Processing workspace guidance'
-}
-
 export function codexProviderFrameActivity(
   method: string,
   payload: unknown,
@@ -161,7 +142,10 @@ export function codexProviderFrameActivity(
   if (method !== 'item/started') {
     return undefined
   }
-  return textActivity(itemType ? (CODEX_ITEM_ACTIVITY[itemType] ?? null) : null)
+  if (itemType === 'contextCompaction') {
+    return textActivity(NATIVE_CHAT_COMPACTING_ACTIVITY)
+  }
+  return textActivity(itemType ? (CODEX_ITEM_START_ACTIVITY[itemType] ?? null) : null)
 }
 
 function isClaudeRetryClearingFrameKind(kind: string): boolean {
@@ -249,6 +233,8 @@ export function createCodexProviderActivityReader(): (
   let headline = ''
   let complete = false
   let retrying = false
+  /** The item last seen starting: what it said goes when it ends, unless another started since. */
+  let startedItem: string | null = null
   const limit = MAX_PROVIDER_ACTIVITY_LENGTH * 2 + 16
   const settle = (method: string, update: ProviderFrameActivityUpdate) => {
     if (update !== undefined) {
@@ -266,7 +252,15 @@ export function createCodexProviderActivityReader(): (
       method !== 'item/reasoning/summaryTextDelta' &&
       method !== 'item/reasoning/summaryPartAdded'
     ) {
-      return settle(method, codexProviderFrameActivity(method, payload, undefined, observedAt))
+      const update = codexProviderFrameActivity(method, payload, undefined, observedAt)
+      const itemKey = stringField(record(record(payload)?.item), 'id')
+      if (method === 'item/started') {
+        startedItem = itemKey
+      } else if (method === 'item/completed' && itemKey !== null && itemKey === startedItem) {
+        startedItem = null
+        return settle(method, update ?? null)
+      }
+      return settle(method, update)
     }
     const source = record(payload)
     if (!stringField(source, 'itemId')) {

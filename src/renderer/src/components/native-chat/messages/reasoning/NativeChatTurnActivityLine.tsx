@@ -266,9 +266,7 @@ export function NativeChatTurnActivityLine({
           {/* Announced once: the visible words change every second. */}
           <span className="sr-only">{label}</span>
           <span aria-hidden>
-            <NativeChatThinkingLabel
-              reasoningStartedAt={line.reasoning?.message.timestamp ?? null}
-            />
+            <NativeChatThinkingLabel />
           </span>
         </>
       ) : (
@@ -280,7 +278,8 @@ export function NativeChatTurnActivityLine({
     <Collapsible open={open} onOpenChange={disclosure.setOpen}>
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
       <div
-        className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
+        // In a narrow named bot's bar (`/turn`), as small as the clock it stands for.
+        className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint @max-[18em]/turn:min-h-0 @max-[18em]/turn:text-xs"
         data-native-chat-turn-activity="true"
         data-state={open ? 'open' : 'closed'}
         aria-live="polite"

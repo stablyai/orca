@@ -1,4 +1,21 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import type { AgentSessionSubscribeEvent } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  createAgentSessionTextAppendReader,
+  sendingTextAppends
+} from '../../../../shared/agent-session/view/live-read/agent-session-text-append'
+import Database from '../../../sqlite/sync-database'
+import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
+import { readJournalDomainClientForms } from '../../../native-chat/agent-session-journal/items/journal-domain-item-presentation'
+import {
+  message,
+  messageFixture,
+  target
+} from '../../../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 
@@ -178,4 +195,68 @@ it('discards a draft a silent retry supersedes, but never across a steer or for 
     ['codex:t:turn-1:1', expect.stringContaining('Model prefix and suffix')],
     ['codex:t:turn-1:2', expect.stringContaining('Async note')]
   ])
+})
+
+it('keeps the end of a reply whose last text adds nothing, on the wire and in a reopened journal', async () => {
+  const bodies: AgentJournalMessageItem[] = []
+  const translator = createCodexJournalTranslator({
+    sink: {
+      appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  const send = (method: string, params: Record<string, unknown>): void => {
+    translator.handle({
+      type: 'notification',
+      sessionId: 's',
+      threadId: 't',
+      method,
+      params: { threadId: 't', turnId: 'turn-1', ...params },
+      observedAt: 5_000
+    })
+  }
+  const item = { type: 'agentMessage', id: 'msg', text: '' }
+  send('turn/started', { turn: { id: 'turn-1' } })
+  send('item/started', { item })
+  send('item/agentMessage/delta', { itemId: 'msg', delta: 'All tests pass.' })
+  translator.flush()
+  // The final frame can be empty; the words are the streamed ones.
+  send('item/completed', { item })
+  const blocks = [{ type: 'text', text: 'All tests pass.' }]
+  const growing = { kind: 'message', role: 'assistant', blocks }
+  const ended = { ...growing, state: 'completed', completedAt: 5_000 }
+  expect([bodies.at(-2), bodies.at(-1)]).toEqual([growing, ended])
+
+  const read = createAgentSessionTextAppendReader({})
+  const wire = sendingTextAppends((event: AgentSessionSubscribeEvent) => read(event), {})
+  const received = bodies.slice(-2).map((body, index) =>
+    wire({
+      type: 'batch',
+      sessionId: 's',
+      batch: {
+        cursor: { epoch: 'e', sequence: 1 + index },
+        items: [{ itemId: 'msg', sequence: 1, observedAt: 1, revision: 1 + index, body }],
+        removedItemIds: [],
+        submissions: []
+      }
+    })
+  )
+  expect(received.at(-1)).toMatchObject({ batch: { items: [{ body: ended }] } })
+
+  const dir = mkdtempSync(join(tmpdir(), 'reply-end-'))
+  try {
+    const db = new Database(join(dir, 'journal.db'))
+    const { commit } = messageFixture(db)
+    for (const body of bodies.slice(-2)) {
+      await commit({ ...message('All tests pass.'), body })
+    }
+    db.close()
+    const reopened = openJournalDomainDatabase(join(dir, 'journal.db')).db
+    const [saved] = readJournalDomainClientForms(reopened, target, ['orca:assistant']).values()
+    expect(saved?.item.body).toEqual(ended)
+    reopened.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

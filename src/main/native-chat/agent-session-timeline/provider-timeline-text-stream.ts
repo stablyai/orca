@@ -7,6 +7,7 @@ import type { AgentJournalTurnScope } from '../../../shared/agent-session/journa
 import type { ProviderTimelineTextChannel } from './provider-timeline-event'
 import type { ProviderTimelineRowId } from './provider-timeline-rows'
 import { JOURNAL_TEXT_TAIL_WRITES } from '../agent-session-journal/text-tail/journal-text-tail-writes'
+import { endedJournalReasoning } from '../agent-session-journal/item-lifecycle/journal-reasoning-row'
 import { noteReplyTextGrowth } from '../../../shared/agent-session/view/live-read/agent-session-text-append'
 
 export type ProviderTimelineStream = {
@@ -95,12 +96,17 @@ const lastLiveRow = new WeakMap<
 
 export function providerTimelineTextBody(
   stream: ProviderTimelineStream,
-  text: string
+  text: string,
+  /** When its agent ended the text; a reply keeps it, so readers know it no longer grows. */
+  endedAt?: number
 ): AgentJournalMessageItem {
   return {
     kind: 'message',
     role: stream.channel === 'assistant' ? 'assistant' : 'reasoning',
-    blocks: [{ type: 'text', text }]
+    blocks: [{ type: 'text', text }],
+    ...(endedAt !== undefined && stream.channel === 'assistant'
+      ? endedJournalReasoning(endedAt)
+      : {})
   }
 }
 
@@ -108,12 +114,13 @@ export function providerTimelineTextBody(
 export function providerTimelineTextResolution(
   stream: ProviderTimelineStream,
   text: string,
-  final: boolean
+  final: boolean,
+  endedAt?: number
 ) {
   return {
     kind: 'text-snapshot' as const,
     identity: stream.row.identity,
-    body: providerTimelineTextBody(stream, text),
+    body: providerTimelineTextBody(stream, text, endedAt),
     scopeItemIds: stream.scopeItemIds,
     ...(final || !JOURNAL_TEXT_TAIL_WRITES ? { final: true as const } : {})
   }

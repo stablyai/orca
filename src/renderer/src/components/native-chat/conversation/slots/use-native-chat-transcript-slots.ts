@@ -8,7 +8,11 @@ import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/age
 import { nativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { nativeChatLiveLineYields } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
-import { NO_LIVE_TURN_ROWS, useNativeChatLiveTurnRows } from './use-native-chat-live-turn-rows'
+import {
+  NO_LIVE_TURN_ROWS,
+  useNativeChatLiveStep,
+  useNativeChatLiveTurnRows
+} from './use-native-chat-live-turn-rows'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -41,23 +45,24 @@ export function useNativeChatTranscriptSlots(
   input: Omit<
     NativeChatTranscriptSlotsInput,
     'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'
-  > & {
-    /** `messages` as of their last change other than a streaming reply's text, row for row. */
-    structureMessages?: readonly NativeChatMessage[]
-    agentName?: string
-    line: {
-      /** The row drawn under the transcript, if any. */
-      tailRow: 'awaiting-input' | 'activity' | null
-      thinking: boolean
-      stopping?: boolean
-      activityText?: string | null
-      retry?: AgentSessionTurnRetryActivity | null
-      waitingFor?: string | null
-      delivering?: boolean
+  > &
+    Omit<Parameters<typeof useNativeChatLiveStep>[1], 'heldUp'> & {
+      /** `messages` as of their last change other than a streaming reply's text, row for row. */
+      structureMessages?: readonly NativeChatMessage[]
+      line: {
+        /** The row drawn under the transcript, if any. */
+        tailRow: 'awaiting-input' | 'activity' | null
+        thinking: boolean
+        stopping?: boolean
+        activityText?: string | null
+        retry?: AgentSessionTurnRetryActivity | null
+        waitingFor?: string | null
+        delivering?: boolean
+      }
     }
-  }
 ) {
-  const { line, structureMessages, agentName } = input
+  const { line, structureMessages } = input
+  const agentName = input.session.agent
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const antigravityAuth = useNativeChatAntigravityAuth()
@@ -176,6 +181,10 @@ export function useNativeChatTranscriptSlots(
     working,
     unresolvedRowIds
   )
+  const liveStep = useNativeChatLiveStep(liveTail, {
+    ...input,
+    heldUp: retry !== null || Boolean(activityText)
+  })
   const liveTurnMessages = liveTurnRows.length ? messages : liveTurnRows
   const draws = tailRow === 'activity' && !nativeChatLiveLineYields(line, liveTail)
   const liveReasoningMessages =
@@ -290,5 +299,10 @@ export function useNativeChatTranscriptSlots(
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind }
+  // Until the first output the line stands in the live turn's bar, wherever its opener is drawn.
+  const lineInBar =
+    liveLine !== null &&
+    waitingFor != null &&
+    slots.some((slot) => slot.kind === 'message' && slot.status?.workedSeconds === null)
+  return { slots, foldedTurnOf, forkPoint, liveLine, lineInBar, liveStep, botChat, unfoldedForFind }
 }

@@ -15,10 +15,14 @@ import {
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { isRenderableSubagentGroup } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
-import { nativeChatToolRunSentence } from './native-chat-tool-run-label'
-import { NativeChatToolRunLabel } from './NativeChatToolRunLabel'
-import { useNativeChatRunCallWords } from './use-native-chat-run-call-words'
-import { NativeChatLiveClock } from '../../conversation/turns/NativeChatLiveClock'
+import { nativeChatRunCallWords, nativeChatToolRunSentence } from './native-chat-tool-run-label'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
+import {
+  NATIVE_CHAT_LIVE_SHIMMER,
+  NativeChatLiveClock,
+  NativeChatLiveStepContext
+} from '../../conversation/turns/NativeChatLiveClock'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { nativeChatLoneRunCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
@@ -50,6 +54,46 @@ const WORK_ROWS_CLASS = 'flex flex-col gap-2'
 /** Stable empty default: a fresh array literal per render breaks memoization. */
 const NO_SUBAGENT_GROUPS: NativeChatSubagentGroupBlock[] = []
 const NO_BACKGROUND_TASKS: NativeChatBackgroundTaskBlock[] = []
+
+/** A run header's words: one cut line while live or naming its one call; the tool detail carries the full command. */
+function NativeChatToolRunLabel({
+  ownWords,
+  found,
+  sentence,
+  live,
+  running,
+  besideCall
+}: {
+  ownWords: string | null
+  /** The words Find matched, shown uncut. */
+  found: string | null
+  sentence: string
+  live: boolean
+  running: boolean
+  /** The newest call is drawn after the words. */
+  besideCall: boolean
+}): React.JSX.Element {
+  const oneLine = ownWords ? found === null : live
+  return (
+    <span
+      ref={running ? observeOffscreenAnimation : undefined}
+      dir={ownWords ? 'auto' : undefined}
+      onAnimationStart={running ? handleShimmerAnimationStart : undefined}
+      className={cn(
+        'min-w-0 text-sm leading-relaxed transition-colors',
+        oneLine ? 'truncate' : 'whitespace-normal break-words',
+        !ownWords && !live && 'line-clamp-2',
+        // Leaves the call, failure count and clock their room; the count gives way first.
+        live && besideCall && 'max-w-[max(3rem,100%-10rem)] shrink-0',
+        running
+          ? NATIVE_CHAT_LIVE_SHIMMER
+          : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
+      )}
+    >
+      {(ownWords && found) || ownWords || sentence}
+    </span>
+  )
+}
 
 export function NativeChatToolRun({
   blocks,
@@ -139,9 +183,13 @@ export function NativeChatToolRun({
   } = header
   // A lone command names itself instead of its count, running or finished.
   const loneCommand = useMemo(() => nativeChatLoneRunCommand(headerBlocks), [headerBlocks])
-  const { running, startedAt, ownWords, callLabel, callCommand } = useNativeChatRunCallWords(
-    header,
-    loneCommand
+  // One reading of the live turn finds its running call; a run without that call has none.
+  const { call: liveCall } = useContext(NativeChatLiveStepContext)
+  const runningCall =
+    live && liveCall && headerBlocks.lastIndexOf(liveCall) !== -1 ? liveCall : undefined
+  const running = runningCall !== undefined
+  const { ownWords, callLabel, callCommand } = recomputeOn([t], () =>
+    nativeChatRunCallWords(header, loneCommand, runningCall, t)
   )
   const rowWords = ownWords ?? callLabel
   // An opened read, search or list line leaves its command out, so Find still needs it in the header.
@@ -245,7 +293,7 @@ export function NativeChatToolRun({
                 {found ?? callLabel}
               </span>
             ) : null}
-            {startedAt !== null ? <NativeChatLiveClock startedAt={startedAt} /> : null}
+            {running ? <NativeChatLiveClock /> : null}
           </button>
           <NativeChatBrowserRunPageButton calls={headerBlocks.filter(isToolCallBlock)} />
         </div>

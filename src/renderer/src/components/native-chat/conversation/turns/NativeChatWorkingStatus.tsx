@@ -57,7 +57,8 @@ export function NativeChatWorkingStatus({
   joinsBelow = false
 }: {
   bot?: BotChatIdentity | null
-  pendingLabel?: string
+  /** Drawn in place of the clock. */
+  pendingLabel?: ReactNode
   startedAt: number | null
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
@@ -132,7 +133,7 @@ export function NativeChatWorkingStatus({
   ) : (
     <>
       {identity}
-      <span>{label}</span>
+      <span className="min-w-0">{label}</span>
       {caret}
     </>
   )

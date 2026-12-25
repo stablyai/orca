@@ -15,6 +15,13 @@ import type { useNativeChatTurnStatus } from '../turns/use-native-chat-turn-stat
 
 type TurnStatuses = ReturnType<typeof useNativeChatTurnStatus>
 
+/** Holds the live turn's bar place for the line that stands there until the first output. */
+const WAITING_BAR: TurnStatuses['active'] = {
+  startedAt: null,
+  thinking: false,
+  workedSeconds: null
+}
+
 function waitingTargetAgent(
   id: string,
   deliveryNotices: ReadonlyMap<string, NativeChatDeliveryNotice> | undefined,
@@ -102,8 +109,8 @@ export function useNativeChatLiveTurnAnswered(
 }
 
 /** The tail line for the shown rows, and the turns' bars beside it: until the live turn's first output
- *  the line stands alone, where that turn's bar then takes its place. The live turn's output is found
- *  once per saved-rows change. */
+ *  that turn has a bar with no clock, whose place the line takes. The live turn's output is found once
+ *  per saved-rows change. */
 export function useNativeChatTranscriptTail(
   isWorking: boolean,
   awaitingInput: NativeChatAwaitingInput | null,
@@ -116,7 +123,7 @@ export function useNativeChatTranscriptTail(
     agent: AgentType
     turnStatuses: TurnStatuses
   }
-): ReturnType<typeof transcriptTailRow> & { turnBars: TurnStatuses } {
+): ReturnType<typeof transcriptTailRow> & { thinking: boolean; turnBars: TurnStatuses } {
   const { messages: rows, structureMessages, turnKeys } = input.shown
   const liveTurnAnswered = useNativeChatLiveTurnAnswered(
     structureMessages ?? rows,
@@ -125,10 +132,10 @@ export function useNativeChatTranscriptTail(
   )
   const tail = transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered })
   const { turnStatuses } = input
-  const lineAlone = tail.waitingFor !== null && turnStatuses.active?.workedSeconds === null
+  const lineAlone = tail.waitingFor !== null && turnStatuses.active?.workedSeconds == null
   const turnBars = useMemo(
-    () => (lineAlone ? { ...turnStatuses, active: null } : turnStatuses),
+    () => (lineAlone ? { ...turnStatuses, active: WAITING_BAR } : turnStatuses),
     [lineAlone, turnStatuses]
   )
-  return { ...tail, turnBars }
+  return { ...tail, thinking: turnStatuses.active?.thinking === true, turnBars }
 }

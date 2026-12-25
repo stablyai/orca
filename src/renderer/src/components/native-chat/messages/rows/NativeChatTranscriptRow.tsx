@@ -5,6 +5,8 @@ import { cn } from '@/lib/class-names'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { MessageRow, type NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatResolutionReceipt } from '../../prompts/NativeChatResolutionReceipt'
+import { NativeChatTurnActivityLine } from '../reasoning/NativeChatTurnActivityLine'
+import type { NativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { NativeChatWorkingStatus } from '../../conversation/turns/NativeChatWorkingStatus'
 import { NativeChatQuietTurnLeave } from '../../conversation/turns/NativeChatQuietTurnLeave'
 import { NativeChatTurnDiffRollup } from '../../tools/diffs/NativeChatTurnDiffRollup'
@@ -32,6 +34,8 @@ import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYo
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
   turnBot?: BotChatIdentity | null
+  /** Stands in the live turn's bar until the turn's first output. */
+  barLine?: NativeChatLiveLine | null
   agentName?: string
   /** The agent's English name as its host writes it, for matching host words. */
   hostAgentName?: string
@@ -148,6 +152,11 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}
+      pendingLabel={
+        context.barLine && status.workedSeconds === null ? (
+          <NativeChatTurnActivityLine line={context.barLine} context={context} />
+        ) : undefined
+      }
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}

@@ -20,8 +20,8 @@ export class AcpTurnStepBoundaries {
 
   constructor(private readonly dialect: Pick<AcpDialect, 'usageEndsModelStep' | 'planEndsReply'>) {}
 
-  /** Emit a stream close and reply-boundary marker when a new model step begins after a completed
-   *  visible reply with no following tool call. */
+  /** Close a visible reply's stream once its step ends, and mark a reply boundary when a new model
+   *  step then begins with no tool call between. */
   events(input: {
     turn: string | undefined
     update: SessionUpdate
@@ -35,25 +35,27 @@ export class AcpTurnStepBoundaries {
     if (turn === undefined) {
       return []
     }
+    const wasReplying = this.turns.get(turn)?.phase === 'replying'
     const boundary = this.advance(turn, update, isProviderRetry)
-    if (boundary === null) {
+    if (boundary !== null) {
+      return [
+        {
+          type: 'item.update',
+          item: messages.boundaryKey(turn, boundary),
+          body: { kind: 'status', ...agentSessionReplyBoundaryBody() },
+          join
+        }
+      ]
+    }
+    const phase = this.turns.get(turn)?.phase
+    if (!wasReplying || (phase !== 'reply-ended' && phase !== 'wakeup-after-reply')) {
       return []
     }
-    const closed = numbered ? messages.closeOpen(turn, running) : undefined
-    const close: ProviderTimelineEvent[] = closed
-      ? [{ type: 'text.close', item: { id: closed }, join }]
-      : numbered
-        ? []
-        : [{ type: 'text.close', item: { stream: ACP_ANONYMOUS_TEXT_STREAM }, join }]
-    return [
-      ...close,
-      {
-        type: 'item.update',
-        item: messages.boundaryKey(turn, boundary),
-        body: { kind: 'status', ...agentSessionReplyBoundaryBody() },
-        join
-      }
-    ]
+    if (!numbered) {
+      return [{ type: 'text.close', item: { stream: ACP_ANONYMOUS_TEXT_STREAM }, join }]
+    }
+    const closed = messages.closeOpen(turn, running)
+    return closed ? [{ type: 'text.close', item: { id: closed }, join }] : []
   }
 
   /** Returns the 1-based boundary ordinal when a new model step begins after a completed visible

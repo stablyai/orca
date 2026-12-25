@@ -1,5 +1,6 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { formatNativeChatDuration } from '../../../../../../shared/native-chat/transcript/turns/native-chat-duration'
 import { useNativeChatElapsedSeconds } from './use-native-chat-elapsed-seconds'
 
@@ -7,20 +8,23 @@ import { useNativeChatElapsedSeconds } from './use-native-chat-elapsed-seconds'
 export const NATIVE_CHAT_LIVE_SHIMMER =
   'text-muted-foreground shimmer shimmer-color-foreground shimmer-angle-0 shimmer-spread-9 shimmer-duration-2200 shimmer-steps-30 motion-reduce:animate-none'
 
-/** Client minus host clock, in whole seconds: corrects starts a remote host stamped. */
-export const NativeChatHostClockOffsetContext = createContext(0)
+/** The live turn's newest step: the call running now, or none while it is quiet. */
+export type NativeChatLiveStep = {
+  call: NativeChatToolCallBlock | undefined
+  /** This client's time for the step's start; null when nothing proves it. */
+  startedAt: number | null
+}
 
-/** How long a call has run. Only this leaf re-renders each second; it is blank until one has passed. */
-export function NativeChatLiveClock({
-  startedAt
-}: {
-  startedAt: number
-}): React.JSX.Element | null {
+export const NativeChatLiveStepContext = createContext<NativeChatLiveStep>({
+  call: undefined,
+  startedAt: null
+})
+
+/** How long the running call has run. Only this leaf re-renders each second; it is blank until one has passed. */
+export function NativeChatLiveClock(): React.JSX.Element | null {
   const t = useTranslate()
-  const seconds = useNativeChatElapsedSeconds(
-    startedAt + useContext(NativeChatHostClockOffsetContext),
-    true
-  )
+  const { startedAt } = useContext(NativeChatLiveStepContext)
+  const seconds = useNativeChatElapsedSeconds(startedAt, startedAt !== null)
   return seconds < 1 ? null : (
     <span aria-hidden className="-ms-0.5 shrink-0 text-sm tabular-nums text-chat-foreground-faint">
       {formatNativeChatDuration(seconds, t)}
@@ -28,20 +32,11 @@ export function NativeChatLiveClock({
   )
 }
 
-/** "Thinking", then "Thinking for 1s": counts from when the turn went quiet, or from the start of the
- *  open thought when that came first (the chat was reopened during it). */
-export function NativeChatThinkingLabel({
-  reasoningStartedAt
-}: {
-  reasoningStartedAt: number | null
-}): React.JSX.Element {
+/** "Thinking", then "Thinking for 1s": counts from when the turn went quiet, where that is known. */
+export function NativeChatThinkingLabel(): React.JSX.Element {
   const t = useTranslate()
-  const offsetMs = useContext(NativeChatHostClockOffsetContext)
-  const [quietSince] = useState(() => Date.now())
-  const seconds = useNativeChatElapsedSeconds(
-    reasoningStartedAt === null ? quietSince : Math.min(quietSince, reasoningStartedAt + offsetMs),
-    true
-  )
+  const { startedAt } = useContext(NativeChatLiveStepContext)
+  const seconds = useNativeChatElapsedSeconds(startedAt, startedAt !== null)
   return (
     <>
       {seconds < 1

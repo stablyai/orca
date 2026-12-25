@@ -201,10 +201,10 @@ export class ProviderTimelineTextStreams {
     if (finalText === undefined) {
       const owed = this.coalescer.snapshot(stream.id)
       if (owed && providerTimelineCloseSaves(stream, owed.text.length)) {
-        this.planText(plan, stream, owed.text, false, true)
+        this.planText(plan, stream, owed.text, false, true, Date.now())
       }
     } else {
-      this.planText(plan, stream, finalText, true, true)
+      this.planText(plan, stream, finalText, true, true, Date.now())
     }
     this.planRelease(plan, (each) => each === stream)
   }
@@ -272,14 +272,15 @@ export class ProviderTimelineTextStreams {
     stream: ProviderTimelineStream,
     text: string,
     providerFinal = false,
-    final = false
+    final = false,
+    endedAt?: number
   ): void {
     const empty = providerFinal ? text.length === 0 : text.trim().length === 0
     if (stream.queuedLength === 0 && empty) {
       plan.onAdmitted(() => this.coalescer.markFlushed(stream.id))
       return
     }
-    const resolution = providerTimelineTextResolution(stream, text, final)
+    const resolution = providerTimelineTextResolution(stream, text, final, endedAt)
     plan.item(
       {
         reservedBytes: estimateStructuredAgentSessionItemBytes(
