@@ -198,6 +198,12 @@ export function BotToolEditor({
     }
     return apply(text)
   }
+  /** The click or key then edits the details just read. */
+  const readBeforeEdit = (): void => {
+    if (unread) {
+      flushSync(() => readSource(source))
+    }
+  }
   const clearSource = (): void => {
     setPending(false)
     setSource('')
@@ -328,19 +334,15 @@ export function BotToolEditor({
                   readSource(source)
                 }
               }}
-              onClickCapture={() => {
-                // The clicked button then edits the details just read.
-                if (unread) {
-                  flushSync(() => readSource(source))
-                }
-              }}
+              onClickCapture={readBeforeEdit}
+              onKeyDownCapture={readBeforeEdit}
             >
               <BotToolDetailsFields
                 forBot={!words}
                 draft={draft}
                 focusName={Boolean(saved)}
                 onChange={(next) => {
-                  if (addressChanged(draft, next)) {
+                  if (!pending && addressChanged(draft, next)) {
                     clearSource()
                   }
                   setDraft(next)
