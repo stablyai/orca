@@ -1,7 +1,7 @@
 import { useShallow } from '@/store/shallow'
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { findTabAgentEntry } from './native-chat-tab-agent-entry'
 
 function chatIdentity(entry: AgentStatusEntry | undefined) {
