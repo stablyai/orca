@@ -35,7 +35,7 @@ export class ChatAgentWatchdog {
   private readonly closedPanes = new ClosedChatPaneSweep()
   private readonly replacedShells = new ReplacedChatTerminalShells()
   /** The shell's last reported exit code per terminal, for an exit a later read confirms. */
-  private readonly finishes = new ChatAgentShellFinishes()
+  readonly finishes = new ChatAgentShellFinishes()
   private ticking = false
 
   private readonly generations = new ChatAgentPaneGenerations((ptyId, agent) =>

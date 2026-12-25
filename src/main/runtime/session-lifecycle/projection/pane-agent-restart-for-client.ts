@@ -68,13 +68,29 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
     }
     // The recipe saved with the selected session wins over the pane's, which may be another session's launch.
     const launchConfig = request.mode === 'resume' ? request.launchConfig : undefined
-    const result = await this.restartAgentPaneInPlace(pty.ptyId, {
-      agent,
-      providerSession,
-      keepLaunchModel: true,
-      ...(launchConfig ? { launchConfig } : {})
-    })
-    return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }
+    const refusal = await this.hostPaneRestartRefusal(pty, providerSession?.id ?? null)
+    const stop: { refused: PaneAgentRestartRefusal | null } = { refused: null }
+    const result = await this.restartAgentPaneInPlace(
+      pty.ptyId,
+      { agent, providerSession, keepLaunchModel: true, ...(launchConfig ? { launchConfig } : {}) },
+      undefined,
+      () => {
+        stop.refused = refusal()
+        return !stop.refused
+      }
+    )
+    if (result.ok) {
+      return { ok: true }
+    }
+    return { ok: false, reason: stop.refused ?? HOST_RESTART_REFUSALS[result.reason] }
+  }
+
+  /** Checked inside the stop's own guard, so an agent that returns or is suspended meanwhile is still refused. */
+  protected async hostPaneRestartRefusal(
+    _pty: RuntimePtyWorktreeRecord,
+    _sessionId: string | null
+  ): Promise<() => PaneAgentRestartRefusal | null> {
+    return () => null
   }
 
   /** The named conversation, keeping the transcript path the pane's own rows recorded for it. */

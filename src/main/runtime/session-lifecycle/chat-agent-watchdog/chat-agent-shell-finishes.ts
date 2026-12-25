@@ -21,6 +21,10 @@ export class ChatAgentShellFinishes {
     this.suspended.delete(ptyId)
   }
 
+  isSuspended(ptyId: string): boolean {
+    return this.suspended.has(ptyId)
+  }
+
   /** The exit's code: the one reported, else a recent finish's. A suspension (Ctrl+Z) is kept, not taken: the
    *  agent still holds its session until `fg`. */
   take(ptyId: string, reported: number | null, at: number): number | null | 'suspended' {
