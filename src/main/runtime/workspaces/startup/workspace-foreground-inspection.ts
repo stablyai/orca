@@ -1,3 +1,4 @@
+import type { TerminalDeliveryRecheck } from '../../terminal/wait/terminal-delivery-recheck'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithListManagedWorktrees } from '../managed-workspace-operations'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -9,7 +10,6 @@ import {
   type AgentProcessIdentity
 } from '../../../../shared/agent-status/process/agent-process-presence'
 import type { ForegroundShellProbe } from '../../orchestration/mailbox/routing/mailbox-delivery-target'
-import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import {
   describeLaunchedAgentHost,
   readAdoptedRootAgentForeground,
@@ -36,12 +36,10 @@ type PaneHookOwner = {
   reportedAt: number
 }
 type UnprovenMailHookOwner = { owner: PaneHookOwner; detached: boolean; outputSequence: number }
+import { ptyPathFlavor } from '../../terminal/output/terminal-cwd-tracker'
 
 export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWithListManagedWorktrees {
-  protected abstract armDeliveryRecheck(
-    ptyId: string,
-    reserved?: DeferredReservedTypesByMailbox
-  ): void
+  protected abstract readonly deliveryRecheck: TerminalDeliveryRecheck
   /** Terminals whose hook-named agent the last mail probe could not prove in front. */
   protected readonly unprovenMailHookOwners = new WeakMap<
     RuntimePtyWorktreeRecord,
@@ -190,7 +188,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
         })
         return true
       },
-      ...(hookOwner ? { onHeld: (reserved) => this.armDeliveryRecheck(ptyId, reserved) } : {})
+      ...(hookOwner ? { onHeld: (reserved) => this.deliveryRecheck.arm(ptyId, reserved) } : {})
     }
   }
 
@@ -214,9 +212,9 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
         return !named
       },
       onHeld: (mailboxes) => {
-        this.withdrawScreenIdle(ptyId)
+        this.screenIdle.withdraw(ptyId)
         if (!isScreenIdleRefused(pty)) {
-          this.armDeliveryRecheck(ptyId, mailboxes)
+          this.deliveryRecheck.arm(ptyId, mailboxes)
         }
       }
     }
@@ -230,7 +228,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     }
     const foreground = await this.readScreenIdleForeground(pty)
     if (foreground === 'shell') {
-      this.withdrawScreenIdle(ptyId)
+      this.screenIdle.withdraw(ptyId)
     }
     return foreground
   }
@@ -322,6 +320,6 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
 
   private launchedAgentHost(ptyId: string): LaunchedAgentHost {
     const pty = this.ptysById.get(ptyId)
-    return describeLaunchedAgentHost(pty, () => this.pathFlavorForPty(pty))
+    return describeLaunchedAgentHost(pty, () => ptyPathFlavor(pty))
   }
 }
