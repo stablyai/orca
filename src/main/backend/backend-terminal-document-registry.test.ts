@@ -162,13 +162,13 @@ it('publishes runtime facts while a full desktop window holds the terminal', () 
     registry.admit(second, send)
     registry.bindPtyToWindow(ptyId, 'secondary')
     registry.onRetire(main, 'closed')
-    runtime['setTerminalSideEffectConsumerAvailable'](false)
+    runtime['terminalSideEffects'].setConsumerAvailable(false)
     bell()
     expect(frames).toEqual([
       { t: 'pty', c: 'pty:sideEffect', p: { ptyId, seq: 0, facts: [{ kind: 'bell' }] } }
     ])
     registry.onRetire(second, 'replaced')
-    expect(runtime['terminalSideEffectLocalConsumerAvailable']).toBe(false)
+    expect(runtime['terminalSideEffects']['localConsumerAvailable']).toBe(false)
     bell()
     expect(frames).toHaveLength(1)
   } finally {
@@ -216,7 +216,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     await expect(connect(popout)).resolves.toEqual({ snapshot, replay: [] })
     const data = 'x'.repeat(65536)
     runtime['terminalStreamConsumers'].publish(ptyId, data, () => ({}))
-    runtime['notifyTerminalResize'](ptyId, {
+    runtime['terminalSizes'].events.notifyResize(ptyId, {
       cols: 90,
       rows: 25,
       displayMode: 'desktop',

@@ -146,8 +146,7 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       getLaunchStatementForPaneKey: () => undefined,
       ptyOfStatusPane: () => null,
       terminalWorkerRestartOffers: { list: () => [] },
-      applyAgentListUpdate,
-      setAgentListPublication,
+      agentList: { apply: applyAgentListUpdate, set: setAgentListPublication },
       ingestSyntheticTitleFrame,
       getTrackedPtyTitle: () => null
     } as unknown as OrcaRuntimeService
