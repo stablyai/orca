@@ -1537,9 +1537,8 @@
 2 src/main/ssh/config/ssh-config-parser.ts
 2 src/main/ssh/connection/channels/ssh-connection-session-channels.ts
 2 src/main/ssh/connection/ssh-connect-config.ts
-2 src/main/ssh/connection/ssh-connection-attempt.ts
-2 src/main/ssh/connection/ssh-connection-base.ts
-2 src/main/ssh/connection/ssh-connection-system-transport.ts
+2 src/main/ssh/connection/ssh-dial.ts
+4 src/main/ssh/connection/system-ssh-session.ts
 1 src/main/ssh/file-transfer/ssh-connection-file-transfers.ts
 1 src/main/ssh/host-server/managed-server-update-deps.ts
 1 src/main/ssh/port-forwarding/system-ssh-port-forward-provider.ts
