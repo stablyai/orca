@@ -7,6 +7,7 @@ import { readSettingsEpoch } from './guest-cdp-metrics'
 import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
+import { noteGuestNetworkCommand } from './guest-network-record-release'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
 import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import {
@@ -157,6 +158,7 @@ export class CdpDebuggerChannel {
       captured.touch = true
       return Promise.resolve({})
     }
+    noteGuestNetworkCommand(this.webContents, method, () => this.getClient() !== null)
     const options = { fromDebugger: true }
     const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
     if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {

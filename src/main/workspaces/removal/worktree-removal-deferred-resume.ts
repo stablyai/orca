@@ -14,7 +14,7 @@ const deferredResumes = new Map<string, DeferredResume>()
 // Resumes still asking whether their distro is stopped; a user's re-delete meanwhile is noted here.
 const undecidedResumes = new Map<string, { userAsked: boolean }>()
 
-/** Resumes an interrupted removal now, or once its stopped distro runs (E9) unless a user asks sooner. */
+/** Resumes an interrupted removal now, or once its stopped distro runs unless a user asks sooner. */
 export async function resumeWorktreeRemovalUnlessStopped(
   worktreeId: string,
   stoppedDistro: () => Promise<string | null>,
