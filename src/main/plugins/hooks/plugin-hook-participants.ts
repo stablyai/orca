@@ -60,7 +60,13 @@ function isSamePluginStillEnabled(
 export function createPluginHookRunner(context: PluginHookHostContext): PluginHookRunner {
   return {
     wants: (event) => context.isEnabled() && pluginHookParticipants(event, context).length > 0,
-    run: (event, payload): Promise<PluginHookChainOutcome> => {
+    failsClosedOn: (event) =>
+      pluginHookParticipants(event, context).find((plugin) =>
+        plugin.manifest.contributes.hooks.some(
+          (hook) => hook.event === event && hook.onError === 'deny'
+        )
+      )?.pluginKey ?? null,
+    run: (event, payload, options): Promise<PluginHookChainOutcome> => {
       const participants = new Map(
         pluginHookParticipants(event, context).map((plugin) => [plugin.pluginKey, plugin])
       )
@@ -68,6 +74,7 @@ export function createPluginHookRunner(context: PluginHookHostContext): PluginHo
       return runPluginHookChain({
         event,
         payload,
+        ...(options?.observeOnly ? { observeOnly: true } : {}),
         participants: [...participants.keys()],
         start: async (pluginKey) => {
           const plugin = participants.get(pluginKey)

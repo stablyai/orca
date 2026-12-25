@@ -24,6 +24,8 @@ export type PluginHookChainInput = {
   /** Plugins listing the hook with `onError: "deny"`: their failure refuses the action. */
   failsClosed?: (pluginKey: string) => boolean
   deadlineMs?: number
+  /** Orca acts whatever plugins answer, so a deny stops nothing and every plugin sees the event. */
+  observeOnly?: boolean
 }
 
 function withinDeadline<T>(work: Promise<T>, deadlineMs: number, what = 'timed out'): Promise<T> {
@@ -75,7 +77,8 @@ export async function runPluginHookChain(
   for (const pluginKey of input.participants) {
     const startedAt = input.now()
     const elapsed = (): number => Math.round(input.now() - startedAt)
-    const failClosed = spec.result !== null && input.failsClosed?.(pluginKey) === true
+    const failClosed =
+      spec.result !== null && !input.observeOnly && input.failsClosed?.(pluginKey) === true
     const fail = (reason: string, gone = false): PluginHookChainOutcome | null => {
       if (failClosed && !gone) {
         input.log(pluginKey, `hook ${event} denied after ${elapsed()}ms (onError: deny): ${reason}`)
@@ -133,6 +136,10 @@ export async function runPluginHookChain(
         }
       }
       input.log(pluginKey, `hook ${event}: result ignored: return next(event) or { deny: reason }`)
+      continue
+    }
+    if (input.observeOnly) {
+      input.log(pluginKey, `hook ${event}: deny ignored, this event only reports`)
       continue
     }
     return { kind: 'deny', pluginKey, reason: result.data.deny }
