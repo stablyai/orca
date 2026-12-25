@@ -7,8 +7,15 @@ import {
   preloadAutomationsEditorDialog
 } from '@/components/automations/LazyAutomationsPageEditorDialog'
 import { AutomationOwnerConflictNotice } from '@/components/automations/hosts/AutomationOwnerConflictNotice'
+import {
+  automationHostRecoveryActions,
+  recoveryActionLabel
+} from '@/components/automations/hosts/automation-host-status-descriptors'
 import { automationSidebarRows } from './automation-sidebar-rows'
-import { automationSidebarFailedHosts } from './automation-sidebar-state'
+import {
+  automationSidebarFailedHosts,
+  automationSidebarHasLoadingHosts
+} from './automation-sidebar-state'
 
 /** Lists the user's automations beside the chat; the shared editor dialog does create and edit. */
 export default function AutomationsSidebarPanel(): React.JSX.Element {
@@ -17,6 +24,7 @@ export default function AutomationsSidebarPanel(): React.JSX.Element {
   const { list, local, destination, editorActions, managementActions, pageRefresh } = controller
   const { ownerAction, setOwnerAction } = local
   const rows = automationSidebarRows(list.sortedListItems)
+  const failedHosts = automationSidebarFailedHosts(list.hostCatalog.entries)
   const newLabel = t('auto.components.automations.AutomationsPage.newAutomation', 'New Automation')
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -39,7 +47,13 @@ export default function AutomationsSidebarPanel(): React.JSX.Element {
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
         {list.hostCatalog.resolution.effective.kind !== 'all' ? (
           <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
-            <span>{t('automations.sidebar.oneHost', 'Showing one host only.')}</span>
+            <span>
+              {t('automations.sidebar.oneHost', 'Showing {{host}} only.', {
+                host:
+                  list.hostCatalog.resolution.entry?.label ??
+                  t('auto.components.automations.emptyState.unknownHost', 'this host')
+              })}
+            </span>
             <Button
               size="xs"
               variant="ghost"
@@ -49,29 +63,37 @@ export default function AutomationsSidebarPanel(): React.JSX.Element {
             </Button>
           </div>
         ) : null}
-        {automationSidebarFailedHosts(list.hostCatalog.entries).map((entry) => (
-          <div
-            key={entry.stableKey}
-            className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground"
-          >
-            <span>
-              {t(
-                'automations.sidebar.hostLoadFailed',
-                'Unable to load automations from {{host}}.',
-                {
-                  host: entry.label
-                }
-              )}
-            </span>
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() => list.hostCatalog.recover('retry', entry)}
+        {failedHosts.map((entry) => {
+          const action = automationHostRecoveryActions(entry).authority
+          return (
+            <div
+              key={entry.stableKey}
+              className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground"
             >
-              {t('automations.sidebar.retry', 'Retry')}
-            </Button>
-          </div>
-        ))}
+              <span>
+                {t(
+                  'automations.sidebar.hostLoadFailed',
+                  'Unable to load automations from {{host}}.',
+                  {
+                    host: entry.label
+                  }
+                )}
+              </span>
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={!action}
+                onClick={() => {
+                  if (action) {
+                    list.hostCatalog.recover(action, entry)
+                  }
+                }}
+              >
+                {action ? recoveryActionLabel(action, t) : t('automations.sidebar.retry', 'Retry')}
+              </Button>
+            </div>
+          )
+        })}
         {ownerAction?.notice ? (
           <AutomationOwnerConflictNotice
             notice={ownerAction.notice}
@@ -88,7 +110,8 @@ export default function AutomationsSidebarPanel(): React.JSX.Element {
         ) : null}
         {rows.length === 0 ? (
           <div className="px-3 py-4 text-xs text-muted-foreground">
-            {local.isLoading && !local.hasCompletedInitialLoad ? (
+            {automationSidebarHasLoadingHosts(list.hostCatalog.entries) ||
+            (local.isLoading && !local.hasCompletedInitialLoad) ? (
               t('automations.sidebar.loading', 'Loading automations…')
             ) : local.failedAuthorityKeys.size > 0 ? (
               <>

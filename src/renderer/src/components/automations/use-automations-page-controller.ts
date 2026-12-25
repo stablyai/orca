@@ -60,7 +60,8 @@ export function useAutomationsPageController({
     store,
     local,
     list,
-    destination
+    destination,
+    processPendingNavigation
   })
   const draftEffects = useAutomationDraftEffects({
     local,
