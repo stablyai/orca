@@ -1,4 +1,6 @@
 import { Pressable, Text, View } from 'react-native'
+import { MotionView } from '../components/motion/css-transition'
+import { useFadePresence } from '../components/motion/use-fade-presence'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -34,33 +36,53 @@ export function documentEditDraftOfferText(
       )
 }
 
+export type DocumentEditDraftCopyFeedback = 'copied' | 'failed'
+
 /** The editor's floating bar while edits from before a kill wait for Restore or Discard. */
 export function DocumentEditDraftOfferBar({
   offer,
   bottom,
   onDiscard,
   onRestore,
-  onCopy
+  onCopy,
+  copyFeedback = null
 }: {
   offer: DocumentEditDraftOffer
   bottom: number
   onDiscard: () => void
   onRestore: () => void
   onCopy: () => void
+  copyFeedback?: DocumentEditDraftCopyFeedback | null
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  // Feedback replaces the status pill rather than the button label so Discard never shifts under the finger.
+  const status =
+    copyFeedback === 'copied'
+      ? t('common.copied', 'Copied')
+      : copyFeedback === 'failed'
+        ? t('components.sourceCopyButton.couldNotCopy', "Couldn't copy")
+        : documentEditDraftOfferText(offer, t, intlLocale)
+  const statusColor =
+    copyFeedback === 'copied'
+      ? colors.statusGreen
+      : copyFeedback === 'failed'
+        ? colors.statusRed
+        : offer.baseMatches
+          ? undefined
+          : colors.statusAmber
   return (
     <DocumentFloatingBar
       bottom={bottom}
-      status={documentEditDraftOfferText(offer, t, intlLocale)}
-      statusColor={offer.baseMatches ? undefined : colors.statusAmber}
+      status={status}
+      statusColor={statusColor}
+      statusLiveRegion={offer.baseMatches ? undefined : 'polite'}
       quiet={{ label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: onDiscard }}
       primary={
         offer.baseMatches
           ? { label: t('files.unsavedEditsOffer.restore', 'Restore'), onPress: onRestore }
-          : { label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy My Edits'), onPress: onCopy }
+          : { label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'), onPress: onCopy }
       }
     />
   )
@@ -75,19 +97,28 @@ export function DocumentFloatingBar({
   bottom,
   status,
   statusColor,
+  statusLiveRegion,
   quiet,
   primary
 }: {
   bottom: number
   status: string
   statusColor?: string
+  statusLiveRegion?: 'none' | 'polite' | 'assertive'
   quiet: DocumentFloatingBarAction
   primary: DocumentFloatingBarAction
 }) {
   const styles = useThemedStyles(mobileSessionReviewCommentStylesSheet)
+  // Fades in over the editor rather than landing on it.
+  const { motion } = useFadePresence(true)
   return (
-    <View pointerEvents="box-none" style={[styles.markdownFloatingBar, { bottom }]}>
+    <MotionView
+      ref={motion.ref}
+      pointerEvents="box-none"
+      style={[styles.markdownFloatingBar, { bottom }, motion.style]}
+    >
       <Text
+        accessibilityLiveRegion={statusLiveRegion}
         style={[styles.markdownFloatingStatus, statusColor ? { color: statusColor } : null]}
         numberOfLines={2}
       >
@@ -122,6 +153,6 @@ export function DocumentFloatingBar({
           <Text style={styles.markdownFloatingButtonText}>{primary.label}</Text>
         </Pressable>
       </View>
-    </View>
+    </MotionView>
   )
 }

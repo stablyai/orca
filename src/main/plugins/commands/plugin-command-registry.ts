@@ -58,7 +58,8 @@ export class PluginCommandRegistry {
     isApproved: (plugin: ValidDiscoveredPlugin) => boolean,
     overrides: KeybindingOverrides = {},
     platform: NodeJS.Platform = process.platform,
-    floatingWorkspaceShortcutsActive = false
+    floatingWorkspaceShortcutsActive = false,
+    workspaceBoardAvailable = true
   ): void {
     const candidates = discovered.filter(
       (plugin): plugin is ValidDiscoveredPlugin =>
@@ -80,8 +81,11 @@ export class PluginCommandRegistry {
       .filter((plugin) => plugin.approved)
       .map((plugin) => ({
         ...plugin,
+        // Inert aliases run nothing, so they own no chord and cannot conflict a plugin out.
         commands: plugin.commands.filter(
-          (command) => !isInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive)
+          (command) =>
+            !isInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive) &&
+            !isUnavailableBoardAlias(command, workspaceBoardAvailable)
         )
       }))
     const chordOwners = new Map<string, CommandOwner[]>()
@@ -128,6 +132,17 @@ function isInactiveFloatingWorkspaceAlias(
     !floatingWorkspaceShortcutsActive &&
     command.handler.type === 'built-in' &&
     isFloatingWorkspaceKeybindingActionId(command.handler.action)
+  )
+}
+
+function isUnavailableBoardAlias(
+  command: PluginCommandRegistration,
+  workspaceBoardAvailable: boolean
+): boolean {
+  return (
+    !workspaceBoardAvailable &&
+    command.handler.type === 'built-in' &&
+    command.handler.action === 'workspace.openBoard'
   )
 }
 

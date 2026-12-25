@@ -1,4 +1,3 @@
-import { normalizeRelativePath, splitPathSegments } from '../../file-access/cross-platform-path'
 import type { GitStagingArea, GitStatusEntry } from '../../git/status/git-status-types'
 import { compareFileNames } from '../../file-listing/file-name-sort'
 import { compareGitStatusEntries } from '../../git/status/git-status-sort'
@@ -118,8 +117,8 @@ export function buildSourceControlTree<
   const root = makeDirectoryNode<Entry, Area>(area, '', '', -1)
 
   for (const entry of entries) {
-    const normalizedPath = normalizeRelativePath(entry.path)
-    const segments = splitPathSegments(normalizedPath)
+    // Git separates paths with '/' on every OS; a backslash is part of a POSIX file name.
+    const segments = entry.path.split('/').filter(Boolean)
     if (segments.length === 0) {
       continue
     }
@@ -144,7 +143,7 @@ export function buildSourceControlTree<
       type: 'file',
       key: `${area}::${entry.path}`,
       name: fileName,
-      path: normalizedPath,
+      path: segments.join('/'),
       entry,
       area,
       depth: segments.length - 1

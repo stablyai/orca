@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isCanonicalIpv4Loopback } from '../../network/loopback-address'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export type LoopbackPortForwardDialHost = 'localhost' | '127.0.0.1' | '::1'
@@ -13,6 +14,21 @@ const DIAL_HOSTS: ReadonlyMap<string, LoopbackPortForwardDialHost> = new Map([
 /** The loopback host a forward may dial on the remote machine; null for anything off its own loopback. */
 export function loopbackPortForwardDialHost(host: string): LoopbackPortForwardDialHost | null {
   return DIAL_HOSTS.get(host.trim().toLowerCase()) ?? null
+}
+
+/** Canonical SSH loopback target: standard loopback aliases collapse to 'localhost'; alternate 127/8 IPs stay exact. */
+export function sshLoopbackPortForwardHost(host: string): string | null {
+  const normalized = host.trim().toLowerCase()
+  if (
+    normalized === 'localhost' ||
+    normalized === 'localhost.' ||
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '[::1]'
+  ) {
+    return 'localhost'
+  }
+  return isCanonicalIpv4Loopback(normalized) ? normalized : null
 }
 
 export function requireLoopbackPortForwardDialHost(host: string): LoopbackPortForwardDialHost {

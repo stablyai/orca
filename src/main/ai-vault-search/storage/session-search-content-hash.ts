@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { TranscriptMessage } from '../../ai-vault/transcripts/session-transcript-consumers'
 
-// Forked transcripts share an opening prefix even after their tails diverge.
+// A capped hash covers only the opening prefix, which forks keep sharing after they diverge.
 const CONTENT_HASH_MESSAGE_LIMIT = 8
 // Require two messages so one shared opening prompt does not collapse unrelated sessions.
 const CONTENT_HASH_MIN_MESSAGES = 2
@@ -32,6 +32,7 @@ export function foldContentHash(
   return { hash, count }
 }
 
+/** Below the cap the hash covers the whole indexed transcript; a capped hash is only a prefix. */
 export function isCollapsibleContentHash(hash: string | null, count: number): hash is string {
-  return hash !== null && count >= CONTENT_HASH_MIN_MESSAGES
+  return hash !== null && count >= CONTENT_HASH_MIN_MESSAGES && count < CONTENT_HASH_MESSAGE_LIMIT
 }

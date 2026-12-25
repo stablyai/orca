@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer'
+import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   antigravityChatAccountId,
@@ -94,14 +95,19 @@ export function MobileAntigravityChatAccountSheet({
       (error: unknown) => onToast(failureText(t, error))
     )
   }
+  const savedLabel = t('accounts.screen.antigravitySaved', 'Saved Google account')
   return (
     <PickerListDrawer
       visible={accounts !== null}
       title={t('chat.usageLimit.accounts', 'Accounts')}
-      items={(state?.accounts ?? []).map((account) => ({
-        id: account.id,
-        label: account.email ?? t('accounts.screen.antigravitySaved', 'Saved Google account')
-      }))}
+      items={(state?.accounts ?? []).map((account) => {
+        const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
+        return {
+          id: account.id,
+          label,
+          detail: account.email && label !== account.email ? account.email : undefined
+        }
+      })}
       selectedId={selectedId}
       onSelect={(item) => select(item.id)}
       onClose={onClose}

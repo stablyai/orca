@@ -4,21 +4,21 @@ import { useState, type ReactElement, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../../src/shared/bot-avatar'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../../src/shared/bot-types'
-import { freeBotName } from '../../../../src/shared/bots/bot-template-view'
+import { freeBotName } from '../../../../src/shared/bots/create/bot-template-view'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ChoiceRows, DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerError } from '../../platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botCreate } from '../bot-sheet-operations'
-import type { ListedBot, PhoneBot } from '../host-bots-operations'
+import { botCreate } from '../core/bot-sheet-operations'
+import type { ListedBot, PhoneBot } from '../core/host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import { NewBotPicture } from '../MobileNewBotPickers'
+import { NewBotPicture } from '../create/MobileNewBotPickers'
 import { groupFieldStylesSheet } from '../../components/composer-input/composer-input-styles'
 import { botShareErrorMessage } from './bot-share-copy'
 import { botShareMoved, type PhoneShareReview } from './bot-share-receive-operations'
@@ -114,6 +114,7 @@ export function MobileBotShareCreate(props: {
           fromShare: { reviewId: review.reviewId, toolIds: props.toolIds }
         })
       )
+      triggerSuccess()
       props.onCreated(bot)
     } catch (cause) {
       setCreating(false)

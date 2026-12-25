@@ -33,13 +33,16 @@ export type SoulAndMemoryPageProps = {
   online: boolean
   hostName: string
   banner: ReactNode
-  onBack: () => void
+  /** Where the header's Back goes, and its name. */
+  onBack: { label: string; onPress: () => void }
 }
 
 /** A home file's loading, offline and error states; its text once read. */
 function HomeFileBody(props: {
   read: BotHomeFileRead
   name: string
+  /** The page's name, "Soul" or "Memory", for the failed read's title. */
+  title: string
   hostName: string
   onRetry: () => void
   children: (text: string) => ReactNode
@@ -62,7 +65,8 @@ function HomeFileBody(props: {
   if (read.status === 'failed') {
     return (
       <MobileStateView
-        title={read.error || t('bots.errors.generic', 'Something went wrong. Try again.')}
+        title={t('bots.homeFile.readFailed', 'Couldn’t read {{name}}', { name: props.title })}
+        details={read.error || null}
         action={{ label: t('bots.homeFile.retry', 'Retry'), onPress: props.onRetry }}
       />
     )
@@ -86,14 +90,12 @@ export function MobileBotSoulPage(
   const onAskInChat = props.onAskInChat
   return (
     <>
-      <SheetHeader
-        title={t('bots.soul.title', 'Soul')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
+      <SheetHeader title={t('bots.soul.title', 'Soul')} onBack={props.onBack} />
       {props.banner}
       <HomeFileBody
         read={soul.read}
         name={SOUL_FILE}
+        title={t('bots.soul.title', 'Soul')}
         hostName={props.hostName}
         onRetry={soul.refresh}
       >
@@ -207,14 +209,12 @@ export function MobileBotMemoryPage(
   }
   return (
     <>
-      <SheetHeader
-        title={t('bots.memory.title', 'Memory')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
+      <SheetHeader title={t('bots.memory.title', 'Memory')} onBack={props.onBack} />
       {props.banner}
       <HomeFileBody
         read={memory.read}
         name={MEMORY_FILE}
+        title={t('bots.memory.title', 'Memory')}
         hostName={props.hostName}
         onRetry={memory.refresh}
       >

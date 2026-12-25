@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { sendPositionedMouseWheelRpc } from './remote-browser-positioned-mouse'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
 import type {
@@ -21,7 +21,7 @@ export function useRemoteBrowserPageWheel({
   busy,
   imageRef,
   remoteViewportRef,
-  frameUrl,
+  hasFrame,
   runtimeTarget,
   lifecycle,
   runtimeWorktree,
@@ -37,7 +37,7 @@ export function useRemoteBrowserPageWheel({
   busy: boolean
   imageRef: React.RefObject<HTMLImageElement | null>
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
-  frameUrl: string | null
+  hasFrame: boolean
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
@@ -59,20 +59,15 @@ export function useRemoteBrowserPageWheel({
     if (!isCurrentRemoteOperationToken(operationToken)) {
       return
     }
-    const params = { worktree: runtimeWorktree, page: pageId }
     try {
-      await callRuntimeRpc(
+      await sendPositionedMouseWheelRpc({
         target,
-        'browser.mouseMove',
-        { ...params, x: point.x, y: point.y },
-        { timeoutMs: 15_000, suppressFeatureInteraction: true }
-      )
-      await callRuntimeRpc(
-        target,
-        'browser.mouseWheel',
-        { ...params, dx, dy },
-        { timeoutMs: 15_000, suppressFeatureInteraction: true }
-      )
+        worktree: runtimeWorktree,
+        pageId,
+        point,
+        dx,
+        dy
+      })
       scheduleRemoteTabInfoRefresh(operationToken, 400)
     } catch (error) {
       if (isCurrentRemoteOperationToken(operationToken)) {
@@ -159,11 +154,11 @@ export function useRemoteBrowserPageWheel({
 
   useEffect(() => {
     const image = imageRef.current
-    if (!image || !frameUrl) {
+    if (!image || !hasFrame) {
       return
     }
     // Why: React binds wheel listeners passively in Chromium, so bind natively non-passive to preventDefault scroll.
     image.addEventListener('wheel', handleRemoteScreenshotWheel, { passive: false })
     return () => image.removeEventListener('wheel', handleRemoteScreenshotWheel)
-  }, [frameUrl, handleRemoteScreenshotWheel, imageRef])
+  }, [hasFrame, handleRemoteScreenshotWheel, imageRef])
 }

@@ -1,4 +1,8 @@
-import { app, shell } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
+import {
+  AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,
+  AI_VAULT_SCAN_PROGRESS_CHANNEL
+} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
@@ -17,19 +21,22 @@ export const AI_VAULT_IPC_CHANNELS = [
   'aiVault:searchSessions',
   'aiVault:searchStatus',
   'aiVault:setSearchEnabled',
-  'aiVault:clearSearchIndex'
+  'aiVault:clearSearchIndex',
+  'aiVault:getScanProgress'
 ] as const
 
 export type LazyAiVaultHandlerOptions = {
   ensureStructuredSessionOwnership: () => Promise<void>
   getAdditionalCodexHomePaths?: () => readonly string[]
+  getFolderWorkspacePathsById?: () => Readonly<Record<string, string>>
   prepareSessionResume?: AiVaultSessionResumePreparation
 }
 
 export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions): void {
   // Configure sources and remote-delete Trash immediately so headless/paired-client RPC works before first desktop IPC.
   configureAiVaultSessionSources({
-    getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths
+    getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
+    getFolderWorkspacePathsById: options.getFolderWorkspacePathsById
   })
   configureRemoteAiVaultSessionDelete({
     removePath: (removal) => shell.trashItem(removal.path)
@@ -79,8 +86,24 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
     registerAiVaultHandlers(
       {
         getUserDataPath: () => app.getPath('userData'),
+        removePath: (removal) => shell.trashItem(removal.path),
+        broadcastScanProgress: (update) => {
+          for (const window of BrowserWindow.getAllWindows()) {
+            if (!window.isDestroyed()) {
+              window.webContents.send(AI_VAULT_SCAN_PROGRESS_CHANNEL, update)
+            }
+          }
+        },
+        broadcastScanPartialSessions: (update) => {
+          for (const window of BrowserWindow.getAllWindows()) {
+            if (!window.isDestroyed()) {
+              window.webContents.send(AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL, update)
+            }
+          }
+        },
         ensureStructuredSessionOwnership: options.ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
+        getFolderWorkspacePathsById: options.getFolderWorkspacePathsById,
         prepareSessionResume: options.prepareSessionResume,
         getActiveRuntimeAiVaultHostInfos: async () =>
           await getSavedRuntimeAiVaultHostInfos(getRuntimeEnvironmentRegistryRoot()),
@@ -104,8 +127,7 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
             args
           )
       },
-      ipc,
-      { skipWindowFocusListener: true }
+      ipc
     )
     configureRuntimeAiVaultSessionDelete((environmentId, args) =>
       deleteRuntimeAiVaultSession(getRuntimeEnvironmentRegistryRoot(), environmentId, args)

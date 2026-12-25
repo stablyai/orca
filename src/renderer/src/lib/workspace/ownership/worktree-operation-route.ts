@@ -5,9 +5,13 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { resolveExactWorktreeRoute } from './worktree-owner-route'
+import {
+  teammateViewOperationRoute,
+  wslMovedOperationRoute,
+  type WslMovedOwnerState
+} from './fixed-workspace-operation-route'
 import {
   findIndexedDetectedWorktrees,
   findIndexedWorktrees,
@@ -30,15 +34,6 @@ export type WorktreeOperationRoute = {
   runtimeEnvironmentId: string | null
 }
 
-/** The floating workspace has no host record; its files always live on this machine. */
-export function getFloatingWorkspaceOperationRoute(
-  worktreeId: string
-): WorktreeOperationRoute | null {
-  return worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-    ? { executionHostId: LOCAL_EXECUTION_HOST_ID, runtimeEnvironmentId: null }
-    : null
-}
-
 export type WorktreeOperationRouteResolution =
   | { kind: 'resolved'; route: WorktreeOperationRoute }
   | { kind: 'ambiguous' }
@@ -59,7 +54,7 @@ export type WorktreeOperationRouteState = Omit<FolderWorkspaceRuntimeOwnerState,
   detectedWorktreesByRepo?: Record<string, { worktrees: readonly WorktreeOperationOwnerRecord[] }>
   runtimeEnvironmentCatalogHydrated?: boolean
   removedRuntimeEnvironmentIds?: ReadonlySet<string>
-}
+} & WslMovedOwnerState
 
 /** Active host selection proves identity, not transport. An SSH target can be proxied by a paired HUB; recover its runtime from matching owner rows (#11346). */
 function resolveActiveWorkspaceRouteResult(
@@ -79,6 +74,10 @@ export function resolveWorktreeOperationRouteResultForHost(
   worktreeId: string,
   executionHostId: ExecutionHostId
 ): WorktreeOperationRouteResolution {
+  const view = teammateViewOperationRoute(worktreeId)
+  if (view) {
+    return { kind: 'resolved', route: view }
+  }
   const host = parseExecutionHostId(executionHostId)
   // Why: an unparseable qualifier is not evidence of an owner — fail closed.
   return host ? resolveSelectedHostRoute(state, worktreeId, host) : { kind: 'missing' }
@@ -261,6 +260,10 @@ function resolveOwnerRouteResult(
   state: WorktreeOperationRouteState,
   worktreeId: string
 ): WorktreeOperationRouteResolution {
+  const fixed = teammateViewOperationRoute(worktreeId) ?? wslMovedOperationRoute(worktreeId, state)
+  if (fixed) {
+    return { kind: 'resolved', route: fixed }
+  }
   const activeResolution = resolveActiveWorkspaceRouteResult(state, worktreeId)
   if (activeResolution) {
     return activeResolution

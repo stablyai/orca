@@ -1,24 +1,16 @@
-import { renderImageParagraph } from './mobile-markdown-image-paragraph'
+import { renderImageHeading, renderImageParagraph } from './mobile-markdown-image-paragraph'
 import {
   mobileMarkdownBlockIsLiteral,
   mobileMarkdownNestedBlocks,
   mobileMarkdownParagraphImages
 } from './mobile-markdown-image-placement'
-import type { Code, List, Nodes, RootContent, Table } from 'mdast'
+import type { Code, List, RootContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
-import { Square, SquareCheck } from 'lucide-react-native'
-import {
-  Pressable,
-  ScrollView,
-  Text as NativeText,
-  View,
-  type StyleProp,
-  type TextStyle
-} from 'react-native'
+import { Pressable, Text as NativeText, View, type StyleProp, type TextStyle } from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
-import { mobileMathMeasureText } from '../math/mobile-markdown-math-nodes'
-import { mobileMarkdownTableColumnWidths } from './mobile-markdown-table-columns'
+import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
+import { renderTable } from './mobile-markdown-table'
 import {
   mobileMarkdownCardPlaceholderIndex,
   mobileMarkdownVisualPlaceholderIndex
@@ -30,12 +22,14 @@ import {
   renderInline,
   type MarkdownInlineContext
 } from '../parsing/mobile-markdown-inline'
-import { DEFAULT_MARKDOWN_TONE, scaledMarkdownText } from '../mobile-markdown-styles'
+import { scaledMarkdownText } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { codeFenceClosed } from './mobile-markdown-code-nodes'
+import { listItemReadsRtl, listNumberDigits } from './mobile-markdown-list-item-direction'
 import { plainText } from '../parsing/mobile-markdown-plain-text'
 import { MermaidDiagram } from '../../mermaid/MermaidDiagram'
 import { MobileMarkdownCallout } from './MobileMarkdownCallout'
+import { MobileMarkdownListMarker } from './MobileMarkdownListMarker'
 import { MobileMarkdownCodeBlock } from './MobileMarkdownCodeBlock'
 import { MobileMarkdownDetails } from './MobileMarkdownDetails'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
@@ -58,23 +52,38 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   fontFamily?: string
   listText: StyleProp<TextStyle>
   listMarker: StyleProp<TextStyle>
+  /** How many lists hold this block, which picks a bullet's shape; undefined outside any. */
+  listLevel?: number
   /** Interactive children own their touches and must forward the row action. */
   rowLongPress?: () => void
   directives: readonly NativeChatVisualDirective[]
   /** Bot cards the reply's lines name, by their placeholder index. */
   cards: readonly NativeChatDirectiveBotCard[]
   /** Null or undefined leaves the image a link. */
-  renderImage?: (href: string, alt: string, width?: number) => ReactNode
+  renderImage?: MarkdownImageRender
+  /** Linked images, rows of images and images in headings draw as a document lays them out. */
+  documentImages: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
 }
+
+/** How a document draws an image: `inline` beside others in a row (its own width, no caption),
+ *  `centered` as its HTML placed it, and `onPress` for a linked image, which opens the link. */
+export type MarkdownImageLayout = { inline?: boolean; centered?: boolean; onPress?: () => void }
+export type MarkdownImageRender = (
+  href: string,
+  alt: string,
+  width?: number,
+  layout?: MarkdownImageLayout
+) => ReactNode
 
 /** How a paragraph draws in the container holding it. */
 export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
 
 function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNode {
   // Keep streaming/unclosed Mermaid fences as code; per-tick WebView mounts would reload document up to 20x/sec. Render diagram only once complete.
-  if (isMobileMermaidLanguage(node.lang ?? undefined) && !ctx.growing && codeFenceClosed(node)) {
+  const closed = codeFenceClosed(node)
+  if (!ctx.growing && closed && isMobileMermaidLanguage(node.lang ?? undefined)) {
     const occurrence = ctx.mermaidOccurrences.get(node.value) ?? 0
     ctx.mermaidOccurrences.set(node.value, occurrence + 1)
     return (
@@ -82,115 +91,59 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
     )
   }
   return (
-    <MobileMarkdownCodeBlock
-      key={key}
-      code={node.value}
-      language={node.lang ?? undefined}
-      textScale={ctx.textScale}
-      sourceLine={node.position?.start.line}
-    />
+    (!ctx.growing && closed
+      ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.renderImage)
+      : null) ?? (
+      <MobileMarkdownCodeBlock
+        key={key}
+        code={node.value}
+        language={node.lang ?? undefined}
+        codeText={ctx.styles.codeText}
+        textScale={ctx.textScale}
+        sourceLine={node.position?.start.line}
+        fadeColor={String(ctx.styles.codeFade.backgroundColor)}
+        streaming={ctx.growing && !closed}
+      />
+    )
   )
 }
 
 function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: number): ReactNode {
-  const { styles, colors } = ctx
+  const { styles } = ctx
+  const level = ctx.listLevel ?? 0
+  const itemCtx: MarkdownBlockContext = { ...ctx, listLevel: level + 1 }
   const nested = mobileMarkdownNestedBlocks(node, depth)
   const itemText: ParagraphText = { style: ctx.listText, selectable: true }
-  // Numbers end on one edge, in a column as wide as the longest, so every item's text starts together.
-  const lastNumber = (node.start ?? 1) + node.children.length - 1
-  const numbers = node.ordered
-    ? {
-        minWidth:
-          (String(lastNumber).length + 1) * 0.6 * styles.listMarker.fontSize * ctx.textScale,
-        textAlign: 'right' as const,
-        fontVariant: ['tabular-nums' as const]
-      }
-    : null
+  const numberDigits = node.ordered ? listNumberDigits(node) : 1
   return (
     <View key={key} style={styles.list}>
-      {node.children.map((item, itemIndex) => (
-        <View key={itemIndex} style={styles.listItem}>
-          {item.checked == null ? (
-            <NativeText style={[ctx.listMarker, numbers]}>
-              {node.ordered ? `${item.data?.value ?? (node.start ?? 1) + itemIndex}.` : '•'}
-            </NativeText>
-          ) : (
-            // A GitHub task's read-only box, centred on the item's first line.
-            <View
-              // ARIA props, which react-native-web reads too; a read-only box takes no keyboard stop.
-              accessible
-              focusable={false}
-              role="checkbox"
-              aria-checked={Boolean(item.checked)}
-              aria-disabled
-              style={[
-                styles.taskMarker,
-                { height: styles.listText.lineHeight * ctx.textScale * ctx.lineSpacing }
-              ]}
-            >
-              {item.checked ? (
-                <SquareCheck size={14 * ctx.textScale} color={colors.accentBlue} strokeWidth={2} />
-              ) : (
-                <Square size={14 * ctx.textScale} color={colors.textSecondary} strokeWidth={2} />
-              )}
+      {node.children.map((item, itemIndex) => {
+        const rtl = listItemReadsRtl(nested[itemIndex]!, ctx.renderImage)
+        return (
+          <View
+            key={itemIndex}
+            style={[
+              styles.listItem,
+              !node.ordered && item.checked == null && styles.listItemBullet,
+              rtl && styles.listItemRtl
+            ]}
+          >
+            <MobileMarkdownListMarker
+              list={node}
+              item={item}
+              index={itemIndex}
+              numberDigits={numberDigits}
+              level={level}
+              rtl={rtl}
+              ctx={ctx}
+            />
+            <View style={styles.listItemBody}>
+              {renderBlocks(nested[itemIndex]!.nodes, itemCtx, itemText, nested[itemIndex]!.depth)}
             </View>
-          )}
-          <View style={styles.listItemBody}>
-            {renderBlocks(nested[itemIndex]!.nodes, ctx, itemText, nested[itemIndex]!.depth)}
           </View>
-        </View>
-      ))}
+        )
+      })}
     </View>
-  )
-}
-
-/** What a cell draws, with each formula as wide as it typesets rather than as its TeX. */
-function cellText(node: Nodes): string {
-  if (node.type === 'inlineMath') {
-    return mobileMathMeasureText(node.value)
-  }
-  return 'children' in node ? node.children.map(cellText).join('') : plainText(node)
-}
-
-function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): ReactNode {
-  const { styles } = ctx
-  const rows = node.children.map((row) => row.children)
-  // Rows lay out independently, so a shared width per column is what lines them up.
-  const columnWidths = mobileMarkdownTableColumnWidths(
-    rows.map((cells) => cells.map(cellText)),
-    ctx.textScale
-  )
-  // A table keeps its own dark surface, so its spans keep the default palette.
-  const cellCtx = { ...ctx, tone: DEFAULT_MARKDOWN_TONE }
-  return (
-    <ScrollView
-      key={key}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.tableScroll}
-    >
-      <View style={styles.table}>
-        {rows.map((cells, rowIndex) => (
-          <View key={rowIndex} style={styles.tableRow}>
-            {columnWidths.map((width, cellIndex) => (
-              <MarkdownText
-                key={cellIndex}
-                selectable
-                style={[
-                  styles.tableCell,
-                  rowIndex === 0 ? styles.tableHeader : null,
-                  scaledMarkdownText(styles.tableCell, ctx.textScale, ctx.lineSpacing),
-                  ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
-                  { width, textAlign: node.align?.[cellIndex] ?? 'left' }
-                ]}
-              >
-                {renderInline(cells[cellIndex]?.children ?? [], cellCtx)}
-              </MarkdownText>
-            ))}
-          </View>
-        ))}
-      </View>
-    </ScrollView>
   )
 }
 
@@ -208,6 +161,9 @@ function renderBlock(
         {plainText(node)}
       </MarkdownText>
     )
+  }
+  if (node.type === 'table') {
+    return renderTable(node, key, ctx, depth)
   }
   const nested = mobileMarkdownNestedBlocks(node, depth)[0]
   switch (node.type) {
@@ -266,34 +222,41 @@ function renderBlock(
         </MarkdownText>
       )
     }
-    case 'heading':
+    case 'heading': {
+      const style = [
+        styles.heading,
+        depth === 0 && key > 0 ? styles.headingSpacing : null,
+        node.depth === 1 ? styles.headingTitle : node.depth === 2 ? styles.headingLarge : null,
+        scaledMarkdownText(
+          node.depth === 1
+            ? styles.headingTitle
+            : node.depth === 2
+              ? styles.headingLarge
+              : styles.heading,
+          ctx.textScale,
+          ctx.lineSpacing
+        ),
+        ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
+        ctx.tone.heading ?? ctx.tone.text
+      ]
       return (
-        <MarkdownText
-          key={key}
-          selectable
-          style={[
-            styles.heading,
-            node.depth === 1 ? styles.headingTitle : node.depth === 2 ? styles.headingLarge : null,
-            scaledMarkdownText(
-              node.depth === 1
-                ? styles.headingTitle
-                : node.depth === 2
-                  ? styles.headingLarge
-                  : styles.heading,
-              ctx.textScale,
-              ctx.lineSpacing
-            ),
-            ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
-            ctx.tone.heading ?? ctx.tone.text
-          ]}
-        >
-          {renderInline(node.children, ctx)}
-        </MarkdownText>
+        renderImageHeading(node.children, key, ctx, style) ?? (
+          <MarkdownText key={key} selectable style={style}>
+            {renderInline(node.children, ctx)}
+          </MarkdownText>
+        )
       )
+    }
     case 'blockquote':
       // A GitHub alert's body is ordinary text, not a muted quote.
       return node.data?.callout ? (
-        <MobileMarkdownCallout key={key} kind={node.data.callout} textScale={ctx.textScale}>
+        <MobileMarkdownCallout
+          key={key}
+          kind={node.data.callout}
+          title={node.data.calloutTitle}
+          styles={styles}
+          textScale={ctx.textScale}
+        >
           {renderBlocks(nested!.nodes, ctx, { style: text.style, selectable: true }, nested!.depth)}
         </MobileMarkdownCallout>
       ) : (
@@ -329,8 +292,6 @@ function renderBlock(
       )
     case 'list':
       return renderList(node, key, ctx, depth)
-    case 'table':
-      return renderTable(node, key, ctx)
     case 'thematicBreak':
       return <View key={key} style={styles.rule} />
     case 'details':
@@ -348,10 +309,13 @@ function renderBlock(
           {renderBlocks(nested!.nodes, ctx, text, nested!.depth)}
         </MobileMarkdownDetails>
       )
-    case 'footnoteDefinition':
+    case 'footnoteDefinition': {
+      const rtl = listItemReadsRtl(nested!, ctx.renderImage)
       return (
-        <View key={key} style={styles.listItem}>
-          <NativeText style={ctx.listMarker}>{`${node.label ?? node.identifier}.`}</NativeText>
+        <View key={key} style={[styles.listItem, rtl && styles.listItemRtl]}>
+          <NativeText style={[ctx.listMarker, rtl && styles.listMarkerRtl]}>
+            {`${node.label ?? node.identifier}.`}
+          </NativeText>
           <View style={styles.listItemBody}>
             {renderBlocks(
               nested!.nodes,
@@ -362,6 +326,7 @@ function renderBlock(
           </View>
         </View>
       )
+    }
     case 'html':
       return (
         <MarkdownText key={key} selectable={text.selectable} style={text.style}>

@@ -9,10 +9,10 @@ import {
 } from 'react'
 import { useSonner } from 'sonner'
 import { track } from '@/diagnostics/telemetry/telemetry'
+import { MODAL_OVERLAY_SELECTOR } from '@/lib/overlay-interaction/body-overlay-attributes'
 
 // Mirrored by installBodyOverlayAttributes; only Dialog/Sheet overlays set it, not menus.
 const MODAL_OPEN_ATTRIBUTE = 'data-modal-overlay-open'
-const MODAL_OVERLAY_SELECTOR = "[data-slot='dialog-overlay'], [data-slot='sheet-overlay']"
 // Raised toasts sit at this tier (main.css); overlays at or above it would still cover them.
 const RAISED_TOASTER_Z_INDEX = 60
 const STATIC_TOAST_ID = /^[a-z][a-z-]{0,63}$/

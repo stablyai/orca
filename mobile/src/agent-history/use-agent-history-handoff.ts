@@ -7,7 +7,7 @@ import type { ConnectionState } from '../transport/connection/connection-state'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../platform/haptics/haptics'
 import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import {
   useOpenLaunchedAgent,
@@ -23,10 +23,12 @@ import {
   supportsMobileHistoryHandoff,
   type MobileHistoryHandoff
 } from './mobile-history-session-handoff'
+import { requestsCwdOutsideWorkspaceRootForWorkspace } from '../../../src/shared/shell/launch/terminal-startup-cwd'
 
 type HandoffTarget = {
   session: AiVaultSession
   handoff: MobileHistoryHandoff
+  workspacePath: string | null
   hostCapabilities: readonly string[] | undefined
 }
 
@@ -126,7 +128,12 @@ export function useAgentHistoryHandoff(args: {
           return
         }
         setContextMode('focused')
-        setTarget({ session, handoff, hostCapabilities: host.capabilities })
+        setTarget({
+          session,
+          handoff,
+          workspacePath: prepared.target.workspacePath,
+          hostCapabilities: host.capabilities
+        })
         setSheetOpen(true)
       } catch (error) {
         fail(
@@ -166,6 +173,7 @@ export function useAgentHistoryHandoff(args: {
       }
       const assertCurrentOwner = claimOwnership()
       setBusySessionId(picked.session.id)
+      triggerSelection()
       try {
         const result = await launchMobileHistoryHandoff({
           client,
@@ -182,7 +190,6 @@ export function useAgentHistoryHandoff(args: {
         }
         switch (result.kind) {
           case 'sent':
-            triggerSuccess()
             // A host note (a terminal instead of a chat, another folder) is read before leaving.
             if (result.warning) {
               setNotice({ opens: result.opens, warning: result.warning })
@@ -231,6 +238,11 @@ export function useAgentHistoryHandoff(args: {
           hostId: args.hostId,
           hostCapabilities: target.hostCapabilities,
           worktreeId: target.handoff.worktreeId,
+          allowChatOnly: !requestsCwdOutsideWorkspaceRootForWorkspace({
+            workspaceId: target.handoff.worktreeId,
+            requestedCwd: target.handoff.cwd,
+            workspacePath: target.workspacePath
+          }),
           visible: sheetOpen,
           sessionTitle: target.session.title,
           contextMode: target.handoff.prompts.full ? contextMode : null,

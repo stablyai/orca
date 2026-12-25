@@ -10,6 +10,8 @@ import { MESSAGE_TYPES } from '../../../../orchestration/db/orchestration-record
 import {
   getLifecycleGroupRecipientError,
   isDispatchMutationMessageType,
+  SEND_FOR_QUESTION_EMPTY_ERROR,
+  sendInterruptArgumentError,
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
@@ -52,6 +54,13 @@ export const SendParams = lazyZodSchema(() =>
       // A paired computer's agent: it pulls the mail while connected and decides there (`send --on-client`).
       // Supplied but empty is refused, never read as a local send.
       onClient: z.string().trim().min(1, 'Missing --on-client computer').optional(),
+      /** With `to: dispatch:<id>`, the question this worker is directed to answer (`--for <message id>`),
+       *  linked when the caller took it or reads the mailbox it sits in; otherwise the send goes ahead unlinked. */
+      forQuestion: z.string().trim().min(1, SEND_FOR_QUESTION_EMPTY_ERROR).optional(),
+      /** Stop a busy worker's current turn (its chat interrupt or terminal Stop key) so this message delivers as its next turn. */
+      interrupt: OptionalBoolean,
+      /** Delivery mode: `queue` (default) queues when busy/held; `immediate` refuses busy, held, or settled workers. */
+      delivery: z.enum(['queue', 'immediate']).optional(),
       waitForLifecycleSettlement: OptionalBoolean,
       devMode: OptionalBoolean
     })
@@ -63,6 +72,50 @@ export const SendParams = lazyZodSchema(() =>
           message: getLifecycleGroupRecipientError(params.type),
           path: ['to']
         })
+      }
+      if (params.interrupt) {
+        const message = sendInterruptArgumentError(params)
+        if (message) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['interrupt'] })
+        }
+      }
+      if (params.forQuestion !== undefined) {
+        if (isDispatchMutationMessageType(params.type)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `--for cannot be used with --type ${params.type}.`,
+            path: ['forQuestion']
+          })
+        } else if (params.on !== undefined || params.onClient !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              '--for targets a worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.',
+            path: ['forQuestion']
+          })
+        } else if (!params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: '--for requires --to dispatch:<id>.',
+            path: ['forQuestion']
+          })
+        }
+      }
+      if (params.delivery === 'immediate') {
+        const error = params.interrupt
+          ? '--delivery immediate cannot be combined with --interrupt.'
+          : isDispatchMutationMessageType(params.type)
+            ? `--delivery immediate cannot be used with --type ${params.type}.`
+            : params.on !== undefined || params.onClient !== undefined
+              ? '--delivery immediate targets a local worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.'
+              : params.item !== undefined
+                ? '--delivery immediate cannot be combined with --item.'
+                : !params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length
+                  ? '--delivery immediate requires --to dispatch:<id>.'
+                  : undefined
+        if (error) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: error, path: ['delivery'] })
+        }
       }
       // `--body "$(cat missing-file)"` expands to ''; completing the Task with it loses the report.
       if (params.type === 'worker_done' && params.body?.trim() === '') {

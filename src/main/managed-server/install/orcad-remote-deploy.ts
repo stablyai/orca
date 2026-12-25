@@ -10,7 +10,6 @@ import type { OrcadActivationRecord } from '../activation/orcad-activation-recor
 import type { OrcadActivationVerdict } from '../activation/orcad-activation-gate'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { topUpOrcadBrowserDriver } from './orcad-remote-browser-top-up'
 import { installOrcadBundle } from './orcad-remote-install'
 import type { InstallLockWait } from './remote-install-lock'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -54,9 +53,9 @@ export type OrcadDeployOptions = {
   /** WSL only: a same-version deploy skips its fence; the caller's wake re-checks under its own. */
   sameVersionFencedByCaller?: boolean
   /** Recount under fence just before stopping the same incumbent; uploads may outdate initial counts and failures stay unverifiable. */
-  recountCensus: () => Promise<OrcadTerminalCensus>
+  recountCensus: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
   /** Best-effort reopen when incumbent keeps serving; admission also expires server-side. */
-  releaseIncumbentAdmission: () => Promise<void>
+  releaseIncumbentAdmission: (admissionFenceId?: string) => Promise<void>
   force?: OrcadUpdateForce
   /** The Orca app version activating, recorded so an older client never downgrades the host. */
   appVersion?: string
@@ -90,6 +89,8 @@ export type OrcadDeployResult =
       freshlyInstalled?: true
       /** Full force may pass this uncounted-census deferral once the candidate proves no daemon. */
       forceable?: true
+      liveTerminals?: number
+      firstBlockingChatTitle?: string
     }
 
 export async function deployOrcad(
@@ -145,9 +146,6 @@ export async function deployOrcad(
   }
 
   const installed = await installOrcadBundle(options, fullVersion, remoteDir)
-  if (installed === 'reused') {
-    await topUpOrcadBrowserDriver(options, remoteDir)
-  }
   if (options.sameVersionFencedByCaller && preUploadRecord.active === fullVersion) {
     return { outcome: 'already-active', fullVersion }
   }

@@ -1,24 +1,24 @@
-/* Mobile defaults stay below explicit scroll-indicator visibility rules. */
-
-.scrollbar-sleek,
-:where([data-orca-scrollbars='sleek'] *) {
+.scrollbar-sleek {
   scrollbar-width: thin;
+}
+
+/* scrollbar-color inherits, so the hover tint below restyles the scroller's whole subtree. A scroller over a
+   large tree adds scrollbar-sleek-contained to pin its children at the rest tint, so that restyle stops there. */
+.scrollbar-sleek,
+.scrollbar-sleek-contained > * {
   scrollbar-color: color-mix(in srgb, var(--muted-foreground, #737373) 34%, transparent) transparent;
 }
 
-.scrollbar-sleek::-webkit-scrollbar,
-:where([data-orca-scrollbars='sleek'] *)::-webkit-scrollbar {
+.scrollbar-sleek::-webkit-scrollbar {
   width: 12px;
   height: 12px;
 }
 
-.scrollbar-sleek::-webkit-scrollbar-track,
-:where([data-orca-scrollbars='sleek'] *)::-webkit-scrollbar-track {
+.scrollbar-sleek::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.scrollbar-sleek::-webkit-scrollbar-thumb,
-:where([data-orca-scrollbars='sleek'] *)::-webkit-scrollbar-thumb {
+.scrollbar-sleek::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--muted-foreground, #737373) 28%, transparent);
   border: 3px solid transparent;
   border-radius: 0;
@@ -41,19 +41,16 @@
   min-height: 36px;
 }
 
-.scrollbar-sleek::-webkit-scrollbar-thumb:hover,
-:where([data-orca-scrollbars='sleek'] *)::-webkit-scrollbar-thumb:hover {
+.scrollbar-sleek::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
 }
 
-.scrollbar-sleek::-webkit-scrollbar-thumb:active,
-:where([data-orca-scrollbars='sleek'] *)::-webkit-scrollbar-thumb:active {
+.scrollbar-sleek::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
 }
 
 .scrollbar-sleek-parent:hover .scrollbar-sleek,
-.scrollbar-sleek:hover,
-:where([data-orca-scrollbars='sleek'] *:hover) {
+.scrollbar-sleek:hover {
   scrollbar-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent) transparent;
 }
 
@@ -64,4 +61,16 @@
 .scrollbar-sleek-parent:hover .scrollbar-sleek.scrollbar-sleek-persistent {
   scrollbar-width: auto;
   scrollbar-color: auto;
+}
+
+/* Opt-in: keep the thumb invisible at rest (including hover and classic scrollbars) until scrolling. */
+.scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']),
+.scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']):hover,
+.scrollbar-sleek-parent:hover
+  .scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']) {
+  scrollbar-color: transparent transparent;
+}
+
+.scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true'])::-webkit-scrollbar-thumb {
+  background: transparent;
 }

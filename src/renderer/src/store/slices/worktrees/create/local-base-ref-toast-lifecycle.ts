@@ -38,6 +38,11 @@ export function isLocalBaseRefToastShowing(
   return open?.id === id && open.render === render
 }
 
+/** True while this target has a toast open, whatever result it shows. */
+export function hasOpenLocalBaseRefToast(target: string): boolean {
+  return openToasts.has(target)
+}
+
 /** Re-renders the open toast with its latest result, never the caller's. */
 export function rerenderLocalBaseRefToast(target: string, id: string): void {
   const open = openToasts.get(target)

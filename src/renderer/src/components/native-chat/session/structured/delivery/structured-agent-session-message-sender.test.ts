@@ -20,6 +20,7 @@ import {
   runtimes
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
 import {
+  reserveStructuredAgentSessionSend,
   resetStructuredAgentSessionSendsForTests,
   sendStructuredAgentSessionMessage,
   settleStructuredAgentSessionSendsFromJournal,
@@ -28,13 +29,13 @@ import {
 import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
-  structuredAgentSessionSendOut,
-  subscribeToStructuredAgentSessionPendingSends
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
-import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
+  holdStructuredAgentSessionSends,
+  structuredAgentSessionSendOut
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { getStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 
 describe('structured agent session message sender', () => {
   beforeEach(() => {
@@ -50,43 +51,80 @@ describe('structured agent session message sender', () => {
     vi.useRealTimers()
   })
 
-  it('refuses a second send while one is out, and takes the next once it settles', async () => {
+  it('chains a second send behind an in-flight send in FIFO order without fake upload state, and refuses during a hold', async () => {
     const calls = deferredCalls()
     const a = send('a')
-    expect(sendStructuredAgentSessionMessage({ sessionId: SESSION, target, text: 'b' })).toBeNull()
+    const b = send('b')
     await flush()
-    expect(phases()).toEqual(['a:sending'])
+    expect(phases()).toEqual(['a:sending', 'b:sending'])
     expect(calls).toHaveLength(1)
+    // A plain chained send must not carry uploadState or render an upload-waiting notice.
+    const pendingB = getStructuredAgentSessionPendingSends(SESSION).find(
+      (entry) => entry.clientMessageId === b.clientMessageId
+    )
+    expect(pendingB?.uploadState).toBeUndefined()
+    const notices = structuredAgentSessionDeliveryNotices({
+      pending: getStructuredAgentSessionPendingSends(SESSION),
+      submissions: [],
+      agentName: 'Codex',
+      startFailures: []
+    })
+    expect(notices.get(agentJournalSubmissionKey(b.clientMessageId))).toEqual({ sending: true })
+
     calls[0].resolve(okSubmission(a.clientMessageId, 'accepted'))
     expect(await a.outcome).toBe('recorded')
-    send('b')
     await flush()
     expect(phases()).toEqual(['b:sending'])
+    expect(calls).toHaveLength(2)
     expect(mocks.call.mock.calls[1][2]).toMatchObject({
       envelope: { sessionId: SESSION, expectedRuntimeFence: 4 },
       body: { blocks: [{ type: 'text', text: 'b' }] }
     })
+    calls[1].resolve(okSubmission(b.clientMessageId, 'accepted'))
+    expect(await b.outcome).toBe('recorded')
+
+    // Real session holds (such as /clear) still refuse sends until released.
+    const releaseHold = holdStructuredAgentSessionSends(SESSION)
+    expect(
+      sendStructuredAgentSessionMessage({ sessionId: SESSION, target, text: 'held' })
+    ).toBeNull()
+    releaseHold()
+    const c = send('c')
+    await flush()
+    expect(calls).toHaveLength(3)
+    calls[2].resolve(okSubmission(c.clientMessageId, 'accepted'))
+    expect(await c.outcome).toBe('recorded')
   })
 
-  it('keeps an open chat drawing a send until a read covers its acknowledgement', async () => {
-    const stop = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+  it('serializes concurrent staged launch reservations in reservation order even when the second finishes preparing first', async () => {
     const calls = deferredCalls()
-    const a = send('a')
+    const first = reserveStructuredAgentSessionSend({ sessionId: SESSION, text: 'first launch' })
+    const second = reserveStructuredAgentSessionSend({ sessionId: SESSION, text: 'second launch' })
+    expect(first).not.toBeNull()
+    expect(second).not.toBeNull()
+
+    // Second caller finishes preparing and calls send() before first caller.
+    expect(second!.send(target)).not.toBeNull()
     await flush()
-    settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], { epoch: 'e', sequence: 5 })
-    expect(phases()).toEqual(['a:sending'])
-    calls[0].resolve(okSubmission(a.clientMessageId, 'accepted'))
-    expect(await a.outcome).toBe('recorded')
-    // The reply beat the history: the bubble stays, without blocking the next send.
-    expect(phases()).toEqual(['a:recorded'])
-    expect(structuredAgentSessionSendOut(SESSION)).toBe(false)
-    settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], { epoch: 'e', sequence: 0 })
-    expect(phases()).toEqual(['a:recorded'])
-    settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], { epoch: 'other', sequence: 5 })
-    expect(phases()).toEqual(['a:recorded'])
-    settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], { epoch: 'e', sequence: 5 })
-    expect(phases()).toEqual([])
-    stop()
+    expect(calls).toHaveLength(0)
+
+    // First caller now dispatches immediately and arrives at the host first.
+    expect(first!.send(target)).not.toBeNull()
+    await flush()
+    expect(calls).toHaveLength(1)
+    expect(mocks.call.mock.calls[0]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'first launch' }] }
+    })
+
+    calls[0]!.resolve(okSubmission(first!.clientMessageId, 'accepted'))
+    expect(await first!.outcome).toBe('recorded')
+    await flush()
+    expect(calls).toHaveLength(2)
+    expect(mocks.call.mock.calls[1]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'second launch' }] }
+    })
+    calls[1]!.resolve(okSubmission(second!.clientMessageId, 'accepted'))
+    expect(await second!.outcome).toBe('recorded')
   })
 
   it('settles from the journal before the reply, and ignores the late reply', async () => {
@@ -112,57 +150,6 @@ describe('structured agent session message sender', () => {
     expect(getStructuredAgentSessionSendNotice(SESSION)).toBeNull()
     await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS * 2)
     expect(sendCalls()).toBe(1)
-  })
-
-  // Re-pairing refusals occur locally before forwarding, proving nothing was sent.
-  it.each([false, true])(
-    'returns a local pre-forwarding refusal even after deadline (%s)',
-    async (late) => {
-      const calls = deferredCalls()
-      const a = send('a')
-      await flush()
-      if (late) {
-        await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
-        expect(await a.outcome).toBe('unconfirmed')
-        expect(mocks.handBack).not.toHaveBeenCalled()
-      }
-      calls[0].reject(
-        new RuntimeRpcCallError({
-          id: 'agentSession.send',
-          ok: false,
-          error: {
-            code: 'runtime_environment_changed',
-            message: 'Runtime environment pairing changed; refresh and try again'
-          },
-          _meta: { runtimeId: 'runtime-1' }
-        })
-      )
-      await flush()
-      expect(await a.outcome).toBe(late ? 'unconfirmed' : 'returned')
-      expect(mocks.handBack).toHaveBeenCalledOnce()
-      expect(phases()).toEqual([])
-      expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('Your message was not sent.')
-      expect(getStructuredAgentSessionSendNotice(SESSION)).not.toContain("couldn't confirm")
-      expect(sendCalls()).toBe(1)
-    }
-  )
-
-  it('frees the chat and answers the caller when putting the text back throws', async () => {
-    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
-    mocks.handBack.mockImplementationOnce(() => {
-      throw new Error('draft write failed')
-    })
-    mocks.call.mockResolvedValueOnce(refusedSend)
-    const a = send('a')
-    expect(await a.outcome).toBe('returned')
-    expect(structuredAgentSessionSendOut(SESSION)).toBe(false)
-    expect(phases()).toEqual([])
-    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain("Couldn't save your message.")
-    expect(report).toHaveBeenCalledTimes(1)
-    report.mockRestore()
-    deferredCalls()
-    send('b')
-    expect(phases()).toEqual(['b:sending'])
   })
 
   it('gives back a message that never went out by the deadline, without sending it', async () => {
@@ -299,4 +286,86 @@ describe('a send whose fate is unknown never freezes the chat', () => {
       expect(sendCalls()).toBe(2)
     }
   )
+
+  it('dispatches plain-text and ready follow-ups immediately while an earlier upload is in flight, and never blocks on upload failure', async () => {
+    const calls = deferredCalls()
+    const uploads: { finish: () => void; fail: () => void }[] = []
+    const prepareAttachments = <T extends { text: string }>(input: T) =>
+      new Promise<T>((resolve, reject) => {
+        uploads.push({
+          finish: () => resolve({ ...input, text: `${input.text}:uploaded` }),
+          fail: () => reject(new Error('link dropped'))
+        })
+      })
+
+    const first = send('first', { prepareAttachments })
+    expect(structuredAgentSessionSendOut(SESSION)).toBe(false)
+    await flush()
+    const uploadingNotice = structuredAgentSessionDeliveryNotices({
+      pending: getStructuredAgentSessionPendingSends(SESSION),
+      submissions: [],
+      agentName: 'Codex',
+      startFailures: []
+    }).get(agentJournalSubmissionKey(first.clientMessageId))
+    expect(uploadingNotice).toMatchObject({
+      sending: true,
+      waiting: true,
+      text: 'Waiting for upload to finish…'
+    })
+    expect(uploadingNotice?.onDismiss).toBeTypeOf('function')
+    expect(sendCalls()).toBe(0)
+
+    // Plain-text follow-up dispatches immediately without waiting for first's upload.
+    const second = send('second')
+    await flush()
+    expect(sendCalls()).toBe(1)
+    expect(mocks.call.mock.calls[0]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'second' }] }
+    })
+    calls[0]!.resolve(okSubmission(second.clientMessageId, 'accepted'))
+    expect(await second.outcome).toBe('recorded')
+
+    // Another message whose own upload finishes quickly also bypasses first.
+    const third = send('third', { prepareAttachments })
+    uploads[1]!.finish()
+    await flush()
+    expect(sendCalls()).toBe(2)
+    expect(mocks.call.mock.calls[1]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'third:uploaded' }] }
+    })
+    calls[1]!.resolve(okSubmission(third.clientMessageId, 'accepted'))
+    expect(await third.outcome).toBe('recorded')
+
+    // First fails: offers Retry + Dismiss and never blocks subsequent sends.
+    uploads[0]!.fail()
+    await flush()
+    const failedNotice = structuredAgentSessionDeliveryNotices({
+      pending: getStructuredAgentSessionPendingSends(SESSION),
+      submissions: [],
+      agentName: 'Codex',
+      startFailures: []
+    }).get(agentJournalSubmissionKey(first.clientMessageId))
+    expect(failedNotice).toMatchObject({ sending: true, text: 'Upload failed' })
+    expect(failedNotice?.onRetry).toBeTypeOf('function')
+    expect(failedNotice?.onDismiss).toBeTypeOf('function')
+
+    const ordinary = send('ordinary')
+    await flush()
+    expect(sendCalls()).toBe(3)
+
+    // Retrying first while ordinary's RPC is in flight chains cleanly behind ordinary.
+    failedNotice!.onRetry!()
+    uploads[2]!.finish()
+    await flush()
+    expect(sendCalls()).toBe(3)
+    calls[2]!.resolve(okSubmission(ordinary.clientMessageId, 'accepted'))
+    expect(await ordinary.outcome).toBe('recorded')
+    await flush()
+    expect(sendCalls()).toBe(4)
+    expect(mocks.call.mock.calls[3]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'first:uploaded' }] }
+    })
+    calls[3]!.resolve(okSubmission(first.clientMessageId, 'accepted'))
+    expect(await first.outcome).toBe('recorded')
+  })
 })

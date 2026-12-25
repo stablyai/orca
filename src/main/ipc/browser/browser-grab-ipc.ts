@@ -11,7 +11,8 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
-import { waitForNextTabRegistration } from './browser-tab-registration-wait'
+import { waitForNextTabRegistration } from '../../browser/guest-lifecycle/browser-tab-registration-wait'
+import { isBrowserDomNavDirection } from '../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserSetGrabModeArgs,
   BrowserSetGrabModeResult,
@@ -23,7 +24,9 @@ import type {
   BrowserCaptureSelectionScreenshotArgs,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverArgs,
-  BrowserExtractHoverResult
+  BrowserExtractHoverResult,
+  BrowserNavigateGrabArgs,
+  BrowserNavigateGrabResult
 } from '../../../shared/browser/element-grab/browser-grab-types'
 import {
   GRAB_BUDGET,
@@ -49,6 +52,7 @@ export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       'browser:grabPickedElementPresent',
       'browser:captureSelectionScreenshot',
       'browser:extractHoverPayload',
+      'browser:navigateGrabSelection',
       'browser:captureCleanPage'
     ]) {
       ipcMain.removeHandler(channel)
@@ -135,7 +139,7 @@ export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       ) {
         return { opId: args.opId, kind: 'cancelled', reason: 'navigation' }
       }
-      return browserManager.awaitGrabSelection(args.browserPageId, args.opId, guest)
+      return browserManager.grab.awaitGrabSelection(args.browserPageId, args.opId, guest)
     }
   )
 
@@ -149,7 +153,7 @@ export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       if (area === undefined) {
         return false
       }
-      return browserManager.setGrabLabelAvoidArea(args.browserPageId, area, event.sender.id)
+      return browserManager.grab.setGrabLabelAvoidArea(args.browserPageId, area, event.sender.id)
     }
   )
 
@@ -167,7 +171,7 @@ export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       }
       const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
       return guest
-        ? browserManager.isGrabPickedElementPresent(
+        ? browserManager.grab.isGrabPickedElementPresent(
             args.selectionId,
             guest,
             args.interactive === true
@@ -205,7 +209,7 @@ export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       if (!guest) {
         return { ok: false, reason: 'Guest not ready' }
       }
-      const screenshot = await browserManager.captureSelectionScreenshot(
+      const screenshot = await browserManager.grab.captureSelectionScreenshot(
         args.browserPageId,
         args.rect,
         args.selectionId,
@@ -228,9 +232,34 @@ export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       if (!guest) {
         return { ok: false, reason: 'Guest not ready' }
       }
-      const payload = await browserManager.extractHoverPayload(args.browserPageId, guest)
+      const payload = await browserManager.grab.extractHoverPayload(args.browserPageId, guest)
       if (!payload) {
         return { ok: false, reason: 'No element hovered' }
+      }
+      return { ok: true, payload }
+    }
+  )
+
+  ipc.handle(
+    'browser:navigateGrabSelection',
+    async (event, args: BrowserNavigateGrabArgs): Promise<BrowserNavigateGrabResult> => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return { ok: false, reason: 'Not authorized' }
+      }
+      if (typeof args?.browserPageId !== 'string' || !isBrowserDomNavDirection(args.direction)) {
+        return { ok: false, reason: 'Invalid navigation direction' }
+      }
+      const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
+      if (!guest) {
+        return { ok: false, reason: 'Guest not ready' }
+      }
+      const payload = await browserManager.grab.navigateGrabSelection(
+        args.browserPageId,
+        args.direction,
+        guest
+      )
+      if (!payload) {
+        return { ok: false, reason: 'No element to navigate' }
       }
       return { ok: true, payload }
     }

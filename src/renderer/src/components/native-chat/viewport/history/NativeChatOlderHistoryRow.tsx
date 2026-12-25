@@ -23,7 +23,10 @@ export function NativeChatOlderHistoryRow({
   olderHistory,
   loadingEarlier
 }: {
-  olderHistory: NativeChatOlderHistoryAutoload
+  olderHistory: Pick<
+    NativeChatOlderHistoryAutoload,
+    'sentinelRef' | 'isAutoLoadEnabled' | 'loadFailed' | 'loadEarlierManually'
+  >
   loadingEarlier: boolean
 }): React.JSX.Element {
   const t = useTranslate()

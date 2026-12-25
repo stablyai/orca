@@ -194,7 +194,7 @@ export const LinearSaveIssue = lazyZodSchema(() =>
     state: OptionalString,
     assignee: z.string().nullable().optional(),
     priority: z.number().int().min(0).max(4).optional(),
-    estimate: z.number().min(0).nullable().optional(),
+    estimate: z.number().int().min(0).nullable().optional(),
     dueDate: OptionalLinearDueDateOrClear,
     labels: z.array(z.string()).optional(),
     project: z.string().nullable().optional(),

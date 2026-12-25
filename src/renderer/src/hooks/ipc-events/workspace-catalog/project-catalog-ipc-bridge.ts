@@ -1,3 +1,4 @@
+import { adoptSavedWorkspaceUnread } from '@/store/slices/workspace-attention/saved-workspace-unread'
 import { applyLocalWorktreeMetadataSet } from './worktree-metadata-set-events'
 import { applyWorktreeHeadIdentities } from '../../../store/slices/worktrees/listing/worktree-head-identity-apply'
 import type { WorktreeChangeRefreshQueue } from './worktree-change-refresh-queue'
@@ -7,17 +8,17 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { patchDetectedWorktreeHeadIdentities } from '@/store/slices/worktrees/listing/detected-worktree-head-identity'
-import { listNonRuntimeReposAddedSince } from '@/store/slices/worktrees/listing/added-repo-worktree-listing'
+import { refreshChangedNonRuntimeRepoWorktrees } from '@/store/slices/worktrees/listing/changed-repo-worktree-listing'
 
-// A project added outside this window (CLI, another client) arrives only through repos:changed, and the
+// A project changed outside this window (CLI, another client) arrives only through repos:changed, and the
 // sidebar's repo-count refresh misses it while Settings, Activity or Space unmount the sidebar (#50832).
-async function fetchLocalReposAndListAdded(): Promise<void> {
+async function fetchLocalReposAndRefreshChangedWorktrees(): Promise<void> {
   const { repos, fetchRepos } = useAppStore.getState()
   await fetchRepos({ runtimeEnvironmentId: null })
   const state = useAppStore.getState()
   // Before startup's scan settles the catalog may be partial; the scan itself lists repos added meanwhile.
   if (state.startupWorktreeRefreshCompleted) {
-    listNonRuntimeReposAddedSince(state, repos)
+    refreshChangedNonRuntimeRepoWorktrees(state, repos)
   }
 }
 
@@ -36,7 +37,7 @@ export function registerProjectCatalogIpcBridge(
         // Why: the all-host sidebar shows local repos even under a runtime; refresh the local slice, keep runtime slices.
         void (async () => {
           const localOwner = { runtimeEnvironmentId: null }
-          await fetchLocalReposAndListAdded()
+          await fetchLocalReposAndRefreshChangedWorktrees()
           await state.fetchProjectGroups(localOwner)
           await state.fetchFolderWorkspaces(localOwner)
           await state.fetchWorktreeLineage({ forceLocalOwner: true })
@@ -51,7 +52,9 @@ export function registerProjectCatalogIpcBridge(
       void state
         .fetchFolderWorkspaces(localOwner)
         .then(() => state.fetchWorktreeLineage({ forceLocalOwner: true }))
-      void fetchLocalReposAndListAdded().then(remountTerminalTabsAwaitingHostHydration)
+      void fetchLocalReposAndRefreshChangedWorktrees().then(
+        remountTerminalTabsAwaitingHostHydration
+      )
     })
   )
 
@@ -71,6 +74,14 @@ export function registerProjectCatalogIpcBridge(
 
   if (window.api.worktrees.onMetadataSet) {
     unsubs.push(window.api.worktrees.onMetadataSet(applyLocalWorktreeMetadataSet))
+  }
+
+  if (window.api.worktrees.onUnreadChanged) {
+    unsubs.push(
+      window.api.worktrees.onUnreadChanged((change) =>
+        adoptSavedWorkspaceUnread(useAppStore.setState, change)
+      )
+    )
   }
 
   if (window.api.worktrees.onHeadIdentitiesChanged) {
@@ -131,5 +142,11 @@ export function registerProjectCatalogIpcBridge(
         useAppStore.getState().applyGitHubPRRefreshEvent(event)
       })
     )
+  }
+  const unsubscribePRRefreshBackendReady = window.api.gh?.onPRRefreshBackendReady?.(() => {
+    useAppStore.getState().bumpGitHubPRVisibleRefreshGeneration()
+  })
+  if (unsubscribePRRefreshBackendReady) {
+    unsubs.push(unsubscribePRRefreshBackendReady)
   }
 }

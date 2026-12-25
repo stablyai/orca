@@ -2,12 +2,17 @@ import type {
   WorkerTerminalResourceRow,
   WorkerTerminalOwnershipState
 } from '../../terminal-authority/release/worker-terminal-ownership'
-import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
+import {
+  KEPT_OPEN_WORKER_TERMINAL_SQL,
+  WORKER_SETTLED_STATES
+} from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 import { formerlyOwnedResourceIdSql } from './worker-terminal-prior-owner-index'
+import { workerTerminalProcessBootId } from '../../terminal-authority/release/worker-terminal-boot-exit-proof'
+import { CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL } from './worker-terminal-resource-selection'
 
 // Pre-v23 input and reuse cannot be proven; historical terminals remain external.
 
@@ -74,9 +79,9 @@ export function createWorkerTerminalResourceStatement(
     .prepare(
       `INSERT INTO worker_terminal_resources (
          id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle,
-         pane_key, process_incarnation, endpoint_id, endpoint_incarnation, host_scope, ownership_state, release_state,
-         retained_reason
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_requested', ?)`
+         pane_key, process_incarnation, process_boot_id, endpoint_id, endpoint_incarnation, host_scope,
+         ownership_state, release_state, retained_reason
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_requested', ?)`
     )
     .run(
       id,
@@ -86,6 +91,7 @@ export function createWorkerTerminalResourceStatement(
       params.terminalHandle,
       params.paneKey,
       params.processIncarnation,
+      workerTerminalProcessBootId(params.hostScope, params.processIncarnation),
       params.endpointId ?? null,
       params.endpointIncarnation ?? params.processIncarnation,
       params.hostScope ?? null,
@@ -129,7 +135,7 @@ export function getWorkerTerminalResourceByHandle(
   return this.db
     .prepare(
       `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
-        WHERE terminal_handle = ? ORDER BY updated_at DESC LIMIT 1`
+        WHERE terminal_handle = ? ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL}`
     )
     .get(terminalHandle) as WorkerTerminalResourceRow | undefined
 }
@@ -142,7 +148,7 @@ export function getWorkerTerminalResourceByProcessIncarnation(
   const row = this.db
     .prepare(
       `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
-        WHERE process_incarnation = ? ORDER BY updated_at DESC LIMIT 1`
+        WHERE process_incarnation = +? ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL}`
     )
     .get(processIncarnation)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list is checked against WorkerTerminalResourceRow, and projected-row-getters.test.ts verifies the returned row.
@@ -183,9 +189,6 @@ export function recordWorkerTerminalRecoveryAttempt(
   return this.getWorkerTerminalResource(resourceId)
 }
 
-const KEPT_OPEN_SQL =
-  "release_state = 'retained' AND retained_reason IN ('user_kept', 'user_requested')"
-
 // Transfer an exact settled resource and fence the prior owner; caller owns the transaction.
 export function transferWorkerTerminalResourceStatement(
   this: OrchestrationDb,
@@ -214,13 +217,13 @@ export function transferWorkerTerminalResourceStatement(
     .prepare(
       `UPDATE worker_terminal_resources
        SET owner_dispatch_id = ?, prior_owner_dispatch_ids = ?,
-           release_state = CASE WHEN ${KEPT_OPEN_SQL}
+           release_state = CASE WHEN ${KEPT_OPEN_WORKER_TERMINAL_SQL}
              THEN release_state ELSE 'not_requested' END,
-           retained_reason = CASE WHEN ${KEPT_OPEN_SQL}
+           retained_reason = CASE WHEN ${KEPT_OPEN_WORKER_TERMINAL_SQL}
              THEN retained_reason END,
            release_requested_at = NULL, release_completed_at = NULL,
            release_error = NULL, auto_release_at = NULL, auto_release_dispatch_id = NULL,
-           terminal_handle = ?, pane_key = ?, process_incarnation = ?,
+           terminal_handle = ?, pane_key = ?, process_incarnation = ?, process_boot_id = ?,
            endpoint_id = COALESCE(?, endpoint_id), endpoint_incarnation = ?,
            host_scope = ?, updated_at = datetime('now')
        WHERE id = ? AND ownership_state = 'owned'`
@@ -231,6 +234,7 @@ export function transferWorkerTerminalResourceStatement(
       params.terminalHandle,
       params.paneKey,
       params.processIncarnation,
+      workerTerminalProcessBootId(params.hostScope, params.processIncarnation),
       params.endpointId ?? null,
       params.endpointIncarnation ?? params.processIncarnation,
       params.hostScope,

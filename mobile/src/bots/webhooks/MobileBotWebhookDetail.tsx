@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { View, type HostInstance } from 'react-native'
 import { Ellipsis, KeyRound, Pause, Play, RefreshCw, Send, Trash2 } from 'lucide-react-native'
-import { webhookStatusFact } from '../../../../src/shared/bots/webhook-card-view'
+import { webhookStatusFact } from '../../../../src/shared/bots/connectors/webhook-card-view'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -11,6 +11,7 @@ import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useNow } from '../../hooks/use-now'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { HostUpdateNotice, useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
@@ -18,7 +19,7 @@ import { mobileWebhookStatus } from '../../session/native-chat/transcript/bot-ca
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import {
   webhookCallLine,
   webhookChecks,
@@ -29,6 +30,7 @@ import {
 import type { PhoneWebhook, PhoneWebhookCall } from './mobile-webhook-operations'
 import { usePhoneWebhookCalls } from './use-phone-webhooks'
 import { copyPhoneWebhookUrl } from './mobile-webhook-url-copy'
+import { visibleWithOverflow } from '../../../../src/shared/list-overflow'
 
 const URL_KEY_MASK = '••••••••'
 // Closed lists show this many; Show all reveals the rest the host returned.
@@ -61,6 +63,10 @@ export function MobileBotWebhookDetail(props: DetailProps) {
   const now = useNow(30_000)
   const { hook, ready, busy } = props
   const clipboard = useClipboardWriter()
+  const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
+    t('bots.webhooks.copiedUrl', 'URL copied')
+  )
+  const copyKey = `${hook.hookId}:${hook.keyGeneration}`
   const hostUpdate = useHostUpdateToast()
   const [copying, setCopying] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -77,7 +83,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
   }, [hook.hookId, hook.keyGeneration])
   const copyUrl = async () => {
     if (!props.client) {
-      return
+      return false
     }
     setCopying(true)
     const scope = keyScope.current
@@ -90,11 +96,11 @@ export function MobileBotWebhookDetail(props: DetailProps) {
       )
       if (copied.kind === 'refused') {
         props.showToast(webhookErrorMessage(copied.code, props.botName, t, hostUpdate.message))
-      } else if (copied.kind === 'copied') {
-        props.showToast(t('bots.webhooks.copiedUrl', 'URL copied'))
       }
+      return copied.kind === 'copied' && scope === keyScope.current
     } catch {
       props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
+      return false
     } finally {
       setCopying(false)
     }
@@ -118,6 +124,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
           />
         }
       />
+      {copyAnnouncement}
       {props.banner}
       {props.hostNeedsUpdate ? (
         <ListGroup>
@@ -145,10 +152,10 @@ export function MobileBotWebhookDetail(props: DetailProps) {
           subtitleMono
           accessory={
             <MobileBotTextButton
-              label={t('bots.webhooks.copy', 'Copy')}
+              label={copiedKey === copyKey ? copiedLabel : t('bots.webhooks.copy', 'Copy')}
               accessibilityLabel={t('bots.webhooks.copyUrl', 'Copy URL')}
               disabled={!ready || copying}
-              onPress={() => void copyUrl()}
+              onPress={() => void runCopy(copyKey, copyUrl)}
             />
           }
         />
@@ -269,13 +276,14 @@ function RecentCalls(props: {
   const read = usePhoneWebhookCalls(props.client, props.hook.hookId, props.version)
   const [showAll, setShowAll] = useState(false)
   const calls = read.status === 'ready' ? read.value : []
-  const shown = showAll ? calls : calls.slice(0, SHOWN_CALLS)
+  const collapsed = visibleWithOverflow(calls, SHOWN_CALLS)
+  const shown = showAll ? calls : collapsed.visible
   return (
     <>
       <SectionHeader
         title={t('bots.webhooks.recentCalls', 'Recent calls')}
         trailing={
-          calls.length > SHOWN_CALLS ? (
+          collapsed.hiddenCount > 0 ? (
             <MobileBotTextButton
               label={
                 showAll

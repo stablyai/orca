@@ -1,8 +1,10 @@
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  automationRunBlockedPrompt,
   type AutomationRunFailureCode
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
+import { blockedAgentText } from './automation-blocked-agent-text'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
 export function automationRunStatusLabel(status: string, t: Translate): string {
@@ -137,6 +139,78 @@ const COPY: Record<
     t('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: (_params, t) =>
     t('automations.runFailures.agentInterrupted', EN.agentInterrupted),
+  agentStoppedOnError: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentStoppedOnError', EN.agentStoppedOnError, { agent })
+    ),
+  agentDidNotReceiveQueuedPrompt: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t(
+        'automations.runFailures.agentDidNotReceiveQueuedPrompt',
+        EN.agentDidNotReceiveQueuedPrompt,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenChatRunningItAgain: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenChatRunningItAgain',
+        EN.agentCouldNotConfirmPromptOpenChatRunningItAgain,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenChat: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenChat',
+        EN.agentCouldNotConfirmPromptOpenChat,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenRun: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenRun',
+        EN.agentCouldNotConfirmPromptOpenRun,
+        { agent }
+      )
+    ),
+  agentInterruptedOpenChat: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentInterruptedOpenChat', EN.agentInterruptedOpenChat, { agent })
+    ),
+  agentDidNotComplete: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentDidNotComplete', EN.agentDidNotComplete, { agent })
+    ),
+  agentDidNotStartSlept: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentDidNotStartSlept', EN.agentDidNotStartSlept, { agent })
+    ),
+  agentResultNotRecorded: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentResultNotRecorded', EN.agentResultNotRecorded, { agent })
+    ),
+  agentNoResultWithin6h: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentNoResultWithin6h', EN.agentNoResultWithin6h, { agent })
+    ),
+  agentUnconfirmedAfterRestart: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentUnconfirmedAfterRestart', EN.agentUnconfirmedAfterRestart, {
+        agent
+      })
+    ),
+  agentStoppedReporting: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentStoppedReporting', EN.agentStoppedReporting, { agent })
+    ),
+  agentCommandMissing: (params, t) =>
+    withParam(params, 'missingCommandLine', (missingCommandLine) =>
+      t('automations.runFailures.agentCommandMissing', EN.agentCommandMissing, {
+        missingCommandLine
+      })
+    ),
   watchTimedOut: (_params, t) => t('automations.runFailures.watchTimedOut', EN.watchTimedOut),
   wslDistroStopped: (params, t) => {
     const distro = params?.distro
@@ -144,17 +218,68 @@ const COPY: Record<
       ? t('automations.runFailures.wslDistroStopped', EN.wslDistroStopped, { distro })
       : null
   },
+  wslBridgeOffline: (params, t) => {
+    const distro = params?.distro
+    return typeof distro === 'string'
+      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
+      : null
+  },
+  wslBridgeOfflineDrive: (params, t) => {
+    const distro = params?.distro
+    return typeof distro === 'string'
+      ? t('automations.runFailures.wslBridgeOfflineDrive', EN.wslBridgeOfflineDrive, { distro })
+      : null
+  },
   botsOff: (_params, t) => t('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: (_params, t) => t('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: (_params, t) => t('automations.runFailures.botMissing', EN.botMissing),
   botFolderMissing: (_params, t) =>
     t('automations.runFailures.botFolderMissing', EN.botFolderMissing),
+  runCancelled: (_params, t) => t('automations.runFailures.runCancelled', EN.runCancelled),
   botPaused: (params, t) => {
     const bot = params?.bot
     return typeof bot === 'string'
       ? t('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
-  }
+  },
+  earlierRunQueued: (_params, t) =>
+    t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
+  precheckDidNotExit: (params, t) =>
+    withSeconds(params, (seconds) =>
+      t('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })
+    ),
+  newWorkspaceDidNotStart: (params, t) =>
+    withSeconds(params, (seconds) =>
+      t('automations.runFailures.newWorkspaceDidNotStart', EN.newWorkspaceDidNotStart, { seconds })
+    ),
+  chatDidNotTakeRun: (params, t) =>
+    withSeconds(params, (seconds) =>
+      t('automations.runFailures.chatDidNotTakeRun', EN.chatDidNotTakeRun, { seconds })
+    ),
+  terminalDidNotStart: (params, t) =>
+    withSeconds(params, (seconds) =>
+      t('automations.runFailures.terminalDidNotStart', EN.terminalDidNotStart, { seconds })
+    )
+}
+
+/** A launch step's limit; without it the caller shows the stored English `error`. */
+function withSeconds(
+  params: MobileAutomationRun['errorParams'],
+  copy: (seconds: string) => string
+): string | null {
+  const seconds = params?.seconds
+  return typeof seconds === 'string' ? copy(seconds) : null
+}
+
+/** A named param from the run; without it the caller shows the stored English `error`. */
+function withParam(
+  params: MobileAutomationRun['errorParams'],
+  name: 'agent' | 'missingCommandLine',
+  copy: (value: string) => string
+): string | null {
+  const value = params?.[name]
+  return typeof value === 'string' ? copy(value) : null
 }
 
 function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailureCode {
@@ -166,8 +291,12 @@ export function automationRunErrorText(
   run: Pick<MobileAutomationRun, 'error' | 'errorCode' | 'errorParams'>,
   t: Translate
 ): string | null {
-  if (run.error === null || !isAutomationRunFailureCode(run.errorCode)) {
-    return run.error
+  if (run.error === null) {
+    return null
+  }
+  if (!isAutomationRunFailureCode(run.errorCode)) {
+    const blocked = automationRunBlockedPrompt(run.error)
+    return blocked ? blockedAgentText(blocked, t) : run.error
   }
   return COPY[run.errorCode](run.errorParams, t) ?? run.error
 }

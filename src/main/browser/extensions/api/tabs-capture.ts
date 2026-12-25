@@ -47,6 +47,9 @@ function captureVisibleTabDenial(
   if (extensionPage && extensionPage.extensionId !== extensionId) {
     return 'Cannot access a chrome-extension:// URL of different extension'
   }
+  if (/^file:/i.test(url)) {
+    return 'Cannot capture a file:// page without file access.'
+  }
   if (isChromeWebStoreUrl(url)) {
     return 'The extensions gallery cannot be scripted.'
   }
@@ -89,7 +92,7 @@ async function captureVisibleTab(
     throw new BrowserExtensionApiError(denial)
   }
   consumeBrowserExtensionCaptureQuota(caller)
-  const releasePaint = browserManager.holdPaintForCapture(tab.contents.id)
+  const releasePaint = browserManager.paintHolds.holdPaintForCapture(tab.contents.id)
   let image: Electron.NativeImage
   try {
     // A server page can navigate while its capture waits on a viewport change; judge the page it captures.

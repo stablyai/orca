@@ -8,6 +8,7 @@ import { useCallback } from 'react'
 import { useAppStore } from '@/store'
 import { operationGitContext } from '../listing/operation-target'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { generateRuntimePullRequestFields } from '@/runtime/source-control/git/runtime-git-generation-client'
 import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
@@ -15,6 +16,8 @@ import {
   localizedCreateException
 } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import {
+  hostedReviewBaseForGeneration,
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
   normalizeHostedReviewBaseRef as stripBaseRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
@@ -80,7 +83,8 @@ export function useSourceControlCreatePrIntentReview({
         eligibilityDefaultBaseRef: eligibility.defaultBaseRef,
         composerBaseRef: prBase
       }).trim()
-      if (!base || stripBaseRef(base).toLowerCase() === stripBaseRef(token.branch).toLowerCase()) {
+      const baseBranch = stripBaseRef(base)
+      if (!baseBranch || hostedReviewBaseMatchesHead(base, token.branch)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(
@@ -130,9 +134,10 @@ export function useSourceControlCreatePrIntentReview({
         const target = getCreatePrIntentOperationTarget(token)
         try {
           const generated = await generateRuntimePullRequestFields(
-            operationGitContext(target, useAppStore.getState().settings),
+            { ...operationGitContext(target, useAppStore.getState().settings), repo: activeRepo },
             {
               ...fields,
+              base: hostedReviewBaseForGeneration(fields.base),
               provider: eligibility.provider,
               useTemplate: currentDefaults.useTemplate
             }
@@ -161,12 +166,11 @@ export function useSourceControlCreatePrIntentReview({
           setCreatePrIntentNotice(operationStore, {
             tone: 'destructive',
             message:
-              error instanceof Error
-                ? error.message
-                : translate(
-                    'auto.components.right.sidebar.SourceControl.createPrIntentGenerateDetailsFailed',
-                    'Could not generate review details. Retry Create PR.'
-                  )
+              readIpcErrorDetail(error) ??
+              translate(
+                'auto.components.right.sidebar.SourceControl.createPrIntentGenerateDetailsFailed',
+                'Could not generate review details. Retry Create PR.'
+              )
           })
           return false
         }

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { RpcContext } from '../core'
 import { MCP_SERVER_METHODS } from './mcp-servers'
 
@@ -19,13 +19,8 @@ function pairedContext(extra: Partial<RpcContext>): RpcContext {
   return { runtime: untouchable, ...extra } as unknown as RpcContext
 }
 
-afterEach(() => {
-  delete process.env.ORCA_MCP_SERVERS
-})
-
 describe('mcpServers.connect', () => {
   it('refuses every paired device before reading a relay token or secret env', async () => {
-    process.env.ORCA_MCP_SERVERS = '1'
     const params = { id: 'linear', agent: 'cursor', workspaceId: null }
     // A paired phone or desktop, and the orca CLI using that device's pairing, as the transport stamps them.
     for (const context of [

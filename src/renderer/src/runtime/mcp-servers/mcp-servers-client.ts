@@ -1,4 +1,5 @@
 // A host's MCP server list (`mcpServers.*`), read and changed on the host Settings has picked.
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotToolDetails, BotToolInput, BotToolProblem } from '../../../../shared/bot-tools'
 import type { BotToolSignInAttemptView } from '../../../../shared/bot-tool-sign-in'
@@ -27,6 +28,7 @@ export type McpServerList = {
   servers: McpServerView[]
   agentFiles: McpAgentFiles
   agentProblems?: Record<string, McpAgentProblem>
+  projectBoundBotHomeKeys?: string[]
 }
 
 export type McpServerDetails = BotToolDetails & { id: string }
@@ -39,12 +41,18 @@ export function isMcpMethodMissing(error: unknown): boolean {
   )
 }
 
+type McpServersMethod = RpcMethodName extends infer Name
+  ? Name extends `mcpServers.${infer Method}`
+    ? Method
+    : never
+  : never
+
 /** A method's params, checked by the host against its contract. */
 type McpCallParams = Readonly<Record<string, unknown>>
 
 function call<T>(
   target: RuntimeClientTarget,
-  method: string,
+  method: McpServersMethod,
   params: McpCallParams = {}
 ): Promise<T> {
   return callRuntimeRpc<T>(target, `mcpServers.${method}`, params)
@@ -56,7 +64,7 @@ function call<T>(
  */
 async function change<T>(
   target: RuntimeClientTarget,
-  method: string,
+  method: McpServersMethod,
   params: McpCallParams = {}
 ): Promise<T> {
   const hostId = getRuntimeTargetHostId(target)
@@ -178,30 +186,35 @@ export async function allowMcpAgentFile(
   ).agentFiles
 }
 
+const MCP_PROBLEMS_REPLY_DEADLINE_MS = 15_000
+
 /** What each server's check found, by server id; starts the servers, so once per page. */
 /**
  * `agent`: whose CLI runs the check (Claude Code or Codex; the host picks Claude Code otherwise).
- * `ids`: check only these servers. `requestId`: lets `cancelMcpServerProblems` end only this check.
+ * `ids`: check only these servers. `signal`: lets go of the check; so does the window or connection
+ * closing, since the request rides its own subscription.
  */
 export async function readMcpServerProblems(
   target: RuntimeClientTarget,
-  scope: { agent?: string; ids?: readonly string[]; requestId?: string } = {}
+  scope: { agent?: string; ids?: readonly string[]; signal: AbortSignal }
 ): Promise<Record<string, BotToolProblem>> {
-  const { agent, ids, requestId } = scope
+  const { agent, ids, signal } = scope
   const params = {
     ...(agent === 'claude' || agent === 'codex' ? { agent } : {}),
-    ...(ids ? { ids } : {}),
-    ...(requestId ? { requestId } : {})
+    ...(ids ? { ids } : {})
   }
-  return (await call<{ problems: Record<string, BotToolProblem> }>(target, 'problems', params))
-    .problems
+  return (
+    await callRuntimeRpc<{ problems: Record<string, BotToolProblem> }>(
+      target,
+      'mcpServers.problems',
+      params,
+      // A paired host's subscription has no reply deadline of its own: keep the one-shot call's 15s.
+      { signal, abortableLocal: true, responseTimeoutMs: MCP_PROBLEMS_REPLY_DEADLINE_MS }
+    )
+  ).problems
 }
 
-export function cancelMcpServerProblems(target: RuntimeClientTarget, requestId?: string): void {
-  void call(target, 'cancelProblems', requestId ? { requestId } : {}).catch(() => {})
-}
-
-export type McpStaleSessions = { count: number; restartable: number }
+export type McpStaleSessions = { count: number; restartable: number; busy?: number }
 
 /** Running terminal sessions still on an older list; none from a host that can't tell yet. */
 export async function readStaleMcpSessions(target: RuntimeClientTarget): Promise<McpStaleSessions> {
@@ -209,7 +222,7 @@ export async function readStaleMcpSessions(target: RuntimeClientTarget): Promise
     return await call<McpStaleSessions>(target, 'sessions.stale')
   } catch (error) {
     if (isMcpMethodMissing(error)) {
-      return { count: 0, restartable: 0 }
+      return { count: 0, restartable: 0, busy: 0 }
     }
     throw error
   }
@@ -224,9 +237,14 @@ export function restartStaleMcpSessions(
 export function startMcpServerSignIn(
   target: RuntimeClientTarget,
   id: string,
-  mode: 'routed' | 'paste'
+  mode: 'routed' | 'paste',
+  callerLoopbackPort?: number
 ): Promise<BotToolSignInAttemptView> {
-  return call(target, 'signIn.start', { id, mode })
+  return call(target, 'signIn.start', {
+    id,
+    mode,
+    ...(callerLoopbackPort !== undefined ? { callerLoopbackPort } : {})
+  })
 }
 
 export function waitMcpServerSignIn(

@@ -14,18 +14,22 @@ import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonic
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
 import {
-  createLineageRunningSessionResolver,
   readAgentSessionRecordStore,
   resolveLineageRunningSession,
-  type AgentSessionRecordReader,
   type LineageRunningSession,
   type RunningStructuredSession
 } from '../../addressing/session-lineage/structured-session-lineage'
 import {
-  captureStructuredWorkerTabVisibility,
-  structuredSessionTabRetired,
+  tabRetiredFromHostAndTeammateList,
   structuredWorkerAddressable
 } from './structured-worker-custody'
+import {
+  captureAgentSessionRecordInputs,
+  captureStructuredWorkerReadInputs,
+  createStructuredWorkerReadContext,
+  type StructuredWorkerAuthority,
+  type StructuredWorkerReadContext
+} from './structured-worker-read-context'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
@@ -35,10 +39,12 @@ import {
   type StructuredWorkerIdentity
 } from './structured-worker-identity'
 
-/** A worker this runtime holds, with the session running it now (a `/clear` may have moved it). */
-export type StructuredWorkerAuthority = {
-  identity: StructuredWorkerIdentity
-  running: RunningStructuredSession
+export {
+  captureAgentSessionRecordInputs,
+  captureStructuredWorkerReadInputs,
+  createStructuredWorkerReadContext,
+  type StructuredWorkerAuthority,
+  type StructuredWorkerReadContext
 }
 
 /** Held, released/retired, or unverifiable with a typed refusal; custody is independent of process liveness. */
@@ -214,9 +220,17 @@ export function resolveStructuredWorkerAuthority(
   db: OrchestrationDb | null | undefined,
   context?: StructuredWorkerReadContext
 ): StructuredWorkerAuthority | null {
-  const identity = resolveStructuredWorkerIdentity(handle, db)
-  const hold = identity ? holdStructuredWorker(identity, db, undefined, context) : null
-  return hold?.kind === 'held' ? { identity: hold.identity, running: hold.running } : null
+  if (!isStructuredWorkerHandle(handle)) {
+    return null
+  }
+  const compute = (): StructuredWorkerAuthority | null => {
+    const known = structuredWorkerIdentities.get(handle)
+    const row = known ? undefined : db?.getWorkerTerminalResourceByHandle?.(handle)
+    const identity = known ?? (row ? structuredWorkerIdentities.rehydrate(row) : null)
+    const hold = identity ? holdStructuredWorker(identity, db, row, context) : null
+    return hold?.kind === 'held' ? { identity: hold.identity, running: hold.running } : null
+  }
+  return context?.readAuthority ? context.readAuthority(db, handle, compute) : compute()
 }
 
 /** Rehydrated rows omit provider; read the durable session record so restart archives cannot silently relabel Codex as Claude. */
@@ -280,7 +294,7 @@ export function observeStructuredSession(sessionId: string): StructuredWorkerObs
   if (record.ownerObservation.claimStatus === 'released' && record.ownerObservation.deathEvidence) {
     return { status: 'exited' }
   }
-  if (record.neverStarted && structuredSessionTabRetired(host, sessionId)) {
+  if (record.neverStarted && tabRetiredFromHostAndTeammateList(host, sessionId, record.location)) {
     // A never-reserved session has no death evidence; with its tab retired nothing can start it.
     // hasSession only means an open conversation, which any history read creates.
     return { status: 'exited' }
@@ -293,55 +307,5 @@ export function observeStructuredSession(sessionId: string): StructuredWorkerObs
     reason: host.reads.agentStarting(sessionId)
       ? 'Its agent is still starting; the task is delivered once it is up.'
       : 'The session has no attached provider child in this runtime generation.'
-  }
-}
-
-export type StructuredWorkerReadContext = {
-  resolveSession: (sessionId: string) => LineageRunningSession
-  visibility: ReturnType<typeof captureStructuredWorkerTabVisibility>
-}
-
-export function captureAgentSessionRecordInputs(
-  source: AgentSessionRecordReader | null
-): AgentSessionRecordReader | null {
-  const facts = new Map<
-    string,
-    { record: AgentSessionConversationView | null } | { error: unknown }
-  >()
-  return source
-    ? {
-        ...source,
-        getRecord: (id) => {
-          let fact = facts.get(id)
-          if (!fact) {
-            try {
-              fact = { record: structuredClone(source.getRecord(id)) }
-            } catch (error) {
-              fact = { error }
-            }
-            facts.set(id, fact)
-          }
-          if ('error' in fact) {
-            throw fact.error
-          }
-          return fact.record
-        }
-      }
-    : null
-}
-
-export function captureStructuredWorkerReadInputs() {
-  return {
-    records: captureAgentSessionRecordInputs(readAgentSessionRecordStore()),
-    visibility: captureStructuredWorkerTabVisibility()
-  }
-}
-
-export function createStructuredWorkerReadContext(
-  inputs = captureStructuredWorkerReadInputs()
-): StructuredWorkerReadContext {
-  return {
-    resolveSession: createLineageRunningSessionResolver(inputs.records),
-    visibility: inputs.visibility
   }
 }

@@ -5,6 +5,15 @@ import type { CodexThreadItem } from '../../structured/items/codex-thread-item-i
 import { readRecord } from '../../app-server/codex-item-field-readers'
 
 const TURN_TERMINAL = new Set(['completed', 'failed', 'interrupted'])
+/** Tool items whose saved run state and output follow their provider status. */
+export const STATUS_TRACKED_TOOL_TYPES = [
+  'commandExecution',
+  'mcpToolCall',
+  'dynamicToolCall',
+  'collabAgentToolCall'
+]
+/** Tool items a saved tool row or a child item's parent call may come from. */
+export const HISTORY_TOOL_CALL_TYPES = [...STATUS_TRACKED_TOOL_TYPES, 'fileChange', 'webSearch']
 export const HISTORY_ASSOCIATION = [
   'type',
   'role',
@@ -45,13 +54,15 @@ export function historyInvocationFields(item: CodexThreadItem): Record<string, u
       ? ['command', 'cwd']
       : item.type === 'mcpToolCall'
         ? ['server', 'tool', 'arguments']
-        : item.type === 'collabAgentToolCall'
-          ? ['tool', 'prompt']
-          : item.type === 'imageView'
-            ? ['path']
-            : item.type === 'userMessage'
-              ? ['clientId', 'content']
-              : []
+        : item.type === 'dynamicToolCall'
+          ? ['namespace', 'tool', 'arguments']
+          : item.type === 'collabAgentToolCall'
+            ? ['tool', 'prompt']
+            : item.type === 'imageView'
+              ? ['path']
+              : item.type === 'userMessage'
+                ? ['clientId', 'content']
+                : []
   return Object.fromEntries(
     [...HISTORY_ASSOCIATION, ...keys]
       .filter((key) => Object.hasOwn(item, key))
@@ -74,6 +85,7 @@ function itemTerminal(item: CodexThreadItem): boolean {
     case 'fileChange':
       return ['completed', 'failed', 'declined'].includes(String(item.status))
     case 'mcpToolCall':
+    case 'dynamicToolCall':
     case 'collabAgentToolCall':
     case 'imageGeneration':
       return ['completed', 'failed', 'interrupted'].includes(String(item.status))

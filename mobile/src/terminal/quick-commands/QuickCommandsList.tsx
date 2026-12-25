@@ -203,7 +203,7 @@ export function QuickCommandAgentPicker({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  pressed: { backgroundColor: colors.borderSubtle },
+  pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: 0.45 },
   listBody: { gap: spacing.sm, paddingBottom: spacing.sm },
   error: { color: colors.statusRed, fontSize: 13, paddingHorizontal: spacing.xs },

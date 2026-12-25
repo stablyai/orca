@@ -9,6 +9,7 @@ import {
   tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
+import { withPowerShellCallOperator } from './powershell-call-operator'
 
 export const CODEX_EXECUTABLE = /^codex(\.(exe|cmd|bat|ps1))?$/i
 
@@ -53,9 +54,7 @@ export function withCodexStartupImageCommand(command: string, shell: AgentStartu
     if (executable.toLowerCase() === 'codex' || parsed.tokens.includes('--%')) {
       return command
     }
-    // Without the call operator PowerShell parses a quoted path as a string expression (#46114).
-    const callOperator = `'"`.includes(command[firstSpan.start]) ? '& ' : ''
-    return `${POWERSHELL_PREFIX}${callOperator}${command}${POWERSHELL_SUFFIX}`
+    return `${POWERSHELL_PREFIX}${withPowerShellCallOperator(command, shell)}${POWERSHELL_SUFFIX}`
   }
   if (index === 0 && executable === 'codex') {
     return command

@@ -11,6 +11,7 @@ import {
   scanShellStartupOutput,
   type ShellStartupOutputScanState
 } from '../../pty/shell-startup/shell-startup-output-scanner'
+import { LaunchPromptCommandMarks } from '../../pty/shell-startup/launch-prompt-command-marks'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { basename } from 'node:path'
@@ -41,7 +42,7 @@ function hasTrailingTypedLine(data: string): boolean {
 export type SessionShellReadyBarrierDeps = {
   sessionId: string
   subprocess: SubprocessHandle
-  responderParser: HeadlessEmulator['responderParser']
+  responderParser?: HeadlessEmulator['responderParser'] | undefined
   shellReadySupported: boolean
   shellReadyTimeoutMs: number | undefined
   installDeviceAttributesFilter(): void
@@ -60,18 +61,24 @@ export class SessionShellReadyBarrier {
   private readyTimer: ReturnType<typeof setTimeout> | null = null
   private releaseDeviceAttributesResponder: (() => void) | null = null
   private preReadyStdinQueue: string[] = []
+  private readonly promptMarks = new LaunchPromptCommandMarks()
+  private readonly markerFromLineEditor: boolean
   private typedAhead = false
   private readonly postReadyFlushGate: PostReadyFlushGate
 
-  constructor(private readonly deps: SessionShellReadyBarrierDeps) {
-    if (deps.shellReadySupported) {
+  private readonly deps: Omit<SessionShellReadyBarrierDeps, 'responderParser'>
+
+  constructor(deps: SessionShellReadyBarrierDeps) {
+    const { responderParser, ...retainedDeps } = deps
+    this.deps = retainedDeps
+    if (deps.shellReadySupported && responderParser) {
       this._state = 'pending'
       this.scanState = createShellStartupOutputScanState()
       // Answer startup DA1 locally so shells waiting for it can reach their ready marker.
       this.releaseDeviceAttributesResponder = installDeviceAttributesResponder({
-        parser: deps.responderParser,
+        parser: responderParser,
         response: STARTUP_DA1_RESPONSE,
-        reply: (data) => deps.subprocess.write(data)
+        reply: (data) => this.deps.subprocess.write(data)
       })
       deps.installDeviceAttributesFilter()
       this.readyTimer = setTimeout(() => {
@@ -81,9 +88,10 @@ export class SessionShellReadyBarrier {
       this._state = 'unsupported'
     }
 
+    this.markerFromLineEditor = shellReadyMarkerComesFromLineEditor(deps.subprocess.shellPath ?? '')
     this.postReadyFlushGate = new PostReadyFlushGate(
       () => this.flushPreReadyQueue(),
-      shellReadyMarkerComesFromLineEditor(deps.subprocess.shellPath ?? '')
+      this.markerFromLineEditor
     )
   }
 
@@ -107,6 +115,7 @@ export class SessionShellReadyBarrier {
       return false
     }
     this.preReadyStdinQueue.push(data)
+    this.promptMarks.launchQueued()
     return true
   }
 
@@ -120,6 +129,7 @@ export class SessionShellReadyBarrier {
 
   ingestSubprocessData(data: string): void {
     let releaseStartupDeviceAttributes = false
+    data = this.promptMarks.strip(data)
     if (this._state === 'pending' && this.scanState) {
       const scanned = scanShellStartupOutput(this.scanState, data)
       data = scanned.output
@@ -138,11 +148,13 @@ export class SessionShellReadyBarrier {
   }
 
   releaseHeldBytes(): string {
-    if (!this.scanState) {
+    const heldBytes =
+      (this.scanState ? drainShellStartupOutputScanState(this.scanState) : '') +
+      this.promptMarks.drain()
+    this.scanState = null
+    if (!heldBytes) {
       return ''
     }
-    const heldBytes = drainShellStartupOutputScanState(this.scanState)
-    this.scanState = null
     // Preserve an incomplete marker prefix when timeout or exit ends scanning.
     this.deps.acceptStartupIngress(heldBytes)
     return heldBytes
@@ -172,9 +184,37 @@ export class SessionShellReadyBarrier {
     this.postReadyFlushGate.clear()
   }
 
+  freezeForHandover(): void {
+    this.clearReadyTimer()
+    this.postReadyFlushGate.clear()
+  }
+
+  unfreezeAfterAbortedHandover(): void {
+    if (this._state === 'pending' && !this.readyTimer) {
+      const timeoutMs = this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
+      this.readyTimer = setTimeout(() => this.onShellReadyTimeout(), timeoutMs)
+    } else if (this._state === 'ready' && this.preReadyStdinQueue.length > 0) {
+      this.postReadyFlushGate.arm(false)
+    }
+  }
+
+  getHandoverState(): {
+    state: ShellReadyState
+    pendingWrites: string[]
+    typedAhead: boolean
+  } {
+    return {
+      state: this._state,
+      pendingWrites: [...this.preReadyStdinQueue],
+      typedAhead: this.typedAhead
+    }
+  }
+
   dispose(): void {
     this.clearReadyTimer()
     this.scanState = null
+    this.releaseDeviceAttributesResponder?.()
+    this.releaseDeviceAttributesResponder = null
     this.clearPendingWrites()
   }
 
@@ -224,6 +264,7 @@ export class SessionShellReadyBarrier {
       this.deps.subprocess.write(KILL_TYPED_LINE)
     }
     this.typedAhead = false
+    this.promptMarks.launchTyped(this._state === 'ready' && this.markerFromLineEditor)
     for (const data of queued) {
       this.deps.noteQueuedInputWritten?.()
       this.deps.subprocess.write(data)

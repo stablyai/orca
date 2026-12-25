@@ -77,6 +77,7 @@ export function openCodeAcpAccountBinding(
 ): AcpAccountBinding {
   return {
     pin: { accountLocatorKind: 'opencode' },
+    recordsLaunchHome: true,
     resolve: async () =>
       resolveStructuredOpenCodeAccountHome({ managedAccounts: managedAccounts() }),
     environment: (home, env) => {

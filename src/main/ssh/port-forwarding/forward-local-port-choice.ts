@@ -7,7 +7,7 @@ import { portForwardManager as sshPortForwardManager } from '../../ipc/ssh/ssh-i
 // Loopback answers at once on POSIX; Windows retries a refused SYN for seconds, which also means nothing listens.
 const LOOPBACK_PROBE_TIMEOUT_MS = 150
 // Keep the remote number when free, else the next few; past them, any free port beats a long scan.
-const NEXT_PORT_ATTEMPTS = 20
+export const NEXT_PORT_ATTEMPTS = 20
 const OS_PORT_ATTEMPTS = 5
 
 /** Throws EADDRINUSE when a local server already answers on the port: a [::] or [::1] one would take

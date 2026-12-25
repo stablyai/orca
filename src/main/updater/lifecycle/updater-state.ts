@@ -8,8 +8,11 @@ import type {
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
-import type { PrimaryEventSuppression, UpdateCheckVariant } from './updater-types'
+import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import type { UpdateCheckVariant } from './updater-types'
 import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
+import { PrereleaseFallback } from '../releases/prerelease-fallback'
+import { UpdateNudgeCampaign } from '../nudges/update-nudge-campaign'
 
 export const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
@@ -28,9 +31,7 @@ export const UPDATE_CHECK_STALL_TIMEOUT_MS = 45_000
 export const MAC_DEFERRED_STAGING_TIMEOUT_MS = 120_000
 
 export type CheckFailureSource = 'event' | 'promise' | 'fallback-promise'
-export type MissingManifestPrereleaseFallbackResult = { userInitiated: boolean }
 export type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
-export type ReleaseFeedPreflightResult = 'ready' | 'not-available'
 export type UpdateInstallMode =
   | 'interactive'
   | 'supervised-headless-serve'
@@ -72,12 +73,12 @@ export abstract class UpdaterState {
   protected availableVersion: string | null = null
   protected automaticDownloadOfferVersion: string | null = null
   protected automaticDownloadVersion: string | null = null
+  protected getAutomaticUpdateMode: (() => AutomaticUpdateMode) | null = null
   protected getAutomaticUpdates: (() => boolean) | null = null
   protected availableReleaseUrl: string | null = null
   protected pendingCheckFailureKey: string | null = null
   protected pendingCheckFailurePromise: Promise<void> | null = null
   protected autoUpdateCheckTimer: ReturnType<typeof setTimeout> | null = null
-  protected nudgeCheckTimer: ReturnType<typeof setTimeout> | null = null
   protected pendingQuitAndInstallTimer: ReturnType<typeof setTimeout> | null = null
   protected macInstallerStagingVersion: string | null = null
   protected macDeferredStagingTimer: ReturnType<typeof setTimeout> | null = null
@@ -97,37 +98,10 @@ export abstract class UpdaterState {
   protected backgroundCheckLaunchPending = false
   // Retain promotion on the launch because its error event can precede the promise catch.
   protected backgroundCheckPromotedToUserInitiated = false
-  protected updateCheckStallTimer: ReturnType<typeof setTimeout> | null = null
-  protected updateCheckSilentSettleTimer: ReturnType<typeof setTimeout> | null = null
-  protected updateCheckAttemptSequence = 0
-  protected activeUpdateCheckAttemptId: number | null = null
-  protected activeUpdateCheckLaunchAttemptId: number | null = null
-  protected activeUpdateCheckEventAttemptId: number | null = null
-  protected updateAvailableEventPendingAttemptId: number | null = null
   protected pendingUserInitiatedCheckAfterInFlight: UpdateCheckOptions | null = null
-  protected activeUpdateNudgeId: string | null = null
-  protected awaitingNudgeCheckOutcome = false
-  protected nudgeCheckInFlight = false
-  protected lastNudgeCheckAt = 0
   protected publishingWindowLastGoodCheck: { lastGoodTag: string } | null = null
-  protected pendingPrereleaseFallback: {
-    primaryTag: string
-    fallbackTag: string
-    // Primary cleanup may run after fallback starts; fallback needs attempt-scoped state, not mutable globals.
-    userInitiated: boolean
-    suppressedPrimaryPromiseFailureKey: string | null
-    suppressedPrimaryEventFailure: PrimaryEventSuppression | null
-    suppressedFallbackPromiseFailureKey: string | null
-    suppressedFallbackEventFailureKey: string | null
-    fallbackResultHandled: boolean
-    fallbackCheckingForUpdateSeen: boolean
-    retryLaunched: boolean
-  } | null = null
-
-  protected _getPendingUpdateNudgeId: (() => string | null) | null = null
-  protected _getDismissedUpdateNudgeId: (() => string | null) | null = null
-  protected _setPendingUpdateNudgeId: ((id: string | null) => void) | null = null
-  protected _setDismissedUpdateNudgeId: ((id: string | null) => void) | null = null
+  protected readonly prereleaseFallback = new PrereleaseFallback()
+  protected readonly nudgeCampaign = new UpdateNudgeCampaign()
   // Guard duplicate download calls before status changes to downloading.
   protected downloadInFlight = false
   /** Guards the macOS `activate` handler from reopening the old version while ShipIt replaces the .app bundle. */
@@ -154,7 +128,6 @@ export abstract class UpdaterState {
   protected ignoreUpdateDelayOnce = false
 
   protected consecutiveAutomaticRetrySchedules = 0
-  protected readonly installFailureCauseMaxLength = 200
 
   constructor() {}
 

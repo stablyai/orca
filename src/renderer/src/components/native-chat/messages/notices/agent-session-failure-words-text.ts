@@ -10,6 +10,7 @@ import {
 import { AVAILABILITY_PIECES } from './agent-session-availability-words-text'
 import { ATTACHMENT_FAILURE_PIECES } from './agent-session-failure-attachment-words-text'
 import { STOP_FAILURE_PIECES } from './agent-session-failure-stop-words-text'
+import { HOST_STOP_PIECES } from './agent-session-host-stop-words-text'
 import { PROVIDER_EXIT_PIECES } from './agent-session-provider-exit-words-text'
 import { PROVIDER_RETRY_PIECES } from './agent-session-provider-retry-words-text'
 import { USAGE_LIMIT_PIECES } from './agent-session-usage-limit-words-text'
@@ -76,6 +77,11 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
       translate('components.native-chat.writeNotice.startNewChat', COPY.startNewChat),
     notSignedIn: (values) =>
       translate('components.native-chat.failureWords.notSignedIn', COPY.notSignedIn, values),
+    antigravityAuthUnreachable: () =>
+      translate(
+        'components.native-chat.failureWords.antigravityAuthUnreachable',
+        COPY.antigravityAuthUnreachable
+      ),
     ...AVAILABILITY_PIECES,
     signInFirst: () =>
       translate('components.native-chat.failureWords.signInFirst', COPY.signInFirst),
@@ -124,6 +130,11 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
       translate(
         'components.native-chat.failureWords.claudeAccountSetupFailed',
         COPY.claudeAccountSetupFailed
+      ),
+    codexSystemHomeMissing: () =>
+      translate(
+        'components.native-chat.failureWords.codexSystemHomeMissing',
+        COPY.codexSystemHomeMissing
       ),
     agentCommandNotRunnable: (values) =>
       translate(
@@ -275,23 +286,13 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
     ...STOP_FAILURE_PIECES,
     answerUnconfirmed: () =>
       translate('components.native-chat.failureWords.answerUnconfirmed', COPY.answerUnconfirmed),
-    hostFault: () => translate('components.native-chat.failureWords.hostFault', COPY.hostFault),
-    hostFaultTryAgain: () =>
-      translate('components.native-chat.failureWords.hostFaultTryAgain', COPY.hostFaultTryAgain),
-    hostStopped: (values) =>
-      translate('components.native-chat.failureWords.hostStopped', COPY.hostStopped, values),
+    ...HOST_STOP_PIECES,
     ...PROVIDER_RETRY_PIECES,
     ...USAGE_LIMIT_PIECES,
     previousExitUnverifiable: (values) =>
       translate(
         'components.native-chat.failureWords.previousExitUnverifiable',
         COPY.previousExitUnverifiable,
-        values
-      ),
-    sessionNotRestored: (values) =>
-      translate(
-        'components.native-chat.failureWords.sessionNotRestored',
-        COPY.sessionNotRestored,
         values
       )
   }

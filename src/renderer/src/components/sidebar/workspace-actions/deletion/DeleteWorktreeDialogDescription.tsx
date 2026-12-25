@@ -54,7 +54,9 @@ export function DeleteWorktreeDialogHeading({
   const remoteHostLabel = host && host.kind !== 'local' ? hostLabelById.get(host.id) : undefined
   return (
     <DialogHeader>
-      <DialogTitle className="break-all">{title}</DialogTitle>
+      <DialogTitle title={title}>
+        <span className="block min-w-0 truncate">{title}</span>
+      </DialogTitle>
       {remoteHostLabel ? (
         <DialogDescription size="compact">
           {t('worktree.delete.onHost', 'On {{host}}', { host: remoteHostLabel })}

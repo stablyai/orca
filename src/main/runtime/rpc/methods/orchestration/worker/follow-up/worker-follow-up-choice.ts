@@ -2,6 +2,7 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
@@ -33,6 +34,7 @@ import {
   chatAssigneeSessionId,
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
+import { workerStartOptionsAgent } from '../../../../../orchestration/workers/launch/worker-launch-observation'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
@@ -49,6 +51,8 @@ export type WorkerFollowUpPlacement = {
   agent?: string
   model?: string
   effort?: string
+  inheritedLaunchPreferences?: true
+  reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
@@ -106,10 +110,12 @@ export async function chooseWorkerFollowUpPlacement(
         ...(resource.ownership_state === 'owned' ? { retainedChat } : {})
       }
     }
+    // A follow-up into an open chat launches nothing, so only its effective launch names the agent.
+    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options)
     return {
       delivery: 'reopened',
       worktreeId,
-      ...(options.agent ? { agent: options.agent } : {}),
+      ...(isTuiAgent(chatAgent) ? { agent: chatAgent } : {}),
       ...(released(resource) || resource.ownership_state !== 'owned'
         ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
         : { retainedChat })
@@ -132,8 +138,11 @@ export async function chooseWorkerFollowUpPlacement(
           delivery: 'reopened',
           worktreeId,
           agent: session.agent,
+          ...inheritedLaunchPreferencesFor(session.agent, options),
+          reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
-          reopen: (dispatchId) => reopenWorkerTerminal(runtime, worktreeId, session, dispatchId)
+          reopen: (dispatchId, launchPreferences) =>
+            reopenWorkerTerminal(runtime, worktreeId, session, dispatchId, launchPreferences)
         }
   }
   if (!options.agent) {
@@ -143,9 +152,22 @@ export async function chooseWorkerFollowUpPlacement(
     delivery: 'started_fresh',
     worktreeId,
     agent: options.agent,
+    ...inheritedLaunchPreferencesFor(options.agent, options),
+    earlierWork: earlierWork(db, latest)
+  }
+}
+
+function inheritedLaunchPreferencesFor(
+  agent: string,
+  options: ReturnType<typeof parseStartOptions>
+): Pick<WorkerFollowUpPlacement, 'model' | 'effort' | 'inheritedLaunchPreferences'> {
+  if (options.agent !== agent || (!options.model && !options.effort)) {
+    return {}
+  }
+  return {
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),
-    earlierWork: earlierWork(db, latest)
+    inheritedLaunchPreferences: true
   }
 }
 

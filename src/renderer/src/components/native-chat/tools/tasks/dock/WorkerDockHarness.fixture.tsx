@@ -12,8 +12,7 @@ import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksSta
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { SOURCE, seed, worker, type Seed } from './worker-dock-seed-fixture'
 import { WorkerDockProviderDetailsDialog } from './WorkerDockProviderDetailsDialog'
-import { openWorkerDockRow } from './worker-dock-open'
-import { Toaster } from '@/components/ui/sonner'
+import { useWorkerDockExpandedDetail } from './worker-dock-open'
 
 // A live strip for the rendered interaction suite (tests/tools/worker-dock-rendered): it keeps its
 // own open state and answers Stop, Clear and Clear all the way the host does, a moment later.
@@ -28,6 +27,8 @@ type HarnessApi = {
   /** Adds a failure that can be cleared, so a second one brings Clear failed into the footer. */
   fail: (title: string) => void
   finish: (id: string) => void
+  /** Sets or clears a row's progress note in place, which adds or drops its second line. */
+  note: (id: string, note: string | undefined) => void
   /** Every detail read asked of the host, by anchor. */
   reads: string[]
   /** Holds detail reads until released; a stale release answers them with nothing new. */
@@ -121,6 +122,10 @@ function Harness({
         setRows((current) => [row, ...current])
       },
       finish: (id) => setRows((current) => current.filter((row) => row.id !== id)),
+      note: (id, note) =>
+        setRows((current) =>
+          current.map((row) => (row.id === id ? { ...row, progressNote: note } : row))
+        ),
       reads: reads.log,
       holdReads: () => {
         reads.hold = true
@@ -175,6 +180,14 @@ function Harness({
     [rows]
   )
   const owner = useWorkerDockOwnerActions(LOCAL, `orca_session_id:${SOURCE}`, identities)
+  const rowDetail = useWorkerDockExpandedDetail({
+    expanded,
+    target: LOCAL,
+    resolveRow: (id) => {
+      const row = rows.find((item) => item.id === id)
+      return row && { row, reasonCurrent: true }
+    }
+  })
   return (
     <>
       <NativeChatBackgroundTasksStatus
@@ -189,7 +202,12 @@ function Harness({
         indicatorActive
         isVisible
         expanded={expanded}
-        onExpandedChange={setExpanded}
+        onExpandedChange={(value) => {
+          if (!value) {
+            rowDetail.clear()
+          }
+          setExpanded(value)
+        }}
         onStop={(id) => {
           if (id) {
             record({ action: 'remote-stop', id })
@@ -204,16 +222,16 @@ function Harness({
         loadWindow={lazy ? loadWindow : undefined}
         onShowProviderDetails={details ? (row, opener) => setShown({ row, opener }) : undefined}
         workerIdentities={identities}
-        onOpenWorker={(row) => {
+        onOpenWorker={(row, opener) => {
           record({ action: 'open', id: row.id })
           if (realOpen) {
-            openWorkerDockRow(row, LOCAL)
+            rowDetail.openOrToggle(row, opener)
           }
         }}
+        expandedWorkerDetail={rowDetail.active}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
       />
-      {realOpen ? <Toaster toastOptions={{ className: 'font-sans text-sm' }} /> : null}
       {shown ? (
         <WorkerDockProviderDetailsDialog
           row={shown.row}
@@ -230,6 +248,16 @@ function Harness({
 export const twentyOpen720 = defineFixture({
   width: 720,
   render: () => workerDockFixturePane(<Harness count={20} failed={3} open />)
+})
+// Plain running rows: one line each, so the list fits until they gain notes.
+export const eightOpen720 = defineFixture({
+  width: 720,
+  render: () => workerDockFixturePane(<Harness count={8} failed={0} open />)
+})
+// Past the 30 rows a list draws in full, so it is windowed.
+export const fortyOpen720 = defineFixture({
+  width: 720,
+  render: () => workerDockFixturePane(<Harness count={40} failed={0} open />)
 })
 export const twentyFolded720 = defineFixture({
   width: 720,
@@ -267,10 +295,14 @@ function failedRow(width: number) {
 }
 export const failedLong720 = failedRow(720)
 export const failedLong320 = failedRow(320)
-// A failed row whose worker can't be opened here: the click shows the open-failure toast.
+// A failed row whose host has nothing to open: clicking expands the reason inline, with Clear.
 export const failedOpenToast720 = defineFixture({
   width: 720,
-  render: () => workerDockFixturePane(<Harness count={1} failed={1} realOpen open />)
+  render: () => workerDockFixturePane(<Harness count={3} failed={1} realOpen open />),
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('[data-worker-dock-open="dock:0"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
 })
 // The first two detail reads fail; a later key press recovers the last row.
 export const lazyFailingOpen720 = defineFixture({

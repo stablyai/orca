@@ -8,23 +8,30 @@ import {
 
 import {
   childTurnState,
+  mergeCodexRolloutRateLimits,
   readChildModel,
+  readCodexSubagentActivity,
   readTurnEnd,
   reconcileCodexTranscriptTurn,
-  type CodexTranscriptTurn
+  type CodexRolloutRateLimitsSnapshot,
+  type CodexTranscriptTurn,
+  type CodexTurnEnd
 } from './codex-turn-transcript'
+import { normalizedTranscriptPath, resolveChildTranscript } from './codex-rollout-paths'
+
 import {
-  normalizedTranscriptPath,
-  resolveChildTranscript,
-  SAFE_THREAD_ID
-} from './codex-rollout-paths'
+  isCodexParentStatusTranscriptLine,
+  isCodexStatusTranscriptLine
+} from './codex-status-transcript-line'
 
-import { isCodexStatusTranscriptLine } from './codex-status-transcript-line'
-
+import {
+  reconcileCodexOpenQuestion,
+  withCodexQuestionLines,
+  type CodexOpenQuestion
+} from './codex-open-question'
 import { readApprovalsReviewer } from './codex-subagent-reviewer'
 import type { CodexApprovalsReviewer } from './codex-subagent-reviewer'
 
-import { codexSubagentPathLabel } from './codex-agent-path'
 import {
   keepCodexSubagentHidden,
   rememberInterruptedCodexSubagent,
@@ -35,7 +42,7 @@ import {
   finishCodexSubagent,
   queueCodexSubagentIdentity,
   setCodexSubagentModel,
-  upsertCodexSubagent,
+  upsertCodexSubagentFromParentActivity,
   type CodexSubagentRoster
 } from './codex-subagent-roster'
 
@@ -55,10 +62,15 @@ export type TrackedTranscriptSubagent = JsonlCursor & {
   hiddenSince?: number
 }
 
+export type CodexTrackedTurnEnd = Omit<CodexTurnEnd, 'turnId'>
+
 export type CodexSubagentTranscriptState = {
   parent: JsonlCursor
   rootTurn: CodexTranscriptTurn
-  turnEnds: Map<string, 'completed' | 'failed'>
+  turnEnds: Map<string, CodexTrackedTurnEnd>
+  rateLimits?: CodexRolloutRateLimitsSnapshot
+  /** The question the root's last hook asked, if any. */
+  openQuestion?: CodexOpenQuestion
   subagents: Map<string, TrackedTranscriptSubagent>
   /** Children retired by an interrupt, kept so a later message can show them working again. */
   interruptedSubagents: Map<string, InterruptedCodexSubagent>
@@ -68,53 +80,6 @@ export type CodexSubagentTranscriptState = {
   reviewersByPath: Map<string, CodexApprovalsReviewer>
   /** Who resolves this turn's approvals in the parent rollout. */
   approvalsReviewer?: CodexApprovalsReviewer
-}
-
-function readActivity(recordValue: JsonRecord):
-  | {
-      id: string
-      description?: string
-      kind: 'started' | 'interacted' | 'interrupted'
-      startedAt: number
-      fromItem: boolean
-    }
-  | undefined {
-  if (recordValue.type !== 'event_msg') {
-    return undefined
-  }
-  const payload = record(recordValue.payload)
-  // Paginated-history rollouts persist activity only as items.
-  const item = payload?.type === 'item_completed' ? record(payload.item) : undefined
-  const activity =
-    payload?.type === 'sub_agent_activity'
-      ? payload
-      : item?.type === 'SubAgentActivity'
-        ? item
-        : undefined
-  if (!activity) {
-    return undefined
-  }
-  const id = typeof activity.agent_thread_id === 'string' ? activity.agent_thread_id.trim() : ''
-  const rawKind = typeof activity.kind === 'string' ? activity.kind.toLowerCase() : ''
-  if (
-    !SAFE_THREAD_ID.test(id) ||
-    (rawKind !== 'started' && rawKind !== 'interacted' && rawKind !== 'interrupted')
-  ) {
-    return undefined
-  }
-  return {
-    id,
-    description:
-      codexSubagentPathLabel(
-        typeof activity.agent_path === 'string' ? activity.agent_path : null
-      ) ?? undefined,
-    kind: rawKind,
-    startedAt:
-      typeof activity.occurred_at_ms === 'number' && Number.isFinite(activity.occurred_at_ms)
-        ? activity.occurred_at_ms
-        : Date.now(),
-    fromItem: activity === item
-  }
 }
 
 export function createCodexSubagentTranscriptState(): CodexSubagentTranscriptState {
@@ -132,7 +97,7 @@ export function createCodexSubagentTranscriptState(): CodexSubagentTranscriptSta
 export function codexTranscriptTurnEnd(
   state: CodexSubagentTranscriptState | undefined,
   turnId: string
-): 'completed' | 'failed' | undefined {
+): CodexTrackedTurnEnd | undefined {
   return state?.turnEnds.get(turnId)
 }
 
@@ -167,6 +132,8 @@ function beginCodexTranscriptReconcile(
   state.parent = { filePath: normalizedPath, offset: 0, carry: '' }
   state.rootTurn = { interrupted: false }
   state.turnEnds.clear()
+  state.rateLimits = undefined
+  state.openQuestion = undefined
   state.subagents.clear()
   state.interruptedSubagents.clear()
   state.reviewerCursorsByPath.clear()
@@ -181,10 +148,9 @@ export function applyCodexParentTranscript(
   roster: CodexSubagentRoster,
   parentRecords: JsonRecord[] | undefined
 ): boolean {
-  const changed =
-    Boolean(parentRecords?.length) ||
-    (parentRecords === undefined && state.approvalsReviewer !== undefined)
+  let changed = parentRecords === undefined && state.approvalsReviewer !== undefined
   reconcileCodexTranscriptTurn(state.rootTurn, parentRecords ?? [])
+  reconcileCodexOpenQuestion(state.openQuestion, parentRecords ?? [])
   // A stale reviewer must never turn an unreadable rollout into a hidden prompt.
   state.approvalsReviewer =
     parentRecords === undefined
@@ -197,17 +163,27 @@ export function applyCodexParentTranscript(
     }
   }
   for (const recordValue of parentRecords ?? []) {
-    const turnEnd = readTurnEnd(recordValue)
+    const nextRateLimits = mergeCodexRolloutRateLimits(state.rateLimits, recordValue)
+    if (nextRateLimits !== state.rateLimits) {
+      state.rateLimits = nextRateLimits
+      continue
+    }
+    if (recordValue.type === 'event_msg' && record(recordValue.payload)?.type === 'token_count') {
+      continue
+    }
+    changed = true
+    const turnEnd = readTurnEnd(recordValue, state.rateLimits)
     if (turnEnd) {
-      state.turnEnds.delete(turnEnd.turnId)
-      state.turnEnds.set(turnEnd.turnId, turnEnd.end)
+      const { turnId, ...tracked } = turnEnd
+      state.turnEnds.delete(turnId)
+      state.turnEnds.set(turnId, tracked)
       const oldest = state.turnEnds.keys().next()
       if (state.turnEnds.size > MAX_TRACKED_TURN_ENDS && !oldest.done) {
         state.turnEnds.delete(oldest.value)
       }
       continue
     }
-    const activity = readActivity(recordValue)
+    const activity = readCodexSubagentActivity(recordValue)
     if (!activity) {
       continue
     }
@@ -230,14 +206,27 @@ export function applyCodexParentTranscript(
       tracked ?? { offset: 0, carry: '', startedAt: activity.startedAt }
     next.description = activity.description ?? next.description
     state.subagents.set(activity.id, next)
-    upsertCodexSubagent(
+    upsertCodexSubagentFromParentActivity(
       roster,
       activity.id,
-      { description: next.description, state: 'working' },
+      { description: next.description, occurredAt: activity.occurredAt },
       next.startedAt
     )
   }
   return changed
+}
+
+function settleCodexSubagentQuestion(
+  roster: CodexSubagentRoster,
+  id: string,
+  records: readonly JsonRecord[]
+): void {
+  const child = roster.get(id)
+  reconcileCodexOpenQuestion(child?.openQuestion, records)
+  if (child?.openQuestion?.over && child.state === 'waiting') {
+    child.state = 'working'
+    child.openQuestion = undefined
+  }
 }
 
 /** `deferred` skips a child whose rollout was not read this pass. */
@@ -278,6 +267,7 @@ export function applyCodexChildTranscripts(
       tracked.model = readChildModel(records) ?? tracked.model
       // Reapply each poll because parent activity can rebuild the child row and erase its discovered model.
       setCodexSubagentModel(roster, id, tracked.model)
+      settleCodexSubagentQuestion(roster, id, records)
       if (childTurnState(records, tracked.interrupted) !== 'ended') {
         continue
       }
@@ -309,7 +299,10 @@ export function reconcileCodexSubagentTranscript(
   if (rolloutCursorReadDeferred(state.parent)) {
     markParentReadDeferred()
   } else {
-    const parentRecords = readJsonlCursor(state.parent, isCodexStatusTranscriptLine)
+    const parentRecords = readJsonlCursor(
+      state.parent,
+      withCodexQuestionLines(isCodexParentStatusTranscriptLine, state.openQuestion)
+    )
     changed = applyCodexParentTranscript(state, roster, parentRecords) || changed
   }
   const entriesByDirectory = new Map<string, string[]>()
@@ -329,7 +322,10 @@ export function reconcileCodexSubagentTranscript(
       tracked.filePath ??= resolveChildTranscript(begun.path, id, tracked.startedAt, entriesFor)
       return rolloutCursorReadDeferred(tracked)
         ? 'deferred'
-        : readJsonlCursor(tracked, isCodexStatusTranscriptLine)
+        : readJsonlCursor(
+            tracked,
+            withCodexQuestionLines(isCodexStatusTranscriptLine, roster.get(id)?.openQuestion)
+          )
     }) || changed
   return changed
 }

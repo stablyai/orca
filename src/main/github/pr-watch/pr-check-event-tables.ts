@@ -104,10 +104,11 @@ export type PRPendingHead = {
 }
 
 export function readPRPendingHeads(db: Database.Database, prKey?: string): PRPendingHead[] {
+  const columns = 'pr_key, head_sha, moved_at, expires_at'
   const rows =
     prKey === undefined
-      ? db.prepare('SELECT * FROM pr_pending_heads').all()
-      : db.prepare('SELECT * FROM pr_pending_heads WHERE pr_key = ?').all(prKey)
+      ? db.prepare(`SELECT ${columns} FROM pr_pending_heads`).all()
+      : db.prepare(`SELECT ${columns} FROM pr_pending_heads WHERE pr_key = ?`).all(prKey)
   return rows.flatMap((row) => {
     const rowPRKey = textColumn(row, 'pr_key')
     const headSha = textColumn(row, 'head_sha')
@@ -288,6 +289,7 @@ export type PRPendingDelivery = {
   headSha: string
   occurrence: number
   verdict: 'failure' | 'success'
+  completedAt: number
 }
 
 export function readOldestPRPendingDelivery(
@@ -296,7 +298,7 @@ export function readOldestPRPendingDelivery(
 ): PRPendingDelivery | null {
   const row = db
     .prepare(
-      `SELECT e.id, e.pr_key, e.head_sha, e.occurrence, e.verdict FROM pr_event_deliveries d
+      `SELECT e.id, e.pr_key, e.head_sha, e.occurrence, e.verdict, e.completed_at FROM pr_event_deliveries d
         JOIN pr_check_events e ON e.id = d.event_id
         WHERE d.chat_id = ? AND d.state = 'pending' ORDER BY e.id LIMIT 1`
     )
@@ -306,12 +308,14 @@ export function readOldestPRPendingDelivery(
   const headSha = row ? textColumn(row, 'head_sha') : null
   const occurrence = row ? numberColumn(row, 'occurrence') : null
   const verdict = row ? textColumn(row, 'verdict') : null
+  const completedAt = row ? numberColumn(row, 'completed_at') : null
   return eventId !== null &&
     prKey !== null &&
     headSha !== null &&
     occurrence !== null &&
+    completedAt !== null &&
     (verdict === 'failure' || verdict === 'success')
-    ? { eventId, prKey, headSha, occurrence, verdict }
+    ? { eventId, prKey, headSha, occurrence, verdict, completedAt }
     : null
 }
 

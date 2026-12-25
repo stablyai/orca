@@ -5,14 +5,21 @@ import {
   readProviderRetry,
   type AgentSessionProviderRetry
 } from '../../../shared/agent-session/failures/agent-session-failure'
-import type { AcpAgentError } from '../transport/acp-errors'
+import { AcpAgentError } from '../transport/acp-errors'
 import type {
   CompactionUpdate,
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
+import {
+  opencodeToolBackgroundTasks,
+  opencodeToolReceiptRunning
+} from './opencode-background-shells'
 import { OPENCODE_CHILD_SESSION_CAPABILITY, openCodeChildUpdate } from './opencode-child-sessions'
+import { openCodeGoalNotification } from './opencode-goal-updates'
+import { isProviderBillingRefusal } from './provider-billing-refusal'
 
 // Normalize rawOutput.metadata to the shared stdout/exitCode fields.
 const commandRawOutputSchema = lazyZodSchema(() =>
@@ -60,21 +67,9 @@ const providerErrorDataSchema = lazyZodSchema(() =>
   })
 )
 
-// ACP omits HTTP status; documented billing and entitlement instructions survive in the message.
-const NON_RESET_QUOTA_FAILURES = [
-  /\b(?:insufficient (?:balance|account funds)|credit limit exceeded|payment required|account invoice is overdue|billing_error)\b/i,
-  /\bplease add or update your payment method to continue\b/i,
-  /\b(?:GLM Coding Plan|enterprise) package has expired\b/i,
-  /\byour current subscription plan does not yet include access to\b/i
-]
-
 function promptFailure(error: AcpAgentError, at: number) {
   const parsed = promptFailureDataSchema.safeParse(error.data)
-  if (
-    !parsed.success ||
-    parsed.data.status === 402 ||
-    NON_RESET_QUOTA_FAILURES.some((pattern) => pattern.test(error.message))
-  ) {
+  if (!parsed.success || parsed.data.status === 402 || isProviderBillingRefusal(error.message)) {
     // Billing refusals and other provider errors have no reset, but stay the provider's.
     return providerErrorDataSchema.safeParse(error.data).success
       ? { stopReason: 'error', providerFailure: true }
@@ -202,6 +197,24 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
 }
 
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
+  // Older OpenCode versions, Kilo and MiMo do not advertise steering, so they stay queue-only.
+  sessionSteering: {
+    ...ACP_EXTENSION_SESSION_STEERING,
+    live: true,
+    injectsCommandsAsText: true,
+    steer: async (...steer) => {
+      try {
+        const outcome = await ACP_EXTENSION_SESSION_STEERING.steer(...steer)
+        // Refused while its prompt runs on, maybe for subagents a cancel would stop.
+        return outcome === 'promptRequired' || outcome === 'failed' ? 'turnEndRequired' : outcome
+      } catch (error) {
+        if (error instanceof AcpAgentError) {
+          return 'turnEndRequired'
+        }
+        throw error
+      }
+    }
+  },
   clientCapabilities: {
     elicitation: { form: {} },
     _meta: { [OPENCODE_CHILD_SESSION_CAPABILITY]: true }
@@ -212,12 +225,27 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },
   compactionUpdate,
+  diffNullOldTextIsNewFile: true,
   effortChangesModel: true,
   interactionModes: { default: 'build', plan: 'plan' },
   linksFileMentions: true,
   normalizeToolUpdate,
-  notification: openCodeChildUpdate,
+  notification: (method, params) =>
+    openCodeChildUpdate(method, params) ?? openCodeGoalNotification(method, params),
   promptFailure,
   providerRetry,
   sessionInOtherFolder
+}
+
+/** OpenCode live ACP dialect: Kilo and Mimo reuse `OPENCODE_ACP_DIALECT` without reactive wakes. */
+export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
+  ...OPENCODE_ACP_DIALECT,
+  // A plugin permission hook's `message`.
+  permissionContentIsReason: true,
+  pinInitialModel: true,
+  reactiveWakeups: true,
+  // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
+  wakeSettlesBackgroundTasks: true,
+  toolBackgroundTasks: opencodeToolBackgroundTasks,
+  toolReceiptRunning: opencodeToolReceiptRunning
 }

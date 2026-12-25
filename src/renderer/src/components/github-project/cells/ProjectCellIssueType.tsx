@@ -1,18 +1,24 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import React, { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import React, { useEffect, useState, useSyncExternalStore } from 'react'
+import { useShallow } from '@/store/shallow'
 import { CircleDot } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
+import {
+  lookupReposBySlugFromCache,
+  subscribeRepoSlugCache
+} from '@/lib/workspace/catalog/repo-slug-cache'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubIssueType,
   GitHubProjectRow
 } from '../../../../../shared/github/projects/project-types'
 import { chipStyle, colorHex, singleSelectChipColors } from './project-cell-chip-colors'
+
+const subscribeToNothing = () => () => {}
 
 export function ProjectIssueTypeCell({
   row,
@@ -33,13 +39,17 @@ export function ProjectIssueTypeCell({
   const [options, setOptions] = useState<GitHubIssueType[]>([])
   const [loading, setLoading] = useState(false)
   const [owner, repo] = (row.content.repository ?? '').split('/')
-  const { lookupSlug } = useRepoSlugIndex()
-  const matchedRepo = useMemo(
-    () => lookupSlug(row.content.repository, sourceHost)[0] ?? null,
-    [lookupSlug, row.content.repository, sourceHost]
+  // Closed cells stay unsubscribed: a table mounts one per row, and only the open popover needs the owner.
+  const repos = useAppStoreKeyWhen(open, 'repos', (value) => value, null)
+  const matchedRepoId = useSyncExternalStore(
+    repos ? subscribeRepoSlugCache : subscribeToNothing,
+    () =>
+      repos
+        ? (lookupReposBySlugFromCache(repos, row.content.repository, sourceHost)[0]?.id ?? null)
+        : null
   )
   const ownerTarget = useAppStore(
-    useShallow((state) => (matchedRepo ? runtimeTargetForRepoOwner(state, matchedRepo.id) : null))
+    useShallow((state) => (matchedRepoId ? runtimeTargetForRepoOwner(state, matchedRepoId) : null))
   )
 
   useEffect(() => {
@@ -101,63 +111,65 @@ export function ProjectIssueTypeCell({
           {trigger}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1" align="start">
-        {!owner || !repo ? (
-          <ProjectIssueTypeMessage
-            message={t(
-              'auto.components.github.project.ProjectCell.54cac64427',
-              'Row has no repo slug.'
-            )}
-          />
-        ) : loading ? (
-          <ProjectIssueTypeMessage
-            message={t('auto.components.github.project.ProjectCell.2219e945ef', 'Loading…')}
-          />
-        ) : options.length === 0 ? (
-          <ProjectIssueTypeMessage
-            message={t(
-              'auto.components.github.project.ProjectCell.943b3dadc9',
-              'This repo has no Issue Types.'
-            )}
-          />
-        ) : (
-          options.map((option) => (
+      <PopoverContent className="w-64" align="start" wheelScroll>
+        <div className="popover-scroll-content scrollbar-sleek p-1">
+          {!owner || !repo ? (
+            <ProjectIssueTypeMessage
+              message={t(
+                'auto.components.github.project.ProjectCell.54cac64427',
+                'Row has no repo slug.'
+              )}
+            />
+          ) : loading ? (
+            <ProjectIssueTypeMessage
+              message={t('auto.components.github.project.ProjectCell.2219e945ef', 'Loading…')}
+            />
+          ) : options.length === 0 ? (
+            <ProjectIssueTypeMessage
+              message={t(
+                'auto.components.github.project.ProjectCell.943b3dadc9',
+                'This repo has no Issue Types.'
+              )}
+            />
+          ) : (
+            options.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className="flex w-full items-start gap-2 rounded px-2 py-1 text-left text-xs hover:bg-muted/50"
+                onClick={() => {
+                  onEditIssueType?.(option)
+                  setOpen(false)
+                }}
+              >
+                <span
+                  className="mt-1 inline-block size-2 shrink-0 rounded-full"
+                  style={{ background: colorHex(option.color ?? '') || '#8b949e' }}
+                />
+                <span className="min-w-0">
+                  <span className="block truncate">{option.name}</span>
+                  {option.description ? (
+                    <span className="block truncate text-[10px] text-muted-foreground">
+                      {option.description}
+                    </span>
+                  ) : null}
+                </span>
+              </button>
+            ))
+          )}
+          {issueType ? (
             <button
-              key={option.id}
               type="button"
-              className="flex w-full items-start gap-2 rounded px-2 py-1 text-left text-xs hover:bg-muted/50"
+              className="mt-1 w-full rounded px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/50"
               onClick={() => {
-                onEditIssueType?.(option)
+                onEditIssueType?.(null)
                 setOpen(false)
               }}
             >
-              <span
-                className="mt-1 inline-block size-2 shrink-0 rounded-full"
-                style={{ background: colorHex(option.color ?? '') || '#8b949e' }}
-              />
-              <span className="min-w-0">
-                <span className="block truncate">{option.name}</span>
-                {option.description ? (
-                  <span className="block truncate text-[10px] text-muted-foreground">
-                    {option.description}
-                  </span>
-                ) : null}
-              </span>
+              {t('auto.components.github.project.ProjectCell.ebde486e3c', 'Clear')}
             </button>
-          ))
-        )}
-        {issueType ? (
-          <button
-            type="button"
-            className="mt-1 w-full rounded px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/50"
-            onClick={() => {
-              onEditIssueType?.(null)
-              setOpen(false)
-            }}
-          >
-            {t('auto.components.github.project.ProjectCell.ebde486e3c', 'Clear')}
-          </button>
-        ) : null}
+          ) : null}
+        </div>
       </PopoverContent>
     </Popover>
   )

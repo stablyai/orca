@@ -14,7 +14,7 @@ import { formatAgentTypeLabel } from '../../../../../shared/agent-status/present
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Bot } from '../../../../../shared/bot-types'
-import { homeBotName } from '../../../../bots/bot-session-tabs'
+import { homeBotName } from '../../../../bots/chats/bot-session-tabs'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type {
   TerminalLayoutSnapshot,
@@ -324,10 +324,11 @@ export function structuredChatNaming(
   if (!record) {
     return null
   }
-  const tab = sources.chatTab(record.location.workspaceId, record.sessionId)
-  const fallback = tab?.label.trim() || defaultAgentChatLabel(record.provider)
-  const shownName = sources.records ? agentSessionRecordShownName(sources.records, record) : null
-  const botName = homeBotName(sources.store, record.location.workspaceId)
-  const ownName = botName || structuredChatDisplayName(tab?.customLabel, shownName, '') || null
-  return { ownName, fallback, agent: record.provider, bot: Boolean(botName) }
+  const { location, provider, conversationNameSource } = record
+  const tab = sources.chatTab(location.workspaceId, record.sessionId)
+  const fallback = tab?.label.trim() || defaultAgentChatLabel(provider)
+  const shown = sources.records ? agentSessionRecordShownName(sources.records, record) : null
+  const botName = homeBotName(sources.store, location.workspaceId)
+  const name = structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource)
+  return { ownName: botName || name || null, fallback, agent: provider, bot: Boolean(botName) }
 }

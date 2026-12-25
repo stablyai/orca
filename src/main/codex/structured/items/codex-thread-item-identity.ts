@@ -52,6 +52,11 @@ export function codexItemIdentity(input: {
   return codexNonMessageIdentity(input.threadId, turnId, item.id, input.historyImport)
 }
 
+/** One turn's item: Codex can reuse a tool item id in a later turn. */
+export function codexTurnItemKey(threadId: string, turnId: string | null, itemId: string): string {
+  return JSON.stringify([threadId, turnId, itemId])
+}
+
 export function codexNonMessageIdentity(
   threadId: string,
   turnId: string | null,

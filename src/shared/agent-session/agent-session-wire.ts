@@ -1,5 +1,7 @@
+import type { StructuredAgentSessionBotRequest } from './requests/structured-agent-session-bot-request'
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
-import type { AgentSessionUnavailable } from './failures/agent-session-availability'
+import type { AgentSessionNamingError } from './conversation-naming/agent-session-naming-error'
+import type { AgentSessionContextUsage } from './conversation-context/agent-session-context-usage'
 import type { AgentSessionFrameFields } from './view/live-read/agent-session-frame-fields'
 import type { AgentSessionUsageLimitContinue } from './lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { AgentSessionCurrentWorkFields } from './requests/agent-session-current-work-wire'
@@ -15,7 +17,7 @@ import type {
   AgentSessionQueuePause
 } from './requests/agent-session-queued-message-wire'
 
-// Use plain JSON and optional additions after structured.v1; hosts/clients update independently (docs/reference/remote-wire-compatibility.md).
+// Use plain JSON and optional additions after structured.v1; hosts/clients update independently.
 
 import type { AgentJournalCursor } from './journal/agent-session-journal-identity'
 import type {
@@ -29,16 +31,24 @@ import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outc
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
+import type { AgentSessionHostExecutionFields } from './lifecycle/agent-session-host-execution-fields'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
+import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
+import type { AgentSessionAwaitedQuestion } from './view/structured-agent-session-async-questions'
+export type { AgentSessionAwaitedQuestion }
 
-export type AgentSessionTurnActivity = { turnId: string; text: string }
+import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
+export type {
+  AgentSessionTurnActivity,
+  AgentSessionTurnRetryActivity,
+  AgentSessionTurnRetryKind,
+  AgentSessionTurnRetryReason
+} from './agent-session-turn-activity-wire'
+export type { AgentSessionNamingError }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
-export type AgentSessionPromptSuggestion = {
-  id: string
-  text: string
-}
+export type AgentSessionPromptSuggestion = { id: string; text: string }
 
 /** Newest turn across the whole journal, including off-page long-running turns. null means no turn; older hosts omit it and clients derive from loaded rows. */
 export type AgentSessionLatestTurn = {
@@ -51,9 +61,7 @@ export type AgentSessionLatestTurn = {
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
 
-/** Use 40 rows to match mobile's rendered page without visible fill-in. */
-export const AGENT_SESSION_HISTORY_DEFAULT_LIMIT = 40
-export const AGENT_SESSION_HISTORY_MAX_LIMIT = 200
+export * from './agent-session-history-limits'
 
 export const AGENT_SESSION_HISTORY_DIRECTIONS = ['tail', 'before', 'after'] as const
 /** tail/before read reduced history and survive compaction; after catches up from replayable rows. */
@@ -65,6 +73,8 @@ export type AgentSessionHistoryRequest = {
   /** Required for `before` and `after`; ignored for `tail`. */
   cursor?: AgentJournalCursor
   limit?: number
+  /** Inclusive lower sequence for a `before` page. The cursor remains exclusive. */
+  fromSequence?: number
 }
 
 /** A subagent named by a roster row the page does not carry, while its own rows are on it. */
@@ -172,6 +182,8 @@ export type AgentSessionSubscribeEvent =
       activity?: AgentSessionTurnActivity | null
       /** Sent only to subscribers that asked for suggestions; null clears, absent keeps. */
       promptSuggestion?: AgentSessionPromptSuggestion | null
+      /** Additive ephemeral mid-turn context reading; null clears, absent keeps. */
+      contextUsage?: AgentSessionContextUsage | null
       /** Rides every batch that carries rows, removals or submissions, so absent there means an
        *  older host; absent on one that carries none, which changes no turn. */
       latestTurn?: AgentSessionLatestTurn | null
@@ -196,9 +208,6 @@ export type AgentSessionSubscribeEvent =
 
 // ─── Status feed ────────────────────────────────────────────────────────────
 
-/** An open async question: its row, which Skip names, and its text bounded like a status preview. */
-export type AgentSessionAwaitedQuestion = { itemId: string; text: string }
-
 /** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
 export type AgentSessionAwaitedApproval = { tool: string; input?: string }
 
@@ -211,16 +220,15 @@ export type AgentSessionStatusSummary = {
   agent: AgentSessionRecord['provider']
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
-  /** Present only while this host has the provider child executing the session. */
-  hostExecutionOwned?: true
-  /** With `hostExecutionOwned`: whether that child has proven its start. `starting` is a
-   *  published session whose provider has not yet answered startup; absent on older hosts. */
-  hostExecutionPhase?: 'starting' | 'ready'
+  /** Working only for a conversation command (e.g. /compact), never a request turn. */
+  commandOnly?: true
   /** This restart action's progress, derived by the live host and never persisted.
    *  Cleared when the action returns; absent on older hosts. */
   restartResume?: {
     phase: 'queued' | 'starting' | 'continued' | 'refused' | 'unconfirmed' | 'skipped'
   }
+  /** Display only: the held usage-limit turn another saved account may take over. Never saved; older hosts omit it. */
+  usageLimitSwitch?: { turnItemId: string }
   latestPrompt: string
   /** Provider model in force for the next turn; absent until the host has read the options. */
   model?: string
@@ -228,6 +236,8 @@ export type AgentSessionStatusSummary = {
   reportedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string
+  /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */
+  steering?: 'inject' | 'queue'
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
   effort?: string
@@ -235,16 +245,24 @@ export type AgentSessionStatusSummary = {
   serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
+  /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */
+  stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection
   /** The tool the running turn is inside, else the last one it used. Absent unless `status`
    *  is 'working'. */
   toolName?: string
   toolInput?: string
   /** Preview of the newest assistant prose, so a settled row says what the agent said. */
   lastAssistantMessage?: string
+  /** A bot's chat only: who sent its newest request, skipping Orca's own messages; null if none did. Older hosts omit it. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Latest request verdict only while idle; never carry it on running/blocked states. Absent or unknown arms mean unknown, never success. Published as mainAgent.outcome in agent status. */
   turnOutcome?: AgentTurnOutcome
   /** Host-derived, unpersisted Stop progress while working until its turn ends; clear a settled no-op Stop. Older hosts omit it and older clients ignore it. */
   stopping?: true
+  /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
+  compacting?: true
+  /** The item events (`e41`) whose mail the running reply has. Older hosts omit it. */
+  replyItemEvents?: readonly string[]
   /** The agent asked a question its turn does not wait on (Codex's async question), and the person
    *  has not answered it yet. Turn status is unchanged; only the lead state shows it. Older hosts omit it. */
   awaitsAnswer?: true
@@ -290,18 +308,13 @@ export type AgentSessionStatusSummary = {
   /** Host-path directory the session is held to regardless of its workspace's current directory
    *  (a floating chat's pinned folder). Absent means resolve the workspace id; older hosts omit it. */
   launchDirectory?: string
+  /** Closing this chat's tab only hides it and leaves the agent running (a bot's home chat). Absent from older hosts. */
+  keepRunningOnClose?: true
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
-} & AgentSessionStatusPermissionFields
-
-/** `failedAt` dates the run, so a repeat failure with the same message still republishes. */
-export type AgentSessionNamingError = {
-  message: string
-  failedAt: number
-  /** Names Orca-authored copy; `message` stays English for older clients. */
-  messageCode?: string
-}
+} & AgentSessionHostExecutionFields &
+  AgentSessionStatusPermissionFields
 
 export type AgentSessionConversationName = {
   sessionId: string
@@ -399,53 +412,21 @@ export type AgentSessionOptionResult = {
   options?: Record<string, string>
 }
 
+export type AgentSessionTargetSelectionResult = {
+  stagedTargetSelection: StructuredAgentSessionStagedTargetSelection | null
+}
+
 export type AgentSessionOptionChoice = {
   value: string
   label: string
   description?: string
 }
 
-import type { AgentSessionModelOption } from './options/model-catalog/agent-session-model-option'
-
-export type AgentSessionFastModeState = 'off' | 'cooldown' | 'on'
-
-export type AgentSessionFastModeSupport = {
-  supported: boolean
-  /** Provider-authored or host-normalized reason code; presentation may ignore unknown values. */
-  reason?: string
-}
-
-/** Read the host catalog store outside session queues. unknown keeps the static seed; older hosts lack this additive read method. */
-export type AgentSessionModelCatalogResult = {
-  /** The host is running the listing this answer is waiting on (its first for the account, or
-   *  the probe re-checking `unavailable`); a `waitForListing` read answers when it lands. Absent
-   *  from a host that predates it; such a host sends it only with `unknown`. */
-  listingInProgress?: true
-  /** A `waitForListing` read ran out of budget while its listing still ran. The answer remains
-   *  provisional with `listingInProgress`; a reader still showing the picker may wait again. */
-  waitExpired?: true
-  /** Why no chat can start under the account, as the host's probe last found it. Absent is
-   *  unknown, which shows nothing; an older host never sends it. */
-  unavailable?: AgentSessionUnavailable
-} & (
-  | { origin: 'unknown' }
-  | {
-      /** What produced the listing; any age is served, `fetchedAt` carries it. */
-      origin: 'live-session' | 'probe'
-      models: AgentSessionModelOption[]
-      fastModeSupport?: AgentSessionFastModeSupport
-      fetchedAt: number
-      /** The listed default is the model a new chat here launches with: the agent's listing names
-       *  its configured model and no workspace config can replace it. Absent from an older host. */
-      listingNamesConfiguredModel?: boolean
-      /** The named default holds in every workspace: the agent reads no project config for its
-       *  model, so an answer naming no workspace serves any new chat. Absent from an older host. */
-      defaultHoldsInEveryWorkspace?: true
-      /** The models are this workspace's: its own config adds or removes some, so the answer serves
-       *  no other workspace. Absent from an older host. */
-      modelsDifferByWorkspace?: true
-    }
-)
+export type {
+  AgentSessionFastModeState,
+  AgentSessionFastModeSupport,
+  AgentSessionModelCatalogResult
+} from './agent-session-model-catalog-wire'
 
 /** Provider slash menu excludes terminal-only commands; skill names came from loaded skills rather than built-ins. */
 export type AgentSessionSlashCommand = {
@@ -455,12 +436,18 @@ export type AgentSessionSlashCommand = {
   kindUnspecified?: true
   /** Provider-authored row text; absent when the report carried names only. */
   description?: string
+  /** Provider-authored label for display (a localized title), when it differs from the name. */
+  displayName?: string
   /** Provider-authored argument sketch, e.g. `<issue-url>`. */
   argumentHint?: string
   /** The provider's own built-in command, not a user command or skill of the same name. */
   builtin?: true
   /** The skill file the provider selects this skill by; two skills may share a name. */
   path?: string
+  /** Shown but not pickable, and why (e.g. an MCP server still connecting or needing sign-in). */
+  unavailableReason?: string
+  /** Served by an MCP server; offered only at the start of a prompt. */
+  mcp?: true
 }
 
 /** Per-session provider commands; older hosts return method_not_found and clients retain their curated catalog. */
@@ -470,5 +457,5 @@ export type AgentSessionCommandsResult = {
 }
 
 export type AgentSessionContinuationContext =
-  | { status: 'current'; capturedText?: string; transcriptPath?: string }
+  | { status: 'current'; capturedText?: string; transcriptPath?: string; truncated?: boolean }
   | { status: 'superseded' }

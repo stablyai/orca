@@ -1,8 +1,9 @@
-import type { JiraSlice, JiraSliceSet } from './jira-slice-contract'
+import type { JiraSlice } from './jira-slice-contract'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import { getJiraReadIdentity } from './jira-read-coordination'
+import type { AppStoreSet } from '../../types'
 
-export function createJiraIssuePatchAction(set: JiraSliceSet): Pick<JiraSlice, 'patchJiraIssue'> {
+export function createJiraIssuePatchAction(set: AppStoreSet): Pick<JiraSlice, 'patchJiraIssue'> {
   return {
     patchJiraIssue: (issueKey, patch, options) => {
       const siteId = options?.siteId ?? patch.siteId
@@ -19,17 +20,20 @@ export function createJiraIssuePatchAction(set: JiraSliceSet): Pick<JiraSlice, '
         }
         const canPatchCacheKey = (key: string): boolean =>
           scope.cachePrefix ? key.startsWith(`${scope.cachePrefix}::`) : !key.startsWith('jira:')
-        let changed = false
-        const jiraIssueCache = { ...state.jiraIssueCache }
-        for (const [key, entry] of Object.entries(jiraIssueCache)) {
+        let jiraIssueCache = state.jiraIssueCache
+        for (const key of Object.keys(state.jiraIssueCache)) {
+          const entry = state.jiraIssueCache[key]
           if (!canPatchCacheKey(key) || !entry?.data || !matchesIssue(entry.data)) {
             continue
           }
+          if (jiraIssueCache === state.jiraIssueCache) {
+            jiraIssueCache = { ...jiraIssueCache }
+          }
           jiraIssueCache[key] = { ...entry, data: { ...entry.data, ...patch }, fetchedAt: 0 }
-          changed = true
         }
-        const jiraSearchCache = { ...state.jiraSearchCache }
-        for (const [key, entry] of Object.entries(jiraSearchCache)) {
+        let jiraSearchCache = state.jiraSearchCache
+        for (const key of Object.keys(state.jiraSearchCache)) {
+          const entry = state.jiraSearchCache[key]
           if (!canPatchCacheKey(key) || !entry?.data) {
             continue
           }
@@ -39,10 +43,14 @@ export function createJiraIssuePatchAction(set: JiraSliceSet): Pick<JiraSlice, '
           }
           const updatedIssues = [...entry.data]
           updatedIssues[index] = { ...updatedIssues[index], ...patch }
+          if (jiraSearchCache === state.jiraSearchCache) {
+            jiraSearchCache = { ...jiraSearchCache }
+          }
           jiraSearchCache[key] = { ...entry, data: updatedIssues }
-          changed = true
         }
-        return changed ? { jiraIssueCache, jiraSearchCache } : state
+        return jiraIssueCache === state.jiraIssueCache && jiraSearchCache === state.jiraSearchCache
+          ? state
+          : { jiraIssueCache, jiraSearchCache }
       })
     }
   }

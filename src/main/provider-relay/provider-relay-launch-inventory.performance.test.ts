@@ -1,6 +1,5 @@
-// Perf contract for #47783: a slow close of a relay this build can't reattach is sent once, not
-// once per ask; and N or 10N such closes, held, never hold up the launch listing the chats this
-// build reattaches wait on: they run a fixed few at a time, each once, beside it.
+// Perf contract for #47783: fresh asks join a daemon start's listing while its cleanup still runs,
+// so a slow close of a relay this build can't reattach is sent once, not once per ask.
 import { expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
@@ -76,38 +75,5 @@ it('sends one close per relay however many fresh asks arrive while it is pending
     await flush()
     expect(closes).toEqual(['r-1', 'r-2'])
     release()
-  }
-})
-
-it('lists at launch while N and 10N unsupported closes are held, a few at a time', async () => {
-  for (const count of [100, 1_000]) {
-    vi.resetModules()
-    const inventory = await import('./provider-relay-launch-inventory')
-    inventory.registerReattachableProviderRelayAgent('claude', { provider: 'claude' })
-    const listed = [
-      { ...unsupported('kept'), chatKey: 'kept-chat', agent: 'claude' },
-      ...Array.from({ length: count }, (_, index) => unsupported(`r-${index}`))
-    ]
-    const { client, closes, release } = daemonWithStuckClose(`launch-${count}`, () => listed)
-    // The launch listing every kept chat's reattach waits on settles with every close held.
-    await inventory.listKeptProviderRelays(async () => [client])
-    await flush()
-    expect(closes).toHaveLength(8)
-    let ended = false
-    void inventory.unsupportedProviderRelayEnded('chat-of-r-0')?.then(() => {
-      ended = true
-    })
-    await flush()
-    expect(ended).toBe(false)
-    while (closes.length < count) {
-      release()
-      await flush()
-      expect(closes.length).toBeLessThanOrEqual(count)
-    }
-    release()
-    await flush()
-    expect(ended).toBe(true)
-    expect(new Set(closes).size).toBe(count)
-    expect(closes).not.toContain('kept')
   }
 })

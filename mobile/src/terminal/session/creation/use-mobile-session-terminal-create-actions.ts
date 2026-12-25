@@ -1,6 +1,6 @@
 import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
-import { triggerSuccess, triggerError } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { createMobileSessionTerminalCreateFeedback } from './mobile-session-terminal-create-feedback'
@@ -32,15 +32,17 @@ import {
 import {
   launchedSelection,
   withLaunchReply,
-  withoutUnansweredLaunch,
-  withoutPendingHandle
+  withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
+import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
+import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { MobileSessionTerminalCreateScope } from './mobile-session-terminal-create-scope'
 
-export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttachmentsModel) {
+export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
   const {
     worktreeId,
     client,
@@ -106,6 +108,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
 
     setCreating(true)
     setCreateError('')
+    triggerSelection()
 
     try {
       if (
@@ -193,7 +196,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       if (sourceFork || options?.terminalView) {
         scope.nativeChatController.setTabView(created.id, 'terminal')
       }
-      pendingSelectionRef.current = { kind: 'tab', tabId: created.id }
+      // Protect the new tab until host snapshots catch up or the pane can blank.
+      armCreatedSelection(scope, created, afterTabId)
       activeSessionTabTypeRef.current = 'terminal'
       setActiveSessionTabId(created.id)
       // Forks and older hosts need the host snapshot's order, including its pin partition.
@@ -212,8 +216,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       }
       if (typeof created.terminal === 'string') {
         const createdHandle = created.terminal
-        // Protect the new active handle until host snapshots catch up or the pane can blank.
-        pendingSelectionRef.current = { kind: 'terminal', handle: createdHandle, tabId: created.id }
         activeHandleRef.current = createdHandle
         setActiveHandle(createdHandle)
         setTerminals((prev) => {
@@ -238,7 +240,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
           terminalsRef.current = next
           return next
         })
-        subscribeToTerminal(createdHandle)
+        subscribeToTerminal(createdHandle, { intent: 'user' })
         if (options?.initialPrompt?.trim()) {
           void client
             .sendRequest(
@@ -260,7 +262,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
               if (result.send?.accepted === false) {
                 throw new Error(terminalCreateCopy.inputLocked())
               }
-              triggerSuccess()
               showToast(options.successToast ?? terminalCreateCopy.notesSent())
               options.onPromptSent?.()
             })
@@ -273,12 +274,11 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
               )
             })
         } else if (options?.successToast) {
-          triggerSuccess()
           showToast(options.successToast)
         }
       } else {
         // Clear old pending handles when create returns none so WebView-ready cannot subscribe stale state.
-        pendingSelectionRef.current = withoutPendingHandle(pendingSelectionRef.current)
+        clearPendingTerminalSelection(scope, created.id)
         activeHandleRef.current = null
         setActiveHandle(null)
       }

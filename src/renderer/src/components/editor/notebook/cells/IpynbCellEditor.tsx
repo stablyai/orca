@@ -11,6 +11,7 @@ import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typograp
 import { cn } from '@/lib/class-names'
 import { installMonacoEditorFindShortcut } from '../../commands/editor-shortcuts'
 import { syncContentUpdate } from '../../model-lifetime/buffer-text/monaco-content-sync'
+import { getModelText } from '../../model-lifetime/buffer-text/monaco-model-file-text'
 import {
   IPYNB_CODE_CELL_PREVIEW_MAX_LINES,
   getIpynbCodeCellPreviewLines
@@ -18,6 +19,7 @@ import {
 import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
 import type { IpynbCell } from '../document/ipynb-parse'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
+import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
 import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
@@ -31,12 +33,18 @@ const CODE_ROW_STYLE = {
   fontFamily: 'inherit'
 } as const
 
-export function IpynbMarkdownCell({ source }: { source: string }): React.JSX.Element {
+export function IpynbMarkdownCell({
+  source,
+  components = NO_MARKDOWN_COMPONENTS
+}: {
+  source: string
+  components?: Components
+}): React.JSX.Element {
   const isDark = useDocumentDarkTheme()
   return (
     <div className={isDark ? 'markdown-dark' : 'markdown-light'}>
       <div className="markdown-body">
-        <MarkdownPreviewBody content={source} components={NO_MARKDOWN_COMPONENTS} />
+        <MarkdownPreviewBody content={source} components={components} />
       </div>
     </div>
   )
@@ -63,23 +71,29 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
     setPress(nextPress)
     onActivate()
   }
-  const activateOnEnter = (event: React.KeyboardEvent): void => {
-    if (event.key === 'Enter' && event.target === event.currentTarget) {
+  const activateOnKeyDown = (event: React.KeyboardEvent): void => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
       event.preventDefault()
       activate(null)
     }
   }
 
-  if (!active && cell.kind === 'markdown') {
+  if (cell.kind === 'markdown' && (!active || !cell.editable)) {
     return (
       <div
-        role="button"
+        role={cell.editable ? 'button' : undefined}
+        // Protected cells stay focusable: Shift+Enter walks to the next [tabindex="0"].
         tabIndex={0}
-        className="min-h-8 cursor-text rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        onDoubleClick={() => activate(null)}
-        onKeyDown={activateOnEnter}
+        className={cn(
+          'min-h-8 rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring',
+          cell.editable && 'cursor-text'
+        )}
+        onDoubleClick={cell.editable ? () => activate(null) : undefined}
+        onKeyDown={cell.editable ? activateOnKeyDown : undefined}
       >
-        <IpynbMarkdownCell source={source} />
+        <IpynbCellAttachments attachments={cell.attachments}>
+          <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
+        </IpynbCellAttachments>
       </div>
     )
   }
@@ -111,7 +125,7 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
           onPointerDown={(event) => {
             pressedByTouchRef.current = event.pointerType === 'touch'
           }}
-          onKeyDown={activateOnEnter}
+          onKeyDown={activateOnKeyDown}
         >
           <IpynbCodePreview source={source} language={cell.language} />
         </div>
@@ -227,6 +241,7 @@ function IpynbSourceEditor({
     const editorInstance = monaco.editor.create(container, {
       dropIntoEditor: { enabled: false },
       model,
+      readOnly: !cell.editable,
       automaticLayout: true,
       // Match preview geometry; the decorations lane supplies the inset without a gutter.
       ...typographyOptions,
@@ -300,7 +315,7 @@ function IpynbSourceEditor({
     }
     model.onDidChangeContent(() => {
       if (!syncingSourceRef.current) {
-        callbacksRef.current.onChange(model.getValue())
+        callbacksRef.current.onChange(getModelText(model))
       }
     })
     const focusIsInEditor = (): boolean => container.contains(document.activeElement)
@@ -348,6 +363,7 @@ function IpynbSourceEditor({
     lineHeightRef.current = typographyOptions.lineHeight
     editorInstance.updateOptions({
       ...typographyOptions,
+      readOnly: !cell.editable,
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
     syncingSourceRef.current = true
@@ -357,7 +373,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, typographyOptions])
+  }, [source, cell.language, cell.kind, cell.editable, typographyOptions])
 
   return <div ref={containerRef} />
 }

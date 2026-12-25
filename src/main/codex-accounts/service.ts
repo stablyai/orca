@@ -1,27 +1,26 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
-import type {
-  CodexManagedAccount,
-  CodexManagedAccountSummary,
-  CodexRateLimitAccountsState
-} from '../../shared/agent-accounts/managed-account-types'
+import type { CodexRateLimitAccountsState } from '../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitResetResult } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
-import { admitSelfInitiatedTreeKill } from '../pty/process-retirement/own-chromium-tree-kill-guard'
+import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-process-tree-kill'
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
-import type { CodexAuthIdentity as ResolvedCodexIdentity } from './credentials/codex-auth-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
 import { runCodexLoginSession, type CodexLoginChild } from './login/codex-login-session'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
 import { CodexAccountSelection } from './account-management/codex-account-selection'
+import {
+  HostAccountMutationQueue,
+  markManagedAccountSignedOut
+} from '../providers/accounts/host-account-mutation-queue'
 import { CodexAccountRegistration } from './account-management/codex-account-registration'
 import type {
   CodexAccountAddTarget,
@@ -32,35 +31,23 @@ import type {
 import { toCodexManagedAccountSummary } from './account-management/codex-account-service-types'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
+import { createSignInTracker } from '../telemetry/account-sign-in-telemetry'
 
-const WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS = 5_000
-
-function killLoginProcessTree(
+async function killLoginProcessTree(
   child: CodexLoginChild,
   interactiveLogin?: WindowsHostInteractiveLoginSpawn | null
-): void {
+): Promise<void> {
   const pid = interactiveLogin?.getTerminationPid?.() ?? child.pid
   if (
     process.platform === 'win32' &&
     typeof pid === 'number' &&
-    (child.exitCode ?? child.signalCode) === null &&
-    // Record only attempted kills; Electron-owned PIDs fall back to a direct signal.
-    admitSelfInitiatedTreeKill({
-      pid,
-      site: 'codex-account-login-teardown',
-      scope: 'win-taskkill-tree'
-    })
+    (child.exitCode ?? child.signalCode) === null
   ) {
-    try {
-      // Kill descendants too: their Windows file handles can block post-login home operations.
-      execFileSync(windowsSystem32Binary('taskkill.exe'), ['/pid', String(pid), '/t', '/f'], {
-        windowsHide: true,
-        timeout: WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS,
-        stdio: 'ignore'
-      })
+    const killed = await terminateWindowsProcessTree(pid, {
+      site: 'codex-account-login-teardown'
+    }).catch(() => false)
+    if (killed) {
       return
-    } catch {
-      // If the tree already exited, still try signaling the direct child.
     }
   }
   child.kill()
@@ -68,12 +55,21 @@ function killLoginProcessTree(
 
 export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
-  private mutationQueue: Promise<unknown> = Promise.resolve()
+  private readonly mutations: HostAccountMutationQueue
+  readonly accountMutationIdle = () => this.mutations.idle()
+
+  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+    return this.mutations.person(operation)
+  }
   private readonly renameListeners = new Set<() => void>()
-  private cancelPendingCodexLogin: (() => boolean) | null = null
   private pendingLoginUrl: string | null = null
   private readonly pendingLoginUrlListeners = new Set<(url: string | null) => void>()
   private openWslLoginUrl: ((url: string) => void) | null = null
+  private readonly signIn = createSignInTracker(
+    'codex',
+    () => this.store.getSettings().codexManagedAccounts
+  )
+  private readonly supersedePendingLogin = this.signIn.supersede
   private readonly identity: CodexAccountIdentity
   private readonly configMirror: CodexConfigMirror
   private readonly managedHomePaths: CodexManagedHomePath
@@ -88,6 +84,7 @@ export class CodexAccountService {
     private readonly runtimeHome: CodexRuntimeHomeService,
     lifecycle: CodexAccountServiceLifecycle = {}
   ) {
+    this.mutations = new HostAccountMutationQueue('codex', store)
     this.managedHomePaths = new CodexManagedHomePath()
     this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths)
     this.identity = new CodexAccountIdentity((path, accountId) =>
@@ -102,8 +99,9 @@ export class CodexAccountService {
       runtimeHome,
       managedHomePaths: this.managedHomePaths,
       serializeMutation: (operation) => this.serializeMutation(operation),
-      getSnapshot: () => this.getSnapshot(),
-      toSummary: (account) => this.toSummary(account)
+      getSnapshot: () => this.selection.snapshot(),
+      toSummary: (account) =>
+        toCodexManagedAccountSummary(account, store.getSettings().managedAccountDisplayNames)
     })
     this.selection = new CodexAccountSelection({
       store,
@@ -112,24 +110,26 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       lifecycle,
       resolveSystemDefault: async () =>
-        this.identity.resolveSystemDefault(await this.configMirror.readHostModelProvider()),
-      readIdentityFromHostHome: (path, accountId) =>
+        this.identity.resolveSystemDefault(await this.configMirror.readHostSkipsOpenAiAuth()),
+      readIdentityFromHostHome: (path, accountId, validate) =>
         this.identity.readFromTrustedHome(
-          this.managedHomePaths.assertHostOwnership(path, accountId)
+          this.managedHomePaths.assertHostOwnership(path, accountId),
+          validate
         ),
-      removeManagedHome: (path, accountId) => this.safeRemoveManagedHome(path, accountId),
+      removeManagedHome: this.managedHomes.safeRemove.bind(this.managedHomes),
       discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
     })
     this.registration = new CodexAccountRegistration({
       store,
       rateLimits,
       runtimeHome,
-      readIdentityFromHome: (path, accountId) => this.readIdentityFromHome(path, accountId),
+      readIdentityFromHome: this.identity.readFromHome.bind(this.identity),
       selection: this.selection,
       configMirror: this.configMirror,
       managedHomePaths: this.managedHomePaths,
       managedHomes: this.managedHomes,
-      login: (managedHomePath) => this.runCodexLogin(managedHomePath)
+      login: (managedHomePath) => this.runCodexLogin(managedHomePath),
+      onAccountReauthenticated: lifecycle.onAccountReauthenticated
     })
     // Host homes finish within this tick; a WSL home's check runs in the distro, off the main thread.
     void this.configMirror.safeSyncToManagedHomes()
@@ -140,19 +140,17 @@ export class CodexAccountService {
     return this.runtimeHome
   }
 
-  private serializeMutation<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.mutationQueue.then(fn, fn)
-    this.mutationQueue = next.catch(() => {})
-    return next
-  }
-
   listAccounts(): Promise<CodexRateLimitAccountsState> {
     return this.selection.list()
   }
 
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.serializeMutation(() => this.registration.add(target))
+    this.supersedePendingLogin(true)
+    const way = target?.copyLink ? 'copy_link' : 'browser'
+    const login = (home: string) => this.runCodexLogin(home, undefined, target?.copyLink)
+    return this.serializeMutation(() =>
+      this.signIn.watch(way, target ?? {}, this.registration.add(target, login))
+    )
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a device code opened on another device. */
@@ -160,17 +158,18 @@ export class CodexAccountService {
     channel: HostAccountSignInChannel,
     accountId?: string
   ): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    this.supersedePendingLogin(true)
     const login = (home: string): Promise<void> => this.runCodexLogin(home, channel)
-    return this.serializeMutation(() =>
-      accountId
+    return this.serializeMutation(() => {
+      const done = accountId
         ? this.registration.reauthenticate(accountId, undefined, login)
         : this.registration.add({ runtime: 'host' }, login)
-    )
+      return this.signIn.watch('device', { accountId }, done, channel)
+    })
   }
 
   cancelPendingLogin(): boolean {
-    return this.cancelPendingCodexLogin?.() ?? false
+    return this.signIn.cancel()
   }
 
   /** Pending sign-in link for late-joining renderers. */
@@ -199,14 +198,6 @@ export class CodexAccountService {
     }
   }
 
-  // Cancel before queueing: abandoned logins hold the slot needed by later user account actions.
-  // Background resets share the queue without superseding logins.
-  private supersedePendingLogin(): void {
-    if (this.cancelPendingLogin()) {
-      console.info('[codex-accounts] Cancelled a pending Codex login superseded by a new request.')
-    }
-  }
-
   /** Import credentials from a terminal login on a headless host. */
   async addAccountFromHome(
     sourceHome: string,
@@ -219,8 +210,9 @@ export class CodexAccountService {
     accountId: string,
     options?: CodexAccountReauthenticateOptions
   ): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.serializeMutation(() => this.registration.reauthenticate(accountId, options))
+    this.supersedePendingLogin(true)
+    const run = () => this.registration.reauthenticate(accountId, options)
+    return this.serializeMutation(() => this.signIn.watch('browser', { accountId }, run()))
   }
 
   async removeAccount(accountId: string): Promise<CodexRateLimitAccountsState> {
@@ -255,7 +247,7 @@ export class CodexAccountService {
 
   async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId))
+    return this.mutations.person(() => this.selection.select(accountId), 'select')
   }
 
   async selectAccountForTarget(
@@ -263,7 +255,26 @@ export class CodexAccountService {
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId, target))
+    return this.mutations.person(() => this.selection.select(accountId, target), 'select')
+  }
+
+  selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
+    return this.mutations.automaticSwitchIfIdle((stillIdle) =>
+      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+    )
+  }
+
+  markAccountSignedOut(accountId: string, signedOutAt: number): Promise<void> {
+    return this.serializeMutation(async () => {
+      const next = markManagedAccountSignedOut(
+        this.store.getSettings().codexManagedAccounts,
+        accountId,
+        signedOutAt
+      )
+      if (next) {
+        this.store.updateSettings({ codexManagedAccounts: next })
+      }
+    })
   }
 
   consumeRateLimitResetCredit(
@@ -277,31 +288,10 @@ export class CodexAccountService {
     return this.resetCredits.consumeCurrent()
   }
 
-  private getSnapshot(): Promise<CodexRateLimitAccountsState> {
-    return this.selection.snapshot()
-  }
-
-  private readIdentityFromHome(
-    managedHomePath: string,
-    expectedAccountId: string
-  ): Promise<ResolvedCodexIdentity> {
-    return this.identity.readFromHome(managedHomePath, expectedAccountId)
-  }
-
-  private toSummary(account: CodexManagedAccount): CodexManagedAccountSummary {
-    return toCodexManagedAccountSummary(
-      account,
-      this.store.getSettings().managedAccountDisplayNames
-    )
-  }
-
-  private safeRemoveManagedHome(candidatePath: string, expectedAccountId: string): Promise<void> {
-    return this.managedHomes.safeRemove(candidatePath, expectedAccountId)
-  }
-
   private async runCodexLogin(
     managedHomePath: string,
-    deviceChannel?: HostAccountSignInChannel
+    deviceChannel?: HostAccountSignInChannel,
+    copyLink = false
   ): Promise<void> {
     // A device flow cancelled while queued must never spawn a login.
     if (deviceChannel?.signal.aborted) {
@@ -327,11 +317,12 @@ export class CodexAccountService {
         },
         killProcessTree: killLoginProcessTree,
         setCancel: (cancel) => {
-          this.cancelPendingCodexLogin = cancel
+          this.signIn.setCancel(cancel)
           cancelThisLogin = cancel
         },
         onAuthUrl: (url) => this.setPendingLoginUrl(url),
-        openWslAuthUrl: this.openWslLoginUrl,
+        copyLink,
+        openWslAuthUrl: copyLink ? null : this.openWslLoginUrl,
         ...(deviceChannel
           ? {
               deviceAuth: {
@@ -344,7 +335,7 @@ export class CodexAccountService {
     } finally {
       deviceChannel?.signal.removeEventListener('abort', cancelForChannel)
       // Clear the link and cancellation handle when their login server ends.
-      this.cancelPendingCodexLogin = null
+      this.signIn.setCancel(null)
       this.setPendingLoginUrl(null)
     }
   }

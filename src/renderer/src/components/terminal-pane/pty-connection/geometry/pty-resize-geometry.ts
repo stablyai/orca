@@ -4,13 +4,42 @@ import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
-import { reconcilePtySizeAcrossFrames } from '../../viewport/pty-size-reconcile'
+import {
+  reconcilePtySizeAcrossFrames,
+  type PtySizeReconcileHandle
+} from '../../viewport/pty-size-reconcile'
 import { shouldClaimRemoteDesktopViewport } from '../../viewport/remote-desktop-viewport-claim'
 import { deferTerminalGeometryMutationDuringRebuild } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-rebuild'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PtySizing, PaneSessionBase } from '../pane-session-field-groups'
 
-export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
+// Hidden (display:none) worktrees collapse panes to 0x0, where fit proposals clamp to 2x1; reporting that would poison desktop restore baselines.
+function readVisibleProposedTerminalGrid(
+  session: Pick<ConnectPanePtySession, 'readPaneSize' | 'readProposedTerminalGrid'>
+): { cols: number; rows: number } | null {
+  const paneSize = session.readPaneSize()
+  if (paneSize && (paneSize.width <= 0 || paneSize.height <= 0)) {
+    return null
+  }
+  return session.readProposedTerminalGrid()
+}
+
+export type PtyResizeGeometry = {
+  ptySizeReconcileHandle: PtySizeReconcileHandle | null
+  pendingGeometryReportRaf: number | null
+  lastObservedDesktopGrid: { cols: number; rows: number } | null
+  handleObservedPaneGeometry: () => void
+  geometryReportObserver: ResizeObserver | null
+  reconcilePtySizeAfterSpawn: (ptyId: string, spawnCols: number, spawnRows: number) => void
+  cancelScheduledConnectFrame: () => void
+}
+
+type PtyResizeGeometrySession = PaneSessionBase &
+  PtySizing &
+  Pick<ConnectPanePtySession, 'liveScrollbackRestore' | 'connectFrame'>
+
+export function installPtyResizeGeometry(session: PtyResizeGeometrySession): void {
   session.handleObservedPaneGeometry = (): void => {
     session.pendingGeometryReportRaf = null
     if (session.disposed) {
@@ -30,7 +59,7 @@ export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
     const currentPtyId = session.transport.getPtyId()
     if (!currentPtyId) {
       // Initial ResizeObserver measurements can precede binding; retain them so the first focused resize still claims ownership.
-      const proposed = session.readProposedTerminalGrid()
+      const proposed = readVisibleProposedTerminalGrid(session)
       if (proposed) {
         session.lastObservedDesktopGrid = proposed
       }
@@ -53,13 +82,8 @@ export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
       )
       return
     }
-    let proposed: { cols: number; rows: number } | undefined
-    try {
-      proposed = session.pane.fitAddon.proposeDimensions()
-    } catch {
-      proposed = undefined
-    }
-    if (!proposed || proposed.cols <= 0 || proposed.rows <= 0) {
+    const proposed = readVisibleProposedTerminalGrid(session)
+    if (!proposed) {
       return
     }
     const priorProposed = session.lastObservedDesktopGrid

@@ -10,6 +10,7 @@ export type BrowserGuestToolsTransport = Pick<
   | 'cancelGrab'
   | 'captureSelectionScreenshot'
   | 'extractHoverPayload'
+  | 'navigateGrabSelection'
   | 'setAnnotationViewportBridge'
   | 'onGrabModeToggle'
   | 'onGrabActionShortcut'
@@ -24,6 +25,9 @@ export const ipcBrowserGuestToolsTransport: BrowserGuestToolsTransport = {
   cancelGrab: (args) => window.api.browser.cancelGrab(args),
   captureSelectionScreenshot: (args) => window.api.browser.captureSelectionScreenshot(args),
   extractHoverPayload: (args) => window.api.browser.extractHoverPayload(args),
+  navigateGrabSelection: (args) =>
+    window.api.browser.navigateGrabSelection?.(args) ??
+    Promise.resolve({ ok: false, reason: 'Navigation unavailable' }),
   setAnnotationViewportBridge: (args) => window.api.browser.setAnnotationViewportBridge(args),
   // Main forwards the chords a focused local guest swallows.
   onGrabModeToggle: (callback) => window.api.browser.onGrabModeToggle(callback),

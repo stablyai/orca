@@ -1,13 +1,25 @@
-import { journalDomainPublicCursor } from './journal-domain-context-replacement'
-import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
+import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { latestJournalToolTurn } from './journal-domain-latest-task-list'
+import { journalDomainPublicCursor } from './context-epochs/journal-domain-context-replacement'
+import { claimJournalSqlItemInputs } from './items/journal-sql-item-claims'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemForWire } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
+import { journalPreviewSkeleton } from './items/journal-preview-item-projection'
 import type Database from '../../sqlite/sync-database'
-import type { JournalWriterCommand } from './journal-writer-command'
-import type { JournalWriterCommit, JournalWriterPublication } from './journal-writer-changes'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
+import {
+  journalPlanWrite,
+  type JournalWriterCommit,
+  type JournalWriterPublication
+} from './writing/journal-writer-changes'
 import { applyJournalWriterEffect, type JournalWriterCoordinate } from './journal-writer-effects'
-import { readJournalDomainQueueRevision } from './journal-domain-queue-revision'
+import {
+  readJournalDomainQueueRevision,
+  readJournalDomainWaitingCardCount
+} from './queued-messages/journal-domain-queue-revision'
 
 export function finishJournalSqlCommand(
   db: Database.Database,
@@ -48,7 +60,25 @@ export function finishJournalSqlCommand(
       )
     : []
   // Main-thread commit consumers only inspect metadata/placements; shorten oversized bodies before postMessage.
-  const boundedItems = result.items.map((item) => agentJournalItemForWire(item).item)
+  // A history catch-up publishes a whole import at once, so its messages go as skeletons.
+  const historyCatchUp = isHistoryCatchUp(command)
+  let planWrite: JournalWriterCommit['planWrite']
+  const boundedItems = result.items.map((item) => {
+    const write = item.body.kind === 'tool-call' && nativeChatTaskListTool(item.body.name)
+    const removal =
+      !planWrite &&
+      item.body.kind === 'status' &&
+      item.turnScope?.kind === 'turn' &&
+      readAntigravityPlanFrame(item.body.providerFrame)?.kind === 'removed' &&
+      latestJournalToolTurn(db, command.target.sessionId, physicalEpoch) ===
+        item.turnScope.turnItemId
+    if ((write || removal) && isRootAgentJournalItem(item)) {
+      planWrite = journalPlanWrite(item, cursor.epoch)
+    }
+    return historyCatchUp && item.body.kind === 'message'
+      ? journalPreviewSkeleton(item)
+      : agentJournalItemForWire(item).item
+  })
   const publication: JournalWriterPublication = {
     ...(result.resetPrompts || command.operation.kind === 'epoch-replace'
       ? { resetPrompts: true as const }
@@ -70,14 +100,22 @@ export function finishJournalSqlCommand(
     referencedUploads: claims.referencedUploads
   }
   const queue = readJournalDomainQueueRevision(db, command.target.sessionId)
+  const queueWaitingCount = commandMayChangeWaitingCards(
+    command.operation.kind,
+    result.cards.length
+  )
+    ? readJournalDomainWaitingCardCount(db, command.target.sessionId, queue.epoch)
+    : undefined
   return {
     cursor,
+    ...(planWrite ? { planWrite } : {}),
     inputChanged:
       result.inputChanged ||
       coordinates.some(
         (position) => position.epoch === queue.epoch && position.seq === queue.revision
       ),
     queueRevision: `${queue.epoch}:${queue.revision}`,
+    ...(queueWaitingCount !== undefined ? { queueWaitingCount } : {}),
     keys: [],
     inputKeys: [],
     items: [
@@ -100,6 +138,15 @@ export function finishJournalSqlCommand(
     effects,
     ...(receiptWritten && command.effects ? { receiptWritten: true as const } : {})
   }
+}
+
+function isHistoryCatchUp(command: JournalWriterCommand): boolean {
+  return (
+    command.operation.kind === 'steps' &&
+    command.operation.steps.some(
+      (step) => step.kind === 'settlement' && step.resolution.kind === 'history-catch-up'
+    )
+  )
 }
 
 function publicJournalSqlValue(
@@ -157,4 +204,62 @@ export function journalSqlInputCoordinates(
     epoch,
     seq: position.cursor.sequence
   }))
+}
+
+function commandMayChangeWaitingCards(
+  kind: JournalWriterCommand['operation']['kind'],
+  cardChanges: number
+): boolean {
+  if (cardChanges > 0) {
+    return true
+  }
+  switch (kind) {
+    case 'open':
+    case 'fork-install':
+    case 'epoch-replace':
+    case 'context-clear':
+    case 'queue-insert':
+    case 'queue-update':
+    case 'queue-hold':
+    case 'queue-return':
+    case 'queue-withdraw':
+    case 'queue-move':
+    case 'queue-steer':
+    case 'automatic-submission':
+    case 'queue-batch':
+    case 'send-admission':
+    case 'submission':
+    case 'dispatch':
+    case 'handover':
+    case 'accept-late':
+    case 'late-dispatch':
+    case 'pending-unknown':
+    case 'pending-reject':
+    case 'queued-reject':
+    case 'hold-unsent':
+    case 'stop-accept':
+      return true
+    case 'command-open':
+    case 'command-settle':
+    case 'context-rewind':
+    case 'dead-generation-settle':
+    case 'edit-lease':
+    case 'goal-withdraw':
+    case 'item':
+    case 'item-claiming':
+    case 'lifecycle':
+    case 'prompt-mutate':
+    case 'queue-reopen':
+    case 'queue-reopen-mark':
+    case 'queue-resume':
+    case 'rewind-cut':
+    case 'shutdown-cut':
+    case 'stale-settle':
+    case 'start-failure-settle':
+    case 'steps':
+    case 'stop':
+    case 'tombstone':
+    case 'unheld-turns-settle':
+      return false
+  }
 }

@@ -6,7 +6,7 @@ import { useShellStorage } from '../../../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../../storage/mirrored-storage-keys'
 import { typography } from '../../../theme/mobile-theme'
 import { serifFontFamily } from '../../../theme/mobile-serif-font'
-import { CHAT_PROSE_SCALE } from '../transcript/messages/mobile-native-chat-message-styles'
+import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
 
 export const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
 // Builds from the serif-default change honor a saved `font: 'system'` only with this mark, so saves keep it.
@@ -26,7 +26,7 @@ export type NativeChatTextSettings = {
 }
 
 export const NATIVE_CHAT_TEXT_SIZE_MIN = 11
-export const NATIVE_CHAT_TEXT_SIZE_MAX = 24
+export const NATIVE_CHAT_TEXT_SIZE_MAX = 28
 const BASE_TEXT_SIZE = 14
 const DEFAULT_FONT: NativeChatFont = 'system'
 const TABLET_TEXT_SIZE = 16
@@ -102,7 +102,7 @@ let snapshot: Snapshot = {
 let changeCount = 0
 let writes: Promise<void> = Promise.resolve()
 let watchingScreen = false
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function adopt(settings: NativeChatTextSettings | null): void {
   const next = settings ?? defaultNativeChatTextSettings()
@@ -117,9 +117,7 @@ function adopt(settings: NativeChatTextSettings | null): void {
     return
   }
   snapshot = { settings: next, stored }
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 // A foldable's default follows the screen it is on, until a size is saved.
@@ -211,16 +209,9 @@ export function resetNativeChatTextSettings(): Promise<void> {
   return persist(null, null)
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
 /** The settings, and whether any are saved (Reset has nothing to do otherwise). */
 export function useNativeChatTextSettingsSnapshot(): Snapshot {
-  return useSyncExternalStore(subscribe, () => snapshot)
+  return useSyncExternalStore(listeners.subscribe, () => snapshot)
 }
 
 export function useNativeChatTextSettings(): NativeChatTextSettings {
@@ -246,15 +237,13 @@ export function nativeChatFontFamily(font: NativeChatFont): string | undefined {
   return font === 'serif' ? serifFontFamily : font === 'mono' ? typography.monoFamily : undefined
 }
 
-// The serif reads a size smaller than the system face, so replies set in it take 17 pt at the default size.
-const SERIF_PROSE_SCALE = 17 / 13
-
-/** Markdown props for message prose: the chat's larger prose scale, the chosen face and spacing.
- *  The face is for agent replies; your own messages keep the system face, as the composer does. */
+/** Markdown props for message prose: the chat's type roles at the reader's size, the chosen face and
+ *  spacing. The face is for agent replies; your own messages keep the system face, as the composer does. */
 export function useNativeChatProseText(
   fontScale: number,
   mine = false
 ): {
+  ramp: 'chat'
   textScale: number
   fontFamily: string | undefined
   lineSpacing: number
@@ -262,7 +251,9 @@ export function useNativeChatProseText(
   const { font, lineSpacing } = useNativeChatTextSettings()
   const face = mine ? 'system' : font
   return {
-    textScale: (face === 'serif' ? SERIF_PROSE_SCALE : CHAT_PROSE_SCALE) * fontScale,
+    ramp: 'chat',
+    // Every face reads at the chat ramp's one size.
+    textScale: fontScale,
     fontFamily: nativeChatFontFamily(face),
     lineSpacing: LINE_SPACING[lineSpacing]
   }

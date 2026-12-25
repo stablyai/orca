@@ -1,3 +1,4 @@
+import { createDraftOverlay } from '../../../status-transaction/draft-overlay'
 import {
   recordDraft,
   replaceRecordEntries,
@@ -11,8 +12,7 @@ import {
 } from './agent-status-batch-update'
 import { projectAgentPaneConversation } from '../conversation/agent-pane-conversation'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type {
   AgentStatusBatchTransaction,
   AgentStatusBatchUpdate,
@@ -30,6 +30,7 @@ export type AgentStatusStateUpdate =
 
 export type AgentStatusRuntime = {
   projectConversation: typeof projectAgentPaneConversation
+  storeOwner: { getState: () => AppState }
   get: () => AppState
   subscribeAgentStatusChanges: (listener: AgentStatusChangeListener) => () => void
   set: (update: AgentStatusStateUpdate) => void
@@ -44,8 +45,8 @@ export type AgentStatusRuntime = {
 }
 
 export function createAgentStatusRuntime(
-  storeSet: Parameters<StateCreator<AppState>>[0],
-  storeGet: Parameters<StateCreator<AppState>>[1],
+  storeSet: AppStoreSet,
+  storeGet: AppStoreGet,
   getActions: () => Pick<
     AgentStatusSlice,
     'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus'
@@ -229,7 +230,7 @@ export function createAgentStatusRuntime(
     const paneKeys = new Set<string>()
     batchedPaneKeys = paneKeys
     const revisionAtStart = batchedAgentStatusRevision
-    batchedAgentStatusState = { ...initialState }
+    batchedAgentStatusState = createDraftOverlay(initialState, Object.create(null))
     batchedAgentStatusTouchedKeys = touchedKeys
     batchedAgentStatusEffects = []
     batchedGeneratedTabTitleUpdates = []
@@ -303,6 +304,7 @@ export function createAgentStatusRuntime(
   return {
     projectConversation,
     subscribeAgentStatusChanges,
+    storeOwner: { getState: storeGet },
     get,
     set,
     runAfterCommit,

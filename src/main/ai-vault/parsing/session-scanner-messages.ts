@@ -25,15 +25,21 @@ export function addSessionContent(
   role: AiVaultSessionPreviewMessage['role'],
   content: unknown,
   timestamp?: unknown,
-  options?: SessionMessageOptions
+  options?: SessionMessageOptions & {
+    /** Content for the first prompt and preview; transcript messages keep the stored content. */
+    displayContent?: unknown
+  }
 ): boolean {
-  return addDecodedSessionMessage(
-    accumulator,
-    decodeSessionMessage(role, content, timestampIso(timestamp), {
-      includeTools: accumulator.messages.active
-    }),
-    options
-  )
+  const iso = timestampIso(timestamp)
+  const message = decodeSessionMessage(role, content, iso, {
+    includeTools: accumulator.messages.active
+  })
+  const displayContent = options?.displayContent
+  const display =
+    displayContent === undefined || displayContent === content
+      ? message
+      : decodeSessionMessage(role, displayContent, iso, { includeTools: false })
+  return addDecodedSessionMessage(accumulator, message, options, display)
 }
 
 export function addSessionText(
@@ -50,9 +56,10 @@ export function addSessionText(
 export function addDecodedSessionMessage(
   accumulator: SessionAccumulator,
   message: DecodedSessionMessage,
-  options?: SessionMessageOptions
+  options?: SessionMessageOptions,
+  display: DecodedSessionMessage = message
 ): boolean {
-  const textParts = message.blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []))
+  const textParts = display.blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []))
   if (
     message.role === 'user' &&
     options?.seedFirstUserPrompt !== false &&

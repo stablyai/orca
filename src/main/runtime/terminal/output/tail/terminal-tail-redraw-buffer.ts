@@ -3,6 +3,7 @@ import {
   parseAnsiControlSequence
 } from '../terminal-ansi-normalization'
 import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { clampTerminalPreviewCursor } from './terminal-tail-line-controls'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 import {
@@ -24,6 +25,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
+  droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
@@ -40,6 +42,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   let newlyCompletedLineCharacters = 0
   let newlyCompletedLineStart = 0
   let truncated = previousPartialWasCapped
+  let droppedLeadingRows = false
 
   const retainNewlyCompletedLine = (line: string): void => {
     newlyCompletedLines.push(line)
@@ -72,6 +75,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     }
     trimmedRows += excess
     truncated = true
+    droppedLeadingRows = true
     // Batch front splices to avoid O(lines × MAX_TAIL_LINES) work when one chunk replays long history.
     if (trimmedRows >= MAX_TAIL_LINES) {
       spliceTrimmedRows()
@@ -162,6 +166,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     cursorRow,
     cursorColumn,
     truncated,
+    droppedLeadingRows,
     newCompleteLines,
     newlyCompletedLineStart > 0
       ? newlyCompletedLines.slice(newlyCompletedLineStart)
@@ -183,6 +188,7 @@ function finalizeRetainedTerminalRows(
   cursorRow: number,
   cursorColumn: number,
   initialTruncated: boolean,
+  initialDroppedLeadingRows: boolean,
   newCompleteLines: number,
   newlyCompletedLines: string[]
 ): {
@@ -190,10 +196,12 @@ function finalizeRetainedTerminalRows(
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
+  droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
   let truncated = initialTruncated
+  let droppedLeadingRows = initialDroppedLeadingRows
   let retainedRows = rows.map((row) => ({
     text: retainedRowSnapshot(row),
     completed: row.completed
@@ -204,6 +212,7 @@ function finalizeRetainedTerminalRows(
     retainedRows = retainedRows.slice(removeCount)
     cursorRow = Math.max(0, cursorRow - removeCount)
     truncated = true
+    droppedLeadingRows = true
   }
 
   let totalChars = retainedRows.reduce((sum, row) => sum + row.text.length, 0)
@@ -216,6 +225,7 @@ function finalizeRetainedTerminalRows(
     retainedRows = retainedRows.slice(trimStartIndex)
     cursorRow = Math.max(0, cursorRow - trimStartIndex)
     truncated = true
+    droppedLeadingRows = true
   }
   while (
     retainedRows.length > 1 &&
@@ -233,12 +243,13 @@ function finalizeRetainedTerminalRows(
   )
 
   if (partialLine.length > MAX_TAIL_PARTIAL_CHARS) {
-    partialLine = partialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
+    partialLine = sliceTailAtCodeUnitLimit(partialLine, MAX_TAIL_PARTIAL_CHARS)
     truncated = true
   }
   if (lines.length > MAX_TAIL_LINES) {
     lines = lines.slice(lines.length - MAX_TAIL_LINES)
     truncated = true
+    droppedLeadingRows = true
   }
   const outputRowCount = lines.length + 1
   const defaultCursorRow = outputRowCount - 1
@@ -257,6 +268,7 @@ function finalizeRetainedTerminalRows(
     partialLine: ownRetainedString(partialLine),
     redrawCursor,
     truncated,
+    droppedLeadingRows,
     newCompleteLines,
     newlyCompletedLines
   }

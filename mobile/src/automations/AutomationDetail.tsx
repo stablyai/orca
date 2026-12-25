@@ -16,7 +16,6 @@ import {
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListRow } from '../components/list/ListGroup'
-import { useBackClaim } from '../navigation/use-back-claim'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { automationNextRunShortLabel } from './automation-next-run-label'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
@@ -36,7 +35,6 @@ export function AutomationDetail(props: {
   client: RpcClient | null
   disabled: boolean
   projectName: string | undefined
-  onBack: () => void
   onToggle: (enabled: boolean) => void
   /** Opens the editor on the section a row shows. */
   onEdit: (section: AutomationEditorSection) => void
@@ -44,11 +42,6 @@ export function AutomationDetail(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { automation, item } = props.row
-  // Back returns to the list, as the bar's back button does.
-  useBackClaim(() => {
-    props.onBack()
-    return true
-  })
   const client = props.client
   const [inventory, setInventory] = useState<{
     client: RpcClient
@@ -135,7 +128,7 @@ export function AutomationDetail(props: {
   const unavailable = t('automations.mobile.unavailable', 'Unavailable')
   const editable = !props.disabled && item.selector.kind !== 'orphan'
   const drill = (section: AutomationEditorSection) =>
-    editable ? { navigates: true, onPress: () => props.onEdit(section) } : {}
+    editable ? { picker: true, onPress: () => props.onEdit(section) } : {}
   return (
     <>
       {item.selector.kind === 'orphan' ? (
@@ -186,7 +179,11 @@ export function AutomationDetail(props: {
         />
       </SettingsSection>
       <SettingsSection title={t('automations.mobile.instructions', 'Instructions')}>
-        <ListRow title={automation.prompt} wrapTitle {...drill('prompt')} />
+        <ListRow
+          title={automation.prompt}
+          wrapTitle
+          onPress={editable ? () => props.onEdit('prompt') : undefined}
+        />
       </SettingsSection>
     </>
   )

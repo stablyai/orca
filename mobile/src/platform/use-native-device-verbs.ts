@@ -1,6 +1,12 @@
-import { useEffect, useMemo } from 'react'
-import type { BridgeNativeVerb } from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type {
+  BridgeHostFileVerb,
+  BridgeNativeVerb
+} from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import type { BRIDGE_STORE_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-store-verb'
+import { BRIDGE_SHARED_AGENTS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-shared-agents-verb'
+import { serveSharedAgentsVerb } from '../bots/shared-agents/shared-agents-verb-server'
+import { phoneSharedAgents } from '../bots/shared-agents/phone-shared-agents'
 import { useMediaHandleRegistry } from '../mobile-web-shell/native-capabilities/use-media-handle-registry'
 import { createNativeAudioCapture } from './audio-capture/native-audio'
 import {
@@ -20,22 +26,26 @@ import { directPairingInstallationIds } from '../host-descriptors/direct-pairing
 
 export type NativeDeviceVerb = Exclude<
   BridgeNativeVerb,
-  | 'native.storage.read'
-  | 'native.pdf.view'
-  | 'native.file.share'
-  | 'native.image.act'
-  | typeof BRIDGE_STORE_VERB
+  'native.storage.read' | BridgeHostFileVerb | 'native.image.act' | typeof BRIDGE_STORE_VERB
 >
 
 // Tie stateful audio/media handlers to the page session so replacement documents cannot inherit abandoned microphones or staged handles.
 export function useNativeDeviceVerbs(
   sessionId: string | null,
-  // The page's own host: a direct pairing counts only if it reaches as far as this host relays.
-  hostId: string
+  // The page's own computer: its shared agents and direct pairings are the ones the page reads.
+  hostId: string,
+  reportsSkippedMedia: boolean
 ): (verb: NativeDeviceVerb, params: unknown) => Promise<unknown> {
+  const reportsSkippedMediaRef = useRef(reportsSkippedMedia)
+  useLayoutEffect(() => {
+    reportsSkippedMediaRef.current = reportsSkippedMedia
+  }, [reportsSkippedMedia])
   const registry = useMediaHandleRegistry({ sessionId, discard: discardStagedMedia })
   const serveMedia = useMemo(
-    () => createNativeMediaVerbServer(nativeMediaDeviceDeps(registry)),
+    () =>
+      createNativeMediaVerbServer(
+        nativeMediaDeviceDeps(registry, () => reportsSkippedMediaRef.current)
+      ),
     [registry]
   )
   // A new session is a new document; close any mic its predecessor left open.
@@ -59,6 +69,9 @@ export function useNativeDeviceVerbs(
       }
       if (verb === 'native.a11y.announce') {
         return Promise.resolve(serveNativeAnnounceVerb(params))
+      }
+      if (verb === BRIDGE_SHARED_AGENTS_VERB) {
+        return serveSharedAgentsVerb(phoneSharedAgents(), hostId, params)
       }
       if (verb === 'native.link.open') {
         return serveNativeLinkOpenVerb(params)

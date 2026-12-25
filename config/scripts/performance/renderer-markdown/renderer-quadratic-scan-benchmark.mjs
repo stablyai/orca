@@ -144,7 +144,7 @@ const { buildSourceControlTree } = await importShared(
 const { normalizeRelativePath, splitPathSegments } = await importShared(
   'file-access/cross-platform-path.ts'
 )
-const { compareFileNames } = await importShared('file-name-sort.ts')
+const { compareFileNames } = await importShared('file-listing/file-name-sort.ts')
 
 const changedEntries = Array.from({ length: CHANGED_FILES }, (_, index) => ({
   path: `src/area-${index % 20}/module-${index % 60}/nested/deep/part-${index % 7}/file-${index}.ts`

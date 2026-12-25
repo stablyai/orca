@@ -8,6 +8,7 @@ import {
   applyJsonlCursorBytes,
   planJsonlRead,
   TRANSCRIPT_LINE_MAX_BYTES,
+  TRANSCRIPT_READ_MAX_BYTES,
   type JsonlCursor
 } from './codex-rollout-jsonl-format'
 
@@ -80,6 +81,30 @@ describe('readJsonlCursorBytes', () => {
 })
 
 describe('applyJsonlCursorBytes', () => {
+  it('preserves multibyte text across incremental and overlapping reads', () => {
+    const bytes = Buffer.from('{"message":"é中🪐"}\n')
+    for (let split = 1; split < bytes.length; split++) {
+      const cursor = { filePath: 'rollout.jsonl', offset: 0, carry: '' }
+      const full = { ...planJsonlRead(cursor, bytes.length), bytes }
+      const prefix = { ...planJsonlRead(cursor, split), bytes: bytes.subarray(0, split) }
+      expect(applyJsonlCursorBytes(cursor, prefix)).toEqual([])
+      expect(applyJsonlCursorBytes(cursor, full)).toEqual([{ message: 'é中🪐' }])
+      expect(cursor.offset).toBe(bytes.length)
+    }
+  })
+
+  it('completes a split code point even when the next append fills the read window', () => {
+    const cursor = { filePath: 'rollout.jsonl', offset: 0, carry: '' }
+    const line = Buffer.from('{"text":"é"}\n')
+    const split = line.indexOf('é') + 1
+    const prefix = { ...planJsonlRead(cursor, split), bytes: line.subarray(0, split) }
+    expect(applyJsonlCursorBytes(cursor, prefix)).toEqual([])
+    const rest = Buffer.alloc(TRANSCRIPT_READ_MAX_BYTES, 0x20)
+    line.copy(rest, 0, split)
+    const next = planJsonlRead(cursor, split + rest.length)
+    expect(applyJsonlCursorBytes(cursor, { ...next, bytes: rest })).toEqual([{ text: 'é' }])
+  })
+
   it('drops an unfinished line once it outgrows the line limit and resumes after its newline', () => {
     const cursor = { filePath: 'rollout.jsonl', offset: 0, carry: '' }
     const append = (text: string) => {

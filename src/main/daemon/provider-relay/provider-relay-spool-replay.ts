@@ -1,6 +1,9 @@
 import { createReadStream } from 'node:fs'
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import type { SpoolFile } from './provider-relay-spool-file'
 import type { SpoolFileIndex } from './provider-relay-spool-file-index'
+import type { HeldRecord } from './provider-relay-spool-memory'
+import type { SpoolReaderSlot } from './provider-relay-spool-reader-slot'
 import { parseSpoolRow } from './provider-relay-spool-row'
 
 const REPLAY_READ_CHUNK_BYTES = 64 * 1024
@@ -160,4 +163,84 @@ export async function replayMemoryTail(replay: MemoryTailReplay): Promise<number
       return null
     }
   }
+}
+
+/** Replays a legacy attach (spool file then memory tail) using origin/main wait/replay semantics. */
+export async function runSpoolLegacyAttach(replay: {
+  path: string
+  fromSeq: number
+  acked: () => number
+  nextSeq: () => number
+  file: Pick<SpoolFile, 'index' | 'waitForWrites'>
+  memory: { readonly records: readonly HeldRecord[]; readonly head: number }
+  reader: SpoolReaderSlot
+  current: () => boolean
+  setCancel: (cancel: () => void) => void
+  deliver: (record: ProviderRelayRecord) => void
+  drained?: () => Promise<void>
+  onLost: (fileLast: number) => void
+  onCaughtUp: () => void
+}): Promise<number> {
+  let cancelStep = (): void => {}
+  const superseded = new Promise<void>((resolve) => {
+    replay.setCancel(() => {
+      cancelStep()
+      resolve()
+    })
+  })
+  // Writes are waited for only when the file holds records this replay reads.
+  if (replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())) {
+    const wait = replay.file.waitForWrites()
+    cancelStep = wait.cancel
+    await wait.done
+    // A stale reader stalled on the disk is waited out rather than joined by another.
+    while (
+      replay.reader.reading &&
+      replay.current() &&
+      replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())
+    ) {
+      const waiting = replay.reader.waitForReader()
+      cancelStep = waiting.cancel
+      await waiting.done
+    }
+    // A superseded attach reads nothing, so a stalled write can't make each one reread the file.
+    if (!replay.current()) {
+      return replay.nextSeq() - 1
+    }
+  }
+  let after = Math.max(replay.fromSeq, replay.acked())
+  // The highest seq the file should hold whole; a write that failed partway was taken out of it.
+  const fileLast = replay.file.index.lastSeq
+  const file: Awaited<ReturnType<typeof replaySpoolFileRecords>> =
+    fileLast > after
+      ? // A read stalled on the disk sends nothing more once superseded, and the call returns.
+        await replay.reader.track(
+          replaySpoolFileRecords({
+            path: replay.path,
+            after,
+            index: replay.file.index,
+            current: replay.current,
+            deliver: replay.deliver,
+            drained: replay.drained
+          }),
+          superseded,
+          { outcome: 'stale', highest: after }
+        )
+      : { outcome: 'done', highest: after }
+  if (file.outcome === 'lost' && replay.current()) {
+    replay.onLost(fileLast)
+  } else if (file.outcome !== 'done' || !replay.current()) {
+    return replay.nextSeq() - 1
+  }
+  after = file.highest
+  const tail = await replayMemoryTail({
+    memory: () => replay.memory.records,
+    head: replay.memory.head,
+    after,
+    current: replay.current,
+    deliver: replay.deliver,
+    drained: replay.drained,
+    caughtUp: replay.onCaughtUp
+  })
+  return tail === null ? replay.nextSeq() - 1 : Math.min(tail, replay.nextSeq() - 1)
 }

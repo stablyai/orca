@@ -161,13 +161,64 @@ async function fetchText(url) {
   return response.text()
 }
 
+const DOWNLOAD_BUDGET_MS = 600_000
+const DOWNLOAD_STALL_MS = 60_000
+const DOWNLOAD_ATTEMPTS = 3
+
+/** Drops a connection that sends no bytes for a minute and retries, all within one 10-minute budget. */
 export async function download(url, destination) {
-  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(600_000) })
-  if (!response.ok || !response.body) {
-    await response.body?.cancel()
-    throw new Error(`GET ${url} failed: ${response.status} ${response.statusText}`)
+  const deadline = AbortSignal.timeout(DOWNLOAD_BUDGET_MS)
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await downloadAttempt(url, destination, deadline)
+      return
+    } catch (error) {
+      const clientError = error.status >= 400 && error.status < 500 && error.status !== 429
+      if (clientError || deadline.aborted || attempt === DOWNLOAD_ATTEMPTS) {
+        throw new Error(`GET ${url} failed after ${attempt} attempt(s): ${error.message}`, {
+          cause: error
+        })
+      }
+      console.warn(`GET ${url} attempt ${attempt} failed (${error.message}); retrying`)
+    }
   }
-  await pipeline(Readable.fromWeb(response.body), createWriteStream(destination))
+}
+
+async function downloadAttempt(url, destination, deadline) {
+  const stall = new AbortController()
+  let timer
+  const rearm = () => {
+    clearTimeout(timer)
+    timer = setTimeout(
+      () => stall.abort(new Error(`no bytes received for ${DOWNLOAD_STALL_MS / 1000}s`)),
+      DOWNLOAD_STALL_MS
+    )
+  }
+  rearm()
+  try {
+    const response = await fetch(url, {
+      redirect: 'follow',
+      signal: AbortSignal.any([deadline, stall.signal])
+    })
+    if (!response.ok || !response.body) {
+      await response.body?.cancel()
+      throw Object.assign(new Error(`${response.status} ${response.statusText}`), {
+        status: response.status
+      })
+    }
+    await pipeline(
+      Readable.fromWeb(response.body),
+      async function* (chunks) {
+        for await (const chunk of chunks) {
+          rearm()
+          yield chunk
+        }
+      },
+      createWriteStream(destination)
+    )
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function sha256File(path) {
@@ -254,7 +305,7 @@ async function pinTarget({ version, napi, target, workDir, officialHashes, unoff
   const archive = nodeDistArchiveName(version, target)
   const selected = selectAssetSource(archive, officialHashes, unofficialHashes)
   if (!selected) {
-    // Why fail: a bump must not ship with a target that has no runtime (design D1 risks).
+    // Why fail: a bump must not ship with a target that has no runtime.
     throw new Error(`No published ${archive} for ${target}; the pin cannot move to ${version}`)
   }
   const archivePath = join(workDir, archive)

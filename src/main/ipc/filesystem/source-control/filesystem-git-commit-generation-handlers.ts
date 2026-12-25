@@ -2,7 +2,6 @@ import {
   textGenerationFailure,
   textGenerationFailureCodeFields
 } from '../../../../shared/text-generation/text-generation-failure-copy'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -33,7 +32,7 @@ import {
 
 export function registerFilesystemGitCommitGenerationHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, commitMessageAgentEnv } = context
   ipc.handle(
@@ -114,7 +113,11 @@ export function registerFilesystemGitCommitGenerationHandlers(
             getLocalAgentRuntimeTarget(gitOptions)
           )
           if (!localEnv.ok) {
-            return { success: false, error: localEnv.error }
+            return {
+              success: false,
+              error: localEnv.error,
+              ...textGenerationFailureCodeFields(localEnv)
+            }
           }
           if (isCanceled()) {
             return CANCELED_GENERATION_RESULT

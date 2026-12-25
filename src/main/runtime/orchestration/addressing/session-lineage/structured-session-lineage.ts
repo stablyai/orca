@@ -3,11 +3,18 @@
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHostScope } from '../../terminal-authority/structured-sessions/structured-worker-identity'
+import {
+  workspaceConversationKeys,
+  type AgentSessionConversationKeys
+} from '../../../agent-session/records/agent-session-conversation-key-index'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export type AgentSessionRecordReader = {
   getRecord: (sessionId: string) => AgentSessionConversationView | null
   listRecords: () => AgentSessionConversationView[]
+  /** One workspace's records in `listRecords` order, from the store's index; absent on readers without
+   *  one, which filter `listRecords`. */
+  listRecordsInWorkspace?: (workspaceId: string) => AgentSessionConversationView[]
   isSessionUnreadable?: (sessionId: string) => boolean
   /** Absent on a store that predates tab visibility; every session then counts as open. */
   getVisibleSessionTabIndex?: () => { present: boolean; sessionIds: string[] }
@@ -19,6 +26,8 @@ export type AgentSessionRecordReader = {
   senderIdentityRevision?: () => number
   /** The sessions a committed /clear continued into this one, from the store's in-memory index. */
   listClearedFrom?: (sessionId: string) => readonly string[]
+  /** The latest session a committed /clear continued into this one, in O(1) without copying. */
+  latestClearedFrom?: (sessionId: string) => string | null
   /** One session's tab is gone from an index that exists; false while no index exists. */
   isSessionTabRetired?: (sessionId: string) => boolean
   /** Changes identity only when records join or leave or a /clear links them, so lookups derived from
@@ -47,12 +56,17 @@ export function readAgentSessionRecordStore(): AgentSessionRecordReader | null {
 export function conversationRecordReader(store: {
   getConversation: AgentSessionRecordReader['getRecord']
   listConversations: AgentSessionRecordReader['listRecords']
+  conversationsKeyedBy?: (
+    keys: AgentSessionConversationKeys,
+    key: string
+  ) => AgentSessionConversationView[]
   isSessionUnreadable?: AgentSessionRecordReader['isSessionUnreadable']
   getVisibleSessionTabIndex: NonNullable<AgentSessionRecordReader['getVisibleSessionTabIndex']>
   isSessionInBackground?: AgentSessionRecordReader['isSessionInBackground']
   senderIdentityRevision?: () => number
   listVisibleSessionIds?: () => string[]
   listClearedFrom?: (sessionId: string) => readonly string[]
+  latestClearedFrom?: (sessionId: string) => string | null
   isSessionTabRetired?: AgentSessionRecordReader['isSessionTabRetired']
   lineageRevision?: AgentSessionRecordReader['lineageRevision']
   onRecordsChanged?: AgentSessionRecordReader['onRecordsChanged']
@@ -60,10 +74,17 @@ export function conversationRecordReader(store: {
   recordStamp?: AgentSessionRecordReader['recordStamp']
   providerAliasOwner?: AgentSessionRecordReader['providerAliasOwner']
 }): AgentSessionRecordReader {
+  const keyed = store.conversationsKeyedBy
   return {
     getRecord: store.getConversation,
     isSessionUnreadable: store.isSessionUnreadable,
     listRecords: store.listConversations,
+    ...(keyed
+      ? {
+          listRecordsInWorkspace: (workspaceId: string) =>
+            keyed(workspaceConversationKeys, workspaceId)
+        }
+      : {}),
     getVisibleSessionTabIndex: store.getVisibleSessionTabIndex,
     isSessionInBackground: store.isSessionInBackground,
     ...(store.listVisibleSessionIds ? { listVisibleSessionIds: store.listVisibleSessionIds } : {}),
@@ -71,6 +92,7 @@ export function conversationRecordReader(store: {
       ? { senderIdentityRevision: store.senderIdentityRevision }
       : {}),
     ...(store.listClearedFrom ? { listClearedFrom: store.listClearedFrom } : {}),
+    ...(store.latestClearedFrom ? { latestClearedFrom: store.latestClearedFrom } : {}),
     isSessionTabRetired: store.isSessionTabRetired,
     lineageRevision: store.lineageRevision,
     ...(store.onRecordsChanged ? { onRecordsChanged: store.onRecordsChanged } : {}),

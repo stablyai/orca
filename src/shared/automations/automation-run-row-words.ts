@@ -1,6 +1,7 @@
 // What an automation run's row says, from Orca's own record of the run. The desktop translates each
 // phrase by its key; the phone reads the English.
 import type { AutomationRunMessage, AutomationRunMessageEvent } from './automation-run-message'
+import { SCHEDULED_START_WINDOW_MS } from './scheduling/automation-schedule-spread'
 import {
   AUTOMATION_RUN_COPY,
   type AutomationRunCopyKey,
@@ -119,8 +120,8 @@ export function lowerFirst(text: string): string {
   return /^\p{Lu}{2}|\p{Lo}/u.test(text) ? text : text.charAt(0).toLocaleLowerCase() + text.slice(1)
 }
 
-// A schedule more than a minute late (the computer slept) says when it was due.
-const LATE_MS = 60_000
+// A run later than its spread and one tick (the computer slept) says when it was due.
+const LATE_MS = SCHEDULED_START_WINDOW_MS
 
 function ranLate(
   run: AutomationRunMessage,
@@ -264,20 +265,4 @@ export function automationRunEventCopyText(
     ...(event.textShortened ? [say('shortened')] : []),
     ...(access ? [access] : [])
   ].join('\n')
-}
-
-/** The row's accessible name, built for the run rather than a heading. */
-export function automationRunAccessibleName(
-  input: { label: string; name: string; reason: string; time: string | null },
-  say: SayAutomationRun
-): string {
-  const { label, name, reason, time } = input
-  if (reason) {
-    return time
-      ? say('accessibleNameAt', { label, name, reason, time })
-      : say('accessibleName', { label, name, reason })
-  }
-  return time
-    ? say('accessibleNameNoReasonAt', { label, name, time })
-    : say('accessibleNameNoReason', { label, name })
 }

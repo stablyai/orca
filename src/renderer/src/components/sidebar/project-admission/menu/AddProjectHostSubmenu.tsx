@@ -18,12 +18,12 @@ import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
 import {
-  openWslHostsExperimentalSetting,
+  openWslHostsSetting,
   useWslHostsAcceptNewWork,
   useWslHostsPaused
 } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { sidebarHostDisplayLabel } from '../../worktree-list/controls/sidebar-host-options'
-import { getWslHostsPausedShortLabel } from '../../host-admission/wsl/wsl-host-row-status'
+import { getWslHostsPausedShortLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import {
   canConnectAddRepoHost,
   canSelectAddRepoHost
@@ -203,7 +203,7 @@ export function AddProjectHostSubmenu({
                       event.stopPropagation()
                       onSubOpenChange(false)
                       closeParentMenu()
-                      openWslHostsExperimentalSetting()
+                      openWslHostsSetting()
                     }}
                   >
                     {t('auto.components.sidebar.AddRepoHostSelector.turnOnWslHosts', 'Turn on')}
@@ -275,8 +275,8 @@ export function AddProjectHostSubmenu({
                       </span>
                       <span className="text-[11px] text-muted-foreground">
                         {t(
-                          'auto.components.sidebar.AddRepoHostSelector.addWslHostDetail',
-                          'Run an Orca server inside a WSL 2 distro. Experimental.'
+                          'auto.components.sidebar.AddRepoHostSelector.addWslHostDetailNative',
+                          'Run an Orca server inside a WSL 2 distro.'
                         )}
                       </span>
                     </span>

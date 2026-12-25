@@ -3,17 +3,10 @@ import {
   JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION,
   journalLegacyFileIdentityFromStat,
   journalLegacySourceReceiptOf,
-  type JournalLegacyFileIdentity,
   type JournalLegacySourceReceipt
 } from './journal-legacy-source-receipt'
 
-// Synchronous, for the journal SQL worker's open and reconcile only; main reads the receipt async.
-
-export function journalLegacyFileIdentity(filename: string): JournalLegacyFileIdentity {
-  return journalLegacyFileIdentityFromStat(
-    statSync(filename, { bigint: true, throwIfNoEntry: false })
-  )
-}
+// The journal writer uses synchronous receipts; main reads them asynchronously.
 
 /** Path stats avoid releasing another connection's process-wide SQLite locks on close. */
 export function captureJournalLegacySourceReceipt(filename: string): JournalLegacySourceReceipt {
@@ -23,7 +16,7 @@ export function captureJournalLegacySourceReceipt(filename: string): JournalLega
       return journalLegacySourceReceiptOf(main)
     }
     return journalLegacySourceReceiptOf(
-      journalLegacyFileIdentity(filename),
+      journalLegacyFileIdentityFromStat(main),
       statSync(`${filename}-wal`, { bigint: true, throwIfNoEntry: false })
     )
   } catch {

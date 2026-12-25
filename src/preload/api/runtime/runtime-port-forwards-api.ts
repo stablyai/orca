@@ -1,5 +1,6 @@
 /** A paired server's ports forwarded to this computer; desktop-only, so web clients leave it undefined. */
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
@@ -29,7 +30,11 @@ export type RuntimePortForwardsPreloadApi = {
     remotePort: number
     label?: string
     session?: string
+    /** Verify the server's forward tunnel attaches before returning the local port. */
+    verify?: boolean
   }) => Promise<{ entry: PortForwardEntry; created: boolean }>
+  /** Whether the host is a WSL distro here in mirrored networking, sharing this loopback. */
+  wslHostSharesLoopback?: (args: { environmentId: string }) => Promise<boolean>
   /** Ends a session: its forwards close and a pending ensure for it opens nothing. */
   endSession: (args: { session: string }) => Promise<void>
   /** Restored forwards that moved off a busy port here; each is returned to one caller, once. */
@@ -43,6 +48,8 @@ export const runtimePortForwardsApi: RuntimePortForwardsPreloadApi = {
   update: (args) => ipcRenderer.invoke('runtimeEnvironments:updatePortForward', args),
   remove: (args) => ipcRenderer.invoke('runtimeEnvironments:removePortForward', args),
   ensure: (args) => ipcRenderer.invoke('runtimeEnvironments:ensurePortForward', args),
+  wslHostSharesLoopback: (args) =>
+    ipcRenderer.invoke('runtimeEnvironments:wslHostSharesLoopback', args),
   endSession: (args) => ipcRenderer.invoke('runtimeEnvironments:endPortForwardSession', args),
   takeRestoredMoves: () => ipcRenderer.invoke('runtimeEnvironments:takeRestoredPortForwardMoves'),
   onChanged: (callback) => {
@@ -50,8 +57,6 @@ export const runtimePortForwardsApi: RuntimePortForwardsPreloadApi = {
       _event: Electron.IpcRendererEvent,
       data: RuntimeEnvironmentPortForwardsChanged
     ): void => callback(data)
-    ipcRenderer.on(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, listener)
-    return () =>
-      ipcRenderer.removeListener(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, listener)
   }
 }

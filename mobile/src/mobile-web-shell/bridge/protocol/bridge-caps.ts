@@ -1,4 +1,7 @@
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
+import {
+  MOBILE_BRIDGE_MAX_FRAME_BYTES,
+  MOBILE_BRIDGE_MAX_REPLY_BYTES
+} from '../../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 
 // Bound raw bytes before JSON.parse. Walk page-to-shell frames for depth/node limits, but not desktop replies: ordinary listings may contain thousands of rows.
 // Shell-to-page traffic retains frame/reply byte ceilings; share these predicates so sender and receiver bounds cannot drift.
@@ -34,6 +37,8 @@ export const BRIDGE_ROUTE_HREF_PATTERN = new RegExp(
   String.raw`^${ROUTE_PATH_SOURCE}(?:\?[^#\s]*)?$`
 )
 export const BRIDGE_MAX_ROUTE_HREF_CHARS = 2048
+// A deeper page stack is not reported, so it is not restored.
+export const BRIDGE_MAX_ROUTE_TRAIL_ENTRIES = 12
 
 // Allow only http/https provider links and mailto review links; arbitrary hosts remain valid, but other schemes exceed the external-link grant.
 export const BRIDGE_EXTERNAL_LINK_SCHEMES: readonly string[] = ['https:', 'http:', 'mailto:']
@@ -86,7 +91,7 @@ export const BRIDGE_MAX_VIEWPORT_COLS = 1000
 export const BRIDGE_MAX_VIEWPORT_ROWS = 500
 
 // Keep reply policy separate from frame transport limits; lowering it invents failures for large diffs that native screens accept.
-export const BRIDGE_MAX_REPLY_BYTES = 8 * 1024 * 1024
+export const BRIDGE_MAX_REPLY_BYTES = MOBILE_BRIDGE_MAX_REPLY_BYTES
 
 // Reply parts embed printable JSON in JSON strings, at worst doubling quotes/backslashes; reserve an extra part for frame envelopes.
 export const BRIDGE_MAX_REPLY_PARTS =
@@ -111,32 +116,15 @@ export type BridgeRead<TMessage> =
   | { ok: false; refusal: BridgeRefusal }
 
 const NON_ASCII_UNIT = /[\u0080-\uffff]/
+const UTF8_ENCODER = new TextEncoder()
 
-// Find the ASCII prefix natively: Hermes interprets the per-unit loop, which dominated the cost of a large reply.
+// Count natively: Hermes interprets a per-unit loop, which froze the shell on large replies with accented text.
 export function utf8ByteLength(value: string): number {
   const firstNonAscii = value.search(NON_ASCII_UNIT)
   if (firstNonAscii < 0) {
     return value.length
   }
-  let bytes = firstNonAscii
-  for (let index = firstNonAscii; index < value.length; index += 1) {
-    const unit = value.charCodeAt(index)
-    if (unit < 0x80) {
-      bytes += 1
-    } else if (unit < 0x800) {
-      bytes += 2
-    } else if (
-      unit >= 0xd800 &&
-      unit <= 0xdbff &&
-      (value.charCodeAt(index + 1) & 0xfc00) === 0xdc00
-    ) {
-      bytes += 4
-      index += 1
-    } else {
-      bytes += 3
-    }
-  }
-  return bytes
+  return firstNonAscii + UTF8_ENCODER.encode(value.slice(firstNonAscii)).length
 }
 
 type DocumentRefusal = Extract<BridgeRefusal, 'too-deep' | 'too-many-nodes'>
@@ -171,10 +159,15 @@ function inspectDocument(root: unknown): DocumentRefusal | null {
   return null
 }
 
-// Share the receiver’s size predicate so senders refuse early instead of posting frames that get dropped without reply.
-// Code-unit length is a cheap safe rejection: each unit encodes to at least one UTF-8 byte; byte length decides the rest.
+// Code-unit length bounds UTF-8 length in [raw.length, raw.length * 3], so short strings skip scanning entirely.
 export function isBridgeFrameWithinCap(raw: string): boolean {
-  return raw.length <= BRIDGE_MAX_MESSAGE_BYTES && utf8ByteLength(raw) <= BRIDGE_MAX_MESSAGE_BYTES
+  if (raw.length > BRIDGE_MAX_MESSAGE_BYTES) {
+    return false
+  }
+  if (raw.length * 3 <= BRIDGE_MAX_MESSAGE_BYTES) {
+    return true
+  }
+  return utf8ByteLength(raw) <= BRIDGE_MAX_MESSAGE_BYTES
 }
 
 // Require an explicit direction because only page-to-shell frames receive document limits.

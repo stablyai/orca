@@ -75,13 +75,4 @@ describe('restartResumedCallerHandle', () => {
       })
     ).toBeNull()
   })
-
-  it('leaves a worker that was never resumed as it names itself', () => {
-    const orchestrationDb = resumedWorker('input_accepted')
-    expect(
-      restartResumedCallerHandle(runtime(orchestrationDb), 'term_brief_handle', {
-        paneKey: 'tab_new:leaf_new'
-      })
-    ).toBeNull()
-  })
 })

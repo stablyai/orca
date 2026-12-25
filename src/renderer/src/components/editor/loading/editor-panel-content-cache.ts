@@ -1,3 +1,4 @@
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { setWithLRU } from '../model-lifetime/retention/editor-view-state-cache'
 import type { DiffContent, FileContent } from './editor-panel-content-types'
@@ -8,6 +9,17 @@ const MAX_CACHED_CHARS = 512_000
 
 const cachedFileContents = new Map<string, FileContent>()
 const cachedDiffContents = new Map<string, DiffContent>()
+
+/** Returns `prev` unchanged when every key is still open, avoiding wasted re-renders on `openFiles` churn. */
+export function pruneClosedRecordEntries<T>(
+  prev: Record<string, T>,
+  allowedKeys: ReadonlyMap<string, OpenFile>
+): Record<string, T> {
+  if (Object.keys(prev).every((key) => allowedKeys.has(key))) {
+    return prev
+  }
+  return Object.fromEntries(Object.entries(prev).filter(([key]) => allowedKeys.has(key)))
+}
 
 export function seedCachedFileContents(
   openFiles: readonly OpenFile[]
@@ -41,7 +53,7 @@ export function syncEditorPanelContentCache(
   diffContents: Record<string, DiffContent>,
   openFiles: readonly OpenFile[]
 ): void {
-  const openIds = new Set(openFiles.map((file) => file.id))
+  const openIds = openFileIndex(openFiles)
   for (const key of cachedFileContents.keys()) {
     if (!openIds.has(key)) {
       cachedFileContents.delete(key)
@@ -52,7 +64,8 @@ export function syncEditorPanelContentCache(
       cachedDiffContents.delete(key)
     }
   }
-  for (const [id, entry] of Object.entries(fileContents)) {
+  for (const id of Object.keys(fileContents)) {
+    const entry = fileContents[id]
     if (
       openIds.has(id) &&
       !entry.loadError &&
@@ -62,7 +75,8 @@ export function syncEditorPanelContentCache(
       setWithLRU(cachedFileContents, id, entry, MAX_CACHED_FILES)
     }
   }
-  for (const [id, entry] of Object.entries(diffContents)) {
+  for (const id of Object.keys(diffContents)) {
+    const entry = diffContents[id]
     if (entry.loadError) {
       // A failed read must not seed a remount, and the last good diff is no longer current.
       cachedDiffContents.delete(id)

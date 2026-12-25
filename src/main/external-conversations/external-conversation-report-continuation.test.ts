@@ -1,0 +1,248 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
+import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
+import { conversationHeardTurn } from './external-conversation-restart-cuts'
+import {
+  LINK,
+  NOW,
+  OTHER_THREAD,
+  REPLY_TEXT,
+  RESETS_AT,
+  RESTART_ACTIVITY,
+  SESSION_ID,
+  THREAD,
+  WORKTREE_ID
+} from './external-conversation-report-continuation.test-fixture'
+import { createReportContinuationRig } from './external-conversation-report-continuation-rig.test-fixture'
+
+const usageLimitContinue = (turnItemId: string, at: number, resetsAt = RESETS_AT) =>
+  usageLimitContinueMutation({
+    sessionId: SESSION_ID,
+    cut: { turnItemId, resetsAt },
+    at,
+    expectedRuntimeFence: 1
+  })
+
+const restartContinue = (workId: string, id: string) =>
+  continuationEnvelopeOf(SESSION_ID, 1, { activity: RESTART_ACTIVITY, work: { id: workId } }, id)
+
+const slackDelivery = (deliveryId: string, text: string): AgentJournalMessageItem => ({
+  kind: 'message',
+  role: 'user',
+  origin: 'connector',
+  connectorConversation: THREAD,
+  connectorDelivery: { account: 'acct-1', conversation: THREAD, deliveryId },
+  blocks: [{ type: 'text', text }]
+})
+
+const expectUsageLimitPausedEnd = (resetsAt = RESETS_AT) =>
+  expect.objectContaining({
+    kind: 'turn-ended',
+    stopReason: 'failure',
+    stateOnly: true,
+    resumes: true,
+    failure: expect.objectContaining({
+      category: 'usage_limit',
+      usageLimit: expect.objectContaining({ resetsAt })
+    })
+  })
+
+describe('report turn continuation keeps its connector thread link', () => {
+  let rig: ReturnType<typeof createReportContinuationRig> | null = null
+
+  beforeEach(() => {
+    rig = createReportContinuationRig()
+  })
+
+  afterEach(() => {
+    rig?.cleanup()
+    rig = null
+  })
+
+  it('case (c): Slack-message turn cut by usage limit or restart still posts once (no double post)', async () => {
+    const r = rig!
+    const opener1 = r.admitMessage('msg-delivery-1', slackDelivery('d-1', 'check PR #123'))
+    r.startTurn(opener1, NOW)
+    await r.endTurn({
+      turnItemId: 'item:turn-1',
+      opener: opener1,
+      outcome: 'failure',
+      at: NOW + 1_000,
+      usageLimit: true
+    })
+
+    const cont1 = await usageLimitContinue('item:turn-1', RESETS_AT + 1_000)
+    expect(cont1.body.connectorClaim?.origin.map((s) => s.deliveryId)).toEqual(['d-1'])
+    expect(cont1.body.connectorClaim?.reportConversation).toBeUndefined()
+
+    const opener2 = r.admitMessage(cont1.envelope.clientOperationId, cont1.body)
+    expect(r.startTurn(opener2, RESETS_AT + 2_000)).toBe(true)
+    await r.endTurn({
+      turnItemId: 'item:turn-2',
+      opener: opener2,
+      outcome: 'success',
+      at: RESETS_AT + 5_000,
+      assistantText: REPLY_TEXT
+    })
+    expect(r.postedThreadReplies().outboxAnswers).toEqual([
+      { deliveryId: 'd-1', outcome: 'answered', prose: REPLY_TEXT }
+    ])
+    expect(r.postedThreadReplies().turnEndedEvents).toEqual([
+      expectUsageLimitPausedEnd(),
+      expect.objectContaining({ kind: 'turn-ended', stopReason: 'success', stateOnly: true })
+    ])
+    expect(r.postedThreadReplies().turnEndedMessages).toEqual([])
+
+    const opener3 = r.admitMessage(
+      'msg-delivery-restart',
+      slackDelivery('d-restart', 'check again')
+    )
+    r.startTurn(opener3, RESETS_AT + 10_000)
+    r.simulateRestartAfterCut({
+      turnItemId: 'item:turn-restart-1',
+      turnId: 'provider-turn-restart-1',
+      opener: opener3,
+      at: RESETS_AT + 11_000
+    })
+    const cont2 = await restartContinue('provider-turn-restart-1', 'msg-restart-continue-delivery')
+    expect(cont2.body.connectorClaim?.origin.map((s) => s.deliveryId)).toEqual(['d-restart'])
+    expect(cont2.body.connectorClaim?.reportConversation).toBeUndefined()
+
+    const opener4 = r.admitMessage(cont2.envelope.clientOperationId, cont2.body)
+    expect(r.startTurn(opener4, RESETS_AT + 15_000)).toBe(true)
+    await r.endTurn({
+      turnItemId: 'item:turn-restart-2',
+      opener: opener4,
+      outcome: 'success',
+      at: RESETS_AT + 18_000,
+      assistantText: REPLY_TEXT
+    })
+    expect(r.postedThreadReplies().outboxAnswers).toEqual([
+      { deliveryId: 'd-1', outcome: 'answered', prose: REPLY_TEXT },
+      { deliveryId: 'd-restart', outcome: 'answered', prose: REPLY_TEXT }
+    ])
+    expect(r.postedThreadReplies().turnEndedEvents).toEqual([
+      expect.objectContaining({ kind: 'turn-ended', stopReason: 'success', stateOnly: true })
+    ])
+    expect(r.postedThreadReplies().turnEndedMessages).toEqual([])
+  })
+
+  it('case (e): cut report turn stays in Orca when unlinked, relinked to another thread, or linked to home chat', async () => {
+    const r = rig!
+    const opener1 = r.admitMessage('msg-worker-done', r.buildRealWorkerDoneBody())
+    expect(r.startTurn(opener1, NOW)).toBe(true)
+    await r.endTurn({
+      turnItemId: 'item:turn-1',
+      opener: opener1,
+      outcome: 'failure',
+      at: NOW + 1_000,
+      usageLimit: true
+    })
+
+    r.setLinks([])
+    expect(
+      (await usageLimitContinue('item:turn-1', RESETS_AT + 1_000)).body.connectorClaim
+    ).toBeUndefined()
+
+    r.setLinks([{ ...LINK, bot: { kind: 'bot-chat', botId: 'agent-example' } }])
+    expect(
+      (await usageLimitContinue('item:turn-1', RESETS_AT + 2_000)).body.connectorClaim
+    ).toBeUndefined()
+
+    r.setLinks([{ ...LINK }])
+    const contClaimed = await usageLimitContinue('item:turn-1', RESETS_AT + 3_000)
+    expect(contClaimed.body.connectorClaim?.reportConversation).toEqual(THREAD)
+
+    const opener2 = r.admitMessage(contClaimed.envelope.clientOperationId, contClaimed.body)
+    expect(r.startTurn(opener2, RESETS_AT + 4_000)).toBe(true)
+    r.setLinks([{ ...LINK, ...OTHER_THREAD }])
+    await r.endTurn({
+      turnItemId: 'item:turn-2',
+      opener: opener2,
+      outcome: 'success',
+      at: RESETS_AT + 6_000,
+      assistantText: REPLY_TEXT
+    })
+
+    expect(r.postedThreadReplies().turnEndedEvents).toEqual([expectUsageLimitPausedEnd()])
+    expect(
+      conversationHeardTurn(
+        {
+          link: { ...LINK, ...OTHER_THREAD },
+          workspace: { worktreeId: WORKTREE_ID, sshHostId: null }
+        },
+        opener2
+      )
+    ).toBe(false)
+  })
+
+  it('ordering invariant: unlink or relink during final await (workers.check) before emit keeps reply in Orca', async () => {
+    const r = rig!
+    const reportBody = r.buildRealWorkerDoneBody()
+    const opener1 = r.admitMessage('msg-worker-done-race', reportBody)
+    expect(r.startTurn(opener1, NOW)).toBe(true)
+    await r.endTurn({
+      turnItemId: 'item:turn-race-1',
+      opener: opener1,
+      outcome: 'failure',
+      at: NOW + 1_000,
+      usageLimit: true
+    })
+
+    const cont = await usageLimitContinue('item:turn-race-1', RESETS_AT + 1_000)
+    expect(cont.body.connectorClaim?.reportConversation).toEqual(THREAD)
+
+    const opener2 = r.admitMessage(cont.envelope.clientOperationId, cont.body)
+    expect(r.startTurn(opener2, RESETS_AT + 2_000)).toBe(true)
+    // Unlink during workers.check() — the final await right before emit.
+    r.onNextWorkersRead(() => r.setLinks([]))
+    await r.endTurn({
+      turnItemId: 'item:turn-race-2',
+      opener: opener2,
+      outcome: 'success',
+      at: RESETS_AT + 5_000,
+      assistantText: REPLY_TEXT
+    })
+    expect(r.postedThreadReplies().turnEndedEvents).toEqual([expectUsageLimitPausedEnd()])
+
+    // Unlink or relink during workers.check() on a usage-limit cut of a report turn keeps the status in Orca too.
+    r.setLinks([{ ...LINK }])
+    const openerCutRace = r.admitMessage('msg-worker-done-cut-race', reportBody)
+    expect(r.startTurn(openerCutRace, RESETS_AT + 5_500)).toBe(true)
+    r.onNextWorkersRead(() => r.setLinks([]))
+    await r.endTurn({
+      turnItemId: 'item:turn-cut-race',
+      opener: openerCutRace,
+      outcome: 'failure',
+      at: RESETS_AT + 5_800,
+      usageLimit: true
+    })
+    r.setLinks([{ ...LINK }])
+    expect(r.startTurn(openerCutRace, RESETS_AT + 5_850)).toBe(true)
+    r.onNextWorkersRead(() => r.setLinks([{ ...LINK, ...OTHER_THREAD }]))
+    await r.endTurn({
+      turnItemId: 'item:turn-cut-race-relink',
+      opener: openerCutRace,
+      outcome: 'failure',
+      at: RESETS_AT + 5_900,
+      usageLimit: true
+    })
+    expect(r.postedThreadReplies().turnEndedEvents).toEqual([expectUsageLimitPausedEnd()])
+
+    // Relink A -> B before turn-end captures `linked`, then back B -> A during workers.check():
+    // stale captured destination B must still be rejected.
+    r.setLinks([{ ...LINK }])
+    expect(r.startTurn(opener2, RESETS_AT + 6_000)).toBe(true)
+    r.setLinks([{ ...LINK, ...OTHER_THREAD }])
+    r.onNextWorkersRead(() => r.setLinks([{ ...LINK }]))
+    await r.endTurn({
+      turnItemId: 'item:turn-race-3',
+      opener: opener2,
+      outcome: 'success',
+      at: RESETS_AT + 9_000,
+      assistantText: REPLY_TEXT
+    })
+    expect(r.postedThreadReplies().turnEndedEvents).toEqual([expectUsageLimitPausedEnd()])
+  })
+})

@@ -24,8 +24,8 @@ export function HostWorkspaceListStates(
     onClearSearch: () => void
     onReconnect: (() => void) | null
     onRetryPairing: (() => void) | null
-    /** Starts a workspace; absent while one can't start here. */
-    onNewWorkspace: (() => void) | null
+    /** A workspace can start here, from the bar's +. */
+    canCreate: boolean
     onClearFilters: () => void
     onRetryLoad: () => void
     onRepair: () => void
@@ -123,18 +123,19 @@ export function HostWorkspaceListStates(
             ? t('worktree.hostWorkspaceListStates.noFilterMatches', 'No workspaces match filters')
             : t('worktree.hostWorkspaceListStates.empty', 'No workspaces')
         }
+        // The bar's + is the one way in, so the body points at it instead of repeating it.
+        message={
+          props.activeFilterCount === 0 && props.canCreate
+            ? t('worktree.hostWorkspaceListStates.tapPlusToStart', 'Tap + to start one')
+            : undefined
+        }
         action={
           props.activeFilterCount > 0
             ? {
                 label: t('worktree.hostWorkspaceListStates.clearFilters', 'Clear filters'),
                 onPress: props.onClearFilters
               }
-            : props.onNewWorkspace
-              ? {
-                  label: t('hostScreen.hostBottomBar.newWorkspace', 'New workspace'),
-                  onPress: props.onNewWorkspace
-                }
-              : null
+            : null
         }
         bottomInset={bottomInset}
       />

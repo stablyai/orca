@@ -112,10 +112,17 @@ export function isLaunchedByAnotherRuntime(
   userDataPath: string,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  return (
-    readRuntimeSourceStamp(env) !== null &&
-    resolveEnvRuntimeSource(env, userDataPath, platform) === null
-  )
+  const stamp = readRuntimeSourceStamp(env)
+  if (!stamp) {
+    return false
+  }
+  if (stamp.profilePath) {
+    if (platform !== 'win32' && isWindowsAbsolutePathLike(stamp.profilePath)) {
+      return true
+    }
+    return !isSameUserDataPath(userDataPath, stamp.profilePath)
+  }
+  return resolveEnvRuntimeSource(env, userDataPath, platform) === null
 }
 
 let foreignTerminalHandleDropped = false

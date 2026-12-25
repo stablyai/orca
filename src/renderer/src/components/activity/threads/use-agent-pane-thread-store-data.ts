@@ -1,10 +1,20 @@
+import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
 import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getStructuredAgentSessionTabs,
   type StructuredTab
-} from '@/components/native-chat/session/status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { useAppStore } from '@/store'
+import { appRuntimeStatusSubscriptions } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
+import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { AppState } from '@/store/types'
 import {
@@ -17,6 +27,8 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import type { BuildActivityEventsArgs } from '../events/activity-event-builder'
 
 export type AllAgentPaneThreadsStoreData = Pick<
   AppState,
@@ -31,6 +43,9 @@ export type AllAgentPaneThreadsStoreData = Pick<
   | 'folderWorkspaces'
   | 'floatingWorkspacePath'
   | 'detectedWorktreesByRepo'
+  | 'runtimeEnvironments'
+  | 'sshConnectionStates'
+  | 'worktreeCatalogAuthorityByRepoHost'
   | 'getKnownWorktreeById'
   | 'acknowledgedAgentsByPaneKey'
   | 'activityClearedAtByPaneKey'
@@ -39,6 +54,7 @@ export type AllAgentPaneThreadsStoreData = Pick<
 > & {
   /** Current native-chat originals and terminal tabs with semantic identity reuse. */
   activityTabs: ActivityTabProjection
+  catalogConnections: string
   /** Same list while no chat tab changes; the builder indexes it by pane key only when a pane needs it. */
   structuredTabs: readonly StructuredTab[]
   worktreeMap: ReturnType<typeof getIndexedWorktreeMap>
@@ -53,7 +69,7 @@ export type AgentPaneThreadsStoreData = AllAgentPaneThreadsStoreData & {
 
 /** Focused-host fallback for the scope filter and row actions; the unscoped list never reads it. */
 export function useAgentPaneThreadsDefaultHostId(): ExecutionHostId {
-  return useAppStore((s) => getSettingsFocusedExecutionHostId(s.settings))
+  return useAppStoreKey('settings', (settings) => getSettingsFocusedExecutionHostId(settings))
 }
 
 // Window-wide so every consumer passes the same tab identities to the shared Activity projection.
@@ -77,6 +93,82 @@ function selectActivityTabs(raw: AppState['unifiedTabsByWorktree']): ActivityTab
   return projected
 }
 
+const activityProjectionKeys: readonly (keyof AppState)[] = [
+  'agentStatusEpoch',
+  'agentStatusByPaneKey',
+  'runtimeAgentOrchestrationByPaneKey',
+  'remoteAgentOrchestrationByHost',
+  'migrationUnsupportedByPtyId',
+  ...SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS[0],
+  'floatingWorkspacePath',
+  'sshConnectionStates',
+  'worktreeCatalogAuthorityByRepoHost',
+  'getKnownWorktreeById',
+  'acknowledgedAgentsByPaneKey',
+  'activityClearedAtByPaneKey',
+  'acknowledgeAgents',
+  'unacknowledgeAgents',
+  ...workspaceOwnerKeys
+]
+
+export function sameActivityProjectionStoreInputs(a: AppState, b: AppState): boolean {
+  for (const key of activityProjectionKeys) {
+    if (a[key] !== b[key]) {
+      return false
+    }
+  }
+  return true
+}
+
+type ActivityCatalogs = Pick<AppState, 'worktreeCatalogAuthorityByRepoHost'>
+const runtimeIdsByCatalog = new WeakMap<
+  AppState['worktreeCatalogAuthorityByRepoHost'],
+  Set<string>
+>()
+
+// A remote Git listing stops proving absence on reconnect, even while the catalog is unchanged.
+export function activityCatalogConnections(state: ActivityCatalogs): string {
+  const catalogs = state.worktreeCatalogAuthorityByRepoHost
+  let ids = runtimeIdsByCatalog.get(catalogs)
+  if (!ids) {
+    ids = new Set()
+    for (const catalog of Object.values(catalogs)) {
+      if (catalog?.runtimeAuthority) {
+        ids.add(catalog.runtimeAuthority.environmentId)
+      }
+    }
+    runtimeIdsByCatalog.set(catalogs, ids)
+  }
+  let key = ''
+  for (const id of ids) {
+    key += `${getRuntimeEnvironmentConnectionGeneration(id)}:${getEnvironmentSshStateGeneration(id)},`
+  }
+  return key
+}
+
+export function subscribeActivityProjectionStore(
+  current: () => AllAgentPaneThreadsStoreData | undefined,
+  notify: () => void
+): () => void {
+  const checkConnections = () => {
+    const data = current()
+    if (data && data.catalogConnections !== activityCatalogConnections(data)) {
+      notify()
+    }
+  }
+  const stops = [
+    appRuntimeStatusSubscriptions().subscribeStatuses(checkConnections),
+    useAppStore.subscribeKeys(['environmentSshStateEpoch'], checkConnections),
+    useAppStore.subscribeKeys(activityProjectionKeys, (next, prev) => {
+      if (!sameActivityProjectionStoreInputs(prev, next)) {
+        notify()
+      }
+    })
+  ]
+  return () => stops.forEach((stop) => stop())
+}
+
 /** Store inputs for every Activity thread, before any view scope; compare shallowly. */
 export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThreadsStoreData {
   return {
@@ -94,6 +186,10 @@ export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThre
     folderWorkspaces: selectFolderWorkspaces(s),
     floatingWorkspacePath: s.floatingWorkspacePath,
     detectedWorktreesByRepo: selectDetectedWorktreesByRepo(s),
+    runtimeEnvironments: s.runtimeEnvironments,
+    catalogConnections: activityCatalogConnections(s),
+    sshConnectionStates: s.sshConnectionStates,
+    worktreeCatalogAuthorityByRepoHost: s.worktreeCatalogAuthorityByRepoHost,
     getKnownWorktreeById: s.getKnownWorktreeById,
     worktreeMap: getIndexedWorktreeMap(selectWorktreesByRepo(s)),
     repoMap: getIndexedRepoMap(s.repos),
@@ -102,5 +198,43 @@ export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThre
     acknowledgeAgents: s.acknowledgeAgents,
     unacknowledgeAgents: s.unacknowledgeAgents,
     generatedTitlesEnabled: s.settings?.tabAutoGenerateTitle === true
+  }
+}
+
+export function activityEventsArgsFromStoreData(
+  storeData: AllAgentPaneThreadsStoreData,
+  chatNames: StructuredChatTabNames,
+  now: number
+): BuildActivityEventsArgs {
+  const unifiedTabsByWorktree = storeData.activityTabs
+  return {
+    chatNames,
+    agentStatusByPaneKey: storeData.agentStatusByPaneKey,
+    runtimeAgentOrchestrationByPaneKey: storeData.runtimeAgentOrchestrationByPaneKey,
+    migrationUnsupportedByPtyId: storeData.migrationUnsupportedByPtyId,
+    tabsByWorktree: storeData.tabsByWorktree,
+    ptyIdsByTabId: storeData.ptyIdsByTabId,
+    unifiedTabsByWorktree,
+    structuredTabs: storeData.structuredTabs,
+    worktreeMap: storeData.worktreeMap,
+    repoMap: storeData.repoMap,
+    repos: storeData.repos,
+    resolveWorktree: storeData.getKnownWorktreeById,
+    confirmsWorktreeAbsence: (id, hostId) => worktreeCatalogConfirmsAbsence(storeData, id, hostId),
+    resolveWorktreeInputs: [
+      storeData.runtimeEnvironments,
+      storeData.catalogConnections,
+      storeData.sshConnectionStates,
+      storeData.worktreeCatalogAuthorityByRepoHost,
+      selectWorktreesByRepo(storeData),
+      selectFolderWorkspaces(storeData),
+      storeData.projectGroups,
+      storeData.repos,
+      selectDetectedWorktreesByRepo(storeData),
+      storeData.floatingWorkspacePath
+    ],
+    acknowledgedAgentsByPaneKey: storeData.acknowledgedAgentsByPaneKey,
+    activityClearedAtByPaneKey: storeData.activityClearedAtByPaneKey,
+    now
   }
 }

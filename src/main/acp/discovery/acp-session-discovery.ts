@@ -3,6 +3,9 @@ import type { ProviderProcessCloseResult } from '../../provider-process/provider
 import type { AtRestCommandScan } from '../../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { acpSessionAuthOptions } from '../protocol/acp-session-setup'
+import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 
 export type AcpDiscoveryConnection = Pick<
@@ -85,6 +88,11 @@ export async function readAcpSessionCommands(input: {
   disposableStorage: boolean
   /** The session this scan started, for a caller that disposes of it. */
   onSession?: (sessionId: string) => void
+  auth?: {
+    spec: AcpLaunchSpec
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+  }
   logger?: StructuredAgentSessionLogger
 }): Promise<AtRestCommandScan> {
   const { connection, signal, check } = input
@@ -124,7 +132,18 @@ export async function readAcpSessionCommands(input: {
     if (!deletes && !input.disposableStorage) {
       return { commands: undefined, fromAgent: false }
     }
-    const starting = connection.start({ cwd: input.cwd, mcpServers: [] })
+    const starting = connection.start({
+      cwd: input.cwd,
+      mcpServers: [],
+      ...(input.auth
+        ? acpSessionAuthOptions(
+            input.auth.spec,
+            initialized,
+            input.auth.env,
+            input.auth.antigravityChatAuth
+          )
+        : {})
+    })
     // A session that answers after a cancel is still the caller's to dispose of.
     void starting.then(
       (session) => input.onSession?.(session.sessionId),

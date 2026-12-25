@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { hasActiveTraceSink } from './tracer'
 
 export type GitOperationCause = {
-  family: 'catalog' | 'refs' | 'status' | 'fetch' | 'setup'
+  family: 'catalog' | 'refs' | 'status' | 'fetch' | 'setup' | 'cleanup'
   reason:
     | 'desktop-catalog'
     | 'runtime-catalog'
@@ -11,11 +11,17 @@ export type GitOperationCause = {
     | 'creation-base-refresh'
     | 'branch-search'
     | 'branch-snapshot'
+    | 'tracked-upstream'
+    | 'remote-probe'
     | 'status-read'
     | 'remote-fetch'
     | 'base-refresh'
     | 'conflict-preview'
     | 'setup-runner'
+    | 'cleanup-scan'
+    | 'cleanup-runner'
+    | 'branch-merged-check'
+    | 'at-risk-files'
   cache: 'miss' | 'expired' | 'refresh' | 'bypass-signal' | 'uncached'
 }
 

@@ -38,13 +38,18 @@ export function serializeSelectiveProfileStateDomains(
 export function serializeCompleteProfileStateDomains(
   state: Record<string, unknown>,
   substitutions: readonly SecretSentinelSubstitution[],
-  degradedPrefix: string
+  degradedPrefix: string,
+  omitAutomationRuns = false
 ): { payload: Buffer; stateHash: string; domains: readonly ProfileStateDomainReplacement[] } {
   const domains: ProfileStateDomainReplacement[] = []
-  const hash = createHash('sha1').update(degradedPrefix)
+  const prefix =
+    omitAutomationRuns && Object.hasOwn(state, 'automationRuns')
+      ? `${degradedPrefix}patched:automationRuns\0`
+      : degradedPrefix
+  const hash = createHash('sha1').update(prefix)
   const substituter = createTextSecretSentinelSubstituter(substitutions)
   for (const domain in state) {
-    if (!Object.hasOwn(state, domain)) {
+    if (!Object.hasOwn(state, domain) || (omitAutomationRuns && domain === 'automationRuns')) {
       continue
     }
     const value = state[domain]

@@ -1,7 +1,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openSessionSearchIndexFile } from './session-search-index-test-fixture'
 import { SessionSearchStore } from './session-search-store'
-import { deleteSearchMessages, insertSearchMessage } from './session-search-message-rows'
+import { deleteSearchMessages, insertSearchMessages } from './session-search-message-rows'
 
 export const ROWS = 2000
 
@@ -11,7 +11,7 @@ export function ftsBytes(db: SyncDatabase): number {
 
 export function insertRow(db: SyncDatabase, session: number, row: number, round: number): void {
   const words = Array.from({ length: 12 }, (_, at) => `term${(row * 13 + at * 7 + round) % 5000}`)
-  insertSearchMessage(db, session, { role: 'user', text: words.join(' '), timestamp: null })
+  insertSearchMessages(db, session, [{ role: 'user', text: words.join(' '), timestamp: null }])
 }
 
 function writeSession(db: SyncDatabase, session: number, round: number): void {

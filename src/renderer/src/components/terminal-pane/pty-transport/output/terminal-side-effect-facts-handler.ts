@@ -1,12 +1,30 @@
 /** One fact consumer per local-main/SSH PTY, mounted or parked. Never-consumed PTYs drop attention facts; recently unregistered consumers alone open a bounded handoff buffer. */
 import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { ParsedAgentStatusPayload } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type {
+  AgentType,
+  ParsedAgentStatusPayload
+} from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalGitHubPRLink } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import type {
   TerminalSideEffectBatch,
   TerminalSideEffectFact
 } from '../../../../../../shared/terminal/output/terminal-side-effect-facts'
+import {
+  flushBatchedRuntimePaneTitleWrites,
+  runWithBatchedRuntimePaneTitleWrites
+} from '@/store/terminals/tabs/presentation/runtime-pane-title-batch-scope'
+import {
+  bufferSideEffectHandoffBatch,
+  openSideEffectHandoffBuffer,
+  takeSideEffectHandoffBatches
+} from './terminal-side-effect-handoff-buffer'
+import { createTerminalSideEffectBurstQueue } from './terminal-side-effect-burst-queue'
+import {
+  canCoalescePendingTitle,
+  type PendingConsumerTitle,
+  type TitleSideEffectFact
+} from './terminal-side-effect-title-coalescing'
 
 // Cache the blocking persisted-switch read at startup, never per pane bind.
 let persistedAuthorityFlagCache: boolean | null | undefined
@@ -72,6 +90,7 @@ export type TerminalSideEffectFactConsumerCallbacks = {
 
 type ConsumerEntry = {
   callbacks: TerminalSideEffectFactConsumerCallbacks
+  getOwnerAgentType?: () => AgentType | undefined
   /** Last applied live-title sequence; snapshots at/before it cannot regress title state. */
   lastLiveTitleSeq: number | null
 }
@@ -79,18 +98,13 @@ type ConsumerEntry = {
 const consumersByPtyId = new Map<string, ConsumerEntry>()
 let channelUnsubscribe: (() => void) | null = null
 
-function applyLiveFact(entry: ConsumerEntry, fact: TerminalSideEffectFact, seq: number): void {
+function applyLiveNonTitleFact(
+  entry: ConsumerEntry,
+  fact: Exclude<TerminalSideEffectFact, TitleSideEffectFact>
+): void {
   switch (fact.kind) {
     case 'agent-status':
       entry.callbacks.onAgentStatus?.(fact.payload)
-      return
-    case 'title':
-      entry.lastLiveTitleSeq = seq
-      entry.callbacks.onTitleChange?.(
-        fact.normalizedTitle,
-        fact.rawTitle,
-        fact.staleWorkingTitleClear ? { staleWorkingTitleClear: true } : undefined
-      )
       return
     case 'bell':
       entry.callbacks.onBell?.()
@@ -135,111 +149,116 @@ function applyLiveFact(entry: ConsumerEntry, fact: TerminalSideEffectFact, seq: 
   }
 }
 
+function deliverPendingTitle(entry: ConsumerEntry, pending: PendingConsumerTitle): void {
+  entry.callbacks.onTitleChange?.(
+    pending.fact.normalizedTitle,
+    pending.fact.rawTitle,
+    !pending.replay && pending.fact.staleWorkingTitleClear
+      ? { staleWorkingTitleClear: true }
+      : undefined
+  )
+}
+
+function applyBatches(
+  batches: readonly TerminalSideEffectBatch[],
+  resolveConsumer: (batch: TerminalSideEffectBatch) => ConsumerEntry | null
+): void {
+  if (batches.length === 0) {
+    return
+  }
+  runWithBatchedRuntimePaneTitleWrites(() => {
+    const pendingTitleByConsumer = new Map<ConsumerEntry, PendingConsumerTitle>()
+    const flushConsumerTitle = (entry: ConsumerEntry): void => {
+      const pending = pendingTitleByConsumer.get(entry)
+      if (!pending) {
+        return
+      }
+      pendingTitleByConsumer.delete(entry)
+      deliverPendingTitle(entry, pending)
+    }
+    const queueConsumerTitle = (entry: ConsumerEntry, next: PendingConsumerTitle): void => {
+      const prev = pendingTitleByConsumer.get(entry)
+      if (prev && !canCoalescePendingTitle(prev, next, entry.getOwnerAgentType?.())) {
+        flushConsumerTitle(entry)
+      }
+      pendingTitleByConsumer.set(entry, next)
+    }
+
+    for (const batch of batches) {
+      const entry = resolveConsumer(batch)
+      if (!entry) {
+        continue
+      }
+      if (batch.replay) {
+        // Replay restores only titles, never historical attention; reject titles older than the latest live sequence.
+        if (entry.lastLiveTitleSeq !== null && batch.seq <= entry.lastLiveTitleSeq) {
+          continue
+        }
+        for (const fact of batch.facts) {
+          if (fact.kind === 'title') {
+            pendingTitleByConsumer.set(entry, { fact, replay: true })
+          }
+        }
+        continue
+      }
+      for (const fact of batch.facts) {
+        if (fact.kind === 'title') {
+          entry.lastLiveTitleSeq = batch.seq
+          queueConsumerTitle(entry, { fact, replay: false })
+          continue
+        }
+        // Flush this pane's latest title and any queued store title writes before a non-title fact runs.
+        if (pendingTitleByConsumer.has(entry)) {
+          flushConsumerTitle(entry)
+        }
+        flushBatchedRuntimePaneTitleWrites()
+        applyLiveNonTitleFact(entry, fact)
+      }
+    }
+
+    for (const entry of Array.from(pendingTitleByConsumer.keys())) {
+      flushConsumerTitle(entry)
+    }
+  })
+}
+
 function applyBatchToConsumer(entry: ConsumerEntry, batch: TerminalSideEffectBatch): void {
-  if (batch.replay) {
-    // Replay restores only titles, never historical attention; reject titles older than the latest live sequence.
-    if (entry.lastLiveTitleSeq !== null && batch.seq <= entry.lastLiveTitleSeq) {
-      return
-    }
-    for (const fact of batch.facts) {
-      if (fact.kind === 'title') {
-        entry.callbacks.onTitleChange?.(fact.normalizedTitle, fact.rawTitle)
-      }
-    }
-    return
-  }
-  for (const fact of batch.facts) {
-    applyLiveFact(entry, fact, batch.seq)
-  }
-}
-
-// Bounded handoff buffering bridges watcher removal and async pane registration because replay cannot restore live bells/done. Never-consumed PTYs still drop facts.
-const HANDOFF_FACT_BUFFER_TTL_MS = 15_000
-const MAX_HANDOFF_FACT_BATCHES = 64
-const MAX_HANDOFF_FACT_PTYS = 32
-
-type HandoffFactBuffer = {
-  batches: TerminalSideEffectBatch[]
-  expiresAtMs: number
-  expiryTimer: ReturnType<typeof setTimeout>
-}
-const handoffFactBuffersByPtyId = new Map<string, HandoffFactBuffer>()
-
-function deleteHandoffFactBuffer(ptyId: string): void {
-  const buffer = handoffFactBuffersByPtyId.get(ptyId)
-  if (buffer) {
-    clearTimeout(buffer.expiryTimer)
-    handoffFactBuffersByPtyId.delete(ptyId)
-  }
-}
-
-function openHandoffFactBuffer(ptyId: string): void {
-  const nowMs = Date.now()
-  for (const [bufferedPtyId, buffer] of handoffFactBuffersByPtyId) {
-    if (buffer.expiresAtMs <= nowMs) {
-      deleteHandoffFactBuffer(bufferedPtyId)
-    }
-  }
-  deleteHandoffFactBuffer(ptyId)
-  if (handoffFactBuffersByPtyId.size >= MAX_HANDOFF_FACT_PTYS) {
-    const oldestPtyId = handoffFactBuffersByPtyId.keys().next().value
-    if (typeof oldestPtyId === 'string') {
-      deleteHandoffFactBuffer(oldestPtyId)
-    }
-  }
-  const buffer: HandoffFactBuffer = {
-    batches: [],
-    expiresAtMs: nowMs + HANDOFF_FACT_BUFFER_TTL_MS,
-    expiryTimer: setTimeout(() => {
-      if (handoffFactBuffersByPtyId.get(ptyId) === buffer) {
-        handoffFactBuffersByPtyId.delete(ptyId)
-      }
-    }, HANDOFF_FACT_BUFFER_TTL_MS)
-  }
-  buffer.expiryTimer.unref?.()
-  handoffFactBuffersByPtyId.set(ptyId, buffer)
-}
-
-function bufferHandoffFactBatch(batch: TerminalSideEffectBatch): void {
-  const buffer = handoffFactBuffersByPtyId.get(batch.ptyId)
-  if (!buffer) {
-    return
-  }
-  if (buffer.expiresAtMs <= Date.now()) {
-    deleteHandoffFactBuffer(batch.ptyId)
-    return
-  }
-  // Why: replay batches are snapshots the next consumer requests for itself.
-  if (batch.replay) {
-    return
-  }
-  if (buffer.batches.length >= MAX_HANDOFF_FACT_BATCHES) {
-    buffer.batches.shift()
-  }
-  buffer.batches.push(batch)
+  applyBatches([batch], () => entry)
 }
 
 function drainHandoffFactBuffer(ptyId: string, entry: ConsumerEntry): void {
-  const buffer = handoffFactBuffersByPtyId.get(ptyId)
-  if (!buffer) {
+  const batches = takeSideEffectHandoffBatches(ptyId)
+  if (!batches) {
     return
   }
-  deleteHandoffFactBuffer(ptyId)
-  if (buffer.expiresAtMs <= Date.now()) {
-    return
-  }
-  for (const batch of buffer.batches) {
-    applyBatchToConsumer(entry, batch)
-  }
+  applyBatches(batches, () => entry)
+}
+
+export function dispatchTerminalSideEffectBatches(
+  batches: readonly TerminalSideEffectBatch[]
+): void {
+  applyBatches(batches, (batch) => {
+    const entry = consumersByPtyId.get(batch.ptyId)
+    if (!entry) {
+      bufferSideEffectHandoffBatch(batch)
+      return null
+    }
+    return entry
+  })
 }
 
 export function dispatchTerminalSideEffectBatch(batch: TerminalSideEffectBatch): void {
-  const entry = consumersByPtyId.get(batch.ptyId)
-  if (!entry) {
-    bufferHandoffFactBatch(batch)
-    return
-  }
-  applyBatchToConsumer(entry, batch)
+  dispatchTerminalSideEffectBatches([batch])
+}
+
+const ipcBurstQueue = createTerminalSideEffectBurstQueue(dispatchTerminalSideEffectBatches)
+
+export function flushPendingTerminalSideEffectBatches(): void {
+  ipcBurstQueue.flush()
+}
+
+export function enqueueTerminalSideEffectBatch(batch: TerminalSideEffectBatch): void {
+  ipcBurstQueue.enqueue(batch)
 }
 
 function ensureSideEffectChannelSubscription(): void {
@@ -251,12 +270,14 @@ function ensureSideEffectChannelSubscription(): void {
   if (typeof onSideEffect !== 'function') {
     return
   }
-  channelUnsubscribe = onSideEffect(dispatchTerminalSideEffectBatch)
+  channelUnsubscribe = onSideEffect(enqueueTerminalSideEffectBatch)
 }
 
 export type TerminalSideEffectFactConsumerOptions = {
   ptyId: string
   callbacks: TerminalSideEffectFactConsumerCallbacks
+  /** Owner agent for provider-specific title classification (Pi/Grok/Hermes/jcode) during coalescing. */
+  getOwnerAgentType?: () => AgentType | undefined
   /** Request title-only replay instead of eager-byte parsing; only cold-start watchers need it because ordinary parks retain current titles. */
   restoreTitleOnRegister?: boolean
 }
@@ -264,10 +285,13 @@ export type TerminalSideEffectFactConsumerOptions = {
 /** Replace stale registrations so one PTY never double-fires bell/completion policy. */
 export function registerTerminalSideEffectFactConsumer(
   options: TerminalSideEffectFactConsumerOptions
-): () => void {
+): (unregisterOptions?: { deferFlush?: boolean }) => void {
   ensureSideEffectChannelSubscription()
+  // Flush queued live titles before swapping consumers so ordering and lastLiveTitleSeq stay exact.
+  flushPendingTerminalSideEffectBatches()
   const entry: ConsumerEntry = {
     callbacks: options.callbacks,
+    getOwnerAgentType: options.getOwnerAgentType,
     lastLiveTitleSeq: null
   }
   consumersByPtyId.set(options.ptyId, entry)
@@ -288,11 +312,14 @@ export function registerTerminalSideEffectFactConsumer(
     }
   }
 
-  return () => {
+  return (unregisterOptions) => {
+    if (!unregisterOptions?.deferFlush) {
+      flushPendingTerminalSideEffectBatches()
+    }
     if (consumersByPtyId.get(options.ptyId) === entry) {
       consumersByPtyId.delete(options.ptyId)
       // Why: the pane that replaces this consumer registers only after its async reattach resolves; hold facts across that handoff.
-      openHandoffFactBuffer(options.ptyId)
+      openSideEffectHandoffBuffer(options.ptyId)
     }
   }
 }

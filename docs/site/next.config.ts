@@ -1,53 +1,38 @@
 import { createMDX } from 'fumadocs-mdx/next'
 import type { NextConfig } from 'next'
 
-// Keep human-facing animations intact while preventing crawlers from burning
-// transfer on multi-MB demo GIFs (serve JPG posters instead).
-const crawlerUserAgentPattern =
-  '.*(?:[Bb][Oo][Tt]|[Cc][Rr][Aa][Ww][Ll]|[Ss][Pp][Ii][Dd][Ee][Rr]|GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-User|anthropic-ai|PerplexityBot|CCBot|Google-Extended|Applebot|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|WhatsApp|SkypeUriPreview|Pinterest|Ahrefs|Semrush|MJ12|DotBot|PetalBot|Bytespider|Amazonbot|DuckDuckBot|Baiduspider|Yandex).*'
-
-const crawlerGifPosterRewrites = [
-  ['/docs/orca-design-mode.gif', '/docs/posters/orca-design-mode.jpg'],
-  ['/docs/tab-split.gif', '/docs/posters/tab-split.jpg']
-] as const
-
 const nextConfig: NextConfig = {
   // Keep this zone's Next assets separate from the marketing zone.
   assetPrefix: '/docs-static',
   turbopack: {
     root: process.cwd()
   },
-  async rewrites() {
-    const crawlerUserAgent = [
+  async redirects() {
+    return [
       {
-        type: 'header' as const,
-        key: 'user-agent',
-        value: crawlerUserAgentPattern
+        source: '/docs/index',
+        destination: '/docs',
+        permanent: true
       }
     ]
-
-    return {
-      beforeFiles: crawlerGifPosterRewrites.map(([source, destination]) => ({
-        source,
-        destination,
-        has: crawlerUserAgent
-      }))
-    }
+  },
+  async rewrites() {
+    return [
+      { source: '/docs.md', destination: '/docs/raw' },
+      { source: '/docs/index.md', destination: '/docs/raw' },
+      { source: '/docs/:path*.md', destination: '/docs/raw/:path*' }
+    ]
   },
   async headers() {
     const media = 'public, max-age=2592000, stale-while-revalidate=86400'
     return [
       {
-        source: '/docs/:all*(mp4|gif)',
+        source: '/docs/:path*(png|jpg|jpeg|webp|avif|svg|ico)',
         headers: [{ key: 'Cache-Control', value: media }]
       },
       {
-        source: '/docs/posters/:path*',
-        headers: [{ key: 'Cache-Control', value: media }]
-      },
-      {
-        source: '/docs/videos/:path*',
-        headers: [{ key: 'Cache-Control', value: media }]
+        source: '/docs/oauth/client-metadata.json',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=300' }]
       }
     ]
   }

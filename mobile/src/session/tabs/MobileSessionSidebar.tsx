@@ -1,30 +1,70 @@
-import { useCallback, useEffect, useRef } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type HostInstance,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance
+} from 'react-native'
+import { MotionView } from '../../components/motion/css-transition'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
+import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { StatusDot } from '../../components/feedback/StatusDot'
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing } from '../../theme/mobile-theme'
+import { triggerSelection } from '../../platform/haptics/haptics'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { MobileSessionOtherWorkspaces } from './MobileSessionOtherWorkspaces'
-import { MobileSessionSidebarPlaces } from './MobileSessionSidebarPlaces'
+import {
+  MobileSessionSidebarPlaces,
+  type MobileSessionSidebarPlacesController
+} from './MobileSessionSidebarPlaces'
 import { MobileSessionSidebarTabs } from './MobileSessionSidebarTabs'
 import {
   useTabSummaries,
   type MobileSessionTabSummaryChannel
 } from './use-mobile-session-tab-summaries'
+import { keepReturnedFile } from './pending-session-selection'
 import { SidebarFade } from './MobileSessionSidebarFade'
 import {
+  useMobileSessionKeepRunningOnClose,
   useMobileSessionTabStopConfirm,
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
+import {
+  computeSidebarRevealScrollY,
+  isSidebarHeaderScrolled
+} from './mobile-session-sidebar-scroll'
 import type { MobileSessionSidebar as SidebarState } from './use-mobile-session-sidebar'
 
 const PILL_HEIGHT = 48
+
+export type MobileSessionSidebarController = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'worktreeId'
+  | 'pendingSelectionRef'
+  | 'worktreeName'
+  | 'client'
+  | 'activeSessionTabId'
+  | 'switchSessionTab'
+  | 'handleCloseSessionTab'
+  | 'handleOpenNewTab'
+  | 'createTabBusy'
+  | 'connState'
+  | 'statusDot'
+> &
+  MobileSessionSidebarPlacesController
 
 /** The sidebar's contents: the workspace, its places, its tabs (what needs you first), other workspaces. */
 export function MobileSessionSidebar({
@@ -34,7 +74,7 @@ export function MobileSessionSidebar({
   place,
   connectionIssue
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionSidebarController
   sidebar: SidebarState
   /** The top bar's tab summaries, read here rather than built twice. */
   summaries: MobileSessionTabSummaryChannel
@@ -53,6 +93,7 @@ export function MobileSessionSidebar({
     hostId,
     worktreeId,
     worktreeName,
+    client,
     activeSessionTabId,
     switchSessionTab,
     handleCloseSessionTab,
@@ -67,8 +108,20 @@ export function MobileSessionSidebar({
     activeSessionTabId
   )
   const pick = (tab: MobileSessionTabSummary['tab']) => {
+    const pending = controller.pendingSelectionRef.current
     if (tab.id !== activeSessionTabId) {
-      switchSessionTab(tab)
+      // The one tab switch that buzzes: the user picked it. Landing tabs, splits and links stay quiet.
+      triggerSelection()
+      switchSessionTab(tab, { wakeWslDistro: true })
+    } else if (
+      (tab.type === 'terminal' || tab.type === 'agent-session') &&
+      pending?.kind === 'tab' &&
+      pending.tabId === tab.id &&
+      pending.fallbackTabId
+    ) {
+      switchSessionTab(tab, { wakeWslDistro: true })
+    } else {
+      keepReturnedFile(controller.pendingSelectionRef, tab.id)
     }
     if (!sidebar.docked) {
       sidebar.close()
@@ -84,54 +137,122 @@ export function MobileSessionSidebar({
     (tab, closingTogether) => latest.current.close(tab, closingTogether),
     []
   )
+  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, tabs)
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
   const createDisabled = createTabBusy || connState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
+  const reduceMotion = useReduceMotion()
+  // Opening on a long list shows the current tab: scrolled to a third of the way down, once.
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const contentRef = useRef<HostInstance>(null)
+  const scrolledRef = useRef(false)
+  const [scrolled, setScrolled] = useState(false)
+  const syncScrolled = useCallback((offsetY: number) => {
+    const next = isSidebarHeaderScrolled(offsetY)
+    if (next !== scrolledRef.current) {
+      scrolledRef.current = next
+      setScrolled(next)
+    }
+  }, [])
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      syncScrolled(event.nativeEvent.contentOffset.y)
+    },
+    [syncScrolled]
+  )
+  const frame = useRef({ height: 0, covered: 0 })
+  frame.current.covered = pillBottom + PILL_HEIGHT + spacing.lg
+  const revealed = useRef(false)
+  const revealCurrent = useCallback(
+    (row: HostInstance) => {
+      if (revealed.current) {
+        return
+      }
+      revealed.current = true
+      // A frame later, so the folds above it have their heights.
+      requestAnimationFrame(() => {
+        const content = contentRef.current
+        if (content === null) {
+          return
+        }
+        row.measureLayout(content, (_x, y, _width, height) => {
+          const { height: viewport, covered } = frame.current
+          const targetY = computeSidebarRevealScrollY({
+            rowY: y,
+            rowHeight: height,
+            viewportHeight: viewport,
+            coveredBottom: covered
+          })
+          if (targetY === null) {
+            return
+          }
+          scrollRef.current?.scrollTo({ y: targetY, animated: false })
+          syncScrolled(targetY)
+        })
+      })
+    },
+    [syncScrolled]
+  )
   return (
     <View style={styles.panel}>
+      <View
+        style={[
+          styles.header,
+          scrolled && styles.headerScrolled,
+          { paddingTop: insets.top + spacing.md }
+        ]}
+      >
+        <Text style={styles.titleText} numberOfLines={2} accessibilityRole="header">
+          {worktreeName || t('session.header.terminalTitle', 'Terminal')}
+        </Text>
+        <View style={styles.placeRow}>
+          {connectionIssue ? (
+            <StatusDot state={statusDot.state} verdict={statusDot.verdict} />
+          ) : null}
+          <Text style={styles.placeText} numberOfLines={1}>
+            {place}
+          </Text>
+        </View>
+      </View>
       <ScrollView
+        ref={scrollRef}
+        onLayout={(event) => {
+          frame.current.height = event.nativeEvent.layout.height
+        }}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
             paddingBottom: pillBottom + PILL_HEIGHT + spacing.lg
           }
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.title}>
-          <Text style={styles.titleText} numberOfLines={2} accessibilityRole="header">
-            {worktreeName || t('session.header.terminalTitle', 'Terminal')}
-          </Text>
-          <View style={styles.placeRow}>
-            {connectionIssue ? (
-              <StatusDot state={statusDot.state} verdict={statusDot.verdict} />
-            ) : null}
-            <Text style={styles.placeText} numberOfLines={1}>
-              {place}
-            </Text>
-          </View>
+        <View ref={contentRef}>
+          <MobileSessionSidebarPlaces controller={controller} sidebar={sidebar} />
+          <MobileSessionSidebarTabs
+            activeSessionTabId={activeSessionTabId}
+            handleCloseSessionTab={closeTab}
+            tabs={tabs}
+            now={now}
+            frozen={!sidebar.docked}
+            onPick={onPick}
+            onStopTabs={onStopTabs}
+            keepsRunningOnClose={keepsRunningOnClose}
+            onCurrentLayout={revealCurrent}
+          />
+          <MobileSessionOtherWorkspaces
+            hostId={hostId}
+            worktreeId={worktreeId}
+            now={now}
+            sidebar={sidebar}
+          />
         </View>
-        <MobileSessionSidebarPlaces controller={controller} sidebar={sidebar} />
-        <MobileSessionSidebarTabs
-          activeSessionTabId={activeSessionTabId}
-          handleCloseSessionTab={closeTab}
-          tabs={tabs}
-          now={now}
-          frozen={!sidebar.docked}
-          onPick={onPick}
-          onStopTabs={onStopTabs}
-        />
-        <MobileSessionOtherWorkspaces hostId={hostId} worktreeId={worktreeId} now={now} />
       </ScrollView>
       <SidebarFade height={pillBottom + PILL_HEIGHT + spacing.xl} />
       <Pressable
-        style={({ pressed }) => [
-          styles.pill,
-          { bottom: pillBottom },
-          pressed && styles.pillPressed,
-          createDisabled && styles.pillDisabled
-        ]}
+        style={[styles.pillAnchor, { bottom: pillBottom }]}
         disabled={createDisabled}
         onPress={() => {
           // The New tab sheet covers everything; the new tab opens onto the session, not the sidebar.
@@ -143,8 +264,21 @@ export function MobileSessionSidebar({
         accessibilityRole="button"
         accessibilityState={{ disabled: createDisabled }}
       >
-        <Plus size={18} color={colors.bgBase} strokeWidth={2.4} />
-        <Text style={styles.pillText}>{t('session.sheets.newTab', 'New tab')}</Text>
+        {({ pressed }) => (
+          <MotionView
+            style={[
+              styles.pill,
+              pressFeedbackStyle('surface', pressed, {
+                fill: colors.translucentFill,
+                reduceMotion
+              }),
+              createDisabled && styles.pillDisabled
+            ]}
+          >
+            <Plus size={18} color={colors.onCreateActionFill} strokeWidth={2.4} />
+            <Text style={styles.pillText}>{t('session.sheets.newTab', 'New tab')}</Text>
+          </MotionView>
+        )}
       </Pressable>
       {stopConfirm.confirm}
     </View>
@@ -158,36 +292,36 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   },
   // Row fills run 8 pt in from the panel's left and 4 from its right, so marks sit 20 pt in.
   content: { paddingLeft: spacing.sm, paddingRight: spacing.xs },
-  // PageTitle's type, 24 pt: never iOS's 34 pt large title.
-  title: { paddingLeft: spacing.md, paddingRight: spacing.sm, gap: 3 },
-  titleText: {
-    color: colors.textPrimary,
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '700',
-    letterSpacing: -0.3
+  // A drawer's title, not a page's: 18 pt on the 20 pt rail, with a hairline only once scrolled.
+  header: {
+    paddingLeft: spacing.sm + spacing.md,
+    paddingRight: spacing.xs + spacing.sm,
+    paddingBottom: spacing.sm,
+    gap: spacing.xxs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'transparent'
   },
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0 },
-  placeText: { flexShrink: 1, fontSize: 13, lineHeight: 18, color: colors.textSecondary },
-  // Home's floating button, as a labelled pill in the sidebar's ink.
+  headerScrolled: { borderBottomColor: colors.separator },
+  titleText: { ...type.detailTitle, color: colors.textPrimary },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, minWidth: 0 },
+  placeText: { fontSize: 13, lineHeight: 18, flexShrink: 1, color: colors.textMuted },
+  pillAnchor: { position: 'absolute', right: spacing.lg },
+  // Home's create button, as a labelled pill: the app's one create colour.
   pill: {
-    position: 'absolute',
-    right: spacing.lg,
     height: PILL_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingLeft: spacing.lg,
-    paddingRight: 20,
+    paddingRight: spacing.lgx,
     borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary,
+    backgroundColor: colors.createActionFill,
     shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 5 },
     elevation: 6
   },
-  pillPressed: { transform: [{ scale: 0.96 }] },
   pillDisabled: { opacity: feedback.disabledOpacity },
-  pillText: { fontSize: 16, fontWeight: '600', color: colors.bgBase }
+  pillText: { ...type.button, color: colors.onCreateActionFill }
 }))

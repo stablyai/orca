@@ -106,6 +106,15 @@ export function isNativeChatViewTabLive(tab: NativeChatViewTab): boolean {
   )
 }
 
+export function hasNativeChatViewMemoryPrefix(tab: NativeChatViewTab, prefix: string): boolean {
+  for (const key of records.get(tab.tabId)?.keys() ?? []) {
+    if (key.startsWith(prefix)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function readNativeChatViewMemory<T>(tab: NativeChatViewTab, key: string): T | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each key is written only by the hook that reads it with this T.
   return records.get(tab.tabId)?.get(key) as T | undefined
@@ -175,7 +184,7 @@ function isInFlight(value: unknown): boolean {
   )
 }
 
-function subscribeToTab(tabId: string, listener: () => void): () => void {
+export function subscribeToNativeChatViewTab(tabId: string, listener: () => void): () => void {
   let set = listeners.get(tabId)
   if (!set) {
     set = new Set()
@@ -213,7 +222,8 @@ export function useNativeChatViewState<T>(
   // This lifetime of the tab: a request settling after the tab closed and its id opened again writes nothing.
   const life = useMemo(() => (tab ? lifeOf(tab) : null), [tab])
   const subscribe = useCallback(
-    (listener: () => void) => (tab ? subscribeToTab(tab.tabId, listener) : NO_SUBSCRIPTION()),
+    (listener: () => void) =>
+      tab ? subscribeToNativeChatViewTab(tab.tabId, listener) : NO_SUBSCRIPTION(),
     [tab]
   )
   const kept = useSyncExternalStore(subscribe, () =>
@@ -296,11 +306,18 @@ export function useNativeChatViewRef<T>(
 ): { current: T } {
   const viewTab = useContext(NativeChatViewTabContext)
   const tab = key === undefined ? null : viewTab
-  const [ref] = useState(() => {
+  const tabId = tab?.tabId
+  const readRef = (): { current: T } => {
     const kept =
       tab && key !== undefined ? readNativeChatViewMemory<{ current: T }>(tab, key) : undefined
     return kept ?? { current: initial }
-  })
+  }
+  const [held, setHeld] = useState(() => ({ tabId, key, ref: readRef() }))
+  let ref = held.ref
+  if (held.tabId !== tabId || held.key !== key) {
+    ref = readRef()
+    setHeld({ tabId, key, ref })
+  }
   useLayoutEffect(() => {
     if (tab && key !== undefined) {
       writeNativeChatViewMemory(tab, key, ref)
@@ -309,7 +326,7 @@ export function useNativeChatViewRef<T>(
   return ref
 }
 
-/** A tab-kept value read when the view mounts and when its key changes; without a key or a tab, nothing is kept. */
+/** A tab-kept value read when the view mounts and when its tab or key changes; without a key or a tab, nothing is kept. */
 export function useNativeChatViewMemory<T>(
   key: string | undefined,
   keepNewest?: number
@@ -318,14 +335,15 @@ export function useNativeChatViewMemory<T>(
   write: (value: T | undefined) => void
 } {
   const tab = useContext(NativeChatViewTabContext)
+  const tabId = tab?.tabId
   const read = (): T | undefined =>
     tab && key !== undefined ? readNativeChatViewMemory<T>(tab, key) : undefined
-  // Read again when the key changes: a remounted chat learns its conversation's key only once history loads.
-  const [held, setHeld] = useState(() => ({ key, saved: read() }))
+  // Read again when the tab or key changes: a swapped slot or remounted chat reads its own tab's value.
+  const [held, setHeld] = useState(() => ({ tabId, key, saved: read() }))
   let saved = held.saved
-  if (held.key !== key) {
+  if (held.tabId !== tabId || held.key !== key) {
     saved = read()
-    setHeld({ key, saved })
+    setHeld({ tabId, key, saved })
   }
   const write = useCallback(
     (value: T | undefined) => {
