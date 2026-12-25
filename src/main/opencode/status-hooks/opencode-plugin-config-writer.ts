@@ -1,27 +1,33 @@
-import { mkdirSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  isInstalledOpenCodePluginCurrent,
-  isOverlayOpenCodePluginCurrent
-} from '../../../shared/agent-launch/plugins/opencode/opencode-installed-plugin'
-import {
+  resolveCanonicalPluginWritePath,
   writeCanonicalOpenCodePluginAtomically,
   writeOverlayOpenCodePluginAtomically
 } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
+  openCodeServerPluginPaths,
+  readOpenCodeFile,
   writeOpenCodeTuiPlugin,
-  writeOpenCodeTuiPluginDirectory
+  writeOpenCodeTuiPluginDirectory,
+  type ManagedPlugin
 } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
 
-let cachedSourceBytes: { source: string; bytes: Buffer } | null = null
+// OpenCode 1.x writes exactly this into a config folder right before it starts the npm install there.
+const OPENCODE_1_GITIGNORE =
+  /^node_modules\npackage\.json\n(package-lock\.json\n)?bun\.lock\n\.gitignore$/
 
-function encodePluginSource(source: string): Buffer {
-  if (cachedSourceBytes?.source === source) {
-    return cachedSourceBytes.bytes
+type InspectedFile = { contents: string | null; isLink: boolean; isForeign: boolean }
+
+function inspectFile(path: string): InspectedFile {
+  try {
+    const isLink = resolveCanonicalPluginWritePath(path) !== path
+    const contents = readOpenCodeFile(path)
+    return { contents, isLink, isForeign: contents?.includes(OPENCODE_MARKER) === false }
+  } catch {
+    return { contents: null, isLink: false, isForeign: true }
   }
-  const bytes = Buffer.from(source, 'utf8')
-  cachedSourceBytes = { source, bytes }
-  return bytes
 }
 
 export function writeOpenCodePluginConfig(options: {
@@ -31,27 +37,56 @@ export function writeOpenCodePluginConfig(options: {
   installsTuiPlugin: boolean
   tuiOnlyDirectory: string | undefined
   ownership: 'canonical' | 'overlay'
+  managed?: ManagedPlugin
 }): void {
-  const pluginsDir = join(options.configDir, 'plugins')
-  mkdirSync(pluginsDir, { recursive: true })
-  const pluginPath = join(pluginsDir, options.pluginFileName)
+  const { configDir, ownership, managed } = options
+  const pluginsDir = join(configDir, 'plugins')
   const source = options.getSource()
   if (options.tuiOnlyDirectory) {
-    writeOpenCodeTuiPluginDirectory(pluginsDir, options.tuiOnlyDirectory, source, options.ownership)
+    writeOpenCodeTuiPluginDirectory(pluginsDir, options.tuiOnlyDirectory, source, ownership)
     return
   }
-  if (options.installsTuiPlugin) {
-    writeOpenCodeTuiPlugin(pluginsDir, options.pluginFileName, source, options.ownership)
+  const tuiReports =
+    options.installsTuiPlugin &&
+    writeOpenCodeTuiPlugin(pluginsDir, options.pluginFileName, source, ownership, managed)
+  const paths = openCodeServerPluginPaths(pluginsDir, options.pluginFileName)
+  // npm writes its hidden lockfile last, so a cut-off install has none. OpenCode before npm used bun.lock.
+  const installFiles = [
+    '.gitignore',
+    join('node_modules', '@opencode-ai', 'plugin', 'package.json'),
+    join('node_modules', '.package-lock.json'),
+    'bun.lock'
+  ].map((name) => join(configDir, name))
+  const [flat, nested, started, installed, ...locks] = [
+    paths.flat,
+    paths.nested,
+    ...(ownership === 'overlay' ? [] : installFiles)
+  ].map(inspectFile)
+  if (ownership === 'overlay') {
+    // A link in an overlay mirrors a user entry, never Orca's file.
+    if (flat.isLink || flat.contents !== source) {
+      writeOverlayOpenCodePluginAtomically(paths.flat, source)
+    }
+    return
   }
-  const overlay = options.ownership === 'overlay'
-  const sourceBytes = encodePluginSource(source)
-  const current = overlay
-    ? isOverlayOpenCodePluginCurrent(pluginPath, sourceBytes)
-    : isInstalledOpenCodePluginCurrent(pluginPath, sourceBytes)
-  if (!current) {
-    const write = overlay
-      ? writeOverlayOpenCodePluginAtomically
-      : writeCanonicalOpenCodePluginAtomically
-    write(pluginPath, source)
+  if (flat.isForeign) {
+    return
+  }
+  // OpenCode 1.x waits for an npm install of its plugin package once `plugins/` holds a server file (#30963).
+  // It skips subfolders and OpenCode 2 does not, so the file sits in one after an install that did not finish.
+  const nest =
+    tuiReports &&
+    !flat.isLink &&
+    !nested.isLink &&
+    !nested.isForeign &&
+    OPENCODE_1_GITIGNORE.test(started.contents ?? '') &&
+    (installed.contents === null ||
+      !locks.some(({ contents }) => contents?.includes('@opencode-ai/plugin"')))
+  const [target, previous] = nest ? [nested, flat] : [flat, nested]
+  if (target.contents !== source) {
+    writeCanonicalOpenCodePluginAtomically(nest ? paths.nested : paths.flat, source)
+  }
+  if (previous.contents !== null && !previous.isLink && !previous.isForeign) {
+    rmSync(nest ? paths.flat : paths.nested, { force: true })
   }
 }
