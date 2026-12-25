@@ -86,7 +86,7 @@ describe('slackMarkupShownText', () => {
 
   it('draws code as Slack does, and text that gets out of its code never as HTML', () => {
     const shown = slackMarkupShownText(
-      'It`s off.\n`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\n```md\nUse ``` &amp;\nend\n```\n[x](`b) &lt;img&gt;`\n~~~\necho `date \\` &amp;#96;\n~~~\n- Run\n  ```npm i\nnpm t```\n  then <@U1|Ann>\n\n```a b\nc``` - fails\n\nrun `npm i\nnpm t` then ask <@U1|Ann> about `x`'
+      '`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\n```md\nUse ``` &amp;\nend\n```\n[x](`b) &lt;img&gt;`\n~~~\necho `date \\` &amp;#96;\n~~~\n- Run\n  ```npm i\nnpm t```\n  then <@U1|Ann>\n\n```a b\nc``` - fails\n\nrun `npm i\nnpm t` then ask <@U1|Ann> about `npm\nx` and `` a`b ``'
     )
     const tree = unified().use(remarkParse).parse(shown!.markdown)
     showSlackCodeEscapes(tree)
@@ -97,7 +97,6 @@ describe('slackMarkupShownText', () => {
       }
     })
     expect(leaves).toEqual([
-      ['text', 'It`s off.\n'],
       ['inlineCode', 'a && @Ann'],
       ['code', 'git tag v2\ngit push'],
       ['code', 'Use ``` &\nend'],
@@ -115,9 +114,14 @@ describe('slackMarkupShownText', () => {
       ['text', ' then ask '],
       ['text', '@Ann'],
       ['text', ' about '],
-      ['inlineCode', 'x']
+      ['inlineCode', 'npm\nx'],
+      ['text', ' and '],
+      ['inlineCode', 'a`b']
     ])
     const longIndent = `x\n${' '.repeat(400)}\`\`\`a${'\nb'.repeat(200)}\`\`\``
-    expect(slackMarkupShownText(longIndent)!.markdown).toBe(longIndent)
+    expect(slackMarkupShownText(longIndent)).toBeNull()
+    expect(slackMarkupShownText('```a\nb```\n[x](orca-mention:)')?.markdown).toBe(
+      '```\na\nb\n```\n[x](orca-mention\u200d:)'
+    )
   })
 })
