@@ -23,11 +23,11 @@ function hasLostTab(draft: StoredDraft, layoutOf: ListedLayoutOf | undefined): b
   return layout !== undefined && !layout.editorFiles.some((f) => f.filePath === draft.filePath)
 }
 
-/** Whether what a window lets go of belongs to a workspace that went missing: nobody closed it. */
-export function unlistedContentCheck(
+/** Whether what a window lets go of was closed by nobody: its workspace went missing, or a browser tab lives on elsewhere. */
+export function notClosedCheck(
   bucket: WindowOverlayBucket,
   workspacesGone: readonly string[] | undefined,
-  layoutOf: ListedLayoutOf | undefined
+  heldOutside: { browserTab?: (id: string) => boolean; layoutOf?: ListedLayoutOf } = {}
 ): {
   draft: (own: StoredDraft | undefined) => boolean
   browserTab: (browserTabId: string) => boolean
@@ -41,8 +41,11 @@ export function unlistedContentCheck(
   )
   return {
     draft: (own) =>
-      own !== undefined && !own.waiting && (gone.has(own.worktreeId) || hasLostTab(own, layoutOf)),
-    browserTab: (browserTabId) => browserTabs.has(browserTabId)
+      own !== undefined &&
+      !own.waiting &&
+      (gone.has(own.worktreeId) || hasLostTab(own, heldOutside.layoutOf)),
+    browserTab: (browserTabId) =>
+      browserTabs.has(browserTabId) || heldOutside.browserTab?.(browserTabId) === true
   }
 }
 

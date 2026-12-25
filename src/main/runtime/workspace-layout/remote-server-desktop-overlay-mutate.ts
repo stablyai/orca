@@ -35,7 +35,7 @@ import {
 } from './remote-server-draft-origins'
 import {
   asUnlistedText,
-  unlistedContentCheck,
+  notClosedCheck,
   type ListedLayoutOf
 } from './remote-server-unlisted-workspaces'
 import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
@@ -171,11 +171,11 @@ export function applyOverlayPatchToEntry(
     delete bucket[kind][wsId]
     changed = true
   }
-  const isUnlisted = unlistedContentCheck(bucket, patch.workspacesGone, heldOutside?.layoutOf)
+  const notClosed = notClosedCheck(bucket, patch.workspacesGone, heldOutside)
   // Removals first: a tab can leave with its text while others of the file stay to be recovered.
   for (const tabKey of patch.draftsRemove ?? []) {
     const own = bucket.drafts[tabKey]
-    const keptUnlisted = isUnlisted.draft(own)
+    const keptUnlisted = notClosed.draft(own)
     if (!patch.draftsEnded?.includes(tabKey) && (keptUnlisted || heldOutside?.draft?.(tabKey))) {
       if (own && keptUnlisted) {
         bucket.drafts[tabKey] = asUnlistedText(own)
@@ -216,7 +216,7 @@ export function applyOverlayPatchToEntry(
     }
   }
   for (const wsId of patch.browserPagesRemove ?? []) {
-    if (heldOutside?.browserTab?.(wsId) || isUnlisted.browserTab(wsId)) {
+    if (notClosed.browserTab(wsId)) {
       handOffToMigrated('browserPages', wsId)
       continue
     }
@@ -234,7 +234,7 @@ export function applyOverlayPatchToEntry(
     clearStale('browserTabMeta', wsId)
   }
   for (const wsId of patch.browserTabMetaRemove ?? []) {
-    if (heldOutside?.browserTab?.(wsId) || isUnlisted.browserTab(wsId)) {
+    if (notClosed.browserTab(wsId)) {
       handOffToMigrated('browserTabMeta', wsId)
       continue
     }
