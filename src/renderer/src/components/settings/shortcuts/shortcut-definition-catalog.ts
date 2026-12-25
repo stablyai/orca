@@ -2,8 +2,8 @@ import {
   findKeybindingConflictsForDefinitions,
   formatKeybindingList
 } from '../../../../../shared/keybindings/formatting'
-import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keybindings/effective'
-import { getKeybindingConflictIdentity } from '../../../../../shared/keybindings/matching-key'
+import { getEffectiveKeybindingsForDefinition } from '#shared/keybindings/effective'
+import { getKeybindingConflictIdentity } from '#shared/keybindings/matching-key'
 import type {
   KeybindingActionId,
   KeybindingDefinition,
