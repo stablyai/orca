@@ -18,6 +18,56 @@ function rowButton(list: HTMLElement, key: string): HTMLButtonElement | null {
   return null
 }
 
+/** The opened row can leave the list with your focus: hands it to a neighbor. */
+function useOpenedRowFocusHandoff({
+  listRef,
+  fallbackFocusRef,
+  orderedKeys,
+  openedKey
+}: {
+  listRef: React.RefObject<HTMLElement | null>
+  fallbackFocusRef: React.RefObject<HTMLElement | null>
+  orderedKeys: readonly string[]
+  openedKey: string | null
+}): {
+  /** Names the row holding your focus, or taking it back from the reply you just closed. */
+  holdFocusedRow: (key: string) => void
+  onBlur: (event: React.FocusEvent<HTMLElement>) => void
+} {
+  const focusedRowKeyRef = useRef<string | null>(null)
+  const lastOrderedKeysRef = useRef(orderedKeys)
+  useLayoutEffect(() => {
+    const lastOrderedKeys = lastOrderedKeysRef.current
+    lastOrderedKeysRef.current = orderedKeys
+    if (
+      openedKey === null ||
+      focusedRowKeyRef.current !== openedKey ||
+      document.activeElement !== document.body ||
+      orderedKeys.includes(openedKey)
+    ) {
+      return
+    }
+    const index = lastOrderedKeys.indexOf(openedKey)
+    if (index === -1) {
+      return
+    }
+    const next = lastOrderedKeys[index + 1] ?? lastOrderedKeys[index - 1]
+    const button = next !== undefined && listRef.current && rowButton(listRef.current, next)
+    ;(button || fallbackFocusRef.current)?.focus({ preventScroll: true })
+  }, [listRef, fallbackFocusRef, orderedKeys, openedKey])
+
+  const holdFocusedRow = useCallback((key: string) => {
+    focusedRowKeyRef.current = key
+  }, [])
+  // React sends no blur for a focused row it removes, so a blur means you moved on, or the whole window lost focus.
+  const onBlur = useCallback((event: React.FocusEvent<HTMLElement>) => {
+    if (document.activeElement !== event.target) {
+      focusedRowKeyRef.current = null
+    }
+  }, [])
+  return { holdFocusedRow, onBlur }
+}
+
 export function useActivityInboxKeyboard({
   listRef,
   fallbackFocusRef,
@@ -88,29 +138,12 @@ export function useActivityInboxKeyboard({
     }
   }, [listRef, fallbackFocusRef, openedKey, unreadsOnly])
 
-  /** The row holding your focus, or taking it back from the reply you just closed. */
-  const focusedRowKeyRef = useRef<string | null>(null)
-  const lastOrderedKeysRef = useRef(orderedKeys)
-  // The opened row can leave with your focus: hand it to a neighbor.
-  useLayoutEffect(() => {
-    const lastOrderedKeys = lastOrderedKeysRef.current
-    lastOrderedKeysRef.current = orderedKeys
-    if (
-      openedKey === null ||
-      focusedRowKeyRef.current !== openedKey ||
-      document.activeElement !== document.body ||
-      orderedKeys.includes(openedKey)
-    ) {
-      return
-    }
-    const index = lastOrderedKeys.indexOf(openedKey)
-    if (index === -1) {
-      return
-    }
-    const next = lastOrderedKeys[index + 1] ?? lastOrderedKeys[index - 1]
-    const button = next !== undefined && listRef.current && rowButton(listRef.current, next)
-    ;(button || fallbackFocusRef.current)?.focus({ preventScroll: true })
-  }, [listRef, fallbackFocusRef, orderedKeys, openedKey])
+  const { holdFocusedRow, onBlur } = useOpenedRowFocusHandoff({
+    listRef,
+    fallbackFocusRef,
+    orderedKeys,
+    openedKey
+  })
 
   const moveTo = useCallback((key: string | undefined) => {
     if (key !== undefined) {
@@ -121,7 +154,7 @@ export function useActivityInboxKeyboard({
 
   // Closing a reply can remount its row, or unmount one scrolled out of the virtual window.
   const restoreAfterDismiss = (key: string): void => {
-    focusedRowKeyRef.current = key
+    holdFocusedRow(key)
     if (!unreadsOnly) {
       return
     }
@@ -138,27 +171,23 @@ export function useActivityInboxKeyboard({
     })
   }
 
-  const onFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
-    const target = event.target
-    const key =
-      target instanceof Element
-        ? target.closest(`[${ROW_ATTRIBUTE}]`)?.getAttribute(ROW_ATTRIBUTE)
-        : null
-    if (!key) {
-      return
-    }
-    focusedRowKeyRef.current = key
-    // A new active row scrolls into view, which on mouse-down would move a clipped row out from under the click.
-    const keyboardFocus = target instanceof Element && target.matches(':focus-visible')
-    setFocusedKey((current) => (keyboardFocus || current === key ? key : null))
-  }, [])
-
-  // React sends no blur for a focused row it removes, so a blur means you moved on, or the whole window lost focus.
-  const onBlur = useCallback((event: React.FocusEvent<HTMLElement>) => {
-    if (document.activeElement !== event.target) {
-      focusedRowKeyRef.current = null
-    }
-  }, [])
+  const onFocus = useCallback(
+    (event: React.FocusEvent<HTMLElement>) => {
+      const target = event.target
+      const key =
+        target instanceof Element
+          ? target.closest(`[${ROW_ATTRIBUTE}]`)?.getAttribute(ROW_ATTRIBUTE)
+          : null
+      if (!key) {
+        return
+      }
+      holdFocusedRow(key)
+      // A new active row scrolls into view, which on mouse-down would move a clipped row out from under the click.
+      const keyboardFocus = target instanceof Element && target.matches(':focus-visible')
+      setFocusedKey((current) => (keyboardFocus || current === key ? key : null))
+    },
+    [holdFocusedRow]
+  )
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
