@@ -49,11 +49,11 @@ import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-t
 import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
-import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import { nativeChatUploadDeliveryNotice } from '../native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
 

@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   resolvePullRequestRepo,
   type ItemDialogTab
-} from '@/components/github/github-work-item-identity'
+} from '@/lib/work-items/github/github-work-item-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubAssignableUser,
@@ -25,7 +25,7 @@ import {
   patchCachedPRChecks,
   patchCachedPRReviewRequests,
   patchCachedWorkItemBody
-} from '@/components/github-item-dialog/load-item-details/work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { ConversationTab } from '../conversation/tab'
 import { ChecksTab } from '../checks/tab'

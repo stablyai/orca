@@ -33,7 +33,7 @@ import { nativeChatSubagentSwitcherItems } from './native-chat-subagent-switcher
 import {
   NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE,
   type NativeChatSubagentSheetControls
-} from './native-chat-open-subagent'
+} from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 const MAIN = ''
 

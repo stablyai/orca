@@ -5,7 +5,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import {
   invalidateWorkItemDetailsCacheByMatch,
   invalidateWorkItemDetailsCacheForKey
-} from './work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 
 /** Owes a details re-read, and decides which reads may start a stopped WSL distro. */
 export function useWorkItemDetailsReread(args: {

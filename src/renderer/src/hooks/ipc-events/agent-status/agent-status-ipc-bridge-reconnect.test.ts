@@ -26,7 +26,7 @@ import {
   transferAgentPaneAuthorityAlias
 } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
 import { resetAgentHookCompletionNotificationCoordinators } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
-import { registerAgentStatusIpcBridge } from './agent-status-ipc-bridge'
+import { registerAgentStatusIpcBridge } from '@/app-shell/ipc-events/agent-status/agent-status-ipc-bridge'
 
 const STALE = makePaneKey('tab-r', '11111111-1111-4111-8111-111111111111')
 const STALE_2 = makePaneKey('tab-r', '55555555-5555-4555-8555-555555555555')

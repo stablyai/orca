@@ -10,8 +10,8 @@ import { createProjectMovePauseFollower } from '@/components/sidebar/workspace-a
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { installSetWindowSelectionSync } from './set-window-selection-sync'
-import { installWindowOwnershipSelectionSync } from './window-ownership-selection-sync'
+import { installSetWindowSelectionSync } from '@/app-shell/window-ownership/set-window-selection-sync'
+import { installWindowOwnershipSelectionSync } from '@/app-shell/window-ownership/window-ownership-selection-sync'
 
 const SIBLING_WORKTREE_KEY = 'repo-sibling::/projects/sibling'
 const unsubs: (() => void)[] = []

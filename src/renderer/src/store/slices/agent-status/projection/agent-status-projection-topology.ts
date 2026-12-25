@@ -9,7 +9,7 @@ import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { parseAgentStatusPaneIdentity } from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import { buildTitleDerivedAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-title-derived-agent-rows'
+import { buildTitleDerivedAgentRows } from '@/lib/workspace/activity/worktree-title-derived-agent-rows'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { AgentStatusStoreDraftTable } from '../../../../../../shared/agent-status/store/agent-status-store-table'
 import {

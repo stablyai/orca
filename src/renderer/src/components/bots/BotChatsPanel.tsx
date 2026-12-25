@@ -32,7 +32,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { BotChatTreeWorkerRow } from './chat-tree/BotChatTreeWorkerRow'
 import { BotChatPaging } from './chat-tree/BotChatRowControls'
 import { useBotOwnChatTree } from './chat-tree/use-bot-chat-tree'
-import { useBotForWorkspace } from './workspaces/bot-workspace'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotPanelHeader } from './panel/BotPanelHeader'
 import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
 import { updateBotReporting } from './settings-view/bot-update-reporting'

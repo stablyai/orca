@@ -20,8 +20,8 @@ import {
   openBotChatTab,
   startAndOpenBotChat
 } from '@/components/bots/bot-session-open'
-import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
-import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
+import { openBotConnectorsTab, openBotSettings } from '@/lib/bots/settings/bot-settings-open'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import {
   openRoutedBotItemFile,
@@ -39,8 +39,8 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { openBotHome, readHostBots, refreshBotHost, startBotSession } from '@/lib/bot-catalog'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'

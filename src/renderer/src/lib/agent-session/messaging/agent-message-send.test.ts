@@ -14,7 +14,7 @@ import {
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
 import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
-import { resetStructuredAgentSessionReadOwnersForTests } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import { resetStructuredAgentSessionReadOwnersForTests } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import * as botHostRefresh from '@/lib/bot-host-refresh'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'

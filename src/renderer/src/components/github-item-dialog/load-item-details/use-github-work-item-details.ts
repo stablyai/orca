@@ -1,7 +1,7 @@
 import { projectPRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useGitHubItemTargetContext } from './github-work-item-target-context'
+import { useGitHubItemTargetContext } from '@/lib/work-items/github/github-work-item-target-context'
 import { matchesGitHubWorkItemTarget } from '../../../../../shared/github/work-items/work-item-target'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
@@ -10,7 +10,7 @@ import { addressedGitHubIssueItem } from '@/lib/work-items/github/github-task-ta
 import {
   normalizeItemDialogTab,
   type ItemDialogTab
-} from '@/components/github/github-work-item-identity'
+} from '@/lib/work-items/github/github-work-item-identity'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type {
   GitHubWorkItem,
@@ -24,7 +24,7 @@ import {
   optimisticWorkItemComments,
   settleWorkItemComment,
   EMPTY_VIEWED_PATHS
-} from './work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 import {
   loadOrdinaryWorkItemDetails,
   ensureWorkItemDetailsFetch,

@@ -33,9 +33,9 @@ import {
 } from './automations/bot-automation-card'
 import type { BotNeedsYouAsks } from './needs-you/BotNeedsYouSection'
 import { BotUpcomingSection } from './automations/BotUpcomingSection'
-import { useBotForWorkspace, useBotGroupForWorkspace } from './workspaces/bot-workspace'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
-import { setBotSettingsPlace, useBotSettingsPlace } from './settings-view/bot-settings-place'
+import { setBotSettingsPlace, useBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from './settings-view/BotSettingsView'
 import {
   BOT_ITEM_GROUP_IDS,

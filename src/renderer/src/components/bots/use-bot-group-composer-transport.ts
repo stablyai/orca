@@ -22,7 +22,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../sha
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatHostOutageTexts } from '../native-chat/host-access/use-native-chat-host-send-gate'
-import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './groups/BotGroupSessionReader'
 import { useBotHostLabel } from './hosts/use-bot-host-label'

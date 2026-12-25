@@ -19,7 +19,7 @@ import {
   personWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { useBotForWorkspace } from '../workspaces/bot-workspace'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'

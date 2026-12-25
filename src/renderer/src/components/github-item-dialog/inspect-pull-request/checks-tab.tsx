@@ -35,7 +35,7 @@ import {
   getOverallCheckCounts,
   getChecksSummaryLabel
 } from '@/components/github/pr-check-counts'
-import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
+import { resolvePullRequestRepo } from '@/lib/work-items/github/github-work-item-identity'
 import { getCheckDetailsKey } from '@/components/github/pr-check-presentation'
 import { getChecksTabSummaryPresentation } from './checks-tab-summary'
 import { renderCheckRow } from './checks-tab-check-row'

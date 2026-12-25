@@ -1,5 +1,5 @@
 import type { TaskPageGroups } from './task-page-groups'
-import '../github-item-dialog/load-item-details/work-item-details-cache'
+import '@/lib/work-items/github/work-item-details-cache'
 import PullRequestPage from '@/components/pull-request-page/page/surface'
 import GitHubItemDialog from '@/components/github-item-dialog/open-dialog/github-item-dialog'
 import { useTranslate } from '@/i18n/use-translate'

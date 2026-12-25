@@ -12,7 +12,7 @@ import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-ta
 import {
   resolvePullRequestRepo,
   type GitHubWorkItemProjectOrigin
-} from '@/components/github/github-work-item-identity'
+} from '@/lib/work-items/github/github-work-item-identity'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
 import { githubProjectHost } from '../../../../shared/github/projects/project-identity'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'

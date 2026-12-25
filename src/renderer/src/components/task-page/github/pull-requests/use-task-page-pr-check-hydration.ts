@@ -20,7 +20,7 @@ import {
 } from '@/lib/source-control/checks/pr-check-observation-contract'
 import { getGitHubSourceRuntimeTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
-import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
+import { resolvePullRequestRepo } from '@/lib/work-items/github/github-work-item-identity'
 import {
   acceptPRCheckObservation,
   projectPRCheckOwner,

@@ -42,7 +42,7 @@ import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
 import { BARE_HEADING_CLASS } from './new-bot-bare-fields'
 import { openBotTemplates } from '../templates/bot-templates-open'
-import { pictureTintFor } from '../avatars/avatar-picture-tint'
+import { pictureTintFor } from '@/lib/bots/avatars/avatar-picture-tint'
 import {
   canonicalDraft,
   draftOf,

@@ -1,9 +1,9 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useClosedEditorTabCleanup } from '../components/editor/model-lifetime/retention/useClosedEditorTabCleanup'
-import { useIpcEvents } from '../hooks/useIpcEvents'
+import { useIpcEvents } from '@/app-shell/ipc-events/useIpcEvents'
 import { useAppMenuPaste } from '../hooks/clipboard/menu/useAppMenuPaste'
 import { useAppMenuSelectionActions } from '../hooks/app-commands/useAppMenuSelectionActions'
-import { useMouseHistoryButtons } from '../hooks/app-commands/mouse-history-buttons'
+import { useMouseHistoryButtons } from '@/app-shell/app-commands/mouse-history-buttons'
 import { useLargeTextControlPaste } from '../hooks/text-input/paste/useLargeTextControlPaste'
 import {
   resolvePrimarySelectionMiddleClickPaste,

@@ -9,7 +9,7 @@ import WslMoveKeptEdits from './WslMoveKeptEdits'
 const TEXT = 'typed before the move'
 const opened = vi.hoisted(() => vi.fn())
 // Creating the new file needs a host; the tab it opens is what counts here.
-vi.mock('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast', () => ({
+vi.mock('@/lib/editor/unsaved-files/closed-unsaved-files-toast', () => ({
   reopenClosedUnsavedFiles: async (files: readonly { content: string }[]) => {
     for (const { content } of files) {
       opened(content)

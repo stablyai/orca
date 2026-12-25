@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   resolvePullRequestRepo,
   type ItemDialogTab
-} from '@/components/github/github-work-item-identity'
+} from '@/lib/work-items/github/github-work-item-identity'
 import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
@@ -25,7 +25,7 @@ import {
   patchCachedPRChecks,
   patchCachedPRReviewRequests,
   patchCachedWorkItemBody
-} from '../load-item-details/work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 
 // Why: the viewer pulls in Monaco; a static import would make every Tasks open load it.
 const PRFilesCombinedDiffViewer = lazyWithPreload(

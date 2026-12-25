@@ -32,7 +32,7 @@ import {
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
 
-import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
+import { resolvePullRequestRepo } from '@/lib/work-items/github/github-work-item-identity'
 import {
   canUseGitHubRepoContext,
   getGitHubSourceRuntimeHost

@@ -47,7 +47,7 @@ vi.mock('@/components/editor/model-lifetime/retention/stranded-draft-workspace',
     return worktreeId === hostRow.worktreeId ? hostRow : 'active'
   }
 }))
-vi.mock('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast', () => ({
+vi.mock('@/lib/editor/unsaved-files/closed-unsaved-files-toast', () => ({
   reopenClosedUnsavedFiles: async (files: { content: string; workspace?: object }[]) => {
     mocks.opened.push(...files.map(({ content }) => content))
     mocks.openedIn.push(...files.map(({ workspace }) => workspace))

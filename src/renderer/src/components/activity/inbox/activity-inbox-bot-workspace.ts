@@ -6,7 +6,7 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import {
   botOfFolders,
   selectFolderAncestors,

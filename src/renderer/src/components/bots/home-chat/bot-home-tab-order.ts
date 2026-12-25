@@ -5,7 +5,7 @@ import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-worksp
 import type { Bot } from '../../../../../shared/bot-types'
 import type { HostlessChatsAreLocal } from '../../../../../shared/bots/bot-home-tab'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { findBotByWorkspace, findBotForChatTab } from '../workspaces/bot-workspace'
+import { findBotByWorkspace, findBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import {
   findBotHomeTab,
   pinnedFirst,
