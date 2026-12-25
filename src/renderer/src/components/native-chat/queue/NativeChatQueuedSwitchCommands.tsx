@@ -156,7 +156,7 @@ export function NativeChatQueuedSwitchCommands({
           <p role="alert" className="text-sm text-destructive">
             {t(
               'components.native-chat.queuedMessages.endAgentFailed',
-              'Could not confirm the switch. Close this dialog and review the current tasks before trying again.'
+              'Could not confirm the switch. Check the queue and any running commands before continuing.'
             )}
           </p>
         )}
@@ -270,7 +270,7 @@ function SwitchDialogHeader({
         {force
           ? t(
               'components.native-chat.queuedMessages.endAgentWarning',
-              'This ends the current agent for this chat, including any work it starts before shutdown. Servers may stop and unsaved work may be lost. Chat history is kept. The queued message may still fail to send.'
+              'Orca will try to stop this agent and all its work, including new commands. Servers may stop and unsaved changes may be lost. Chat history is kept. If shutdown cannot be verified, the queue will pause.'
             )
           : t(
               'components.native-chat.queuedMessages.switchBlockedHint',

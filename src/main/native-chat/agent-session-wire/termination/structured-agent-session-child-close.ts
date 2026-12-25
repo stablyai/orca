@@ -1,6 +1,7 @@
 // Keep close state on the exact child. Callers join adapter-bounded attempts and retry unproven exits;
 // root-exit proof reaches the single exit handler, including late adapter reports.
 
+import { AgentSessionAcquisitionRootExitObservedError } from '../acquisition/structured-agent-session-acquisition-errors'
 import type { AgentSessionCloseObserver } from '../providers/structured-agent-session-adapter-stop'
 import {
   refuse,
@@ -142,13 +143,16 @@ function closeProviderRoot(
           : close?.call(adapter, sessionId, observeClose)
       return (await closing) === true
     },
-    // Proven exit stands; descendant/follow-up failures are log-only.
-    (error) =>
+    (error) => {
+      if (error instanceof AgentSessionAcquisitionRootExitObservedError) {
+        observeClose?.({ workload: 'unverifiable' })
+      }
       logger.warn("the agent's process exited, but its close did not finish cleanly", {
         scope: 'provider-close-after-exit',
         sessionId,
         error
       })
+    }
   ).catch((error: unknown) => {
     logger.warn("closing the agent's process did not prove it exited", {
       scope: 'provider-close',

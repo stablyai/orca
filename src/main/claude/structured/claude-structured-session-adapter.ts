@@ -294,12 +294,26 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       ...this.deps
     })
 
-  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, _, options) =>
-    this.releaseAcquisition({ sessionId: id, closeOptions: options }).finally(() => {
+  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (
+    id,
+    observeClose,
+    options
+  ) => {
+    const connection = this.sessions.get(id)?.connection
+    return this.releaseAcquisition({ sessionId: id, closeOptions: options }).finally(() => {
+      const verdict = connection?.exitVerdict
       if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(id))) {
         this.settledExitErrors.delete(id)
       }
+      if (verdict && !verdict.processless && !connection?.handedOff) {
+        observeClose?.({
+          root: verdict.root,
+          workload: verdict.tree,
+          ...(verdict.outcomeLost ? { outcomeLost: true } : {})
+        })
+      }
     })
+  }
 
   closeAll = (): Promise<void> => {
     this.endings.clear()

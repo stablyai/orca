@@ -135,7 +135,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
         context,
         sessionId,
         child,
-        'recorded' in ending ? ending.observeClose : undefined
+        ending.observeClose
       )) !== 'exited'
     ) {
       throw new StructuredAgentSessionEvictionError(

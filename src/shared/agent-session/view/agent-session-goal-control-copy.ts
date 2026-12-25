@@ -6,6 +6,8 @@ export const AGENT_SESSION_GOAL_CONTROL_COPY = {
   pauseUnconfirmed:
     'Codex stopped running, but its goal pause was not confirmed. Check the goal before continuing.',
   stopUnconfirmed: 'Codex could not confirm Stop. Check the chat before continuing.',
+  switchUnconfirmed:
+    'The queue was paused because Orca could not confirm that all background commands stopped. Check for running commands before resuming.',
   workloadUnconfirmed:
     'Codex accepted Stop. Orca could not verify that all background work ended. Check for running commands before continuing.',
   noGoal: 'Codex has no goal to change in this chat. Set one with /goal followed by the objective.'

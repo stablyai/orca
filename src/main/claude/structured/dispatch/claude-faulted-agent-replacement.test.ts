@@ -13,6 +13,7 @@ function faultedConnection() {
   let faulted = false
   let closing = false
   let rootExited = false
+  let treeUnverified = false
   let nextCloseUnproven = false
   const connection: ClaudeStreamJsonConnection = {
     pid: 4244,
@@ -25,7 +26,7 @@ function faultedConnection() {
     },
     get exitVerdict() {
       const root = rootExited ? 'exited' : 'live'
-      return { root, tree: root } as const
+      return { root, tree: treeUnverified ? 'unverifiable' : root } as const
     },
     send: async () => {
       if (faulted || closing) {
@@ -71,6 +72,9 @@ function faultedConnection() {
   }
   return {
     connection,
+    leaveTreeUnverified: () => {
+      treeUnverified = true
+    },
     breakInput: () => {
       faulted = true
     },
@@ -117,6 +121,14 @@ async function openChat() {
     })
   return { agent, adapter, send }
 }
+
+it('reports the closing Claude connection’s workload separately from its root exit', async () => {
+  const { agent, adapter } = await openChat()
+  agent.leaveTreeUnverified()
+  const reports: unknown[] = []
+  await adapter.closeSession('chat-1', (evidence) => reports.push(evidence))
+  expect(reports).toEqual([{ root: 'exited', workload: 'unverifiable' }])
+})
 
 it('a faulted agent whose close is unproven is not replaced, so no second agent joins it', async () => {
   const { agent, send } = await openChat()

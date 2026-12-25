@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AgentSessionAcquisitionRootExitObservedError } from '../../acquisition/structured-agent-session-acquisition-errors'
+import type { AgentSessionCloseObserver } from '../../providers/structured-agent-session-adapter-stop'
 import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { CancelParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
@@ -54,6 +56,52 @@ async function createRig(
 async function card(current: QueuedMessageTestRig, messageId: string) {
   const journal = current.host.collaboratorsForTests().sessions.get(SESSION)?.journal
   return journal ? journal.queuedMessages.get(messageId) : null
+}
+
+const uncertain = ['tree', 'kill', 'missing', 'lost', 'live', 'conflict', 'closeError'] as const
+function isUncertainClose(value: string): value is (typeof uncertain)[number] {
+  return uncertain.some((scenario) => scenario === value)
+}
+
+async function closeSource(outcome: string, observe?: AgentSessionCloseObserver) {
+  if (outcome === 'closeError') {
+    throw new Error('transport unavailable')
+  }
+  if (outcome === 'conflict') {
+    observe?.({ root: 'exited', workload: 'exited' })
+    throw new AgentSessionAcquisitionRootExitObservedError(new Error('tree cleanup failed'))
+  }
+  if (outcome === 'kill') {
+    throw new AgentSessionAcquisitionRootExitObservedError(new Error('signalled'), 'kill-delivered')
+  }
+  if (outcome === 'tree') {
+    observe?.({ root: 'exited', workload: 'unverifiable' })
+    throw new AgentSessionAcquisitionRootExitObservedError(new Error('root only'))
+  }
+  if (outcome !== 'missing') {
+    observe?.({
+      root: 'exited',
+      workload: outcome === 'live' ? 'live' : 'exited',
+      ...(outcome === 'lost' ? { outcomeLost: true } : {})
+    })
+  }
+  return true
+}
+
+async function expectPausedSwitch(current: QueuedMessageTestRig, messageId: string) {
+  expect(await current.queuePause()).toMatchObject({ reason: 'restarted' })
+  expect(await current.handoff(messageId)).toBeUndefined()
+  expect(await card(current, messageId)).toMatchObject({ state: 'waiting' })
+  const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  expect(
+    page.ok &&
+      page.page.items.some(
+        ({ body }) =>
+          body.kind === 'status' &&
+          body.tone === 'warning' &&
+          body.text.includes('background commands')
+      )
+  ).toBe(true)
 }
 
 describe('send-bound in-chat switching edge invariants', () => {
@@ -135,10 +183,20 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   })
 
-  it.each(['cancelled', 'failed', 'retire', 'wake', 'codex', 'replacement', 'manual'] as const)(
+  it.each([
+    'cancelled',
+    'failed',
+    'retire',
+    'wake',
+    'codex',
+    'replacement',
+    'manual',
+    ...uncertain
+  ] as const)(
     'releases a held switch only after confirmed cancellation or retirement of its exact source (%s)',
     async (outcome) => {
-      const fromCodex = outcome === 'codex'
+      const unconfirmed = isUncertainClose(outcome)
+      const fromCodex = outcome === 'codex' || outcome === 'tree' || outcome === 'kill'
       const targetAgent = fromCodex ? 'claude' : 'codex'
       const server = new AgentHookServer()
       let now = HOST_TEST_NOW
@@ -146,6 +204,7 @@ describe('send-bound in-chat switching edge invariants', () => {
       let duringLookup: 'schedule' | 'offline' | 'disabled' | undefined
       let generation: string | undefined = 'generation-1'
       let taskStops = 0
+      let closeOutcome: string = outcome
       const current = await createRig({
         agent: fromCodex ? undefined : 'claude',
         now: () => now,
@@ -174,6 +233,7 @@ describe('send-bound in-chat switching edge invariants', () => {
         },
         wrapAdapter: (adapter) => ({
           ...adapter,
+          closeSession: (_id, observe) => closeSource(closeOutcome, observe),
           backgroundTaskStops: () => ({
             supportsTaskStop: true,
             supportsStopAll: true,
@@ -238,6 +298,7 @@ describe('send-bound in-chat switching edge invariants', () => {
       })
 
       if (
+        unconfirmed ||
         outcome === 'retire' ||
         outcome === 'replacement' ||
         outcome === 'codex' ||
@@ -376,11 +437,36 @@ describe('send-bound in-chat switching edge invariants', () => {
           )
           await current.host.flushStreamedEvents(SESSION)
         }
+        if (outcome === 'closeError') {
+          try {
+            expect(await end()).toMatchObject({ ok: false })
+            expect(current.host.collaboratorsForTests().sessions.get(SESSION)?.child).toMatchObject(
+              {
+                generation,
+                close: { evictedBy: 'agent-switch' }
+              }
+            )
+          } finally {
+            // Allow teardown to close the still-owned writer once the transport recovers.
+            closeOutcome = 'retire'
+          }
+          await expectPausedSwitch(current, messageId)
+          expect(current.dispatch.mock.calls).toHaveLength(1)
+          return
+        }
         const first = end()
         const duplicate = end()
-        expect(await first).toMatchObject({ ok: true, value: { cancelled: true } })
+        expect(await first).toMatchObject({ ok: true, value: { cancelled: !unconfirmed } })
         const again = await duplicate
         expect(again.ok && again.value.cancelled).toBe(false)
+        if (unconfirmed) {
+          await expectPausedSwitch(current, messageId)
+          if (outcome === 'tree') {
+            await current.crashRestartHostFromDisk()
+            await expectPausedSwitch(current, messageId)
+          }
+          expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
+        }
         expect(taskStops).toBe(0)
       } else {
         now += 1000

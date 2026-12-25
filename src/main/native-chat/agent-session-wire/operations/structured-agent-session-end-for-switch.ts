@@ -1,5 +1,5 @@
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { providerChildExitProven } from '../host/structured-agent-session-provider-child'
+import { closeReviewedSwitchSource } from './structured-agent-session-reviewed-close'
 import type { ReviewedSwitch } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { switchCommandRoster } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { agentChildWorkFencesEqual } from '#shared/agent-status/child-work/agent-status-child-work'
@@ -200,22 +200,16 @@ export function endRuntimeForQueuedSwitch(
         ) {
           return declined
         }
-        await context.stopAgent(id, {
-          cause: 'evict',
-          evictedBy: 'agent-switch',
-          resting: true,
-          onlyIf: () => unchanged() && available() && !wake.recheck()
-        })
-        if (
-          context.sessions.get(id) !== session ||
-          session.child !== null ||
-          !providerChildExitProven(session, child)
-        ) {
+        const complete = await closeReviewedSwitchSource(
+          context,
+          ctx,
+          session,
+          child,
+          envelope.clientOperationId,
+          () => unchanged() && available() && !wake.recheck()
+        )
+        if (!complete) {
           return declined
-        }
-        // A forced exit may skip the provider's final roster frame. Only retire the proven owner.
-        if (context.childWorkOpen(id)) {
-          context.publishChildWork(id, [{ type: 'session-ended', observedAt: context.now() }])
         }
         context.wakeQueuedDrain?.(id)
         return { ok: true, value: { cancelled: true } }

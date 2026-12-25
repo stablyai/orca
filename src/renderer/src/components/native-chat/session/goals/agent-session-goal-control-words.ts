@@ -20,6 +20,10 @@ const WORDS = new Map<string, () => string>([
     () => translate('components.native-chat.goalControl.stopUnconfirmed', COPY.stopUnconfirmed)
   ],
   [
+    COPY.switchUnconfirmed,
+    () => translate('components.native-chat.goalControl.switchUnconfirmed', COPY.switchUnconfirmed)
+  ],
+  [
     COPY.workloadUnconfirmed,
     () =>
       translate('components.native-chat.goalControl.workloadUnconfirmed', COPY.workloadUnconfirmed)
