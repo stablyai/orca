@@ -3,18 +3,22 @@ title: Fix a UI bug with Design Mode
 description: Step-by-step recipe to inspect a broken UI element in Orca's built-in browser and let your coding agent fix and hot-reload it in under a minute.
 ---
 
-Design Mode collapses the "that button looks wrong" → "fixed commit" loop to under a minute.
+Point at a broken UI element in Orca's built-in browser, send its DOM, computed CSS, and screenshot straight to your agent, and verify the hot-reloaded fix in under a minute.
 
 ## Steps
 
-1. Open the worktree's browser pane. Navigate to the page with the bug.
-1. Toggle [Design Mode](/docs/browser/design-mode) on.
-1. Click the broken element. It lands in the agent chat as a rich attachment.
-1. Type what you want fixed: "this padding is too tight, increase to match the cards above."
-1. The agent edits the source. Hot reload refreshes the browser.
-1. Click the element again to verify — if still wrong, repeat.
-1. When it's right, commit.
+1. Open the worktree's browser pane and navigate to the page with the UI bug.
+1. Click **Annotate** in the browser toolbar to enter [Design Mode](/docs/browser/design-mode).
+1. Click the broken element. Orca captures its HTML, computed styles, and cropped screenshot into the active agent's chat or terminal.
+1. Describe what should change — for example: _"This padding is too tight; increase it to match the cards above."_
+1. The agent edits the source and your dev server hot-reloads the browser pane.
+1. Inspect the updated element to verify, press `Esc` or click **Done** to exit Design Mode, then [commit and push](/docs/review/commit-push).
 
 ## Why it's fast
 
-No screenshot, no DOM hunting, no selector copying. The agent gets the HTML, computed CSS, and a cropped image of the exact element you pointed at — the same context a human reviewer would want.
+No manual screenshots, DOM hunting, or selector copying. The agent receives the element's HTML, computed CSS, source location (when dev source maps are available), and cropped screenshot in one attachment.
+
+## Next steps
+
+- [Design Mode](/docs/browser/design-mode) — batch multiple page annotations, grab elements, or draw on screenshots.
+- [Per-worktree browser](/docs/browser/overview) — viewport emulation, devtools, and isolated browser profiles.
