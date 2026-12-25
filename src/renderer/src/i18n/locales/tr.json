@@ -16012,6 +16012,7 @@
           "nothingNew": "Eklenecek yeni bir şey yok.",
           "notReflected": "Eski sürümde değiştirildi veya kaldırıldı; sunucu kendi kopyasını korur",
           "cancel": "İptal",
+          "pathConflict": "Hiçbir şey taşınmadı: {{path}} bu ana makinenin Orca sunucusunda zaten farklı bir proje olarak bulunuyor. Sunucudaki projeyi kullanmak için bu pencereyi kapatın ve ana makinenin menüsünden “Sunucudaki sürümü koru…” seçeneğini seçin.",
           "confirm": "Yeni projeleri taşı",
           "kind": {
             "repository": "Repo {{name}}",
