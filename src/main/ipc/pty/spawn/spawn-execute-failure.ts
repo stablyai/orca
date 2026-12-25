@@ -6,7 +6,7 @@ import { track } from '../../../telemetry/client'
 import { getCohortAtEmit } from '../../../telemetry/cohort-classifier'
 import { agentKindSchema } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { normalizeNodePtySpawnError } from '../provider/liveness'
-import { restoreProvisionalPtySize, type PtySpawnSizeSeed } from './spawn-options-assembly'
+import { restoreProvisionalPtySize, type PtySpawnSizeSeed } from './spawn-size-seed'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
 
@@ -45,7 +45,7 @@ export function failPtySpawnExecute(
   }
 ): Error {
   const runtime = ctx.deps.runtime
-  runtime?.settlePtyRegistrationReplyExit(
+  runtime?.settlePtyRegistrationReplyExit?.(
     ctx.pendingRegistrationClaim,
     ctx.rejectedRegistrationCandidate
   )

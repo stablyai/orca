@@ -39,7 +39,7 @@ import {
   type PiBackgroundWorkLaunch
 } from '../background-work/rpc-background-work-bridge'
 import { piBackgroundCompactionLaunchFields } from '../compaction/rpc-background-compaction-extension'
-import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-extension-service'
+import { preparePiChatRoster, type PiExtensionPolicy } from './pi-chat-roster'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
 import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
@@ -72,7 +72,7 @@ export type PiRpcLaunchPartDeps = {
   probeVersion?: AgentCliVersionReader
   resolveFullAccess?: () => boolean
   ensureBackgroundWorkBridge?: () => Promise<PiBackgroundWorkLaunch | null>
-  managedExtensionsEnabled?: () => boolean
+  extensionPolicy?: () => PiExtensionPolicy
   logger?: StructuredAgentSessionLogger
   /** Where a chat's standing instructions are written for Pi to read. */
   dataDirectory: string
@@ -225,10 +225,8 @@ export function piRpcLaunchPart(
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
     const botServers = piBotToolsConfig(botTools)
-    // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
-    if (deps.managedExtensionsEnabled?.()) {
-      piTitlebarExtensionService.installManagedExtensions(accountHome.path, 'pi')
-    }
+    const roster = preparePiChatRoster(deps, accountHome.path)
+    const rosterExtension = roster && (await roster)
     const backgroundWork = await (
       deps.ensureBackgroundWorkBridge ??
       (() =>
@@ -260,6 +258,7 @@ export function piRpcLaunchPart(
         ...(replacement ? { replacement } : {}),
         ...(backgroundWork ? { backgroundWork } : {}),
         ...bgCompaction,
+        ...(rosterExtension ? { rosterExtension } : {}),
         ...(instructionsFile ? { instructionsFile } : {}),
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),

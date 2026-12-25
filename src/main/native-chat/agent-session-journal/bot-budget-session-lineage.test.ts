@@ -4,7 +4,7 @@ import { createAgentSessionRecordTablesSql } from './database/journal-database-s
 import { ensureJournalBotBudgetSchema } from './database/journal-bot-budget-schema'
 import { recordBotBudgetSessionLineage } from './bot-budget-session-lineage'
 import { writeAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
-import type { AgentSessionStoreRowWrites } from './journal-writer-store-row-changes'
+import type { AgentSessionStoreRowWrites } from './writing/journal-writer-store-row-changes'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture

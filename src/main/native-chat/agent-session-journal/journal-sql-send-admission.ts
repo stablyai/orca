@@ -3,36 +3,35 @@ import { orchestrationMailNotice } from '../../../shared/agent-session/journal/a
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
-import { JournalSqlScope } from './journal-sql-scope'
-import { journalDomainSubmission } from './journal-domain-status-inputs'
-import { journalDomainLinkedInputs } from './journal-domain-input-populations'
+import { journalDomainInputEligibility } from './input-order/journal-domain-input-eligibility'
+import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { journalDomainSubmission } from './status/journal-domain-status-inputs'
+import { journalDomainLinkedInputs } from './input-order/journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
-import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
+import { nextJournalDomainQueueCard } from './submissions/journal-domain-submission-consume'
 import {
   journalFailureHoldsMail,
+  journalRoomPostWaits,
   readJournalDomainQueueStopState
-} from './journal-domain-queue-pauses'
-import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
-import { isJournalSqlLatestFailedTurn } from './journal-sql-failed-turn-continuation'
+} from './queued-messages/journal-domain-queue-pauses'
+import { readJournalSqlSweepCut } from './continuation/journal-sql-signed-out-continue'
+import { isJournalSqlLatestFailedTurn } from './continuation/journal-sql-failed-turn-continuation'
 import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
-import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
+import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
 import {
   journalDomainCarriedCards,
   settleJournalDomainCarriedCards
-} from './journal-domain-carried-cards'
+} from './queued-messages/journal-domain-carried-cards'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
-import { journalDomainPublicCursor } from './journal-domain-context-replacement'
+import { journalDomainPublicCursor } from './context-epochs/journal-domain-context-replacement'
 import {
   queuedMessagePublishedBytesRefusal,
   publishedQueuedBodyBytes
 } from './queued-messages/queued-message-published-bytes'
-import type { JournalWriterCommand } from './journal-writer-command'
-import {
-  journalSendSubmissionInput,
-  type JournalSendAdmissionResult
-} from './journal-send-admission'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
+import type { JournalSendAdmissionResult } from './journal-send-admission'
+import { journalSendSubmissionInput } from './journal-send-admission'
 
 export function applyJournalSqlSendAdmission(
   db: Database.Database,
@@ -193,9 +192,10 @@ export function applyJournalSqlSendAdmission(
       staleMail = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }
-  if (operation.owesWork) {
-    queue = true
-  }
+  // Orca's own continue, sent for nobody, goes ahead of a group's posts.
+  const post =
+    (input.origin !== 'host' || input.source) && !orchestrationMailNotice(input.body.from)
+  queue ||= operation.owesWork === true || (!!post && journalRoomPostWaits(db, scope, facts))
   queue ||= budgetBlockedPersonalSend(db, operation, facts, savedAt, eligibility.record)
   if (failedTurn && queue) {
     return staleMail
@@ -252,6 +252,7 @@ export function applyJournalSqlSendAdmission(
           targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
           steerIntoTurnItemId: operation.steerIntoTurnItemId,
+          steerWithRunningTurnOptions: operation.steerWithRunningTurnOptions,
           unattended: !operation.fromPerson,
           ...(input.origin === 'client' ? { requireAttachments: true as const } : {})
         }

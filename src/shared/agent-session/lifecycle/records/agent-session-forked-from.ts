@@ -15,6 +15,8 @@ export type AgentSessionForkedFrom = {
   /** The fork runs a fresh agent session that its first message hands the inherited history. */
   portable?: true
   botUsageOwner?: AgentJournalBotUsageOwner
+  /** The source had live scheduled tasks when copied; they stay with it. */
+  sourceKeepsSchedules?: true
 }
 
 export function hasValidForkBotUsageOwner(value: unknown): boolean {

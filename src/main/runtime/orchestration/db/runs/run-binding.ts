@@ -60,7 +60,7 @@ export function bindRun(
         }
       }
     }
-    const peerRun = this.getPeerRun(params.runId)
+    const peerRun = this.peerRuns.getPeerRun(params.runId)
     if (peerRun && !sameBinding) {
       // A paired Orca's Run has that Orca as its only consumer; it never binds anything here.
       throw new OrchestrationError(
@@ -187,16 +187,16 @@ export function bindRun(
       !sameBinding ||
       run.coordinator_handle !== params.coordinatorHandle
     ) {
-      if (adoptedRun && (params.takeoverLegacy || !activeLegacyAssignment)) {
-        if (
-          coordinatorPrincipal?.status === 'committed' &&
-          (params.takeoverLegacy ||
-            coordinatorPrincipal.terminal_handle !== params.coordinatorHandle ||
-            params.coordinatorPaneKey === null ||
-            !isEquivalentPaneKey(coordinatorPrincipal.pane_key, params.coordinatorPaneKey))
-        ) {
-          this.setLegacyCompatibilityPrincipalStatus(coordinatorPrincipal.id, 'revoked')
-        }
+      if (
+        adoptedRun &&
+        (params.takeoverLegacy || !activeLegacyAssignment) &&
+        coordinatorPrincipal?.status === 'committed' &&
+        (params.takeoverLegacy ||
+          coordinatorPrincipal.terminal_handle !== params.coordinatorHandle ||
+          params.coordinatorPaneKey === null ||
+          !isEquivalentPaneKey(coordinatorPrincipal.pane_key, params.coordinatorPaneKey))
+      ) {
+        this.setLegacyCompatibilityPrincipalStatus(coordinatorPrincipal.id, 'revoked')
       }
       this.db
         .prepare(

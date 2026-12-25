@@ -2,7 +2,7 @@
 // Derived on demand from state that already exists; nothing here is stored.
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { getRepoExecutionHostId } from '../execution-host/execution-host'
-import { createBotWorkerStampsLookup, getBotWorkerWorktrees } from '../bots/bot-homes'
+import { createBotWorkerStampsLookup, getBotWorkerWorktrees } from '../bots/workspaces/bot-homes'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../worktree/types'
 import {
@@ -17,6 +17,7 @@ export type SidebarRevealNoneReason =
   | 'full-page-view'
   | 'archived'
   | 'bots-off'
+  | 'projects-hidden'
   | 'bot-hidden'
 
 type WorkerRef = Pick<Worktree, 'id' | 'hostId'>

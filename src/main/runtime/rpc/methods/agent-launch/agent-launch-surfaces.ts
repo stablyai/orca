@@ -70,10 +70,7 @@ export function agentLaunchSurfaceFactory(
     }) => {
       const budgetBotIds = await requireBotBudgetLaunchAdmission(
         context.runtime,
-        {
-          caller: context.orchestrationCaller,
-          workspaceIds: [worktreeId]
-        },
+        { caller: context.orchestrationCaller, workspaceIds: [worktreeId] },
         'structured'
       )
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
@@ -195,7 +192,10 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
-      const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
+      const holder = await context.runtime.callerTabLists.holderOf(
+        `id:${worktreeId}`,
+        context.callerScope
+      )
       const budgetBotIds = await requireBotBudgetLaunchAdmission(context.runtime, {
         caller: context.orchestrationCaller,
         workspaceIds: [worktreeId]

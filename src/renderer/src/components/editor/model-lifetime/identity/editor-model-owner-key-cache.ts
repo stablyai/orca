@@ -4,7 +4,7 @@ import {
   editorBufferRouteInputsEqual,
   type EditorBufferRouteState
 } from '@/store/slices/editor/buffers/editor-buffer-identity-cache'
-import { getEditorModelOwnerKey } from './editor-model-owner'
+import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
 
 type OwnerKeyState = EditorBufferRouteState & Partial<EditorBufferViewIndex>
 

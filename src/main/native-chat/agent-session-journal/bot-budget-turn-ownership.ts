@@ -6,7 +6,7 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import type { AgentJournalBotUsageOwner } from '../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { journalCanonicalItemId } from './journal-sql-item-reads'
+import { journalCanonicalItemId } from './history/journal-sql-item-reads'
 import { recordUnmeteredBotBudgetSubmission } from './bot-budget-unmetered-admission'
 
 export type BotBudgetAdmission = {

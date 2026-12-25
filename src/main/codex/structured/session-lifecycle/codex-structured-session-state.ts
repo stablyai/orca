@@ -14,10 +14,7 @@ import type { openCodexAppServerConnection } from '../../app-server/codex-app-se
 import type { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
 import type { CodexSessionAuthState } from '../launch/codex-auth-retirement'
-import type {
-  CodexCliFreshnessSnapshot,
-  CodexLaunchedCli
-} from '../launch/codex-launched-cli-freshness'
+import type * as launchedCli from '../launch/codex-launched-cli-freshness'
 import { createCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import {
@@ -85,6 +82,7 @@ export type CodexStructuredSessionEvent =
       threadId: string
       method: string
       params: unknown
+      helperSnapshot?: true
       /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
       observedAt?: number
       /** Latest dispatch sequence when this turn or item notification was first received. */
@@ -165,7 +163,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   /** Auth retirement epoch and status captured when this child launched. */
   auth?: CodexSessionAuthState
   /** CLI binary/version identity captured at launch for upgrade detection. */
-  launchedCli?: CodexLaunchedCli
+  launchedCli?: launchedCli.CodexLaunchedCli
   /** Whether this thread was opened with async compaction; absent on reattached kept threads. */
   backgroundCompactionApplied?: boolean
   connection: CodexAppServerConnection
@@ -193,6 +191,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   activeTurnIds?: Set<string>
   /** Interrupt-acknowledged turns cannot accept steers while awaiting turn/completed. */
   abortedTurnIds?: Set<string>
+  /** The open turn's latest item is the model's answer, which a steer would cut off. */
+  writingAnswer?: boolean
   turnOpenWaits: CodexTurnOpenWaits
   dispatchPending?: boolean
   prompts: CodexAcquisitionWindow['prompts']
@@ -265,7 +265,7 @@ export function requireLiveCodexSession(
 
 export type CodexAcquisitionAttempt = {
   window: CodexAcquisitionWindow
-  readonly freshness: CodexCliFreshnessSnapshot
+  readonly freshness: launchedCli.CodexCliFreshnessSnapshot
   auth?: CodexSessionAuthState
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen

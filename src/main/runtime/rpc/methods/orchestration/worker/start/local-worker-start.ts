@@ -50,7 +50,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
   const chat = terminal ? chatAssigneeOf(terminal) : null
   const requestedWorktree =
-    params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal))
+    params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal, params.origin))
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
   const creationTargetFor = (callerWorktreeId: string) =>
     resolveWorkerWorktreeCreationTarget({ runtime, requestedWorktree, callerWorktreeId, ...params })
@@ -86,6 +86,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       runtime,
       db,
       terminal,
+      origin: params.origin,
       from: params.from,
       coordinator,
       resolvedWorktreeId: resolvedWorktree?.id
@@ -158,6 +159,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,
+      terminalTitle: task.display_name || `worker-${task.id}`,
       params,
       requestedWorktree,
       creationTarget,

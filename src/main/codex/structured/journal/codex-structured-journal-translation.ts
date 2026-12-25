@@ -23,13 +23,6 @@ export function createCodexJournalTranslator(
   return live
 }
 
-export function createCodexHistoryTranslator(
-  deps: translationContract.CodexJournalTranslatorDeps
-): translationContract.CodexHistoryTranslator {
-  const { restoreThread, dispose } = createCodexTranslation(deps)
-  return { restoreThread, dispose }
-}
-
 function createCodexTranslation(
   deps: translationContract.CodexJournalTranslatorDeps
 ): translationContract.CodexJournalTranslator & translationContract.CodexHistoryTranslator {
@@ -80,8 +73,8 @@ function createCodexTranslation(
   return {
     budgetSource: () => budget.sourceEvidence(deps.primaryThreadId?.() ?? null),
     budgetSourceStartsAtZero: (threadId) => budget.startsAtZero(threadId),
-    seedTurnOrdinals: (threadId, turnId, ids) =>
-      ids.forEach((id) => items.ordinals.ordinalFor(threadId, turnId, id)),
+    seedTurnOrdinals: (threadId, turnId, ids, restored) =>
+      items.ordinals.seed(threadId, turnId, ids, restored),
     seedSavedRows: (rows) => rows?.forEach((identity, key) => items.identities.set(key, identity)),
     seedRunningItems: (threadId, turnId, running, identities) =>
       running.map((item, i) => items.seedRunning(threadId, turnId, item, identities?.[i])),

@@ -42,12 +42,6 @@ export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
   })
 )
 
-export function isAdmissibleAgentJournalSubmission(
-  value: unknown
-): value is AgentJournalSubmission {
-  return AgentJournalSubmissionSchema.validate(value)
-}
-
 /** Compile-time proof that every submission this build writes is admissible. */
 type Admits<T extends true> = T
 export type CanonicalJournalSubmissionIsAdmissible = Admits<

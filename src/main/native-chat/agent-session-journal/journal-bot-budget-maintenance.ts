@@ -28,6 +28,13 @@ export type JournalBotBudgetMaintenance =
       throughIncarnation?: number
     }
 
+/** Every budget operation, and no other maintenance, carries a `bot-budget` kind. */
+export function isJournalBotBudgetMaintenance<T extends { kind: string }>(
+  operation: T
+): operation is Extract<T, JournalBotBudgetMaintenance> {
+  return operation.kind.startsWith('bot-budget')
+}
+
 export type JournalBotBudgetMaintenanceResult =
   | { kind: 'bot-budget-owners'; botIds: string[] }
   | { kind: 'bot-budget-unavailable'; inserted: boolean }

@@ -6,9 +6,10 @@ import type {
   AgentJournalToolCallItem
 } from '../../journal/agent-session-journal-types'
 import type { NativeChatToolCallBlock } from '../../../native-chat/native-chat-types'
-import type {
-  AgentJournalMcpApp,
-  NativeChatMcpAppRef
+import {
+  mcpAppVersion,
+  type AgentJournalMcpApp,
+  type NativeChatMcpAppRef
 } from '../../../native-chat/mcp-apps/native-chat-mcp-app'
 
 export type StructuredAgentSessionToolAction = AgentJournalToolCallItem | AgentJournalDiffItem
@@ -52,13 +53,12 @@ export function structuredAgentSessionToolCallBlock(
     ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),
     ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {}),
     ...(action.outputImagePaths !== undefined ? { outputImagePaths: action.outputImagePaths } : {}),
+    ...(action.readImagePaths !== undefined ? { readImagePaths: action.readImagePaths } : {}),
     ...(action.mcpApp !== undefined ? { mcpApp: nativeChatMcpAppRef(action.mcpApp, itemId) } : {})
   }
 }
 
-function nativeChatMcpAppRef(
-  { snapshotPath: _snapshot, documentPath: _document, ...app }: AgentJournalMcpApp,
-  itemId: string
-): NativeChatMcpAppRef {
-  return { ...app, itemId }
+function nativeChatMcpAppRef(saved: AgentJournalMcpApp, itemId: string): NativeChatMcpAppRef {
+  const { snapshotPath: _snapshot, documentPath: _document, ...app } = saved
+  return { ...app, itemId, version: mcpAppVersion(saved) }
 }

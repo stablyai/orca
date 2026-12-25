@@ -4,7 +4,7 @@ import { reconcileUnstartedFederatedBudget } from './orchestration/legacy-remote
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { botOwnerOf } from '../bots/bot-workspace-place'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import {
   botBudgetRemoteWorkIncarnation,
   botBudgetRemoteAttemptCurrent,

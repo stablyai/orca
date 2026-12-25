@@ -4,9 +4,9 @@ import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   BOT_ITEM_LIMITS,
   BOT_ITEM_STATUSES
-} from '../bots/bot-items'
-import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/bot-item-activity-marks'
-import { BotItemAskSchema } from '../bots/bot-item-ask'
+} from '../bots/items/bot-items'
+import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/items/bot-item-activity-marks'
+import { BotItemAskSchema } from '../bots/items/bot-item-ask'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import {
   MAX_SKILL_REFS,
@@ -305,6 +305,8 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
   })
 )
 
+export const BotItemChatOpenTarget = lazyZodSchema(() => z.object({ item: Item }))
+export type BotItemChatOpenTargetResult = { sessionId: string }
+
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
-export type BotItemsListParams = z.infer<typeof BotItemsList>
 export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

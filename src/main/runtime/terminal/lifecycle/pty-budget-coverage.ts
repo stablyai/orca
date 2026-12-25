@@ -5,7 +5,7 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
+import { RuntimeReplacedPaneStop } from './replaced-pane-stop'
 import { bindPtyRegistrationToken, certifyPtyRegistrationReplyExit } from './pty-registration-claim'
 import {
   botBudgetTerminalProcessSource,
@@ -20,7 +20,7 @@ type BudgetExit = {
   observedAt: number
 }
 
-export abstract class RuntimePtyBudgetCoverage extends RuntimeTerminalWorkerModelWait {
+export abstract class RuntimePtyBudgetCoverage extends RuntimeReplacedPaneStop {
   private readonly listedBudgetProcesses = new WeakMap<RuntimeTerminalSummary, string | null>()
   private readonly budgetProcesses = new BotBudgetTerminalProcessSources(this.runtimeId)
 
@@ -49,7 +49,7 @@ export abstract class RuntimePtyBudgetCoverage extends RuntimeTerminalWorkerMode
     if (!pty || pty.incarnationId !== (incarnationId ?? null)) {
       return botBudgetTerminalProcessSource(ptyId, incarnationId)
     }
-    return this.budgetProcesses.of(pty, this.getPtyLifecycleGeneration(pty.ptyId))
+    return this.budgetProcesses.of(pty, this.ptyGenerations.of(pty.ptyId))
   }
 
   protected override captureBudgetTerminal(
@@ -69,10 +69,10 @@ export abstract class RuntimePtyBudgetCoverage extends RuntimeTerminalWorkerMode
     ptyId: string,
     incarnationId?: string
   ): BudgetExit {
-    const claim = this.pendingPtyRegistrationIncarnations.get(ptyId)
+    const claim = this.ptyRegistrationClaims.get(ptyId)
     return {
       ...(pty
-        ? { processSource: this.budgetProcesses.of(pty, this.getPtyLifecycleGeneration(ptyId)) }
+        ? { processSource: this.budgetProcesses.of(pty, this.ptyGenerations.of(ptyId)) }
         : {}),
       launchToken: claim?.launchToken ?? pty?.launchToken ?? null,
       incarnationId: incarnationId ?? claim?.incarnationId ?? pty?.incarnationId ?? null,
@@ -87,7 +87,7 @@ export abstract class RuntimePtyBudgetCoverage extends RuntimeTerminalWorkerMode
     launchToken: string | undefined
   ): void {
     const claim = bindPtyRegistrationToken(
-      this.pendingPtyRegistrationIncarnations.get(ptyId),
+      this.ptyRegistrationClaims.get(ptyId),
       incarnationId,
       launchToken
     )

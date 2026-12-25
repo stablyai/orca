@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { ensureJournalBotBudgetSchema } from './database/journal-bot-budget-schema'
-import { migrateJournalDomainSchema } from './journal-domain-schema'
-import { applyJournalWriterStoreEffect } from './journal-writer-store-effect'
+import { migrateJournalDomainSchema } from './database/journal-domain-schema'
+import { applyJournalWriterStoreEffect } from './writing/journal-writer-store-effect'
 import { recordBotBudgetUnavailable } from './bot-budget-policy'
 import {
   agentSessionLeaseFixture,

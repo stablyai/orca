@@ -63,7 +63,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         return createWindowTabTerminal(params, context)
       }
       // A teammate's create in their own Home runs there, in their own workspace.
-      const holder = await runtime.tabListHolderOf(params.worktree, context.callerScope)
+      const holder = await runtime.callerTabLists.holderOf(params.worktree, context.callerScope)
       const terminal = await runtime.dedupeTerminalCreate(
         pairedDeviceId ?? clientId ?? 'local',
         params.worktree,
@@ -208,7 +208,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     ...notShared('workspace'),
     params: TerminalFocus,
     handler: async (params, { runtime, clientKind }) => ({
-      focus: await runtime.focusTerminal(params.terminal, {
+      focus: await runtime.terminalFocus.focus(params.terminal, {
         navigateHost: navigationTargetsHost(
           resolveRuntimeNavigationTarget({ navigation: params.navigation, clientKind })
         )
@@ -229,7 +229,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         )
       }
       return {
-        reveal: await runtime.revealTerminalPane({
+        reveal: await runtime.terminalFocus.revealPane({
           worktreeId: params.worktreeId,
           tabId: params.tabId,
           leafId: params.leafId ?? null,

@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { migrateJournalDomainSchema } from './database/journal-domain-schema'
 import { ensureJournalBotBudgetSchema } from './database/journal-bot-budget-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
-import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
+import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
-import { applyJournalDomainDispatch } from './journal-domain-dispatch'
+import { applyJournalDomainDispatch } from './dispatch/journal-domain-dispatch'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
-import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
+import { nextJournalDomainQueueCard } from './submissions/journal-domain-submission-consume'
 import {
   readBotBudgetStatus,
   recordBotBudgetUnavailable,

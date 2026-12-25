@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { ensureJournalBotBudgetSchema } from './database/journal-bot-budget-schema'
-import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { migrateJournalDomainSchema } from './database/journal-domain-schema'
 import { recordBotBudgetCheckpoint } from './bot-budget-checkpoint-ledger'
 import { settleBotBudgetTurn, settleBotBudgetAcceptedSteer } from './bot-budget-turn-ownership'
 import { readBotBudgetStatus, writeBotBudgetPolicy } from './bot-budget-policy'

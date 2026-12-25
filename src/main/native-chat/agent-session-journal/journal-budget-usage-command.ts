@@ -1,6 +1,6 @@
 import { botBudgetSubmissionStatus } from './bot-budget-admission'
 import type Database from '../../sqlite/sync-database'
-import type { JournalWriterCommand } from './journal-writer-command'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
 import { recordBotBudgetUsage } from './bot-budget-usage-ledger'
 import { finishJournalSqlCommand } from './journal-sql-command-result'
 

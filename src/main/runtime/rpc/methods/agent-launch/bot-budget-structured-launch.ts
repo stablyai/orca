@@ -1,4 +1,4 @@
-import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
 import {
   createStructuredAgentSessionForWorktree,
   prepareStructuredAgentSessionCreateForWorktree,

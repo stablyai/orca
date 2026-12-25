@@ -48,6 +48,7 @@ export function createCodexSessionJournalTranslator(input: {
   account: () => AgentSessionAccountKind | undefined
   budgetModel: (threadId: string, turnId: string | null) => string | undefined
   budgetReceipt: (clientMessageId: string, identity: AgentJournalItemIdentity) => void
+  session: () => CodexSession | undefined
   localClock: boolean
   sessionId: string
   acquisitionId: string
@@ -67,6 +68,12 @@ export function createCodexSessionJournalTranslator(input: {
         budgetMeter: true,
         budgetModel: input.budgetModel,
         account,
+        model: () => {
+          const session = input.session()
+          return session && session.connection === input.connection()
+            ? (session.appliedTurnOptions?.model ?? session.options.get('model'))
+            : undefined
+        },
         localClock: input.localClock,
         sessionId,
         acquisitionId,

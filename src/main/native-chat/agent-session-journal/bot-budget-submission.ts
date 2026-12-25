@@ -3,7 +3,7 @@ import type Database from '../../sqlite/sync-database'
 import type {
   JournalDomainSubmissionFacts,
   JournalDomainSubmissionTarget
-} from './journal-domain-submission-records'
+} from './submissions/journal-domain-submission-records'
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { isStructuredAgentSessionCommandEntry } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'

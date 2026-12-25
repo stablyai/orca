@@ -1,11 +1,11 @@
 import { AgentJournalBotUsageOwnerSchema } from '../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type { AgentSessionJournalOptions } from './journal-store-contracts'
-import type { JournalWriterCommand } from './journal-writer-command'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import {
   writeJournalAutomaticSubmission,
   type JournalAutomaticAnswers
-} from './journal-sql-automatic-submission'
+} from './submissions/journal-sql-automatic-submission'
 
 export function writeJournalAdmissionCommand(
   writer: Pick<JournalSqlOwner, 'write'>,

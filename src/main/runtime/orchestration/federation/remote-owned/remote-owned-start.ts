@@ -22,6 +22,7 @@ import {
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
+import { prepareCodeWorkTip } from '../../../rpc/methods/orchestration/worker/start/worker-code-work-tip'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import {
   callRemoteStartWithRetryLaunchFallback,
@@ -118,6 +119,7 @@ export async function startRemoteOwnedWorker(
     ctx.orchestrationCaller
   )
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  const withCodeWorkTip = await prepareCodeWorkTip(ctx)
   const budgetBotIds = await admitRemoteBudget(runtime, coordinator, params, helperCreator)
   const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const { run } = bindRun()
@@ -270,7 +272,7 @@ export async function startRemoteOwnedWorker(
         }
       : answer
   )
-  return withQuestionLeftHere(attemptHere, params.forQuestion, placed)
+  return withCodeWorkTip(withQuestionLeftHere(attemptHere, params.forQuestion, placed))
 }
 
 /** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it. */

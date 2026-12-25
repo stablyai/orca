@@ -4,18 +4,18 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { ensureJournalBotBudgetSchema } from './database/journal-bot-budget-schema'
-import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { migrateJournalDomainSchema } from './database/journal-domain-schema'
 import {
   readBotBudgetStatus,
   writeBotBudgetPolicy,
   recordBotBudgetUnavailable
 } from './bot-budget-policy'
-import { runJournalSqlCommand } from './journal-sql-command-dispatch'
+import { runJournalSqlCommand } from './writing/journal-sql-command-dispatch'
 import { requireBotBudgetAdmission } from './bot-budget-admission'
-import { applyJournalDomainDispatch } from './journal-domain-dispatch'
+import { applyJournalDomainDispatch } from './dispatch/journal-domain-dispatch'
 import { recordBotBudgetUsage } from './bot-budget-usage-ledger'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
-import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
+import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
 import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'

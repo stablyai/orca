@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { splitSlackHtmlReply } from '../../shared/connectors/slack-html-reply'
+import { decodeHtmlEntities } from '../../shared/text/html-entities'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { LocalFile } from '../slack/slack-action-files'
 
@@ -9,7 +10,7 @@ import type { LocalFile } from '../slack/slack-action-files'
 function htmlFileName(document: string, taken: Set<string>): string {
   const title = /<title[^>]*>([^<]*)<\/title>/i.exec(document)?.[1] ?? ''
   const slug = sliceAtCodeUnitLimit(
-    title
+    decodeHtmlEntities(title)
       .normalize('NFKC')
       .toLowerCase()
       .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')

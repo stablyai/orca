@@ -1,9 +1,9 @@
-import type { JournalAutomaticAnswers } from './journal-sql-automatic-submission'
+import type { JournalAutomaticAnswers } from './submissions/journal-sql-automatic-submission'
 import type { AgentSessionJournalOptions } from './journal-store-contracts'
-import type { JournalForkInstall } from './journal-fork-stages'
-import type { JournalWriterHostFacts } from './journal-writer-host-facts'
+import type { JournalForkInstall } from './forks/journal-fork-stages'
+import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
 import type { JournalReceiptStage, JournalOperationReceipt } from './writing/journal-row-writer'
-import type { JournalWriterCommit } from './journal-writer-changes'
+import type { JournalWriterCommit } from './writing/journal-writer-changes'
 
 export type JournalSqlStorePreparation = JournalAutomaticAnswers & {
   captureBotUsageOwner?: AgentSessionJournalOptions['captureBotUsageOwner']

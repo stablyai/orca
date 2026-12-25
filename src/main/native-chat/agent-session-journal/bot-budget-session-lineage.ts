@@ -1,5 +1,5 @@
 import type Database from '../../sqlite/sync-database'
-import type { AgentSessionStoreRowWrites } from './journal-writer-store-row-changes'
+import type { AgentSessionStoreRowWrites } from './writing/journal-writer-store-row-changes'
 import { clearSuccessor } from '../../runtime/agent-session/records/agent-session-sender-identity-revision'
 import { isReadableAgentSessionStoreRecord } from '../../runtime/agent-session/records/agent-session-store-row-rules'
 import { decodePersistedAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'

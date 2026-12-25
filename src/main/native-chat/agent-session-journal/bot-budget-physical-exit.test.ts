@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { ensureJournalBotBudgetSchema } from './database/journal-bot-budget-schema'
-import { migrateJournalDomainSchema } from './journal-domain-schema'
-import { applyJournalDomainGenerationSettlement } from './journal-domain-generation-settlement'
+import { migrateJournalDomainSchema } from './database/journal-domain-schema'
+import { applyJournalDomainGenerationSettlement } from './item-lifecycle/journal-domain-generation-settlement'
 import {
   recordBotBudgetUnavailable,
   readBotBudgetStatus,

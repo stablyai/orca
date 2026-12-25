@@ -1,4 +1,4 @@
-import * as startState from './codex-structured-session-state'
+import type { initializeNamedCodexLaunch } from '../acquisition/codex-structured-connection-opener'
 import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
@@ -42,16 +42,18 @@ import {
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import * as codexFreshness from '../launch/codex-launched-cli-freshness'
 import { runWhileSettlingKeptCodexSession } from '../launch/codex-auth-retirement'
+import * as sessionState from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
 
 type CodexOpenContext = {
+  named?: Awaited<ReturnType<typeof initializeNamedCodexLaunch>>
   input: StructuredAgentSessionAcquireInput
-  deps: startState.CodexStructuredSessionAdapterDeps
-  launch: startState.CodexStructuredLaunch
+  deps: sessionState.CodexStructuredSessionAdapterDeps
+  launch: sessionState.CodexStructuredLaunch
   account: AgentSessionAccountKind | undefined
-  sessions: Map<string, startState.CodexSession>
-  acquisitions: startState.CodexAcquisitionRegistry
-  attempt: startState.CodexAcquisitionAttempt
+  sessions: Map<string, sessionState.CodexSession>
+  acquisitions: sessionState.CodexAcquisitionRegistry
+  attempt: sessionState.CodexAcquisitionAttempt
   connection: CodexAppServerConnection
   translator: CodexJournalTranslator | null
   dispatchEchoes: CodexDispatchEchoes
@@ -84,12 +86,14 @@ export async function openCodexStructuredSession(
       throw attempt.exitError
     }
     acquisitions.assertCurrent(sessionId, attempt)
-    startState.assertCodexConnectionOpen(connection, sessionId)
+    sessionState.assertCodexConnectionOpen(connection, sessionId)
   }
   const wait = <T>(p: Promise<T>): Promise<T> => waitForPromiseWithSignal(p, openInput.signal)
   const freshness = attempt.freshness
   current()
-  const init = await wait(initializeCodexAppServerConnection(connection, null))
+  const init = start.named
+    ? start.named.init
+    : await wait(initializeCodexAppServerConnection(connection, null))
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
   const opening = await wait(withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs))
@@ -111,9 +115,7 @@ export async function openCodexStructuredSession(
   current()
   const { threadId } = opened
   start.setPrimaryThreadId(threadId)
-  if (opened.budgetSourceStartsAtZero) {
-    translator?.budgetSourceStartsAtZero?.(opened.threadId)
-  }
+  void (opened.budgetSourceStartsAtZero && translator?.budgetSourceStartsAtZero?.(opened.threadId))
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
   const keptRunning = connection.relay?.reattached === true
@@ -165,8 +167,9 @@ export async function openCodexStructuredSession(
             catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds, timeoutMs })
         }
       : undefined
+  // A replacement thread was just started, so it has no turns; Codex refuses to list them.
   const kept: KeptCodexSnapshot =
-    (keptRunning || rebuilt) && translator && !opened.ephemeral
+    (keptRunning || rebuilt) && translator && !opened.ephemeral && !opened.supersededThreadId
       ? await waitForPromiseWithSignal(
           reopenKeptCodexState({
             connection,
@@ -192,15 +195,18 @@ export async function openCodexStructuredSession(
   const keptTurns = kept.turns
   const [serviceTier, launchedCli] = await wait(
     Promise.all([
-      openedCodexServiceTier(opened, () =>
-        readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
+      openedCodexServiceTier(
+        opened,
+        async () =>
+          start.named?.configured ??
+          readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
       ),
       codexFreshness.captureCodexLaunchedCli(launch, init, sessionId, connection.relay, freshness)
     ])
   )
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
-  const session: startState.CodexSession = {
+  const session: sessionState.CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     ...(opened.ephemeral ? { ephemeral: true as const } : {}),
     ...(prepared.backgroundCompactionApplied !== undefined
@@ -211,7 +217,7 @@ export async function openCodexStructuredSession(
     codexHome: launch.codexHome,
     launchedCli,
     connection,
-    ...startState.codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),
+    ...sessionState.codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),
     threadId,
     historyMode: opened.historyMode,
     permissions: {

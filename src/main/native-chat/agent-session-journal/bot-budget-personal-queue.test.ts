@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { migrateJournalDomainSchema } from './database/journal-domain-schema'
 import { ensureJournalBotBudgetSchema } from './database/journal-bot-budget-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
 import { applyJournalSqlSendAdmission } from './journal-sql-send-admission'
@@ -12,7 +12,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { JournalWriterCommand } from './journal-writer-command'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
 
 it.each([
   ['available', null],

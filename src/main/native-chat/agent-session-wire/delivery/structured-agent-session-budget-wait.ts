@@ -5,7 +5,7 @@ import type {
   BotBudgetSourceEvidence,
   BotDailyBudgetStatus
 } from '../../../../shared/bots/bot-daily-budget'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   botBudgetAdmissionRefusal,
   isBotBudgetAdmissionRefusal

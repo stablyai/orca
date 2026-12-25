@@ -16,6 +16,7 @@ export function remoteStartTaskCreation(
     : {
         spec: params.spec!,
         taskTitle: params.taskTitle,
+        displayName: params.taskDisplayName,
         deps,
         parentId: params.parent,
         createdByTerminalHandle: coordinator?.terminalHandle ?? undefined,
@@ -27,14 +28,18 @@ export function remoteStartTaskCreation(
 export function remoteOwnedStartPayload<T extends object>(
   options: T,
   retryOf: string | undefined,
-  task: Pick<TaskRow, 'id' | 'spec' | 'task_title'>,
+  task: Pick<TaskRow, 'id' | 'spec' | 'task_title' | 'display_name'>,
   retriedHere: boolean
 ) {
   return {
     ...options,
     ...(retryOf && !retriedHere
       ? { retryOf, task: task.id }
-      : { spec: task.spec, ...(task.task_title ? { taskTitle: task.task_title } : {}) }),
+      : {
+          spec: task.spec,
+          ...(task.task_title ? { taskTitle: task.task_title } : {}),
+          ...(task.display_name ? { taskDisplayName: task.display_name } : {})
+        }),
     adoptTaskId: task.id
   }
 }

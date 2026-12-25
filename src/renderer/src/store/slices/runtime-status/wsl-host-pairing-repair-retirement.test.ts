@@ -1,6 +1,10 @@
 // A WSL host's pairing repair rotates its pairing under the same id. Windows QA saw the host's
 // projects purged (and the active workspace cleared) by it, though the distro and server were the same.
 import { expect, it } from 'vitest'
+import {
+  captureRuntimeEnvironmentMachine,
+  getRuntimeEnvironmentRegistration
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -54,9 +58,47 @@ it("keeps a WSL host's projects through a pairing repair of the same distro and 
   expect(store.getState().repos.map((repo) => repo.id)).toEqual(['on-wsl'])
 })
 
-it('keeps them when only one side has learned the registry id yet', () => {
-  const store = storeWithProjectOn('wsl:IdLearned')
-  store.getState().setRuntimeEnvironments([wslHost('wsl:IdLearned', 2, { distroId: null })])
+it('blocks a saved operation on a reused revision until the original machine is proven', () => {
+  const id = 'wsl:Pending'
+  const { setRuntimeEnvironments } = createTestStore().getState()
+  const publish = (revision: number, hostKeyFingerprint?: string) =>
+    setRuntimeEnvironments([{ ...wslHost(id, revision), hostKeyFingerprint }])
+  publish(1)
+  publish(2)
+  publish(3, 'original')
+  const original = captureRuntimeEnvironmentMachine(id)
+  expect(original.isProven()).toBe(true)
+  publish(4, 'original')
+  expect(original.isProven()).toBe(true)
+  publish(5)
+  const skipped = captureRuntimeEnvironmentMachine(id)
+  publish(4)
+  const pending = captureRuntimeEnvironmentMachine(id)
+  expect(pending.isCurrent()).toBe(true)
+  expect(original.isProven()).toBe(false)
+  publish(4, 'original')
+  expect(original.isProven()).toBe(true)
+  expect(pending.isProven()).toBe(true)
+  expect(skipped.isProven()).toBe(false)
+  setRuntimeEnvironments([])
+  publish(3, 'original')
+  publish(4, 'original')
+  expect(original.isCurrent()).toBe(false)
+})
+
+it('invalidates a saved machine when a learned WSL GUID changes at the same revision', () => {
+  const id = 'wsl:Restored'
+  const store = storeWithProjectOn(id)
+  store.getState().setRuntimeEnvironments([wslHost(id, 1, { distroId: null })])
+  const original = captureRuntimeEnvironmentMachine(id)
+  expect(original.isProven()).toBe(true)
+  store.getState().setRuntimeEnvironments([wslHost(id, 2)])
+  expect(original.isProven()).toBe(true)
+  const registration = getRuntimeEnvironmentRegistration(id)
+  store.getState().setRuntimeEnvironments([wslHost(id, 2, { distroId: null })])
+  store.getState().setRuntimeEnvironments([wslHost(id, 2, { distroId: OTHER_DISTRO_ID })])
+  expect(getRuntimeEnvironmentRegistration(id)).toBe(registration)
+  expect(original.isCurrent()).toBe(false)
   expect(store.getState().repos.map((repo) => repo.id)).toEqual(['on-wsl'])
 })
 
