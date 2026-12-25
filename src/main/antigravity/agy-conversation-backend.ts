@@ -8,7 +8,11 @@ import type {
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
-import { acpConcreteModelId, acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
+import {
+  acpConcreteModelId,
+  acpCurrentModelAndEffort,
+  groupedResumeSelection
+} from '../acp/options/acp-model-menu'
 import { groupedSelectorVariants } from '../acp/options/acp-option-write-resolution'
 import { acpSelectChoices, acpSelectByCategory } from '../acp/options/acp-select-choices'
 import { isAntigravityPlaceholderModel } from '../acp/acp-dialects/antigravity-executor-error'
@@ -145,7 +149,11 @@ function readSessionModels(response: SessionResponse) {
     verified.add(id)
     return true
   }
-  return { current, concrete, count: choices.length, has }
+  const grouped = (id: string) => {
+    const selection = groupedResumeSelection(ANTIGRAVITY_ACP_DIALECT, config, models, id)
+    return selection && !selection.effort ? selection.model : undefined
+  }
+  return { current, concrete, count: choices.length, has, grouped }
 }
 
 // Movement, restore and recording share the start response, never live option updates.
@@ -279,15 +287,21 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     replacementReasonBeforeResume(cursor, launch) !== undefined,
   movedAfterResume: (cursor, response) => {
     const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
-    const { has, current, count } = sessionModels(response)
-    return Boolean(count && ((model && !has(model)) || (current && !has(current))))
+    const { has, current, count, grouped } = sessionModels(response)
+    return Boolean(
+      count && ((model && !has(model) && !grouped?.(model)) || (current && !has(current)))
+    )
   },
   offeredResumeModel: (cursor, response) => {
     const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
     if (!model) {
       return undefined
     }
-    const { has, current, concrete } = sessionModels(response)
-    return has(model) ? (model === current ? (concrete ?? model) : model) : undefined
+    const { has, current, concrete, grouped } = sessionModels(response)
+    if (has(model)) {
+      return model === current ? (concrete ?? model) : model
+    }
+    // Keep the saved family for the post-write check, even if the selector is already active.
+    return grouped?.(model) ? model : undefined
   }
 }

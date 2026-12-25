@@ -114,6 +114,47 @@ describe('Antigravity grouped selector cold resume', () => {
     expect(reattached.result.resumeCursor).toBe(cursor)
   })
 
+  it('resumes a former bare gateway id only with an unambiguous grouped selector', async () => {
+    const saved = 'copilot/gemini-4-neon'
+    const backend = ANTIGRAVITY_LAUNCH_SPEC.conversationBackend
+    const moved = (configOptions: ReturnType<typeof makeConfig>) =>
+      backend?.movedAfterResume?.(cursorFor(saved), { configOptions, models: defaultModels })
+    const config = makeConfig(groupedAlias, 'low')
+    expect(moved(config)).toBe(false)
+    const conflict = {
+      ...defaultModels,
+      availableModels: [
+        ...defaultModels.availableModels,
+        { modelId: `${groupedAlias}:medium`, name: 'Other (Medium)' }
+      ]
+    }
+    await expect(
+      resumeWith(makeConfig(groupedAlias, 'medium', undefined, ['low', 'medium', 'high']), {
+        saved,
+        models: conflict
+      })
+    ).rejects.toThrow('did not restore')
+    const choices: [string, string][] = [
+      [groupedAlias, 'Gemini 4 Neon · Copilot'],
+      ['other', 'Other']
+    ]
+    const start = makeConfig('other', 'high', choices)
+    await expect(resumeWith(start, { saved })).rejects.toThrow('did not restore')
+    const { result } = await resumeWith(start, {
+      saved,
+      onWrite: (value) => makeConfig(value, 'low', choices)
+    })
+    expect(result.resumeCursor).toBe(cursor)
+    expect(
+      moved(
+        makeConfig(groupedAlias, 'low', [
+          [groupedAlias, 'Gemini 4 Neon · Copilot'],
+          ['other', 'Gemini 4 Neon · Copilot']
+        ])
+      )
+    ).toBe(true)
+  })
+
   it('rejects genuine effort mismatches on both grouped and concrete resume responses', async () => {
     await expect(resumeWith(makeConfig(groupedAlias, 'high'))).rejects.toThrow(
       `antigravity did not restore the saved model ${savedModel}`

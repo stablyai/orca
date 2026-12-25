@@ -328,6 +328,38 @@ describe('Antigravity backend-changed model restoration', () => {
     })
   })
 
+  it.each([
+    { model: 'gw/model-x', effort: 'low' },
+    { model: 'gw/model-x:low', effort: undefined }
+  ])(
+    'restores $model through the grouped selector and keeps its level',
+    async ({ model, effort }) => {
+      const response = apiKeyCatalog()
+      response.models.availableModels.push(
+        { modelId: 'gw/model-x:low', name: 'Model X (Low)' },
+        { modelId: 'gw/model-x:high', name: 'Model X (High)' }
+      )
+      response.configOptions[0].options.push({ value: 'x-slug', name: 'Model X' })
+      const input = {
+        response,
+        cursor: '{"v":1,"auth":"agy-login","model":"gw/model-x","mcp":[]}',
+        intendedOptions: { model, ...(effort ? { effort } : {}) }
+      }
+      const { opened } = await runSignInReplacement(input)
+      expect(opened.reportedOptions).toMatchObject({ model: 'x-slug', effort: 'low' })
+      expect(opened.link?.handle.resumeCursor).toBe(
+        '{"v":1,"auth":"gemini-api-key","model":"gw/model-x:low","mcp":[]}'
+      )
+
+      if (effort) {
+        response.models.availableModels.push({ modelId: 'x-slug:high', name: 'Other (High)' })
+      } else {
+        response.configOptions = response.configOptions.filter((option) => option.id === 'model')
+      }
+      await expect(runSignInReplacement(input)).rejects.toBeInstanceOf(AgentSessionStartFailure)
+    }
+  )
+
   it("lets the switched grouped selector's live level menu decide a pinned effort its variants lack", async () => {
     const catalog = apiKeyCatalog()
     const response = {

@@ -19,6 +19,7 @@ import type { AcpStructuredChild } from '../session/children/acp-structured-chil
 import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
 import { applyAcpConfiguredModel, restoreReplacementModel } from './acp-new-session-model'
 import { applyAcpSessionOption } from './acp-session-option-write'
+import { matchesGroupedResume } from './acp-model-menu'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
 type AcpResumeCursorSession = Pick<
@@ -102,10 +103,16 @@ export async function completeAcpHandshakeLink(
     : undefined
   let restoredModel = offered
   if (started.kind !== 'new' && offered) {
-    if (!options.runningModelId(offered)) {
-      await write('model', offered)
+    const grouped = options.groupedResumeSelection(offered)
+    const selector = grouped && !grouped.effort ? grouped : null
+    const target = selector?.model ?? offered
+    if (!options.runningModelId(target)) {
+      await write('model', target)
     }
-    restoredModel = options.runningModelId(offered)
+    restoredModel = options.runningModelId(target)
+    if (selector && !matchesGroupedResume(selector, options.read().current, restoredModel)) {
+      restoredModel = undefined
+    }
     if (!restoredModel) {
       throw new Error(`${spec.agent} did not restore the saved model ${offered}`)
     }

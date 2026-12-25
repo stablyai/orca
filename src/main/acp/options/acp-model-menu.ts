@@ -4,9 +4,10 @@ import {
   acpSelectByCategory,
   acpSelectChoices
 } from './acp-select-choices'
+import { acpConcreteModelId, groupedFamilySelector } from './acp-option-write-resolution'
+export { acpConcreteModelId }
 export {
   acpChatModel,
-  acpConcreteModelId,
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
@@ -21,6 +22,60 @@ import type {
 } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
+
+/** A saved gateway id can predate the session's grouped model selector. */
+export function groupedResumeSelection(
+  dialect: AcpDialect,
+  config: readonly SessionConfigOption[],
+  models: SessionModelState | null,
+  saved: string
+): { model: string; family: string; effort?: string } | null {
+  const families = dialect.modelVariantFamilies
+  const option = acpSelectByCategory(config, 'model')
+  if (
+    !families ||
+    !models ||
+    !option ||
+    acpSelectChoices(option).some(({ value }) => value === saved)
+  ) {
+    return null
+  }
+  const available = acpListedModels(null, models)
+  const variant = families.splitCurrent(saved, available)
+  // Only a retired bare id or a still-listed variant can use the fallback.
+  const exact = available.some(({ id }) => id === saved)
+  if (variant ? !exact : exact) {
+    return null
+  }
+  const family = variant?.model ?? saved
+  const model = groupedFamilySelector(families, family, option, models)
+  // A selector can double as a different family's native id. Require a round trip at every level.
+  const levels = families.efforts(family, available)?.efforts
+  if (
+    !model ||
+    !levels?.every(
+      ({ value }) =>
+        acpConcreteModelId(model, value, models, dialect, config) === `${family}:${value}`
+    )
+  ) {
+    return null
+  }
+  return { model, family, ...(variant ? { effort: variant.effort } : {}) }
+}
+
+export function matchesGroupedResume(
+  group: { model: string; family: string },
+  current: Pick<AgentSessionOptionsResult['current'], 'model' | 'effort'>,
+  concrete: string | undefined,
+  requiredEffort?: string
+): boolean {
+  return (
+    current.model === group.model &&
+    !!current.effort &&
+    (!requiredEffort || current.effort === requiredEffort) &&
+    concrete === `${group.family}:${current.effort}`
+  )
+}
 
 /** Native choices never establish an unobserved model's capability or configured default. */
 export function acpModelMenuModels(input: {

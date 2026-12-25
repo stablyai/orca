@@ -12,6 +12,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { AcpAuthRequiredError, isAcpAuthenticateFailure } from '../transport/acp-errors'
 import { type AcpOptionWriteBound, writeAcpSessionOption } from './acp-session-option-write'
+import { matchesGroupedResume } from './acp-model-menu'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
 // The model a new session starts on, before the chat's first turn.
@@ -59,8 +60,12 @@ export async function restoreReplacementModel(
     { model: intended, ...(pinnedEffort ? { effort: pinnedEffort } : {}) },
     listed
   )
-  const targetModel = split?.model ?? intended
-  const targetEffort = split?.effort ?? pinnedEffort
+  const grouped =
+    split || listed.some((row) => row.id === intended)
+      ? null
+      : options.groupedResumeSelection(intended)
+  const targetModel = split?.model ?? grouped?.model ?? intended
+  const targetEffort = split?.effort ?? pinnedEffort ?? grouped?.effort
   const entry = listed.find((model) => model.id === targetModel)
   const label =
     entry && targetEffort ? `${entry.label} (${targetEffort})` : (entry?.label ?? intended)
@@ -109,7 +114,8 @@ export async function restoreReplacementModel(
   // from that model carries, as a plain resume does. The switched model's live row decides.
   const ran =
     recorded && !targetEffort
-      ? launch.spec.dialect.listedSelection?.({ model: recorded }, listed)
+      ? (launch.spec.dialect.listedSelection?.({ model: recorded }, listed) ??
+        (grouped ? options.groupedResumeSelection(recorded) : null))
       : null
   const switched = options.read().models.find((model) => model.id === targetModel)
   const level =
@@ -126,6 +132,12 @@ export async function restoreReplacementModel(
     })
   }
   if (options.read().current.model !== targetModel) {
+    throw unavailable()
+  }
+  if (
+    grouped &&
+    !matchesGroupedResume(grouped, options.read().current, options.concreteModelId(), targetEffort)
+  ) {
     throw unavailable()
   }
   return options.concreteModelId() ?? targetModel

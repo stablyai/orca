@@ -267,6 +267,9 @@ export class AcpStructuredOptions {
 
   readCommands = (): AgentSessionSlashCommand[] | undefined => this.commands
 
+  groupedResumeSelection = (saved: string) =>
+    menu.groupedResumeSelection(this.dialect, this.configOptions, this.models, saved)
+
   offersEffort = (value: string): boolean =>
     menu.acpEffortAvailability(this.dialect, this.configOptions, this.models, value).offers
 

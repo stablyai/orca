@@ -214,7 +214,7 @@ export function groupedSelectorVariants(
   return result
 }
 
-function groupedFamilySelector(
+export function groupedFamilySelector(
   families: AcpModelVariantFamilies,
   family: string,
   option: SelectOption,
