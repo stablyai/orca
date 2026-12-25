@@ -209,7 +209,8 @@ describe.skipIf(process.platform === 'win32')('replacement daemon after a crashe
         ownerFilePath: ownerFile,
         setSliceHost: () => {},
         log: () => {},
-        readScopeUnit: async () => hostScope
+        readScopeUnit: async () => hostScope,
+        platform: 'linux'
       })
       const shutdowns: string[] = []
       // No such pid: the stopped host has exited.
@@ -238,6 +239,39 @@ describe.skipIf(process.platform === 'win32')('replacement daemon after a crashe
   })
 })
 
+describe('macOS leftover terminal host', () => {
+  it('replaces a host with a foreign or missing owner record but keeps its own', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-leftover-host-'))
+    try {
+      const ownerFile = terminalHostOwnerFilePath(dir)
+      const ctrl = createTerminalHostScopeController({
+        daemonScope: null,
+        ownerId: 'nonce-new',
+        ownerFilePath: ownerFile,
+        setSliceHost: () => {},
+        log: () => {},
+        platform: 'darwin'
+      })
+      let shutdowns = 0
+      const retire = (pid: number) =>
+        ctrl.retireOrphanedHost(pid, async () => {
+          shutdowns += 1
+        })
+
+      expect(await retire(999_999_999)).toBe(true)
+      await writeTerminalHostOwnerFile(ownerFile, 'daemon-nonce-old', 'pid:999999999')
+      expect(await retire(999_999_999)).toBe(true)
+      expect(shutdowns).toBe(2)
+
+      await writeTerminalHostOwnerFile(ownerFile, 'daemon-nonce-new', 'pid:999999999')
+      expect(await retire(999_999_999)).toBe(false)
+      expect(shutdowns).toBe(2)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('cross-platform terminal host owner tracking', () => {
   it('tracks daemon ownerId round-trip when daemonScope is null (Windows/macOS)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-host-owner-id-'))
@@ -252,7 +286,8 @@ describe('cross-platform terminal host owner tracking', () => {
         ownerFilePath: ownerFile,
         setSliceHost: noop,
         log: noop,
-        readScopeUnit: readNone
+        readScopeUnit: readNone,
+        platform: 'win32'
       })
       const daemonB = createTerminalHostScopeController({
         daemonScope: null,
@@ -271,7 +306,7 @@ describe('cross-platform terminal host owner tracking', () => {
       await daemonB.commitHostOwnership()
       expect(await daemonA.isOwnedByAnotherDaemon()).toBe(true)
       expect(await daemonB.isOwnedByAnotherDaemon()).toBe(false)
-      // Non-systemd owner tokens never retire another daemon's host.
+      // Outside macOS, non-systemd owner tokens never retire another daemon's host.
       expect(await daemonA.retireOrphanedHost(7777, async () => expect.unreachable())).toBe(false)
 
       // Daemon A releasing must not unlink Daemon B's owner record.

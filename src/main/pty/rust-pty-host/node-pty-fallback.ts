@@ -78,8 +78,9 @@ export async function connectCandidateRustPtyHost(params: {
     return client
   }
   const endpoint = resolveDetachedRustPtyHostEndpoint(params.detachedRuntimeDir)
+  let launchedHostPid: number | null = null
   const connectDetached = async (): Promise<RustPtyHostClient> => {
-    await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
+    launchedHostPid = await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
       wrapLaunch: params.wrapLaunch
     })
     return RustPtyHostClient.connectDetached({
@@ -96,6 +97,7 @@ export async function connectCandidateRustPtyHost(params: {
     client = connected
     if (
       connected.hostPid !== null &&
+      connected.hostPid !== launchedHostPid &&
       (await params.retireOrphanedHost?.(connected.hostPid, () => connected.shutdown()))
     ) {
       client = await connectDetached()

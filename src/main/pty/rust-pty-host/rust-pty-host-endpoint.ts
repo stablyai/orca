@@ -37,7 +37,7 @@ export type DetachedRustPtyHostOptions = {
   }) => unknown
   commitHostOwnership?: () => Promise<void>
   isOwnedByAnotherDaemon?: () => Promise<boolean>
-  /** True once a host another daemon owned is stopped, so the caller launches a fresh one. */
+  /** Skipped for a host the caller just launched. True once a leftover host is stopped, so the caller launches a fresh one. */
   retireOrphanedHost?: (hostPid: number, shutdownHost: () => Promise<void>) => Promise<boolean>
 }
 
@@ -84,12 +84,12 @@ export function resolveDetachedRustPtyHostEndpoint(runtimeDir: string): RustPtyH
   }
 }
 
-async function ensureTokenFile(tokenPath: string): Promise<string> {
+async function ensureTokenFile(tokenPath: string): Promise<void> {
   await mkdir(dirname(tokenPath), { recursive: true, mode: 0o700 })
   try {
     const existing = (await readFile(tokenPath, 'utf8')).trim()
     if (existing.length >= 16) {
-      return existing
+      return
     }
   } catch {
     // Token file does not exist yet.
@@ -100,15 +100,14 @@ async function ensureTokenFile(tokenPath: string): Promise<string> {
     if (process.platform !== 'win32') {
       await chmod(tokenPath, 0o600).catch(() => {})
     }
-    return fresh
   } catch (error) {
     if (isRecord(error) && error.code === 'EEXIST') {
       const existing = (await readFile(tokenPath, 'utf8')).trim()
       if (existing.length >= 16) {
-        return existing
+        return
       }
       await writeFile(tokenPath, `${fresh}\n`, { mode: 0o600 })
-      return fresh
+      return
     }
     throw error
   }
@@ -157,7 +156,7 @@ async function probeEndpointReachable(socketPath: string): Promise<boolean> {
 async function spawnAndAwaitDetachedRustPtyHost(
   endpoint: RustPtyHostEndpoint,
   spec: RustPtyHostLaunchSpec
-): Promise<void> {
+): Promise<number | null> {
   const child = spawnProcess({
     program: spec.program,
     args: spec.args,
@@ -181,7 +180,7 @@ async function spawnAndAwaitDetachedRustPtyHost(
       throw spawnError
     }
     if (await probeEndpointReachable(endpoint.socketPath)) {
-      return
+      return child.pid ?? null
     }
     // Exit code 2 means another host won the race and already bound the endpoint.
     if (exitedCode !== null && exitedCode !== 2) {
@@ -192,17 +191,18 @@ async function spawnAndAwaitDetachedRustPtyHost(
   throw new Error(`Timed out waiting for detached orca-terminal-host at ${endpoint.socketPath}`)
 }
 
+/** Returns the pid it launched, or null when a host was already listening. */
 export async function ensureDetachedRustPtyHostServer(
   endpoint: RustPtyHostEndpoint,
   binaryPath: string,
   options?: { idleTimeoutMs?: number; wrapLaunch?: RustPtyHostLaunchWrapper }
-): Promise<string> {
+): Promise<number | null> {
   if (process.platform !== 'win32') {
     await mkdir(dirname(endpoint.socketPath), { recursive: true, mode: 0o700 })
   }
-  const token = await ensureTokenFile(endpoint.tokenPath)
+  await ensureTokenFile(endpoint.tokenPath)
   if (await probeEndpointReachable(endpoint.socketPath)) {
-    return token
+    return null
   }
 
   const args = [
@@ -219,11 +219,10 @@ export async function ensureDetachedRustPtyHostServer(
   ]
   if (options?.wrapLaunch) {
     try {
-      await spawnAndAwaitDetachedRustPtyHost(endpoint, options.wrapLaunch(binaryPath, args))
-      return token
+      return await spawnAndAwaitDetachedRustPtyHost(endpoint, options.wrapLaunch(binaryPath, args))
     } catch (error) {
       if (await probeEndpointReachable(endpoint.socketPath)) {
-        return token
+        return null
       }
       console.warn(
         '[rust-pty-host] Scoped detached host launch failed; retrying plain:',
@@ -231,8 +230,7 @@ export async function ensureDetachedRustPtyHostServer(
       )
     }
   }
-  await spawnAndAwaitDetachedRustPtyHost(endpoint, { program: binaryPath, args })
-  return token
+  return spawnAndAwaitDetachedRustPtyHost(endpoint, { program: binaryPath, args })
 }
 
 export async function connectDetachedRustPtySocket(
