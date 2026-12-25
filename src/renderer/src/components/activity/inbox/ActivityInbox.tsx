@@ -284,6 +284,8 @@ export default function ActivityInbox({
     listRef,
     fallbackFocusRef: scrollRef,
     orderedKeys,
+    openedKey,
+    unreadsOnly,
     openEntry: actions.openEntry,
     onToggleRead: actions.toggleReadByKey,
     onClear: actions.clearByKey,

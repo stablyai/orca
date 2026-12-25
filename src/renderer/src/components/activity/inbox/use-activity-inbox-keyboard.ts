@@ -1,7 +1,7 @@
 // Keys on a focused inbox row: J/K or arrows move, Enter opens (the row is a button), U toggles read, E or
 // Backspace clears, X picks, Esc drops the picks, Shift+Esc marks all read. Only for focus inside the list
 // itself: a bot item's quick-reply popover is portaled but still bubbles React events through the row.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
@@ -22,6 +22,8 @@ export function useActivityInboxKeyboard({
   listRef,
   fallbackFocusRef,
   orderedKeys,
+  openedKey,
+  unreadsOnly,
   openEntry,
   onToggleRead,
   onClear,
@@ -33,6 +35,8 @@ export function useActivityInboxKeyboard({
   /** Takes focus when a key clears the last row, so focus stays in Activity. */
   fallbackFocusRef: React.RefObject<HTMLElement | null>
   orderedKeys: readonly string[]
+  openedKey: string | null
+  unreadsOnly: boolean
   openEntry: (entry: ActivityInboxEntry) => boolean
   /** Toggles read; returns whether the row left the list, so focus moves on. */
   onToggleRead: (key: string) => boolean
@@ -63,6 +67,25 @@ export function useActivityInboxKeyboard({
     pendingFocusRef.current = null
     rowButton(list, pending)?.focus({ preventScroll: false })
   }, [listRef, focusedKey])
+
+  const lastOpenedKeyRef = useRef<string | null>(null)
+  // The row opened before this one can leave from above: correct before paint, so no later scroll is overridden.
+  useLayoutEffect(() => {
+    const lastOpenedKey = lastOpenedKeyRef.current
+    lastOpenedKeyRef.current = openedKey
+    if (!unreadsOnly || !openedKey || !lastOpenedKey || lastOpenedKey === openedKey) {
+      return
+    }
+    const scroller = fallbackFocusRef.current
+    const row =
+      listRef.current && rowButton(listRef.current, openedKey)?.closest(`[${ROW_ATTRIBUTE}]`)
+    if (scroller && row) {
+      const hidden = scroller.getBoundingClientRect().top - row.getBoundingClientRect().top
+      if (hidden > 0) {
+        scroller.scrollTop -= hidden
+      }
+    }
+  }, [listRef, fallbackFocusRef, openedKey, unreadsOnly])
 
   const moveTo = useCallback((key: string | undefined) => {
     if (key !== undefined) {
@@ -191,16 +214,9 @@ export function useActivityInboxKeyboard({
         pendingFocusRef.current = null
         setFocusedKey(null)
         suppressRepeat.current = true
-        // The row opened before it can leave from above, moving this one out of view.
-        requestAnimationFrame(() => {
-          const button = listRef.current && rowButton(listRef.current, entry.key)
-          button
-            ?.closest(`[${ROW_ATTRIBUTE}]`)
-            ?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-        })
       }
     },
-    [listRef, openEntry]
+    [openEntry]
   )
 
   // Opening a row can drop the one opened before it, so a repeated press can land on a different row.
