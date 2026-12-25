@@ -32,12 +32,7 @@ type NativePreflightHooks = {
   exit?: (code: number) => never
 }
 
-/** Abort proven load failures before native require; inconclusive probes may still boot. */
-export function runOrcadNativePreflight(hooks: NativePreflightHooks = {}): boolean {
-  return runOrcadNativePreflightVerdict(hooks) !== 'blocked'
-}
-
-/** As runOrcadNativePreflight, reporting the verdict: only an 'ok' may qualify the slot. */
+/** Only an 'ok' may qualify the slot. */
 export function runOrcadNativePreflightVerdict(
   hooks: NativePreflightHooks = {}
 ): NodePtyPreconditionVerdict['status'] {
