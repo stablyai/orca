@@ -1,3 +1,4 @@
+import { botDeleteReply } from '../bot-cleanup-warning'
 import * as z from 'zod'
 import {
   BotActivityViewSchema,
@@ -38,7 +39,7 @@ export const botDelete = bindDeferredRpcOperation(
     method: 'bots.delete',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-deleted', z.looseObject({ deleted: z.boolean() }))
+    read: rpcResultVariant('bot-deleted', botDeleteReply)
   })
 )
 

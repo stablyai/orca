@@ -10060,6 +10060,7 @@
       "turnOnShort": "Ativar"
     },
     "google": {
+      "cleanupUnconfirmed": "O bot foi excluído. Alguns dados de configuração do Google ainda podem estar salvos no host.",
       "isOn": "Google ativado para {{name}}",
       "continuesInChat": "A configuração do Google continua no chat de {{name}}.",
       "file": {

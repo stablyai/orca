@@ -34534,6 +34534,7 @@
       "mornings": "每天早上 8 點"
     },
     "google": {
+      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",
         "confirm": "啟用"

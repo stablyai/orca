@@ -34651,6 +34651,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "ボットを削除しました。Google の設定情報の一部がホストに残っている可能性があります。",
       "turnOn": {
         "title": "{{name}} の Google をオンにしますか？",
         "confirm": "オンにする"

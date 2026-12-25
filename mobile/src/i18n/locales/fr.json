@@ -10112,6 +10112,7 @@
       "turnOnShort": "Activer"
     },
     "google": {
+      "cleanupUnconfirmed": "Le bot a été supprimé. Certaines données de configuration de Google sont peut-être encore enregistrées sur l’hôte.",
       "isOn": "Google est activé pour {{name}}",
       "continuesInChat": "La configuration de Google se poursuit dans le chat de {{name}}.",
       "file": {

@@ -9289,6 +9289,7 @@
       "turnOnShort": "Turn on"
     },
     "google": {
+      "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
       "isOn": "Google is on for {{name}}",
       "continuesInChat": "Google’s setup continues in {{name}}’s chat.",
       "file": {

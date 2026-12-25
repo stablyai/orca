@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import {
+  takeBotCleanupWarning,
+  usePendingBotCleanupWarning
+} from '../../src/bots/bot-cleanup-warning'
+import { useAppActive } from '../../src/hooks/use-now'
+import { useMobileTranslation } from '../../src/i18n/use-mobile-translation'
+import { TransientToast, useTransientToast } from '../../src/components/feedback/TransientToast'
+import { useMobileSessionKeyboardLift } from '../../src/terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
@@ -11,6 +20,7 @@ import {
   loadHostSidebarWidth,
   saveHostSidebarWidth
 } from '../../src/storage/preferences'
+import { HostProtocolCoveredContext } from '../../src/components/host-connection/host-protocol-gates-context'
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
 import { HostScreen } from '../../src/host-screen/HostScreen'
 import { HostStack } from '../../src/navigation/host-stack'
@@ -34,6 +44,29 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
     Math.min(HOST_SIDEBAR_MAX_WIDTH, windowWidth - MIN_DETAIL_WIDTH)
   )
   return Math.min(hardMax, Math.max(HOST_SIDEBAR_MIN_WIDTH, Math.round(width)))
+}
+
+// The session unmounts on deletion and the workspace list can be embedded or web-hosted.
+function BotCleanupWarning({ listShown }: { listShown: boolean }) {
+  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
+  const covered = useContext(HostProtocolCoveredContext)
+  const ready = useAppActive() && listShown && !covered
+  const { bottom } = useSafeAreaInsets()
+  const keyboardLift = useMobileSessionKeyboardLift(bottom)
+  const t = useMobileTranslation()
+  const { message, showToast } = useTransientToast()
+  const pending = usePendingBotCleanupWarning(hostId)
+  useLayoutEffect(() => {
+    if (ready && hostId && pending && takeBotCleanupWarning(hostId)) {
+      showToast(
+        t(
+          'bots.google.cleanupUnconfirmed',
+          'Bot deleted. Some Google setup details may still be saved on the host.'
+        )
+      )
+    }
+  }, [hostId, pending, ready, showToast, t])
+  return <TransientToast message={message} bottomInset={bottom} lift={keyboardLift} />
 }
 
 export default function HostGroupLayout() {
@@ -71,11 +104,12 @@ export default function HostGroupLayout() {
   const revealSidebar = useCallback(() => setSidebarOpen(true), [])
   const [hostAreaServing, setHostAreaServing] = useState(false)
   const pageOwnsHostArea = usePageOwnsHostArea()
+  const hostPath = `/h/${hostId}`
   // One owner: the page only with its init fact; natively all but a host route its page is serving.
   const sidebarDrawnHere =
-    Platform.OS === 'web' ? pageOwnsHostArea : !(pathname === `/h/${hostId}` && hostAreaServing)
+    Platform.OS === 'web' ? pageOwnsHostArea : !(pathname === hostPath && hostAreaServing)
   const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere
-  const detailHasContent = !!hostId && pathname !== `/h/${hostId}`
+  const detailHasContent = !!hostId && pathname !== hostPath
   // Book posture: the sidebar takes the half before the fold and the detail the half after it, so
   // the terminal never runs across the crease.
   const foldSplit = useFoldSplit()
@@ -97,6 +131,10 @@ export default function HostGroupLayout() {
     setSidebarMounted(false)
   }
   const routeShown = useRouteShown()
+  const listShown =
+    routeShown &&
+    !overlayRoute &&
+    (pathname === hostPath || (sidebarVisible && pathname.startsWith(`${hostPath}/`)))
   const sidebarRef = useRef<HostInstance>(null)
 
   useEffect(() => {
@@ -185,6 +223,7 @@ export default function HostGroupLayout() {
             </HostAreaServingContext.Provider>
           </View>
         </View>
+        {Platform.OS !== 'web' && <BotCleanupWarning key={hostId} listShown={listShown} />}
         <MobileDictationPillLayer />
       </MobileDictationHostProvider>
     </HostProtocolGate>

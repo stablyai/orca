@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   googleSetupAwaitsKey,
+  googleSetupKeyMissed,
   type GoogleSetupCard,
   type GoogleSetupRunMode,
   type GoogleSetupRun,
@@ -290,7 +291,7 @@ function applyChange(
       recordAnswer(run, actor, change.card, change.values, now)
       return
     case 'key-missed':
-      run.keyMissed = { at: now, ...(change.reason ? { reason: change.reason } : {}) }
+      run.keyMissed = googleSetupKeyMissed(now, change.reason)
       return
     case 'finished-outside':
       if (actor === 'bot') {

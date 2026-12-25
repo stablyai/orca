@@ -34718,6 +34718,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "봇을 삭제했습니다. 일부 Google 설정 정보가 호스트에 남아 있을 수 있습니다.",
       "turnOn": {
         "title": "{{name}}에서 Google을 켤까요?",
         "confirm": "켜기"

@@ -34466,6 +34466,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "Bot gelöscht. Einige Angaben zur Google-Einrichtung sind möglicherweise noch auf dem Host gespeichert.",
       "turnOn": {
         "title": "Google für {{name}} aktivieren?",
         "confirm": "Aktivieren"

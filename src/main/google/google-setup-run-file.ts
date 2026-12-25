@@ -1,6 +1,6 @@
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { z } from 'zod'
+import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { CoalescingFileWriter } from '../filesystem/coalescing-file-writer'
@@ -18,9 +18,9 @@ import {
   type GoogleSetupRunMap
 } from './google-setup-active-runs'
 import {
+  createGoogleSetupRunReader,
   encodeGoogleSetupRuns,
-  parseGoogleSetupRunsText,
-  readLargeGoogleSetupRuns
+  parseGoogleSetupRunsText
 } from './google-setup-run-file-codec'
 
 type Runs = GoogleSetupRunMap
@@ -30,6 +30,7 @@ type Snapshot = { runs: Runs; decisions: Map<string, Decision> }
 const READ_RETRY_COOLDOWN_MS = 5_000
 
 export class GoogleSetupRunFile {
+  private readonly read = createGoogleSetupRunReader()
   private runs: Runs | null = null
   private loading: Promise<void> | null = null
   private readFailedAt: number | null = null
@@ -63,9 +64,8 @@ export class GoogleSetupRunFile {
   }
 
   private handleReadError(error: unknown): void {
-    if (error instanceof SyntaxError || error instanceof z.ZodError) {
-      console.warn('[bots] invalid Google setup runs file')
-    } else if (!isDefinitiveAbsence(error)) {
+    if (!isDefinitiveAbsence(error)) {
+      console.warn('[bots] could not read Google setup runs', errnoCodeOrUnknown(error))
       this.readFailedAt = this.now()
       return
     }
@@ -115,29 +115,30 @@ export class GoogleSetupRunFile {
     if (this.runs !== null) {
       return botId && this.decisions.has(botId) ? this.requireSaved(botId) : Promise.resolve()
     }
-    this.loading ??= readFile(this.path(), 'utf-8')
-      .then((text) =>
-        text.length > 64 * 1024 ? readLargeGoogleSetupRuns(text) : parseGoogleSetupRunsText(text)
-      )
-      .then(
-        (runs) => {
+    this.loading ??= this.read(this.path())
+      .catch((error: unknown) => {
+        if (!this.runs) {
+          this.handleReadError(error)
+        }
+        return null
+      })
+      .then((runs) => {
+        if (runs) {
           this.runs ??= runs
           this.readFailedAt = null
           this.pruneRemoved()
           activeGoogleSetupRunsOf(this.runs)
           this.replayInitialListeners()
-        },
-        (error: unknown) => {
-          if (!this.runs) {
-            this.handleReadError(error)
-          }
-          if (!this.runs) {
-            this.loading = null
-            throw error
-          }
+        } else if (this.runs) {
           this.removals.clear()
+        } else {
+          this.loading = null
+          this.readFailedAt = this.now()
+          throw new Error(
+            'Could not read Google setup. The saved setup on the host may need repair.'
+          )
         }
-      )
+      })
     return this.loading
   }
 
@@ -146,13 +147,11 @@ export class GoogleSetupRunFile {
     if (this.runs !== null) {
       return true
     }
+    const elapsed = this.readFailedAt === null ? Infinity : this.now() - this.readFailedAt
+    if (!this.loading && elapsed >= 0 && elapsed < READ_RETRY_COOLDOWN_MS) {
+      return false
+    }
     try {
-      if (!this.loading && this.readFailedAt !== null) {
-        const elapsed = this.now() - this.readFailedAt
-        if (elapsed >= 0 && elapsed < READ_RETRY_COOLDOWN_MS) {
-          return false
-        }
-      }
       await this.load()
       return this.runs !== null
     } catch {
@@ -170,9 +169,11 @@ export class GoogleSetupRunFile {
       this.decisions.delete(botId)
     }
     this.pruneRemoved()
-    await this.load()
-    // The first write can still add this bot even when both maps show it absent.
-    await this.requireSaved()
+    await this.load().catch(() => this.load())
+    // A first write could still add this bot. Don't wait on another bot's failed save.
+    if (this.writing?.[botId] || this.durable?.[botId]) {
+      await this.requireSaved().catch(() => this.requireSaved())
+    }
   }
 
   private pruneRemoved(): void {
@@ -328,7 +329,7 @@ export class GoogleSetupRunFile {
       })
       return true
     } catch (error) {
-      console.warn('[bots] could not save Google setup runs', error)
+      console.warn('[bots] could not save Google setup runs', errnoCodeOrUnknown(error))
       return false
     }
   }

@@ -35222,6 +35222,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "Se eliminó el bot. Es posible que algunos datos de configuración de Google sigan guardados en el host.",
       "turnOn": {
         "title": "¿Activar Google para {{name}}?",
         "confirm": "Activar"

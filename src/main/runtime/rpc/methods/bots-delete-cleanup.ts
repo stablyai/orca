@@ -2,7 +2,7 @@
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../../../shared/bot-types'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import type { BotDeleteParams } from '../../../../shared/rpc-contract/bots-params'
+import type { BotDeleteParams, BotDeleteResult } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
@@ -133,7 +133,7 @@ export async function cleanupDeletedBotOrchestration(
 export async function deleteBotHandler(
   params: BotDeleteParams,
   runtime: OrcaRuntimeService
-): Promise<{ deleted: boolean }> {
+): Promise<BotDeleteResult> {
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
@@ -144,15 +144,19 @@ export async function deleteBotHandler(
   const deleted = await runtime.bots.delete(params)
   const cleanup = googleSetupRuns()
     .forget(params.botId)
-    .catch((error) => {
-      console.warn('[bots] could not clear deleted bot Google setup', error)
-    })
+    .then(
+      () => true,
+      (error: unknown) => {
+        console.warn('[bots] could not clear deleted bot Google setup', error)
+        return false
+      }
+    )
   if (bot) {
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)
   }
   await dropUnreadBotRequests(runtime, params.botId, 'deleted')
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
-  await Promise.all([cleanup, composioSetupHomes().forget(params.botId)])
-  return deleted
+  const [cleared] = await Promise.all([cleanup, composioSetupHomes().forget(params.botId)])
+  return cleared ? deleted : { ...deleted, googleSetupCleanupUnconfirmed: true }
 }

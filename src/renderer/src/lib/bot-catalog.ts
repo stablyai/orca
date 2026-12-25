@@ -7,6 +7,7 @@ import {
   applyBotUpdates,
   type BotCreateParams,
   type BotDeleteParams,
+  type BotDeleteResult,
   type BotSessionStartParams,
   type BotTakeOverParams,
   type BotUpdateParams
@@ -352,7 +353,8 @@ export { readBotAvatarPng, readBotAvatarUpload, uploadBotAvatar } from './bot-av
 export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
-): Promise<void> => {
-  await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+): Promise<BotDeleteResult> => {
+  const result = await callBotRpc<BotDeleteResult>(bot, 'bots.delete', { ...params, botId: bot.id })
   await refreshBotHost(bot.hostId)
+  return result
 }

@@ -10014,6 +10014,7 @@
       "turnOnShort": "啟用"
     },
     "google": {
+      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
       "isOn": "{{name}} 已啟用 Google",
       "continuesInChat": "Google 的設定會在 {{name}} 的聊天中繼續。",
       "file": {

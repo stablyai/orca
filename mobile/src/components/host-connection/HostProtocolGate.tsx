@@ -11,7 +11,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { HostSettingsChangeEventsContext } from '../../query/settings-query-signal'
-import { HostStatusGatesContext } from './host-protocol-gates-context'
+import { HostProtocolCoveredContext, HostStatusGatesContext } from './host-protocol-gates-context'
 import { ProtocolBlockScreen } from './ProtocolBlockScreen'
 
 type Props = {
@@ -102,7 +102,7 @@ export function HostProtocolGate({
           importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         >
           <HostSettingsChangeEventsContext.Provider value={settingsEventsSupported}>
-            {children}
+            <HostProtocolCoveredContext value={covered}>{children}</HostProtocolCoveredContext>
           </HostSettingsChangeEventsContext.Provider>
         </View>
         {covered ? (

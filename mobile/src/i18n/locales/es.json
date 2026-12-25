@@ -10115,6 +10115,7 @@
       "turnOnShort": "Activar"
     },
     "google": {
+      "cleanupUnconfirmed": "Se eliminó el bot. Es posible que algunos datos de configuración de Google sigan guardados en el host.",
       "isOn": "Google está activado para {{name}}",
       "continuesInChat": "La configuración de Google continúa en el chat de {{name}}.",
       "file": {

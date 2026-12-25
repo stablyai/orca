@@ -9837,6 +9837,7 @@
       "turnOnShort": "启用"
     },
     "google": {
+      "cleanupUnconfirmed": "已删除机器人。主机上可能仍保留部分 Google 设置数据。",
       "isOn": "{{name}} 已启用 Google",
       "continuesInChat": "Google 的设置会在 {{name}} 的聊天中继续",
       "file": {

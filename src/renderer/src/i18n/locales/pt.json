@@ -34596,6 +34596,7 @@
       "mornings": "Toda manhã às 8h"
     },
     "google": {
+      "cleanupUnconfirmed": "O bot foi excluído. Alguns dados de configuração do Google ainda podem estar salvos no host.",
       "bot": {
         "account": "Conta",
         "settingUp": "Configurando",

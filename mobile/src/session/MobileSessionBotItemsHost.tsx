@@ -125,6 +125,13 @@ export function MobileSessionBotItemsHost({
     pageKey
   }
   const actionsRef = useRef(latest)
+  const livePage = useRef<string | null>(pageKey)
+  useEffect(() => {
+    livePage.current = pageKey
+    return () => {
+      livePage.current = null
+    }
+  }, [pageKey])
   useEffect(() => {
     actionsRef.current = latest
   })
@@ -228,12 +235,14 @@ export function MobileSessionBotItemsHost({
   )
   // Its home workspace went with it, so the host's list is next, as after any removed workspace.
   const leaveDeletedBot = useCallback(() => {
-    const cur = actionsRef.current
-    leaveBotItemsPage(cur.pageKey)
-    if (cur.hostId) {
-      cur.hostRouter.replace(hostStackHostRoute(cur.hostId))
+    if (livePage.current !== pageKey) {
+      return
     }
-  }, [])
+    leaveBotItemsPage(pageKey)
+    if (hostId) {
+      actionsRef.current.hostRouter.replace(hostStackHostRoute(hostId))
+    }
+  }, [hostId, pageKey])
   const home = useMemo(
     () => ({ folderPath: worktreePath, onDeleted: leaveDeletedBot }),
     [worktreePath, leaveDeletedBot]

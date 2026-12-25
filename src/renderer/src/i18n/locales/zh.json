@@ -32976,6 +32976,7 @@
       "homeTitle": "主聊天"
     },
     "google": {
+      "cleanupUnconfirmed": "已删除机器人。主机上可能仍保留部分 Google 设置数据。",
       "turnOn": {
         "title": "要为 {{name}} 开启 Google 吗？",
         "confirm": "开启"
