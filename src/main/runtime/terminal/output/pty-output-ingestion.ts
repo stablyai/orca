@@ -22,7 +22,6 @@ import {
   tailGainedNewerBlockedReason
 } from '../wait/terminal-wait-tail-state'
 import { preScanPtyChunkOscTitles } from './pty-chunk-osc-title-prescan'
-import type { PreScannedHeadlessTerminalChunk } from './pty-chunk-osc-title-prescan'
 import { recordPtyExplicitAgentStatus } from './pty-explicit-agent-status'
 import { WaitBlockedChecks } from '../wait/wait-blocked-checks'
 import { createTerminalAgentStatusProcessor } from '#shared/program-status/terminal-agent-status-processor'
@@ -30,13 +29,6 @@ import { createTerminalAgentStatusProcessor } from '#shared/program-status/termi
 export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePtyExecutionContext {
   protected abstract shouldAnswerQueriesForLiveChunk(ptyId: string): boolean
   abstract maybeHydrateHeadlessFromRenderer(ptyId: string): Promise<boolean> | null
-  protected abstract trackHeadlessTerminalData(
-    ptyId: string,
-    data: string,
-    outputSequence: number,
-    forwardQueryReplies?: boolean,
-    preScanned?: PreScannedHeadlessTerminalChunk
-  ): void
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   protected abstract recordPtyWorktree(
@@ -126,7 +118,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     // Hydrate before tracking live data: publish the seeded state/chain first or a late seed could overwrite live bytes.
     this.maybeHydrateHeadlessFromRenderer(ptyId)
     // The shared tracker processes every title in byte order, preserving coalesced working-to-idle transitions (#1083).
-    this.trackHeadlessTerminalData(ptyId, data, outputSequence, forwardQueryReplies, {
+    this.headlessLiveOutput.track(ptyId, data, outputSequence, forwardQueryReplies, {
       escapeTail,
       ...(oscScan.headlessOscTitle ? { oscTitle: oscScan.headlessOscTitle } : {})
     })

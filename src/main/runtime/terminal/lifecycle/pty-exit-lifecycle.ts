@@ -241,7 +241,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       // Clear and notify driver state so dead panes cannot retain mobile lock banners.
       this.terminalDrivers.clear(ptyId)
       this.remoteDesktopFloor.clearPty(ptyId)
-      this.disposeHeadlessTerminalOnExit(ptyId)
+      this.headlessRetention.disposeOnExit(ptyId)
       this.trustDialogStatus.forget(ptyId)
       const newlyExited =
         processDeathCertified &&

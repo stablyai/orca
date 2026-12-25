@@ -50,7 +50,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   ): boolean {
     return (
       !incomingPtyIds.has(ptyId) &&
-      this.controllerKnowsPtyIsLive(ptyId) &&
+      this.leafPtyAbsence.controllerKnowsPtyIsLive(ptyId) &&
       this.getPtyLivenessVerdict(ptyId)?.status !== 'exited'
     )
   }

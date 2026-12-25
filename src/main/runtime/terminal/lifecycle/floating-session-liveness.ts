@@ -66,7 +66,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
           this.terminalIdentity.setPtyConnected(pty, true)
           pty.disconnectedAt = null
           this.markPtyLivenessLive(ptyId)
-          this.refreshPtyForegroundAgent(ptyId)
+          void this.ptyForegroundAgent.refresh(ptyId)
         }
       } else if (pty && !this.leafExistsForPty(ptyId)) {
         this.terminalIdentity.setPtyConnected(pty, false)

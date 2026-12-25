@@ -34,11 +34,11 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
 
   readonly headlessTerminalRecovery = new HeadlessTerminalRecovery({
     preferProviderSnapshot: (ptyId) => this.providerSnapshotPreferredPtys.add(ptyId),
-    dispose: (ptyId) => this.disposeHeadlessTerminal(ptyId),
+    dispose: (ptyId) => this.headlessRetention.dispose(ptyId),
     seed: (ptyId, data, size, metadata) => this.seedHeadlessTerminal(ptyId, data, size, metadata),
     getTerminalSize: (ptyId) => this.getTerminalSize(ptyId),
-    resize: (ptyId, cols, rows) => this.resizeHeadlessTerminal(ptyId, cols, rows),
-    track: (ptyId, data, seq) => this.trackHeadlessTerminalData(ptyId, data, seq),
+    resize: (ptyId, cols, rows) => this.headlessModels.resize(ptyId, cols, rows),
+    track: (ptyId, data, seq) => this.headlessLiveOutput.track(ptyId, data, seq),
     markHydrated: (ptyId) => this.headlessHydrationState.set(ptyId, 'done')
   })
 

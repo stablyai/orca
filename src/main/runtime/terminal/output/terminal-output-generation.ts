@@ -50,7 +50,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     const cancellation = this.ptyLifecycleCancellation.get(ptyId)
     this.ptyLifecycleCancellation.delete(ptyId)
     cancellation?.abort()
-    this.clearAgentPromptCorrelationForPty(ptyId)
+    this.agentPromptCorrelation.clearForPty(ptyId)
     // A stop intent belongs to one process incarnation; never let it label a
     // replacement process when the provider reports a generation reset.
     this.stopRequestedPtyIds.delete(ptyId)
@@ -148,7 +148,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       // Why: daemon respawn/cold restore starts a new absolute domain. Old
       // emulator state cannot remain authoritative over the replacement.
       if (replacesExistingRuntimeGeneration) {
-        this.disposeHeadlessTerminal(ptyId)
+        this.headlessRetention.dispose(ptyId)
       }
       this.providerModeTrackersByPtyId.delete(ptyId)
       this.wslDistroByPtyId.delete(ptyId)

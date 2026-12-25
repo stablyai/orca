@@ -271,7 +271,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         context?.structured
       )?.identity.paneKey ??
       this.getPaneKeyForTerminalHandle(handle, context) ??
-      this.getOrchestrationCompatibilitySshTerminal(handle, context)?.paneKey ??
+      this.orchestrationSshAttachments.terminalOf(handle, context)?.paneKey ??
       null
     )
   }
@@ -299,7 +299,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     try {
       const leaf = this.resolveLiveLeafForHandle(handle, context)
       if (!leaf?.ptyId) {
-        return this.getOrchestrationCompatibilitySshTerminal(handle, context)?.paneKey ?? null
+        return this.orchestrationSshAttachments.terminalOf(handle, context)?.paneKey ?? null
       }
       const pty = this.ptysById.get(leaf.ptyId)
       return pty?.connected === false ? null : this.getPaneKeyForTerminalHandle(handle, context)

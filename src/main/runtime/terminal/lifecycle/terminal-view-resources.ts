@@ -203,13 +203,10 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     return this.ptyLifecycleGenerationById.get(ptyId) === generation
   }
 
-  /** PTYs whose screen has shown no agent dialog since this runtime attached; their restored permission waits are spent. */
-  protected restoredAgentDialogRuledOutPtys = new Set<string>()
-
   /** Forgets the provider frame facts of a PTY whose screen restarts or ends. */
   protected forgetProviderVisibleState(ptyId: string): void {
     this.terminalScreens.forgetProviderFrame(ptyId)
-    this.restoredAgentDialogRuledOutPtys.delete(ptyId)
+    this.restoredAgentDialogs.forget(ptyId)
   }
 
   protected ptyLifecycleGenerationById = new Map<string, number>()

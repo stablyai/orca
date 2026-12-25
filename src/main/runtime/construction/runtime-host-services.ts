@@ -28,6 +28,7 @@ import { ClaudeAgentTeamsService } from '../terminal/agent-teams/claude-agent-te
 import * as Lazy from './lazy-runtime-host-controllers'
 import { teardownFolderWorkspacePtys } from '../workspaces/removal/folder-workspace-pty-teardown'
 import { countRepoTerminalsNotKnownExited } from '../workspaces/removal/project-removal-impact'
+import { OrchestrationSshAttachments } from '../orchestration/terminal-authority/orchestration-ssh-attachments'
 
 export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgentStatusSources {
   protected abstract finishGroupFolderCreation: Calls.FinishGroupFolderCreation
@@ -134,10 +135,9 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly agentSessionClaimSigner!: HostBindings['agentSessionClaimSigner']
 
-  protected readonly orchestrationCompatibilitySshAttachments = new Map<
-    string,
-    CompatibilityAuthority.OrchestrationCompatibilitySshAttachmentAuthority
-  >()
+  readonly orchestrationSshAttachments = new OrchestrationSshAttachments(() =>
+    this.crewChanges.notify()
+  )
 
   protected readonly legacyWorkerRecoveryPersistence =
     new RuntimeLegacyWorkerTerminalRecoveryPersistence(
@@ -184,7 +184,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     notifyResolution: (candidate, resolution) =>
       this.notifier?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, resolution),
     canRecoverPersistentLocalPtys: () => this.canRecoverPersistentLocalPtysFn(),
-    isTerminalProvenAbsent: (candidate) => this.isLeafPtyProvenAbsent(candidate.ptyId),
+    isTerminalProvenAbsent: (candidate) => this.leafPtyAbsence.isProvenAbsent(candidate.ptyId),
     hasRequestedReleases: () =>
       (this.getExistingOrchestrationDb()?.listWorkerTerminalReleaseBacklog(1).length ?? 0) > 0,
     reconcileRequestedReleases: async () => {

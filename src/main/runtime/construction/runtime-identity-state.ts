@@ -323,16 +323,17 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     getPaneAgent: (ptyId) => this.getPaneAgentForTuiIdle(ptyId),
     getFirstPartyAgentStatus: (ptyId) =>
       (ptyId ? this.ptysById.get(ptyId)?.lastExplicitAgentStatus : null) ?? null,
-    getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
+    getHookTurn: (ptyId, agent) => this.tuiIdleHookTurns.read(ptyId, agent),
     readScreenLines: (ptyId) => this.terminalScreens.readLines(ptyId),
     readRuledScreen: (ptyId) => this.terminalScreens.readRuled(ptyId),
     readCaughtUpRuledScreen: (ptyId) => this.terminalScreens.readCaughtUpRuled(ptyId),
-    getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
+    getOutputClockAt: (ptyId) => this.reattachedAgentStatus.readOutputClockAt(ptyId),
     // Why the pane's own agent: a wait's caller types at once, without mail's probe of a hook-named one.
     isSettledForDelivery: (ptyId) =>
       this.getPaneTerminalAgent(ptyId) !== null && this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>
-      this.readCaughtUpComposerTypedText(ptyId) === '' && !this.isPtyAwaitingUserInput(ptyId),
+      this.readCaughtUpComposerTypedText(ptyId) === '' &&
+      !this.terminalInputHolds.isAwaitingUserInput(ptyId),
     readCursorLineContext: (ptyId, rows) => this.readCaughtUpCursor(ptyId, rows),
     hasUnexpectedLaunchComposerText: (ptyId, readScreen) =>
       this.hasUnexpectedLaunchComposerText(ptyId, readScreen),
@@ -368,7 +369,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
               .then((screen) => screen?.lines.join('\n') ?? null)
           : null,
       resolve: (waiter, result) => this.terminalWaiters.resolve(waiter, result),
-      requestReattachedRepaint: (ptyId) => this.requestReattachedRepaint(ptyId),
+      requestReattachedRepaint: (ptyId) => this.reattachedAgentStatus.requestRepaint(ptyId),
       confirmRestTitle: (ptyId, agent) => this.confirmReattachedRestTitle(ptyId, agent)
     }
   )

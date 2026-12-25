@@ -91,7 +91,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       this.getPaneTerminalAgent(ptyId) === 'antigravity'
         ? refusesAntigravityTurnStopScreen({
             refusalKind: refusal && refusal !== 'no-terminal' ? refusal.kind : refusal,
-            caughtUpLines: this.readCurrentTrustedScreen(ptyId)?.lines ?? null,
+            caughtUpLines: this.trustedScreens.read(ptyId)?.lines ?? null,
             readRuledLines: () => this.terminalScreens.readRuled(ptyId)?.lines ?? null,
             isSynchronizedOutput:
               !!this.terminalScreens.wholeModel(ptyId)?.emulator.isSynchronizedOutput,
@@ -305,9 +305,9 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     if (
       foreground === 'agent' &&
       agent === 'antigravity' &&
-      !this.readCurrentTrustedScreen(target.ptyId)
+      !this.trustedScreens.read(target.ptyId)
     ) {
-      await this.catchUpTrustedScreen(target.ptyId)
+      await this.trustedScreens.catchUp(target.ptyId)
       foreground = await readExactAgentForeground(this, this.ptyController, target.ptyId, agent)
     }
     // Every binding is read again: the Dispatch, its mailbox or the turn may have moved meanwhile.

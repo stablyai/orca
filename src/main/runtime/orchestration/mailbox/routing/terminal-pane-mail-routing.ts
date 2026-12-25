@@ -57,7 +57,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
 
   protected terminalIdentitySources = () => ({
     handles: this.handles,
-    sshTerminals: this.orchestrationCompatibilitySshTerminals,
+    sshTerminals: this.orchestrationSshAttachments.terminals,
     reverse: this.handleByPtyId,
     leaves: this.leaves,
     ptys: this.ptysById,

@@ -160,7 +160,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.clearPtyEscapeTail(ptyId)
     this.terminalCwds.dropPartialReport(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
-    this.disposeHeadlessTerminal(ptyId)
+    this.headlessRetention.dispose(ptyId)
     // The gap may hold the program's end, and the fresh parser no longer knows its records.
     const entry = this.ptyTitleTrackersByPtyId.get(ptyId)
     if (entry && entry.programActivity !== null) {

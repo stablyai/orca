@@ -1,22 +1,16 @@
-import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pane-agent-identity'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
   AGENT_PROMPT_SUBMIT,
-  cursorCollapsesPaste,
   isHeldAgentPromptDraft,
   openCodeCollapsesPaste
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 import { agentPromptSettledWithin } from './agent-prompt-submission-verification'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import {
-  readAgentComposerDraftFromScreen,
-  readRecognizedAgentComposerDraftFromContext,
-  verifyDeferredPointerOnProviderScreen,
-  type DeferredPointerComposerState
-} from './agent-composer-draft-reader'
-import { readCursorAgentPasteDraft } from '../../../../shared/terminal/input/cursor-agent-composer-draft'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
+import type { AgentPromptWritability } from './agent-prompt-writability'
+import type { HeldPromptDrafts } from './held-prompt-drafts'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
@@ -57,17 +51,33 @@ function armsDshBriefRetry(options: RuntimeAgentPromptWriteOptions): boolean {
   return options.inputKind === 'orchestration' && options.onHeldPromptRetry !== undefined
 }
 
-export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
-  protected abstract assertForegroundBeforeEnter(ptyId: string): Promise<void>
+export type HeldAgentPromptRetriesHost = {
+  getPtyAgent(ptyId: string): TerminalAgent | null
+  getActivity(handle: string, ptyId: string): AgentPromptActivity
+  isStopRequested(ptyId: string): boolean
+  blocksMail(ptyId: string): boolean
+  /** Aborts when the PTY's process ends or is replaced. */
+  getLifecycleSignal(ptyId: string): AbortSignal
+  assertForegroundBeforeEnter(ptyId: string): Promise<void>
+  getController(): RuntimePtyController | null
+}
+
+/** Presses Enter again for a prompt an agent took in but left unsent in its composer. */
+export class HeldAgentPromptRetries {
+  constructor(
+    private readonly host: HeldAgentPromptRetriesHost,
+    private readonly writability: AgentPromptWritability,
+    private readonly drafts: HeldPromptDrafts
+  ) {}
 
   /** The extra Enters a send waits for; OpenCode's, OMP's and a dsh brief's retries run on after the send instead. */
-  protected resubmitHeldAgentPromptForSend(
+  resubmitForSend(
     ptyId: string,
     generation: number,
     options: RuntimeAgentPromptWriteOptions,
     held: HeldAgentPrompt
   ): Promise<number> {
-    const agent = this.getPtyAgent(ptyId)
+    const agent = this.host.getPtyAgent(ptyId)
     const retriesDshBrief = agent === 'dsh' && armsDshBriefRetry(options)
     const retriesAfterSend =
       retriesDshBrief || agent === 'opencode' || agent === 'opencode2' || agent === 'omp'
@@ -76,18 +86,18 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     if (queuesWhileBusy && held.baseline.status === 'working') {
       return Promise.resolve(0)
     }
-    if (agent === 'cursor' && !this.mayCursorHoldPaste(ptyId, held.prompt)) {
+    if (agent === 'cursor' && !this.drafts.mayCursorHoldPaste(ptyId, held.prompt)) {
       return Promise.resolve(0)
     }
     if (!retriesAfterSend) {
-      return this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held)
+      return this.resubmit(ptyId, generation, agent, options, held)
     }
     if (
       retriesDshBrief ||
       (agent === 'omp' ? armsOmpLaunchSubmitRetry(options) : armsOpenCodePasteRetry(held))
     ) {
       // Why: its first recheck is a second away, so it must not delay the send's acceptance.
-      const retry = this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, {
+      const retry = this.resubmit(ptyId, generation, agent, options, {
         ...held,
         outlivesSend: true
       }).then(
@@ -99,21 +109,10 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     return Promise.resolve(0)
   }
 
-  /** Whether Cursor may hold `prompt` unsent: it drops only an Enter it reads along with the paste,
-   *  so its chip already on screen means Enter came after. Call in Enter's event-loop turn, before
-   *  the PTY can answer it. */
-  private mayCursorHoldPaste(ptyId: string, prompt: string | undefined): boolean {
-    if (prompt === undefined || !cursorCollapsesPaste(prompt)) {
-      return false
-    }
-    const draft = readCursorAgentPasteDraft(this.terminalScreens.readRuled(ptyId)?.lines ?? [])
-    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0)
-  }
-
   /** Arms, before a typed mailbox notice's Enter, the same held-prompt retry a send gets: at most one
    *  more Enter while the composer shows exactly the notice. Resolves true when it still waits there
    *  or the screen can't be read; null when the agent is busy, whose queued notice starts no turn to confirm it by. */
-  protected armMailNoticeSubmitCheck(
+  armMailNoticeSubmitCheck(
     handle: string,
     ptyId: string,
     notice: string,
@@ -121,28 +120,28 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   ): (() => Promise<boolean>) | null {
     let baseline: AgentPromptActivity
     try {
-      baseline = this.getAgentPromptActivity(handle, ptyId)
+      baseline = this.host.getActivity(handle, ptyId)
     } catch {
       return null
     }
     if (baseline.status === 'working' || baseline.status === 'permission') {
       return null
     }
-    const agent = this.getPtyAgent(ptyId)
+    const agent = this.host.getPtyAgent(ptyId)
     const assertMailNoticeWritable = (): void => {
       if (!isCurrent()) {
         throw new Error('terminal_handle_stale')
       }
-      if (this.isPtyStopRequested(ptyId)) {
+      if (this.host.isStopRequested(ptyId)) {
         throw new Error('terminal_not_writable')
       }
-      if (this.isPtyBlockedForMailDelivery(ptyId)) {
+      if (this.host.blocksMail(ptyId)) {
         throw new Error('agent_prompt_blocked')
       }
     }
     const held: HeldAgentPrompt = {
       baseline,
-      readActivity: () => this.getAgentPromptActivity(handle, ptyId),
+      readActivity: () => this.host.getActivity(handle, ptyId),
       assertWritable: assertMailNoticeWritable,
       prompt: notice,
       // Why one retry interval: the notice's Enter already waited out its paste.
@@ -151,22 +150,16 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     }
     const options: RuntimeAgentPromptWriteOptions = {
       inputKind: 'orchestration',
-      signal: this.getPtyLifecycleSignal(ptyId),
-      beforeWrite: () => this.assertForegroundBeforeEnter(ptyId).then(assertMailNoticeWritable)
+      signal: this.host.getLifecycleSignal(ptyId),
+      beforeWrite: () => this.host.assertForegroundBeforeEnter(ptyId).then(assertMailNoticeWritable)
     }
     return async () => {
-      const resubmits = await this.resubmitHeldAgentPrompt(
-        ptyId,
-        baseline.generation,
-        agent,
-        options,
-        held
-      )
+      const resubmits = await this.resubmit(ptyId, baseline.generation, agent, options, held)
       try {
         if (!isCurrent() || (await agentPromptSettledWithin(held, 0, options.signal))) {
           return false
         }
-        const draft = await this.readHeldPromptDraft(ptyId, agent)
+        const draft = await this.drafts.read(ptyId, agent)
         // An unreadable screen can't show the notice was taken: report it as one that may wait.
         return (
           isCurrent() && (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits))
@@ -179,7 +172,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
 
   /** Retry blind Enter and drafts held by Windows input-record pastes, starting dsh launchpads and
    *  chat composers or OpenCode's and Cursor's late pastes; retries cannot fail a submitted prompt. */
-  private async resubmitHeldAgentPrompt(
+  private async resubmit(
     ptyId: string,
     generation: number,
     agent: TerminalAgent | null,
@@ -230,12 +223,12 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         ) {
           return resubmits
         }
-        this.assertAgentPromptGeneration(ptyId, generation)
+        this.writability.assertGeneration(ptyId, generation)
         // Retry only our prompt: Enter could submit user text or answer an overlay.
         const holdsPrompt = async (): Promise<boolean> =>
           prompt !== undefined &&
           isHeldAgentPromptDraft(
-            (await this.readHeldPromptDraft(ptyId, agent)) ?? undefined,
+            (await this.drafts.read(ptyId, agent)) ?? undefined,
             prompt,
             1 + resubmits
           )
@@ -274,7 +267,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           return resubmits
         }
         held.assertWritable?.()
-        if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
+        if (!this.host.getController()?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
           return resubmits
         }
         resubmits += 1
@@ -288,58 +281,5 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       // Why: a refused retry leaves the first Enter's verdict to the verification that follows.
     }
     return resubmits
-  }
-
-  /** Fail-closed synchronous check run after preparePtyScreenBeforeEnter on deferred mail Enters. */
-  protected verifyDeferredMailPointerInComposer(
-    ptyId: string,
-    pointer: string
-  ): DeferredPointerComposerState {
-    const agent = this.getPaneTerminalAgent(ptyId) ?? this.getPtyAgent(ptyId)
-    const isAntigravity = agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
-    if (this.providerSnapshotPreferredPtys.has(ptyId)) {
-      return verifyDeferredPointerOnProviderScreen(
-        this.terminalScreens.currentProviderFrame(ptyId),
-        pointer,
-        agent,
-        isAntigravity
-      )
-    }
-    const state = this.terminalScreens.wholeModel(ptyId)
-    if (
-      !state ||
-      state.unrepaintedReflowGrid !== undefined ||
-      state.outputSequence < this.getPtyOutputSequence(ptyId) ||
-      state.emulator.isSynchronizedOutput
-    ) {
-      return 'unreadable'
-    }
-    const context = state.emulator.getCursorLineContext()
-    const draft = readRecognizedAgentComposerDraftFromContext(context, agent, isAntigravity)
-    if (draft === null) {
-      // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
-      // of releasing into a blind redrive that would double-stage over the first pointer. OMP hides
-      // its caret under a selector, which an Enter would answer.
-      return isAntigravity || (agent === 'omp' && context?.cursorHidden) ? 'unreadable' : 'matched'
-    }
-    return isHeldAgentPromptDraft(draft || undefined, pointer, 0) ? 'matched' : 'missing'
-  }
-
-  /** The composer's text: undefined when empty, null when the screen could not be read. */
-  private async readHeldPromptDraft(
-    ptyId: string,
-    agent: TerminalAgent | null
-  ): Promise<string | null | undefined> {
-    // Why: this read also catches the emulator up to the latest output.
-    const screen = await this.readCurrentTerminalWaitScreen(ptyId)
-    if (!screen) {
-      return null
-    }
-    return readAgentComposerDraftFromScreen(
-      screen,
-      this.terminalScreens.wholeModel(ptyId)?.emulator.getCursorLineContext() ?? null,
-      agent,
-      agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
-    )
   }
 }

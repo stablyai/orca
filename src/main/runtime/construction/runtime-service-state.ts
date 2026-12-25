@@ -221,8 +221,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     isStructuredSessionOwner: (handle) =>
       isStructuredWorkerHandle(handle) || handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX),
     canProbePtyLiveness: () => Boolean(this.ptyController?.probePtyLiveness),
-    controllerKnowsPtyIsLive: (ptyId) => this.controllerKnowsPtyIsLive(ptyId),
-    isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
+    controllerKnowsPtyIsLive: (ptyId) => this.leafPtyAbsence.controllerKnowsPtyIsLive(ptyId),
+    isLeafPtyProvenAbsent: (ptyId) => this.leafPtyAbsence.isProvenAbsent(ptyId),
     foregroundShellProbe: (ptyId) => this.mailForegroundShellProbe(ptyId)
   })
 
@@ -233,12 +233,12 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getDb: () => this._orchestrationDb,
     getTerminal: (ptyId) => this.mailboxTerminals.forPty(ptyId),
     isAgentSettledForDelivery: this.checkDeliverySettledAndArmRecheck.bind(this),
-    isPtyAwaitingUserInput: (ptyId) => this.isPtyAwaitingUserInput(ptyId),
+    isPtyAwaitingUserInput: (ptyId) => this.terminalInputHolds.isAwaitingUserInput(ptyId),
     getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
     getCliCommand: (terminalHandle) =>
       this.getTerminalOrchestrationCliTarget(terminalHandle).cliCommand,
     resolveSubmitTarget: (ptyId) => this.resolveOrchestrationPointerSubmitTarget(ptyId),
-    isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
+    isLeafPtyProvenAbsent: (ptyId) => this.leafPtyAbsence.isProvenAbsent(ptyId),
     redriveMailbox: this.deliverPendingMessagesForHandle.bind(this),
     ...this.orchestrationPointerPty()
   })

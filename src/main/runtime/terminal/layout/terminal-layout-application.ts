@@ -190,7 +190,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithReclaimT
         }
         return { ok: false, reason: 'resize-failed' }
       }
-      this.resizeHeadlessTerminal(ptyId, target.cols, target.rows)
+      this.headlessModels.resize(ptyId, target.cols, target.rows)
     }
 
     // Publish remote-desktop ownership even at equal geometry; also notify on override changes to repair inconsistent held banners (#7588).

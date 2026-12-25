@@ -83,7 +83,7 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
     // Why: a successful host resize supersedes any target retained after a
     // failed viewer reclaim; a later viewer cycle must capture this new truth.
     this.remoteDesktopFloor.clearStaleHostReclaimTarget(ptyId)
-    this.resizeHeadlessTerminal(ptyId, cols, rows)
+    this.headlessModels.resize(ptyId, cols, rows)
     this.notePaneGrid(ptyId, cols, rows)
     this.refreshRendererGeometry(ptyId, cols, rows)
   }
