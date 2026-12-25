@@ -55,7 +55,11 @@ it.each([
     now: () => new Date(0),
     progress: (event: WslMoveProgressEvent) => events.push(event),
     quiesce: { sleepWorkspaces },
-    sessionFocus: () => null
+    sessionFocus: () => ({
+      activeWorktreeId: null,
+      activeWorkspaceKey: null,
+      activeWorkspaceExecutionHostId: null
+    })
   } as unknown as WslMoveDriverDeps
   await moveProjectsToWslHost(deps, { distro: 'Ubuntu' })
   expect(events.at(-1)?.result).toMatchObject({
