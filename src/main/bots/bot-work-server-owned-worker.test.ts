@@ -26,11 +26,29 @@ function row(overrides: Partial<ServerOwnedWorkerRow> = {}): ServerOwnedWorkerRo
 }
 
 describe('projectServerOwnedWorker', () => {
-  it('projects a locally abandoned worker as stopped with a settled time', () => {
-    const worker = projectServerOwnedWorker(row({ task_settled_here: ABANDONED_HERE }), 'server-1')
+  it.each([null, 'closed'])('projects a locally abandoned worker as stopped (link %s)', (link) => {
+    const worker = projectServerOwnedWorker(
+      row({ worker_state: 'ready', task_settled_here: ABANDONED_HERE, link_state: link }),
+      'server-1'
+    )
     expect(worker.state).toBe('stopped')
     expect(worker.stopped).toBe(true)
     expect(worker.settledAt).toBe(Date.parse('2026-12-25T12:05:00.000Z'))
+  })
+
+  it("shows the server's final state over an earlier local abandon", () => {
+    const worker = projectServerOwnedWorker(
+      row({ status: 'completed', worker_state: 'succeeded', task_settled_here: ABANDONED_HERE }),
+      'server-1'
+    )
+    expect(worker.state).toBe('completed')
+    expect(worker.stopped).toBe(false)
+  })
+
+  it('keeps a worker with an unanswered stop as working', () => {
+    const worker = projectServerOwnedWorker(row({ task_settled_here: 1 }), 'server-1')
+    expect(worker.state).toBe('working')
+    expect(worker.stopped).toBe(false)
   })
 
   it('keeps a dispatched worker that was not settled here as working', () => {

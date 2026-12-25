@@ -23,10 +23,10 @@ function workerState(
   record: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'task_settled_here'>,
   reporting: boolean
 ): OrchestrationSessionWorkerState {
-  if (record.task_settled_here === ABANDONED_HERE) {
-    return 'stopped'
-  }
   if (!isRemoteDispatchTerminal(record)) {
+    if (record.task_settled_here === ABANDONED_HERE) {
+      return 'stopped'
+    }
     // A re-made pairing stops the server reporting it here, so its last state proves nothing.
     return reporting ? 'working' : 'unverifiable'
   }
@@ -74,7 +74,7 @@ export function projectServerOwnedWorker(
           progressUpdatedAt: progress.updatedAt ? epochMs(progress.updatedAt) : null
         }
       : {}),
-        stopped: state === 'stopped',
+    stopped: state === 'stopped',
     // Its Dispatch failed there before any worker ran.
     startFailed: record.worker_state === null && record.status === 'failed',
     host: record.environment_id,
