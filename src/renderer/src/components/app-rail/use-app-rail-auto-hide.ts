@@ -60,12 +60,16 @@ function scheduleHide(
   hideTimerRef.current = window.setTimeout(() => {
     hideTimerRef.current = null
     const rail = railRef.current
-    // :hover too, because a rail that slid in under a still pointer may not have had its pointerenter yet.
-    if (!rail || pointerInsideRef.current || rail.matches(':hover')) {
+    if (!rail || pointerInsideRef.current) {
       return
     }
-    // Menus close by many paths, so re-check on the same grace instead of hooking each one.
-    if (railMenuOpen(rail) || isHeld(keyboardFocusIn(slidingPart(rail)))) {
+    // Menus close by many paths, so re-check on the same grace instead of hooking each one. :hover too: a rail under a
+    // still pointer may not have had its pointerenter yet, and gets none if the pointer leaves right after a menu closed.
+    if (
+      rail.matches(':hover') ||
+      railMenuOpen(rail) ||
+      isHeld(keyboardFocusIn(slidingPart(rail)))
+    ) {
       scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking, isHeld)
       return
     }
