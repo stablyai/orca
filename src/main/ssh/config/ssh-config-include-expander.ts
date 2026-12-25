@@ -130,11 +130,10 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
       // OpenSSH glob(3) orders matches bytewise, not by locale collation.
       const { cwd: start, levels } = toOpenSshGlob(absolutePattern, pathApi)
       let matches = [start]
-      for (const [depth, level] of levels.entries()) {
+      const followSymlinks = levels.length > 1
+      for (const level of levels) {
         matches = matches.flatMap((cwd) =>
-          globSync(level, { cwd, withFileTypes: true })
-            .filter((entry) => depth === levels.length - 1 || !entry.isFile())
-            .map((entry) => pathApi.join(entry.parentPath, entry.name))
+          globSync(level, { cwd, followSymlinks }).map((match) => pathApi.resolve(cwd, match))
         )
       }
       matches.sort(compareCodePoints)
@@ -262,9 +261,11 @@ function toOpenSshGlob(
   }
   // ssh enters linked folders; Node skips links to an ancestor, so match one level at a time.
   const firstGlob = segments.findIndex(hasGlobPattern)
+  const levels = segments.slice(firstGlob).map((segment) => (segment === '**' ? '*' : segment))
   return {
     cwd: root + segments.slice(0, firstGlob).join(sep),
-    levels: segments.slice(firstGlob).map((segment) => (segment === '**' ? '*' : segment))
+    // The trailing dot keeps only folders and links to folders.
+    levels: levels.map((level, i) => (i < levels.length - 1 ? `${level}/.` : level))
   }
 }
 
