@@ -6,6 +6,7 @@ import {
   type NetworkProxySettings
 } from '../../shared/network/network-proxy'
 import { matchesProxyBypassRules } from '../../shared/network/proxy-bypass-rules'
+import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
 import { directFetchWithOsTrust } from './node-system-ca'
 
@@ -75,6 +76,10 @@ async function fetchThroughNodeProxy(
 
 const nodeHttpClient: MainHttpClient = {
   fetch: (url, init) => {
+    const configured = readNetworkProxySettings()
+    if (configured?.httpProxyUrl?.trim()) {
+      return fetchThroughNodeProxy(configured, url, init)
+    }
     if (init?.beforeSend) {
       const { beforeSend, ...requestInit } = init
       return fetchWithNodeEnvProxy(url, requestInit, process.env, beforeSend)

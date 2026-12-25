@@ -27,6 +27,10 @@ import type {
 import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
+  normalizeProxyBypassRules,
+  normalizeProxyUrl
+} from '../../../../shared/network/network-proxy'
+import {
   applyHostChatNamingUpdate,
   projectHostChatNamingSettings,
   type HostChatNamingSettings,
@@ -285,10 +289,19 @@ export function buildRuntimeClientSettingsPatch(
     hostNotifications,
     workspaceCleanupPolicy,
     chatNaming,
+    httpProxyUrl,
+    httpProxyBypassRules,
     ...otherUpdates
   } = updates
+  const normalizedProxy = httpProxyUrl !== undefined ? normalizeProxyUrl(httpProxyUrl) : null
   return {
     ...otherUpdates,
+    ...(normalizedProxy !== null
+      ? { httpProxyUrl: normalizedProxy.ok ? normalizedProxy.value : '' }
+      : {}),
+    ...(httpProxyBypassRules !== undefined
+      ? { httpProxyBypassRules: normalizeProxyBypassRules(httpProxyBypassRules) }
+      : {}),
     ...(chatNaming !== undefined
       ? { sourceControlAi: applyHostChatNamingUpdate(beforeSettings, chatNaming) }
       : {}),

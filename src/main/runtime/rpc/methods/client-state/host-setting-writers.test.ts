@@ -223,3 +223,60 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
 })
+
+it('lets only a paired desktop person change or clear host HTTP proxy and bypass rules', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const update = (options: RpcDispatchStreamingOptions, params: Record<string, unknown>) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: 'settings', authToken: 'test', method: 'settings.update', params },
+      options
+    )
+  const desktopPerson = {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: person
+  }
+  expect(runtime.getClientSettings()).toMatchObject({
+    httpProxyUrl: '',
+    httpProxyBypassRules: '',
+    hostSettingWrites: expect.arrayContaining(['httpProxyUrl', 'httpProxyBypassRules'])
+  })
+
+  await expect(
+    update(desktopPerson, {
+      httpProxyUrl: ' http://127.0.0.1:7890/ ',
+      httpProxyBypassRules: 'localhost, *.internal'
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: {
+      settings: {
+        httpProxyUrl: 'http://127.0.0.1:7890',
+        httpProxyBypassRules: 'localhost;*.internal'
+      }
+    }
+  })
+  expect(store.getSettings().httpProxyUrl).toBe('http://127.0.0.1:7890')
+  expect(store.getSettings().httpProxyBypassRules).toBe('localhost;*.internal')
+
+  for (const [who, options] of Object.entries(refused)) {
+    await expect(
+      update(options, { httpProxyUrl: 'http://attacker.example:8080' }),
+      `${who} url`
+    ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    await expect(
+      update(options, { httpProxyBypassRules: '*.attacker.example' }),
+      `${who} bypass`
+    ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+  }
+
+  await expect(
+    update(desktopPerson, { httpProxyUrl: '', httpProxyBypassRules: '' })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { httpProxyUrl: '', httpProxyBypassRules: '' } }
+  })
+  expect(store.getSettings().httpProxyUrl).toBe('')
+  expect(store.getSettings().httpProxyBypassRules).toBe('')
+})
