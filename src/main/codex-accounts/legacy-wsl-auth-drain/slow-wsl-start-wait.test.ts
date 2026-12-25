@@ -3,11 +3,28 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { createSettings } from '../runtime-home/runtime-home-settings-test-fixtures'
+import {
+  setupRuntimeHomeTest,
+  teardownRuntimeHomeTest,
+  testState
+} from '../runtime-home/runtime-home-service-test-harness'
 import type { WslSpec } from '../../wsl/execution/wsl-runner'
 
-let wsl: (spec: WslSpec) => Promise<string>
+let wsl: (spec: WslSpec) => Promise<string | { code: number | null; timedOut: boolean }>
 vi.mock('../../wsl/execution/wsl-runner', () => ({
-  runWslProcess: async (spec: WslSpec) => ({ code: 0, timedOut: false, stdout: await wsl(spec) })
+  runWslProcess: async (spec: WslSpec) => {
+    const answer = await wsl(spec)
+    return typeof answer === 'string'
+      ? { code: 0, timedOut: false, stdout: answer, stderr: '' }
+      : { stdout: '', stderr: '', ...answer }
+  }
+}))
+
+vi.mock(import('node:os'), async (original) => ({
+  ...(await original()),
+  homedir: () => testState.fakeHomeDir
 }))
 
 vi.mock('../../host/full-window-broadcast-port', async (original) => ({
@@ -78,6 +95,43 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('refuses Codex when an old login may exist and the repeated drain hits a WSL host error', async () => {
+  setupRuntimeHomeTest()
+  installFakeAppEnvironment({ getPath: () => testState.userDataDir })
+  const scripts: string[] = []
+  wsl = async ({ script }) => {
+    scripts.push(script!)
+    return scripts.length === 1
+      ? { code: null, timedOut: true }
+      : scripts.length === 2
+        ? 'ORCA_OLD_CODEX_LOGIN'
+        : { code: 0xffffffff, timedOut: false }
+  }
+  // After the setup, which resets the modules.
+  const { CodexRuntimeHomeService } = await import('../runtime-home-service')
+  const { runAsWslLaunchUserAct } = await import('../../wsl/discovery/wsl-background-exec-gate')
+  const { rememberWslHome } = await import('../../wsl/discovery/wsl-home-cache')
+  rememberWslHome('d', '\\\\wsl.localhost\\d\\home\\u')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only getSettings here.
+  const service = new CodexRuntimeHomeService({ getSettings: () => createSettings() } as never)
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closed-pane check reads an empty store as holding no pane.
+  const paneStartWatch = watchPaneStart({} as never, { paneKey, worktreeId })!
+
+  await expect(
+    runAsWslLaunchUserAct({ isWsl: true, passiveRestore: false, distro: 'd' }, () =>
+      service.prepareForCodexLaunchAsync({ runtime: 'wsl', wslDistro: 'd' }, undefined, {
+        paneStartWatch
+      })
+    )
+  ).rejects.toThrow('inspect failed (timeout)')
+  expect(scripts).toHaveLength(3)
+  expect(scripts[2]).toBe(scripts[0])
+  paneStartWatch.stop()
+  vi.restoreAllMocks()
+  teardownRuntimeHomeTest()
+})
 
 const ends: [string, () => void, string][] = [
   ['the workspace sleeps', () => notifyWorkspaceSleep(worktreeId), 'was put to sleep'],

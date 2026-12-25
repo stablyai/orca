@@ -24,6 +24,7 @@ import {
   SOURCE_AUTH_ABSENT_EXIT
 } from './legacy-wsl-runtime-auth-drain-exit-codes'
 import {
+  legacyWslAuthDrainInconclusive,
   noteLegacyWslAuthDrainOutcome,
   type LegacyWslAuthDrainOutcome
 } from './legacy-wsl-auth-drain-outcomes'
@@ -79,11 +80,25 @@ function rememberPendingRoute(key: string, route: string): void {
   }
 }
 
+export type LegacyWslAuthDrainStartOptions = {
+  throwOnFailure?: boolean
+  /** Rejects with this, rather than let Codex start, when the drain could not settle the login. */
+  inconclusiveError?: unknown
+}
+
 export function startLegacyWslRuntimeAuthDrain(
   options: LegacyWslRuntimeAuthDrainOptions,
-  startOptions: { throwOnFailure?: boolean } = {}
+  startOptions: LegacyWslAuthDrainStartOptions = {}
 ): Promise<void> {
   const key = options.distro.trim().toLowerCase()
+  if (startOptions.inconclusiveError) {
+    const { inconclusiveError, ...rest } = startOptions
+    return startLegacyWslRuntimeAuthDrain(options, rest).then(() => {
+      if (legacyWslAuthDrainInconclusive(key)) {
+        throw inconclusiveError
+      }
+    })
+  }
   if (completedDistroKeys.has(key)) {
     return Promise.resolve()
   }

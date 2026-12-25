@@ -16,6 +16,12 @@ export function noteLegacyWslAuthDrainOutcome(
   }
 }
 
+/** Whether the distro's last drain ended without knowing that Codex has its newest login. */
+export function legacyWslAuthDrainInconclusive(distroKey: string): boolean {
+  const outcome = byDistro.get(distroKey)
+  return outcome === 'deferred' || outcome === 'failed'
+}
+
 /** Distros per outcome; null before any drain ran this launch. */
 export function legacyWslAuthDrainOutcomeCounts(): Record<
   LegacyWslAuthDrainOutcome,

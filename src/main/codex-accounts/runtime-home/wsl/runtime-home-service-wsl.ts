@@ -12,7 +12,10 @@ import {
 import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import type { PaneStartWatch } from '../../legacy-wsl-auth-drain/pane-start-watch'
-import type { LegacyWslRuntimeAuthDestination } from '../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
+import type {
+  LegacyWslAuthDrainStartOptions,
+  LegacyWslRuntimeAuthDestination
+} from '../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
 import type { WslCodexAuthRead } from './wsl-codex-auth-batch-reader'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
@@ -112,7 +115,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
 
   protected startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options: { throwOnFailure?: boolean; paneStartWatch?: PaneStartWatch } = {}
+    options: LegacyWslAuthDrainStartOptions & { paneStartWatch?: PaneStartWatch } = {}
   ): Promise<void> {
     if (process.platform !== 'win32') {
       return Promise.resolve()
@@ -175,7 +178,10 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
     }
     failed.watch.signal.throwIfAborted()
     if (drainNeeded) {
-      await this.startLegacyWslAuthDrain(target, { throwOnFailure: true })
+      await this.startLegacyWslAuthDrain(target, {
+        throwOnFailure: true,
+        inconclusiveError: failed.error
+      })
     }
     failed.watch.signal.throwIfAborted()
   }
