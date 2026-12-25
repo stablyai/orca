@@ -92,6 +92,17 @@ export function stageMovedDrafts(entry: PersistedServerOverlay, moved: MovedDraf
   }
 }
 
+/** Whether a move's edits reached the windows of its host, or will at their next read. */
+export function isMoveHandedOver(
+  entry: PersistedServerOverlay | undefined,
+  migrationId: string
+): boolean {
+  return Boolean(
+    entry?.movesWithEditsHandled?.includes(migrationId) ||
+    entry?.byWindow[`${STAGED_KEY_PREFIX}${migrationId}`]
+  )
+}
+
 /**
  * Hands a move's edits to the windows, once: a discarded edit has no copy to come back from. Those of
  * a move that was put back go: this computer's own windows still hold them.
