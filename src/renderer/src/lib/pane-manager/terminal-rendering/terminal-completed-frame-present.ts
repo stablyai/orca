@@ -38,7 +38,7 @@ export function installCompletedFramePresent(
   let framesInDisplayFrame = 0
   let displayFrameAtOpen: CSSNumberish | null = null
   let presentedDisplayFrame: CSSNumberish | null = null
-  // The write that ended by closing a frame, until something changes or paints the screen.
+  // The write that closed the last frame, until something else changes or paints the screen.
   let closingWrite: string | null = null
   const element = terminal.element
   const timeline = element?.ownerDocument.timeline
@@ -53,12 +53,18 @@ export function installCompletedFramePresent(
   // Only a frame that directly follows the finished one, with its own end still to come.
   const nextFrameHasOnlyBegun = (): boolean => {
     const write = readWriteBeingParsed(terminal)
+    if (!write?.isLast || closingWrite === null) {
+      return false
+    }
+    const { data } = write
+    const openAt = data.lastIndexOf(FRAME_MARKER)
+    const followsClose =
+      data === closingWrite
+        ? data.indexOf(FRAME_CLOSE) === openAt - FRAME_CLOSE.length
+        : openAt === 0 && closingWrite.endsWith(FRAME_CLOSE)
     return (
-      closingWrite !== null &&
-      write !== null &&
-      write.isLast &&
-      write.data.startsWith(FRAME_OPEN) &&
-      write.data.lastIndexOf(FRAME_MARKER) === 0 &&
+      followsClose &&
+      data.startsWith(FRAME_OPEN, openAt) &&
       !queuedByTerminal.has(terminal) &&
       !hasDetachedQueuedOutput(terminal)
     )
@@ -126,7 +132,7 @@ export function installCompletedFramePresent(
         changed && terminal.modes.synchronizedOutputMode && wheelIsActive(performance.now())
           ? readWriteBeingParsed(terminal)
           : null
-      closingWrite = write?.data.endsWith(FRAME_CLOSE) ? write.data : null
+      closingWrite = write?.data ?? null
       return false
     })
   )

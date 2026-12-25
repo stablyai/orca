@@ -25,6 +25,7 @@ import {
   disposeWebgl,
   isPaneWebglContextLost
 } from './terminal-rendering/pane-webgl-renderer'
+import { isWindowsRendererHost } from './terminal-rendering/terminal-webgl-auto-policy'
 import { isTerminalWebglBackingReleased } from './terminal-rendering/terminal-webgl-hidden-canvas-release'
 import { rebuildAttachedWebgl } from './terminal-rendering/pane-webgl-reattach'
 import { configureLazyArabicShapingJoiner } from './terminal-rendering/terminal-arabic-shaping-joiner'
@@ -99,14 +100,17 @@ export function openTerminal(
 
   pane.focusClassSyncCleanup = attachDomRendererFocusClassSync(terminal.element)
   pane.domBlockFillCleanup = attachDomBlockFill(terminal)
-  pane.completedFramePresentDisposable = installCompletedFramePresent(
-    terminal,
-    () =>
-      pane.webglAddon != null &&
-      !pane.webglAttachmentDeferred &&
-      !isPaneWebglContextLost(pane) &&
-      !isTerminalWebglBackingReleased(terminal)
-  )
+  // Unmeasured on Windows, where native panes already keep open synchronized frames out of xterm.
+  if (!isWindowsRendererHost()) {
+    pane.completedFramePresentDisposable = installCompletedFramePresent(
+      terminal,
+      () =>
+        pane.webglAddon != null &&
+        !pane.webglAttachmentDeferred &&
+        !isPaneWebglContextLost(pane) &&
+        !isTerminalWebglBackingReleased(terminal)
+    )
+  }
 
   // Configure the first atlas with ligatures instead of immediately rebuilding it.
   if (ligatures) {
