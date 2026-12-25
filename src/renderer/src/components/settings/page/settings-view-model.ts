@@ -31,6 +31,7 @@ export function useSettingsNavigationActions(
     | 'setSettingsSearchQuery'
     | 'settingsSearchQuery'
     | 'releaseNativeAccounts'
+    | 'setSettingsHostChoice'
   >,
   interactions: SettingsInteractionController
 ) {
@@ -47,7 +48,8 @@ export function useSettingsNavigationActions(
     setPendingNavRequestTick,
     setSettingsSearchQuery,
     settingsSearchQuery,
-    releaseNativeAccounts
+    releaseNativeAccounts,
+    setSettingsHostChoice
   } = model
   const {
     confirmDiscardSourceControlAiPromptChanges,
@@ -141,6 +143,9 @@ export function useSettingsNavigationActions(
         }
         releaseNativeAccounts()
       }
+      if (result.entry.thisComputerOnly) {
+        setSettingsHostChoice({ kind: 'local' })
+      }
       setProjectSubPage(result.entry.projectSubPage ?? null)
       setMcpServerSubPage(null)
       cancelSettingsListReveal()
@@ -162,7 +167,8 @@ export function useSettingsNavigationActions(
       setHighlightedSettingsTarget,
       setProjectSubPage,
       setMcpServerSubPage,
-      setPendingNavRequestTick
+      setPendingNavRequestTick,
+      setSettingsHostChoice
     ]
   )
 

@@ -17,6 +17,8 @@ export type SettingsSearchEntry = {
   keywords?: string[]
   cmdJKeywords?: string[]
   targetSectionId?: string
+  /** Its row is hidden while Settings shows another computer, so opening it switches to this one. */
+  thisComputerOnly?: boolean
 }
 
 export const SETTINGS_SEARCH_QUERY_MAX_BYTES = 2 * 1024
@@ -38,11 +40,7 @@ type SettingsSearchScoreTier = {
   substring: number
 }
 
-type SettingsSearchRankCandidate<T> = {
-  item: T
-  index: number
-  score: number
-}
+type SettingsSearchRankCandidate<T> = RankedSettingsSearchItem<T> & { index: number }
 
 export type RankedSettingsSearchItem<T> = {
   item: T

@@ -9,6 +9,7 @@ import {
   getAgentCacheTimerDurationSearchEntry,
   getAgentCacheTimerSearchEntries
 } from './agent-cache-timer-search'
+import { AGENT_CACHE_TIMER_CARD_ID, AGENT_CACHE_TIMER_DURATION_ROW_ID } from '../agents-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,6 +28,7 @@ export function AgentCacheTimerSection({
   const durationId = useId()
   return (
     <SettingsGroup
+      id={AGENT_CACHE_TIMER_CARD_ID}
       title={t('auto.components.settings.AgentCacheTimerSection.915265188a', 'Prompt cache timer')}
       description={t(
         'auto.components.settings.AgentCacheTimerSection.fe590653c1',
@@ -78,6 +80,7 @@ export function AgentCacheTimerSection({
 
       {settings.promptCacheTimerEnabled && (
         <SearchableSetting
+          id={AGENT_CACHE_TIMER_DURATION_ROW_ID}
           title={t('auto.components.settings.AgentCacheTimerSection.eec81ddfee', 'Timer duration')}
           description={t(
             'auto.components.settings.AgentCacheTimerSection.80c454e8a6',

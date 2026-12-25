@@ -13,6 +13,7 @@ import {
   wslRuntimeLeaveCopy,
   wslRuntimeRetiredHint
 } from '../../general/project-runtime/wsl-runtime-retired-choices'
+import { AGENT_RUNTIME_ROW_ID } from '../agents-search'
 import { useWslRuntimeRetired } from '../../general/project-runtime/use-wsl-runtime-retired'
 import { RuntimeChangeConfirm } from '../../general/project-runtime/RuntimeChangeConfirm'
 import { translate } from '@/i18n/i18n'
@@ -82,6 +83,7 @@ export function AgentRuntimeSetting({
   return (
     <>
       <SettingsRow
+        id={AGENT_RUNTIME_ROW_ID}
         label={t('auto.components.settings.AgentRuntimeSetting.label', 'Agent runtime')}
         alignTop
         description={getDescription(

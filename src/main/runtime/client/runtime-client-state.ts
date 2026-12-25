@@ -31,6 +31,7 @@ import {
   type AgentListFallbackMarks
 } from './agent-list-verdict-mirror'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
+import { updateNamingHooksLeft } from './settings/runtime-client-settings-hook-reconcile'
 import type { RuntimeClientSettingsUpdate } from './settings/runtime-client-settings-shape'
 import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch/choices/agent-launch-settings'
 import type { TerminalQuickCommand } from '../../../shared/terminal/quick-commands/terminal-quick-command-types'
@@ -280,7 +281,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
   }
 
   async updateClientSettings(updates: RuntimeClientSettingsUpdate) {
-    return await this.clientSettings.update(updates)
+    return await updateNamingHooksLeft(this.clientSettings, updates, this.store)
   }
 
   getClientTerminalQuickCommands(): TerminalQuickCommand[] {

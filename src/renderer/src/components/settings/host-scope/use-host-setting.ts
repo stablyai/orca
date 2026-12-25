@@ -43,6 +43,8 @@ export function useServerSettingValue<T>(args: {
   connectionEpoch?: string
   read: (settings: HostSettingsReply) => T | undefined
   updateFailedMessage: string
+  /** Gets a write's reply, unless a later edit, another host or closing the row took over. */
+  onReply?: (reply: HostSettings) => void
 }): {
   setting: HostSetting<T>
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
@@ -77,6 +79,12 @@ export function useServerSettingValue<T>(args: {
   const regainedContact = contact.regained
   // A slower reply to an earlier write, or one from the previous host, must not undo a later state.
   const generation = useRef(0)
+  useEffect(
+    () => () => {
+      generation.current += 1
+    },
+    []
+  )
   // The failed write whose re-read the effect owes.
   const owedReread = useRef<{ ownerKey: string; written: number } | null>(null)
   // Only the explicit retry forces afterPending so later host switches still share one settings.get.
@@ -190,6 +198,7 @@ export function useServerSettingValue<T>(args: {
         )
         if (written === generation.current) {
           settle(ownerKey, result.settings)
+          args.onReply?.(result)
         }
       } catch (error) {
         // Text rows write per keystroke; one toast per host.
@@ -230,6 +239,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   localSettings: Partial<GlobalSettings>
   updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
   updateFailedMessage: string
+  onReply?: (reply: HostSettings) => void
 }): {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
@@ -251,7 +261,8 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   const remote = useServerSettingValue({
     environmentId: gone ? null : environmentId,
     read,
-    updateFailedMessage
+    updateFailedMessage,
+    onReply: args.onReply
   })
 
   if (!environmentId) {

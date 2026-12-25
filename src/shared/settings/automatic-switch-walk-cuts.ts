@@ -1,3 +1,8 @@
+import type {
+  AutomaticAccountSwitchProvider,
+  AutomaticAccountSwitchSettings
+} from './host-owned-settings'
+
 export const MAX_HANDLED_SWITCH_CUTS = 64
 
 export function finiteTimestamp(value: unknown): number {
@@ -82,6 +87,14 @@ export function readHandledSwitchRoot(
     }
   }
   return { present, stopped, visited }
+}
+
+export function readAutomaticAccountSwitchHandledCuts(
+  settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
+  provider: AutomaticAccountSwitchProvider
+): Set<string> {
+  const raw = settings.automaticAccountSwitchHandledCuts?.[provider]
+  return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
 }
 
 /** Merges incoming handled cut entries while keeping each walk root in one replaceable FIFO entry. */

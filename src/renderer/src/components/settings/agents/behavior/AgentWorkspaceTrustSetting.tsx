@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
+import { AGENT_WORKSPACE_TRUST_ROW_ID } from '../agents-search'
 import {
   getAgentWorkspaceTrustTitle,
   getAgentWorkspaceTrustDescription
@@ -17,6 +18,7 @@ export function AgentWorkspaceTrustSetting({
   const enabled = settings.agentWorkspaceTrustEnabled !== false
   return (
     <SettingsSwitchRow
+      id={AGENT_WORKSPACE_TRUST_ROW_ID}
       label={getAgentWorkspaceTrustTitle(t)}
       description={getAgentWorkspaceTrustDescription(t)}
       checked={enabled}

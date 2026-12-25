@@ -14,6 +14,7 @@ import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/co
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { openCodeHookService, openCode2HookService } from '../../opencode/status-hooks/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
+import { droidHookService } from '../../droid/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
 import {
   failedAgentHooks,
@@ -39,6 +40,7 @@ import {
   updateAgentHookSettingsInProfileState
 } from '../../persistence/profile-state/offline-access/profile-state-offline-settings'
 import { RuntimeClientSettingsController } from '../../runtime/client/settings/runtime-client-settings'
+import { updateNamingHooksLeft } from '../../runtime/client/settings/runtime-client-settings-hook-reconcile'
 import { agentHookTransportEnabled } from './agent-hook-host-settings'
 import { disableHooksForUninstall } from './agent-hook-uninstall'
 import { readAgentHookRows, setAgentHookRow } from './agent-hook-enable-result'
@@ -564,6 +566,37 @@ it('keeps a Grok opt-out file through a switch to CLI until Grok is turned on', 
   await setAgentHookRow(store, { agents: ['grok'], enabled: true })
   expect(grokHookService.getStatus().state).toBe('installed')
 })
+
+it.each([undefined, { version: 3, phase: 'settled' }] as const)(
+  'names agents whose hooks a switch-off left behind, unless a later on replaced it (%o)',
+  async (agentHookAdmission) => {
+    vi.stubEnv('PATH', '')
+    vi.stubEnv('FACTORY_HOME_OVERRIDE', '')
+    const store = createStore()
+    store.updateSettings({ agentStatusHooksEnabled: true, agentHookAdmission })
+    const factoryDir = join(home.path, '.factory')
+    mkdirSync(factoryDir, { recursive: true })
+    writeFileSync(join(factoryDir, 'hooks.json'), '{"Stop":[]}')
+    expect(droidHookService.install().state).toBe('installed')
+    writeFileSync(join(factoryDir, 'settings.json'), '[]')
+    const runtime = new RuntimeClientSettingsController(store)
+    const flip = async (agentStatusHooksEnabled: boolean) =>
+      (await updateNamingHooksLeft(runtime, { agentStatusHooksEnabled }, store)).hooksLeftOnAgents
+
+    expect(await Promise.all([flip(false), flip(true)])).toEqual([undefined, undefined])
+    expect(await flip(false)).toEqual(['droid'])
+    store.updateSettings({ agentStatusHooksEnabled: true })
+    const doubleOff = await Promise.all([flip(false), flip(false)])
+    expect(doubleOff[0]).toEqual(['droid'])
+    expect([undefined, ['droid']]).toContainEqual(doubleOff[1])
+    if (process.platform === 'linux') {
+      store.updateSettings({ agentStatusHooksEnabled: true })
+      vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
+      vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+      expect(await flip(false)).toBeUndefined()
+    }
+  }
+)
 
 it('reports Kimi as uninstalled immediately after an online master off reply', async () => {
   const store = installedKimiStore()

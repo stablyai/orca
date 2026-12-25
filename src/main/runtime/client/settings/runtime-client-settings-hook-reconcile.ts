@@ -1,10 +1,12 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
+  failedAgentHooks,
   isAgentStatusHooksEnabledForAgent,
   needsFullHookReconcile,
   type AgentStatusHooksSettings
 } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   editsAgentHooks,
   isHookStartupQuitting,
@@ -17,8 +19,12 @@ import {
   hermesLaunchNeedsPlugin,
   releaseHeldHermesRepair
 } from '../../../hermes/hermes-arguments-profile'
-import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  isWslHostOrcadProcess,
+  isWslHostOrcadProcessAsync
+} from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeClientSettingsController } from './runtime-client-settings'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
 
 type HookReconcileSettings = AgentLaunchProfileSettings & NonNullable<AgentStatusHooksSettings>
@@ -55,11 +61,11 @@ export async function runManagedHookReconcile(args: {
   hermesOnly: boolean
   heldProof: Promise<void> | null
   isCurrent: () => boolean
-}): Promise<void> {
+}): Promise<AgentHookInstallStatus[]> {
   const { owner, store, hermesOnly, heldProof, isCurrent } = args
   const settings = store?.getSettings?.()
   if (!isCurrent() || !settings) {
-    return
+    return []
   }
   const enabled = settings.agentStatusHooksEnabled !== false
   const cleanupOnly = Boolean(heldProof && isHookStartupQuitting(store ?? undefined))
@@ -69,7 +75,7 @@ export async function runManagedHookReconcile(args: {
     hermesOnly &&
     ((enabled && cleanupOnly) || !claimHeldHermesRepair(heldProof, claimOwner, settings))
   ) {
-    return
+    return []
   }
   const { applyAgentStatusHooksEnabled } =
     await import('../../../agent-hooks/installation/managed-agent-hook-controls')
@@ -93,6 +99,31 @@ export async function runManagedHookReconcile(args: {
   })
   if (heldProof && hermesOnly) {
     releaseHeldHermesRepair(heldProof, claimOwner, statuses)
+  }
+  return statuses
+}
+
+/** Saves the edit; a switch-off still in force also names the agents whose hooks it could not remove. */
+export async function updateNamingHooksLeft(
+  controller: RuntimeClientSettingsController,
+  updates: RuntimeClientSettingsUpdate,
+  store: Pick<SettingsStore, 'getSettings'> | null
+) {
+  const statuses: AgentHookInstallStatus[] = []
+  const settings = await controller.update(updates, statuses)
+  const current = store?.getSettings?.()
+  const hooksLeftOnAgents =
+    updates.agentStatusHooksEnabled === false && current
+      ? failedAgentHooks(current, statuses, { enabled: false, origin: 'master' }).map(
+          ({ agent }) => agent
+        )
+      : []
+  return {
+    settings,
+    // A WSL host keeps its shared hooks: these are then plain readings, not removals.
+    ...(hooksLeftOnAgents.length && !(await isWslHostOrcadProcessAsync())
+      ? { hooksLeftOnAgents }
+      : {})
   }
 }
 
