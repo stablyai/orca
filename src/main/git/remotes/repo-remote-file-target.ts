@@ -1,6 +1,7 @@
 import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
-import { parseHostedRemote, type HostedRemote } from './hosted-remote-url'
+import type { HostedRemote } from './hosted-remote-url'
 import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
+import { resolveHostedRemote } from './ssh-alias-remote'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { sourceRefsForTarget } from '../../../shared/git/branches/git-branch-cleanup-fetch'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -63,7 +64,11 @@ export async function getRemoteFileTarget(
     const urls = parseGitRemoteFetchUrls(await run(['remote', '-v']))
     const hostedRemotes = new Map<string, HostedRemote>()
     for (const [remote, url] of urls) {
-      const hosted = parseHostedRemote(url)
+      checkpoint()
+      const hosted = await waitForPromiseWithSignal(
+        resolveHostedRemote(repoPath, url, options),
+        controller.signal
+      )
       if (hosted) {
         hostedRemotes.set(remote, hosted)
       }
