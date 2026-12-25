@@ -44,7 +44,7 @@ export function ConflictBadge({ entry }: { entry: GitStatusEntry }): React.JSX.E
     ? getLocalizedConflictKindLabel(entry.conflictKind, t)
     : null
   const Icon = isUnresolvedConflict ? TriangleAlert : CircleCheck
-  // Icon only: a text pill got clipped mid-word by the row's hover action strip.
+  // Icon only, stacked over the row's hover action strip, which reserves its slot.
   return (
     <TooltipProvider>
       <Tooltip>
@@ -53,14 +53,14 @@ export function ConflictBadge({ entry }: { entry: GitStatusEntry }): React.JSX.E
             role="status"
             aria-label={conflictBadgeAriaLabel(isUnresolvedConflict, conflictKindLabel, t)}
             className={cn(
-              'inline-flex shrink-0 items-center',
+              'relative z-1 inline-flex shrink-0 items-center',
               isUnresolvedConflict ? 'text-destructive' : 'text-status-success'
             )}
           >
             <Icon className="size-3.5" aria-hidden="true" />
           </span>
         </TooltipTrigger>
-        <TooltipContent side="left" sideOffset={6}>
+        <TooltipContent side="bottom" sideOffset={6}>
           {isUnresolvedConflict
             ? t('auto.components.right.sidebar.SourceControl.31f6d46278', 'Unresolved')
             : t(

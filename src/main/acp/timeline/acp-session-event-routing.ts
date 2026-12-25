@@ -24,6 +24,11 @@ function emitOptionsReported(
     'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes'
   >,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
+  steering: 'inject' | 'queue' | undefined = session.options.dialect.steerCommand
+    ? session.options.hasSteerCommand
+      ? 'inject'
+      : 'queue'
+    : undefined,
   commandSelection?: CommandSelection
 ): void {
   onEvent?.({
@@ -33,10 +38,8 @@ function emitOptionsReported(
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
     reportedOptions: session.options.observedCurrent(session.permissionModes),
-    ...(session.options.dialect.steerCommand
-      ? { steering: session.options.hasSteerCommand ? ('inject' as const) : ('queue' as const) }
-      : {}),
-    catalogListing: { models: session.options.read().models }
+    ...(steering ? { steering } : {}),
+    catalogListing: session.options.modelListing.update()
   })
 }
 
@@ -53,8 +56,16 @@ export function reportAcpReadySessionUpdate(
     noteAcpDeferredPermissionActivity(session, 'streaming')
   }
   if (reportsAcpOptions(update) || change) {
-    emitOptionsReported(session, onEvent, change === 'steering' ? undefined : change)
+    emitOptionsReported(session, onEvent, undefined, change === 'steering' ? undefined : change)
   }
+}
+
+/** Tells the chat its agent steers, answered after the open. */
+export function reportAcpSteeringConfirmed(
+  session: Parameters<typeof emitOptionsReported>[0],
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  emitOptionsReported(session, onEvent, 'inject')
 }
 
 /** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */

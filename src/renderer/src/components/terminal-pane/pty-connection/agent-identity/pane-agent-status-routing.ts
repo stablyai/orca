@@ -1,6 +1,13 @@
-import { resolveLiveAgentStatusConnectionRouting } from '@/lib/agent-status/ownership/agent-status-connection-ownership'
+import {
+  resolveLiveAgentStatusConnectionRouting,
+  type AgentStatusConnectionRouting
+} from '@/lib/agent-status/ownership/agent-status-connection-ownership'
 import { useAppStore } from '@/store'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
+export type PaneAgentStatusRouting = {
+  resolveCurrentAgentStatusRouting: () => AgentStatusConnectionRouting | undefined
+}
 
 export function bindPaneAgentStatusRouting(session: ConnectPanePtySession): void {
   session.resolveCurrentAgentStatusRouting = () => {

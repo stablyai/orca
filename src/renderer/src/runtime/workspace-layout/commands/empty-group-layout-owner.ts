@@ -1,4 +1,4 @@
-// Layout-owner builds: an empty split group the window drew is main's too, so main's frames keep it.
+// An empty split group the window drew is main's too, so main's frames keep it.
 
 import type { AppState } from '@/store/types'
 import { newGroupSplitOf } from './layout-owner-new-group-split'

@@ -13,8 +13,16 @@ import {
   useBotToolCredentialsRoot
 } from '../bot-tool-credentials'
 import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
+import { adoptLostBotToolSignIn } from './bot-tool-lost-login'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
+import { classifyAddedBotTool } from './bot-tool-owned-sign-in'
+import { startBotToolSignInAttempt, waitBotToolSignInAttempt } from './bot-tool-sign-in-attempts'
+import {
+  connectBotToolSignIn,
+  finishServedBotToolSignIn,
+  setBotToolSignInBrowser
+} from './bot-tool-sign-in-flows'
 import {
   botToolAccessToken,
   botToolSignInState,
@@ -74,6 +82,58 @@ async function signIn(): Promise<void> {
 const stored = () => readBotToolOAuth(key.folder, key.credentialId)
 
 describe('Orca signing in to a bot’s app', () => {
+  it('finishes a local Connect from its pasted return, refusing any other, and stops listening', async () => {
+    let page = ''
+    setBotToolSignInBrowser(async (url) => {
+      page = url
+    })
+    try {
+      await connectBotToolSignIn(key)
+      const authorize = new URL(page)
+      const redirect = authorize.searchParams.get('redirect_uri')!
+      const state = authorize.searchParams.get('state')!
+      const code = app.approve(page)
+
+      await expect(
+        finishServedBotToolSignIn(key, `${redirect}?code=${code}&state=other&iss=${app.base}`)
+      ).rejects.toThrow("That isn't the address this sign-in ends on")
+      await expect(
+        finishServedBotToolSignIn(key, `${redirect}?state=${state}&iss=${app.base}`)
+      ).rejects.toThrow("That isn't the address this sign-in ends on")
+      expect(botToolSignInState(key)).toEqual({ state: 'signed-out' })
+
+      await finishServedBotToolSignIn(
+        key,
+        `${redirect}?code=${code}&state=${state}&iss=${app.base}`
+      )
+      expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+      await expect(fetch(redirect)).rejects.toThrow()
+    } finally {
+      setBotToolSignInBrowser(null)
+    }
+  })
+
+  it('finishes a sign-in another device began, and tells that device', async () => {
+    const started = await startBotToolSignInAttempt('device', key, 'routed')
+    if (started.state !== 'waiting') {
+      throw new Error(started.state)
+    }
+    const { authorizationUrl, flowId, redirectUri, revision } = started
+    const state = new URL(authorizationUrl).searchParams.get('state')
+    const code = app.approve(authorizationUrl)
+
+    await finishServedBotToolSignIn(
+      key,
+      `${redirectUri}?code=${code}&state=${state}&iss=${app.base}`
+    )
+
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+    await expect(waitBotToolSignInAttempt('device', flowId, revision)).resolves.toMatchObject({
+      state: 'done'
+    })
+    await expect(fetch(redirectUri)).rejects.toThrow()
+  })
+
   it('registers as Orca and signs in with PKCE, the exact resource and offline access', async () => {
     const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
 
@@ -104,6 +164,33 @@ describe('Orca signing in to a bot’s app', () => {
     expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
     // The sealed file never holds a token in the clear.
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).not.toContain('"access-1"')
+  })
+
+  it('drops refresh_token where a server refuses it, and signs in without a refresh token', async () => {
+    // Penpot: authorization_code alone; its /register rejects any other grant type.
+    app.metadata.grant_types_supported = ['authorization_code']
+    app.rejectUnknownGrants = true
+    app.refreshTokens = false
+
+    await signIn()
+
+    expect(app.hitsTo('/register').map((hit) => registration(hit.body).grant_types)).toEqual([
+      ['authorization_code', 'refresh_token'],
+      ['authorization_code']
+    ])
+    expect(app.registeredScope).toBe('read offline_access')
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: true })
+    expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
+  })
+
+  it('keeps refresh_token where a server accepts it without listing it', async () => {
+    app.metadata.grant_types_supported = ['authorization_code']
+
+    await signIn()
+
+    expect(app.hitsTo('/register').map((hit) => registration(hit.body).grant_types)).toEqual([
+      ['authorization_code', 'refresh_token']
+    ])
   })
 
   it('registers the scope it asks for at a server that binds a client to its scopes', async () => {
@@ -383,6 +470,31 @@ describe('Orca signing in to a bot’s app', () => {
     expect(revoked()).toEqual([])
   })
 
+  it('refuses to start a sign-in on a computer with no keyring, before asking its app anything', async () => {
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      encryptString: (text) => Buffer.from(text, 'utf8'),
+      decryptString: () => {
+        throw new Error('no keyring')
+      },
+      describeProtectionGap: () => null
+    })
+    const signedOut = { folder: tempDir('bot-home-'), credentialId: 'cred-0002' }
+    await createBotToolSignIn(signedOut, app.url)
+    await expect(startBotToolSignInAttempt('phone', signedOut, 'paste')).resolves.toMatchObject({
+      state: 'failed',
+      code: 'no-keyring'
+    })
+
+    // Sealed while the keyring was there: kept as it is, for when the keyring is back.
+    const sealed = readFileSync(botToolCredentialsPath(key.folder), 'utf8')
+    await expect(
+      adoptLostBotToolSignIn(key.folder, key.credentialId, app.url, 'unreadable')
+    ).rejects.toMatchObject({ code: 'no-keyring' })
+    expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).toBe(sealed)
+    expect(app.hits).toEqual([])
+  })
+
   it('gives every waiter a refresh that couldn’t be stored, never an unhandled failure', async () => {
     await signIn()
     setSecretStore({
@@ -552,6 +664,39 @@ describe('what an app’s address needs', () => {
     // An exact match: a trailing slash names another issuer.
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
+  })
+
+  it('says which private sign-in server a public app named, without asking it', async () => {
+    const asked: string[] = []
+    setBotToolOAuthDeps({
+      lookup: async (host) => [host === 'iam.corp.example' ? '10.0.0.5' : '93.184.216.34'],
+      fetch: async (url) => {
+        asked.push(new URL(url).host)
+        return String(url).endsWith('/mcp')
+          ? new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer' } })
+          : Response.json({
+              resource: 'https://app.example/mcp',
+              authorization_servers: ['https://iam.corp.example/oauth2/']
+            })
+      }
+    })
+    await expect(
+      classifyAddedBotTool({ name: 'app', url: 'https://app.example/mcp' })
+    ).rejects.toThrow(
+      'This app’s sign-in server, https://iam.corp.example, is on a private address. Orca blocks that for an app on a public address.'
+    )
+
+    const added = { ...key, credentialId: 'cred-0002' }
+    await createBotToolSignIn(added, 'https://app.example/mcp')
+    for (const mode of ['routed', 'paste'] as const) {
+      // The code stays one that clients from before `privateOrigin` have words for.
+      expect(await startBotToolSignInAttempt('device', added, mode)).toMatchObject({
+        state: 'failed',
+        code: 'unavailable',
+        privateOrigin: 'https://iam.corp.example'
+      })
+    }
+    expect(new Set(asked)).toEqual(new Set(['app.example']))
   })
 
   it('probes plain-http off-loopback servers for open MCP, refuses 401/403 and non-http schemes, and short-circuits saved-tool probes', async () => {

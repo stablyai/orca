@@ -25,18 +25,28 @@ describe('diffFromToolCall', () => {
     ])
   })
 
-  it('shows the header of an added file with raw content after an update as a header', () => {
+  it('keeps whole-file signs literal between patch sections', () => {
     const lines = diffFromToolCall('apply_patch', {
       changes: [
         { path: 'a.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old a\n+new a' },
-        { path: 'b.ts', kind: { type: 'add' }, diff: 'first line\nsecond line\n' }
+        { path: 'two\nlines.md', kind: { type: 'add' }, diff: '- Build\n- Test' },
+        { path: 'c.md', kind: 'delete', diff: '+ pending' },
+        { path: 'd.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old\n+new' }
       ]
     })
     expect(lines?.slice(5)).toEqual([
-      { kind: 'meta', text: '--- b.ts' },
-      { kind: 'meta', text: '+++ b.ts' },
-      { kind: 'context', text: 'first line' },
-      { kind: 'context', text: 'second line' }
+      { kind: 'meta', text: '--- "two\\nlines.md"' },
+      { kind: 'meta', text: '+++ "two\\nlines.md"' },
+      { kind: 'context', text: '- Build' },
+      { kind: 'context', text: '- Test' },
+      { kind: 'meta', text: '--- c.md' },
+      { kind: 'meta', text: '+++ c.md' },
+      { kind: 'context', text: '+ pending' },
+      { kind: 'meta', text: '--- d.ts' },
+      { kind: 'meta', text: '+++ d.ts' },
+      { kind: 'meta', text: '@@ -1 +1 @@' },
+      { kind: 'del', text: 'old' },
+      { kind: 'add', text: 'new' }
     ])
   })
 

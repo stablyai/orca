@@ -165,14 +165,18 @@ describeUnix('lazy-relay-daemon-host', () => {
     tempDirs.push(primaryDir)
     const relayDir = relayRuntimeDirFor(primaryDir)
 
-    const client = await ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
-      // Directory must already exist when the launcher runs.
-      const dirStat = await stat(relayDir)
-      expect(dirStat.isDirectory()).toBe(true)
-      const srv = await startFakeRelayServer(socketPath, tokenPath)
-      closers.push(srv.close)
-      return { shutdown: srv.close }
-    })
+    const client = await ensureLazyRelayClient(
+      primaryDir,
+      () =>
+        async ({ socketPath, tokenPath }) => {
+          // Directory must already exist when the launcher runs.
+          const dirStat = await stat(relayDir)
+          expect(dirStat.isDirectory()).toBe(true)
+          const srv = await startFakeRelayServer(socketPath, tokenPath)
+          closers.push(srv.close)
+          return { shutdown: srv.close }
+        }
+    )
 
     expect(client?.getDaemonIdentity()?.providerRelay).toBe(true)
     expect(client?.getDaemonIdentity()?.providerSpawn).toBe(true)
@@ -204,12 +208,16 @@ describeUnix('lazy-relay-daemon-host', () => {
     tempDirs.push(primaryDir)
     let launchCount = 0
 
-    const first = await ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
-      launchCount += 1
-      const srv = await startFakeRelayServer(socketPath, tokenPath)
-      closers.push(srv.close)
-      return { shutdown: srv.close }
-    })
+    const first = await ensureLazyRelayClient(
+      primaryDir,
+      () =>
+        async ({ socketPath, tokenPath }) => {
+          launchCount += 1
+          const srv = await startFakeRelayServer(socketPath, tokenPath)
+          closers.push(srv.close)
+          return { shutdown: srv.close }
+        }
+    )
     expect(first?.isConnected()).toBe(true)
     expect(launchCount).toBe(1)
 
@@ -404,7 +412,7 @@ describeUnix('lazy-relay-daemon-host', () => {
     let releaseLauncher!: () => void
     let shutdownCalled = false
 
-    const inFlight = ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
+    const inFlight = ensureLazyRelayClient(primaryDir, () => async ({ socketPath, tokenPath }) => {
       markLauncherStarted()
       await new Promise<void>((resolve) => {
         releaseLauncher = resolve
@@ -432,14 +440,18 @@ describeUnix('lazy-relay-daemon-host', () => {
     tempDirs.push(primaryDir)
     const releaseAdoptionLease = vi.fn()
 
-    const client = await ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
-      const srv = await startFakeRelayServer(socketPath, tokenPath)
-      closers.push(srv.close)
-      return {
-        releaseAdoptionLease,
-        shutdown: srv.close
-      }
-    })
+    const client = await ensureLazyRelayClient(
+      primaryDir,
+      () =>
+        async ({ socketPath, tokenPath }) => {
+          const srv = await startFakeRelayServer(socketPath, tokenPath)
+          closers.push(srv.close)
+          return {
+            releaseAdoptionLease,
+            shutdown: srv.close
+          }
+        }
+    )
 
     expect(client?.isConnected()).toBe(true)
     expect(releaseAdoptionLease).toHaveBeenCalledTimes(1)

@@ -8,7 +8,7 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { useMobileTasksProjectLoadingActions } from '../project-board/use-mobile-tasks-project-loading-actions'
-import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
+import type { TaskStreamsModel } from './use-task-streams'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
 import { useMobileTasksTaskPaginationActions } from './use-mobile-tasks-task-pagination-actions'
@@ -124,6 +124,7 @@ function mountTasksHarness(
   const selectedLinearTeamIds = new Set<string>()
   const repoListEnsureLoaded = async () => repos
   const repoListReload = async () => repos
+  const refreshTaskStreams = async () => {}
   const jiraConnection = { connected: false, sites: [], selection: null, credentialError: null }
   const githubProjectSettings = { recent: [], lastViewByProject: {}, activeProject: null }
   let latest!: ReturnType<typeof useHarness>
@@ -162,14 +163,11 @@ function mountTasksHarness(
       githubCountedTotalPages,
       githubProjectPasteInput: '',
       githubProjectSettings,
-      gitlabFilter: 'opened' as const,
-      gitlabView: 'project' as const,
       hostCapabilities: null,
       hostId: 'host-1',
       items,
       jiraAccountBindingRef,
       jiraConnection,
-      jiraFilter: 'assigned' as const,
       jiraStatusRequestIdRef,
       keepSettings: noop,
       linearAccountBindingRef,
@@ -178,18 +176,20 @@ function mountTasksHarness(
       linearConnected: false,
       linearFilter: 'all' as const,
       linearOrderBy: 'priority' as const,
+      listsGitHub: true,
       loadGenerationRef,
       loading,
       persistGitHubProjectSettings: noop,
       provider: 'github' as const,
+      refreshTaskStreams,
       repoListEnsureLoaded,
       repoListReload,
       repos,
+      searchText: '',
       resetGitHubItemsState: () => {
         setGithubPages([])
         setGithubCountedTotalPages(null)
       },
-      selectedGitLabTodoRepoId: null,
       selectedHostedRepos,
       selectedLinearTeamIds,
       selectedLinearWorkspaceId: null,
@@ -240,8 +240,8 @@ function mountTasksHarness(
       activeGitHubProjectHost: 'github.com',
       activeGitHubProjectViewId: null
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice of RuntimeHydrationModel read by the task-list loading hooks.
-    const base = baseInput as unknown as RuntimeHydrationModel
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice of TaskStreamsModel read by the task-list loading hooks.
+    const base = baseInput as unknown as TaskStreamsModel
 
     const providerActions = useMobileTasksProviderLoadActions(base)
     const listLoading = useMobileTasksTaskListLoading(providerActions)
@@ -533,4 +533,67 @@ it('scopes issue-source banner Retry wake permission to the retried repository o
   expect(listForOther?.params).not.toHaveProperty('wakeWslDistro')
   expect(countForRetried?.params).toMatchObject({ wakeWslDistro: true })
   expect(countForOther?.params).not.toHaveProperty('wakeWslDistro')
+})
+
+it('keeps its place after a task closes, and the next page skips none', async () => {
+  // Four full pages once two close, so only an empty fifth says the list has ended.
+  const total = 4 * 36 + 2
+  let open = Array.from({ length: total }, (_, index) => total - index)
+  let failingPage: number | null = null
+  const harness = mountTasksHarness([REPO], ({ method, params }) => {
+    if (method !== 'github.listWorkItems') {
+      return undefined
+    }
+    if (params?.page === failingPage) {
+      return FAILED_READ
+    }
+    const limit = Number(params?.limit)
+    const start = (Number(params?.page) - 1) * limit
+    const items = open
+      .slice(start, start + limit)
+      .map((number) => ({ ...WORK_ITEM, id: `issue:${number}`, number }))
+    return { id: 'list', ok: true, result: { items } }
+  })
+  const model = harness.model
+  const numbers = () =>
+    model()
+      .items.flatMap((item) => (item.provider === 'github' ? [item.source.number] : []))
+      .sort((a, b) => b - a)
+  const scroll = () => act(() => model().handleGitHubPageChange(model().githubPages.length))
+  const close = async (number: number) => {
+    const closed = model().items.find(
+      (item) => item.provider === 'github' && item.source.number === number
+    )
+    const refresh = model().captureTaskListRefresh()
+    open = open.filter((candidate) => candidate !== number)
+    await act(async () => refresh(closed))
+    await flush()
+  }
+
+  await act(() => model().loadTasks())
+  await scroll()
+  const loaded = numbers().length
+
+  // One from the first page, then one the first page's re-read says nothing about.
+  await close(total)
+  await close(numbers().at(-5)!)
+  expect(numbers()).toEqual(open.slice(0, loaded - 2))
+
+  // The page that holds the row which moved up fails: no later page may load past it.
+  failingPage = 2
+  await scroll()
+  expect(model().githubCanRetryPage).toBe(true)
+  expect(numbers()).toEqual(open.slice(0, loaded - 2))
+  failingPage = null
+  await act(() => model().retryGitHubPage())
+  expect(numbers().length).toBeGreaterThan(loaded)
+  expect(numbers()).toEqual(open.slice(0, numbers().length))
+
+  while (model().githubHasMorePages) {
+    await scroll()
+  }
+  expect(numbers()).toEqual(open)
+  await close(open[0]!)
+  expect(model().githubHasMorePages).toBe(false)
+  expect(numbers()).toEqual(open)
 })

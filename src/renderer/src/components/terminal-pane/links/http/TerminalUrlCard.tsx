@@ -1,17 +1,23 @@
+import { useContext, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
-import { NativeChatLinkPeekProvider } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
+import {
+  NativeChatLinkPeekContext,
+  NativeChatLinkPeekProvider
+} from '@/components/native-chat/links/previews/native-chat-link-peek-context'
+import { prefetchGitHubLinkPeek } from '@/components/native-chat/links/previews/github-hover-prefetch'
 import { previewableWebUrl } from '@/components/native-chat/links/previews/native-chat-web-link-preview'
 import { useUrlPeekBody } from '@/components/native-chat/links/previews/use-url-peek-body'
 import { CARD_OFFSET, WINDOW_MARGIN } from '@/components/native-chat/links/previews/link-peek-side'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import type { TerminalUrlPreview } from './terminal-url-hover'
+import type { TerminalUrlPreview, TerminalUrlTarget } from './terminal-url-hover'
 
 export default function TerminalUrlCard({
   preview,
   worktreeId
 }: {
-  preview: TerminalUrlPreview
+  /** Only a target until the hover has lasted long enough to open the card. */
+  preview: TerminalUrlTarget | TerminalUrlPreview
   worktreeId: string
 }): React.ReactNode {
   // GitHub parsing drops credentials, so check the original destination before routing.
@@ -28,9 +34,15 @@ export default function TerminalUrlCard({
         runtimeEnvironmentId: preview.runtimeEnvironmentId
       }}
     >
-      <Card preview={preview} />
+      {'contentRef' in preview ? <Card preview={preview} /> : <Prefetch href={preview.href} />}
     </NativeChatLinkPeekProvider>
   )
+}
+
+function Prefetch({ href }: { href: string }): null {
+  const peek = useContext(NativeChatLinkPeekContext)
+  useEffect(() => prefetchGitHubLinkPeek(peek, href, 'known'), [peek, href])
+  return null
 }
 
 function Card({ preview }: { preview: TerminalUrlPreview }): React.ReactNode {

@@ -17,6 +17,8 @@ export type StructuredAgentSessionProviderOpenInput = {
   permissionMode?: () => AgentChatPermissionChoice | null
   /** True when a first-start Auto may fall back to Ask in place if the agent omits Auto. */
   allowAutoFallback?: boolean
+  /** Names the MCP servers handed over while the agent's session opens, then none once it answered. */
+  onStartingMcpServers?: (names: readonly string[]) => void
   /** The proved account home this child runs under, when known. */
   accountHome?: AgentSessionAccountHome
 }
@@ -31,6 +33,11 @@ export type StructuredAgentSessionProviderOpenResult = {
   catalogListing?: AgentModelCatalogLiveListing
   /** First-start Auto fell back to Ask, or an adopted session enforced a stricter mode. */
   permissionFallback?: 'ask' | { from: AgentChatPermissionMode; to: AgentChatPermissionMode }
+}
+
+export type StructuredAgentSessionLiveOptionsReport = StructuredAgentSessionProviderOpenResult & {
+  /** A live command changed the selection, conditional on the prior input still being current. */
+  commandSelection?: Record<'previous' | 'next', Partial<Record<'model' | 'effort', string>>>
 }
 
 export type StructuredAgentSessionProviderOpen = (

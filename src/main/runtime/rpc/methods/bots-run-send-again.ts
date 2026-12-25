@@ -7,6 +7,7 @@ import type { AgentJournalItemBody } from '../../../../shared/agent-session/jour
 import type { AgentJournalAutomationRunNotStartedItem } from '../../../../shared/agent-journal-orca-card-items'
 import { readAutomationRunMessage } from '../../../../shared/automations/automation-run-message'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-session'
 import type { BotRunFields } from '../../../bots/bot-run-message-body'
@@ -118,7 +119,7 @@ export const BOT_RUN_SEND_AGAIN_METHOD = defineMethod({
                 .sessionId
             }
           } catch (error) {
-            throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
+            throw new InvalidArgumentError(errorMessage(error))
           }
         }
       },
