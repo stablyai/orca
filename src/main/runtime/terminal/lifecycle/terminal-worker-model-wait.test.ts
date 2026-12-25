@@ -7,7 +7,7 @@ import '../../orchestration/db/attempt-outcome-projection'
 import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
 import { stopReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { parseRelayedMessage } from '../../orchestration/legacy-remote-home/federation-sync-message'
-import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
+import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
 import {
   readWorkerModelWaitStall,
   workerModelWaitStallCount

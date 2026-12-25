@@ -70,7 +70,7 @@ export function useCodexHistoryDiskUsage(
     const consumerId = createNonSecureContextUuid()
     let current = true
     let settled = false
-    void callRuntimeRpc<CodexHistoryDiskUsage>(
+    void callRuntimeRpc(
       target,
       'workspaceCleanup.codexHistoryDiskUsage',
       { consumerId },

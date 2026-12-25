@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -46,6 +46,7 @@ class RestoringRuntime extends OrcaRuntimeService {
           exitKeptResume
         })
     })
+    vi.spyOn(this.providerSessionHolders, 'isLiveInAnotherPane').mockResolvedValue(false)
     Object.assign(this, {
       getWorkspaceSessionForWorktree: (): Partial<WorkspaceSessionState> => ({
         sleepingAgentSessionsByPaneKey: { [PANE_KEY]: record }
@@ -54,16 +55,12 @@ class RestoringRuntime extends OrcaRuntimeService {
     })
   }
 
-  protected override async isProviderSessionLiveInAnotherPane(): Promise<boolean> {
-    return false
-  }
-
   protected override resolveMobileSessionResumeCommand() {
     return { command: 'claude --resume session-a', resumeProviderSession: record.providerSession }
   }
 
   restore() {
-    return this.resolvePaneOwnedResumeStartup(WORKTREE_ID, tab)
+    return this.paneOwnedResume.resolveStartup(WORKTREE_ID, tab)
   }
 }
 

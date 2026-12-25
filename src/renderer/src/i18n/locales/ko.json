@@ -7660,7 +7660,8 @@
           "deleteFailed": "Orca가 클라우드에서 이 항목을 삭제할 수 없습니다.",
           "deleted": "클라우드에서 삭제됨",
           "moreActions": "{{name}}에 대한 추가 작업",
-          "deletePackage": "클라우드에서 삭제"
+          "deletePackage": "클라우드에서 삭제",
+          "deleteWithLinks": "모든 링크와 함께 삭제"
         },
         "SkillSharedLinksView": {
           "loading": "공유 링크 로드 중…",
@@ -16067,11 +16068,11 @@
             "a1f2c8d901": "보기"
           },
           "SourceControl": {
+            "1406954883": "모든 메모 지우기...",
             "memberPushSkipped": "로컬에 커밋했습니다. 다른 작업이 진행 중입니다. 작업이 끝나면 푸시하세요.",
             "memberReviewChanged": "저장소가 변경되었습니다. 새로고침하고 변경 사항을 검토한 후 다시 시도하세요.",
             "incompleteTaskIndex": "소스 제어에서 모든 변경 사항을 표시할 수 없습니다. 변경 범위를 줄이고 새로고침한 후 커밋하세요.",
             "createPrIntentReviewStaged": "스테이징된 변경 사항을 검토한 후 PR 만들기를 다시 시도하세요.",
-            "1406954883": "모든 메모 지우기...",
             "conflictsSection": "충돌",
             "cc05b2d088": "파일 탐색기에서 열기",
             "03194cfff4": "여기에서 연 충돌에서 파생된 로컬 세션 상태입니다.",
@@ -22667,9 +22668,6 @@
         "openTerminal": "터미널에서 응답",
         "recommended": "추천",
         "stepOf": "{{value0}}/{{value1}}",
-        "answered": "답변함",
-        "previous": "이전 질문",
-        "nextQuestion": "다음 질문",
         "back": "뒤로",
         "skipAndSubmit": "건너뛰고 제출",
         "questionStepLabel": "{{value0}}, {{value1}}/{{value2}}",
@@ -24103,6 +24101,7 @@
         "workflowCount_other": "워크플로 {{count}}개",
         "workflowsRegion": "워크플로",
         "tasksRegion": "백그라운드 작업",
+        "doneCount": "{{count}}개 완료",
         "workflowAgentCount": "에이전트 {{done}}/{{total}}"
       },
       "webhookSetup": {
@@ -30323,7 +30322,9 @@
       "cancelled": "이동이 취소되었습니다. 이동된 항목이 없습니다.",
       "finishedEarlierMove": "Orca가 먼저 {{distro}}(으)로의 이전 이동을 완료했습니다. 창을 다시 로드한 후 이 이동을 다시 시작하세요.",
       "mappedDriveUnverifiable": "Orca가 일부 프로젝트가 저장된 드라이브 문자를 확인할 수 없습니다. 드라이브가 연결되어 있는지 확인한 뒤 다시 시도하세요.",
-      "nothingMovable": "이 프로젝트 중 아직 {{distro}} 호스트로 이동할 수 있는 항목이 없습니다. 각 항목에 이유가 표시됩니다."
+      "nothingMovable": "이 프로젝트 중 아직 {{distro}} 호스트로 이동할 수 있는 항목이 없습니다. 각 항목에 이유가 표시됩니다.",
+      "unsavedTextNotKept": "이동하면 다음 파일의 저장하지 않은 변경 사항을 유지할 수 없어 아무것도 이동하지 않았습니다. 파일을 저장하거나 닫은 후 다시 시도하세요:",
+      "windowNotSaved": "Orca 창이 저장하지 않은 텍스트를 제때 저장하지 못해 아무것도 이동하지 않았습니다. 다시 시도하세요."
     },
     "step": {
       "preparing": "준비 중",
@@ -30488,6 +30489,11 @@
       "openSettings": "WSL 호스트 설정 열기",
       "driveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 프로젝트를 열지 않으며, 이 프로젝트에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "folderDriveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 이 폴더들에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다."
+    },
+    "typingLock": {
+      "title": "프로젝트 이동을 마무리하는 중…",
+      "giveBackTitle": "프로젝트를 다시 이동할 준비를 하는 중…",
+      "description": "저장하지 않은 텍스트는 유지됩니다. 잠시 후 다시 입력할 수 있습니다. 터미널과 채팅은 계속 실행됩니다."
     }
   },
   "automations": {

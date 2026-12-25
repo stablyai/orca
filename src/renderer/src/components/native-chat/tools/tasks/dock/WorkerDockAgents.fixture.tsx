@@ -360,6 +360,23 @@ export const workflowSizes = chat([
   sized(40, 18, 1, 10)
 ])
 export const workflowNarrow = chat([AUDIT], 340)
+const ended = (view: AgentChildWorkView, lastMessage?: string): AgentChildWorkView => ({
+  ...view,
+  state: 'done',
+  membership: 'settled',
+  outcome: 'succeeded',
+  settledAt: ago(60),
+  stoppable: false,
+  operation: undefined,
+  ...(lastMessage ? { lastMessage } : {})
+})
+const FINISHED = [
+  ended(CODEX[0], 'The sample pane resizes once per frame.'),
+  ended(CODEX[1]),
+  ended(lane('done-run', 'sample-lane-rework', 5, 5, 400, 120_000))
+]
+export const finished = chat(FINISHED, 620, false)
+export const finishedOpen = chat(FINISHED)
 export const codexAgents = chat(CODEX)
 export const antigravityAgents = chat(ANTIGRAVITY)
 export const manyAgents = chat(MANY)

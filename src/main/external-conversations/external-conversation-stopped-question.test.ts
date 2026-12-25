@@ -158,8 +158,8 @@ async function askedFromSlack(plan: ClaudePlan) {
     statusSink: {
       publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
       forget: (subject) => server.dropStructuredStatus(subject),
-      publishChildWork: (...args) => server.ingestStructuredChildWork(...args),
-      readChildWork: (subject) => server.getStructuredChildWorkViews(subject)
+      publishChildWork: (...args) => server.structuredChildWork.ingest(...args),
+      readChildWork: (subject) => server.structuredChildWork.views(subject)
     }
   })
   cleanup.push(async () => {
