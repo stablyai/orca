@@ -5,7 +5,7 @@ const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[\p{Ps}\p{Pe}\p{Pi}\
 
 // Escaped ،؛؟۔. Arabic titles hold these inside a url (`/wiki/الرياض،_نجد`), so like `,` they end one only when trailing.
 const ARABIC_SENTENCE_MARKS = String.raw`\u060C\u061B\u061F\u06D4`
-const TRAILING_ARABIC_MARK_SOURCE = String.raw`[${ARABIC_SENTENCE_MARKS}](?=[.,:;!?"'*_~)\]}${ARABIC_SENTENCE_MARKS}]{0,4}(?:\s|$))`
+const TRAILING_ARABIC_MARK_SOURCE = String.raw`[${ARABIC_SENTENCE_MARKS}](?=[.,:;!?"'*_~)\]}${ARABIC_SENTENCE_MARKS}]{0,4}(?:\s|$|${PROSE_URL_TERMINATOR_SOURCE}))`
 const ARABIC_SENTENCE_MARK = new RegExp(`[${ARABIC_SENTENCE_MARKS}]`)
 
 const NOT_PROSE_URL_TERMINATOR = `(?!${PROSE_URL_TERMINATOR_SOURCE})`

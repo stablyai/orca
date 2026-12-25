@@ -103,7 +103,7 @@ export function hasHttpUrlWordBoundary(lineText: string, startIndex: number): bo
 }
 
 /** The `_`, `__` or `___` right before a url, unless it belongs to a word (`snake_https://`). */
-function readUnderscoreEmphasisOpener(lineText: string, startIndex: number): string {
+export function readUnderscoreEmphasisOpener(lineText: string, startIndex: number): string {
   if (lineText.charCodeAt(startIndex - 1) !== 0x5f) {
     return ''
   }
