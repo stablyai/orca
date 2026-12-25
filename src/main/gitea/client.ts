@@ -17,30 +17,14 @@ import {
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
 import { requestJsonAtBase, requestJsonPageAtBase, type GiteaRequestOptions } from './api-request'
-import {
-  getGiteaAuthSnapshot,
-  giteaApiBaseUrlForRepo,
-  giteaAuthHeadersForBaseUrl,
-  type GiteaAuthConfig
-} from './auth-config'
-
-export { giteaAuthHeadersForBaseUrl }
+import { resolveGiteaAuth, type GiteaResolvedAuth } from './requests/gitea-request'
 
 // Forgejo may spend several seconds loading reviewers for one pulls page.
 const PULL_REQUEST_LIST_TIMEOUT_MS = 15_000
 const PULL_REQUEST_PAGE_LIMIT = 50
 const MAX_PULL_REQUEST_PAGES = 5
 
-type GiteaAuthStatus = {
-  configured: boolean
-  authenticated: boolean
-  account: string | null
-  baseUrl: string | null
-  baseUrlFromEnv?: boolean
-  tokenConfigured: boolean
-  /** The login shell was still starting, so its exports are missing here: ask again. */
-  loginShellPending?: boolean
-}
+export { getGiteaAuthStatus } from './auth-status'
 
 function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`

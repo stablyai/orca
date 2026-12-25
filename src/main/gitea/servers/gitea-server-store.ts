@@ -234,8 +234,3 @@ export async function getServerTokens(serverId?: string): Promise<GiteaServerTok
   )
   return tokens.filter((entry): entry is GiteaServerToken => entry !== null)
 }
-
-export function _resetGiteaServerStoreForTest(): void {
-  serverFileCache.invalidate()
-  tokenFileCache.clear()
-}

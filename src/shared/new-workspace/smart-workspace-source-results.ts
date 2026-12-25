@@ -15,6 +15,18 @@ import {
 } from './smart-workspace-url-source-results'
 import { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
+import type {
+  SmartNameMode,
+  SmartWorkspaceGiteaItem,
+  SmartWorkspaceSourceRow
+} from './smart-workspace-source-rows'
+
+export type {
+  SmartNameMode,
+  SmartWorkspaceGiteaItem,
+  SmartWorkspaceSourceRow
+} from './smart-workspace-source-rows'
+export { getSmartWorkspaceEmptyHint } from './smart-workspace-source-rows'
 export { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
 type LinearIssueSourceInput = LinearIssue[] | LinearCollectionResult<LinearIssue> | null | undefined
