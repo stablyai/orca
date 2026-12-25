@@ -43,12 +43,12 @@ function linkedWorktree(name: string): Worktree {
   }
 }
 
-function dialogFixture(linkedNames: readonly string[]) {
+function dialogFixture(linkedNames: readonly string[], modalData: Record<string, string> = {}) {
   return defineFixture({
     width: 640,
     store: {
       activeModal: 'confirm-remove-folder',
-      modalData: { repoId: repo.id, displayName: repo.displayName, hostId: 'local' },
+      modalData: { repoId: repo.id, displayName: repo.displayName, hostId: 'local', ...modalData },
       repos: [repo],
       worktreesByRepo: { [repo.id]: [mainWorktree, ...linkedNames.map(linkedWorktree)] }
     },
@@ -65,3 +65,5 @@ export const noWorkspaces = dialogFixture([])
 export const oneWorkspace = dialogFixture(['fix-login'])
 
 export const severalWorkspaces = dialogFixture(['fix-login', 'docs-refresh', 'perf-sweep'])
+
+export const alsoOnWslHost = dialogFixture([], { alsoOnWslHost: 'Ubuntu' })

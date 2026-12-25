@@ -30,7 +30,7 @@ import {
   ManagedBrowserProfileHold,
   useManagedBrowserProfileStatus
 } from './profile-routing/managed-browser-profile-hold'
-import { useBrowserPageMountAdmissions } from '../host-guest/retention/browser-page-mount-admission'
+import { useBrowserPageMountAdmissions } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { takeBackAllFromPhone } from '../../terminal-pane/viewport/take-back-all-from-phone'
 import { appStoreActions } from '@/store/actions'
 

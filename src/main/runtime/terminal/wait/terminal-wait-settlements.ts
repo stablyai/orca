@@ -1,5 +1,6 @@
 import { OrcaRuntimeWithBindPtyIncarnationHandle } from '../identity/terminal-handle-bindings'
 import { TerminalDeliveryRecheck } from './terminal-delivery-recheck'
+import { WorkerStopInputQueue } from '../stop/worker-stop-input-queue'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   buildPtyTerminalWaitBlockedResult,
@@ -36,14 +37,24 @@ export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
   protected readonly deliveryRecheck = new TerminalDeliveryRecheck({
     readTextOutputAt: (ptyId) => this.ptysById.get(ptyId)?.lastTextOutputAt,
-    readOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
+    readOutputClockAt: (ptyId) => this.reattachedAgentStatus.readOutputClockAt(ptyId),
     subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
-    requestRepaint: (ptyId) => this.requestReattachedRepaint(ptyId),
-    requestProviderScreen: (ptyId, onScreen) => this.requestDeliveryProviderScreen(ptyId, onScreen),
+    requestRepaint: (ptyId) => this.reattachedAgentStatus.requestRepaint(ptyId),
+    requestProviderScreen: (ptyId, onScreen) =>
+      this.trustedScreens.requestForDelivery(ptyId, onScreen),
     hasDeliverableMail: (ptyId, reserved) => this.hasDeliverableMailForPty(ptyId, reserved),
     getHold: (ptyId) => this.ptyDeliveryHold(ptyId),
     deliver: (ptyId, reserved) => this.deliverPendingMessagesForPty(ptyId, reserved)
   })
+  readonly workerStopInput = new WorkerStopInputQueue({
+    getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle),
+    inputHolds: () => this.terminalInputHolds,
+    runFacts: () => this.terminalRunFacts,
+    pointerDelivery: () => this.orchestrationMailboxPointerDelivery,
+    hasPendingPointer: (ptyId) => this._orchestrationDb?.hasPendingMailboxPointerForPty(ptyId),
+    deliverMail: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
+  })
+
   private readonly antigravityMailDismissals = new AntigravityMailAnnouncementDismissals(this)
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
@@ -257,12 +268,12 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   ): PtyDeliveryHold {
     return evaluatePtyDeliveryHold({
       ptyId,
-      screenHold: this.readPtyDeliveryInputHold(ptyId, agent),
+      screenHold: this.terminalInputHolds.readForDelivery(ptyId, agent),
       facts: this.terminalRunFacts,
       state: this.terminalScreens.wholeModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
       agent,
-      providerHasDraft: this.providerScreenHasComposerDraft(ptyId, agent)
+      providerHasDraft: this.unsentComposerText.providerScreenHasDraft(ptyId, agent)
     })
   }
 

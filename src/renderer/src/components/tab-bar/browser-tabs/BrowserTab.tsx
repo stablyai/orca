@@ -28,7 +28,7 @@ import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon
 import {
   useBrowserAgentControllerHost,
   useBrowserAgentDrivesAnyPage
-} from '../../browser-pane/agent-cursor/browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { useBrowserPagesHaveHeldPrompt } from '../../browser-pane/page-prompts/browser-page-prompt-held-state'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 

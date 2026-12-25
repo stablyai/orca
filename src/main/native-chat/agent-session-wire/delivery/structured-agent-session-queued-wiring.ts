@@ -70,7 +70,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
-      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider)
+      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
       return {
         ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
