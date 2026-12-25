@@ -28,6 +28,11 @@ import {
   stageMovedDrafts,
   type MovedDrafts
 } from './remote-server-moved-drafts'
+import {
+  dropRecoveredTexts,
+  withoutRecoveredTexts,
+  type RecoveredTextsByPage
+} from './remote-server-recovered-texts'
 import type { PureClientPartitionsHooks } from './remote-server-layout-types'
 import { PerServerJsonFile } from './per-server-json-file'
 import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-store'
@@ -41,6 +46,7 @@ type OverlayHooks = Pick<
 
 export class RemoteServerDesktopOverlayStore {
   private hooks: OverlayHooks = {}
+  private readonly recoveredTexts = new Map<string, RecoveredTextsByPage>()
   private readonly file: PerServerJsonFile<PersistedServerOverlay>
   private readonly entries: Map<string, PersistedServerOverlay>
   private readonly tabSelection: RemoteServerTabSelectionStore
@@ -168,21 +174,31 @@ export class RemoteServerDesktopOverlayStore {
       entry = { draftsInitialized: false, byWindow: {} }
       this.entries.set(environmentId, entry)
     }
-    const changed = applyOverlayPatchToEntry(
+    const heldByPages: RecoveredTextsByPage = this.recoveredTexts.get(environmentId) ?? new Map()
+    this.recoveredTexts.set(environmentId, heldByPages)
+    const isRecovered = dropRecoveredTexts(
+      entry,
+      heldByPages,
+      windowKey,
+      patch.draftsRecovered ?? {},
+      isWindowLive
+    )
+    const isPatched = applyOverlayPatchToEntry(
       entry,
       windowKey,
-      patch,
+      withoutRecoveredTexts(heldByPages, windowKey, patch),
       isWindowLive,
       heldOutside,
       this.hooks.isMoveReloadPending?.() === true
     )
+    const changed = isRecovered || isPatched
+    if (changed) {
+      this.file.scheduleSave()
+    }
     if (isOverlayEntryEmpty(entry)) {
       this.entries.delete(environmentId)
       this.mergedCache.delete(environmentId)
       return false
-    }
-    if (changed) {
-      this.file.scheduleSave()
     }
     return changed
   }
@@ -270,6 +286,7 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   remove(environmentId: string): void {
+    this.recoveredTexts.delete(environmentId)
     this.mergedCache.delete(environmentId)
     this.file.remove(environmentId)
     this.tabSelection.remove(environmentId)

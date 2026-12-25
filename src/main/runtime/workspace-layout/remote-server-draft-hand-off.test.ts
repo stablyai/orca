@@ -372,3 +372,41 @@ it('keeps the text of a window that closed when the file moves on to a third win
   await restartOrca()
   expect(keptFile()).toMatchObject(both)
 })
+
+it("drops a text another window reopened from every waiting copy, but not from a tab's own", async () => {
+  showFileIn('g-1', 'g-2')
+  const waiting = { ...file, dirtyDraftContent: 'reopened' }
+  const inTab = { ...file, dirtyDraftContent: 'in the tab', strandedDrafts: [waiting] }
+  const reopen = (text: string) =>
+    send(MAIN_WINDOW_KEY, {
+      draftsRemove: [KEY],
+      draftsEnded: [KEY],
+      draftsRecovered: { [KEY]: [text] }
+    })
+  send(POP_OUT, { draftsSet: { [KEY]: inTab } })
+  reopen('reopened')
+  // Its page still lists the text when it next types.
+  send(POP_OUT, { draftsSet: { [KEY]: { ...inTab, dirtyDraftContent: 'typed on' } } })
+  await restartOrca()
+  expect(keptFile()).toMatchObject({ dirtyDraftContent: 'typed on' })
+  expect(keptFile()).not.toHaveProperty('strandedDrafts')
+
+  type(POP_OUT, 'typed on')
+  reopen('typed on')
+  expect(keptText()).toBe('typed on')
+
+  send(POP_OUT, { draftsSet: { [KEY]: { ...waiting, waiting: true } } })
+  reopen('reopened')
+  send(POP_OUT, { draftsSet: { [KEY]: { ...waiting, isPreview: true, waiting: true } } })
+  await restartOrca()
+  expect(keptFile()).toBeUndefined()
+})
+
+it('saves the removal of the last text also before any window settled on the server', async () => {
+  type(MAIN_WINDOW_KEY, 'typed')
+  await restartOrca()
+  expect(keptText()).toBe('typed')
+  saveOrDiscard(MAIN_WINDOW_KEY)
+  await restartOrca()
+  expect(keptText()).toBeUndefined()
+})

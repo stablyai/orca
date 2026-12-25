@@ -19,7 +19,7 @@ import { areDesktopPages } from './desktop-own-browser-tab'
 
 export type TrackedDraft = {
   readonly draft: string
-  readonly entry: PersistedOpenFile
+  readonly entry: PureClientDraft
   /** An open tab holds the text, not only the stranded ones. */
   readonly inTab: boolean
 }
@@ -29,8 +29,9 @@ export type TrackedPages = {
   readonly annotationsRef: AppState['browserAnnotationsByPageId']
 }
 
-function sameDraftMeta(a: PersistedOpenFile, b: PersistedOpenFile): boolean {
+function sameDraftMeta(a: PureClientDraft, b: PureClientDraft): boolean {
   return (
+    a.waiting === b.waiting &&
     a.filePath === b.filePath &&
     a.relativePath === b.relativePath &&
     a.worktreeId === b.worktreeId &&
@@ -61,13 +62,17 @@ export function recoveredDraftPatches(
   const environmentIds = new Set(recovered.flatMap((file) => file.runtimeEnvironmentId ?? []))
   for (const environmentId of environmentIds) {
     const { drafts } = heldDraftEntries(state, environmentId)
-    const draftsSet: Record<string, PersistedOpenFile> = {}
+    const draftsSet: Record<string, PureClientDraft> = {}
     const draftsRemove: string[] = []
+    const draftsRecovered: Record<string, string[]> = {}
     for (const file of recovered) {
       if (file.runtimeEnvironmentId !== environmentId) {
         continue
       }
       const key = pureClientDraftTabKey(file.worktreeId, file.filePath)
+      if (file.dirtyDraftContent !== undefined) {
+        ;(draftsRecovered[key] ??= []).push(file.dirtyDraftContent)
+      }
       const held = drafts.get(key)
       if (held) {
         draftsSet[key] = held
@@ -75,7 +80,12 @@ export function recoveredDraftPatches(
         draftsRemove.push(key)
       }
     }
-    patches.set(environmentId, { draftsSet, draftsRemove, draftsEnded: draftsRemove })
+    patches.set(environmentId, {
+      draftsSet,
+      draftsRemove,
+      draftsEnded: draftsRemove,
+      draftsRecovered
+    })
   }
   return patches
 }

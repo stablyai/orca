@@ -15,7 +15,7 @@ export type StoredDraft = PureClientDraft & { readonly continuedElsewhere?: true
 
 /** A window's text as others read it: the stored one it never had stays beside it. */
 export function readableDraft(
-  { startedHere, continuedElsewhere: _continued, ...file }: StoredDraft,
+  { startedHere, continuedElsewhere: _continued, waiting: _waiting, ...file }: StoredDraft,
   stored: PersistedOpenFile | undefined
 ): PersistedOpenFile {
   return startedHere && stored ? foldRepeatedEditorFile(file, stored) : file

@@ -174,6 +174,7 @@ export function sameOverlayDraft(a: StoredDraft | undefined, b: StoredDraft): bo
     a !== undefined &&
     a.dirtyDraftContent === b.dirtyDraftContent &&
     a.startedHere === b.startedHere &&
+    a.waiting === b.waiting &&
     a.continuedElsewhere === b.continuedElsewhere &&
     a.filePath === b.filePath &&
     a.relativePath === b.relativePath &&

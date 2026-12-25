@@ -4,7 +4,10 @@ import {
 } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { AppState } from '@/store/types'
-import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import {
+  pureClientDraftTabKey,
+  type PureClientDraft
+} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 
 export type DraftState = Pick<AppState, 'openFiles' | 'editorDrafts' | 'strandedEditorDrafts'>
@@ -13,7 +16,7 @@ export type DraftState = Pick<AppState, 'openFiles' | 'editorDrafts' | 'stranded
 export function heldDraftEntries(
   state: DraftState,
   environmentId: string
-): { drafts: Map<string, PersistedOpenFile>; cleanKeys: string[]; tabKeys: Set<string> } {
+): { drafts: Map<string, PureClientDraft>; cleanKeys: string[]; tabKeys: Set<string> } {
   const live: Record<string, PersistedOpenFile[]> = {}
   const cleanKeys: string[] = []
   for (const file of state.openFiles) {
@@ -56,10 +59,11 @@ export function heldDraftEntries(
       stranded[ownerKey] = own
     }
   }
-  const drafts = new Map<string, PersistedOpenFile>()
+  const drafts = new Map<string, PureClientDraft>()
   for (const [worktreeId, files] of Object.entries(withStrandedEditorDrafts(live, stranded))) {
     for (const file of files) {
-      drafts.set(pureClientDraftTabKey(worktreeId, file.filePath), { ...file, worktreeId })
+      const key = pureClientDraftTabKey(worktreeId, file.filePath)
+      drafts.set(key, { ...file, worktreeId, ...(tabKeys.has(key) ? {} : { waiting: true }) })
     }
   }
   return { drafts, cleanKeys, tabKeys }
