@@ -31,7 +31,9 @@ import { countRepoTerminalsNotKnownExited } from '../workspaces/removal/project-
 import { OrchestrationSshAttachments } from '../orchestration/terminal-authority/orchestration-ssh-attachments'
 
 export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgentStatusSources {
-  protected abstract finishGroupFolderCreation: Calls.FinishGroupFolderCreation
+  protected abstract finishGroupFolderCreation(
+    ...args: Parameters<Calls.FinishGroupFolderCreation>
+  ): ReturnType<Calls.FinishGroupFolderCreation>
   declare acquireFileWatcherRemoval: Calls.AcquireFileWatcherRemoval
   protected abstract tryGetWorkspaceSessionHostIdForWorktree(
     worktreeId: string
@@ -52,10 +54,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     ...args: Calls.UpdateLegacyWorkerTerminalRecoveryRetryArgs
   ): Calls.UpdateLegacyWorkerTerminalRecoveryRetryResult
 
-  protected abstract runWorktreeTerminalMutation<T>(
-    worktreeId: string,
-    operation: () => Promise<T>
-  ): Promise<T>
   protected abstract folderWorkspaceToResolvedWorktree(
     folderWorkspace: FolderWorkspace
   ): ResolvedWorktree
@@ -164,7 +162,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
         false,
         { includeForegroundProcessEvidence: false, refreshForegroundAgents: false }
       ),
-    runMutation: (worktreeId, operation) => this.runWorktreeTerminalMutation(worktreeId, operation),
+    runMutation: (worktreeId, operation) => this.terminalLeases.run(worktreeId, operation),
     getActivation: (worktreeId) => this.legacyWorkerAdoption.activationOf(worktreeId),
     hasExactPersistedSurface: (candidate) =>
       this.hasExactPersistedTerminalSurfaceIdentity(candidate),

@@ -17,7 +17,6 @@ import {
 } from '../../session-tabs/person/person-workspace-target'
 import type { MobileSessionTabActivationOptions } from './mobile-session-tab-activation-options'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
-import type { OrcaRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
 import { OrcaRuntimeWithRestoredPaneStart } from './restored-pane-materialize'
 import { isAgentLaunchHoldingPane } from '../../../agent-launch/agent-launch-pane-attachment'
 import type {
@@ -38,12 +37,6 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsResult
 
-  protected abstract isWorktreeTerminalSleepHeld(
-    ...args: Parameters<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
-  ): ReturnType<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
-  protected abstract settleWorktreeTerminalSleep(
-    ...args: Parameters<WorktreeTerminalStop['settleWorktreeTerminalSleep']>
-  ): ReturnType<WorktreeTerminalStop['settleWorktreeTerminalSleep']>
   protected abstract resolveMobileSessionResumeCommand(
     ...args: Parameters<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
   ): ReturnType<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
@@ -169,7 +162,7 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
       const pane = { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
       if (!automatic) {
         // An open during a sleep waits it out, so main's record decides, not a terminal being stopped.
-        await this.settleWorktreeTerminalSleep(worktreeId)
+        await this.terminalLeases.settleSleep(worktreeId)
       }
       // Read after the wait: a terminal the sleep stopped meanwhile no longer reads ready.
       const publicTab = this.toMobileSessionTabsResult(snapshot!).tabs.find(
@@ -188,7 +181,7 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
         // Explicit tab opens wake slept panes (#11598); refuse only automatic probes.
         (!automatic ||
           (!this.paneOwnedResume.isDeliberatelyParkedPane(worktreeId, tab) &&
-            !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
+            !this.terminalLeases.isSleepHeld(worktreeId))) &&
         // An early launch tab waits for its launch's own spawn; a failed launch's pane, for a Restart.
         !isAgentLaunchHoldingPane(worktreeId, { kind: 'pane', ...pane }) &&
         (!targetsHost ||

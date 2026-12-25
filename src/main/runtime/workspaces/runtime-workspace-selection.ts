@@ -29,13 +29,13 @@ import {
   type FolderCatalog,
   type WorkspaceSelectorOptions
 } from './catalog/workspace-selector-candidates'
-import type { RuntimeWorkspaceSelectors } from './workspace-selectors'
+import type { WorkspaceSelectorLookup } from './workspace-selectors'
 
 export type RuntimeWorkspaceSelectionHost = {
   getStore(): RuntimeStore | null
   resolveCandidate(
-    ...args: Parameters<RuntimeWorkspaceSelectors['resolveWorkspaceCandidate']>
-  ): ReturnType<RuntimeWorkspaceSelectors['resolveWorkspaceCandidate']>
+    ...args: Parameters<WorkspaceSelectorLookup['resolveWorkspace']>
+  ): ReturnType<WorkspaceSelectorLookup['resolveWorkspace']>
   folderToWorktree(folder: FolderWorkspace): ResolvedWorktree
   floatingToWorktree(path: string): ResolvedWorktree
 }

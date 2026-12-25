@@ -5,8 +5,7 @@ import type {
 } from '../workspaces/catalog/workspace-selector-candidates'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnverifiable } from '../terminal/layout/terminal-input-floor'
-import type { OrcaRuntimeWithStopTerminalsForWorktree as StopTerminalsForWorktree } from '../terminal/stop/worktree-terminal-stop'
-import type { OrcaRuntimeWithStopTerminalsForProject as StopTerminalsForProject } from '../terminal/stop/project-terminal-stop'
+import type { OrcaRuntimeWithWorktreeTerminalStops as TerminalStops } from '../terminal/stop/runtime-worktree-terminal-stops'
 import type { RuntimeRestartRecovery } from '../orchestration/terminal-authority/runtime-restart-recovery'
 import type { TerminalSurfaceIdentity } from '../workspaces/persisted-surfaces/terminal-surface-identity'
 import type { OrcaRuntimeWithOnPtyExit as OnPtyExit } from '../terminal/lifecycle/pty-exit-lifecycle'
@@ -21,18 +20,10 @@ export type GetPtyLivenessVerdictArgs = Parameters<
 export type GetPtyLivenessVerdictResult = ReturnType<
   MarkPtyLivenessUnverifiable['getPtyLivenessVerdict']
 >
-export type StopTerminalsForWorktreeArgs = Parameters<
-  StopTerminalsForWorktree['stopTerminalsForWorktree']
->
-export type StopTerminalsForWorktreeResult = ReturnType<
-  StopTerminalsForWorktree['stopTerminalsForWorktree']
->
-export type StopTerminalsForProjectArgs = Parameters<
-  StopTerminalsForProject['stopTerminalsForProject']
->
-export type StopTerminalsForProjectResult = ReturnType<
-  StopTerminalsForProject['stopTerminalsForProject']
->
+export type StopTerminalsForWorktreeArgs = Parameters<TerminalStops['stopTerminalsForWorktree']>
+export type StopTerminalsForWorktreeResult = ReturnType<TerminalStops['stopTerminalsForWorktree']>
+export type StopTerminalsForProjectArgs = Parameters<TerminalStops['stopTerminalsForProject']>
+export type StopTerminalsForProjectResult = ReturnType<TerminalStops['stopTerminalsForProject']>
 export type ResolveOrchestrationWorkerServerArgs = Parameters<
   RuntimeRestartRecovery['resolveOrchestrationWorkerServer']
 >

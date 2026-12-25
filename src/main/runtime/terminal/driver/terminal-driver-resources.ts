@@ -9,7 +9,6 @@ import type { RuntimeAccountController } from '../../agent-session/environment/r
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
 import type { BrowserOwnerWindowTarget } from '../../browser/commands/browser-command-contracts'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
   RuntimeTerminalClose,
@@ -35,7 +34,6 @@ import { RemoteDesktopTerminalFloor } from '../layout/remote-desktop-terminal-fl
 import type { StatsCollector } from '../../../stats/collector'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { RuntimeWorktreeBaseReconciliation } from '../../workspaces/metadata/runtime-worktree-base-reconciliation'
-import { RuntimeWorktreeRemovalInFlight } from '../../workspaces/removal/runtime-worktree-removal-in-flight'
 import { ServeBrowserTabs } from '../../browser/headless/serve-browser-tabs'
 import { readBrowserTabBar } from '../../browser/tabs/browser-tab-listing'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
@@ -103,7 +101,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   ownerWindowKeyForBrowserTarget(_target: BrowserOwnerWindowTarget): string | null {
     return null
   }
-  abstract requireStore(): RuntimeStore
   abstract getRuntimeId(): string
   abstract hasRawTerminalViewSubscriber(ptyId: string): boolean
   abstract resolveTerminalHandleByProcessIncarnation(
@@ -287,6 +284,4 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     this.remoteFetches,
     () => this.notifier
   )
-
-  protected readonly removeManagedWorktreeInFlight = new RuntimeWorktreeRemovalInFlight()
 }

@@ -6,8 +6,6 @@ import { structuredAgentCreateSupportAt } from '../launch/structured-agent-creat
 import type { RuntimeAutomationTarget } from '../../integrations/automations/runtime-automation-target'
 import { prepareStructuredWorkspaceAuthority } from '../../session-tabs/chat/structured-workspace-authority'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
-import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { StructuredAgentCliSourceRoute } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
@@ -26,14 +24,6 @@ import { RuntimeStructuredAgentHost } from './runtime-structured-agent-host'
 
 /** What the structured-chat host borrows from this runtime's accounts, terminals and Runs. */
 export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAgentHost {
-  protected abstract buildResolvedWorktreeForHost(
-    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-
-  protected abstract listRepoWorktreesForResolution(
-    ...args: Parameters<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
-  ): ReturnType<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
-
   readonly structuredSessionLocations = new StructuredSessionLocations({
     getStore: () => this.store,
     requireStore: () => this.requireStore(),
@@ -48,8 +38,8 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
       folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
       folderConnectionId: (folder) => this.workspaceSelection.folderConnectionId(folder),
       explicitWorktreeId: (selector) => this.getValidatedExplicitWorktreeIdSelector(selector),
-      selectRepos: (selector) => this.selectReposBySelector(selector),
-      buildWorktree: (worktreeId) => this.buildResolvedWorktreeFromId(worktreeId)
+      selectRepos: (selector) => this.workspaceSelectors.selectRepos(selector),
+      buildWorktree: (worktreeId) => this.worktreeCatalog.fromId(worktreeId)
     },
     this.structuredSessionLocations
   )
@@ -60,8 +50,8 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
       hasSavedRecords: () => this.hasPersistedStructuredAgentSessionStore(),
       openRecords: () => this.openAgentSessionRecordStore(),
       findLocalWorktree: (worktreeId) =>
-        this.buildResolvedWorktreeForHost(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
-        this.buildResolvedWorktreeFromId(worktreeId),
+        this.worktreeCatalog.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
+        this.worktreeCatalog.fromId(worktreeId),
       targetOf: (worktree) => this.runtimeFileTargets.forWorktree(worktree),
       migrateTabSelections: (worktreeIds) => this.migrateClientSessionTabSelections(worktreeIds)
     },
@@ -128,7 +118,7 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
 
   prepareStructuredAgentSessionRevealWorkspace(location: AgentSessionExecutionLocation) {
     return prepareStructuredWorkspaceAuthority(this.requireStore(), location, (repo) =>
-      this.listRepoWorktreesForResolution(repo)
+      this.repoScans.list(repo)
     )
   }
 

@@ -1,3 +1,4 @@
+import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import type { MobileBrowserTabOwnership } from '../session-tabs/restoration/mobile-browser-tab-ownership'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
@@ -8,7 +9,6 @@ import { SshRelayRecovery } from './ssh-relay-recovery'
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../session-tabs/restoration/mobile-session-membership'
 import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../session-tabs/publication/session-tabs-change-publication'
-import type { RuntimeWorkspaceRepoScanRefresh } from './catalog/workspace-repo-scan-refresh'
 import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { getPublicSshState } from '../hosts/platform-probe/public-ssh-state'
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
@@ -40,10 +40,6 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorksp
   ): ReturnType<
     OrcaRuntimeWithScheduleMobileSessionTabsChanged['notifyMobileSessionTabsChangedNow']
   >
-
-  protected abstract invalidateSshWorktreeScanCacheInternal(
-    ...args: Parameters<RuntimeWorkspaceRepoScanRefresh['invalidateSshWorktreeScanCacheInternal']>
-  ): ReturnType<RuntimeWorkspaceRepoScanRefresh['invalidateSshWorktreeScanCacheInternal']>
 
   protected abstract readonly mobileBrowserTabs: MobileBrowserTabOwnership
 
@@ -166,6 +162,10 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorksp
   }
 
   invalidateSshWorktreeScanCache(targetId: string): void {
-    this.invalidateSshWorktreeScanCacheInternal(targetId)
+    // SSH repos answer from stored rows and own no Git observation here; only projections go stale.
+    const repos = this.store?.getRepos() ?? []
+    if (repos.some((repo) => getRepoSshConnectionId(repo) === targetId)) {
+      this.resolvedWorktrees.invalidateResolved()
+    }
   }
 }

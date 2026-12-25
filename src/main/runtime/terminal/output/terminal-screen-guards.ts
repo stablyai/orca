@@ -186,7 +186,6 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
     })
   }
 
-  protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
   protected abstract getMailRecipientAgent(ptyId: string): TerminalAgent | null
 
   /** Unsent text shown right now; false while the screen is behind its output. */

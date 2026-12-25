@@ -19,7 +19,6 @@ import {
 } from '../persisted-surfaces/terminal-surface-identity'
 import { MobileSessionSurfaceMembership } from '../../session-tabs/restoration/mobile-session-surface-membership'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
-import type { RuntimeWorkspaceSelectors } from '../workspace-selectors'
 import {
   failedWorktreeRemovals,
   pendingWorktreeRemovals
@@ -27,10 +26,6 @@ import {
 import { twinRepoRouteListingToken } from './twin-repo-session-host'
 
 export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeRestartRecovery {
-  protected abstract buildResolvedWorktreeForHost(
-    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-
   private readonly terminalSurfaceIdentity = new TerminalSurfaceIdentity({
     getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     getOwnWorkspaceSession: (worktreeId) => this.getOwnWorkspaceSessionForWorktree(worktreeId),
@@ -173,7 +168,7 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeRestartRecovery
     }
     const worktree =
       this.resolvedWorktrees.lookup(hostId, worktreeId) ??
-      this.buildResolvedWorktreeForHost(worktreeId, hostId)
+      this.worktreeCatalog.forHost(worktreeId, hostId)
     if (!worktree?.displayName) {
       return null
     }

@@ -10,7 +10,6 @@ import {
   teammateOfPty
 } from '../records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type {
   RuntimeTerminalRead,
   RuntimeTerminalSummary
@@ -83,7 +82,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       orphaned &&
       !teammateOfPty(pty) &&
       (this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
-        this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId)))
+        this.terminalLeases.hasActiveSpawns(pty.worktreeId))
     ) {
       throw new Error('terminal_surface_ownership_unavailable')
     }

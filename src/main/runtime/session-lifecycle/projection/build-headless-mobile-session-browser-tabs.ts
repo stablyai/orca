@@ -276,8 +276,8 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
         .find((workspace) => workspace.id === folderWorkspaceId)
       return folder ? this.folderWorkspaceToResolvedWorktree(folder) : null
     },
-    buildWorkspace: (worktreeId) => this.buildResolvedWorktreeFromId(worktreeId),
-    listKnownWorkspaces: (...known) => this.listKnownResolvedWorktreesForExplicitTarget(...known),
+    buildWorkspace: (worktreeId) => this.worktreeCatalog.fromId(worktreeId),
+    listKnownWorkspaces: (...known) => this.worktreeCatalog.knownForTarget(...known),
     getSessionHostId: (worktreeId) => this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId),
     refreshRecords: (workspaces, targetWorktreeId, targetConnectionId) =>
       this.refreshPtyWorktreeRecordsWithControllerInventory(

@@ -8,7 +8,7 @@ import { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/sender
 import { isStructuredWorkerHandle } from '../../../shared/orchestration/workers/structured-worker-handle'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { resolveStructuredWorkerAuthority } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { OrcaRuntimeWithAgentOrchestrationDependencies } from '../orchestration/crew/runtime-agent-orchestration-dependencies'
+import { RuntimeWorkspaceCatalog } from '../workspaces/catalog/runtime-workspace-catalog'
 import * as LazyTerminalIo from './lazy-runtime-terminal-io'
 import type { LegacyWorkerTerminalRecoveryPlan } from '../orchestration/terminal-authority/release/orchestration-legacy-worker-terminal-recovery'
 import type { TerminalWorkerRestartResume } from '../orchestration/workers/restart-resume/terminal-worker-restart-resume'
@@ -19,8 +19,6 @@ import { RuntimeWorktreeLifecycleEvents } from '../workspaces/lifecycle/runtime-
 import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/worktree-lifecycle-event'
 import { RuntimeBrowserHostBindings } from '../browser/installation/runtime-browser-host-bindings'
 import { RuntimeEmulatorBinding } from '../emulator/runtime-emulator-binding'
-import { RuntimeResolvedWorktreeCache } from '../workspaces/catalog/runtime-resolved-worktree-cache'
-import { BotWorktreeLineageController } from '../workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import { createRuntimeAgentProjections } from './runtime-agent-projections'
 import { RuntimeManagedWorktreeQueries } from '../workspaces/catalog/runtime-managed-worktree-queries'
 import type { RuntimePtyForegroundAgent } from '../terminal/lifecycle/runtime-pty-foreground-agent'
@@ -46,7 +44,7 @@ import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
 import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
 import { RecentPtyOutputs } from '../terminal/output/recent-pty-outputs'
 
-export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWithAgentOrchestrationDependencies {
+export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspaceCatalog {
   abstract readonly sleptAgents: SleptAgentPanes
   protected abstract readonly sleptLeafHandles: SleptLeafHandles
   protected readonly stopRequestedPtyIds = new Set<string>()
@@ -92,15 +90,6 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
 
   protected readonly emulatorBinding = new RuntimeEmulatorBinding()
 
-  protected readonly resolvedWorktrees = new RuntimeResolvedWorktreeCache()
-
-  protected readonly worktreeLineage = BotWorktreeLineageController.forRuntime(this, {
-    getStore: () => this.store,
-    getDb: () => this.getOrchestrationDbIfAvailable(),
-    resolveWorkspace: (selector, options) => this.resolveWorkspaceCandidate(selector, options),
-    showTerminal: (handle) => this.showTerminal(handle)
-  })
-
   protected readonly agentProjections = createRuntimeAgentProjections(this, {
     ...this.agentOrchestrationDependencies(),
     hasPublishedScope: (id) => this.mobileSessionTabsByWorktree.has(id),
@@ -114,10 +103,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     assertGraphEpoch: (epoch) => this.assertStableReadyGraph(epoch),
     getExplicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
     getResolvedCache: () => this.resolvedWorktrees.peek(),
-    buildWorktreeFromId: (worktreeId) => this.buildResolvedWorktreeFromId(worktreeId),
+    buildWorktreeFromId: (worktreeId) => this.worktreeCatalog.fromId(worktreeId),
     resolveWorktree: (selector) => this.resolveWorkspaceSelector(selector),
     listKnownWorktrees: (worktreeId, target) =>
-      this.listKnownResolvedWorktreesForExplicitTarget(worktreeId, target),
+      this.worktreeCatalog.knownForTarget(worktreeId, target),
     getWorktreeMap: () => this.getResolvedWorktreeMap(),
     refreshPtys: (worktrees, targetId) =>
       this.refreshPtyWorktreeRecordsWithControllerInventory(worktrees, targetId),
@@ -143,9 +132,9 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getStore: () => this.store,
     listResolved: () => this.listResolvedWorktrees(),
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    selectRepos: (selector) => this.selectReposBySelector(selector),
+    selectRepos: (selector) => this.workspaceSelectors.selectRepos(selector),
     // listDetected prunes metadata, so its scans carry the pre-scan hygiene claim.
-    scanRepo: (repo) => this.listRepoWorktreesForListing(repo, undefined, { claimsHygiene: true }),
+    scanRepo: (repo) => this.worktreeCatalog.listRepo(repo, undefined, { claimsHygiene: true }),
     listKnownHostIds: () => this.terminalHostScope.knownHostIds()
   })
 
@@ -201,6 +190,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   /** Hook rows whose clocks moved with no row change (repeated waits); only crew reads note them. */
   readonly crewStatusFreshness = new CrewChanges()
   protected _orchestrationDb: OrchestrationDb | null = null
+
+  protected getOrchestrationDbIfAvailable(): OrchestrationDb | null {
+    return this._orchestrationDb
+  }
 
   protected readonly orchestrationMailboxOwner = new OrchestrationMailboxOwner({
     getDb: () => this._orchestrationDb,

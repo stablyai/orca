@@ -1,7 +1,7 @@
 // Restore terminal-less saved panes for pending-row activation and workspace wakes; main-owned layouts also handle triggers outside desktop restore.
 
 import type { PaneOwnedResume } from './pane-owned-resume'
-import type { OrcaRuntimeWithStopTerminalsForWorktree as SessionEditHost } from '../../terminal/stop/worktree-terminal-stop'
+import type { OrcaRuntimeWithWorktreeTerminalStops as SessionEditHost } from '../../terminal/stop/runtime-worktree-terminal-stops'
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
 import type {
   MobileTerminalCommand,

@@ -20,7 +20,6 @@ import { ExplicitTabClose } from './explicit-tab-close'
 import { OrcaRuntimeWithFocusTerminal } from '../../terminal/focus/focus-terminal'
 
 export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRuntimeWithFocusTerminal {
-  protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   abstract applyLayoutCommand(
     command: WindowLayoutCommand,
     run?: Pick<LayoutCommandRunOptions, 'admit'>
@@ -36,15 +35,6 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     freshPtyIds?: ReadonlySet<string>,
     hostFence?: WorktreePtyHostFence
   ): Set<string>
-  protected abstract getTerminalHandlesForPtyId(ptyId: string): string[]
-  protected abstract commitWorktreeTerminalSleepPtys(args: {
-    worktreeId: string
-    generation: number
-    ptyIds: readonly string[]
-    pendingPtyIds: Set<string>
-    committedPtyIds: Set<string>
-    terminalHandlesByPtyId: Readonly<Record<string, readonly string[]>>
-  }): void
 
   protected readonly explicitCloseStops = new ExplicitClosePtyStops({
     getIncarnationId: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,

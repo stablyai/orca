@@ -1,81 +1,138 @@
-import { getIndexedCatalogWorktreeIds } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
-import { RuntimeWorkspaceSelectors } from '../workspace-selectors'
-import type { RuntimeWorkspaceRepoScanRefresh } from './workspace-repo-scan-refresh'
-import type { ResolvedWorktree } from './runtime-worktree-path-identity'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
-import type { ResolvedWorktreeSnapshot } from './runtime-resolved-worktree-cache'
-import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
-
-import { getWorktreeScanMutationRevision } from '../../../workspaces/catalog/local-worktree-scan-generation'
-import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
-import {
-  resolveRepoWorktreeRows,
-  worktreeRowMemoRepoKey,
-  type RepoWorktreeRow,
-  type RepoWorktreeRowDeps
-} from './repo-worktree-row-resolution'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RepoWorktreeScans } from './workspace-repo-scan-refresh'
+import type {
+  RuntimeResolvedWorktreeCache,
+  ResolvedWorktreeSnapshot
+} from './runtime-resolved-worktree-cache'
 import { WorktreeRowProjectionMemo } from './worktree-row-projection-memo'
 import {
-  resolveScopedWorktreeIdRow,
-  type ScopedWorktreeReads
-} from './scoped-worktree-row-resolution'
+  type RepoWorktreeRow,
+  resolveRepoWorktreeRows,
+  worktreeRowMemoRepoKey,
+  type RepoWorktreeRowDeps
+} from './repo-worktree-row-resolution'
+import { getWorktreeScanMutationRevision } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
-  joinResolvedWorktreeScans,
+  createRepoRowExecutionHostLookup,
+  type RepoRowExecutionHostLookup
+} from '#shared/execution-host/worktree-execution-host-resolution'
+import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
+import {
   platformsByRepoId,
-  scanResolvedWorktreeRepos,
   type ResolvedWorktreeRepoScans,
-  type ResolvedWorktreeScanJoin
+  scanResolvedWorktreeRepos,
+  type ResolvedWorktreeScanJoin,
+  joinResolvedWorktreeScans
 } from './resolved-worktree-scan-join'
-import { projectResolvedWorktreeLineage } from '../../../../shared/worktree/lineage/resolved-worktree-lineage'
+import { projectResolvedWorktreeLineage } from '#shared/worktree/lineage/resolved-worktree-lineage'
+import type { ResolvedWorktree } from './runtime-worktree-path-identity'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { getIndexedCatalogWorktreeIds } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import {
-  listRuntimeFolderWorkspaces,
-  projectRuntimeFolderWorkspaces
+  type AgentWorkerWorkspace,
+  collectAgentWorkerWorkspaces,
+  type AgentWorkspaceSet,
+  collectAgentWorkspaceSet
+} from '../process-listing/agent-workspace-set'
+import {
+  projectRuntimeFolderWorkspaces,
+  listRuntimeFolderWorkspaces
 } from './runtime-worktree-filesystem'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isWslMoveRepoHostOwned } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
-import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { withUnregisteredRemovalCheckouts } from '../../../workspaces/removal/worktree-removal-listing'
-import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
-import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
-import { collapsePathEqualWorktreeRows } from '../../../workspaces/catalog/path-equal-worktree-rows'
-import { readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import {
-  peekWorktreeCatalog,
-  retireObsoleteWorktreeCatalogs
-} from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import {
   claimRuntimeLineagePrune,
-  rememberRuntimeWorktreeListing,
-  runtimeResultForObservation,
-  runtimeWorktreeListingFor
+  rememberRuntimeWorktreeListing
 } from './runtime-worktree-catalog-read'
-import * as ScanCache from './runtime-worktree-scan-cache'
 import {
-  collectAgentWorkerWorkspaces,
-  collectAgentWorkspaceSet,
-  type AgentWorkerWorkspace,
-  type AgentWorkspaceSet
-} from '../process-listing/agent-workspace-set'
+  type ExecutionHostId,
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import {
+  type ScopedWorktreeReads,
+  resolveScopedWorktreeIdRow
+} from './scoped-worktree-row-resolution'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
+import { collapsePathEqualWorktreeRows } from '../../../workspaces/catalog/path-equal-worktree-rows'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
+import { readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
+import { withUnregisteredRemovalCheckouts } from '../../../workspaces/removal/worktree-removal-listing'
+import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
+import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
+import { resolvedWorktreeRow, resolvedWorktreeForHost } from './resolved-worktree-row'
+
 const RESOLVED_WORKTREE_CACHE_TTL_MS = 1000
+export type ResolvedWorktreeCatalogHost = {
+  getStore(): RuntimeStore | null
+  requireStore(): RuntimeStore
+}
+/** Every worktree and folder workspace this host lists, joined from repo scans and saved metadata. */
+export class ResolvedWorktreeCatalog {
+  constructor(
+    private readonly host: ResolvedWorktreeCatalogHost,
+    private readonly scans: RepoWorktreeScans,
+    private readonly cache: RuntimeResolvedWorktreeCache
+  ) {}
 
-export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors {
-  private readonly worktreeRowMemo = new WorktreeRowProjectionMemo<RepoWorktreeRow>()
+  private get store(): RuntimeStore | null {
+    return this.host.getStore()
+  }
 
-  protected abstract readRepoWorktreeCatalog(
-    ...args: Parameters<RuntimeWorkspaceRepoScanRefresh['readRepoWorktreeCatalog']>
-  ): ReturnType<RuntimeWorkspaceRepoScanRefresh['readRepoWorktreeCatalog']>
+  private readonly rowMemo = new WorktreeRowProjectionMemo<RepoWorktreeRow>()
 
-  protected abstract listStoredWorktreesForResolution(repo: Repo): GitWorktreeInfo[]
+  async snapshot(): Promise<ResolvedWorktreeSnapshot> {
+    if (!this.store) {
+      return { worktrees: [], platformByRepoId: new Map() }
+    }
+    return this.cache.getSnapshot(
+      () => this.compute(),
+      RESOLVED_WORKTREE_CACHE_TTL_MS,
+      getWorktreeScanMutationRevision()
+    )
+  }
 
-  protected listKnownResolvedWorktreesForExplicitTarget(
+  async compute(): Promise<ResolvedWorktreeSnapshot> {
+    if (!this.store) {
+      return { worktrees: [], platformByRepoId: new Map() }
+    }
+    const metaById = this.store.getAllWorktreeMeta() ?? {}
+    const repos = this.store.getRepos()
+    const repoOwners = createRepoRowExecutionHostLookup(repos)
+    const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(
+      this.host.requireStore(),
+      repos
+    )
+    const platformByRepoId = platformsByRepoId(repos, projectRuntimeByRepoId)
+    const deps = this.rowDeps()
+    const perRepoWorktrees = await Promise.all(
+      repos.map(
+        async (repo) =>
+          await resolveRepoWorktreeRows(
+            deps,
+            repo,
+            metaById,
+            projectRuntimeByRepoId,
+            repoOwners.rowsFor(repo.id).length
+          )
+      )
+    )
+    // Repos registered while scans awaited keep their rows.
+    this.rowMemo.retainRepos(
+      new Set(this.host.requireStore().getRepos().map(worktreeRowMemoRepoKey))
+    )
+    const lineageById = this.store?.getAllWorktreeLineage?.() ?? {}
+    const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
+    return { worktrees, platformByRepoId }
+  }
+
+  /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */
+  isFresh(): boolean {
+    return this.cache.isFresh(getWorktreeScanMutationRevision())
+  }
+
+  knownForTarget(
     targetWorktreeId: string,
     targetWorktree: ResolvedWorktree | null
   ): ResolvedWorktree[] {
@@ -113,9 +170,7 @@ export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors 
     const repos = createRepoRowExecutionHostLookup(this.store.getRepos())
     for (const worktreeId of worktreeIds) {
       const worktree =
-        worktreeId === targetWorktreeId
-          ? targetWorktree
-          : this.buildResolvedWorktreeFromId(worktreeId, repos)
+        worktreeId === targetWorktreeId ? targetWorktree : this.fromId(worktreeId, repos)
       if (worktree) {
         resolved.push(worktree)
       }
@@ -123,140 +178,55 @@ export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors 
     return resolved
   }
 
-  /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */
-  protected hasFreshResolvedWorktreeCache(): boolean {
-    return this.resolvedWorktrees.isFresh(getWorktreeScanMutationRevision())
-  }
-
   /** Each named agent's worker workspaces on this host, from one walk of the cached worktree snapshot. */
   async readAgentWorkerWorkspaces(
     botIds: readonly string[]
   ): Promise<Map<string, AgentWorkerWorkspace[]>> {
-    const { worktrees } = await this.listResolvedWorktreeSnapshot()
+    const { worktrees } = await this.snapshot()
     return collectAgentWorkerWorkspaces(this.store, worktrees, botIds)
   }
 
   /** A shared agent's workspaces on this host, from the cached worktree snapshot; null for no such bot. */
   async readAgentWorkspaceSet(botId: string): Promise<AgentWorkspaceSet | null> {
-    const { worktrees } = await this.listResolvedWorktreeSnapshot()
+    const { worktrees } = await this.snapshot()
     return collectAgentWorkspaceSet(this.store, worktrees, botId)
   }
 
-  protected async listResolvedWorktrees(): Promise<ResolvedWorktree[]> {
-    return (await this.listResolvedWorktreeSnapshot()).worktrees
-  }
-
-  protected async listResolvedWorktreeSnapshot(): Promise<ResolvedWorktreeSnapshot> {
-    if (!this.store) {
-      return { worktrees: [], platformByRepoId: new Map() }
-    }
-    return this.resolvedWorktrees.getSnapshot(
-      () => this.computeResolvedWorktrees(),
-      RESOLVED_WORKTREE_CACHE_TTL_MS,
-      getWorktreeScanMutationRevision()
-    )
-  }
-
-  protected async computeResolvedWorktrees(): Promise<ResolvedWorktreeSnapshot> {
-    if (!this.store) {
-      return { worktrees: [], platformByRepoId: new Map() }
-    }
-    const metaById = this.store.getAllWorktreeMeta() ?? {}
-    const repos = this.store.getRepos()
-    const repoOwners = createRepoRowExecutionHostLookup(repos)
-    const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(this.requireStore(), repos)
-    const platformByRepoId = platformsByRepoId(repos, projectRuntimeByRepoId)
-    const deps = this.repoWorktreeRowDeps()
-    const perRepoWorktrees = await Promise.all(
-      repos.map(
-        async (repo) =>
-          await resolveRepoWorktreeRows(
-            deps,
-            repo,
-            metaById,
-            projectRuntimeByRepoId,
-            repoOwners.rowsFor(repo.id).length
-          )
-      )
-    )
-    // Repos registered while scans awaited keep their rows.
-    this.worktreeRowMemo.retainRepos(
-      new Set(this.requireStore().getRepos().map(worktreeRowMemoRepoKey))
-    )
-    const lineageById = this.store?.getAllWorktreeLineage?.() ?? {}
-    const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
-    return { worktrees, platformByRepoId }
-  }
-
-  protected scanResolvedWorktreeRepos(): Promise<ResolvedWorktreeRepoScans> {
+  scanRepos(): Promise<ResolvedWorktreeRepoScans> {
     return scanResolvedWorktreeRepos(
       this.store,
-      this.repoWorktreeRowDeps.bind(this),
-      (repo) => this.peekRepoWorktreeObservation(repo)?.observation
+      () => this.rowDeps(),
+      (repo) => this.scans.peekObservation(repo)?.observation
     )
-  }
-
-  protected pruneUnregisteredWorktreeScans(): void {
-    retireObsoleteWorktreeCatalogs()
-  }
-
-  protected peekRepoWorktreeObservation(repo: Repo) {
-    return this.store
-      ? peekWorktreeCatalog(repo, ScanCache.resolveWorktreeScanRuntime(this.store, repo).runtimeKey)
-      : null
-  }
-
-  protected getCachedSuccessfulScan(repo: Repo, purpose: 'listing' | 'notification') {
-    const known = this.peekRepoWorktreeObservation(repo)
-    if (
-      !known?.current ||
-      (purpose === 'notification' && !ScanCache.isFreshForNotification(repo, known))
-    ) {
-      return undefined
-    }
-    const result = runtimeResultForObservation(known.observation)
-    const listing = runtimeWorktreeListingFor(result) ?? result
-    return listing.ok ? listing : undefined
-  }
-
-  /** The listing a client last saw for this repo, current or not, for path spelling. */
-  protected peekRepoWorktreeListing(repo: Repo): RuntimeWorktreeScanResult | undefined {
-    const known = this.peekRepoWorktreeObservation(repo)
-    if (!known) {
-      return undefined
-    }
-    const result = runtimeResultForObservation(known.observation)
-    return runtimeWorktreeListingFor(result) ?? result
   }
 
   /** The fleet listing from cached scans and the store as it is now, synchronously. */
-  protected joinResolvedWorktreeScans(scans: ResolvedWorktreeRepoScans): ResolvedWorktreeScanJoin {
+  joinScans(scans: ResolvedWorktreeRepoScans): ResolvedWorktreeScanJoin {
     return joinResolvedWorktreeScans(
       this.store,
       () => ({
-        ...this.repoWorktreeRowDeps(),
+        ...this.rowDeps(),
         listFolderWorkspaces: (repo, count) =>
-          projectRuntimeFolderWorkspaces(this.requireStore(), repo, count)
+          projectRuntimeFolderWorkspaces(this.host.requireStore(), repo, count)
       }),
       scans
     )
   }
 
-  protected repoWorktreeRowDeps(): RepoWorktreeRowDeps {
-    const store = this.requireStore()
+  rowDeps(): RepoWorktreeRowDeps {
+    const store = this.host.requireStore()
     return {
       store,
-      scanRepo: (repo, projectRuntimeByRepoId) =>
-        this.listRepoWorktreesForListing(repo, projectRuntimeByRepoId),
-      getCachedSuccessfulScan: (repo) => this.getCachedSuccessfulScan(repo, 'listing'),
+      scanRepo: (repo, projectRuntimeByRepoId) => this.listRepo(repo, projectRuntimeByRepoId),
+      getCachedSuccessfulScan: (repo) => this.scans.cachedSuccess(repo, 'listing'),
       claimLineagePrune: claimRuntimeLineagePrune,
       listFolderWorkspaces: (repo, repoOwnerCount) =>
         listRuntimeFolderWorkspaces(store, repo, repoOwnerCount),
-      rowMemo: this.worktreeRowMemo
+      rowMemo: this.rowMemo
     }
   }
 
-  protected async resolveExplicitWorktreeIdScoped(
+  async resolveScopedId(
     worktreeId: string,
     requiredHostId?: ExecutionHostId,
     reads?: ScopedWorktreeReads
@@ -266,7 +236,7 @@ export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors 
     }
     // Narrowed projections can't prune the memo, so they don't fill it either.
     return await resolveScopedWorktreeIdRow(
-      { ...this.repoWorktreeRowDeps(), rowMemo: undefined },
+      { ...this.rowDeps(), rowMemo: undefined },
       worktreeId,
       requiredHostId,
       reads
@@ -274,13 +244,13 @@ export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors 
   }
 
   /** The resolution scan plus the checkouts this host's removals own that Git no longer lists. */
-  protected async listRepoWorktreesForListing(
+  async listRepo(
     repo: Repo,
     projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
     options: { claimsHygiene?: boolean } = {}
   ): Promise<RuntimeWorktreeScanResult> {
-    const cached = await this.listRepoWorktreesForResolution(repo, projectRuntimeByRepoId, options)
-    const store = this.requireStore()
+    const cached = await this.scans.list(repo, projectRuntimeByRepoId, options)
+    const store = this.host.requireStore()
     // Paired detectedList must retain folder-upgrade locators or folder ids lose metadata and terminals (#30150).
     const scan = {
       ...cached,
@@ -307,30 +277,31 @@ export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors 
     return listing
   }
 
-  protected async listRepoWorktreesForResolution(
-    repo: Repo,
-    projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
-    options: { claimsHygiene?: boolean } = {}
-  ): Promise<RuntimeWorktreeScanResult> {
-    const { projectRuntime, runtimeKey, sshConnectionId } = ScanCache.resolveWorktreeScanRuntime(
-      this.requireStore(),
-      repo,
-      projectRuntimeByRepoId
-    )
-    // Why: this process serves no SSH git, so an SSH repo answers from its stored rows. A moved
-    // project's retained local row is its WSL host's now: still listed, never read with Git here.
-    if (sshConnectionId || isWslMoveRepoHostOwned(repo)) {
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
+  fromId(
+    worktreeId: string,
+    knownRepos?: RepoRowExecutionHostLookup<Repo>
+  ): ResolvedWorktree | null {
+    const parsed = splitWorktreeIdForFilesystem(worktreeId)
+    if (!parsed?.repoId || !parsed.worktreePath) {
+      return null
     }
-    return await this.readRepoWorktreeCatalog(
-      repo,
-      projectRuntime,
-      runtimeKey,
-      options.claimsHygiene === true
+    // After the parse: floating and folder ids have no repo, and their polls must not index every repo.
+    const repos = knownRepos ?? createRepoRowExecutionHostLookup(this.store?.getRepos() ?? [])
+    const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId, repos)
+    if (!owner) {
+      return null
+    }
+    return resolvedWorktreeRow(
+      worktreeId,
+      owner.hostId,
+      repos.byHost(parsed.repoId, owner.hostId),
+      this.store?.getWorktreeMeta(worktreeId)
     )
   }
 
-  listRepos(): Repo[] {
-    return this.store?.getRepos() ?? []
+  /** One known place's row from its own host's records: the repo registered there (keyed) and
+   *  that host's metadata. Null when no repo is registered on that host. */
+  forHost(worktreeId: string, hostId: ExecutionHostId): ResolvedWorktree | null {
+    return this.store ? resolvedWorktreeForHost(this.store, worktreeId, hostId) : null
   }
 }

@@ -1,7 +1,7 @@
 import type { NativeChatLaunchDraftOwner } from '../agent-session/launch/native-chat-launch-draft-owner'
 import type { AutomationsChangedPayload } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { TabListRef } from '../../bots/team-share/teammate-rules'
-import { RuntimeAgentStatusReadContract } from './runtime-agent-status-read-contract'
+import type { selectFreshExplicitAgentStatus } from '../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalIdentityReadContext as IdentityRead } from '../terminal/query/terminal-identity-read-context'
 import type * as Calls from './runtime-host-service-calls'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
@@ -21,7 +21,6 @@ import type { OrchestrationCompatibilityTerminalAuthority as Authority } from '.
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
-import type { ScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree-row-resolution'
 import type {
   RuntimeTerminalShow,
   RuntimeTerminalListResult,
@@ -30,9 +29,6 @@ import type {
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { readOrchestrationFleetAgentStatusSnapshot } from '../orchestration/addressing/orchestration-fleet-agent-status-snapshot'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
-import type { RuntimeWorktreeScanResult } from '../workspaces/catalog/repo-worktree-resolution-scan'
 import type { ProcessedAgentStatusChunk } from '../../../shared/agent-status/transport/agent-status-osc'
 import type { RuntimeTerminalAgentPresenceOptions } from '../terminal/query/runtime-terminal-agent-presence'
 import type { OrchestrationCliTarget } from '../orchestration/workers/launch/orchestration-cli-command'
@@ -43,7 +39,6 @@ import type { StructuredPointerTarget } from '../orchestration/mailbox/structure
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type * as PtyControllerContract from '../terminal/lifecycle/runtime-pty-controller-contract'
 import type { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus'
-import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { PtyPane, PtyPaneSource } from '../terminal/surface/pty-pane-query'
 import type { TrackedTerminalTitles } from '../terminal/output/tracked-terminal-titles'
 import type { WaitBlockedChecks } from '../terminal/wait/wait-blocked-checks'
@@ -62,14 +57,27 @@ import type { TuiIdleHookTurns } from '../terminal/wait/tui-idle-hook-turns'
 import type { LeafPtyAbsence } from '../terminal/input/leaf-pty-absence'
 import type { AgentPromptRequestCorrelation } from '../terminal/input/agent-prompt-request-correlation'
 
-export abstract class RuntimeConstructionServices extends RuntimeAgentStatusReadContract {
+export abstract class RuntimeConstructionServices {
+  protected abstract readonly getAgentStatusSnapshotForPaneFn:
+    | ((paneKey: string) => AgentStatusIpcPayload[])
+    | null
+
+  protected abstract readonly publicPaneStatusFn?: (
+    paneKey: string,
+    terminalHandle?: string | null
+  ) => AgentStatusIpcPayload[]
+
+  abstract readonly getAgentStatusSnapshotFn: (() => AgentStatusIpcPayload[]) | null
+
+  protected abstract getFreshExplicitAgentStatusForHandle(
+    handle: string,
+    ptyId: string
+  ): ReturnType<typeof selectFreshExplicitAgentStatus>
+
   abstract getOrchestrationDb(): OrchestrationDb
   abstract getExistingOrchestrationDb(): OrchestrationDb | null
   abstract getExistingOrchestrationDbForReceipts(): OrchestrationDb | null
   abstract withOrchestrationDb(write: (db: OrchestrationDb) => void): void
-  abstract listRepos(): Repo[]
-  abstract invalidateResolvedWorktreeCache(): void
-  abstract invalidateWorktreeScanCacheForRepo(repoId: string): void
   abstract notifyWorktreesChanged(repoId: string, options?: { invalidateGitScans?: boolean }): void
   protected abstract notifyReposChanged(): void
   abstract notifyAutomationsChanged(payload: AutomationsChangedPayload): void
@@ -179,7 +187,6 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract scheduleMobileSessionTabsChanged(worktreeId: string): void
   protected abstract emitClientEvent: RuntimeClientEventBus['emit']
   protected abstract getOrchestrationDbIfAvailable(): OrchestrationDb | null
-  protected abstract listResolvedWorktrees(): Promise<ResolvedWorktree[]>
   abstract showTerminal(handle: string): Promise<RuntimeTerminalShow>
   protected abstract issueHandle(leaf: RuntimeLeafRecord, context?: IdentityRead): string
   protected abstract issuePtyHandle(pty: RuntimePtyWorktreeRecord, context?: IdentityRead): string
@@ -202,12 +209,6 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     selector: string | undefined
   ): string | null
   abstract getExplicitSessionWorktreeIdSelector(selector: string | undefined): string | null
-  protected abstract buildResolvedWorktreeFromId(worktreeId: string): ResolvedWorktree | null
-  protected abstract listKnownResolvedWorktreesForExplicitTarget(
-    targetWorktreeId: string,
-    targetWorktree: ResolvedWorktree | null
-  ): ResolvedWorktree[]
-  protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   protected abstract buildTerminalSummary(
     leaf: RuntimeLeafRecord,
     worktreesById: Map<string, ResolvedWorktree>,
@@ -223,13 +224,6 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     opts?: { includeVisualLayouts?: boolean }
   ): Promise<RuntimeTerminalListResult>
   protected abstract getTerminalTopologyRevision(worktreeId: string): number
-  protected abstract resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
-  protected abstract selectReposBySelector(selector: string): Repo[]
-  protected abstract listRepoWorktreesForListing(
-    repo: Repo,
-    projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
-    options?: { claimsHygiene?: boolean }
-  ): Promise<RuntimeWorktreeScanResult>
   protected abstract tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null
   protected abstract touchMobileSessionSnapshotsForPty(
     ptyId: string,
@@ -275,13 +269,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract getWorkspaceSessionForWorktree(id: string): WorkspaceSessionState | null
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   abstract notifyMessageArrived(handle: string, type?: string, escalationId?: string): void
-  protected abstract resolveGitWorktreeSelector(
-    selector: string,
-    requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads
-  ): Promise<ResolvedWorktree>
   protected abstract resolveWorkspaceSelector(...args: Calls.SelectorArgs): Calls.SelectorResult
-  protected abstract resolveWorkspaceCandidate(...args: Calls.SelectorArgs): Calls.CandidateResult
   protected abstract refreshPtyWorktreeRecordsWithControllerInventory(
     resolvedWorktrees: ResolvedWorktree[],
     targetWorktreeId?: string | null,

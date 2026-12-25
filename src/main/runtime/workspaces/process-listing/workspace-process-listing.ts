@@ -25,7 +25,6 @@ import {
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
-import type { RuntimeWorktreeScanResult } from '../catalog/repo-worktree-resolution-scan'
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
 
@@ -211,11 +210,6 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
     })
   }
 
-  protected abstract getCachedSuccessfulScan(
-    repo: Repo,
-    purpose: 'listing' | 'notification'
-  ): RuntimeWorktreeScanResult | undefined
-
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
     const store = this.store
     if (!store) {
@@ -225,7 +219,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       {
         store,
         resolvedWorktrees: this.resolvedWorktrees.peek()?.worktrees ?? null,
-        cachedGitRows: (repo) => this.getCachedSuccessfulScan(repo, 'notification')?.worktrees
+        cachedGitRows: (repo) => this.repoScans.cachedSuccess(repo, 'notification')?.worktrees
       },
       workspaceId
     )

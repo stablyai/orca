@@ -19,7 +19,7 @@ import { HostedPageListDelivery } from '../session-tabs/publication/hosted-page-
 export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extends OrcaRuntimeWithSessionGraphReload {
   protected readonly workspaceSelection = new RuntimeWorkspaceSelection({
     getStore: () => this.store,
-    resolveCandidate: (...args) => this.resolveWorkspaceCandidate(...args),
+    resolveCandidate: (...args) => this.workspaceSelectors.resolveWorkspace(...args),
     folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
     floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path)
   })

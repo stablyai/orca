@@ -1,4 +1,3 @@
-import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
 import type { LegacyWorkerTerminalRecoveryResult } from './structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { AgentPromptReceipts } from '../../terminal/input/agent-prompt-receipts'
@@ -31,12 +30,10 @@ import type { LayoutApplyReply } from '../../../../shared/workspace-layout/works
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { RuntimeOrchestrationDatabaseAccess } from '../db/runtime-orchestration-database-access'
 
 /** What a start does with what the last run left: its terminals, workers and chats. */
 export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabaseAccess {
-  protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   abstract prepareStructuredAgentSessionStartupRestoration(
     ...args: Parameters<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
   ): ReturnType<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
@@ -94,7 +91,7 @@ export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabas
     refreshInventory: () => this.refreshEveryWorkspaceInventory(),
     isStillBinding: (pty) =>
       this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
-      this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId)),
+      this.terminalLeases.hasActiveSpawns(pty.worktreeId),
     applyLayoutCommand: (command) => this.applyLayoutCommand(command),
     setPaneSleeping: (paneKey, sleeping) =>
       sleeping ? this.notePaneSleeping(paneKey) : this.clearPaneSleepingStatus(paneKey)
