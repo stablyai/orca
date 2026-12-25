@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
+import { buildIgnoredSet } from '../../../../../../shared/git/status/git-path-decoration'
 import { getWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import {
   createFileExplorerWorktreeSnapshots,
@@ -66,7 +67,6 @@ type IgnoredPathQueue = {
   pending: Set<IgnoredPathRequest>
   running?: {
     controller: AbortController
-    paths: ReadonlySet<string>
     requests: Set<IgnoredPathRequest>
   }
 }
@@ -80,10 +80,12 @@ async function drainIgnoredPathQueue(key: string, queue: IgnoredPathQueue): Prom
     queue.pending.clear()
     const paths = new Set([...requests].flatMap((request) => request.paths))
     const controller = new AbortController()
-    queue.running = { controller, paths, requests }
-    const ignored = new Set(
-      await getRuntimeGitIgnoredPaths(context, [...paths], controller.signal).catch(() => [])
+    queue.running = { controller, requests }
+    const answer = await getRuntimeGitIgnoredPaths(context, [...paths], controller.signal).catch(
+      () => []
     )
+    // Windows hosts answer with backslashes; the explorer asks with '/'.
+    const ignored = buildIgnoredSet(answer, context.worktreePath)
     for (const request of requests) {
       request.show(request.paths.filter((path) => ignored.has(path)))
     }
@@ -91,35 +93,20 @@ async function drainIgnoredPathQueue(key: string, queue: IgnoredPathQueue): Prom
   ignoredPathQueues.delete(key)
 }
 
-/** Runs one query per workspace at a time; requests it does not cover share the next one. */
+/** One query runs per workspace; later requests share the next, as a started one may predate their change. */
 function requestIgnoredPaths(key: string, request: IgnoredPathRequest): () => void {
   const queue = ignoredPathQueues.get(key) ?? { pending: new Set() }
-  const { running } = queue
-  if (
-    running &&
-    !running.controller.signal.aborted &&
-    request.paths.every((path) => running.paths.has(path))
-  ) {
-    running.requests.add(request)
-  } else {
-    queue.pending.add(request)
-    if (!running) {
-      ignoredPathQueues.set(key, queue)
-      void drainIgnoredPathQueue(key, queue)
-    }
+  queue.pending.add(request)
+  if (!ignoredPathQueues.has(key)) {
+    ignoredPathQueues.set(key, queue)
+    void drainIgnoredPathQueue(key, queue)
   }
   return () => {
     queue.pending.delete(request)
-    const current = queue.running
-    if (!current?.requests.delete(request)) {
-      return
+    const { running } = queue
+    if (running?.requests.delete(request) && running.requests.size === 0) {
+      running.controller.abort()
     }
-    // React cleans up the old request just before the next one can join this query.
-    queueMicrotask(() => {
-      if (current.requests.size === 0) {
-        current.controller.abort()
-      }
-    })
   }
 }
 
