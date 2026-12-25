@@ -4,7 +4,7 @@ import type { DriveDownload, DriveReadView } from '../../shared/google/google-fi
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
 import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
 import { pageOfText } from '../../shared/tool-output-limits'
-import { GoogleToolError, type GoogleApi } from './google-api-client'
+import { GoogleToolError, type GoogleApi, type GoogleDownloadLimits } from './google-api-client'
 import {
   DOC_TYPE,
   DRIVE,
@@ -150,7 +150,11 @@ export async function readDrive(
   }
 }
 
-export async function downloadDrive(api: GoogleApi, ref: string): Promise<DriveDownload> {
+export async function downloadDrive(
+  api: GoogleApi,
+  ref: string,
+  limits?: GoogleDownloadLimits
+): Promise<DriveDownload> {
   const {
     file,
     ref: { headers }
@@ -159,9 +163,9 @@ export async function downloadDrive(api: GoogleApi, ref: string): Promise<DriveD
   if (!exported && file.mimeType.startsWith('application/vnd.google-apps.')) {
     throw new GoogleToolError(`Google can't save a ${file.mimeType} file as a download.`)
   }
-  // The file itself goes back in the answer, so the answer's own cap applies.
   const data = Buffer.from(
     await api.bytes('drive', exported ? exportUrl(file.id, exported.type) : mediaUrl(file.id), {
+      ...limits,
       headers
     })
   )

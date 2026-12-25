@@ -17,7 +17,12 @@ import {
   TOOL_LIST_PAGE_SIZE,
   TOOL_TEXT_PAGE_CHARS
 } from '../../shared/tool-output-limits'
-import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import {
+  GoogleToolError,
+  parseGoogleJson,
+  type GoogleApi,
+  type GoogleDownloadLimits
+} from './google-api-client'
 import {
   attachmentPart,
   attachmentsOf,
@@ -105,12 +110,15 @@ function clipHeader(value: string | undefined): string {
 async function gmailAttachmentData(
   api: GoogleApi,
   messageId: string,
-  attachmentId: string
+  attachmentId: string,
+  timeoutMs?: number
 ): Promise<string> {
   const answer = await api.get(
     'gmail',
     `${GMAIL}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
-    parseGoogleJson(AttachmentSchema)
+    parseGoogleJson(AttachmentSchema),
+    undefined,
+    timeoutMs
   )
   return answer.data
 }
@@ -227,7 +235,8 @@ const ATTACHMENT_REF = new RegExp(`^gmail:att:([A-Za-z0-9]+):(?:[0-9.]+|${TOP_PA
 /** One attachment's bytes, found by its message and part (Gmail's own attachment ids change). */
 export async function downloadGmailAttachment(
   api: GoogleApi,
-  ref: string
+  ref: string,
+  { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, timeoutMs }: GoogleDownloadLimits = {}
 ): Promise<GmailAttachment & { data: string }> {
   const match = ATTACHMENT_REF.exec(ref.trim())
   if (!match?.[1]) {
@@ -246,13 +255,13 @@ export async function downloadGmailAttachment(
     throw new GoogleToolError('That message has no such attachment.')
   }
   const { attachment, body } = found
-  if ((attachment.size ?? 0) > TOOL_DOWNLOAD_MAX_BYTES) {
+  if ((attachment.size ?? 0) > maxBytes) {
     throw new GoogleToolError(
-      `${attachment.name} is larger than ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)}, more than Orca hands an agent at once; open it in Gmail.`
+      `${attachment.name} is larger than ${formatMegabytes(maxBytes)}, more than Orca hands an agent at once; open it in Gmail.`
     )
   }
   const data = body.attachmentId
-    ? await gmailAttachmentData(api, messageId, body.attachmentId)
+    ? await gmailAttachmentData(api, messageId, body.attachmentId, timeoutMs)
     : (body.data ?? '')
   return { ...attachment, data: Buffer.from(data, 'base64url').toString('base64') }
 }

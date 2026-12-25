@@ -8,9 +8,13 @@ export const TOOL_LIST_PAGE_SIZE = 20
 export const TOOL_OUTPUT_MAX_CHARS = 20_000
 /** A text page leaves room under the cap for Orca's lines and fences around it. */
 export const TOOL_TEXT_PAGE_CHARS = 16_000
-/** The most bytes one answer carries (a download, an attachment): base64 of this fits a paired
- *  server's 4 MiB reply with room to spare. */
+/** The most file bytes one unsplit answer carries: base64 of this fits a paired server's 4 MiB reply
+ *  with room to spare. */
 export const TOOL_DOWNLOAD_MAX_BYTES = 2_900_000
+/** The largest file saved to disk; a paired client reads it in parts (at most 64 MiB of base64). */
+export const FILE_DOWNLOAD_MAX_BYTES = 25_000_000
+/** Covers the whole body, so the largest file fits a link of about 2 Mbit/s. */
+export const FILE_DOWNLOAD_TIMEOUT_MS = 120_000
 
 /** One page of a long text from the first whole character at `offset`, and where the next one starts
  *  when there is more. */

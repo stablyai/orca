@@ -43,7 +43,12 @@ import {
   SheetsWriteParams
 } from '../../../../shared/rpc-contract/google-files-params'
 import { defineMethod } from '../core'
-import { attributedGoogleText, googleApiForCaller, googleWriteAskedBy } from '../google-caller-api'
+import {
+  attributedGoogleText,
+  googleApiForCaller,
+  googleDownloadLimits,
+  googleWriteAskedBy
+} from '../google-caller-api'
 
 export const GOOGLE_FILES_METHODS = [
   defineMethod({
@@ -75,7 +80,11 @@ export const GOOGLE_FILES_METHODS = [
     share: 'not-shared',
     params: DriveDownloadParams,
     handler: async (params, context) =>
-      downloadDrive(await googleApiForCaller(params, context), params.ref)
+      downloadDrive(
+        await googleApiForCaller(params, context),
+        params.ref,
+        googleDownloadLimits(context)
+      )
   }),
   defineMethod({
     name: 'google.drive.upload',

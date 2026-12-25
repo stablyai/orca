@@ -93,6 +93,9 @@ export type GoogleWrite = {
   lookup?: true
 }
 
+/** How large a file may be, and how long its body may take when longer than other requests. */
+export type GoogleDownloadLimits = { maxBytes?: number; timeoutMs?: number }
+
 export type GoogleApi = {
   /** The account's address, for output that says whose mail or calendar it is. */
   email: string
@@ -100,7 +103,8 @@ export type GoogleApi = {
     service: GoogleService,
     url: string,
     read: (body: unknown) => T | null,
-    headers?: Record<string, string>
+    headers?: Record<string, string>,
+    timeoutMs?: number
   ) => Promise<T>
   /** Like get, but null when Google says the thing doesn't exist (404). */
   find: <T>(
@@ -119,7 +123,7 @@ export type GoogleApi = {
   bytes: (
     service: GoogleService,
     url: string,
-    options?: { maxBytes?: number; headers?: Record<string, string> }
+    options?: GoogleDownloadLimits & { headers?: Record<string, string> }
   ) => Promise<Uint8Array>
 }
 
@@ -130,6 +134,7 @@ type Request = {
   contentType?: string
   headers?: Record<string, string>
   lookup?: true
+  timeoutMs?: number
 }
 
 export async function googleApi(
@@ -169,7 +174,7 @@ export async function googleApi(
           ...(request.contentType ? { 'content-type': request.contentType } : {})
         },
         ...(request.body !== undefined ? { body: request.body } : {}),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        signal: AbortSignal.timeout(request.timeoutMs ?? REQUEST_TIMEOUT_MS)
       })
     } catch {
       throwGoogleUnreachable()
@@ -216,8 +221,8 @@ export async function googleApi(
 
   return {
     email,
-    get: async (service, url, read, headers) => {
-      const value = await json(service, { method: 'GET', url, headers }, read, false)
+    get: async (service, url, read, headers, timeoutMs) => {
+      const value = await json(service, { method: 'GET', url, headers, timeoutMs }, read, false)
       if (value === null) {
         throw new GoogleToolError('Google found nothing there.')
       }
@@ -247,8 +252,12 @@ export async function googleApi(
       }
       return value
     },
-    bytes: async (service, url, { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, headers } = {}) => {
-      const response = await call({ method: 'GET', url, headers })
+    bytes: async (
+      service,
+      url,
+      { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, timeoutMs, headers } = {}
+    ) => {
+      const response = await call({ method: 'GET', url, headers, timeoutMs })
       if (!response.ok) {
         return fail(service, response)
       }
