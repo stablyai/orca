@@ -225,3 +225,16 @@ it('leaves the dead copy out of an older host’s tab list too', () => {
   resetWebSessionTabsSyncTestState()
   expect(next.unifiedTabsByWorktree?.[WT]?.map(({ entityId }) => entityId)).toEqual(['host-chat'])
 })
+
+it('lists a chat kept here after the move, though the project itself is unchanged', async () => {
+  const listWslMoved = vi.fn(async () => [moved])
+  vi.stubGlobal('window', { api: { repos: { listWslMoved } } })
+  useAppStore.setState({ wslMovedProjects: [] })
+  await useAppStore.getState().fetchWslMovedProjects()
+  listWslMoved.mockResolvedValue([{ ...moved, localChatIds: ['kept-chat', 'later-chat'] }])
+  await useAppStore.getState().fetchWslMovedProjects()
+  expect(useAppStore.getState().wslMovedProjects[0]?.localChatIds).toEqual([
+    'kept-chat',
+    'later-chat'
+  ])
+})

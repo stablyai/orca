@@ -1,5 +1,4 @@
 import { useEmulatorDeviceInventory } from '../devices/use-emulator-device-inventory'
-import type { EmulatorSelectionRequired } from '../../../../../shared/emulator/emulator-opening-preferences'
 import { useConfiguredDefaultEmulatorUdid } from './use-configured-default-emulator-udid'
 import { supportsEmulatorOpeningPreferences } from '@/lib/simulator/launch/emulator-opening-preferences-capability'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -17,12 +16,10 @@ import {
   type UseEmulatorPaneSessionArgs
 } from './emulator-pane-types'
 import { markSimulatorDeviceShutdown, runningAvdName } from '../devices/emulator-device-state'
+import { useSimulatorLaunchHandoff } from './use-simulator-launch-handoff'
 import { useEmulatorPaneControls } from './use-emulator-pane-controls'
 import { useEmulatorPaneSessionEvents } from './use-emulator-pane-session-events'
-import {
-  consumePrelaunchedSimulatorSession,
-  isManualSimulatorLaunchPending
-} from '@/lib/simulator/launch/simulator-launch-coordination'
+import { isManualSimulatorLaunchPending } from '@/lib/simulator/launch/simulator-launch-coordination'
 import { shutdownManagedSimulatorIfNoPane } from '@/lib/simulator/tabs/simulator-pane-shutdown-scheduler'
 import { buildPrelaunchedEmulatorSessionState } from './emulator-prelaunched-session'
 import { useEmulatorPaneManualLaunchEvents } from './use-emulator-pane-manual-launch-events'
@@ -44,10 +41,7 @@ export function useEmulatorPaneSession({
 }: UseEmulatorPaneSessionArgs) {
   const t = useTranslate()
   const configuredDefaultUdid = useConfiguredDefaultEmulatorUdid(worktreeId)
-  // Consume the handoff only at mount; useRef(expr) would consume and discard later prelaunches on rerender.
-  const [prelaunchedSession] = useState<EmulatorPaneSession['info'] | null>(() =>
-    consumePrelaunchedSimulatorSession(worktreeId)
-  )
+  const { prelaunchedSession, requestedChoice } = useSimulatorLaunchHandoff(worktreeId)
   const prelaunchedState = buildPrelaunchedEmulatorSessionState(
     prelaunchedSession,
     configuredDefaultUdid
@@ -57,7 +51,7 @@ export function useEmulatorPaneSession({
   const [loading, setLoading] = useState(
     !prelaunchedState.session && isManualSimulatorLaunchPending(worktreeId)
   )
-  const [selectionRequired, setSelectionRequired] = useState<EmulatorSelectionRequired | null>(null)
+  const [selectionRequired, setSelectionRequired] = useState(requestedChoice)
   const attachRequestRef = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [streamKey, setStreamKey] = useState<string | null>(prelaunchedState.streamKey)
@@ -65,7 +59,7 @@ export function useEmulatorPaneSession({
   const liveTargetRef = useRef<string | null>(prelaunchedState.liveTarget)
   const { devices, setDevices, refreshDevices, deviceRefreshErrorRef, markDeviceBooted } =
     useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
-  const suppressAutoAttachRef = useRef(false)
+  const suppressAutoAttachRef = useRef(requestedChoice !== null)
   const refreshStreamKey = useCallback(() => setStreamKey(String(Date.now())), [])
   const {
     sendTap,
@@ -305,6 +299,7 @@ export function useEmulatorPaneSession({
     loading,
     error,
     selectionRequired,
+    asksForDevice: requestedChoice !== null,
     attach,
     markStreamLost,
     shutdown,

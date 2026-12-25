@@ -125,6 +125,24 @@ describe('exporting a project saved under two spellings of its folder', () => {
     expect(JSON.stringify(store.getWorkspaceSession())).toBe(before)
   })
 
+  it('names a mapped drive that only a file of one spelling is on', () => {
+    const store = profile({
+      tabsByWorktree: { [listed]: [terminalTab('tab-1', listed, null, null)] },
+      openFilesByWorktree: {
+        [saved]: [
+          {
+            filePath: 'Q:\\home\\u\\app\\a.md',
+            relativePath: 'a.md',
+            worktreeId: saved,
+            language: 'markdown'
+          }
+        ]
+      }
+    })
+
+    expect(exported(store).mappedDriveLetters).toEqual(['Q'])
+  })
+
   it('keeps one tab for a file open under both, and every tab of a group both hold', () => {
     const file = (worktreeId: string, filePath: string) => ({
       filePath,
@@ -259,6 +277,10 @@ describe('exporting a project saved under two spellings of its folder', () => {
     expect(Object.entries(tabs).map(([id, rows]) => [id, rows.map((tab) => tab.id)])).toEqual([
       ['app::/mnt/c/trees/wt', ['tab-0']]
     ])
-    expect(worktrees.map((row) => row.sourceWorktreeId)).toEqual([`app::${drive}`, listed])
+    expect(worktrees.map((row) => row.sourceWorktreeId)).toEqual([
+      'app:://wsl.localhost/Ubuntu/home/u/app',
+      `app::${drive}`,
+      listed
+    ])
   })
 })

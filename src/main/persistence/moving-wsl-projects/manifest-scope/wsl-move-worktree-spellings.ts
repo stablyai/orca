@@ -15,10 +15,9 @@ import {
 } from '../../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import {
-  type WslMappedDrive,
-  type WslMoveDriveFolder,
-  wslMoveSourcePathToLinux
+import type {
+  WslMappedDrive,
+  WslMoveDriveFolder
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { mergeSpellingWorktreeMeta } from '../../../workspaces/catalog/worktree-spelling-meta-merge'
 import { peekWorktreeMetaForHost } from '../../loading-store/worktree-metadata/worktree-identity-metadata'
@@ -32,6 +31,7 @@ import {
 import { collectSessionOwnerKeys } from '../../migrating-orcad-catalog/source/sessions/orcad-source-workspace-session-fragments'
 import { migrateWorktreeIdentity } from '../../tracking-repos/worktree-identity-migration'
 import { keepDestinationLineage } from '../../tracking-repos/worktree-identity-session-merge'
+import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
 import { isWslMoveWorktreeAt } from './wsl-move-unmoved-workspaces'
 import { joinWslMoveWorktreeIdentities, restampLineage } from './wsl-move-worktree-identities'
 
@@ -56,17 +56,16 @@ const SESSION_VALUE_FIELDS = ORCAD_MIGRATION_PATH_FIELDS.flatMap(({ at, kind }) 
  *  its copy re-keyed, and `unfolded` still shows the conflicts a fold would hide. */
 export function foldWslMoveWorktreeSpellings(
   saved: PersistedState,
-  scope: WslMoveSpellingScope
+  scope: WslMoveSpellingScope,
+  onMappedDrive?: (letter: string) => void
 ): { state: PersistedState; unfolded: PersistedState; folded: string[] } {
   const driveFolders = scope.driveFolders ?? []
   const drives = [...(scope.mappedDrives ?? []), ...driveFolders]
+  const toLinux = createUncToLinuxPathRewriter(scope.distro, drives, { onMappedDrive })
   const share: OrcadMigrationPathRewriter = {
     path: (value, form) => {
-      const linux =
-        form === 'relative' || form === 'url'
-          ? null
-          : wslMoveSourcePathToLinux(value, scope.distro, drives)
-      return linux === null ? value : toWindowsWslUncPath(linux, scope.distro)
+      const linux = form === 'relative' || form === 'url' ? value : toLinux.path(value, 'absolute')
+      return linux === value ? value : toWindowsWslUncPath(linux, scope.distro)
     }
   }
   const unmoved = new Set(scope.unmovedPaths)

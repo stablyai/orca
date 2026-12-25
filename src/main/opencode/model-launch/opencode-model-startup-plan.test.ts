@@ -33,7 +33,7 @@ vi.mock('../../startup/shell-environment/hydrate-shell-path', () => ({
 vi.mock('../../pty/environment/windows-environment-path', () => ({
   mergePersistedWindowsPathAsync
 }))
-vi.mock('../../ipc/command-path/command-path-resolver', () => ({
+vi.mock('../../command-path/command-path-resolver', () => ({
   resolveCommandOnLocalPath: async (command: string, options: { env?: NodeJS.ProcessEnv }) =>
     options.env?.PATH?.split(delimiter).includes(LOGIN_SHELL_BIN)
       ? `${LOGIN_SHELL_BIN}/${command}`

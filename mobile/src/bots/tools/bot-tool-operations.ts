@@ -176,6 +176,7 @@ const FAILURES = [
   'issuer-mismatch',
   'refused',
   'superseded',
+  'no-keyring',
   'desktop-only'
 ] as const
 

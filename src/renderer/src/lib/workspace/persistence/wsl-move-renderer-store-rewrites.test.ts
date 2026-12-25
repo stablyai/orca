@@ -18,7 +18,7 @@ const WINDOWS = 'win::C:\\trees\\wt\\tool'
 const LOCAL = { executionHostId: 'local', runtimeEnvironmentId: null }
 const HOST = { executionHostId: 'runtime:wsl%3AUbuntu', runtimeEnvironmentId: 'wsl:Ubuntu' }
 
-const WINDOWS_PYTHON = { path: 'C:\\Python\\python.exe', name: 'Python' }
+const WINDOWS_PYTHON = { path: 'C:\\trees\\wt\\.venv\\Scripts\\python.exe', name: 'Python' }
 const DISTRO_PYTHON = { path: '\\\\wsl.localhost\\Ubuntu\\usr\\bin\\python3', name: 'Python' }
 
 const viewKey = (id: string, env: string, path: string) => JSON.stringify([id, env, null, path])

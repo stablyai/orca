@@ -14,7 +14,10 @@ import type {
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../../loading-store/store'
 import { wslMoveAutomationHostFilterUpdate } from './wsl-move-automation-filter-rewrite'
-import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
+import {
+  registerWslMoveDesktopRewriteStore,
+  WSL_MOVE_HOST_SESSION_SEED_STORE_ID
+} from './wsl-move-desktop-rewrite-stores'
 import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 import { withWslMoveSeededViewState } from './wsl-move-seeded-view-state'
 import {
@@ -76,7 +79,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
     flush
   })
   registerWslMoveDesktopRewriteStore({
-    id: 'host-session-seed',
+    id: WSL_MOVE_HOST_SESSION_SEED_STORE_ID,
     side: 'main',
     run: (context) => {
       holdWslMoveWindowWrites()
@@ -127,7 +130,7 @@ export function applyWslMoveSessionFocus(
 /** Seeds the host partition with the carried rows of moved workspaces it lacks; returns their ids. */
 export function applyWslMoveHostSessionSeed(
   profile: Pick<Store, 'getWorkspaceSession' | 'setWorkspaceSession'>,
-  cutover: Pick<WslMoveCutover, 'manifest' | 'destinationEnvironmentId' | 'driveFolders'>,
+  cutover: Pick<WslMoveCutover, 'manifest' | 'destinationEnvironmentId'>,
   scope: WslMoveRewriteScope,
   alreadySeeded: ReadonlySet<string>
 ): string[] {
@@ -146,11 +149,7 @@ export function applyWslMoveHostSessionSeed(
     withWslMoveSeededViewState(
       seed.session,
       profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID),
-      {
-        ...scope,
-        destinationEnvironmentId: cutover.destinationEnvironmentId,
-        shownPaths: new Set(cutover.driveFolders?.map(({ folder }) => folder))
-      },
+      { ...scope, destinationEnvironmentId: cutover.destinationEnvironmentId },
       seededIds
     ) ?? seed.session
   // A move's one-shot seed; layout commands refuse runtime hosts.

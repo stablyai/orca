@@ -3,6 +3,7 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useNativeChatGitHubRepo, type NativeChatGitHubRepo } from './native-chat-github-repo'
+import { nativeChatLinksBareGitHubReferences } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   authorityKey,
@@ -43,6 +44,7 @@ export function NativeChatLinkPeekProvider({
     'settings',
     (settings) => settings?.nativeChatLinkPreviews !== false
   )
+  const linksBareReferences = useAppStoreKey('settings', nativeChatLinksBareGitHubReferences)
   const runtimeEnvironmentId = fileLinkContext?.runtimeEnvironmentId ?? null
   const githubRoutingAuthorityKey = useAppStoreFields(workspaceOwnerKeys, (state) => {
     const match = fileLinkContext?.worktreeId
@@ -52,11 +54,21 @@ export function NativeChatLinkPeekProvider({
   })
   const value = useMemo(
     () => ({
-      githubRepo,
+      // With a reference repo the host is github.com, so `owner/repo#123` stays linked without it.
+      githubRepo:
+        !linksBareReferences && githubRepo?.referenceRepo
+          ? { ...githubRepo, referenceRepo: null, linkQualifiedGitHubReferences: true }
+          : githubRepo,
       githubRoutingAuthorityKey,
       webPreviews: webPreviewsEnabled ? { runtimeEnvironmentId } : null
     }),
-    [githubRepo, githubRoutingAuthorityKey, runtimeEnvironmentId, webPreviewsEnabled]
+    [
+      githubRepo,
+      githubRoutingAuthorityKey,
+      linksBareReferences,
+      runtimeEnvironmentId,
+      webPreviewsEnabled
+    ]
   )
   return (
     <NativeChatLinkPeekContext.Provider value={value}>

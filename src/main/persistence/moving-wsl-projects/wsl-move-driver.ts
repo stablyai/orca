@@ -16,6 +16,7 @@ import {
   type WslMoveCutover,
   type WslMoveFocusBeforePause
 } from '../../../shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   removeWslMoveCutover,
   writeWslMoveCutover
@@ -84,7 +85,9 @@ export async function moveProjectsToWslHost(
         runMove(tracked, request, migrationId, running, (focus) => {
           pausedFocus = focus
         })
-          .catch((error: unknown) => putBack(tracked, null, migrationId, describe(error), error))
+          .catch((error: unknown) =>
+            putBack(tracked, null, migrationId, errorMessage(error), error)
+          )
           .finally(() => {
             releaseWslMoveRun(request.distro, running)
             // Committed runs settled it in `finish`; any other end leaves the window as it was.
@@ -178,7 +181,7 @@ async function runMove(
       return wslMoveQuiesceRefusal(quiesced)
     }
     const result = await moveQuiesced(deps, host, quiesced.cutover, prepared, running, slept).catch(
-      (error: unknown) => putBack(deps, host, migrationId, describe(error), error)
+      (error: unknown) => putBack(deps, host, migrationId, errorMessage(error), error)
     )
     // The projects this start left say why in the result: an automatic move has no dialog.
     return withWslMoveLeftOnSource(result, prepared)
@@ -240,6 +243,8 @@ async function moveQuiesced(
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()
+  // Before `blobs-transferred`, so a failed write resets without the host's answer.
+  deps.keepUnsavedEdits(staged)
   const transferred = advanceWslMove(deps, staged, 'blobs-transferred')
   deps.progress({
     distro,
@@ -273,7 +278,7 @@ async function putBack(
       migrationId
     )
   } catch (error) {
-    return { outcome: 'waiting-for-host', migrationId, detail: `${detail}; ${describe(error)}` }
+    return { outcome: 'waiting-for-host', migrationId, detail: `${detail}; ${errorMessage(error)}` }
   }
   if (reset.outcome === 'committed') {
     return finish(deps, reset.cutover.manifest.source.distro, migrationId)
@@ -288,8 +293,4 @@ async function putBack(
     return cause.refusal
   }
   return { outcome: 'reset', migrationId, detail }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

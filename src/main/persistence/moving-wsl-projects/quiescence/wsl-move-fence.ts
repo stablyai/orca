@@ -42,10 +42,10 @@ export type WslMoveFenceState = {
   }
   /** Each hidden project's move's mapped drives, so a `W:\x` folder reads as the moved project's. */
   hostMappedDrives: ReadonlyMap<string, readonly WslMappedDrive[]>
-  /** Each hidden project's moved folders on a Windows drive. Only tells whose they are: a chat there keeps its `C:\x`. */
-  hostDriveFolders: ReadonlyMap<string, readonly WslMoveDriveFolder[]>
   /** Carried automations the host confirmed holding, to their distro; their copies here leave every list. */
   hostHeldAutomations: ReadonlyMap<string, string>
+  /** Each hidden repo's moved folders on a Windows drive. Only tells whose they are: a chat there keeps its `C:\x`. */
+  hostDriveFolders: ReadonlyMap<string, readonly WslMoveDriveFolder[]>
 }
 
 export type WslMoveFencedRoots = {
@@ -110,8 +110,8 @@ export function wslMoveFenceFromCutovers(
     folderWorkspaceIds: new Map<string, string>()
   }
   const hostMappedDrives = new Map<string, readonly WslMappedDrive[]>()
-  const hostDriveFolders = new Map<string, readonly WslMoveDriveFolder[]>()
   const hostHeldAutomations = new Map<string, string>()
+  const hostDriveFolders = new Map<string, readonly WslMoveDriveFolder[]>()
   const fencedRoots: WslMoveFencedRoots[] = []
   for (const cutover of cutovers) {
     const index = phaseIndex(cutover.phase)
@@ -130,9 +130,9 @@ export function wslMoveFenceFromCutovers(
       folderWorkspaceIds.forEach((id) => hostDistro.folderWorkspaceIds.set(id, distro))
       for (const id of [...repoIds, ...folderWorkspaceIds]) {
         hostMappedDrives.set(id, cutover.mappedDrives ?? [])
-        hostDriveFolders.set(id, cutover.driveFolders ?? [])
       }
       addHostHeldAutomations(hostHeldAutomations, cutover)
+      repoIds.forEach((id) => hostDriveFolders.set(id, cutover.driveFolders ?? []))
     }
     // Keep retained sessions frozen even after the destination commits.
     if (index >= SESSION_FROZEN_FROM) {
@@ -145,8 +145,8 @@ export function wslMoveFenceFromCutovers(
     sessionFrozen,
     hostDistro,
     hostMappedDrives,
-    hostDriveFolders,
     hostHeldAutomations,
+    hostDriveFolders,
     fencedRoots
   }
 }

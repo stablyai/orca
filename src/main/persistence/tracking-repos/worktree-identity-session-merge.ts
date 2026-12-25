@@ -1,9 +1,6 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type {
-  PersistedOpenFile,
-  WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { foldRepeatedEditorFiles } from '../../../shared/workspace-session/repeated-editor-files'
 import type {
   Tab,
   TabGroup,
@@ -44,25 +41,6 @@ function rowId(row: unknown): unknown {
 
 function idsOf(list: unknown): Set<unknown> {
   return new Set(Array.isArray(list) ? list.map(rowId) : [])
-}
-
-function mergeEditorFiles(
-  kept: PersistedOpenFile[] = [],
-  moved: PersistedOpenFile[] = []
-): PersistedOpenFile[] {
-  const files = new Map<string, PersistedOpenFile>()
-  for (const file of [...kept, ...moved]) {
-    const key = editorFileKey(file)
-    const existing = files.get(key)
-    // A clean tab must not displace the only unsaved copy.
-    if (
-      !existing ||
-      (existing.dirtyDraftContent === undefined && file.dirtyDraftContent !== undefined)
-    ) {
-      files.set(key, file)
-    }
-  }
-  return [...files.values()]
 }
 
 /** A group both sides hold lists the tabs of both, or the other side's would be in no strip. */
@@ -119,7 +97,10 @@ export function foldWorktreeSessionDestination(
     }
     let merged: unknown[]
     if (field === 'openFilesByWorktree') {
-      merged = mergeEditorFiles(session[field]?.[newWorktreeId], session[field]?.[oldWorktreeId])
+      merged = foldRepeatedEditorFiles([
+        ...(session[field]?.[newWorktreeId] ?? []),
+        ...(session[field]?.[oldWorktreeId] ?? [])
+      ])
     } else if (field === 'tabGroups') {
       merged = mergeTabGroups(
         session[field]?.[newWorktreeId],

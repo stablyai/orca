@@ -411,6 +411,8 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
       destinationEnvironmentId: 'wsl:Ubuntu'
     })
     expect(exported.blockers).toEqual([])
+    // Unsaved text stays on this computer until the desktop hands it over.
+    expect(JSON.stringify(exported.manifest)).not.toMatch(/dirtyDraftContent|strandedDrafts/)
     const host = getDefaultPersistedState('/tmp')
     applyPreparedOrcadMigrationDormantState(
       prepareOrcadMigrationDormantState(exported.manifest, host),
@@ -445,6 +447,14 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
     return { cutover, scope, seeded }
   }
 
+  /** Each file's text, then the further ones it carries. */
+  const textsOnHost = (seeded: WorkspaceSessionState) =>
+    seeded.openFilesByWorktree?.[ON_HOST].map((row) => [
+      row.filePath,
+      row.dirtyDraftContent,
+      ...(row.strandedDrafts ?? []).map((text) => text.dirtyDraftContent)
+    ])
+
   it('gives the host every tab once, in the layout the user saw', async () => {
     const { host } = await move()
     const ids = Object.entries(host.tabsByWorktree).map(([id, rows]) => [
@@ -477,10 +487,8 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
   it("shows the host the unsaved edits and focus of either, and undo keeps this computer's", async () => {
     const before = structuredClone(store.getWorkspaceSession())
     const { cutover, scope, seeded } = await moveAndSeed()
-    expect(
-      seeded.openFilesByWorktree?.[ON_HOST].map((row) => [row.filePath, row.dirtyDraftContent])
-    ).toEqual([
-      ['/mnt/c/trees/App-wt/a.ts', 'visible edit'],
+    expect(textsOnHost(seeded)).toEqual([
+      ['/mnt/c/trees/App-wt/a.ts', 'visible edit', 'hidden edit'],
       ['/mnt/c/trees/App-wt/b.ts', 'only edit']
     ])
     const focus = vi.fn()
@@ -504,7 +512,7 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
     expect((await move()).host.tabsByWorktree[ON_HOST]).toHaveLength(4)
   })
 
-  it('opens a file saved under both slashes once, and keeps the edit it cannot show here', async () => {
+  it('opens a file saved under both slashes once, on the edit the user saw, with the other beside it', async () => {
     const twice = (draft: string, separator: string) => ({
       ...file(HERE, 'a.ts', draft),
       filePath: `C:${separator}trees${separator}App-wt${separator}a.ts`
@@ -517,9 +525,9 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
       activeFileIdByWorktree: { [HERE]: files[1].filePath }
     })
     const { seeded } = await moveAndSeed()
-    expect(
-      seeded.openFilesByWorktree?.[ON_HOST].map((row) => [row.filePath, row.dirtyDraftContent])
-    ).toEqual([['/mnt/c/trees/App-wt/a.ts', 'edit on screen']])
+    expect(textsOnHost(seeded)).toEqual([
+      ['/mnt/c/trees/App-wt/a.ts', 'edit on screen', 'older edit']
+    ])
     expect(store.getWorkspaceSession().openFilesByWorktree?.[HERE]).toEqual(files)
   })
 })
