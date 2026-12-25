@@ -6,6 +6,7 @@ import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { Presence } from '../components/motion/AutoHeight'
 import { filterHostsByQuery } from '../host-catalog/selection/use-connected-host-picker'
+import { hostDisplayName } from '../host-descriptors/use-host-display'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -58,7 +59,10 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   const [query, setQuery] = useState('')
   const searchable = props.hosts.length > 1
   const hosts = useMemo(
-    () => (searchable ? filterHostsByQuery(props.hosts, query) : props.hosts),
+    () =>
+      searchable
+        ? filterHostsByQuery(props.hosts, query, (host) => hostDisplayName(host))
+        : props.hosts,
     [props.hosts, query, searchable]
   )
   const [awayOpen, setAwayOpen] = useState(false)

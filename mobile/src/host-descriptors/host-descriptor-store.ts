@@ -53,6 +53,10 @@ function subscribe(hostId: string, listener: () => void): () => void {
   }
 }
 
+export function readHostDescriptor(hostId: string): HostMachineDescriptor | null {
+  return descriptorByHostId.get(hostId) ?? null
+}
+
 export function useHostDescriptor(hostId: string | undefined): HostMachineDescriptor | null {
   const read = useCallback(
     () => (hostId ? (descriptorByHostId.get(hostId) ?? null) : null),
