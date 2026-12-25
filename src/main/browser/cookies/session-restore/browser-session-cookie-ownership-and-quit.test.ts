@@ -249,7 +249,7 @@ it('saves new session cookies after the keychain recovers without another change
   expect(storedCookies('a')).toMatchObject([{ name: 'sid', value: 'login' }])
 })
 
-describe('clear ownership, revocation and receipts (C5.4)', () => {
+describe('clear ownership, revocation and receipts', () => {
   it('keeps Google signed out through a retry of unrelated missing session cookies', async () => {
     const { jars, snapshots, google } = await launchProfiles()
     const { BrowserSessionLazyInitializer } =
@@ -413,7 +413,7 @@ describe('clear ownership, revocation and receipts (C5.4)', () => {
   })
 })
 
-describe('per-jar quit reservation and cutoff (C5.5)', () => {
+describe('per-jar quit reservation and cutoff', () => {
   it('keeps a retried cookie on immediate quit when its insert arrives before the write resolves', async () => {
     const setup = await launchProfiles()
     await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [
@@ -680,7 +680,7 @@ describe('per-jar quit reservation and cutoff (C5.5)', () => {
   })
 })
 
-describe('held CDP read authorization, unread clear recovery, and retry bounds (C5.1e / C5.6 / C5.7)', () => {
+describe('held CDP read authorization, unread clear recovery, and retry bounds', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   })

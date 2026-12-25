@@ -207,13 +207,10 @@ export function runWorktreeDeleteWithToast(
   return removal
     .then((result) => {
       if (result.ok) {
-        if (result.replacementCheckoutAtPath) {
-          return false
-        }
         if (result.preservedBranch) {
           options.onPreservedBranch?.(result.preservedBranch.cleanup)
         }
-        return true
+        return !result.replacementCheckoutAtPath
       }
       const state = deleteState()
       if (result.superseded) {

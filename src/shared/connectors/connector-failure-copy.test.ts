@@ -37,6 +37,7 @@ it('words each failure as the cloud does, without mentions', () => {
     connectorFailureSentence({ category: 'folder_missing' }, mac, AT),
     connectorFailureSentence({ category: 'folder_missing' }, { platform: 'linux' }, AT),
     connectorFailureSentence({ category: 'agent_error', agentName: 'Codex' }, mac, AT),
+    connectorFailureSentence({ category: 'model_unavailable', agentName: 'Claude' }, mac, AT),
     connectorFailureSentence({ category: 'unconfirmed' }, mac, AT),
     botPausedSentence('Scout', true),
     botPausedSentence('Scout', false)
@@ -52,6 +53,7 @@ it('words each failure as the cloud does, without mentions', () => {
     'Scout’s folder is missing on the bot’s owner’s Mac, so it can’t run.',
     'The folder is missing on the bot’s owner’s computer.',
     'Codex ran into an error, so Scout stopped. Send again to retry.',
+    'Claude can’t use this chat’s model, so Scout stopped. The bot’s owner can pick another model in Orca.',
     'Lost track of this on the bot’s owner’s Mac. It may still finish. Check Orca.',
     'Scout is paused. Turn it back on in Orca.',
     'Scout is paused. Ask the bot’s owner to turn it back on.'

@@ -6,7 +6,7 @@ import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
 import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
-import { agentSessionStoreRowChanges } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import { agentSessionStoreRowChanges } from '../../../native-chat/agent-session-journal/writing/journal-writer-store-row-changes'
 import {
   applyAgentSessionStoreCacheRows,
   copyAgentSessionStoreCache,

@@ -38,16 +38,21 @@ const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
 const inFlightAdminFingerprintProbes = new Map<string, Promise<WorktreeAdminProbeResult>>()
 const lastFingerprintUnknownWarnAt = new Map<string, number>()
 
+// Allow one primary row in addition to the linked worktrees.
+export function skipsOversizedAdminProbe(previous?: WorktreeCatalogObservation): boolean {
+  return (
+    previous?.adminFingerprint === null &&
+    previous.outcome.kind === 'rows' &&
+    previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
+  )
+}
+
 /** Local-admin verifier shared by desktop and runtime catalog readers of one repo. */
 export function createLocalAdminFingerprintVerifier(
   repo: Pick<Repo, 'id' | 'path'>,
   previous?: WorktreeCatalogObservation
 ): WorktreeCatalogVerifier {
-  // Allow one primary row. If Git reports a smaller catalog, the next read can fingerprint it again.
-  const skipProbe =
-    previous?.adminFingerprint === null &&
-    previous.outcome.kind === 'rows' &&
-    previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
+  const skipProbe = skipsOversizedAdminProbe(previous)
   return {
     get ceilingMs(): number {
       return staggeredReconcileCeilingMs(repo.id)

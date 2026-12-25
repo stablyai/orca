@@ -1,12 +1,10 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 // @vitest-environment happy-dom
 import { vi, type Mock } from 'vitest'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
 import {
   CreateIntentParams,
-  SetOptionParams,
   SendParams
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -248,56 +246,3 @@ export {
   draft,
   startLegacyActionLaunch
 }
-
-export function legacyAction(
-  explicit: Record<string, string> | undefined,
-  write: (key: string, value: string) => Promise<unknown>,
-  executionHostId: ExecutionHostId = 'local',
-  agent: 'claude' | 'codex' = 'codex'
-) {
-  const create = deferred<unknown>()
-  mocks.supports.mockResolvedValue(false)
-  mocks.call.mockImplementation(async (_target, method, params) => {
-    if (method === 'agentSession.create') {
-      return create.promise
-    }
-    if (method === 'agentSession.setOption') {
-      const { key, value } = SetOptionParams.parse(params)
-      return write(key, value)
-    }
-    if (method === 'agentSession.history') {
-      return { ok: true, page: { ...created().value.page, fence: 2 } }
-    }
-    const send = SendParams.parse(params)
-    return {
-      ok: true,
-      value: {
-        clientMessageId: send.envelope.clientOperationId,
-        submission: submission(send.envelope.clientOperationId)
-      }
-    }
-  })
-  const launch = startStructuredAgentLaunch('workspace-1', agent, {
-    requestId: createNonSecureContextUuid(),
-    executionHostId,
-    prompt: 'opening text',
-    ...(explicit ? { launchOptions: explicit } : {}),
-    ...(executionHostId !== 'local' ? { hostSeedOptions: { model: 'gpt-5.5' } } : {})
-  })
-  mocks.inventory.mockResolvedValue([
-    { worktree: 'workspace-1', tabs: [{ type: 'agent-session', sessionId: launch.sessionId }] }
-  ])
-  return { launch, create }
-}
-export const acceptedOption = (key: string, value: string) => ({
-  ok: true,
-  value: { key, value, options: { [key]: value } }
-})
-export const refusedOption = {
-  ok: false,
-  refusal: { code: 'agent_session_operation_invalid', details: { reason: 'optionRejected' } }
-}
-export const optionCalls = () =>
-  mocks.call.mock.calls
-    .filter(([, method]) => method === 'agentSession.setOption')
-    .map(([, , params]) => SetOptionParams.parse(params))

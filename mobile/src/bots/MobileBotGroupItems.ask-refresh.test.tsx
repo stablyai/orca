@@ -13,6 +13,7 @@ import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './items/phone-ne
 vi.mock('react-native', () => ({
   View: 'View',
   Text: 'Text',
+  Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
   StyleSheet: { create: (x: unknown) => x, hairlineWidth: 1 },

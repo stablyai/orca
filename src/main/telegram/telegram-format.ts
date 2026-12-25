@@ -10,6 +10,7 @@ export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
 const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
+const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 // Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
 // closes (`**1**st`).
 const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
@@ -27,10 +28,10 @@ function escapeAttr(url: string): string {
 }
 
 function formatInlineMarkdown(raw: string): string {
-  const codePlaceholders: string[] = []
+  const codeSpans: string[] = []
   let text = replaceInlineCodeSpans(raw, (code) => {
-    const idx = codePlaceholders.length
-    codePlaceholders.push(`<code>${escapeTelegramHtml(code)}</code>`)
+    const idx = codeSpans.length
+    codeSpans.push(escapeTelegramHtml(code))
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
@@ -39,7 +40,12 @@ function formatInlineMarkdown(raw: string): string {
       return label
     }
     const idx = linkPlaceholders.length
-    linkPlaceholders.push(`<a href="${escapeAttr(url)}">${formatInlineEmphasis(label)}</a>`)
+    // Why: Telegram takes only one of code and a link on the same text, and drops the link.
+    const plainLabel = formatInlineEmphasis(label).replace(
+      CODE_PLACEHOLDER,
+      (_m, i: string) => codeSpans[Number(i)] ?? ''
+    )
+    linkPlaceholders.push(`<a href="${escapeAttr(url)}">${plainLabel}</a>`)
     return `\uE000LINK${idx}\uE001`
   })
   text = formatInlineEmphasis(text)
@@ -48,8 +54,8 @@ function formatInlineMarkdown(raw: string): string {
     (_m, i: string) => linkPlaceholders[Number(i)] ?? ''
   )
   text = text.replace(
-    /\uE000CODE(\d+)\uE001/g,
-    (_m, i: string) => codePlaceholders[Number(i)] ?? ''
+    CODE_PLACEHOLDER,
+    (_m, i: string) => `<code>${codeSpans[Number(i)] ?? ''}</code>`
   )
   return text
 }

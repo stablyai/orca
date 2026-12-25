@@ -29,16 +29,16 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { applyJournalDomainControlCommand } from '../native-chat/agent-session-journal/journal-domain-control-command'
-import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
-import { applyJournalDomainItem } from '../native-chat/agent-session-journal/journal-domain-item'
-import { readJournalDomainOperationWindow } from '../native-chat/agent-session-journal/journal-domain-operation-window'
-import { applyJournalDomainQueueCommand } from '../native-chat/agent-session-journal/journal-domain-queue-command'
+import { applyJournalDomainControlCommand } from '../native-chat/agent-session-journal/writing/journal-domain-control-command'
+import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
+import { applyJournalDomainItem } from '../native-chat/agent-session-journal/items/journal-domain-item'
+import { readJournalDomainOperationWindow } from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
+import { applyJournalDomainQueueCommand } from '../native-chat/agent-session-journal/queued-messages/journal-domain-queue-command'
 import { journalDomainQueueRow } from '../native-chat/agent-session-journal/journal-domain-queue-rows'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
-import { nextJournalDomainQueueCard } from '../native-chat/agent-session-journal/journal-domain-submission-consume'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
+import { nextJournalDomainQueueCard } from '../native-chat/agent-session-journal/submissions/journal-domain-submission-consume'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
+import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import Database from '../sqlite/sync-database'
 import {
   replyEventsOf,

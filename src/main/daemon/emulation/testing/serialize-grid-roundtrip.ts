@@ -43,7 +43,7 @@ export type SerializeCheckResult = {
   trailingBackgroundRows: boolean[]
   /** outputs[serializerName][variant] */
   outputs: Record<string, string[]>
-  /** First I2 diff per serializer (cells, cursor, buffer, modes); null = faithful. */
+  /** First replayed-state diff per serializer (cells, cursor, buffer, modes); null = faithful. */
   gridDiff: Record<string, GridDiff | null>
   /** Track isWrapped metadata separately from the current painted grid. */
   wrapDiff: Record<string, GridDiff | null>
@@ -308,7 +308,7 @@ function i1Applies(check: SerializeCheckResult): boolean[] {
   return check.overlong.map((overlong, v) => !overlong && !check.trailingBackgroundRows[v])
 }
 
-/** Per variant: I1 applies, yet the bytes changed. */
+/** Per variant: byte identity applies, yet the bytes changed. */
 function i1BytesDifferByVariant(check: SerializeCheckResult): boolean[] {
   return i1Applies(check).map(
     (applies, v) => applies && check.outputs.old![v] !== check.outputs.new![v]

@@ -1,4 +1,4 @@
-// Decision 4 with the bridge offline: the WSL hosts switch off means no host is connected. Turning
+// With the bridge offline, the WSL hosts switch off means no host is connected. Turning
 // it off mid-run disconnects live hosts, and runtime calls are refused even for a host that was
 // Ready. Also a folder workspace's background launch scope refuses with the offline kind.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -102,7 +102,7 @@ describe("a folder workspace's background launch scope", () => {
   const FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes'
   class Probe extends OrcaRuntimeService {
     scope(selector: string) {
-      return this.resolveFolderWorkspaceLaunchScope(selector)
+      return this.workspaceSelection.folderLaunchScope(selector)
     }
   }
 

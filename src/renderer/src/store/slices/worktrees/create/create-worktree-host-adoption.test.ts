@@ -46,7 +46,9 @@ describe('createWorktree host ownership adoption', () => {
     const store = createTestStore()
     seedStore(store, runtimeOwnedRepoState(ENV_ID, REPO_ID, '/workspace/repo'))
 
-    const result = await store.getState().createWorktree(REPO_ID, 'feat', undefined, 'skip')
+    const result = await store
+      .getState()
+      .createWorktree({ repoId: REPO_ID, name: 'feat', setupDecision: 'skip' })
 
     expect(result.worktree.hostId).toBe('runtime:env-remote-1')
   })
@@ -63,7 +65,9 @@ describe('createWorktree host ownership adoption', () => {
     const store = createTestStore()
     seedStore(store, runtimeOwnedRepoState(ENV_ID, REPO_ID, '/workspace/repo'))
 
-    const result = await store.getState().createWorktree(REPO_ID, 'feat', undefined, 'skip')
+    const result = await store
+      .getState()
+      .createWorktree({ repoId: REPO_ID, name: 'feat', setupDecision: 'skip' })
 
     expect(result.worktree.hostId).toBe('ssh:box-1')
     expect(result.worktree.runtimeOwnerEnvironmentId).toBe('env-remote-1')

@@ -1,11 +1,11 @@
-import { useAgentStatus, useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
+import { useShallow } from '@/store/shallow'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { asyncQuestionSourceScope } from '../../../../../shared/native-chat/input/native-chat-ask'
 import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
 import { useNativeChatPromptCardPresentation } from './use-native-chat-prompt-card-presentation'
 import { useMemo, useSyncExternalStore } from 'react'
 import { parseTerminalChoicePrompt } from '../../../../../shared/native-chat/input/native-chat-terminal-choice-prompt'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import {
@@ -35,15 +35,18 @@ export function useNativeChatInteractivePromptCard({
   transcriptSettled: boolean
   transcriptAsk?: AskPrompt | null
 }): InteractivePromptCard {
-  const interactivePrompt = useAgentStatus(paneKey)?.interactivePrompt ?? null
-  // Read toolName only beside a prompt for parser dispatch; ordinary tool changes would rerender the whole pane.
-  const interactiveToolName = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) => {
-    const entry = agentStatusByPaneKey.get(paneKey)
-    return entry?.interactivePrompt ? (entry.toolName ?? null) : null
-  })
-  const agent = useAgentStatus(paneKey)?.agentType
-  const waiting = useAgentStatusSelector(paneKey, isAgentWaiting)
-  const reportedApproval = useAgentStatusSelector(paneKey, programReportedApproval)
+  const { interactivePrompt, interactiveToolName, agent, waiting, reportedApproval } =
+    useAgentStatusSelector(
+      paneKey,
+      useShallow((entry) => ({
+        interactivePrompt: entry?.interactivePrompt ?? null,
+        // Tool names only affect parser dispatch while a prompt is present.
+        interactiveToolName: entry?.interactivePrompt ? (entry.toolName ?? null) : null,
+        agent: entry?.agentType,
+        waiting: isAgentWaiting(entry),
+        reportedApproval: programReportedApproval(entry)
+      }))
+    )
   const card = useMemo(
     () =>
       resolveNativeChatInteractivePromptCard({

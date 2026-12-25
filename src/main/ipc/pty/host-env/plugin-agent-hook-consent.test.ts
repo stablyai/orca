@@ -51,7 +51,7 @@ import {
 import { refreshInstalledOpenCodeStatusPlugins } from '../../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import type { LocalPtyProviderOptions } from '../../../providers/local-pty/local-pty-provider-types'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { configureLocalPtyProvider } from '../provider/local-configure'
 import { buildPtyHostEnv } from './assembly'
 import { resolvePtySpawnHostEnv } from './spawn-host-env'

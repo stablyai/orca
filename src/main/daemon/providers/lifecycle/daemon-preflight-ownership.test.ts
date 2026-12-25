@@ -84,7 +84,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
   const tokenPath = getDaemonTokenPath(dir)
   const pidPath = getDaemonPidPath(dir)
   try {
-    // M1: EPERM on signal 0 immediately returns 'unknown' without invoking ps (neither match nor mismatch).
+    // EPERM on signal 0 immediately returns 'unknown' without invoking ps (neither match nor mismatch).
     const killEpermM1 = vi.spyOn(process, 'kill').mockImplementation(() => {
       throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
     })
@@ -109,7 +109,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       psEpermM1.mockRestore()
     }
 
-    // M2: stale PID file with inspected ESRCH still refuses manual launch when final socket probe is 'unknown'.
+    // Stale PID file with inspected ESRCH still refuses manual launch when final socket probe is 'unknown'.
     const deadM2 = { pid: 9_222, startedAtMs: 1_000, launchNonce: 'r36-m2-unknown-probe' }
     await rm(pidPath, { force: true })
     publishDaemonPidFile(pidPath, deadM2)
@@ -128,7 +128,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       killEsrchM2.mockRestore()
     }
 
-    // H1 (watched clean PID reuse on missing pidPath): watched exit satisfies expectedOwner absence.
+    // Watched clean PID reuse on missing pidPath: watched exit satisfies expectedOwner absence.
     const reusedA = { pid: 9_223, startedAtMs: 1_000, launchNonce: 'r36-h1-reused' }
     await rm(pidPath, { force: true })
     const reusedChild = new EventEmitter()
@@ -153,7 +153,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       clearDaemonExitRecords()
     }
 
-    // Round 36 M3 + Round 37 H1: live approved A is NOT forgotten AND NOT reported absent when adoption
+    // Live approved A is NOT forgotten AND NOT reported absent when adoption
     // reads and reclaims a different previous-boot dead record X.
     const liveApprovedA = { pid: 9_230, startedAtMs: 2_000, launchNonce: 'r36-m3-live-A' }
     const deadPrevX = {
@@ -198,7 +198,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       identityM3Live.mockRestore()
     }
 
-    // H2: two consecutive automatic recoveries with live/EPERM A and torn pidPath MUST NOT flush died_respawn
+    // Two consecutive automatic recoveries with live/EPERM A and torn pidPath MUST NOT flush died_respawn
     // on the first ownership refusal, MUST preserve knownOwner=A and torn pidPath on the second call,
     // and MUST report & consume a real intervening exit 139 once A actually dies.
     const h2Owner = { pid: 9_240, startedAtMs: 1_000, launchNonce: 'r36-h2-live-A' }
@@ -279,10 +279,9 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       clearDaemonExitRecords()
     }
 
-    // Round 37 H2 + M2:
-    // - H2: fresh handle A (failed first hello while authInc is still older X) stays the guard owner across
+    // - Fresh handle A (failed first hello while authInc is still older X) stays the guard owner across
     //   consecutive refusals (never falls back to X or null) and preserves torn pidPath.
-    // - M2: verified exit 139 on A flushes & consumes on an ordinary second DaemonEndpointOwnershipError.
+    // - Verified exit 139 on A flushes & consumes on an ordinary second DaemonEndpointOwnershipError.
     const oldX = { pid: 9_250, startedAtMs: 1_000, launchNonce: 'r37-old-X' }
     const freshA = { pid: 9_251, startedAtMs: 2_000, launchNonce: 'r37-fresh-A' }
     const childA37 = new EventEmitter()
@@ -349,7 +348,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       expect(track37).not.toHaveBeenCalled()
       expect(existsSync(pidPath)).toBe(true)
 
-      // M2: freshA now crashes with code 139, and the next call ALSO rejects with ordinary ownership error ->
+      // freshA now crashes with code 139, and the next call ALSO rejects with ordinary ownership error ->
       // verified code 139 MUST flush & consume immediately.
       a37Dead = true
       childA37.emit('exit', 139, null)
@@ -364,8 +363,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       clearDaemonExitRecords()
     }
 
-    // Round 37 H3 + M1(a) + M1(b):
-    // H3: non-idle waitForProcessExit with 'unknown' socket probe rejects with DaemonEndpointOwnershipError.
+    // Non-idle waitForProcessExit with 'unknown' socket probe rejects with DaemonEndpointOwnershipError.
     const probeUnknown = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('unknown')
     try {
       await expect(
@@ -385,7 +383,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       probeUnknown.mockRestore()
     }
 
-    // M1(a): non-idle waitForProcessExit with dead socket + live B in pidPath + ESRCH dead A notifies onTargetStopped
+    // Non-idle waitForProcessExit with dead socket + live B in pidPath + ESRCH dead A notifies onTargetStopped
     // and rejects with DaemonEndpointOwnershipError.
     const liveB37 = { pid: 9_260, startedAtMs: 3_000, launchNonce: 'r37-live-B' }
     const deadA37 = { pid: 9_261, startedAtMs: 1_000, launchNonce: 'r37-dead-A' }
@@ -420,7 +418,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
       expect(m1aStopped).toBe(1)
 
-      // M1(b): preflight with live B incumbent and ESRCH dead restartOwner A notifies A absent and retains live B before throwing.
+      // Preflight with live B incumbent and ESRCH dead restartOwner A notifies A absent and retains live B before throwing.
       const m1bCalls: {
         id: unknown
         confirmedAbsentOnly?: boolean
@@ -461,7 +459,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       probeMissing.mockRestore()
     }
 
-    // Round 41 H3: Ready child B surviving an ordinary adoption lease failure notifies unprovenLiveOwner
+    // Ready child B surviving an ordinary adoption lease failure notifies unprovenLiveOwner
     // so subsequent missing-endpoint retries still guard B instead of launching a competing daemon C.
     await rm(pidPath, { force: true })
     const liveChildB = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
@@ -500,7 +498,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       }
     }
 
-    // Round 42 (1): Manual cleanup seeing live B after A exited notifies onLiveOwnerObserved(B)
+    // Manual cleanup seeing live B after A exited notifies onLiveOwnerObserved(B)
     // and rejects with DaemonEndpointOwnershipError instead of losing B if pidPath then vanishes.
     const r42DeadA = { pid: 9_401, startedAtMs: 1_000, launchNonce: 'r42-dead-A' }
     const r42LiveB = { pid: 9_402, startedAtMs: 2_000, launchNonce: 'r42-live-B' }
@@ -540,7 +538,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       probeR421.mockRestore()
     }
 
-    // Round 42 (2): Previously unseen PID-only A fails reprobe AFTER B authenticates mid-wait;
+    // Previously unseen PID-only A fails reprobe AFTER B authenticates mid-wait;
     // B stays ranked ahead of A, and even after A exits B remains the active guard owner.
     const r42UnseenA = { pid: 9_410, startedAtMs: 2_000, launchNonce: 'r42-unseen-A' }
     const r42AuthB = { pid: 9_411, startedAtMs: 1_500, launchNonce: 'r42-auth-B' }
@@ -590,7 +588,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       cleanupRelocatedSocketDir(guardDir)
     }
 
-    // Round 42 (3): B authenticates mid-health-probe AFTER caller guard snapshot -> launcher rechecks
+    // B authenticates mid-health-probe AFTER caller guard snapshot -> launcher rechecks
     // getKnownOwner before spawning and refuses with DaemonEndpointOwnershipError instead of launching C.
     const r42MidB = { pid: 9_420, startedAtMs: 2_000, launchNonce: 'r42-mid-B' }
     await rm(pidPath, { force: true })
@@ -619,7 +617,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       spawnR423.mockRestore()
     }
 
-    // Round 42 (4): Ready child B cleanup throws EPERM -> launcher still records unprovenLiveOwner(B).
+    // Ready child B cleanup throws EPERM -> launcher still records unprovenLiveOwner(B).
     await rm(pidPath, { force: true })
     const liveChildR42 = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
       stdio: 'ignore',
@@ -657,7 +655,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       }
     }
 
-    // Round 42 (5): Direct preserveDaemon ENOENT after 2-session count retains preflight-only B on retry
+    // Direct preserveDaemon ENOENT after 2-session count retains preflight-only B on retry
     // and emits NO false died_respawn for authenticated live B.
     const r42BusyB = { pid: 9_430, startedAtMs: 2_000, launchNonce: 'r42-busy-B' }
     await rm(pidPath, { force: true })
@@ -705,7 +703,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       trackR425.mockRestore()
     }
 
-    // Round 43 (1): assertNoLiveGuardBeforeSpawn clears dead X AND keeps looping to catch live B.
+    // assertNoLiveGuardBeforeSpawn clears dead X AND keeps looping to catch live B.
     const r43DeadX = { pid: 9_440, startedAtMs: 2_000, launchNonce: 'r43-dead-X' }
     const r43LiveB = { pid: 9_441, startedAtMs: 1_000, launchNonce: 'r43-live-B' }
     const spawnerR431 = new DaemonSpawner({
@@ -736,7 +734,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       killR431.mockRestore()
     }
 
-    // Round 43 (2): launchDaemonChild runs beforeSpawn synchronously after async scope probe,
+    // launchDaemonChild runs beforeSpawn synchronously after async scope probe,
     // refusing to spawn a child when B authenticates during prep/scope probe.
     const r43ScopeB = { pid: 9_442, startedAtMs: 2_000, launchNonce: 'r43-scope-B' }
     const spawnerR432 = new DaemonSpawner({
@@ -766,7 +764,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       identityKillR432.mockRestore()
     }
 
-    // Round 43 (4): Adoption authenticated B while pidRecord is A -> failed reprobe retains only B;
+    // Adoption authenticated B while pidRecord is A -> failed reprobe retains only B;
     // an unverified PID record never becomes a launch guard.
     const r43AuthB = { pid: 9_445, startedAtMs: 2_000, launchNonce: 'r43-auth-B' }
     const r43PidA = { pid: 9_446, startedAtMs: 1_000, launchNonce: 'r43-pid-A' }
@@ -798,7 +796,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
     ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
     expect(r43Retained).toEqual([r43AuthB])
 
-    // Round 43 (5): Both PID reads and adoptionIdentity are null, 2 live sessions counted, preserveDaemon
+    // Both PID reads and adoptionIdentity are null, 2 live sessions counted, preserveDaemon
     // throws ENOENT -> converted to DaemonEndpointOwnershipError so no false died_respawn emits for live B.
     const r43KnownB = { pid: 9_447, startedAtMs: 2_000, launchNonce: 'r43-known-B' }
     await rm(pidPath, { force: true })
