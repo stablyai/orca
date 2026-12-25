@@ -82,7 +82,7 @@ export const createReviewThreadActions = (
           )
           ok =
             requestContext.target.kind === 'environment'
-              ? await callRuntimeRpc<boolean>(
+              ? await callRuntimeRpc(
                   { kind: 'environment', environmentId: requestContext.target.environmentId },
                   'github.resolveReviewThread',
                   {
