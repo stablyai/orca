@@ -35,7 +35,6 @@ export type TrackedAntigravityChild = {
   tail: FileTail
   stepCursor: number
   dependents: AntigravityChildDependents
-  dependentsHydrationEndOffset?: number
   subagentKilledStat?: SubagentKilledStat
   killReadFailures?: number
   stopAllFenceOffset?: number
@@ -52,7 +51,6 @@ export const shouldCompleteRepliedSubagent = (child: TrackedAntigravityChild): b
   child.repliedToParent &&
   child.turnEnded &&
   !child.needsPostReplyDrain &&
-  child.dependentsHydrationEndOffset === undefined &&
   !hasOpenAntigravityChildDependents(child.dependents) &&
   child.tail.offset >= child.tail.size &&
   child.tail.remainder.length === 0

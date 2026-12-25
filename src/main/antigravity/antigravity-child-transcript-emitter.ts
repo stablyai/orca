@@ -12,10 +12,7 @@ import {
   type PendingChildEmit,
   type TrackedAntigravityChild
 } from './antigravity-child-state'
-import {
-  drainChildTranscript,
-  hydrateChildDependentsBeforeOffset
-} from './antigravity-child-transcript-codec'
+import { drainChildTranscript } from './antigravity-child-transcript-codec'
 
 export { hasPendingChildEmit, type PendingChildEmit }
 
@@ -126,34 +123,10 @@ export function createAntigravityChildTranscriptEmitter(deps: {
     if (child.pendingEmit && !flushPendingEmit(child)) {
       return false
     }
-    const transcriptPath = antigravityTranscriptPath(brainDir, child.id)
-    if (child.dependentsHydrationEndOffset !== undefined) {
-      try {
-        const hydration = await hydrateChildDependentsBeforeOffset(
-          transcriptPath,
-          child.dependentsHydrationEndOffset,
-          (entry) => observeAntigravityChildDependentEntry(child.dependents, entry)
-        )
-        if (isDisposed()) {
-          return false
-        }
-        if (hydration.status !== 'hydrated') {
-          recordFinalDrainFailure(child)
-          return false
-        }
-        if (hydration.remainder.length > 0 && child.tail.remainder.length === 0) {
-          child.tail.remainder = hydration.remainder
-        }
-        child.dependentsHydrationEndOffset = undefined
-      } catch {
-        recordFinalDrainFailure(child)
-        return false
-      }
-    }
     let drained
     try {
       drained = await drainChildTranscript(
-        transcriptPath,
+        antigravityTranscriptPath(brainDir, child.id),
         child.id,
         child.tail,
         child.stepCursor,

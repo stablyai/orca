@@ -5,14 +5,12 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { ToolKind } from '../acp/generated/acp-protocol.generated'
 import {
-  emptyFileTail,
   readAppendedLinesResult,
   type FileTail,
   type FileTailReadStatus
 } from './antigravity-brain-paths'
 
 const MAX_TITLE_PREVIEW_CHARS = 80
-const HYDRATE_CHUNK_BYTES = 2 * 1024 * 1024
 
 const CHILD_TRIGGER_TOOLS = new Set([
   'swarm',
@@ -192,32 +190,6 @@ export function buildChildStepUpdates(
     })
   }
   return updates
-}
-
-export async function hydrateChildDependentsBeforeOffset(
-  transcriptPath: string,
-  endOffset: number,
-  onEntry: (entry: TranscriptLine) => void
-): Promise<{ status: 'hydrated'; remainder: Buffer } | { status: 'missing' | 'unobserved' }> {
-  if (endOffset <= 0) {
-    return { status: 'hydrated', remainder: Buffer.alloc(0) }
-  }
-  const scanTail = emptyFileTail()
-  while (scanTail.offset < endOffset) {
-    const remaining = Math.min(endOffset - scanTail.offset, HYDRATE_CHUNK_BYTES)
-    const prevOffset = scanTail.offset
-    const { lines, status } = await readAppendedLinesResult(transcriptPath, scanTail, remaining)
-    if (status === 'missing' || status === 'unobserved') {
-      return { status }
-    }
-    for (const entry of parseTranscriptLines(lines)) {
-      onEntry(entry)
-    }
-    if (scanTail.offset <= prevOffset || scanTail.offset >= scanTail.size) {
-      break
-    }
-  }
-  return { status: 'hydrated', remainder: scanTail.remainder }
 }
 
 export async function drainChildTranscript(

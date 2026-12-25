@@ -1,59 +1,43 @@
-// Track open nested subagents and non-daemon background tasks inside a child transcript so a
-// subagent is not marked completed right after a progress reply while its own dependents still run.
+// Track open nested subagents and non-daemon, non-repeating background tasks from new child
+// transcript entries so a replied subagent is not marked completed before its own work settles.
 
 import { unquoteTranscriptArg, type TranscriptLine } from './antigravity-child-transcript-codec'
 
-const MAX_KNOWN_NESTED_SUBAGENTS = 128
-const MAX_PENDING_TOOL_STEPS = 64
+const MAX_PENDING_STEPS = 64
 const MESSAGE_HEADER_LINE = /^\[Message\](?=\s|$)/m
 const SYSTEM_MESSAGE_CLOSE = '</system_message>'
 const SPAWN_RESULT_LINE = /^Created the following subagent:/m
 const BACKGROUND_TASK_LINE = /^Tool is running as a background task with task id:\s*([^\s\r\n]+)/m
+const TASK_ID_PATTERN = /(?:^|\/)task-\d+$/
 const SUBAGENT_KILL_CONFIRMED = /^(?:Successfully killed \d+ subagent|No active subagents)/m
 const TASK_KILL_CONFIRMED = /^Task "([^"\r\n]+)" (?:cancell?ed|is not running)\b/m
-const SEND_MESSAGE_CONFIRMED = /^Message sent to "([^"\r\n]+)"\./m
-const TASK_TERMINAL_NOTICE =
-  /^Task id "([^"\r\n]+)" (?:finished|was canceled|was cancelled|failed|timed out)(?: with (?:result|error):|\.)?/
 const STILL_RUNNING_NOTICE = /^Background command is still running after \d+[a-z]*:(?:\s|$)/
+const TASK_ONLY_STOP_NOTICE = /^\[Notice\] All your background tasks have been stopped\b/
 const SUBAGENT_IDLE_NOTICE = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i
 const SUBAGENT_ERROR_NOTICE =
   /^The subagent\b[^\n]{0,512}?\bwith id\s+"?([A-Za-z0-9-]{1,128})"?\s+encountered an error and has either stopped or failed to start execution/i
 
-type PendingToolAction =
-  | { kind: 'background-task'; isDaemon: boolean; oneShot: boolean }
-  | { kind: 'kill-subagents'; ids?: readonly string[] }
-  | { kind: 'kill-task'; taskId: string }
-  | { kind: 'send-message'; recipient: string }
+type PendingStepAction = 'skip' | 'kill-all' | readonly string[]
 
 export type AntigravityChildDependents = {
-  nestedSubagents: Set<string>
-  knownNestedSubagents: Set<string>
-  backgroundTasks: Map<string, { oneShot: boolean }>
-  pendingToolSteps: Map<number, PendingToolAction>
+  openIds: Set<string>
+  pendingSteps: Map<number, PendingStepAction>
 }
 
 export function createAntigravityChildDependents(): AntigravityChildDependents {
   return {
-    nestedSubagents: new Set(),
-    knownNestedSubagents: new Set(),
-    backgroundTasks: new Map(),
-    pendingToolSteps: new Map()
+    openIds: new Set(),
+    pendingSteps: new Map()
   }
 }
 
-export function clearOpenAntigravityChildDependents(dependents: AntigravityChildDependents): void {
-  dependents.nestedSubagents.clear()
-  dependents.backgroundTasks.clear()
-  dependents.pendingToolSteps.clear()
-}
-
 export function clearAntigravityChildDependents(dependents: AntigravityChildDependents): void {
-  clearOpenAntigravityChildDependents(dependents)
-  dependents.knownNestedSubagents.clear()
+  dependents.openIds.clear()
+  dependents.pendingSteps.clear()
 }
 
 export function hasOpenAntigravityChildDependents(dependents: AntigravityChildDependents): boolean {
-  return dependents.nestedSubagents.size > 0 || dependents.backgroundTasks.size > 0
+  return dependents.openIds.size > 0
 }
 
 function isTruthyArg(value: unknown): boolean {
@@ -94,12 +78,12 @@ function parseSystemMessageEnvelope(content: string): { sender?: string; body: s
   return { sender, body }
 }
 
-function recordPendingToolStep(
-  pending: Map<number, PendingToolAction>,
+function recordPendingStep(
+  pending: Map<number, PendingStepAction>,
   stepIndex: number,
-  action: PendingToolAction
+  action: PendingStepAction
 ): void {
-  if (pending.size >= MAX_PENDING_TOOL_STEPS) {
+  if (pending.size >= MAX_PENDING_STEPS) {
     const oldest = pending.keys().next().value
     if (oldest !== undefined) {
       pending.delete(oldest)
@@ -108,37 +92,19 @@ function recordPendingToolStep(
   pending.set(stepIndex, action)
 }
 
-function rememberNestedSubagent(dependents: AntigravityChildDependents, id: string): void {
-  dependents.nestedSubagents.add(id)
-  if (
-    !dependents.knownNestedSubagents.has(id) &&
-    dependents.knownNestedSubagents.size >= MAX_KNOWN_NESTED_SUBAGENTS
-  ) {
-    const oldest = dependents.knownNestedSubagents.values().next().value
-    if (oldest !== undefined) {
-      dependents.knownNestedSubagents.delete(oldest)
+function deleteMatchingIds(openIds: Set<string>, predicate: (id: string) => boolean): void {
+  for (const id of openIds) {
+    if (predicate(id)) {
+      openIds.delete(id)
     }
   }
-  dependents.knownNestedSubagents.add(id)
 }
 
-function isTerminalBackgroundTaskMessage(taskId: string, body: string, oneShot: boolean): boolean {
-  const trimmed = body.trimStart()
-  const terminal = TASK_TERMINAL_NOTICE.exec(trimmed)
-  if (terminal && terminal[1] === taskId) {
-    return true
-  }
-  if (STILL_RUNNING_NOTICE.test(trimmed)) {
-    return false
-  }
-  return oneShot
-}
-
-function recordPlannerToolRequests(
+function recordPlannerStepActions(
   dependents: AntigravityChildDependents,
   entry: TranscriptLine
 ): void {
-  dependents.pendingToolSteps.clear()
+  dependents.pendingSteps.clear()
   if (!entry.tool_calls || entry.step_index === undefined) {
     return
   }
@@ -146,52 +112,24 @@ function recordPlannerToolRequests(
     const call = entry.tool_calls[idx]
     const args = call.args
     const expectedStepIndex = entry.step_index + 1 + idx
-    if (call.name === 'run_command') {
-      recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
-        kind: 'background-task',
-        isDaemon: isTruthyArg(args?.IsDaemon),
-        oneShot: false
-      })
-    } else if (call.name === 'schedule') {
-      recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
-        kind: 'background-task',
-        isDaemon: isTruthyArg(args?.IsDaemon),
-        oneShot: hasDefinedArg(args?.DurationSeconds) && !hasDefinedArg(args?.CronExpression)
-      })
+    if (call.name === 'run_command' && isTruthyArg(args?.IsDaemon)) {
+      recordPendingStep(dependents.pendingSteps, expectedStepIndex, 'skip')
+    } else if (
+      call.name === 'schedule' &&
+      (isTruthyArg(args?.IsDaemon) || hasDefinedArg(args?.CronExpression))
+    ) {
+      recordPendingStep(dependents.pendingSteps, expectedStepIndex, 'skip')
     } else if (call.name === 'manage_subagents' && args) {
       const action = unquoteTranscriptArg(args.Action)
       if (action === 'kill_all') {
-        recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
-          kind: 'kill-subagents'
-        })
+        recordPendingStep(dependents.pendingSteps, expectedStepIndex, 'kill-all')
       } else if (action === 'kill') {
         const ids = [...unquoteTranscriptArg(args.ConversationIds).matchAll(/[0-9a-f-]{36}/gi)].map(
           (match) => match[0]
         )
         if (ids.length > 0) {
-          recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
-            kind: 'kill-subagents',
-            ids
-          })
+          recordPendingStep(dependents.pendingSteps, expectedStepIndex, ids)
         }
-      }
-    } else if (call.name === 'manage_task' && args) {
-      if (unquoteTranscriptArg(args.Action) === 'kill') {
-        const taskId = unquoteTranscriptArg(args.TaskId).trim()
-        if (taskId) {
-          recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
-            kind: 'kill-task',
-            taskId
-          })
-        }
-      }
-    } else if (call.name === 'send_message' && args) {
-      const recipient = unquoteTranscriptArg(args.Recipient).trim()
-      if (recipient) {
-        recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
-          kind: 'send-message',
-          recipient
-        })
       }
     }
   }
@@ -203,60 +141,47 @@ export function observeAntigravityChildDependentEntry(
 ): void {
   const content = entry.content ?? ''
   if (entry.type === 'PLANNER_RESPONSE') {
-    recordPlannerToolRequests(dependents, entry)
+    recordPlannerStepActions(dependents, entry)
     return
   }
 
   if (entry.type === 'GENERIC') {
     const pending =
-      entry.step_index !== undefined ? dependents.pendingToolSteps.get(entry.step_index) : undefined
+      entry.step_index !== undefined ? dependents.pendingSteps.get(entry.step_index) : undefined
     const spawnMarker = SPAWN_RESULT_LINE.exec(content)
     if (spawnMarker) {
       const id = /"conversationId"\s*:\s*"([^"]+)"/.exec(
         content.slice(spawnMarker.index + spawnMarker[0].length)
       )?.[1]
       if (id) {
-        rememberNestedSubagent(dependents, id)
+        dependents.openIds.add(id)
       }
     }
     const taskMatch = BACKGROUND_TASK_LINE.exec(content)
     if (taskMatch) {
-      const taskId = taskMatch[1]
-      const meta = pending?.kind === 'background-task' ? pending : undefined
-      if (entry.step_index !== undefined && entry.status !== 'RUNNING') {
-        dependents.pendingToolSteps.delete(entry.step_index)
+      if (pending !== 'skip') {
+        dependents.openIds.add(taskMatch[1])
       }
-      if (!meta?.isDaemon) {
-        dependents.backgroundTasks.set(taskId, { oneShot: meta?.oneShot === true })
+      if (entry.step_index !== undefined && entry.status !== 'RUNNING') {
+        dependents.pendingSteps.delete(entry.step_index)
       }
       return
     }
     if (entry.status === 'DONE') {
-      if (pending?.kind === 'kill-task') {
-        const killedTask = TASK_KILL_CONFIRMED.exec(content)?.[1]
-        if (killedTask === pending.taskId) {
-          dependents.backgroundTasks.delete(killedTask)
-        }
-      } else if (pending?.kind === 'send-message') {
-        const sentRecipient = SEND_MESSAGE_CONFIRMED.exec(content)?.[1]
-        if (
-          sentRecipient === pending.recipient &&
-          dependents.knownNestedSubagents.has(sentRecipient)
-        ) {
-          dependents.nestedSubagents.add(sentRecipient)
-        }
-      } else if (pending?.kind === 'kill-subagents' && SUBAGENT_KILL_CONFIRMED.test(content)) {
-        if (pending.ids) {
-          for (const id of pending.ids) {
-            dependents.nestedSubagents.delete(id)
-          }
-        } else {
-          dependents.nestedSubagents.clear()
+      const killedTask = TASK_KILL_CONFIRMED.exec(content)?.[1]
+      if (killedTask) {
+        dependents.openIds.delete(killedTask)
+      }
+      if (pending === 'kill-all' && SUBAGENT_KILL_CONFIRMED.test(content)) {
+        deleteMatchingIds(dependents.openIds, (id) => !TASK_ID_PATTERN.test(id))
+      } else if (Array.isArray(pending) && SUBAGENT_KILL_CONFIRMED.test(content)) {
+        for (const id of pending) {
+          dependents.openIds.delete(id)
         }
       }
     }
     if (entry.step_index !== undefined && entry.status !== 'RUNNING') {
-      dependents.pendingToolSteps.delete(entry.step_index)
+      dependents.pendingSteps.delete(entry.step_index)
     }
     return
   }
@@ -267,7 +192,7 @@ export function observeAntigravityChildDependentEntry(
     if (isAuthoritative) {
       const idleId = SUBAGENT_IDLE_NOTICE.exec(body)?.[1]
       if (idleId) {
-        dependents.nestedSubagents.delete(idleId)
+        dependents.openIds.delete(idleId)
         return
       }
       if (
@@ -275,24 +200,28 @@ export function observeAntigravityChildDependentEntry(
         body.includes('stopped due to user force cancellation') ||
         body.includes('stopped due to server restart')
       ) {
-        clearOpenAntigravityChildDependents(dependents)
+        dependents.openIds.clear()
         return
       }
-      if (/^\[Notice\] All your background tasks have been stopped\b/.test(body.trimStart())) {
-        dependents.backgroundTasks.clear()
+      if (TASK_ONLY_STOP_NOTICE.test(body.trimStart())) {
+        deleteMatchingIds(dependents.openIds, (id) => TASK_ID_PATTERN.test(id))
         return
       }
       if (sender?.toLowerCase() === 'system') {
         const failedId = SUBAGENT_ERROR_NOTICE.exec(body)?.[1]
         if (failedId) {
-          dependents.nestedSubagents.delete(failedId)
+          dependents.openIds.delete(failedId)
         }
       }
       return
     }
-    const trackedTask = dependents.backgroundTasks.get(sender)
-    if (trackedTask && isTerminalBackgroundTaskMessage(sender, body, trackedTask.oneShot)) {
-      dependents.backgroundTasks.delete(sender)
+    if (!dependents.openIds.has(sender)) {
+      return
     }
+    if (TASK_ID_PATTERN.test(sender) && STILL_RUNNING_NOTICE.test(body.trimStart())) {
+      return
+    }
+    // Clear tracked tasks on any terminal/timer-fire notice and nested subagents on any reply.
+    dependents.openIds.delete(sender)
   }
 }
