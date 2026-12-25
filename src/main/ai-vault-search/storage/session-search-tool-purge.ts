@@ -3,6 +3,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { reportSessionSearchBackgroundError, traceSessionSearch } from '../session-search-trace'
+import { backfillSessionSearchCjkShadow } from './session-search-cjk-backfill'
 import {
   reclaimSessionSearchFreePages,
   recordSessionSearchDeletedRows
@@ -116,6 +117,8 @@ export class SessionSearchToolPurge {
         if (cursor > start && !this.closed()) {
           writeScannedMark(this.db, cursor)
         }
+        // One-time pass on this same writer-owned maintenance loop; later requests return at once.
+        await backfillSessionSearchCjkShadow(this.db, this.closed)
         if (changed && !this.closed()) {
           await this.compact()
         }
