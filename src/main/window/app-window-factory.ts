@@ -69,14 +69,14 @@ export type OpenAppWindowOptions = {
   restore: AppWindowRestore
   title: () => string
   size: { width: number; height: number; minWidth: number; minHeight: number }
-  // restore: 'own' windows load and save their bounds through these; full windows restored by P4 can pass initialBounds.
+  // restore: 'own' windows load and save their bounds through these; full windows restored from the saved window list can pass initialBounds.
   bounds?: { saved: WindowRect | null | undefined; save: (bounds: WindowRect) => void }
   initialBounds?: WindowRect | null
   initialMaximized?: boolean
   initialFullScreen?: boolean
   /** Initial zoom level applied on dom-ready; defaults to the main window's current zoom. */
   getInitialZoomLevel?: () => number
-  /** When false, caller controls reveal (e.g. O1c waits for transfer commit before raising). Defaults to true. */
+  /** When false, caller controls reveal (e.g. to wait for a transfer commit before raising). Defaults to true. */
   showOnReady?: boolean
   nativeSettings: NativeSettingsProjection | null
   getKeybindings?: () => KeybindingOverrides | undefined

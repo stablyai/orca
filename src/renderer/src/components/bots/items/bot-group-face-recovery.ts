@@ -3,7 +3,7 @@
 // as another view reads it into the shared cache, so a row never keeps an initial beside a shown picture.
 import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import type { BotRef } from '@/lib/bot-hosts'
-import { peekBotUploadSrc, subscribeToBotUploadLoads } from '../bot-avatar-image'
+import { peekBotUploadSrc, subscribeToBotUploadLoads } from '../avatars/bot-avatar-image'
 
 /** One member's picture version in a panel (bot-group-face-pictures.ts). */
 export type FacePicture = {

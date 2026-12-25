@@ -287,16 +287,16 @@ it.each([
     for (const key of [PANE, moved].filter((key) => key !== destination)) {
       expect(server.getStatusSnapshotForPane(key)).toEqual([])
     }
-    expect(server['transcriptPollScheduler'].peek(destination)).toBeUndefined()
+    expect(server['transcriptPolls']['scheduler'].peek(destination)).toBeUndefined()
   }
 )
 
 it('does not create a poll when a working pane without a rollout moves and returns', async () => {
   await startCodex()
   server.transferPaneAuthority(PANE, moved, 'pty-1')
-  expect(server['transcriptPollScheduler'].peek(moved)).toBeUndefined()
+  expect(server['transcriptPolls']['scheduler'].peek(moved)).toBeUndefined()
   server.returnPaneAuthority(PANE, 'pty-1')
-  expect(server['transcriptPollScheduler'].peek(PANE)).toBeUndefined()
+  expect(server['transcriptPolls']['scheduler'].peek(PANE)).toBeUndefined()
   expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
 })
 

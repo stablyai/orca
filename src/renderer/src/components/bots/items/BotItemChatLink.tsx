@@ -1,21 +1,27 @@
+import { useEffect, useRef } from 'react'
 import { ExternalLink, House, MessageSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
-import { openBotSession } from '../bot-session-open'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { openBotItemChat } from './bot-item-chat-open'
 import type { BotItemChatTarget } from './bot-item-chat-target'
 import { useBotItemLinkOpened } from './bot-item-link-opened'
 
 export function BotItemChatLink({
   bot,
+  item,
   chat,
   title
 }: {
   bot: Bot
+  item: Pick<BotItem, 'uid' | 'chat'>
   chat: BotItemChatTarget
   title: string
 }): React.JSX.Element {
   const t = useTranslate()
   const onLinkOpened = useBotItemLinkOpened()
+  const opening = useRef<AbortController | null>(null)
+  useEffect(() => () => opening.current?.abort(), [item.uid])
   const ChatIcon = chat.isHome ? House : MessageSquare
   return (
     <button
@@ -31,8 +37,9 @@ export function BotItemChatLink({
         if (!chat.sessionId) {
           return
         }
-        openBotSession(bot, chat.sessionId)
-        onLinkOpened?.()
+        const controller = new AbortController()
+        opening.current = controller
+        void openBotItemChat(bot, item, chat.sessionId, controller.signal, onLinkOpened)
       }}
     >
       <ChatIcon className="size-3 shrink-0 text-muted-foreground" />
