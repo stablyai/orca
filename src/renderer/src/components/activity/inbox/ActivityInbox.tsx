@@ -33,7 +33,7 @@ import { useActivityThreadActionBindings } from '../thread-list/use-activity-thr
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
-import { withOpenedEntry } from './activity-inbox-opened'
+import { keptItemLeft, withOpenedEntry } from './activity-inbox-opened'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
@@ -156,7 +156,10 @@ export default function ActivityInbox({
         }
         const botOfThread = (thread: AgentPaneThread): Bot | null =>
           botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread)
+        const openedBotKey = opened?.kind === 'item' ? botRefKey(opened.bot) : ''
+        const itemLeft =
+          countedBotsByKey.has(openedBotKey) && itemsByBot.get(openedBotKey)?.current === true
+        return withOpenedEntry(all, opened, allThreads, botOfThread, itemLeft)
       }),
     [
       agentEntries,
@@ -314,14 +317,8 @@ export default function ActivityInbox({
   const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
   // Under Unreads only the reply an item left under reads the bot's list for it; after that the inbox's own list tells.
-  const keptBotKey =
-    unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone)
-      ? botRefKey(opened.bot)
-      : null
-  const keptLeft =
-    keptBotKey === null
-      ? undefined
-      : countedBotsByKey.has(keptBotKey) && itemsByBot.get(keptBotKey)?.current === true
+  const keptPastReply =
+    unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone === true)
   const renderRow = useCallback(
     (entry: ActivityInboxEntry) => (
       <ActivityInboxEntryRow
@@ -330,7 +327,9 @@ export default function ActivityInbox({
         isFirst={entry.key === firstRowKey}
         selected={entry.key === selectedKey}
         popoverOpen={entry.key === popoverItemKey}
-        keptLeft={entry.kind === 'item' && entry.gone ? keptLeft : undefined}
+        keptLeft={
+          entry.kind === 'item' && entry.gone && keptPastReply ? keptItemLeft(entry) : undefined
+        }
         onPopoverOpenChange={handlePopoverOpenChange}
         onClosePopover={closePopover}
         onOpened={keyboard.onOpened}
@@ -341,7 +340,7 @@ export default function ActivityInbox({
       firstRowKey,
       selectedKey,
       popoverItemKey,
-      keptLeft,
+      keptPastReply,
       handlePopoverOpenChange,
       closePopover,
       keyboard.onOpened,
