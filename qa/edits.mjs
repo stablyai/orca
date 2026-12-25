@@ -249,6 +249,12 @@ async function earlywindow(tag, w) {
   await typeIn('new window', 'FIRST '); await q.sleep(1500); await windowsNow('typed in the new window'); await q.sleep(5000)
   const X = await q.win('*'); await X?.ev('setTimeout(()=>location.reload(),100);return 1'); X?.close(); await q.sleep(1500); await typeIn('second window reloaded', 'SECOND '); await q.sleep(1500); log((await q.killApp()).slice(0, 40)); await step('restart', () => q.startApp(tag, off)); await q.sleep(14000); await windowsNow('after a restart'); await allTexts('after a restart', w); await kill()
 }
-const EXTRA = { never, earlywindow, firstmount, downgrade, towindow, selected, real, switching, slow, early, shared, failed, back }
+// an unsaved tab moved to a window of its own, for a file on this computer ('local') or typed on the host after a move ('host')
+async function plainwindow(tag, w, where) {
+  const P = await begin(tag, w), i = where === 'host' ? 2 : 1; if (where === 'host') { await step('move', () => q.moveAll('qarun'), 900); await q.leaveSettings(); await q.sleep(6000); for (const p of P.slice(0, 2)) await step('type on the host ' + p[0], async () => { await openIt(p[2]); const c = [await q.click(TAB)]; await q.sleep(2000); c.push(await q.click(q.rect(VIEW))); await q.sleep(500); await q.type(`HOST-${p[0]} `); return [c, await text()] }) }
+  await q.sleep(6000); await windowsNow('before'); for (const p of P.slice(0, 2)) { await openIt(p[i]); await q.click(TAB); await q.sleep(1500); log(await tabMenu()); log(await menuItem('^Move to New Window')); await q.sleep(9000); await windowsNow(`${where} ${p[0]} tab moved to a new window`) } await q.shot(tag + '-end')
+  await kill(8000); await step('restart', () => q.startApp(tag, off)); await q.sleep(14000); await windowsNow('after a restart'); await allTexts('after a restart', w); await kill()
+}
+const EXTRA = { plainwindow, never, earlywindow, firstmount, downgrade, towindow, selected, real, switching, slow, early, shared, failed, back }
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
 export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => EXTRA[n] ? EXTRA[n]('ed' + id, 'e' + id, ...a) : n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
