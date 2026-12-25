@@ -1270,6 +1270,7 @@
         "update": "Обновление от",
         "message": "Сообщение от",
         "notSentYet": "ещё не отправлено",
+        "workerWaiting": "Ожидание",
         "forItems": "для",
         "notTakenYet": "Ещё не взято в работу",
         "namesAndMore": "{{names}} и ещё {{count}}"
@@ -2669,7 +2670,7 @@
       },
       "workerDock": {
         "starting": "Запуск",
-        "idle": "В ожидании",
+        "idle": "Бездействует",
         "failed": "Ошибка",
         "stopping": "Останавливается…",
         "coordinator": "Ожидает координатора",
@@ -6655,7 +6656,6 @@
       "connect": "Подключить",
       "createWorkspaceIn": "Где создать рабочее пространство",
       "description": "Описание",
-      "keySecurityHint": "Ваш ключ шифруется с помощью хранилища ключей ОС сервера и хранится локально.",
       "linearSettingsLink": "Открыть настройки Linear",
       "linearTeam": "Команда Linear",
       "origin": "Исходный репозиторий",
@@ -6840,7 +6840,6 @@
       "siteUrl": "your-team.atlassian.net",
       "email": "Почта Atlassian",
       "apiToken": "API-токен",
-      "storageHint": "Токен хранится на этом хосте и шифруется, если ОС это поддерживает.",
       "createToken": "Создать API-токен",
       "failed": "Не удалось подключиться",
       "serverNeedsUpdate": "Сначала обновите Orca на этом сервере. Или подключите Jira в Orca на компьютере.",
