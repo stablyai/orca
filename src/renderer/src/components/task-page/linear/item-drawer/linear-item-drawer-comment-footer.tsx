@@ -100,7 +100,13 @@ export function LinearIssueCommentFooter({
       const typed = result as { ok: boolean; id?: string; error?: string }
       if (!typed.ok) {
         reportFailure(typed.error)
-      } else if (mountedRef.current) {
+        return
+      }
+      // An edit undone during the send put the posted text back.
+      if (unsentComments.get(issueId) === body) {
+        unsentComments.delete(issueId)
+      }
+      if (mountedRef.current) {
         setBody((current) => (current === body ? '' : current))
         useAppStore.getState().recordFeatureInteraction('linear-tasks')
         onCommentAdded({

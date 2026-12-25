@@ -92,3 +92,28 @@ it('reports a comment refused after the issue was left and keeps its text for th
   cleanup()
   expect(openIssue('another-issue').box.value).toBe('')
 })
+
+it('does not offer a posted comment again when an edit was undone during the send', async () => {
+  let finishSend: () => void = () => {}
+  vi.mocked(linearAddIssueComment).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finishSend = () => resolve({ ok: true, id: 'comment-1' })
+      })
+  )
+  const openIssue = () =>
+    render(<LinearIssueCommentFooter issueId="issue-edit-undone" onCommentAdded={vi.fn()} />)
+  const box = () => screen.getByPlaceholderText<HTMLTextAreaElement>('Add a comment…')
+  const first = openIssue()
+  fireEvent.change(box(), { target: { value: 'Posted' } })
+  await act(async () => {
+    fireEvent.keyDown(box(), { key: 'Enter', metaKey: true })
+  })
+  fireEvent.change(box(), { target: { value: 'Posted ' } })
+  fireEvent.change(box(), { target: { value: 'Posted' } })
+  await act(async () => finishSend())
+  first.unmount()
+
+  openIssue()
+  expect(box().value).toBe('')
+})
