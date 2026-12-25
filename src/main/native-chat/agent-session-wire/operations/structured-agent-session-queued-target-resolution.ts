@@ -15,6 +15,7 @@ import {
   restoreJournalSqlFailure,
   type JournalWriterSettled
 } from '../../agent-session-journal/journal-sql-failure'
+import { queuedByPersonInOrca } from '../../agent-session-journal/queued-messages/queued-message-table'
 import { clearMatchingStagedTargetOnSwitchFailure } from './structured-agent-session-target-selection'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
@@ -138,7 +139,14 @@ export async function isIndependentTargetlessTurn(
     return false
   }
   if (submission.origin === 'host' && submission.source === undefined) {
-    return body.origin !== undefined && body.origin !== 'restart-continuation'
+    if (body.origin !== undefined) {
+      return body.origin !== 'restart-continuation'
+    }
+    // The queue sends a person's card on without its sender, which only the card still names.
+    const card = submission.queuedMessageId
+      ? await session.journal.queuedMessages.get(submission.queuedMessageId)
+      : null
+    return Boolean(card && queuedByPersonInOrca(card) && card.recovers === undefined)
   }
   return true
 }
