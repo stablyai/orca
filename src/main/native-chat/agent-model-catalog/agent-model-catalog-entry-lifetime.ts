@@ -176,7 +176,9 @@ function writeAgentModelCatalogSuccess(
   const observed =
     (unchanged ? previous : undefined) ??
     (previous && claudeDiscovery && signedOutAddsNothing(previous, success)
-      ? { ...previous, unavailable: true as const }
+      ? previous.unavailable
+        ? previous
+        : { ...previous, unavailable: true as const }
       : undefined) ??
     entryFromSuccess(fingerprint, agent, success, source, accountKnown)
   if (!observed) {

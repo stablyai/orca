@@ -67,6 +67,13 @@ it('keeps a signed-in Claude list, never as verified, until a check adds a model
     expect(ids()).toEqual(['opus', 'gateway'])
     expect(store().verified(store().get('list')!)).toBe(false)
   }
+  let copies = 0
+  Object.defineProperty(store().get('list')!.discovered!.models[0], 'label', {
+    enumerable: true,
+    get: () => `copy ${(copies += 1)}`
+  })
+  await check(signedOut(['opus']))
+  expect(copies).toBe(0)
   await check(signedOut(['opus', 'newer']))
   expect(ids()).toEqual(['opus', 'newer'])
   // That list came from a signed-out check, so the next one replaces it, shorter or not.
