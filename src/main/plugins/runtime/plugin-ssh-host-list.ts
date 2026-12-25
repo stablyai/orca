@@ -15,8 +15,12 @@ export function pluginSshHostName(
 ): string {
   const label = target.label.trim()
   const lower = label.toLowerCase()
-  const addresses = [target.host, target.jumpHost].flatMap((address) =>
-    address?.trim() ? [address.trim().toLowerCase()] : []
+  // A jump host is a list of `[ssh://][user@]host[:port]`.
+  const jumps = (target.jumpHost ?? '')
+    .split(',')
+    .map((hop) => hop.replace(/^\s*(ssh:\/\/)?([^@]*@)?/i, '').replace(/:\d+\s*$/, ''))
+  const addresses = [target.host, ...jumps].flatMap((address) =>
+    address.trim() ? [address.trim().toLowerCase()] : []
   )
   const revealing =
     !label ||

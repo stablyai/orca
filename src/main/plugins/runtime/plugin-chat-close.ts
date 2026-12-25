@@ -3,6 +3,7 @@ import { hasQueuedRecoverableSubmission } from '../../bots/bot-finished-chat-eli
 import { sideChatOwesNoRunsOrAutomations } from '../../bots/bot-side-chat-handover'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { activeSessionWorkspaceId } from '../../runtime/terminal/wait/active-worktree-context-fallback'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
@@ -54,6 +55,8 @@ export async function closeChatForPlugin(
   scope: PluginHostCallScope
 ): Promise<void> {
   await runtime.ensureStructuredAgentSessionHost()
+  const focusNow = () => activeSessionWorkspaceId(runtime.requireStore().getWorkspaceSession?.())
+  const focusedAtStart = focusNow()
   const focused = await runtime.resolveActiveWorktreeContext()
   const chat = pluginOwnedChat(runtime, chatId)
   if (!chat || focused?.worktreeId !== chat.record.location.workspaceId) {
@@ -68,7 +71,7 @@ export async function closeChatForPlugin(
   if (isNeeded(runtime, chat) || (await hasSavedWork(chat))) {
     throw kept
   }
-  let revoked: unknown
+  let refused: unknown
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
     evictedBy: 'plugin-chat-close',
@@ -77,16 +80,19 @@ export async function closeChatForPlugin(
       try {
         scope.signal?.throwIfAborted()
         scope.assertActive()
+        if (focusNow() !== focusedAtStart) {
+          throw pluginChatUnavailable()
+        }
       } catch (error) {
-        revoked = error
+        refused = error
         return false
       }
       const live = work.state === 'idle' ? pluginOwnedChat(runtime, chatId) : null
       return live?.sessionId === sessionId && !isNeeded(runtime, live)
     }
   })
-  if (revoked !== undefined) {
-    throw revoked
+  if (refused !== undefined) {
+    throw refused
   }
   if (!outcome.stopped || !isClosed()) {
     throw kept

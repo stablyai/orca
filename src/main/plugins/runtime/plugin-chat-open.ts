@@ -1,8 +1,9 @@
 import { hasQueuedRecoverableSubmission } from '../../bots/bot-finished-chat-eligibility'
 import { HOST_STATE_PERSON } from '../../bots/team-share/teammate-rules'
-import { readSavedUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { readSavedUsageLimitSweepCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import { structuredSessionOwnedMailboxes } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-target'
 import { StructuredWorkspaceUnavailable } from '../../runtime/session-tabs/chat/structured-workspace-authority'
 import {
   PluginHostCallError,
@@ -12,17 +13,36 @@ import { pluginChatUnavailable, pluginOwnedChat, type PluginOwnedChat } from './
 
 let latestOpen = 0
 
+/** Mail from other agents waits while a chat is closed, and starts its agent once it has a tab. */
+function hasWaitingMail(runtime: OrcaRuntimeService, sessionId: string): boolean {
+  try {
+    const db = runtime.getExistingOrchestrationDb()
+    return (
+      db !== null &&
+      structuredSessionOwnedMailboxes(sessionId, db).some(
+        (mailbox) => db.getUndeliveredUnreadMessages(mailbox).length > 0
+      )
+    )
+  } catch {
+    return true
+  }
+}
+
 /** Whether an open chat would start its agent with nobody asking: a waiting message is sent once the
  *  chat loads, and a usage-limit stop continues by itself once the chat has a tab again. */
-async function openingStartsAgent({ host, store, sessionId }: PluginOwnedChat): Promise<boolean> {
+async function openingStartsAgent(
+  { host, sessionId }: PluginOwnedChat,
+  closed: boolean
+): Promise<boolean> {
   if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return true
   }
-  if (sessionTabPlaceCheck(store)(sessionId) !== 'closed') {
+  if (!closed) {
     return false
   }
   try {
-    return (await readSavedUsageLimitCut(host.deps.journalDatabase, sessionId)) !== null
+    // The sweep that continues chats reads this one; it also sees continues that failed signed out.
+    return (await readSavedUsageLimitSweepCut(host.deps.journalDatabase, sessionId)) !== null
   } catch {
     return true
   }
@@ -34,19 +54,18 @@ export async function openChatForPlugin(
   chatId: string,
   scope: PluginHostCallScope
 ): Promise<boolean> {
-  const turn = ++latestOpen
   await runtime.ensureStructuredAgentSessionHost()
   const chat = pluginOwnedChat(runtime, chatId)
   if (!chat) {
     throw pluginChatUnavailable()
   }
-  if (await openingStartsAgent(chat)) {
-    throw new PluginHostCallError(
-      'conflict',
-      'opening this chat could start its agent; open it in Orca instead'
-    )
-  }
-  const { sessionId, record } = chat
+  const { store, sessionId, record } = chat
+  const isClosed = (): boolean => sessionTabPlaceCheck(store)(sessionId) === 'closed'
+  const wasClosed = isClosed()
+  const startsAgent = new PluginHostCallError(
+    'conflict',
+    'opening this chat could start its agent; open it in Orca instead'
+  )
   const { workspaceId } = record.location
   const location = JSON.stringify(record.location)
   let workspace: Awaited<
@@ -72,9 +91,18 @@ export async function openChatForPlugin(
     if (!current()) {
       throw pluginChatUnavailable()
     }
+    // Closed since the call began: what could start its agent then was not looked for.
+    if (isClosed() && (!wasClosed || hasWaitingMail(runtime, sessionId))) {
+      throw startsAgent
+    }
   }
   let saving: Promise<void> = Promise.resolve()
   try {
+    if (await openingStartsAgent(chat, wasClosed)) {
+      throw startsAgent
+    }
+    check()
+    const turn = ++latestOpen
     await runtime.publishStructuredAgentSessionTab({
       person: HOST_STATE_PERSON,
       workspaceAuthority: {

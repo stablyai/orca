@@ -238,7 +238,7 @@ declare module 'orca/host' {
       result: { closed: true }
       surfaces: "worker"
     }
-    /** Shows one of your chats in Orca's window: reopens its tab if it was closed, then selects it, switching workspace if needed. Never sends anything, starts its agent, raises a window over another app or moves a phone. Desktop app only. `conflict` when opening it could start its agent again (a message is waiting to send, or it stopped at a usage limit); `action_failed` for an unknown chat, an agent in a terminal (use `terminal.focus`), and chats of Orca's own agents or teammates. At most 30 calls a minute. Since host API 1.11. */
+    /** Shows one of your chats in Orca's window: reopens its tab if it was closed, then selects it, switching workspace if needed. Never sends anything, starts its agent, raises a window over another app or moves a phone. Desktop app only. `conflict` when opening it could start its agent again (a message or other agents' mail is waiting, or it stopped at a usage limit); `action_failed` for an unknown chat, an agent in a terminal (use `terminal.focus`), and chats of Orca's own agents or teammates. At most 30 calls a minute. Since host API 1.11. */
     "chat.open": {
       params: { chatId: string }
       result: { shown: boolean }

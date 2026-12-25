@@ -6,7 +6,7 @@ const named = (label: string) =>
     id: 'ssh-1700000000000-ab12',
     label,
     host: 'Build01',
-    jumpHost: 'gate.corp.example'
+    jumpHost: 'me@bastion:22,ssh://gate.corp.example'
   })
 
 describe('the SSH host names plugins see', () => {
@@ -16,6 +16,7 @@ describe('the SSH host names plugins see', () => {
     'BUILD01',
     'My build01 box',
     'via gate.corp.example',
+    'bastion',
     'prod.example.com',
     '10.0.0.5',
     '[fe80::1]:22',

@@ -72,13 +72,16 @@ describe('a plugin acting on chats', () => {
       shown: string[]
       /** Runs after admission, before the tab is recorded. */
       beforePublish: () => void
+      /** Runs while the workspace is looked up. */
+      whileFinding: () => Promise<void>
     } = {
       focused: MINE,
       pinned: false,
       active: true,
       people: ['owner'],
       shown: [],
-      beforePublish: () => {}
+      beforePublish: () => {},
+      whileFinding: async () => {}
     }
     const runtime = asRuntime({
       ensureStructuredAgentSessionHost: async () => {},
@@ -89,11 +92,11 @@ describe('a plugin acting on chats', () => {
           tabs: [{ type: 'agent-session', sessionId: TASK_CHAT, isPinned: state.pinned }]
         })
       },
-      prepareStructuredAgentSessionRevealWorkspace: async () => ({
-        current: () => true,
-        check: () => {},
-        release: () => {}
-      }),
+      requireStore: () => ({ getWorkspaceSession: () => ({ activeWorktreeId: state.focused }) }),
+      prepareStructuredAgentSessionRevealWorkspace: async () => {
+        await state.whileFinding()
+        return { current: () => true, check: () => {}, release: () => {} }
+      },
       publishStructuredAgentSessionTab: async (input: StructuredSessionTabPublicationInput) => {
         state.beforePublish()
         await rig!.host.setSessionTabVisibility(input.sessionId, true, undefined, {
@@ -207,6 +210,26 @@ describe('a plugin acting on chats', () => {
     await r.host.setSessionTabVisibility(TASK_CHAT, false)
     expect(place(TASK_CHAT)).toBe('closed')
 
+    await expect(open(TASK_CHAT)).rejects.toMatchObject({ code: 'conflict' })
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(state.shown).toEqual([])
+  })
+
+  it('will not reopen a chat whose waiting mail would start its agent', async () => {
+    const { d, open, close, place } = await setup()
+    await close(TASK_CHAT)
+    d.insertMessage({
+      from: formatOrcaSessionAddress(testChatId(99)),
+      to: formatOrcaSessionAddress(TASK_CHAT),
+      subject: 'done'
+    })
+    await expect(open(TASK_CHAT)).rejects.toMatchObject({ code: 'conflict' })
+    expect(place(TASK_CHAT)).toBe('closed')
+  })
+
+  it('leaves a chat closed when its owner closes it while it is being opened', async () => {
+    const { r, state, open, place } = await setup()
+    state.whileFinding = () => r.host.setSessionTabVisibility(TASK_CHAT, false).then(() => {})
     await expect(open(TASK_CHAT)).rejects.toMatchObject({ code: 'conflict' })
     expect(place(TASK_CHAT)).toBe('closed')
     expect(state.shown).toEqual([])
