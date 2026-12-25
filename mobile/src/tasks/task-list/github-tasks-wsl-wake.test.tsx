@@ -12,6 +12,7 @@ import type { TaskStreamsModel } from './use-task-streams'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
 import { useMobileTasksTaskPaginationActions } from './use-mobile-tasks-task-pagination-actions'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 vi.mock('react-native', () => ({}))
 vi.mock('../../platform/haptics/haptics', () => ({ triggerError: () => {} }))
@@ -59,10 +60,6 @@ afterEach(() => {
   queryClient?.clear()
   queryClient = null
 })
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function mountTasksHarness(
   repos: RepoSummary[] = [REPO],

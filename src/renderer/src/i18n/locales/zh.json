@@ -7769,7 +7769,8 @@
           "deleteFailed": "Orca 无法从云端删除此内容",
           "deleted": "已从云端删除",
           "moreActions": "{{name}} 的更多操作",
-          "deletePackage": "从云端删除"
+          "deletePackage": "从云端删除",
+          "deleteWithLinks": "连同所有链接一起删除"
         },
         "SkillSharedLinksView": {
           "loading": "正在加载分享链接…",
@@ -14160,6 +14161,7 @@
           "gitRefInvalid": "# 后面的版本不是有效的标签、分支或提交名称",
           "gitRefNotFound": "此仓库中没有名为 {{value0}} 的标签或分支",
           "gitUnreachable": "无法读取此仓库。请检查 URL，以及你的 Git 账户是否有访问权限",
+          "gitConnectionFailed": "无法连接。请检查 URL 和网络连接",
           "resolvedLatestTag": "将安装最新版本 {{value0}}（提交 {{value1}}）",
           "resolvedTag": "将安装 {{value0}}（提交 {{value1}}）",
           "resolvedBranch": "将安装分支 {{value0}} 的当前状态（提交 {{value1}}）",
@@ -22101,6 +22103,7 @@
         "argumentsUnsupportedOption": "已保存的参数包含不支持的选项（{{option}}）",
         "hostFault": "Orca 遇到问题，因此此操作未完成",
         "hostFaultTryAgain": "Orca 遇到问题，因此此操作未完成，请重试",
+        "hostDiskFull": "运行此聊天的电脑磁盘已满，{{agent}} 已停止",
         "hostStopped": "{{agent}} 始终未完成启动，因此 Orca 已将其停止",
         "providerRateLimited": "{{agent}} 已被限流，正在重试",
         "providerRetrying": "{{agent}} 遇到临时问题，正在重试",
@@ -22655,9 +22658,6 @@
         "openTerminal": "在终端中回答",
         "recommended": "推荐",
         "stepOf": "第 {{value0}} 个，共 {{value1}} 个",
-        "answered": "已回答",
-        "previous": "上一个问题",
-        "nextQuestion": "下一个问题",
         "back": "返回",
         "skipAndSubmit": "跳过并提交",
         "questionStepLabel": "{{value0}}，第 {{value1}} 个，共 {{value2}} 个",
@@ -22849,6 +22849,7 @@
         "forkedFromUnknown": "分支来源：另一个聊天",
         "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
         "antigravityOutdated": "你的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在你发送下一条消息后才会显示。请运行“agy update”，然后开始新的对话。",
+        "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒工作，请开始新聊天",
         "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
         "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
@@ -22966,7 +22967,10 @@
         "ran_one": "已运行 {{count}} 个子智能体",
         "role": {
           "generalPurpose": "通用"
-        }
+        },
+        "loadingSteps": "正在加载步骤…",
+        "earlierSteps": "未显示更早的步骤",
+        "stepsUnread": "无法读取其步骤"
       },
       "drop": {
         "messageTitle": "拖放以附加到此消息",
@@ -23044,6 +23048,22 @@
         "last-check": "上次目标检查",
         "set": "目标",
         "checks_one": "{{count}} 项检查"
+      },
+      "piGoal": {
+        "label": "目标",
+        "statusLabel": "状态",
+        "objectiveLabel": "目标",
+        "usageLabel": "用量",
+        "tokenUsage": "{{used}} / {{budget}} 个 Token",
+        "status": {
+          "active": "进行中",
+          "continuation": "继续中",
+          "paused": "已暂停",
+          "resumed": "已恢复",
+          "cleared": "已清除",
+          "budgetLimited": "已达预算上限",
+          "complete": "已达成"
+        }
       },
       "fileLinks": {
         "notFound": "未找到文件：{{value0}}",
@@ -23526,6 +23546,8 @@
         "tooltip": "从此回复创建分支。新聊天将包含本轮结束前的完整回复",
         "unconfirmed": "{{agent}} 无法确认是否已创建分支",
         "unconfirmedDetail": "它可能已经打开。请先检查会话历史，再创建分支",
+        "sourceRuns": "工作者仍向原聊天汇报",
+        "sourceRunsDetail": "{{runs}} 的工作者提问和汇报仍留在那里。如需改从分支进行协调，请让它运行 {{command}}。之后该分支会释放它协调的其他运行",
         "failed": "{{agent}} 无法从此聊天创建分支",
         "hostUnsupported": "此主机运行的是旧版 Orca。请更新主机上的 Orca 后重试",
         "failedDetail": "聊天未发生更改。请重试",
@@ -23602,7 +23624,9 @@
       "cardKindHidden": {
         "description": "你可以随时在此处更改",
         "settingsLink": "设置 > 聊天界面 > 回合活动",
-        "failed": "无法保存。你可以在“设置 > 聊天界面 > 回合活动”中将其关闭"
+        "failed": "无法保存。你可以在“设置 > 聊天界面 > 回合活动”中将其关闭",
+        "behaviorSettingsLink": "设置 > 聊天界面 > 行为",
+        "behaviorFailed": "无法保存。你可以在“设置 > 聊天界面 > 行为”中将其关闭"
       },
       "openedPullRequests": {
         "one": "已创建 {{name}}",
@@ -23710,7 +23734,13 @@
         "elsewhereRow_one": "{{chat}}，有 {{count}} 个工作智能体正在运行，点击打开聊天",
         "elsewhereRowStatic_one": "{{chat}}，有 {{count}} 个工作智能体正在运行",
         "elsewhereSpoken_one": "其他聊天中有 {{count}} 个工作智能体正在运行",
-        "unknownAgent": "智能体"
+        "unknownAgent": "智能体",
+        "workflowCount_other": "{{count}} 个工作流",
+        "workflowCount_one": "{{count}} 个工作流",
+        "workflowsRegion": "工作流",
+        "tasksRegion": "后台任务",
+        "doneCount": "{{count}} 个已完成",
+        "workflowAgentCount": "{{done}}/{{total}} 个智能体"
       },
       "webhookSetup": {
         "heading": "设置 Webhook",
@@ -23736,7 +23766,9 @@
         "comments": "{{count}} 条评论",
         "unavailable": "预览不可用",
         "retry": "重试",
-        "retryKeyHint": "预览不可用，按 {{key}} 重试"
+        "retryKeyHint": "预览不可用，按 {{key}} 重试",
+        "bareReferencesStopped": "Orca 不再将 #123 这类数字转换为链接",
+        "stopLinkingBareReferences": "不再为 #123 这类数字显示此预览"
       },
       "webPeek": {
         "unavailable": "此页面没有预览"
@@ -24392,6 +24424,23 @@
       },
       "groupMember": {
         "sendInRoom": "请在群聊中发送消息。"
+      },
+      "workflowRun": {
+        "failed": "失败",
+        "running": "运行中",
+        "queued": "排队中",
+        "stopped": "已停止",
+        "unknown": "状态未知",
+        "notRun": "未运行",
+        "done": "已完成",
+        "failedCount": "{{count}} 个失败",
+        "runFailed": "运行失败",
+        "progress": "已派发的 {{total}} 个智能体中 {{done}} 个已完成",
+        "unphased": "智能体",
+        "more": "另有 {{count}} 个",
+        "phaseTitle": "阶段 {{index}}",
+        "phasePosition": "阶段 {{position}}/{{phases}}",
+        "notListed": "另有 {{count}} 个未列出"
       }
     },
     "tab": {
@@ -24676,7 +24725,13 @@
       },
       "paste": {
         "clipboardUnpastable": "无法粘贴复制的文件。请把它拖进终端试试"
-      }
+      },
+      "draftRestored": "未发送的草稿已恢复到聊天中",
+      "draftChanged": "窗格或草稿已发生变化。请重新打开菜单后再试",
+      "restoreDraft": "恢复上一次的聊天草稿",
+      "draftCopied": "已复制草稿文本及其中的文件引用",
+      "draftCopyFailed": "无法复制草稿",
+      "copyPreviousDraft": "复制上一次的聊天草稿"
     },
     "onboarding": {
       "flow": {
@@ -24975,7 +25030,12 @@
         "backgroundCompactionCopy": "在 Codex、Claude、Pi 和 OpenCode 2.3.1+ 中，智能体工作时会预先生成上下文摘要。即使聊天在压缩前结束，生成摘要也会计入用量。",
         "backgroundCompactionSearchCompact": "压缩",
         "backgroundCompactionSearchBackground": "后台",
-        "backgroundCompactionSearchContext": "上下文"
+        "backgroundCompactionSearchContext": "上下文",
+        "bareGitHubReferencesTitle": "在聊天中将 #123 链接到 GitHub",
+        "bareGitHubReferencesCopy": "打开项目的议题和拉取请求。owner/repo#123 和完整 URL 始终会保留链接",
+        "bareGitHubReferencesSearchNumber": "议题编号",
+        "bareGitHubReferencesSearchAutolink": "自动链接",
+        "bareGitHubReferencesSearchPreview": "预览"
       },
       "voice": {
         "dictationLanguage": {
@@ -28209,7 +28269,7 @@
       "chatBillingDetail": "按量付费",
       "chatBillingShort": "GCP",
       "loginNow": "agy 当前的登录",
-      "signedInUnread": "agy 已登录",
+      "signedInUnread": "已登录",
       "unreadDetail": "显示账户以查看是哪一个。macOS 可能会要求你允许访问钥匙串。",
       "showAccount": "显示账户",
       "agyCli": "agy CLI",
@@ -28592,7 +28652,11 @@
       "turnOffAndStop": "关闭共享并停止服务器"
     },
     "paneMove": {
-      "failed": "无法将窗格移动到新选项卡"
+      "failed": "无法将窗格移动到新选项卡",
+      "pending": "正在移动窗格… 输入已暂停",
+      "toTabFailed": "无法将窗格移到此标签页",
+      "unconfirmed": "Orca 无法确认窗格移动是否完成。请先检查标签页再重试",
+      "draftsUnavailable": "只有等 Orca 加载完已保存的聊天草稿后，此窗格才能移动"
     },
     "paneTopBanner": {
       "openNewTerminal": "打开新终端",
@@ -28611,6 +28675,10 @@
       "copyUploadedPathsFailed": "无法复制已上传文件的路径",
       "skippedControlPaths": "此 Windows 终端已跳过包含控制字符的路径。",
       "uploadedWithoutPaste": "上传完成，但无法将路径粘贴到终端"
+    },
+    "manualRecoveryBanner": {
+      "title": "此终端已停止响应",
+      "body": "Orca 在过去几分钟内已经多次重新连接它"
     },
     "newerDaemonBanner": {
       "failedTitle": "无法重新打开此终端",
@@ -30365,7 +30433,9 @@
       "cancelled": "移动已取消。未移动任何内容",
       "finishedEarlierMove": "Orca 先完成了之前一次移到 {{distro}} 的操作。请重新加载窗口，然后重新开始此次移动",
       "mappedDriveUnverifiable": "Orca 无法检查部分项目所在的驱动器号。请确保该驱动器已连接，然后重试",
-      "nothingMovable": "这些项目暂时都无法移到 {{distro}} 主机。每个项目都会说明原因"
+      "nothingMovable": "这些项目暂时都无法移到 {{distro}} 主机。每个项目都会说明原因",
+      "unsavedTextNotKept": "未移动任何内容，因为移动无法保留这些文件中未保存的更改。请保存或关闭它们后重试：",
+      "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试"
     },
     "step": {
       "preparing": "准备中",
@@ -30447,6 +30517,9 @@
       "distroReplacedRegistryUnreadable": "无法读取 Windows 的 WSL 发行版列表，因此未移动任何内容。请再次选择“移至主机”。",
       "distroReplacedMoveRunning": "移至 {{distro}} 主机的操作已在进行中。完成后请再次选择“移至主机”。",
       "deferred": "正在完成到 {{distro}} 主机的移动：部分终端或聊天仍在忙碌",
+      "waitingConnectFailed": "由于 Orca 无法连接，到 {{distro}} 主机的移动正在等待",
+      "waitingConnectOnLaunchOff": "由于“启动时连接”已关闭，到 {{distro}} 主机的移动正在等待。选择“重新检查”以继续",
+      "waitingTryFailed": "上次移动到 {{distro}} 主机的尝试没有成功。选择“重新检查”以再试一次。",
       "stuck": "之前一次到 {{distro}} 主机的移动尚未完全结束",
       "declined": "移动已暂停，因为你已将这些项目恢复到此电脑",
       "stateLost": "Orca 丢失了你之前为 {{distro}} 做的选择，因此不会自动移动这些项目",
@@ -30532,6 +30605,11 @@
       "openSettings": "打开 WSL 主机设置",
       "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
       "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。"
+    },
+    "typingLock": {
+      "title": "正在完成项目移动…",
+      "giveBackTitle": "正在准备再次移动项目…",
+      "description": "未保存的文本会保留。稍后即可继续输入。终端和聊天会继续运行"
     }
   },
   "automations": {

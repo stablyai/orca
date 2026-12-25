@@ -99,11 +99,18 @@ function readCachedFile(filePath: string, context: IncludeExpansionContext): str
     return cached
   }
 
-  if (!isReadableRegularFile(filePath)) {
-    return null
-  }
-
   try {
+    const stats = statSync(filePath)
+    if (!stats.isFile()) {
+      console.warn(`[ssh] Skipping SSH config include "${filePath}": not a regular file`)
+      return null
+    }
+    if (stats.size > MAX_INCLUDE_FILE_BYTES) {
+      console.warn(
+        `[ssh] Skipping SSH config include "${filePath}": size ${stats.size} exceeds ${MAX_INCLUDE_FILE_BYTES} bytes`
+      )
+      return null
+    }
     const content = readFileSync(filePath, 'utf-8')
     context.cache.set(filePath, content)
     return content
@@ -127,16 +134,34 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
   const absolutePattern = resolveIncludePatternPath(withTokens, context)
   if (hasGlobPattern(absolutePattern)) {
     try {
-      // OpenSSH glob(3) orders matches bytewise, not by locale collation.
-      const { cwd, pattern: globPattern, followSymlinks } = toOpenSshGlob(absolutePattern, pathApi)
-      const matches = globSync(globPattern, { cwd, followSymlinks })
-        .map((match) => pathApi.resolve(cwd, match))
-        .sort(compareCodePoints)
-      if (matches.length > MAX_INCLUDE_GLOB_MATCHES) {
-        console.warn(
-          `[ssh] Include pattern "${absolutePattern}" matched ${matches.length} files; processing first ${MAX_INCLUDE_GLOB_MATCHES}`
-        )
-        return matches.slice(0, MAX_INCLUDE_GLOB_MATCHES)
+      const { cwd: start, levels } = toOpenSshGlob(absolutePattern, pathApi)
+      const followSymlinks = levels.length > 1
+      let matches = [start]
+      for (const [depth, level] of levels.entries()) {
+        const isLast = depth === levels.length - 1
+        const end = isLast ? '' : pathApi.sep
+        const found = matches
+          .flatMap((cwd) =>
+            globSync(level, { cwd, followSymlinks }).map((match) => pathApi.resolve(cwd, match))
+          )
+          // OpenSSH glob(3) orders matches bytewise, not by locale collation.
+          .sort((a, b) => compareCodePoints(a + end, b + end))
+        // Later repeats through a link change no host, so they must not multiply work or fill the cap.
+        const firstPaths = new Map<string, string>()
+        for (const path of found) {
+          const realPath = getCanonicalPath(path) ?? path
+          if (firstPaths.has(realPath)) {
+            continue
+          }
+          if (isLast && firstPaths.size === MAX_INCLUDE_GLOB_MATCHES) {
+            console.warn(
+              `[ssh] Include pattern "${absolutePattern}" matched ${found.length} files; processing first ${MAX_INCLUDE_GLOB_MATCHES}`
+            )
+            break
+          }
+          firstPaths.set(realPath, path)
+        }
+        matches = [...firstPaths.values()]
       }
       return matches
     } catch {
@@ -247,22 +272,20 @@ function resolveIncludePatternPath(input: string, context: IncludeExpansionConte
 function toOpenSshGlob(
   pattern: string,
   { parse, sep }: PathApi
-): { cwd: string; pattern: string; followSymlinks: boolean } {
+): { cwd: string; levels: string[] } {
   const { root } = parse(pattern)
   const segments = pattern.slice(root.length).split(sep)
   // Node expands braces and reads escapes as separators, so rewriting those could match elsewhere.
   if (!segments.includes('**') || segments.some((segment) => /[{\\]/.test(segment))) {
-    return { cwd: root, pattern, followSymlinks: false }
+    return { cwd: root, levels: [pattern] }
   }
-  // ssh enters linked folders; Node skips links to an ancestor, so keep the fixed prefix in cwd.
+  // ssh enters linked folders; Node skips links to an ancestor, so match one level at a time.
   const firstGlob = segments.findIndex(hasGlobPattern)
+  const levels = segments.slice(firstGlob).map((segment) => (segment === '**' ? '*' : segment))
   return {
     cwd: root + segments.slice(0, firstGlob).join(sep),
-    pattern: segments
-      .slice(firstGlob)
-      .map((segment) => (segment === '**' ? '*' : segment))
-      .join(sep),
-    followSymlinks: true
+    // The trailing dot keeps only folders and links to folders.
+    levels: levels.map((level, i) => (i < levels.length - 1 ? `${level}/.` : level))
   }
 }
 
@@ -275,25 +298,6 @@ function getCanonicalPath(filePath: string): string | null {
     return realpathSync.native(filePath)
   } catch {
     return null
-  }
-}
-
-function isReadableRegularFile(filePath: string): boolean {
-  try {
-    const stats = statSync(filePath)
-    if (!stats.isFile()) {
-      console.warn(`[ssh] Skipping SSH config include "${filePath}": not a regular file`)
-      return false
-    }
-    if (stats.size > MAX_INCLUDE_FILE_BYTES) {
-      console.warn(
-        `[ssh] Skipping SSH config include "${filePath}": size ${stats.size} exceeds ${MAX_INCLUDE_FILE_BYTES} bytes`
-      )
-      return false
-    }
-    return true
-  } catch {
-    return false
   }
 }
 

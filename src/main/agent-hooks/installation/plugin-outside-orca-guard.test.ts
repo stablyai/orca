@@ -18,6 +18,7 @@ import {
   openCodeTuiPluginDirName,
   writeOpenCodeTuiPlugin
 } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { isRecord } from '#shared/validation/record'
 
 const tempDirs: string[] = []
 
@@ -61,12 +62,8 @@ function requireCallable(value: unknown, label: string): (...args: unknown[]) =>
   return (...args: unknown[]) => Reflect.apply(value, undefined, args)
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function requireRecord(value: unknown, label: string): Record<string, unknown> {
-  if (!isObjectRecord(value)) {
+  if (!isRecord(value)) {
     throw new Error(`Expected ${label} to be an object`)
   }
   return value

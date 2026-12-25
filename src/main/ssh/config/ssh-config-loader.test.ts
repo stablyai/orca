@@ -147,8 +147,9 @@ Host 'quoted-key' team#1 # comment
     mkdirSync(join(home, '.ssh/entry'))
     symlinkSync(join(home, '.ssh'), join(home, '.ssh/entry/back'), 'junction')
     symlinkSync(join(home, 'dotfiles'), join(home, '.ssh/conf.d/link'), 'junction')
+    symlinkSync(join(home, '.ssh/conf.d'), join(home, '.ssh/conf.d/self'), 'junction')
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['one', 'linked'])
+    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['one', 'linked', 'top'])
   })
 
   it('supports relative includes, ${VAR}, and local % tokens', () => {

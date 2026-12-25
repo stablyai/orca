@@ -482,11 +482,11 @@ describe('tasks-only worker polling and idle status checks', () => {
           publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
           forget: (subject) => server.dropStructuredStatus(subject),
           publishChildWork: (subject, ev, p, auth) =>
-            server.ingestStructuredChildWork(subject, ev, p, auth),
-          readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
-          readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
-          readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
-          readCommandDetail: (subject, id) => server.getStructuredCommandDetail(subject, id)
+            server.structuredChildWork.ingest(subject, ev, p, auth),
+          readChildWork: (subject) => server.structuredChildWork.views(subject),
+          readChildWorkRecords: (subject) => server.structuredChildWork.records(subject),
+          readChildWorkHandles: (subject) => server.structuredChildWork.handles(subject),
+          readCommandDetail: (subject, id) => server.structuredChildWork.commandDetail(subject, id)
         }
       })
     })

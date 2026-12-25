@@ -7,6 +7,7 @@ import {
   flushPromises,
   jiraIssue,
   runtimeMocks,
+  saveTitle,
   StoreBackedWorkspace
 } from '../../../__mocks__/jira-issue-workspace-edit-fixture'
 
@@ -33,4 +34,16 @@ it('keeps typed text and refreshes untouched fields when the issue load ends', a
   await flushPromises()
   expect(screen.queryByDisplayValue('bug, backend')).not.toBeNull()
   expect(screen.queryByDisplayValue('Fresh title')).not.toBeNull()
+})
+
+it('keeps the typed title when Jira refuses the save', async () => {
+  runtimeMocks.jiraUpdateIssueForTarget.mockResolvedValue({ ok: false, error: 'No permission' })
+  render(<StoreBackedWorkspace initial={jiraIssue('Old title')} />)
+  await flushPromises()
+
+  saveTitle('Old title', 'My title')
+  await flushPromises()
+
+  expect(screen.queryAllByRole('heading', { name: 'Old title' })).not.toHaveLength(0)
+  expect(screen.queryByDisplayValue('My title')).not.toBeNull()
 })
