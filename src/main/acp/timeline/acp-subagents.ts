@@ -11,11 +11,11 @@ import {
   deriveFallbackToolInputPreview,
   deriveToolInputPreview
 } from '../../../shared/agent-hook-listener/tool-input-preview'
-import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
+import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import {
   AGENT_CHILD_WORK_ID_MAX_LENGTH,
   normalizeChildWorkText
-} from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+} from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { MAX_SUBAGENT_FIELD_CHARS } from '../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
 import { boundSubagentLabel } from '../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
