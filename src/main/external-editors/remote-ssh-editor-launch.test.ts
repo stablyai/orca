@@ -96,16 +96,16 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
         await open(`${DEV_BOX}  User alice\n  ProxyCommand ${proxyCommand}\n`, { proxyCommand })
       ).toEqual(REFUSED)
     }
-    // OpenSSH's shell drops the backslash; Orca's ssh2 connection keeps it.
-    const domainUser = `${DEV_BOX}  User DOMAIN\\alice\n`
-    const username = 'DOMAIN\\alice'
+    // OpenSSH's shell expands the `*`, Orca's ssh2 connection does not; some ssh builds reject a backslash here.
+    const username = 'svc*'
+    const shellUser = `${DEV_BOX}  User ${username}\n`
     expect(
-      await open(`${domainUser}  ProxyCommand relay %h\n`, { username, proxyCommand: 'relay %h' })
+      await open(`${shellUser}  ProxyCommand relay %h\n`, { username, proxyCommand: 'relay %h' })
     ).toEqual(OPENED)
     expect(
-      await open(`${domainUser}  ProxyCommand relay %r\n`, { username, proxyCommand: 'relay %r' })
+      await open(`${shellUser}  ProxyCommand relay %r\n`, { username, proxyCommand: 'relay %r' })
     ).toEqual(REFUSED)
-    const jumpHost = 'DOMAIN\\bob@hop'
+    const jumpHost = 'svc*@hop'
     expect(await open(`${DEV_BOX}  User alice\n  ProxyJump ${jumpHost}\n`, { jumpHost })).toEqual(
       REFUSED
     )
