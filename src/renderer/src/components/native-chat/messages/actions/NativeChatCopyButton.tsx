@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
 import { Check, Copy } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 
@@ -10,12 +11,14 @@ export function NativeChatCopyButton({
   text,
   label: copyLabel,
   platformLineEndings = false,
+  showTooltip = false,
   className
 }: {
   text: string
   /** What this button copies, when it is not the whole message. */
   label?: string
   platformLineEndings?: boolean
+  showTooltip?: boolean
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -52,12 +55,12 @@ export function NativeChatCopyButton({
     ? t('components.native-chat.copyMessage.copied', 'Copied')
     : (copyLabel ?? t('components.native-chat.copyMessage.copy', 'Copy message'))
 
-  return (
+  const button = (
     <button
       type="button"
       onClick={handleCopy}
       aria-label={label}
-      title={label}
+      title={showTooltip ? undefined : label}
       className={cn(
         'flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         className,
@@ -67,5 +70,16 @@ export function NativeChatCopyButton({
     >
       {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
     </button>
+  )
+  if (!showTooltip) {
+    return button
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
