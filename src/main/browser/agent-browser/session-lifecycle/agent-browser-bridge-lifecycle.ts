@@ -72,7 +72,10 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         this.browserManager.getGuestWebContentsId(popup.openerBrowserPageId) !== null &&
         this.retargetRouting(popup.browserPageId, popup.openerBrowserPageId)
       ) {
-        this.browserManager.handOverAgentActivity(popup.browserPageId, popup.openerBrowserPageId)
+        this.browserManager.control.handOverAgentActivity(
+          popup.browserPageId,
+          popup.openerBrowserPageId
+        )
       }
       const closeSession = (): void => void this.onPageClosed(popup.browserPageId)
       // The click that makes a popup close itself reports its own result, not a kill.
@@ -135,10 +138,10 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         wc,
         (purpose) =>
           purpose === 'screenshot'
-            ? this.browserManager.holdPaintForScreenshot(webContentsId)
-            : this.browserManager.holdPaintForCapture(webContentsId),
-        () => this.browserManager.guardUserFocusForAgentInput(webContentsId),
-        (input) => this.browserManager.showAgentPointer(wc, input),
+            ? this.browserManager.paintHolds.holdPaintForScreenshot(webContentsId)
+            : this.browserManager.paintHolds.holdPaintForCapture(webContentsId),
+        () => this.browserManager.control.guardUserFocusForAgentInput(webContentsId),
+        (input) => this.browserManager.control.showAgentPointer(wc, input),
         (used) => used && this.forgetHelperState(sessionName, proxy)
       )
       const cdpEndpoint = await proxy.start()

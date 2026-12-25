@@ -47,7 +47,7 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
   readonly workspaceChatRecords = new WorkspaceChatRecords(
     {
       getStore: () => this.store,
-      hasSavedRecords: () => this.hasPersistedStructuredAgentSessionStore(),
+      hasSavedRecords: () => this.structuredSessionStartup.hasSavedRecords(),
       openRecords: () => this.openAgentSessionRecordStore(),
       findLocalWorktree: (worktreeId) =>
         this.worktreeCatalog.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
@@ -139,8 +139,6 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
     })
     return support.supported
   }
-
-  protected abstract hasPersistedStructuredAgentSessionStore(): boolean
 
   abstract openAgentSessionRecordStore(): Promise<AgentSessionRecordStore>
 

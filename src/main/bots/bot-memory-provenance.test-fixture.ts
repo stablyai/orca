@@ -6,7 +6,9 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { BotMemoryChange } from '../../shared/bot-memory-lines'
+import type { BotMemoryAfter } from '../../shared/bots/bot-memory-source'
 import { botMemorySourcesOf, gatherBotMemorySources } from '../../shared/bots/bot-memory-source'
 import { botMemoryEditorSave } from './bot-memory-editor-save'
 import { createBotMemoryHistory } from './bot-memory-history'
@@ -14,6 +16,14 @@ import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 
+const EPOCH = 'epoch'
+const NO_READS = {
+  turnsRanSince: 0,
+  peersChecked: 0,
+  sourcesAfter: 0,
+  sourcesAfterMany: 0,
+  latestTurn: 0
+}
 export const FOLDER = '/home/me/.orca/bots/scout'
 export const MEMORY = join(FOLDER, 'MEMORY.md')
 export const SOUL = join(FOLDER, 'SOUL.md')
@@ -88,13 +98,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     }
   }
   const journals = new Map<string, AgentJournalRenderItem[]>()
-  const counts = {
-    turnsRanSince: 0,
-    peersChecked: 0,
-    sourcesAfter: 0,
-    sourcesAfterMany: 0,
-    latestTurn: 0
-  }
+  const counts = { ...NO_READS }
   let failOwnSources = 0
   let stored: string | null = null
   const history = createBotMemoryHistory({
@@ -103,12 +107,14 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     bots: async () => ['bot-1']
   })
   const record = createBotMemoryRecord(fs, history)
-  const sourcesOfSession = (sessionId: string, after: number | null) =>
-    botMemorySourcesOf(
+  const sourcesOfSession = (sessionId: string, after: BotMemoryAfter) => {
+    const from = typeof after === 'object' ? (after?.epoch === EPOCH ? after.sequence : 0) : after
+    return botMemorySourcesOf(
       (journals.get(sessionId) ?? [])
-        .filter((item) => after === null || item.sequence > after)
+        .filter(({ sequence }) => sequence > from)
         .map(({ body }) => body)
     )
+  }
   const defaultChats: BotChatJournal = {
     sourcesAfter: async (sessionId, after) => {
       counts.sourcesAfter += 1
@@ -163,17 +169,16 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     turnEndWaitMs
   )
   const notes: string[] = []
-  /** `delivered: false`: the agent resumed, so what it holds is unknown. */
-  const conversation = (sessionId: string, delivered = true) => {
-    context.launched(
-      sessionId,
-      'bot-1',
-      FOLDER,
-      { soul: 'Be brief.', memory },
-      delivered,
-      HELD_BOT_RULES,
-      !delivered
-    )
+  /** Each session-record write of a turn end: where it read through. */
+  const saved: [string, string | undefined][] = []
+  /** `delivered: false`: the agent resumed, so what it holds is unknown. `earlier`: rows from before
+   *  its launch; `recordedKeys`: what its session record kept from then. */
+  const conversation = (
+    sessionId: string,
+    delivered = true,
+    earlier: AgentJournalItemBody[] = [],
+    recordedKeys?: AgentSessionBotContextKeys
+  ) => {
     const journal: AgentJournalRenderItem[] = delivered ? [] : (journals.get(sessionId) ?? [])
     journals.set(sessionId, journal)
     const show = (bodies: AgentJournalItemBody[]): void => {
@@ -187,6 +192,17 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
         })
       }
     }
+    show(earlier)
+    context.launched(
+      sessionId,
+      'bot-1',
+      FOLDER,
+      { soul: 'Be brief.', memory },
+      delivered,
+      HELD_BOT_RULES,
+      !delivered,
+      recordedKeys
+    )
     return {
       /** A turn start: what its agent is sent, now given. */
       started: async () => {
@@ -250,8 +266,19 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
         context.turnEnded?.(
           sessionId,
           turnId,
-          async () => ({ items: journal, openerIds: new Map() }),
-          async (_id, body) => void notes.push(`${sessionId}: ${body.text}`)
+          // As the host reads it: a first end's window opens at the turn's own prompt.
+          async (since) => {
+            const opener = turn?.kind === 'turn' ? turn.userItemId : undefined
+            const from = since ?? journal.find(({ itemId }) => itemId === opener)?.sequence ?? 0
+            return {
+              items: journal.filter(({ sequence }) => sequence >= from),
+              openerIds: new Map(),
+              cursor: { epoch: EPOCH, sequence: journal.length }
+            }
+          },
+          async (_id, body) => void notes.push(`${sessionId}: ${body.text}`),
+          undefined,
+          (keys) => void saved.push([sessionId, keys.readThrough])
         )
         await record.after('bot-1', async () => undefined)
       }
@@ -260,16 +287,11 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
   return {
     conversation,
     counts,
-    resetCounts: () => {
-      counts.turnsRanSince = 0
-      counts.peersChecked = 0
-      counts.sourcesAfter = 0
-      counts.sourcesAfterMany = 0
-      counts.latestTurn = 0
-    },
+    resetCounts: () => void Object.assign(counts, NO_READS),
     failOwnSourcesReads: (count: number) => (failOwnSources = count),
     history: () => record.history('bot-1'),
     notes,
+    saved,
     read: () => files.get(MEMORY) ?? '',
     write: (text: string) => files.set(MEMORY, text),
     writeSoul: (text: string) => files.set(SOUL, text),
