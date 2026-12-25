@@ -45,8 +45,18 @@ export type AgentShowResult = {
 
 export type AgentReadTool = { name: string; state?: string }
 
+export type AgentReadAuthorType = 'human' | 'bot' | 'relay' | 'system'
+
 /** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole. */
-export type AgentReadEntry = AgentReadEntryBody & { shortened?: true }
+export type AgentReadEntry = AgentReadEntryBody & {
+  /** Stable native entry identifier (journal `itemId` or transcript `message.id`). */
+  id?: string
+  /** Epoch ms when Orca observed or recorded the entry; absent when unknown. */
+  createdAt?: number
+  /** Provenance derived strictly from host-written metadata, never by parsing message text. */
+  authorType?: AgentReadAuthorType
+  shortened?: true
+}
 
 type AgentReadEntryBody =
   /** `tools`: the tool calls a transcript message made, folded into its one entry. */

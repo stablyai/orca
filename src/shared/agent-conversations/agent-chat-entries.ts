@@ -1,9 +1,46 @@
-import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
+} from '../agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../agent-session/journal/agent-session-journal-producer'
 import { journalRowReplyText } from '../agent-session/view/messages/antigravity-invented-user-turn'
 import { agentSessionPromptQuestions } from '../agent-session/requests/prompts/agent-session-question-answer'
-import type { AgentReadEntry } from './agent-conversation-contracts'
+import type { AgentReadAuthorType, AgentReadEntry } from './agent-conversation-contracts'
 import { isAgentSessionContextClear } from '../agent-session/conversation-context/agent-session-context-clear'
+
+export function agentReadAuthorTypeOfMessage(
+  message: Pick<AgentJournalMessageItem, 'role' | 'from' | 'origin' | 'command'>
+): AgentReadAuthorType {
+  if (message.role === 'assistant') {
+    return 'bot'
+  }
+  if (message.role === 'system') {
+    return 'system'
+  }
+  if (message.from?.kind === 'agent') {
+    return 'relay'
+  }
+  if (
+    message.origin === 'automation-run' ||
+    message.origin === 'bot-created' ||
+    message.origin === 'took-over' ||
+    message.command?.idle === true
+  ) {
+    return 'system'
+  }
+  return 'human'
+}
+
+export function agentReadEntryMeta(
+  item: Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>,
+  authorType: AgentReadAuthorType
+): Pick<AgentReadEntry, 'id' | 'createdAt' | 'authorType'> {
+  return {
+    ...(item.itemId.length > 0 ? { id: item.itemId } : {}),
+    ...(Number.isFinite(item.observedAt) ? { createdAt: item.observedAt } : {}),
+    authorType
+  }
+}
 
 /** Whether a chat item can become an `orca agent read` entry by its kind alone: its own
  *  messages, failures, tool calls, approvals and questions, and the `/clear` divider the chat
@@ -45,21 +82,30 @@ export function agentChatEntryOf(
       .filter((part) => part.length > 0)
       .join('\n')
       .trim()
-    return text.length > 0 ? { kind: 'message', role: body.role, text } : null
+    return text.length > 0
+      ? {
+          kind: 'message',
+          role: body.role,
+          text,
+          ...agentReadEntryMeta(item, agentReadAuthorTypeOfMessage(body))
+        }
+      : null
   }
   if (body.kind === 'status') {
+    const meta = agentReadEntryMeta(item, 'system')
     // The divider is Orca's own line, like the history's other host notices.
     return isAgentSessionContextClear(body)
-      ? { kind: 'message', role: 'system', text: String(body.text) }
-      : { kind: 'error', text: String(body.text) }
+      ? { kind: 'message', role: 'system', text: String(body.text), ...meta }
+      : { kind: 'error', text: String(body.text), ...meta }
   }
   if (body.kind === 'tool-call') {
-    return { kind: 'tool', name: body.name, state: body.state }
+    return { kind: 'tool', name: body.name, state: body.state, ...agentReadEntryMeta(item, 'bot') }
   }
   if (body.kind === 'approval') {
     return {
       kind: 'approval',
       text: body.title,
+      ...agentReadEntryMeta(item, 'bot'),
       pending: body.resolution.state === 'pending' && waiting(item.itemId)
     }
   }
@@ -70,6 +116,7 @@ export function agentChatEntryOf(
       text: agentSessionPromptQuestions(body)
         .map((question) => question.question)
         .join('\n'),
+      ...agentReadEntryMeta(item, 'bot'),
       pending: body.resolution.state === 'pending' && waiting(item.itemId)
     }
   }
