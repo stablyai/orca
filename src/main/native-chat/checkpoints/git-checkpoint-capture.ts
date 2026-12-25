@@ -25,20 +25,22 @@ import {
 import {
   captureIndexFingerprint,
   claimCaptureIndex,
+  dropCaptureIndex,
   lastGitConfigValue,
   locateCaptureIndex,
   parseGitBool,
   saveCaptureIndex,
-  StaleCaptureIndexError
+  StaleCaptureIndexError,
+  type CaptureIndexLocation
 } from './git-checkpoint-capture-index'
 import { attributesChangedBetweenTrees } from './git-checkpoint-index-staleness'
-import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { publishPrivateGitObjects } from './git-checkpoint-objects'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 import {
   captureHeadCheckpoint,
+  commitCheckpointTree,
   resolveCleanHead,
   seedFromHead,
   seedFromUserIndex,
@@ -114,6 +116,7 @@ async function captureOnce(
       : `"${quotedObjects}"`
   })
   const longPaths = checkpointLongPathsArgs(target.wslDistro)
+  let claimed: CaptureIndexLocation | undefined
   try {
     const config = await readCaptureConfig(target)
     const lfsFilters = listLfsFilterNames(config.stdout)
@@ -153,6 +156,7 @@ async function captureOnce(
             indexFile: tempIndexPath,
             env: commitEnv
           })
+    claimed = previousTree === undefined ? undefined : captureIndex?.location
     if (headExists && previousTree === undefined) {
       // Skip copying the user's index when core.autocrlf is active: its cached stat entries point to LF blobs while disk may hold CRLF.
       const reused = autocrlfActive
@@ -219,35 +223,35 @@ async function captureOnce(
             () => true,
             () => false
           )
-    if (options.indexOnly) {
-      if (!captureIndex || !keptIndex) {
-        throw new Error('checkpoint index could not be kept')
-      }
-      await publishPrivateGitObjects(privateObjects, sharedObjects, target.signal)
-      await saveCaptureIndex({ ...captureIndex, indexFile: keptIndexPath, tree: treeOid })
-      await capturePopulatedSubmodules(target, checkpointRef, topLevel, options)
-      return null
-    }
-    const commitOid = (
-      await runCheckpointGit(
-        target,
-        ['commit-tree', treeOid, ...(headExists ? ['-p', head ?? 'HEAD'] : [])],
-        {
-          env: commitEnv,
-          stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`
-        }
-      )
-    ).stdout.trim()
-    if (!commitOid) {
-      throw new Error('git commit-tree returned an empty commit oid')
-    }
+    const commitOid = options.indexOnly
+      ? null
+      : await commitCheckpointTree({
+          target,
+          checkpointRef,
+          tree: treeOid,
+          parent: headExists ? (head ?? 'HEAD') : undefined,
+          lfsFilters,
+          env: commitEnv
+        })
     await publishPrivateGitObjects(privateObjects, sharedObjects, target.signal)
-    await runCheckpointGit(target, ['update-ref', checkpointRef, commitOid])
-    if (captureIndex && keptIndex) {
-      await saveCaptureIndex({ ...captureIndex, indexFile: keptIndexPath, tree: treeOid })
+    if (commitOid !== null) {
+      await runCheckpointGit(target, ['update-ref', checkpointRef, commitOid])
+    }
+    const saved =
+      captureIndex !== undefined &&
+      keptIndex &&
+      (await saveCaptureIndex({ ...captureIndex, indexFile: keptIndexPath, tree: treeOid }))
+    if (options.indexOnly && !saved) {
+      throw new Error('checkpoint index could not be kept')
     }
     await capturePopulatedSubmodules(target, checkpointRef, topLevel, options)
-    return { commitOid, gitCommonDir }
+    return commitOid === null ? null : { commitOid, gitCommonDir }
+  } catch (error) {
+    // Running out of time says nothing about the kept index; any other failure may come from it.
+    if (claimed && !target.signal?.aborted) {
+      await dropCaptureIndex(claimed).catch(() => {})
+    }
+    throw error
   } finally {
     await Promise.all([
       rm(tempIndexPath, { force: true }).catch(() => {}),

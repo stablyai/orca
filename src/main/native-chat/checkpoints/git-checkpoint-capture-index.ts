@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import {
+  link,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import path from 'node:path'
 import {
   CHECKPOINT_INDEX_CONFIG,
@@ -99,6 +109,11 @@ export {
   parseGitBool
 } from './git-checkpoint-capture-config'
 
+/** Without its meta file a kept index is ignored, and the next save replaces it. */
+export async function dropCaptureIndex(location: CaptureIndexLocation): Promise<void> {
+  await rm(path.join(location.directory, 'meta.json'), { force: true })
+}
+
 export async function claimCaptureIndex(input: {
   target: CheckpointGitTarget
   location: CaptureIndexLocation
@@ -110,14 +125,14 @@ export async function claimCaptureIndex(input: {
   env: NodeJS.ProcessEnv
 }): Promise<string | undefined> {
   try {
-    const metaFile = path.join(input.location.directory, 'meta.json')
-    const raw = await readFile(metaFile, 'utf8')
-    await rm(metaFile, { force: true })
-    const meta = parseCaptureIndexMeta(raw)
+    const meta = parseCaptureIndexMeta(
+      await readFile(path.join(input.location.directory, 'meta.json'), 'utf8')
+    )
     if (!meta) {
       return undefined
     }
-    await rename(path.join(input.location.directory, `index.${meta.tree}`), input.indexFile)
+    // Git replaces index files instead of writing into them, so the kept one outlives a capture that runs out of time.
+    await link(path.join(input.location.directory, `index.${meta.tree}`), input.indexFile)
     if (
       meta.scope !== input.location.scope ||
       meta.cwd !== input.location.cwd ||
@@ -203,14 +218,16 @@ export async function claimCaptureIndex(input: {
   }
 }
 
+/** False when no reusable index was kept. */
 export async function saveCaptureIndex(input: {
   location: CaptureIndexLocation
   indexFile: string
   tree: string
   fingerprint: string
-}): Promise<void> {
+}): Promise<boolean> {
   const { directory } = input.location
   const root = path.dirname(directory)
+  let saved = false
   try {
     const existed = await stat(directory).then(
       () => true,
@@ -233,6 +250,7 @@ export async function saveCaptureIndex(input: {
       'utf8'
     )
     await rename(`${metaFile}.tmp`, metaFile)
+    saved = true
     const dirEntries = await readdir(directory)
     await Promise.all(
       dirEntries
@@ -241,7 +259,7 @@ export async function saveCaptureIndex(input: {
     )
     const now = Date.now()
     if (existed && now - (lastEvictByRoot.get(root) ?? 0) < EVICT_INTERVAL_MS) {
-      return
+      return saved
     }
     noteRootEvicted(root, now)
     const rootEntries = (await readdir(root)).filter(
@@ -270,4 +288,5 @@ export async function saveCaptureIndex(input: {
   } finally {
     await rm(input.indexFile, { force: true }).catch(() => {})
   }
+  return saved
 }

@@ -1,4 +1,4 @@
-import { copyFile, stat, utimes } from 'node:fs/promises'
+import { copyFile, rm, stat, utimes } from 'node:fs/promises'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   buildCheckpointEnv,
@@ -61,7 +61,7 @@ export async function resolveCleanHead(
         ...(target.signal ? { signal: target.signal } : {}),
         ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
         env: buildCheckpointEnv({ GIT_OPTIONAL_LOCKS: '0' }),
-        admissionTier: 'interactive',
+        admissionTier: target.admissionTier ?? 'interactive',
         onStdout: (chunk) => {
           buffer += chunk
           let nl = buffer.indexOf('\n')
@@ -106,14 +106,14 @@ export async function captureHeadCheckpoint(
   head: string,
   lfsFilters: readonly string[] = []
 ): Promise<string> {
-  const commit = await runCheckpointGit(target, ['commit-tree', `${head}^{tree}`, '-p', head], {
-    env: buildCheckpointEnv(CHECKPOINT_IDENTITY_ENV),
-    stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`
+  const commitOid = await commitCheckpointTree({
+    target,
+    checkpointRef,
+    tree: `${head}^{tree}`,
+    parent: head,
+    lfsFilters,
+    env: buildCheckpointEnv(CHECKPOINT_IDENTITY_ENV)
   })
-  const commitOid = commit.stdout.trim()
-  if (!commitOid) {
-    throw new Error('git commit-tree returned an empty commit oid')
-  }
   await runCheckpointGit(target, ['update-ref', checkpointRef, commitOid])
   return commitOid
 }
@@ -146,6 +146,8 @@ export async function seedFromUserIndex(input: {
     if (indexTime <= 0) {
       return false
     }
+    // A rejected claim can leave a link to the kept index here, and copying would overwrite that file.
+    await rm(input.tempIndexPath, { force: true })
     await copyFile(userIndexPath, input.tempIndexPath)
     await runCheckpointGit(
       input.target,
@@ -171,7 +173,7 @@ export async function seedFromUserIndex(input: {
         env: input.env,
         ...(input.target.signal ? { signal: input.target.signal } : {}),
         ...(input.target.timeoutMs !== undefined ? { timeoutMs: input.target.timeoutMs } : {}),
-        admissionTier: 'interactive',
+        admissionTier: input.target.admissionTier ?? 'interactive',
         onStdout: (chunk) => {
           buffer += chunk
           let nul = buffer.indexOf('\0')
@@ -266,6 +268,29 @@ export async function seedFromHead(input: {
     ],
     { env: input.env }
   )
+}
+
+export async function commitCheckpointTree(input: {
+  target: CheckpointGitTarget
+  checkpointRef: string
+  tree: string
+  parent: string | undefined
+  lfsFilters: readonly string[]
+  env: NodeJS.ProcessEnv
+}): Promise<string> {
+  const commit = await runCheckpointGit(
+    input.target,
+    ['commit-tree', input.tree, ...(input.parent ? ['-p', input.parent] : [])],
+    {
+      env: input.env,
+      stdin: `${formatCheckpointCommitMessage(input.checkpointRef, input.lfsFilters)}\n`
+    }
+  )
+  const commitOid = commit.stdout.trim()
+  if (!commitOid) {
+    throw new Error('git commit-tree returned an empty commit oid')
+  }
+  return commitOid
 }
 
 export async function writeCheckpointTree(input: {
