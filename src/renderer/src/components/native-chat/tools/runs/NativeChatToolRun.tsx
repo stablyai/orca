@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react'
+import { use, useContext, useMemo } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
@@ -184,9 +184,11 @@ export function NativeChatToolRun({
   // A lone command names itself instead of its count, running or finished.
   const loneCommand = useMemo(() => nativeChatLoneRunCommand(headerBlocks), [headerBlocks])
   // One reading of the live turn finds its running call; a run without that call has none.
-  const { call: liveCall } = useContext(NativeChatLiveStepContext)
+  const liveCall = live ? use(NativeChatLiveStepContext).call : undefined
   const runningCall =
-    live && liveCall && headerBlocks.lastIndexOf(liveCall) !== -1 ? liveCall : undefined
+    liveCall && (liveCall === header.activeCall || headerBlocks.includes(liveCall))
+      ? liveCall
+      : undefined
   const running = runningCall !== undefined
   const { ownWords, callLabel, callCommand } = recomputeOn([t], () =>
     nativeChatRunCallWords(header, loneCommand, runningCall, t)

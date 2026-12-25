@@ -1,18 +1,14 @@
 // What a running turn is doing at its live end, read from its newest rows.
 
 import { isAgentSessionReplyBoundary } from '../../agent-session/journal/agent-session-reply-boundary'
-import type {
-  NativeChatBlock,
-  NativeChatMessage,
-  NativeChatToolCallBlock
-} from '../native-chat-types'
+import type { NativeChatMessage, NativeChatToolCallBlock } from '../native-chat-types'
 import { deriveNativeChatRowContent } from '../transcript/row-content/native-chat-row-content'
-import { nativeChatRowWaitsElsewhere } from '../transcript/row-content/native-chat-live-line'
 import { NATIVE_CHAT_STREAMING_ID } from '../transcript/streaming/native-chat-streaming'
 import {
   describeNativeChatActiveTurnLabel,
   type NativeChatActiveTurnLabel
 } from '../transcript/turns/native-chat-turn-status'
+import { isTimedWaitActivity } from '../transcript/turns/native-chat-turn-activity'
 import { pairToolBlocks } from './native-chat-tool-pairs'
 
 /** `reply`: words that may still grow are the newest thing. `running`: a call is. `quiet`: neither,
@@ -23,9 +19,6 @@ export type NativeChatLiveTail =
   | { kind: 'running'; id: string; call: NativeChatToolCallBlock }
   | { kind: 'quiet'; id?: string; startedAt?: number }
 
-// The newest block of a run whose calls had all ended: a later read stops there. Calls never restart.
-const endedThrough = new WeakSet<NativeChatBlock>()
-
 /** A transcript holds only whole messages; a journal's reply grows until its agent ends it. */
 function replyMayGrow(row: NativeChatMessage): boolean {
   return row.journalRevision === undefined
@@ -33,23 +26,37 @@ function replyMayGrow(row: NativeChatMessage): boolean {
     : row.state !== 'completed'
 }
 
-/** Reads back over the live turn's last run, only as far as the last block it saw end. */
+function endsOnText(row: NativeChatMessage): boolean {
+  const { hasText, tools } = deriveNativeChatRowContent(row.blocks)
+  return (
+    row.role === 'assistant' &&
+    hasText &&
+    (tools.length === 0 || row.blocks.findLast(({ type }) => type !== 'image-ref')?.type === 'text')
+  )
+}
+
+/** Reads back over the live turn's last run, one row at a time; a row's content is already derived. */
 export function nativeChatLiveTail(
   rows: readonly NativeChatMessage[],
   inLiveTurn: (index: number) => boolean
 ): NativeChatLiveTail {
-  const tools: NativeChatBlock[] = []
   let lastStep: { id: string; startedAt?: number } | undefined
   let firstThought: NativeChatMessage | undefined
   let newest = true
-  let hasUntypedCall = false
+  let firstStateless = -1
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index]!
     if (isAgentSessionReplyBoundary(row)) {
       lastStep ??= { id: row.id }
       break
     }
-    if (nativeChatRowWaitsElsewhere(row)) {
+    // A system note, or a message the agent has not taken, ends nothing.
+    if (
+      row.role === 'system' ||
+      row.unsent ||
+      row.pendingSend === 'queued' ||
+      row.deliveryState !== undefined
+    ) {
       continue
     }
     if (row.role === 'user') {
@@ -64,46 +71,45 @@ export function nativeChatLiveTail(
       firstThought = row
       continue
     }
-    const content = deriveNativeChatRowContent(row.blocks)
-    const endsOnText =
-      content.hasText && row.blocks.findLast(({ type }) => type !== 'image-ref')?.type === 'text'
-    if (newest && endsOnText && replyMayGrow(row)) {
-      return { kind: 'reply' }
-    }
-    let reachedEnded = false
-    for (let at = content.tools.length - 1; at >= 0 && !reachedEnded; at -= 1) {
-      const block = content.tools[at]!
-      const id = ('callId' in block && block.callId) || `${row.id}:${at}`
-      if (block.type === 'tool-call' && block.state === 'running') {
-        return { kind: 'running', id, call: block }
+    if (newest && endsOnText(row)) {
+      // Codex can finish a note while the reply above it still grows.
+      let startedAt = row.completedAt
+      for (let at = index; at >= 0 && inLiveTurn(at) && endsOnText(rows[at]!); at -= 1) {
+        const text = rows[at]!
+        if (replyMayGrow(text)) {
+          return { kind: 'reply' }
+        }
+        startedAt = startedAt && Math.max(startedAt, text.completedAt ?? 0)
       }
-      lastStep ??= { id }
-      reachedEnded = endedThrough.has(block)
-      if (!reachedEnded) {
-        tools.push(block)
-        hasUntypedCall ||= block.type === 'tool-call' && block.state === undefined
-      }
+      lastStep = { id: row.id, startedAt }
     }
-    if (reachedEnded) {
-      break
+    const { runningCall, hasStatelessCall, tools, hasText, hasImages } = deriveNativeChatRowContent(
+      row.blocks
+    )
+    if (runningCall) {
+      return { kind: 'running', id: runningCall.callId ?? row.id, call: runningCall }
     }
-    if (content.hasText || content.hasImages) {
+    const last = tools.at(-1)
+    if (last) {
+      lastStep ??= { id: ('callId' in last && last.callId) || `${row.id}:${tools.length}` }
+      firstStateless = hasStatelessCall ? index : firstStateless
+    }
+    if (hasText || hasImages) {
       lastStep ??= { id: row.id, startedAt: row.completedAt }
       break
     }
     newest = false
   }
   // Only a call with no state of its own runs until its result arrives, here or in a later row.
-  const open = hasUntypedCall
-    ? pairToolBlocks(tools.toReversed()).findLast(
-        ({ call, result }) => call !== undefined && call.state === undefined && !result
-      )?.call
-    : undefined
+  const open =
+    firstStateless === -1
+      ? undefined
+      : pairToolBlocks(
+          rows.slice(firstStateless).flatMap((row) => deriveNativeChatRowContent(row.blocks).tools)
+        ).findLast(({ call, result }) => call !== undefined && call.state === undefined && !result)
+          ?.call
   if (open) {
     return { kind: 'running', id: open.callId ?? lastStep!.id, call: open }
-  }
-  if (tools[0]) {
-    endedThrough.add(tools[0])
   }
   lastStep ??= firstThought && {
     id: firstThought.id,
@@ -112,7 +118,8 @@ export function nativeChatLiveTail(
   return { kind: 'quiet', ...lastStep }
 }
 
-/** Nothing is drawn below a running call or a growing reply, except what stops or holds up the turn. */
+/** Nothing is drawn below a running call or a growing reply, except what stops or holds up the turn.
+ *  A timed wait is a step of its own, so it shows below text whose end is unknown. */
 export function nativeChatLiveLineYields(
   line: Parameters<typeof describeNativeChatActiveTurnLabel>[0],
   tail: NativeChatLiveTail
@@ -121,5 +128,8 @@ export function nativeChatLiveLineYields(
     return false
   }
   const label: NativeChatActiveTurnLabel = describeNativeChatActiveTurnLabel(line)
-  return label.source === 'activity' || (label.source === 'status' && label.key !== 'stopping')
+  if (label.source === 'activity') {
+    return tail.kind === 'running' || !isTimedWaitActivity(label.text)
+  }
+  return label.source === 'status' && label.key !== 'stopping'
 }

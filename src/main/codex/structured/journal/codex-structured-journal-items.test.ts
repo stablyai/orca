@@ -10,6 +10,8 @@ import {
 } from '../../../../shared/agent-session/view/live-read/agent-session-text-append'
 import Database from '../../../sqlite/sync-database'
 import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
+import { setJournalTextTailWrites } from '../../../native-chat/agent-session-journal/text-tail/journal-text-tail-writes'
+import { createProviderTimelineAssembler } from '../../../native-chat/agent-session-timeline/provider-timeline-assembler'
 import { readJournalDomainClientForms } from '../../../native-chat/agent-session-journal/items/journal-domain-item-presentation'
 import {
   message,
@@ -244,19 +246,50 @@ it('keeps the end of a reply whose last text adds nothing, on the wire and in a 
   )
   expect(received.at(-1)).toMatchObject({ batch: { items: [{ body: ended }] } })
 
+  // With tail writes off, a stream's words can all be saved before its end is known.
+  const streamed: AgentJournalMessageItem[] = []
   const dir = mkdtempSync(join(tmpdir(), 'reply-end-'))
+  setJournalTextTailWrites(false)
   try {
+    const timeline = createProviderTimelineAssembler({
+      sink: {
+        tryAppendTransition: ({ steps, onResolved }) => {
+          for (const step of steps) {
+            if (step.kind === 'item' && step.resolution.kind === 'text-snapshot') {
+              const { body } = step.resolution
+              expect(body.kind === 'message' && streamed.push(body)).toBeTruthy()
+            }
+          }
+          onResolved?.(steps.map(() => ({ kind: 'committed', wrote: true })))
+          return { accepted: true }
+        }
+      },
+      sessionId: 's',
+      agent: 'pi',
+      generation: 'g',
+      namespace: 'n',
+      schedule: () => () => {}
+    })
+    const text = { channel: 'assistant', text: 'All tests pass.' } as const
+    timeline.apply({ type: 'text.delta', item: { id: 'msg' }, ...text })
+    timeline.apply({ type: 'text.close', item: { id: 'msg' } })
+    const streamedEnd = { ...ended, completedAt: expect.any(Number) }
+    expect(streamed).toEqual([growing, streamedEnd])
+
     const db = new Database(join(dir, 'journal.db'))
     const { commit } = messageFixture(db)
-    for (const body of bodies.slice(-2)) {
-      await commit({ ...message('All tests pass.'), body })
+    for (const [id, saves] of Object.entries({ codex: bodies.slice(-2), streamed })) {
+      for (const body of saves) {
+        await commit({ ...message('All tests pass.', id), body })
+      }
     }
     db.close()
     const reopened = openJournalDomainDatabase(join(dir, 'journal.db')).db
-    const [saved] = readJournalDomainClientForms(reopened, target, ['orca:assistant']).values()
-    expect(saved?.item.body).toEqual(ended)
+    const saved = readJournalDomainClientForms(reopened, target, ['orca:codex', 'orca:streamed'])
+    expect([...saved.values()].map(({ item }) => item.body)).toEqual([ended, streamedEnd])
     reopened.close()
   } finally {
+    setJournalTextTailWrites(true)
     rmSync(dir, { recursive: true, force: true })
   }
 })

@@ -43,6 +43,7 @@ type SeenStep = { key: string; startedAt: number | null; current: boolean }
 
 type LiveStepSource = {
   transcriptKey: string
+  liveTurnKey: string | undefined
   session: Pick<NativeChatLiveSession, 'agent' | 'readCurrent' | 'readPhase'>
   journalItems?: readonly AgentJournalRenderItem[]
   hostClockOffsetMs?: number
@@ -51,19 +52,21 @@ type LiveStepSource = {
 }
 
 /** The host's time for the step on the turn's latched clock, else when this chat saw it begin. A step
- *  that began while the chat was not up to date with its host has no known start. */
+ *  that began while the chat was behind its host, before or after, has no known start. */
 function seeStep(
   seen: SeenStep | null,
   tail: NativeChatLiveTail,
-  { transcriptKey, session, journalItems, hostClockOffsetMs, heldUp }: LiveStepSource,
+  source: LiveStepSource,
   readClock: () => number
 ): SeenStep {
+  const { transcriptKey, session, journalItems, hostClockOffsetMs, heldUp } = source
+  const turnKey = `${transcriptKey}:${source.liveTurnKey ?? ''}`
   const current = session.readCurrent ?? session.readPhase === 'ready'
-  const holdKey = `${transcriptKey}:held`
+  const holdKey = `${turnKey}:held`
   const key =
     tail.kind === 'quiet' && heldUp
       ? holdKey
-      : `${transcriptKey}:${tail.kind}:${tail.kind === 'reply' ? '' : (tail.id ?? '')}`
+      : `${turnKey}:${tail.kind}:${tail.kind === 'reply' ? '' : (tail.id ?? '')}`
   if (seen?.key === key) {
     return seen.current === current ? seen : { ...seen, current }
   }
@@ -80,7 +83,7 @@ function seeStep(
   if (hostStart !== undefined && hostClockOffsetMs !== undefined) {
     return { key, startedAt: Math.min(now, hostStart + hostClockOffsetMs), current }
   }
-  const witnessed = seen?.current === true && seen.key.startsWith(`${transcriptKey}:`)
+  const witnessed = current && seen?.current === true && seen.key.startsWith(`${transcriptKey}:`)
   // As the turn's own clock does, a call from a host that sends no clock counts from first sight.
   const counts = witnessed || (tail.kind === 'running' && hostStart !== undefined)
   return { key, startedAt: counts ? now : null, current }

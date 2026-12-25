@@ -2,13 +2,14 @@
 
 import { agentJournalToolCallLifecycle } from '../../agent-session/journal/agent-journal-tool-call-lifecycle'
 import { selectActiveToolCall } from './native-chat-tool-activity'
-import type { NativeChatBlock } from '../native-chat-types'
+import type { NativeChatBlock, NativeChatToolCallBlock } from '../native-chat-types'
 
 export type NativeChatToolRunOutcome = {
   failedCallCount: number
   /** Calls a stop or the session's end cut short: neither a failure nor a success. */
   interruptedCallCount: number
   succeeded: boolean
+  activeCall: NativeChatToolCallBlock | null
 }
 
 /** Success requires settled calls without failure/interruption. Recheck running states even after selectActiveToolCall:
@@ -33,13 +34,12 @@ export function nativeChatToolRunOutcome(
   }
   // Structured lanes carry both signals for one failure; legacy lanes carry only the result.
   const failedCallCount = Math.max(failedStateCount, errorResultCount)
+  const activeCall = selectActiveToolCall(blocks, { activeTurnIsWorking })
   return {
     failedCallCount,
     interruptedCallCount,
+    activeCall,
     succeeded:
-      selectActiveToolCall(blocks, { activeTurnIsWorking }) === null &&
-      !hasRunningCall &&
-      failedCallCount === 0 &&
-      interruptedCallCount === 0
+      activeCall === null && !hasRunningCall && failedCallCount === 0 && interruptedCallCount === 0
   }
 }

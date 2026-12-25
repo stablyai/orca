@@ -40,9 +40,14 @@ export const CODEX_ITEM_START_ACTIVITY: Readonly<Record<string, string>> = {
 }
 const ITEM_START_WORDS: ReadonlySet<string> = new Set(Object.values(CODEX_ITEM_START_ACTIVITY))
 
-/** Generic words for an item's kind; an older host leaves them up after the item has ended. */
-export function isItemStartActivity(text: string | undefined): boolean {
-  return text !== undefined && ITEM_START_WORDS.has(text)
+/** Codex's generic words for an item's kind; an older host leaves them up after the item has ended. */
+export function isItemStartActivity(agent: string, text: string | undefined): boolean {
+  return agent === 'codex' && text !== undefined && ITEM_START_WORDS.has(text)
+}
+
+/** Codex's own pause with a set length, as its host words it. */
+export function isTimedWaitActivity(text: string): boolean {
+  return /^Waiting for \d/.test(text)
 }
 
 const HOST_CLOCK_SKEW_THRESHOLD_MS = 1_000

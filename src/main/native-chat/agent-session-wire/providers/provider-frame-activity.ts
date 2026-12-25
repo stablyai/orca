@@ -222,8 +222,36 @@ export function createClaudeProviderActivityReader(): (
   }
 }
 
-/** Retain the current headline without materializing the full transcript. */
+/** Publishes what the newest item still open last said: only its own end takes an item's words away. */
 export function createCodexProviderActivityReader(): (
+  method: string,
+  payload: unknown,
+  observedAt?: number
+) => ProviderFrameActivityUpdate {
+  const read = createCodexFrameActivityReader()
+  const words = new Map<string, ProviderFrameActivityUpdate>()
+  return (method, payload, observedAt) => {
+    const update = read(method, payload, observedAt)
+    const source = record(payload)
+    const item = stringField(record(source?.item), 'id') ?? stringField(source, 'itemId')
+    if (update === undefined && !(method === 'item/completed' && item && words.has(item))) {
+      return undefined
+    }
+    if (!item) {
+      // A retry or a finished compaction leaves no item's words behind.
+      words.clear()
+      return update
+    }
+    words.delete(item)
+    if (update) {
+      words.set(item, update)
+    }
+    return [...words.values()].at(-1) ?? null
+  }
+}
+
+/** Retain the current headline without materializing the full transcript. */
+function createCodexFrameActivityReader(): (
   method: string,
   payload: unknown,
   observedAt?: number
@@ -233,8 +261,6 @@ export function createCodexProviderActivityReader(): (
   let headline = ''
   let complete = false
   let retrying = false
-  /** The item last seen starting: what it said goes when it ends, unless another started since. */
-  let startedItem: string | null = null
   const limit = MAX_PROVIDER_ACTIVITY_LENGTH * 2 + 16
   const settle = (method: string, update: ProviderFrameActivityUpdate) => {
     if (update !== undefined) {
@@ -252,15 +278,7 @@ export function createCodexProviderActivityReader(): (
       method !== 'item/reasoning/summaryTextDelta' &&
       method !== 'item/reasoning/summaryPartAdded'
     ) {
-      const update = codexProviderFrameActivity(method, payload, undefined, observedAt)
-      const itemKey = stringField(record(record(payload)?.item), 'id')
-      if (method === 'item/started') {
-        startedItem = itemKey
-      } else if (method === 'item/completed' && itemKey !== null && itemKey === startedItem) {
-        startedItem = null
-        return settle(method, update ?? null)
-      }
-      return settle(method, update)
+      return settle(method, codexProviderFrameActivity(method, payload, undefined, observedAt))
     }
     const source = record(payload)
     if (!stringField(source, 'itemId')) {

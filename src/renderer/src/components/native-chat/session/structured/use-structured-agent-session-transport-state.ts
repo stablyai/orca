@@ -57,7 +57,8 @@ export function useStructuredAgentSessionTransportState(
   const retryHostClock =
     enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
   // Each item draws its own row here, so words for its mere kind would only hide the clock.
-  const activity = enabled && !isItemStartActivity(state.activity?.text) ? state.activity : null
+  const activity =
+    enabled && !isItemStartActivity(agent, state.activity?.text) ? state.activity : null
   const turnActivity = useMemo(
     () => selectStructuredAgentTurnActivity(rows, turnId, activity, retryHostClock),
     [activity, retryHostClock, rows, turnId]
