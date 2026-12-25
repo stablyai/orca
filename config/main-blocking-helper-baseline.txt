@@ -26,8 +26,7 @@
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
 2 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
 10 src/main/agent-launch/trust/agent-trust-presets.ts
-2 src/main/agent-launch/trust/agent-workspace-trust-spawn.ts
-3 src/main/agent-launch/trust/agent-workspace-trust.ts
+2 src/main/agent-launch/trust/agent-workspace-trust.ts
 1 src/main/agent-launch/trust/antigravity-workspace-trust-ownership.ts
 8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
 3 src/main/ai-vault-search/session-search-child-service.ts
@@ -227,17 +226,17 @@
 4 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 2 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 1 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
-3 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-core.ts
-1 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-provenance.ts
-4 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
+3 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-file.ts
+1 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts
+4 src/main/codex-accounts/runtime-home/credentials/system-default-auth-mirror.ts
+2 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
 19 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-auth-migration.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-config-compatibility.ts
-2 src/main/codex-accounts/runtime-home/legacy-host/runtime-home-service-legacy-migration.ts
 9 src/main/codex-accounts/runtime-home/routing/runtime-home-service-home-routing.ts # Codex launch prep from #43365 already merged; unblocks main, async follow-up owed
 8 src/main/codex-accounts/runtime-home/routing/runtime-home-service-launch.ts
 8 src/main/codex-accounts/runtime-home/routing/runtime-home-service-managed-home.ts
-1 src/main/codex-accounts/runtime-home/runtime-home-service-paths.ts
 1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
+1 src/main/codex-accounts/runtime-home/shared-codex-home-layout.ts
 1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
 1 src/main/codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader.ts
 1 src/main/codex-accounts/service.ts
@@ -250,7 +249,7 @@
 1 src/main/codex/codex-conversation-copy.ts
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-23 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
+22 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
 2 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 6 -> 5): one small marker save per managed-home resource copy, never per keystroke or stream chunk
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 10 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -366,8 +365,7 @@
 3 src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
 4 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
 1 src/main/daemon/executable-host/linux/daemon-appimage-launch.ts
-1 src/main/daemon/executable-host/macos/macos-daemon-bundle.ts
-2 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
+1 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
 1 src/main/daemon/executable-host/windows/daemon-host-pinned-versions.ts # moved unchanged from daemon-host-relocation.ts, whose row shrank by more; once per daemon provider init
 13 src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 4 src/main/daemon/health/daemon-health.ts
@@ -483,7 +481,6 @@
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
 18 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1; +1 Windows 8.3 root expansion, only for win32 "~" paths after Git fails
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
-2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 16 src/main/github/pr-watch/pr-head-evaluation.ts
 2 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
@@ -532,7 +529,6 @@
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
 4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
-4 src/main/ipc/filesystem/filesystem.ts # git history handler registration moved from filesystem-git-status-handlers.ts
 1 src/main/ipc/filesystem/search/filesystem-list-files.ts
 1 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
 1 src/main/ipc/filesystem/search/markdown-documents.ts
@@ -540,6 +536,7 @@
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-history-handlers.ts
 7 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
+4 src/main/ipc/filesystem/source-control/filesystem-git-ipc-registration.ts # lazy Git handler groups moved from filesystem.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
 3 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
@@ -869,6 +866,7 @@
 1 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-registry.ts
 13 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite.ts
 1 src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-transfer.ts
+1 src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-guest-worktrees.ts # runWslProcess for git worktree list in the running distro, once per project on a move check; its existsSync for wsl.exe is cached, and one statSync of a local Windows system folder runs per call
 1 src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts
 1 src/main/persistence/moving-wsl-projects/startup/wsl-move-main-startup.ts # one-shot main startup: the same startWslMoveStartup call the foundation made via a dynamic import, which this ratchet does not count
 1 src/main/persistence/moving-wsl-projects/startup/wsl-move-registration.ts # split from wsl-move-startup.ts (2 -> 1 + 1) so IPC wiring never imports recovery modules
@@ -1033,7 +1031,6 @@
 16 src/main/runtime/host-instance-identity.ts
 1 src/main/runtime/hosts/platform-probe/host-descriptor.ts
 2 src/main/runtime/hosts/runtime-status.ts
-1 src/main/runtime/integrations/git/runtime-git-command-target.ts
 3 src/main/runtime/integrations/git/runtime-git-generation-commands.ts
 1 src/main/runtime/integrations/linear/runtime-linear-connection-commands.ts
 2 src/main/runtime/mobile-cloud-relay/authentication/relay-auth-context.ts
@@ -1148,7 +1145,7 @@
 1 src/main/runtime/rpc/server/serve-network-source-policy.ts
 1 src/main/runtime/rpc/transports/websocket/static-web-client-handler.ts
 1 src/main/runtime/rpc/transports/websocket/ws-transport.ts
-2 src/main/runtime/session-construction/agent-session/get-agent-session-execution-namespace.ts
+2 src/main/runtime/session-construction/agent-session/runtime-agent-session-resumption.ts
 1 src/main/runtime/session-tabs/chat/structured-session-create-support.ts
 1 src/main/runtime/speech/runtime-mobile-dictation-controller.ts
 2 src/main/runtime/speech/runtime-mobile-speech-catalog.ts
@@ -1230,7 +1227,7 @@
 11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
 31 src/main/startup/linux-display/ensure-virtual-display.ts # one-shot pre-ready Linux Xvfb startup and teardown
 3 src/main/startup/linux-display/x-display-artifacts.ts
-2 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
+3 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
 2 src/main/startup/linux-runtime/linux-rttime-limit.ts

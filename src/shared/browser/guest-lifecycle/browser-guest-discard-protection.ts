@@ -111,6 +111,7 @@ export type BrowserGuestVisibilityReport = {
   webContentsId: number
   generation: number
   visible: boolean | null
+  documentToolsActive?: boolean
 }
 export type BrowserGuestIdleDiscardRequest = BrowserGuestVisibilityReport & {
   policyToken: BrowserGuestIdleDiscardToken

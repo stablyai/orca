@@ -1,3 +1,4 @@
+import type { AutomationsChangedPayload } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { TabListRef } from '../../bots/team-share/teammate-rules'
 import { RuntimeAgentStatusReadContract } from './runtime-agent-status-read-contract'
 import type { TerminalIdentityReadContext as IdentityRead } from '../terminal/query/terminal-identity-read-context'
@@ -7,7 +8,6 @@ import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type {
   RuntimePtyWorktreeRecord,
   RuntimeHeadlessTerminal,
-  RuntimeVisibleTerminalState,
   RuntimeLeafRecord
 } from '../terminal/records/runtime-terminal-state-records'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -15,7 +15,7 @@ import type { TerminalAgent } from '../../../shared/agent-status/identity/termin
 import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TuiIdleHookTurn } from '../terminal/wait/tui-idle-hook-lane'
-import type { RuledScreen } from '../terminal/wait/screen-input-veto'
+import type { TerminalScreens } from '../terminal/output/terminal-screens'
 import type * as Handles from '../terminal/identity/terminal-handle-records'
 import type { TerminalWaiter } from '../terminal/wait/terminal-waiter'
 import type { OrchestrationCompatibilityTerminalAuthority as Authority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
@@ -37,7 +37,7 @@ import type { RuntimeWorktreeScanResult } from '../workspaces/catalog/repo-workt
 import type { ProcessedAgentStatusChunk } from '../../../shared/agent-status/transport/agent-status-osc'
 import type { RuntimeTerminalAgentPresenceOptions } from '../terminal/query/runtime-terminal-agent-presence'
 import type { OrchestrationCliTarget } from '../orchestration/workers/launch/orchestration-cli-command'
-import type { OrchestrationMailboxTerminal } from '../orchestration/mailbox/routing/mailbox-owner'
+import type { OrchestrationMailboxTerminals } from '../orchestration/mailbox/routing/mailbox-terminal-identity'
 import type { OrchestrationMailboxPointerSubmitTarget } from '../orchestration/mailbox/terminal-pointer/mailbox-pointer-submit'
 import type { OrchestrationPointerPty } from '../orchestration/mailbox/terminal-pointer/mailbox-pointer-delivery-contract'
 import type { StructuredPointerTarget } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
@@ -58,6 +58,9 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract invalidateWorktreeScanCacheForRepo(repoId: string): void
   abstract notifyWorktreesChanged(repoId: string, options?: { invalidateGitScans?: boolean }): void
   protected abstract notifyReposChanged(): void
+  abstract notifyAutomationsChanged(payload: AutomationsChangedPayload): void
+  /** A serve or orcad host (session-window-graph.ts), whose signed-out copy names it. */
+  abstract servesWithoutWindow: () => boolean
   protected abstract isPtyKnownExited(ptyId: string): boolean
   protected abstract onPtyStopSettled(ptyId: string, stopped: boolean): void
 
@@ -115,21 +118,15 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     ptyId: string,
     agent: TuiAgent
   ): TuiIdleHookTurn | null
-  protected abstract readLiveTerminalScreenLines(ptyId: string | null | undefined): string[] | null
-  protected abstract readLiveTerminalLogicalScreenLines(ptyId?: string | null): string[] | null
-  protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
+  protected abstract readonly terminalScreens: TerminalScreens
   protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string, tail: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
-  protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
   abstract getPtyOutputSequence(ptyId: string): number
   protected abstract readOutputClockAt(ptyId: string | null | undefined): number | null
   protected abstract requestReattachedRepaint(ptyId: string): void
   protected abstract confirmReattachedRestTitle(ptyId: string, agent: TuiAgent): Promise<boolean>
   protected abstract headlessTerminals: Map<string, RuntimeHeadlessTerminal>
-  protected abstract readHeadlessVisibleTerminalState(
-    ptyId: string
-  ): Promise<RuntimeVisibleTerminalState | null>
   protected abstract getLeafKey(tabId: string, leafId: string): string
   /** Sole reader of a PTY record's tab/pane copies. */
   protected abstract captureTerminalPaneReader(): (pty: PtyPaneSource) => PtyPane
@@ -143,16 +140,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract getTerminalPtyIdForHandle(handle: string): string | null
   protected abstract getExitWaitPtyForHandle(handle: string): { pty: RuntimePtyWorktreeRecord }
   protected abstract getRetainedHandlePty(handle: string): RuntimePtyWorktreeRecord | undefined
-  protected abstract getOrchestrationMailboxTerminal(
-    ptyId: string
-  ): OrchestrationMailboxTerminal | null
-  protected abstract getOrchestrationMailboxTerminalForHandle(
-    handle: string
-  ): OrchestrationMailboxTerminal | null
+  protected abstract readonly mailboxTerminals: OrchestrationMailboxTerminals
   protected abstract hasMailboxTerminalHandle(handle: string): boolean
-  protected abstract getMailboxTerminalForPaneKey(
-    paneKey: string
-  ): OrchestrationMailboxTerminal | null
   protected abstract startTuiIdleVisibleReadProbe(
     waiter: TerminalWaiter,
     waiterTimeoutMs: number,
