@@ -50,6 +50,8 @@ env_http_headers = { "api-key" = "GATEWAY_API_KEY" }
 
 Codex reads the variable from its own environment and omits the header when the variable is unset. A Chat receives your login-shell exports unless you turned off [**Use your shell environment**](/docs/agents/native-chat).
 
+The same choices work from the CLI. `orca agent models --agent codex` lists each one with its ID. Pass that ID, such as `codex-provider:local/inkling-2-mini`, to `--model` in `orca agent launch` or `orca orchestration worker-start`. The agent starts on that provider in Chat and in a terminal.
+
 ## Account hot-swap
 
 Many Codex users run multiple accounts to stretch rate limits. Orca's account switcher swaps the active account without re-login or config edits. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap).
