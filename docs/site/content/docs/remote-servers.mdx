@@ -259,7 +259,7 @@ export ORCA_SERVE_GPU=1
 orca-ide serve --pairing-address 100.64.1.20
 ```
 
-This lets Chromium use hardware acceleration and SwiftShader fallback together; it may still render in software on Orca's own Xvfb, which has no GPU of its own. Open `chrome://gpu` in a browser pane to check, and point `DISPLAY` at a GPU-backed X server if it reports software rendering. If you installed the server with `orca serve service install`, add the variable to the service unit yourself. Set `ORCA_DISABLE_GPU=1` to turn the GPU off completely, including WebGL.
+This lets Chromium use hardware acceleration and SwiftShader fallback together; it may still render in software on Orca's own Xvfb, which has no GPU of its own. Open `chrome://gpu` in a browser pane to check, and point `DISPLAY` at a GPU-backed X server if it reports software rendering. If you installed the server with `orca serve service install`, add the variable to the service unit yourself. Set `ORCA_DISABLE_GPU=1` to turn the GPU off completely, including WebGL. Launches running with `--disable-gpu-sandbox` or `--no-sandbox` (for example, extracted AppImages running as root or without user namespaces) also turn the GPU and WebGL off instead of running SwiftShader without a GPU sandbox.
 
 ### Copies of a machine image
 

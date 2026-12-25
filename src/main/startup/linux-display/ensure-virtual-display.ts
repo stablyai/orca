@@ -48,10 +48,9 @@ function configureHeadlessServeChromiumFlags(): void {
   app.commandLine.appendSwitch('disable-dev-shm-usage')
   if (
     process.env.ORCA_DISABLE_GPU === '1' ||
-    hasSwitch('disable-gpu') ||
-    hasSwitch('disable-gpu-sandbox')
+    ['disable-gpu', 'disable-gpu-sandbox', 'no-sandbox'].some((name) => hasSwitch(name))
   ) {
-    // Explicit opt-out or a disabled GPU sandbox wins over both hardware and software WebGL paths.
+    // Explicit opt-out or an unsandboxed GPU process wins over hardware and software WebGL paths.
     app.disableHardwareAcceleration()
     if (!hasSwitch('disable-gpu')) {
       app.commandLine.appendSwitch('disable-gpu')
