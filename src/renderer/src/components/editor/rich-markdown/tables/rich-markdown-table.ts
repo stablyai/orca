@@ -1,3 +1,4 @@
+import type { JSONContent } from '@tiptap/core'
 import { renderTableToMarkdown, Table } from '@tiptap/extension-table'
 import { createRawMarkdownAtomScan, matchRawMarkdownAtomAt } from '../raw-source/raw-markdown-html'
 import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
@@ -53,6 +54,38 @@ function renderCell(
   return result + escapePlainCellPipes(markdown.slice(plainStart)).replace(SAVED_IN_CELL, save)
 }
 
+// Markdown has no merged cells: leave the places they cover empty so values keep their column.
+function splitMergedCells(table: JSONContent): JSONContent {
+  const rows = table.content ?? []
+  const isMerged = ({ attrs }: JSONContent) => attrs?.colspan > 1 || attrs?.rowspan > 1
+  if (!rows.some((row) => row.content?.some(isMerged))) {
+    return table
+  }
+  const grid = rows.map((): JSONContent[] => [])
+  const startColumns = new Set<number>()
+  rows.forEach((row, top) => {
+    let left = 0
+    for (const cell of row.content ?? []) {
+      while (grid[top][left]) {
+        left += 1
+      }
+      const { colspan = 1, rowspan = 1 }: Record<string, number> = cell.attrs ?? {}
+      for (const cells of grid.slice(top, top + rowspan)) {
+        for (let column = left; column < left + colspan; column += 1) {
+          cells[column] = { type: 'tableCell' }
+        }
+      }
+      grid[top][left] = cell
+      startColumns.add(left)
+    }
+  })
+  const content = grid.map((cells, index) => ({
+    ...rows[index],
+    content: cells.filter((_, column) => startColumns.has(column))
+  }))
+  return { ...table, content }
+}
+
 const RichMarkdownTable = Table.extend({
   markdownTokenizer:
     tokenizer && typeof tokenizer !== 'function'
@@ -82,7 +115,7 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
         original += text
         return '\0'.repeat(text.length)
       }
-      const table = renderTableToMarkdown(node, {
+      const table = renderTableToMarkdown(splitMergedCells(node), {
         ...h,
         renderChildren: (nodes, separator) => {
           const markdown = h.renderChildren(nodes, separator)

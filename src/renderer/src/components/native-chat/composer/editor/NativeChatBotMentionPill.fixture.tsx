@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { BotAvatarTile } from '../../../bots/BotAvatar'
+import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import {
   NativeChatBotChatTitleContext,

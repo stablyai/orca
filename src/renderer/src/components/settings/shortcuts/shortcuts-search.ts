@@ -2,7 +2,7 @@ import { isFloatingWorkspaceKeybindingActionId } from '../../../../../shared/set
 import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { localizeKeybindingDefinition } from './keybinding-title-copy'
 
@@ -13,23 +13,17 @@ export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
       'auto.components.settings.shortcuts.search.ebd7d81e1d',
       'Choose who handles a shortcut when both Orca and the terminal use it.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.ca6a0c2df7', 'shortcut'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.0ecba9aa5f', 'keyboard'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.7e3fc707aa', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.7f1b38f59a', 'tui'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.f1adebbe8c', 'shell'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.0f8cb15582', 'agent'),
-      ...translateSearchKeyword('auto.components.settings.shortcuts.search.0ecfc47434', 'conflict'),
-      ...translateSearchKeyword(
-        'auto.components.settings.shortcuts.search.afda131738',
-        'orca first'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.shortcuts.search.4811a8264a',
-        'terminal first'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.shortcuts.search.ca6a0c2df7', 'shortcut'],
+      ['auto.components.settings.shortcuts.search.0ecba9aa5f', 'keyboard'],
+      ['auto.components.settings.shortcuts.search.7e3fc707aa', 'terminal'],
+      ['auto.components.settings.shortcuts.search.7f1b38f59a', 'tui'],
+      ['auto.components.settings.shortcuts.search.f1adebbe8c', 'shell'],
+      ['auto.components.settings.shortcuts.search.0f8cb15582', 'agent'],
+      ['auto.components.settings.shortcuts.search.0ecfc47434', 'conflict'],
+      ['auto.components.settings.shortcuts.search.afda131738', 'orca first'],
+      ['auto.components.settings.shortcuts.search.4811a8264a', 'terminal first']
+    ])
   })
 )
 

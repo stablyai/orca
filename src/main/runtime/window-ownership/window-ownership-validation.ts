@@ -194,7 +194,7 @@ export function validateWindowClaimRequest(
   }
   const isFloatingClaim = isFloatingTerminalWindowClaim(normalized)
   if (isFloatingClaim && target === 'new-window') {
-    // W11: floating terminal can only attach as a secondary claim on a live window, never open as a standalone window.
+    // Floating terminal can only attach as a secondary claim on a live window, never open as a standalone window.
     return { ok: false, code: 'invalid_target' }
   }
   if (target !== 'new-window') {
@@ -207,12 +207,12 @@ export function validateWindowClaimRequest(
       return { ok: false, code: 'invalid_target' }
     }
     const existingClaims = claimsByWindow.get(target.windowKey)
-    // S3: a tab window holds only group claims.
+    // A tab window holds only group claims.
     if (existingClaims && isTabWindowClaims(existingClaims)) {
       return { ok: false, code: 'invalid_target' }
     }
     if (isFloatingClaim) {
-      // W11: floating terminal may attach as an extra claim on any live secondary window that owns a primary item.
+      // Floating terminal may attach as an extra claim on any live secondary window that owns a primary item.
       if (!existingClaims || existingClaims.length === 0) {
         return { ok: false, code: 'invalid_target' }
       }

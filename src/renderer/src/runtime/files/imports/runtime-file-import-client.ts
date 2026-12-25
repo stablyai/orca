@@ -24,6 +24,7 @@ import {
 } from './runtime-file-upload-client'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export async function importExternalPathsToRuntime(
   context: RuntimeFileOperationArgs,
@@ -187,7 +188,7 @@ export async function importExternalPathsToRuntime(
       results.push({
         sourcePath: source.sourcePath,
         status: 'failed',
-        reason: error instanceof Error ? error.message : String(error)
+        reason: errorMessage(error)
       })
     }
   }

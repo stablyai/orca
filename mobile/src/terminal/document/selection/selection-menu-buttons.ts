@@ -12,7 +12,7 @@ export function startSelectionMenuButtons(scope: TerminalDocumentScope) {
     }
     const text = scope.term.getSelection ? scope.term.getSelection() : ''
     if (text && text.length > 0) {
-      notify(scope, { type: 'selection', text: text })
+      notify(scope, { type: 'selection', text })
     } else {
       cancelSelect(scope)
     }

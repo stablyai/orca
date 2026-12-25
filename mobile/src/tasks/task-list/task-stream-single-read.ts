@@ -16,8 +16,11 @@ import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-sto
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
 import { readTaskListRows } from './task-list-read'
 import { taskListSnapshotFailure } from './task-stream-batch-read'
-import { beginStreamInFlightSource } from './stream-snapshot-sources'
-import { clearStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
+import {
+  beginStreamInFlightSource,
+  clearStreamSnapshotSource,
+  recordStreamSnapshotSource
+} from './stream-snapshot-sources'
 import { streamFailure } from './task-stream-failures'
 import type { TaskStream } from './task-streams'
 
@@ -161,14 +164,15 @@ export async function readSingleTaskStream(args: {
     return taskListSnapshotFailure(snapshot)
   } catch (err) {
     if (err instanceof UnavailableGitLabInboxError) {
-      if (args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch) {
-        if (queryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching') {
-          clearStreamSnapshotSource(queryClient, queryHash)
-          if (taskStreamStorage.persist) {
-            hostQueryPersistenceOf(queryClient, hostId)?.evict(queryKey, taskStreamStorage.persist)
-          }
-          await queryClient.resetQueries({ queryKey, exact: true })
+      if (
+        args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch &&
+        queryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching'
+      ) {
+        clearStreamSnapshotSource(queryClient, queryHash)
+        if (taskStreamStorage.persist) {
+          hostQueryPersistenceOf(queryClient, hostId)?.evict(queryKey, taskStreamStorage.persist)
         }
+        await queryClient.resetQueries({ queryKey, exact: true })
       }
       return err.message
     }

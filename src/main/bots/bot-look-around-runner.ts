@@ -9,7 +9,7 @@ import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import type { Bot } from '../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../shared/bots/bot-look-around'
 import type { BotTurnEnd } from './bot-run-turn-watch'
-import type { LookUsageLimit } from './bot-background-run-history'
+import type { LookUsageLimit } from './automations/bot-background-run-history'
 import { botOrcaCliCommand } from './bot-orca-cli-command'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
 import {
@@ -30,7 +30,6 @@ import {
 import { lookAroundPrompt } from './bot-look-around-prompt'
 import { lookAroundDueAt } from './bot-look-around-schedule'
 import {
-  BACKGROUND_RUN_STOP_GRACE_MS,
   awaitRunEnd,
   stopIfKept,
   runGate,
@@ -38,14 +37,11 @@ import {
   startWithinLimit,
   turnFailed,
   watchBackgroundRun
-} from './bot-background-run'
+} from './automations/bot-background-run'
 import { UnsettledBotSessions } from './bot-unsettled-sessions'
 
 /** A look still going after this long awake is stopped on its host and recorded as stopped. */
 export const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
-/** How long a stopped look's turn gets to end before its Stop is asked again. */
-export const LOOK_STOP_GRACE_MS = BACKGROUND_RUN_STOP_GRACE_MS
-
 export const LOOK_FAILURE_CODES = {
   unfinished: botFailure('lookUnfinished'),
   timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }),

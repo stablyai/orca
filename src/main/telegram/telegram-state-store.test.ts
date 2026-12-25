@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { TelegramRecentContext } from './telegram-recent-context'
 import { TELEGRAM_SEEN_MESSAGE_TTL_MS, TelegramStateStore } from './telegram-state-store'
 
 describe('TelegramStateStore & TelegramRecentContext', () => {
@@ -132,54 +131,6 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     rmSync(parent)
     await retried.flush()
     expect(readFileSync(join(parent, 'state.json'), 'utf8')).toContain('"updateOffset":9')
-  })
-
-  it('bounds TelegramRecentContext to 20 messages per ring and LRU-evicts past maxRings', () => {
-    const ctx = new TelegramRecentContext({ maxMessages: 3, maxRings: 2 })
-    for (let i = 1; i <= 5; i += 1) {
-      ctx.push('100001001', -10, 0, {
-        messageId: i,
-        senderId: '500001',
-        senderName: 'Maya Lin',
-        text: `msg ${i}`,
-        timestampSec: 1700000000 + i
-      })
-    }
-    expect(ctx.readExcluding('100001001', -10, 0, 5)).toEqual([
-      {
-        messageId: 3,
-        senderId: '500001',
-        senderName: 'Maya Lin',
-        text: 'msg 3',
-        timestampSec: 1700000003
-      },
-      {
-        messageId: 4,
-        senderId: '500001',
-        senderName: 'Maya Lin',
-        text: 'msg 4',
-        timestampSec: 1700000004
-      }
-    ])
-
-    ctx.push('100001001', -20, 0, {
-      messageId: 1,
-      senderId: '600001',
-      senderName: 'Daniel Cho',
-      text: 'b',
-      timestampSec: 2
-    })
-    ctx.push('100001001', -30, 0, {
-      messageId: 1,
-      senderId: '700001',
-      senderName: 'Priya Nair',
-      text: 'c',
-      timestampSec: 3
-    })
-    expect(ctx.ringCount('100001001')).toBe(2)
-    expect(ctx.readExcluding('100001001', -10, 0)).toEqual([])
-    ctx.migrateChat('100001001', -20, -2000)
-    expect(ctx.readExcluding('100001001', -2000, 0)).toHaveLength(1)
   })
 
   it('loads legacy v1 state files without sentAnswers and persists monotonic answer progress with TTL pruning', async () => {

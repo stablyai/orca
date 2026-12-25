@@ -78,7 +78,7 @@ export function registerBackendWindowGraphIpcHandlers({
         return
       }
       if (ev.isMain) {
-        runtime.withholdAgentList()
+        runtime.agentList.withhold()
       }
       const fence = runtime.hasHeadlessAuthority ? null : runtime.markRendererReloading(ev.windowId)
       activeReloadFences.set(ev.windowId, { reloadToken: ev.reloadToken, fence })
@@ -94,7 +94,7 @@ export function registerBackendWindowGraphIpcHandlers({
         runtime.markRendererReloadCancelled(ev.windowId, active.fence)
       }
       if (ev.isMain) {
-        runtime.restoreAgentList()
+        runtime.agentList.restore()
       }
       return
     }
@@ -102,7 +102,7 @@ export function registerBackendWindowGraphIpcHandlers({
       activeReloadFences.delete(ev.windowId)
       runtime.markGraphReloadFailed(ev.windowId, ev.reason)
       if (ev.isMain) {
-        runtime.setAgentListPublication(null)
+        runtime.agentList.set(null)
       }
       return
     }
@@ -110,7 +110,7 @@ export function registerBackendWindowGraphIpcHandlers({
     windows.set(ev.windowId, 'closed')
     senderDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
-      runtime.setAgentListPublication(null)
+      runtime.agentList.set(null)
     }
     runtime.markGraphUnavailable(ev.windowId)
   }

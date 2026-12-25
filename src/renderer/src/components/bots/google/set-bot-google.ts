@@ -13,7 +13,7 @@ import {
 } from '../../../../../shared/google/google-connect-types'
 import { googleEmailKey } from '../../../../../shared/google/google-bot-accounts'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botConnectorRowKey, forgetBotConnectorPage } from '../bot-connector-page'
+import { botConnectorRowKey, forgetBotConnectorPage } from '../connectors/bot-connector-page'
 import { refreshGoogle } from './google-connect-client'
 
 /** The bot's Google as a caller read it; the host refuses a save when it has changed since. */
