@@ -288,3 +288,101 @@ describe('rail width threshold', () => {
     expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
   })
 })
+
+describe('rail wheel', () => {
+  // Browsing the rail must not scroll the transcript behind the popup: React's root wheel listener
+  // is passive, so the rail holds a non-passive veto on its own overlay container.
+  function trackPrevented(target: Element, init: WheelEventInit = { deltaY: 240 }): boolean {
+    let defaultPreventedTarget = false
+    const listener = (event: Event): void => {
+      if (event.defaultPrevented) {
+        defaultPreventedTarget = true
+      }
+    }
+    document.addEventListener('wheel', listener)
+    act(() => {
+      target.dispatchEvent(new WheelEvent('wheel', { ...init, bubbles: true, cancelable: true }))
+    })
+    document.removeEventListener('wheel', listener)
+    return defaultPreventedTarget
+  }
+
+  it('vetoes transcript scroll while browsing the expanded rail, but not when closed or zooming', async () => {
+    const keys = user()
+    render({ loaded: 30 })
+    const opener = tabStop()
+    const railContainer = (): HTMLElement =>
+      container.querySelector<HTMLElement>('[data-native-chat-rail]')!.parentElement!
+
+    // Closed rail: the veto hears the wheel on its container but hands it to the transcript.
+    expect(trackPrevented(railContainer())).toBe(false)
+
+    // Focusing a tick previews it: the expanded rail owns plain wheel input, while zoom stays a
+    // browser concern.
+    act(() => opener.focus())
+    expect(trackPrevented(opener)).toBe(true)
+    // The vetoed wheel still steps the rail highlight.
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Message 6 of 30: prompt 6')
+    // Zoom stays a browser concern even while the rail owns plain wheel input.
+    expect(trackPrevented(opener, { ctrlKey: true, deltaY: 240 })).toBe(false)
+
+    // Leaving the rail hands scroll back to the transcript without moving the highlight: closing
+    // the preview (Escape, like pointer leave) returns wheel input to the transcript.
+    await keys.keyboard('{Escape}')
+    expect(trackPrevented(railContainer())).toBe(false)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Message 6 of 30: prompt 6')
+  })
+
+  it('attaches the wheel veto when the overlay mounts after messages arrive or a resize swap', () => {
+    const observers: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class implements ResizeObserver {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback)
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      }
+    )
+    const resize = (width: number): void => {
+      act(() => {
+        for (const callback of observers) {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rail reads only contentRect.
+          callback([{ contentRect: new DOMRect(0, 0, width, 900) } as ResizeObserverEntry], {
+            disconnect() {}
+          } as ResizeObserver)
+        }
+      })
+    }
+    const railContainer = (): HTMLElement | null =>
+      container.querySelector<HTMLElement>('[data-native-chat-rail]')?.parentElement ?? null
+    const vetoed = (): boolean => {
+      const overlay = railContainer()
+      return overlay !== null && trackPrevented(overlay)
+    }
+
+    // A chat with no messages yet: the rail renders nothing, so there is no container to hold a veto.
+    render({ loaded: 0 })
+    resize(800)
+    expect(railContainer()).toBeNull()
+    expect(vetoed()).toBe(false)
+
+    // Messages arrive after mount: the overlay appears without remounting the component, and the
+    // veto must be listening on the container it just gained once a tick owns wheel input.
+    render({ loaded: 30 })
+    resize(800)
+    expect(railContainer()).not.toBeNull()
+    act(() => tabStop().focus())
+    expect(vetoed()).toBe(true)
+
+    // A resize that hides the rail replaces the overlay; the veto must survive the swap.
+    resize(400)
+    expect(railContainer()).toBeNull()
+    resize(800)
+    expect(railContainer()).not.toBeNull()
+    act(() => tabStop().focus())
+    expect(vetoed()).toBe(true)
+  })
+})

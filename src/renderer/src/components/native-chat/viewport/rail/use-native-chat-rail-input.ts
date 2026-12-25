@@ -5,7 +5,9 @@ import { railWheelSteps } from './native-chat-rail-wheel'
 
 export function useNativeChatRailInput({
   railRef,
+  containerRef,
   marksRef,
+  visible,
   open,
   index,
   count,
@@ -13,7 +15,9 @@ export function useNativeChatRailInput({
   move
 }: {
   railRef: React.RefObject<HTMLDivElement | null>
+  containerRef: React.RefObject<HTMLDivElement | null>
   marksRef: React.RefObject<HTMLDivElement | null>
+  visible: boolean
   open: boolean
   index: number | null | undefined
   count: number
@@ -29,6 +33,29 @@ export function useNativeChatRailInput({
     const input = wheel.current
     return () => window.clearTimeout(input.timer)
   }, [])
+  // React's root wheel listener is passive; only a non-passive veto can keep the rail popup from scrolling the transcript.
+  const vetoWheel = useEffectEvent((event: WheelEvent): void => {
+    if (event.ctrlKey || index == null) {
+      return
+    }
+    event.preventDefault()
+  })
+  // React's root wheel listener is passive; only a non-passive veto can keep the rail popup from
+  // scrolling the transcript. The container only exists while the rail renders, so visibility is
+  // what re-runs this effect: a rail that grows its first messages or re-appears after a resize
+  // mounts a fresh overlay that must not be left without the veto.
+  useLayoutEffect(() => {
+    if (!visible) {
+      return
+    }
+    const container = containerRef.current
+    if (!container) {
+      return
+    }
+    const veto = (event: WheelEvent): void => vetoWheel(event)
+    container.addEventListener('wheel', veto, { passive: false })
+    return () => container.removeEventListener('wheel', veto)
+  }, [visible, containerRef])
 
   const resetWheel = (): void => {
     window.clearTimeout(wheel.current.timer)

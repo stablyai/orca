@@ -54,6 +54,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   const interactive = useNativeChatTranscriptInteractive()
   const enabled = rail.visible && listEnabled && interactive
   const railRef = useRef<HTMLDivElement | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const focusRequest = useRef<string | null>(null)
   const marksRef = useRef<HTMLDivElement | null>(null)
   const [target, setTarget] = useState<Preview | null>(null)
@@ -186,7 +187,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   }
   const { resetWheel, stepTo, browse } = useNativeChatRailInput({
     railRef,
+    containerRef,
     marksRef,
+    visible: rail.visible,
     open,
     index: expanded ? previewIndex : null,
     count: results.length,
@@ -222,6 +225,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
 
   return (
     <div
+      ref={containerRef}
       className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
       onPointerLeave={close}
       onWheel={browse}
