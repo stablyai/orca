@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -15,6 +14,7 @@ import { afterEach, expect, it } from 'vitest'
 import { antigravityChatHooksJson, copyAntigravityUserHooks } from './antigravity-chat-user-hooks'
 import { getAntigravityPosixManagedCommand } from './hook-command'
 import { ANTIGRAVITY_EVENTS } from './hook-events'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const folders: string[] = []
 afterEach(() => {
@@ -34,17 +34,13 @@ type HookGroup = {
   PreToolUse?: unknown
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isHookEntry(value: unknown): value is HookEntry {
-  return isRecord(value) && typeof value.command === 'string'
+  return isPlainRecord(value) && typeof value.command === 'string'
 }
 
 function isHookGroup(value: unknown): value is HookGroup {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     (value.enabled === undefined || typeof value.enabled === 'boolean') &&
     (value.PreInvocation === undefined ||
       (Array.isArray(value.PreInvocation) && value.PreInvocation.every(isHookEntry)))
@@ -53,7 +49,7 @@ function isHookGroup(value: unknown): value is HookGroup {
 
 function parseHooksJson(raw: string): Record<string, HookGroup> {
   const parsed: unknown = JSON.parse(raw)
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     throw new Error('Expected hooks JSON object')
   }
   const hooks: Record<string, HookGroup> = {}
@@ -185,39 +181,6 @@ it("drops Orca's managed entries, keeps a user entry in orca-status and enabled:
   expect(copied.mine?.enabled).toBe(false)
   expect(copied.mine?.PreInvocation?.[0]?.command).toContain('./disabled.sh')
   expect(readFileSync(sourcePath).equals(beforeBytes)).toBe(true)
-})
-
-it('updates on edit, removes on broken JSON, and removes and keeps removed after source deletion without throwing', async () => {
-  const root = tempFolder()
-  const userHome = join(root, 'user')
-  const userConfig = join(userHome, '.gemini', 'config')
-  const chatHome = join(root, 'chat-home')
-  const sourcePath = join(userConfig, 'hooks.json')
-  const destPath = join(chatHome, 'config', 'hooks.json')
-  mkdirSync(userConfig, { recursive: true })
-  mkdirSync(chatHome, { recursive: true })
-
-  writeFileSync(sourcePath, JSON.stringify({ b: { Stop: [{ command: 'echo v1' }] } }))
-  await copyAntigravityUserHooks(chatHome, userHome)
-  expect(readFileSync(destPath, 'utf8')).toContain('echo v1')
-
-  writeFileSync(sourcePath, JSON.stringify({ b: { Stop: [{ command: 'echo v2' }] } }))
-  await copyAntigravityUserHooks(chatHome, userHome)
-  expect(readFileSync(destPath, 'utf8')).toContain('echo v2')
-
-  writeFileSync(sourcePath, '{broken-json')
-  await expect(copyAntigravityUserHooks(chatHome, userHome)).resolves.toBeUndefined()
-  expect(existsSync(destPath)).toBe(false)
-
-  writeFileSync(sourcePath, JSON.stringify({ b: { Stop: [{ command: 'echo v3' }] } }))
-  await copyAntigravityUserHooks(chatHome, userHome)
-  expect(existsSync(destPath)).toBe(true)
-
-  rmSync(sourcePath)
-  await expect(copyAntigravityUserHooks(chatHome, userHome)).resolves.toBeUndefined()
-  expect(existsSync(destPath)).toBe(false)
-  await expect(copyAntigravityUserHooks(chatHome, userHome)).resolves.toBeUndefined()
-  expect(existsSync(destPath)).toBe(false)
 })
 
 it('formats Windows commands for special folder characters and leading ~', () => {

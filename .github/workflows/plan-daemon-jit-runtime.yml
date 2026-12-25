@@ -1,6 +1,6 @@
 name: Plan Daemon JIT Runtime
 
-# Shared by the Linux and macOS publish workflows.
+# Called by publish-mac-daemon-jit-runtime.yml.
 on:
   workflow_call:
     inputs:
@@ -36,7 +36,6 @@ jobs:
           set -euo pipefail
           # The text shows that the tag can build this platform's file.
           case "$PLATFORM" in
-            linux) builder=config/scripts/desktop-build/build-daemon-jit-runtime.mjs marker=--release-asset ;;
             darwin) builder=config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs marker=packDaemonJitAsset ;;
             *) echo "::error::Unknown platform $PLATFORM."; exit 1 ;;
           esac

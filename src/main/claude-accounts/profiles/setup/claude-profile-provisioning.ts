@@ -19,7 +19,11 @@ import {
 } from '../claude-profile-report'
 import { personalKeybindings } from './claude-profile-keybindings'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
-import { readCopiedServers, saveCopiedServers } from './claude-profile-copied-servers'
+import {
+  nextCopiedServers,
+  readCopiedServers,
+  saveCopiedServers
+} from './claude-profile-copied-servers'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import {
   copyClaudeProfileFile,
@@ -155,14 +159,15 @@ async function copyState(
   }
   const shared = selectSharedClaudeProfileState(input.value)
   const copiedServers = await readCopiedServers(record)
+  const nextCopied = nextCopiedServers(copiedServers, input.value, shared)
   if (!lstatIfPresent(target)) {
     const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
     try {
-      const config = mergeClaudeProfileState({}, shared, copiedServers)
+      const config = mergeClaudeProfileState({}, shared, copiedServers, nextCopied)
       writeFileSync(staged, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
       // Publish atomically without replacing a file Claude created concurrently.
       if (publishFileWithoutOverwrite(staged, target)) {
-        await saveCopiedServers(record, copiedServers, shared)
+        await saveCopiedServers(record, copiedServers, nextCopied)
         return 'synced'
       }
     } finally {
@@ -171,7 +176,7 @@ async function copyState(
   }
   // Preserve keys Claude added only in this account folder.
   const outcome = await updateClaudeGlobalConfig(target, (current) => {
-    const config = mergeClaudeProfileState(current, shared, copiedServers)
+    const config = mergeClaudeProfileState(current, shared, copiedServers, nextCopied)
     return JSON.stringify(config) === JSON.stringify(current)
       ? { kind: 'unchanged' }
       : { kind: 'changed', config }
@@ -182,7 +187,7 @@ async function copyState(
       `Profile Claude state is ${outcome}`
     )
   }
-  await saveCopiedServers(record, copiedServers, shared)
+  await saveCopiedServers(record, copiedServers, nextCopied)
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
@@ -222,9 +227,14 @@ export async function provisionClaudeProfile(args: {
   }
   const isPrivateFile = privateProfileFiles(defaultHome, privatePaths, settingsPaths)
   // Always visit skills: links in the account folder can outlive the personal folder.
-  for (const name of new Set([...names.filter(isSharedEntry), 'skills'])) {
+  const entries = new Set([...names.filter(isSharedEntry), 'skills'])
+  // The marker describes the keybindings.json beside it: visit it last, once that file is settled.
+  if (entries.delete(markerName)) {
+    entries.add(markerName)
+  }
+  for (const name of entries) {
     const heldName = args.skipManagedHooks ? name.toLowerCase() : undefined
-    // The marker describes the keybindings.json beside it, so a kept file keeps its own.
+    // A kept keybindings.json keeps its own marker.
     if (
       heldName === markerName ||
       (name === markerName && report.surfaces['keybindings.json'] === 'user-owned')
