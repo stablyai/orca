@@ -8,6 +8,7 @@ import { getDefaultSettings } from '../../../../../../shared/orca-profiles/const
 import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
 import type { OtherWindowTabOverview } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { runWorktreeDelete } from './delete-worktree-flow'
+import { deleteFolderWorkspaceUnlessUnsaved } from './folder-workspace-delete'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 
 const ID = 'web::/work/web-feature'
@@ -65,4 +66,41 @@ it("lists a file unsaved in another window and asks about it despite Don't ask a
   runWorktreeDelete(ID)
   await waitFor(() => expect(removed).toEqual([ID]))
   expect(useAppStore.getState().activeModal).toBe('none')
+})
+
+it('keeps a folder workspace whose text is unsaved, or cannot be checked, in another window', async () => {
+  const workspaceKey = 'folder:notes'
+  const identity = workspaceIdentityOf('local', workspaceKey)
+  let listTabs = async (): Promise<OtherWindowTabOverview[]> => [{ ...TAB, workspaceKey }]
+  vi.stubGlobal('api', { ownership: { listOtherWindowTabs: () => listTabs() } })
+  const removed: string[] = []
+  useAppStore.setState({
+    deleteFolderWorkspace: async (id) => {
+      removed.push(id)
+      return true
+    }
+  })
+  const deleteNotes = (): Promise<boolean | null> =>
+    deleteFolderWorkspaceUnlessUnsaved(useAppStore.getState, 'notes', 'local')
+
+  const oneTabElsewhere = {
+    claims: [],
+    ownerByWorkspace: {},
+    splitByWorkspace: { [identity]: [{ windowKey: 'win-2', tabIds: ['tab-1'] }] }
+  }
+  // A bot's window holds its whole home workspace.
+  const allElsewhere = { claims: [], ownerByWorkspace: { [identity]: 'win-2' } }
+  for (const snapshot of [oneTabElsewhere, allElsewhere]) {
+    setWindowOwnershipSnapshot(snapshot, { hydrated: true })
+    expect(await deleteNotes()).toBeNull()
+  }
+  listTabs = async () => {
+    throw new Error('main is gone')
+  }
+  expect(await deleteNotes()).toBeNull()
+  expect(removed).toEqual([])
+
+  listTabs = async () => [{ ...TAB, workspaceKey, isDirty: false }]
+  expect(await deleteNotes()).toBe(true)
+  expect(removed).toEqual(['notes'])
 })

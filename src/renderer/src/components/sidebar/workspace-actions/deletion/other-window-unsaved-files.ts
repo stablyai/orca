@@ -1,15 +1,23 @@
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { splitWindowsElsewhere } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  currentWindowKey,
+  ownerWindowKeyOfWorkspace,
+  splitWindowsElsewhere
+} from '@/lib/workspace/ownership/window-ownership-client'
 
 export type RemovalUnsavedFile = Pick<OpenFile, 'id' | 'worktreeId' | 'filePath' | 'relativePath'>
 
 /** One shared list, so a removal with nothing elsewhere re-renders no dialog. */
 export const NO_UNSAVED_FILES: readonly RemovalUnsavedFile[] = []
 
-/** Another window draws tabs of a workspace this removal closes; this window cannot see their text. */
+/** Another window draws a workspace this removal closes, or tabs of it; this window cannot see their text. */
 function isShownInOtherWindow(targets: readonly WorktreePurgeTarget[]): boolean {
-  return targets.some((target) => splitWindowsElsewhere(target.id, target.hostId).length > 0)
+  return targets.some(
+    ({ id, hostId }) =>
+      splitWindowsElsewhere(id, hostId).length > 0 ||
+      ownerWindowKeyOfWorkspace(id, hostId) !== currentWindowKey()
+  )
 }
 
 /** Unsaved files that tabs in other windows hold in the workspaces a removal closes. */

@@ -48,10 +48,9 @@ import { resolveSettingsHostScope } from '../host-scope/settings-host-scope'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import {
-  blockRemovalForUnsavedFiles,
+  blockRemovalForUnsavedFilesInAnyWindow,
   projectRemovalTargets
 } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
-import { listOtherWindowUnsavedFiles } from '@/components/sidebar/workspace-actions/deletion/other-window-unsaved-files'
 import { appStoreActions } from '@/store/actions'
 
 export function useSettingsStoreModel() {
@@ -113,8 +112,7 @@ export function useSettingsStoreModel() {
         setups.map((setup) => ({ repoId: setup.repoId, hostId: setup.hostId }))
       )
       const name = setups[0]?.displayName ?? ''
-      const elsewhere = await listOtherWindowUnsavedFiles(targets)
-      if (!blockRemovalForUnsavedFiles(useAppStore.getState, targets, name, elsewhere)) {
+      if (!(await blockRemovalForUnsavedFilesInAnyWindow(useAppStore.getState, targets, name))) {
         await removeSettingsProjectFromAllHosts(setups, removeProject)
       }
     },
