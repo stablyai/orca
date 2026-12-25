@@ -1,10 +1,5 @@
 import type { AppState } from '@/store/types'
 import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
-import {
-  getWindowOwnershipSnapshot,
-  workspaceIdentityForRenderer
-} from '@/lib/workspace/ownership/window-ownership-client'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { OpenFile } from '../types/open-file'
 
@@ -27,16 +22,6 @@ export function holdsMovedEdit(file: OpenFile, drafts: Drafts): boolean {
   )
 }
 
-/** A tab here has shown the text, or another window may: it counts as any other draft. */
-function isShownSomewhere(file: OpenFile, environmentId: string): boolean {
-  const { splitByWorkspace } = getWindowOwnershipSnapshot()
-  const hostId = toRuntimeExecutionHostId(environmentId)
-  return (
-    shownFileIds.has(file.id) ||
-    Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(file.worktreeId, hostId)]?.length)
-  )
-}
-
 /** Moved texts of files drawn without a tab, stranded for recovery instead of dropped or hidden. */
 export function strandUnshownMovedEdits(
   state: Partial<Pick<AppState, 'editorDrafts' | 'strandedEditorDrafts'>> &
@@ -50,7 +35,7 @@ export function strandUnshownMovedEdits(
     if (
       !runtimeEnvironmentId ||
       !holdsMovedEdit(file, state.editorDrafts) ||
-      isShownSomewhere(file, runtimeEnvironmentId) ||
+      shownFileIds.has(file.id) ||
       !isDrawnWithoutTab(file)
     ) {
       continue

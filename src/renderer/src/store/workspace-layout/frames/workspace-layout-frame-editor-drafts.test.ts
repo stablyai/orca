@@ -30,10 +30,6 @@ import {
   unmarkDroppedEdits
 } from '@/components/editor/save/flush/edits-dropped-on-close'
 import { noteUnsavedTextShown } from '../../slices/editor/hydration/moved-project-edits'
-import {
-  setWindowOwnershipSnapshot,
-  workspaceIdentityForRenderer
-} from '@/lib/workspace/ownership/window-ownership-client'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
@@ -166,7 +162,11 @@ function deliverOwnerTransfer(
 }
 
 /** Delivers an incremental `records` frame diff (as WorkspaceLayoutStream does on a late main session write). */
-function deliverRecordsUpdate(target: SimulatedWindow, nextSession: WorkspaceSessionState): void {
+function deliverRecordsUpdate(
+  target: SimulatedWindow,
+  nextSession: WorkspaceSessionState,
+  holds = NO_HOLDS
+): void {
   const before = target.cache[WS_KEY]
   const next = publishFromMainSession(nextSession)
   const change = before
@@ -184,7 +184,7 @@ function deliverRecordsUpdate(target: SimulatedWindow, nextSession: WorkspaceSes
     target.store.getState(),
     target.cache,
     [WS_KEY],
-    NO_HOLDS
+    holds
   )
   if (Object.keys(patch).length > 0) {
     target.store.setState(patch)
@@ -509,9 +509,9 @@ describe('layout-frame editor draft hydration across window moves', () => {
   )
 
   it.each([
-    ['nobody has seen', [], ['moved']],
-    ['a tab here has shown', ['shown'], []],
-    ['another window may show', ['split'], []]
+    ['nobody has seen', null, ['moved']],
+    ['a tab here has shown', 'here', []],
+    ['another window may show', 'elsewhere', []]
   ] as const)('recovers moved unsaved text %s once its tab is gone', (_name, seen, recovered) => {
     const win = createWindow('main')
     const id = `moved-${_name}`
@@ -537,27 +537,17 @@ describe('layout-frame editor draft hydration across window moves', () => {
       ],
       editorDrafts: { [id]: 'moved' }
     }))
-    for (const by of seen as readonly string[]) {
-      if (by === 'shown') {
-        noteUnsavedTextShown(id)
-      } else {
-        const identity = workspaceIdentityForRenderer(WS_KEY, 'runtime:env-1')
-        const elsewhere = { windowKey: 'tab-1', tabIds: ['tab-file-9'] }
-        setWindowOwnershipSnapshot({
-          claims: [],
-          ownerByWorkspace: {},
-          splitByWorkspace: { [identity]: [elsewhere] }
-        })
-      }
+    if (seen === 'here') {
+      noteUnsavedTextShown(id)
     }
     deliverRecordsUpdate(
       win,
       buildMainSession([
         { filePath: FILE_B, relativePath: 'config.ts' },
         { filePath: '/ws/alpha/new.ts', relativePath: 'new.ts' }
-      ])
+      ]),
+      { ...NO_HOLDS, isSplitAcrossWindows: () => seen === 'elsewhere' }
     )
-    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
     const state = win.store.getState()
     expect((state.strandedEditorDrafts[WS_KEY] ?? []).map((f) => f.dirtyDraftContent)).toEqual(
       recovered

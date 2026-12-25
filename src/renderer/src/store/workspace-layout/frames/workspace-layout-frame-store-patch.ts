@@ -80,7 +80,9 @@ export function buildLayoutFrameStorePatch(
   /** This window's own fields for a row the frame creates. */
   newRowFields: (tabId: string) => Partial<TerminalTab> | null = () => null,
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
-  held: HeldDrawnTabs = NO_HELD_TABS
+  held: HeldDrawnTabs = NO_HELD_TABS,
+  /** Another window shows some of the workspace's tabs, with their unsaved text. */
+  isSplitAcrossWindows: (key: string) => boolean = () => false
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
@@ -189,7 +191,10 @@ export function buildLayoutFrameStorePatch(
     editorEntityElsewhere(id)
   const stranded = strandUnshownMovedEdits(
     state,
-    (file) => built.groupsByWorktree[file.worktreeId] !== undefined && !isDrawn(file)
+    (file) =>
+      built.groupsByWorktree[file.worktreeId] !== undefined &&
+      !isDrawn(file) &&
+      !isSplitAcrossWindows(file.worktreeId)
   )
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
