@@ -1,7 +1,16 @@
-import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import { isDrivePath } from '#shared/file-access/host-browse-paths'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../main/native-chat/conversation-files/native-chat-scratch-env'
 import { nativeChatScratchFolderFor } from '../../main/native-chat/conversation-files/native-chat-scratch-folder'
@@ -71,9 +80,16 @@ function writeCapture(
   outputDir: string,
   filename: string,
   bytes: Buffer,
-  exclusive = false
+  chatScratch = false
 ): string {
-  mkdirSync(outputDir, { recursive: true, mode: 0o700 })
+  // Only Native Chat may create the parent, which can disappear after validation.
+  try {
+    mkdirSync(outputDir, { recursive: !chatScratch, mode: 0o700 })
+  } catch (error) {
+    if (!chatScratch || !hasErrorCode(error, 'EEXIST')) {
+      throw error
+    }
+  }
   const stat = lstatSync(outputDir)
   if (!stat.isDirectory() || stat.isSymbolicLink()) {
     throw new Error(`Unsafe screenshot temp path: ${outputDir}`)
@@ -84,7 +100,7 @@ function writeCapture(
   chmodSync(outputDir, 0o700)
   cleanupExpiredScreenshots(outputDir)
   const path = join(outputDir, filename)
-  writeFileSync(path, bytes, { mode: 0o600, flag: exclusive ? 'wx' : 'w' })
+  writeFileSync(path, bytes, { mode: 0o600, flag: chatScratch ? 'wx' : 'w' })
   return path
 }
 
@@ -92,14 +108,13 @@ function cleanupExpiredScreenshots(outputDir: string): void {
   const now = Date.now()
   const markerPath = join(outputDir, SCREENSHOT_CLEANUP_MARKER)
   try {
-    // Throttle synchronous cleanup scans across repeated screenshots.
-    const marker = lstatSync(markerPath)
-    if (
-      !marker.isFile() ||
-      marker.nlink !== 1 ||
-      marker.mtimeMs > now - SCREENSHOT_CLEANUP_INTERVAL_MS
-    ) {
-      return
+    const marker = lstatSync(markerPath, { throwIfNoEntry: false })
+    if (marker?.isFile() && marker.nlink === 1) {
+      if (marker.mtimeMs > now - SCREENSHOT_CLEANUP_INTERVAL_MS) {
+        return
+      }
+      // Recreate stale markers exclusively so a linked marker is never written through.
+      unlinkSync(markerPath)
     }
   } catch {
     // Missing or unreadable marker means this process should attempt cleanup.
@@ -121,7 +136,7 @@ function cleanupExpiredScreenshots(outputDir: string): void {
     }
   }
   try {
-    writeFileSync(markerPath, `${now}\n`, { mode: 0o600 })
+    writeFileSync(markerPath, `${now}\n`, { mode: 0o600, flag: 'wx' })
   } catch {
     // A failed cleanup marker must not hide the screenshot.
   }

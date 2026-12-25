@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -7,6 +7,8 @@ import type { ComputerScreenshotData } from '#shared/computer/computer-use-runti
 import { nativeChatScratchFolderFor } from '../../main/native-chat/conversation-files/native-chat-scratch-folder'
 import { saveBrowserScreenshot } from '../browser/browser-format'
 import { saveComputerCliScreenshot } from '../computer/computer-format'
+
+vi.mock('node:fs', async (importOriginal) => ({ ...(await importOriginal<typeof fs>()) }))
 
 const png =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
@@ -30,8 +32,30 @@ function capture(kind: 'browser' | 'computer') {
   if (!path) {
     throw new Error('Expected a screenshot file')
   }
-  expect(readFileSync(path).toString('base64')).toBe(png)
+  expect(fs.readFileSync(path).toString('base64')).toBe(png)
   return dirname(path)
+}
+
+function withChat(run: (root: string, folder: string, session: string) => void) {
+  const root = fs.mkdtempSync(join(tmpdir(), 'orca-capture-'))
+  const session = randomUUID()
+  const folder = nativeChatScratchFolderFor(root, session)
+  try {
+    for (const key of ['TMPDIR', 'TMP', 'TEMP', 'ORCA_USER_DATA_PATH']) {
+      vi.stubEnv(key, root)
+    }
+    vi.stubEnv('ORCA_CLI_CWD', undefined)
+    vi.stubEnv('ORCA_CLI_WSL_DISTRO', undefined)
+    vi.stubEnv('ORCA_BROWSER_SCREENSHOT_TMPDIR', undefined)
+    vi.stubEnv('ORCA_COMPUTER_SCREENSHOT_TMPDIR', undefined)
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', session)
+    vi.stubEnv('ORCA_CHAT_SCRATCH_DIR', folder)
+    run(root, folder, session)
+  } finally {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 }
 
 it.each([
@@ -40,22 +64,11 @@ it.each([
 ] as const)(
   'isolates %s captures by chat and respects an explicit directory',
   (kind, subdir, override) => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-capture-'))
-    const session = randomUUID()
-    const folder = nativeChatScratchFolderFor(root, session)
-    try {
-      for (const key of ['TMPDIR', 'TMP', 'TEMP', 'ORCA_USER_DATA_PATH']) {
-        vi.stubEnv(key, root)
-      }
-      vi.stubEnv('ORCA_CLI_CWD', undefined)
-      vi.stubEnv('ORCA_CLI_WSL_DISTRO', undefined)
-      vi.stubEnv(override, undefined)
-      vi.stubEnv('ORCA_AGENT_SESSION_ID', session)
-      vi.stubEnv('ORCA_CHAT_SCRATCH_DIR', folder)
+    withChat((root, folder, session) => {
       expect(capture(kind)).toBe(join(root, subdir))
-      expect(existsSync(folder)).toBe(false)
+      expect(fs.existsSync(folder)).toBe(false)
 
-      mkdirSync(folder, { recursive: true, mode: 0o700 })
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
       expect(capture(kind)).toBe(join(folder, subdir))
 
       vi.stubEnv('ORCA_AGENT_SESSION_ID', randomUUID())
@@ -66,9 +79,37 @@ it.each([
       vi.stubEnv('ORCA_USER_DATA_PATH', root)
       vi.stubEnv(override, join(root, 'custom'))
       expect(capture(kind)).toBe(join(root, 'custom'))
-    } finally {
-      vi.unstubAllEnvs()
-      rmSync(root, { recursive: true, force: true })
-    }
+    })
   }
 )
+
+it('falls back if the chat is removed between validation and creating the capture directory', () => {
+  withChat((root, folder) => {
+    fs.mkdirSync(folder, { recursive: true })
+    const mkdir = fs.mkdirSync
+    vi.spyOn(fs, 'mkdirSync').mockImplementationOnce((...args) => {
+      fs.rmSync(folder, { recursive: true })
+      return mkdir(...args)
+    })
+    expect(capture('browser')).toBe(join(root, 'orca-browser-screenshots'))
+    expect(fs.existsSync(folder)).toBe(false)
+  })
+})
+
+it('sweeps expired captures without writing through a hard-linked cleanup marker', () => {
+  withChat((root, folder) => {
+    const output = join(folder, 'orca-computer-use')
+    fs.mkdirSync(output, { recursive: true })
+    const target = join(root, 'other-file')
+    fs.writeFileSync(target, 'keep')
+    fs.linkSync(target, join(output, '.last-cleanup'))
+    const expired = join(output, 'old-screenshot.png')
+    fs.writeFileSync(expired, 'expired')
+    fs.utimesSync(expired, 1, 1)
+
+    expect(capture('computer')).toBe(output)
+    expect(fs.existsSync(expired)).toBe(false)
+    expect(fs.readFileSync(target, 'utf8')).toBe('keep')
+    expect(fs.lstatSync(target).nlink).toBe(2)
+  })
+})
