@@ -120,7 +120,12 @@ export function TaskPageGitHubReviewerPicker({
               active && 'bg-accent text-accent-foreground',
               selected && 'font-medium'
             )}
-            onMouseEnter={() => rows.setActiveReviewerIndex(index)}
+            // Scrolling under a resting pointer fires mouseenter, which would undo arrow-key moves.
+            onMouseMove={() => {
+              if (!active) {
+                rows.setActiveReviewerIndex(index)
+              }
+            }}
             onMouseDown={(event) => {
               event.preventDefault()
               void requestReviewer(reviewer)
