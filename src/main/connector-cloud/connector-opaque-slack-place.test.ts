@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const journal = vi.hoisted((): { items: unknown[] } => ({ items: [] }))
-vi.mock('../bots/bot-session-tabs', () => ({
+vi.mock('../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === 'session-bot1' ? { id: 'bot1', name: 'Reviewer' } : null
 }))
