@@ -74,6 +74,11 @@ it.each([
     'already_exists'
   ],
   [
+    409,
+    '{"message":"pull request already exists for these targets [id: 1, issue_id: 1, head_repo_id: 1, base_repo_id: 1, head_branch: authentication, base_branch: main]","url":"https://gitea.test/api/swagger"}',
+    'already_exists'
+  ],
+  [
     404,
     '{"message":"ref \\"release/authentication\\" does not exist","url":"https://gitea.test/api/swagger"}',
     'unknown'

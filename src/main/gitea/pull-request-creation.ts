@@ -51,15 +51,16 @@ export function classifyCreateError(error: unknown): CreateHostedReviewResult {
   if (message) {
     console.warn('createGiteaPullRequest failed:', message)
   }
-  // Gitea's 409 body names both branches, so `fix/authentication` must not read as a sign-in problem.
+  // Gitea repeats branch names in its errors, and a branch may be called `authentication`.
   const lower = hostedReviewCreateErrorText(message)
   const status = error instanceof HostedReviewApiRequestError ? error.status : null
   if (
     status === 401 ||
     status === 403 ||
-    lower.includes('unauthorized') ||
-    lower.includes('forbidden') ||
-    lower.includes('authentication')
+    (status === null &&
+      (lower.includes('unauthorized') ||
+        lower.includes('forbidden') ||
+        lower.includes('authentication')))
   ) {
     return {
       ok: false,
