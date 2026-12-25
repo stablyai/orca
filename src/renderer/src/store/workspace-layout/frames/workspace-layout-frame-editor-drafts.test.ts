@@ -1,6 +1,7 @@
 // Proves layout-frame draft hydration invariants across window ownership moves (REVIEW-55988).
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
@@ -545,6 +546,7 @@ describe('layout-frame editor draft hydration across window moves', () => {
     const settle =
       seen === 'opening' ? beginPendingTab('opening', WS_KEY, id, { kind: 'open' }) : undefined
     try {
+      vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
       const holds = { ...NO_HOLDS, isSplitAcrossWindows: () => seen === 'elsewhere' }
       for (const name of ['new.ts', 'another.ts']) {
         deliverRecordsUpdate(
@@ -557,6 +559,7 @@ describe('layout-frame editor draft hydration across window moves', () => {
         )
       }
     } finally {
+      vi.unstubAllEnvs()
       settle?.(null)
     }
     const state = win.store.getState()

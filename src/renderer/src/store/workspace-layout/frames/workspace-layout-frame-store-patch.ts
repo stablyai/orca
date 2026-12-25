@@ -223,7 +223,7 @@ export function buildLayoutFrameStorePatch(
   })
   const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
+    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, isSplitAcrossWindows)
   }
   if (
     files.length !== state.openFiles.length ||
