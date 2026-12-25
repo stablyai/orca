@@ -8,7 +8,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
+import { reopenClosedUnsavedFiles, withdrawClosedUnsavedFiles } from './closed-unsaved-files-toast'
 import { reportReopenedTexts } from './reopened-text-report'
 import {
   getWindowOwnershipSnapshot,
@@ -135,6 +135,7 @@ async function moveStrandedDrafts(): Promise<void> {
     )
     // Why only after the tab holds it: the live draft now persists, so the stranded copy may go.
     useAppStore.getState().settleRecoveredStrandedEditorDrafts(new Set(recovered))
+    withdrawClosedUnsavedFiles(undefined, recovered)
     // Why here too: the server's own sync may start later and would not know what it no longer holds.
     await reportReopenedTexts(recovered)
   } finally {

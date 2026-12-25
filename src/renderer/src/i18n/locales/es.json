@@ -25033,6 +25033,9 @@
           "closedToast_many": "Se cerraron {{count}} archivos con ediciones sin guardar de {{workspace}}",
           "reopen": "Reabrir",
           "reopenFailed": "No se pudieron reabrir algunos archivos. Abre un espacio de trabajo e intenta Reabrir de nuevo.",
+          "tooLargeToKeep_one": "{{count}} archivo es demasiado grande para conservarlo al cerrar este mensaje. Vuelve a abrirlo ahora.",
+          "tooLargeToKeep_other": "{{count}} archivos son demasiado grandes para conservarlos al cerrar este mensaje. Vuelve a abrirlos ahora.",
+          "tooLargeToKeep_many": "{{count}} archivos son demasiado grandes para conservarlos al cerrar este mensaje. Vuelve a abrirlos ahora.",
           "line_one": "Se descartarán las ediciones sin guardar de {{count}} archivo: {{files}}",
           "line_other": "Se descartarán las ediciones sin guardar de {{count}} archivos: {{files}}",
           "line_many": "Se descartarán las ediciones sin guardar de {{count}} archivos: {{files}}"

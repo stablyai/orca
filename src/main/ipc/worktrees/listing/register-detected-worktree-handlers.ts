@@ -7,7 +7,8 @@ import type {
 } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import {
   parseExecutionHostId,
-  getRepoDialableSshTargetId
+  getRepoDialableSshTargetId,
+  getRepoExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import {
   registerSshProviderRequestAbort,
@@ -22,6 +23,7 @@ import {
 import { listHostQualifiedDetectedWorktrees } from './host-qualified-worktree-listing'
 import { findExactRepoOwner, isCapturedRepoCurrent } from './worktree-host-ownership'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
+import { withWorkspacesRemovedInOrca } from '../../../workspaces/removal/workspaces-removed-in-orca'
 import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { notifyWatchedWorktreeCatalogChanged } from './watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from './wsl-stopped-worktree-listing'
@@ -126,7 +128,7 @@ export function registerDetectedWorktreeHandlers(
       dropWorkspacesTheListingInvalidates(store, result)
 
       return result && !('providerAbortStatus' in result)
-        ? result
+        ? withWorkspacesRemovedInOrca(getRepoExecutionHostId(repo), result)
         : {
             repoId: repo.id,
             authoritative: false,

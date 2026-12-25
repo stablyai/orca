@@ -25900,6 +25900,8 @@
           "closedToast_other": "已關閉 {{workspace}} 中 {{count}} 個含有未儲存變更的檔案",
           "reopen": "重新開啟",
           "reopenFailed": "部分檔案無法重新開啟。請先開啟工作區，再試一次「重新開啟」。",
+          "tooLargeToKeep_one": "{{count}} 個檔案過大，關閉此訊息後將無法保留。請立即重新開啟。",
+          "tooLargeToKeep_other": "{{count}} 個檔案過大，關閉此訊息後將無法保留。請立即重新開啟。",
           "line_one": "{{count}} 個檔案中未儲存的編輯內容將被捨棄：{{files}}",
           "line_other": "{{count}} 個檔案中未儲存的編輯內容將被捨棄：{{files}}"
         },

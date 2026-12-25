@@ -25847,6 +25847,8 @@
           "closedToast_other": "{{count}} Dateien mit nicht gespeicherten Änderungen aus {{workspace}} geschlossen",
           "reopen": "Erneut öffnen",
           "reopenFailed": "Einige Dateien konnten nicht erneut geöffnet werden. Einen Arbeitsbereich öffnen und „Erneut öffnen“ noch einmal versuchen.",
+          "tooLargeToKeep_one": "{{count}} Datei ist zu groß, um sie nach dem Schließen dieser Meldung zu behalten. Jetzt erneut öffnen.",
+          "tooLargeToKeep_other": "{{count}} Dateien sind zu groß, um sie nach dem Schließen dieser Meldung zu behalten. Jetzt erneut öffnen.",
           "line_one": "Nicht gespeicherte Änderungen in {{count}} Datei werden verworfen: {{files}}",
           "line_other": "Nicht gespeicherte Änderungen in {{count}} Dateien werden verworfen: {{files}}"
         },

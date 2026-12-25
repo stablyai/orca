@@ -24782,6 +24782,8 @@
           "closedToast_other": "{{workspace}}에서 저장되지 않은 편집 내용이 있는 파일 {{count}}개를 닫았습니다",
           "reopen": "다시 열기",
           "reopenFailed": "일부 파일을 다시 열지 못했습니다. 워크스페이스를 열고 다시 열기를 다시 시도하세요.",
+          "tooLargeToKeep_one": "파일 {{count}}개는 너무 커서 이 메시지를 닫으면 보관되지 않습니다. 지금 다시 여세요.",
+          "tooLargeToKeep_other": "파일 {{count}}개는 너무 커서 이 메시지를 닫으면 보관되지 않습니다. 지금 다시 여세요.",
           "line_one": "파일 {{count}}개의 저장하지 않은 편집 내용이 삭제됩니다: {{files}}",
           "line_other": "파일 {{count}}개의 저장하지 않은 편집 내용이 삭제됩니다: {{files}}"
         },

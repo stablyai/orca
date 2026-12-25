@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -10,12 +10,41 @@ import {
   getDefaultWorkspaceSession
 } from '../../../shared/orca-profiles/constants'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { windowViewRecordOf } from '../../../shared/workspace-layout/persistence/window-view-record'
+import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { registerHostCatalogHandlers } from '../../ipc/worktrees/listing/register-host-catalog-handlers'
 import { Store } from '../loading-store/store'
+import {
+  forgetWorkspacesRemovedInOrca,
+  withWorkspacesRemovedInOrca
+} from '../../workspaces/removal/workspaces-removed-in-orca'
+import { removeWorktreeMetaRow } from '../host-qualified-worktree-meta'
+import { onOwnershipItemGone } from '../window-ownership-item-gone'
+import { windowViewPatchForMain } from '../window-save-view'
 import { dropWorkspacesTheListingInvalidates } from './invalid-workspace-layout-purge'
 
 const AWAY = 'repo::/srv/away'
+const row = {
+  filePath: '/srv/away/a.txt',
+  relativePath: 'a.txt',
+  worktreeId: AWAY,
+  language: 'plaintext',
+  dirtyDraftContent: 'typed'
+}
+const sessionWithText = (...files: (typeof row)[]) => ({
+  ...getDefaultWorkspaceSession(),
+  openFilesByWorktree: { [AWAY]: files.length > 0 ? files : [row] }
+})
+const emptyScan: DetectedWorktreeListResult = {
+  repoId: 'repo',
+  repoKind: 'git',
+  authoritative: true,
+  source: 'git',
+  catalogVersion: { epoch: '1', sequence: 1 },
+  worktrees: []
+}
+const ownershipGone = vi.fn()
 let profileDir: string
 let store: Store
 
@@ -32,20 +61,7 @@ function openStore(hostId: ExecutionHostId): void {
       ...(hostId === 'local' ? {} : { connectionId: 'box' })
     }
   ]
-  const session = {
-    ...getDefaultWorkspaceSession(),
-    openFilesByWorktree: {
-      [AWAY]: [
-        {
-          filePath: '/srv/away/a.txt',
-          relativePath: 'a.txt',
-          worktreeId: AWAY,
-          language: 'plaintext',
-          dirtyDraftContent: 'typed'
-        }
-      ]
-    }
-  }
+  const session = sessionWithText()
   if (hostId === 'local') {
     state.workspaceSession = session
   } else {
@@ -59,6 +75,19 @@ function openStore(hostId: ExecutionHostId): void {
     skipLayoutOwnerLoadRepairs: true
   })
   store.setWorktreeMeta(hostWorktreeTarget({ id: AWAY, hostId }), { displayName: 'away' })
+}
+
+const scanLeavesOut = () => dropWorkspacesTheListingInvalidates(store, emptyScan)
+
+/** A window's save on layouts main owns: its drafts go into the files main holds. */
+function windowSaves(hostId: ExecutionHostId, ...files: (typeof row)[]): void {
+  const view = windowViewRecordOf(
+    hostId,
+    { ...getDefaultWorkspaceSession(), openFilesByWorktree: { [AWAY]: files } },
+    [AWAY]
+  )
+  const { patch } = windowViewPatchForMain(store.getWorkspaceSession(hostId), {}, hostId, view)
+  store.setWorkspaceSession({ ...store.getWorkspaceSession(hostId), ...patch }, hostId)
 }
 
 const savedTexts = (hostId: ExecutionHostId) =>
@@ -80,15 +109,47 @@ it.each(['ssh:box', 'local'] as const)(
   (hostId) => {
     openStore(hostId)
     expect(savedTexts(hostId)).toEqual(['typed'])
-    dropWorkspacesTheListingInvalidates(store, {
-      repoId: 'repo',
-      repoKind: 'git',
-      authoritative: true,
-      source: 'git',
-      catalogVersion: { epoch: '1', sequence: 1 },
-      worktrees: []
-    })
+    const stopListening = onOwnershipItemGone(ownershipGone)
+    scanLeavesOut()
     expect(savedTexts(hostId)).toEqual(['typed'])
+    // The window showing the workspace keeps it, so no other window recovers a second copy.
+    expect(ownershipGone).not.toHaveBeenCalled()
+    stopListening()
+
+    const saved = store.getWorkspaceSession(hostId)
+    scanLeavesOut()
+    expect(store.getWorkspaceSession(hostId)).toBe(saved)
+  }
+)
+
+it.each(['ssh:box', 'local'] as const)(
+  'takes what the window of %s types last, and lets go of a text it recovered',
+  (hostId) => {
+    openStore(hostId)
+    scanLeavesOut()
+    windowSaves(hostId, { ...row, dirtyDraftContent: 'typed later' })
+    expect(savedTexts(hostId)).toEqual(['typed later'])
+    windowSaves(hostId)
+    scanLeavesOut()
+    expect(savedTexts(hostId)).toBeUndefined()
+  }
+)
+
+it.each(['ssh:box', 'local'] as const)(
+  'drops the texts of a workspace of %s that was removed in Orca, whenever a scan leaves it out',
+  (hostId) => {
+    openStore(hostId)
+    scanLeavesOut()
+    removeWorktreeMetaRow(store, AWAY, hostId)
+    expect(savedTexts(hostId)).toBeUndefined()
+
+    // A window that still showed it saves once more, then the scan arrives.
+    store.setWorkspaceSession(sessionWithText(), hostId)
+    scanLeavesOut()
+    expect(savedTexts(hostId)).toBeUndefined()
+    const listing = withWorkspacesRemovedInOrca(hostId, { ...emptyScan })
+    expect(listing.removedInOrca).toEqual([AWAY])
+    forgetWorkspacesRemovedInOrca(hostId, [AWAY])
   }
 )
 

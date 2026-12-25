@@ -25770,6 +25770,8 @@
           "closedToast_other": "{{workspace}} çalışma alanında kaydedilmemiş değişiklikler içeren {{count}} dosya kapatıldı",
           "reopen": "Yeniden aç",
           "reopenFailed": "Bazı dosyalar yeniden açılamadı. Bir çalışma alanı açıp Yeniden aç seçeneğini tekrar deneyin.",
+          "tooLargeToKeep_one": "{{count}} dosya, bu mesaj kapandıktan sonra saklanamayacak kadar büyük. Şimdi yeniden açın.",
+          "tooLargeToKeep_other": "{{count}} dosya, bu mesaj kapandıktan sonra saklanamayacak kadar büyük. Şimdi yeniden açın.",
           "line_one": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}",
           "line_other": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}"
         },

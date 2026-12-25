@@ -7,7 +7,10 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import * as saved from '../../profile-save-domains'
-import { workspaceSessionPartitionIdsFor } from '../../restoring-sessions/session-owner-removal'
+import {
+  workspaceSessionPartitionIdsFor,
+  type WorkspaceSessionOwnerRemovalOptions
+} from '../../restoring-sessions/session-owner-removal'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
@@ -27,7 +30,8 @@ export function removeWorktreeMetaRowsBatch(
   runtime: Pick<StoreRuntimeState, 'state'>,
   scheduling: WriteSchedulingOperations,
   sessions: SessionHostPartitionOperations,
-  targets: readonly WorktreeMetadataRemovalTarget[]
+  targets: readonly WorktreeMetadataRemovalTarget[],
+  options: Pick<WorkspaceSessionOwnerRemovalOptions, 'keepsUnsavedTexts'> = {}
 ): void {
   if (targets.length === 0) {
     return
@@ -112,6 +116,7 @@ export function removeWorktreeMetaRowsBatch(
       }
     }
     removeWorkspaceSessionOwnersInPartition(sessions, ownerKeys, partition, {
+      ...options,
       advanceTerminalTopologyRevision: (id) => fencedKeys.has(id)
     })
   }

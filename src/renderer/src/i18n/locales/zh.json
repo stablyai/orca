@@ -24666,6 +24666,8 @@
           "closedToast_other": "已关闭 {{workspace}} 中 {{count}} 个有未保存编辑的文件",
           "reopen": "重新打开",
           "reopenFailed": "部分文件无法重新打开。请打开工作区，然后再次尝试“重新打开”",
+          "tooLargeToKeep_one": "{{count}} 个文件过大，关闭此消息后将无法保留。请立即重新打开。",
+          "tooLargeToKeep_other": "{{count}} 个文件过大，关闭此消息后将无法保留。请立即重新打开。",
           "line_one": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}",
           "line_other": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}"
         },

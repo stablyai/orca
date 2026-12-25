@@ -1,0 +1,77 @@
+import {
+  currentUnsavedText,
+  lastViewUnsavedFiles
+} from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import type { AppState } from '../../../types'
+import { movedDraft } from '../../editor/hydration/moved-project-edits'
+import { collectHostTwinPurgeScopes } from './host-twin-purge-scopes'
+import { noteTextTooLargeToKeep } from './removed-workspace-unsaved-files'
+
+/** Characters of missing workspaces' texts a window keeps in its saved session. */
+export const MISSING_WORKSPACE_TEXT_LIMIT = 16 * 1024 * 1024
+
+const offeredInNotice = new WeakSet<object>()
+
+/** A notice of this run already offers the text, so only its own workspace may take it before the next start. */
+export function isOfferedInNotice(draft: object): boolean {
+  return offeredInNotice.has(draft)
+}
+
+/** Only main's own git projects; an id two hosts share names no single saved session. */
+function isKeptWhenMissing(s: AppState, workspaceId: string): boolean {
+  const repoId = getRepoIdFromWorktreeId(workspaceId)
+  const [repo, twin] = s.repos.filter((candidate) => candidate.id === repoId)
+  return (
+    repo !== undefined &&
+    twin === undefined &&
+    !isFolderRepo(repo) &&
+    parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime' &&
+    collectHostTwinPurgeScopes(s, [{ id: workspaceId, hostId: getRepoExecutionHostId(repo) }])
+      .size === 0
+  )
+}
+
+/** A scan left these workspaces out, which proves no removal: saves carry their unsaved texts until recovered. */
+export function strandMissingWorkspaceTexts(
+  s: AppState,
+  workspaceIds: readonly string[]
+): Partial<Pick<AppState, 'strandedEditorDrafts'>> {
+  const missing = new Set(workspaceIds.filter((id) => isKeptWhenMissing(s, id)))
+  const closing = s.openFiles.filter((file) => missing.has(file.worktreeId)).map(({ id }) => id)
+  if (closing.length === 0) {
+    return {}
+  }
+  const stranded = { ...s.strandedEditorDrafts }
+  let size = Object.values(stranded)
+    .flat()
+    .reduce((sum, draft) => sum + (draft.workspaceMissing ? textLength(draft) : 0), 0)
+  for (const file of lastViewUnsavedFiles(s, new Set(closing))) {
+    const content = currentUnsavedText(s, file)
+    if (content === undefined || file.runtimeEnvironmentId) {
+      continue
+    }
+    const draft: PersistedOpenFile = { ...movedDraft(file, content), workspaceMissing: true }
+    const held = stranded[file.worktreeId] ?? []
+    if (held.some((other) => isSameUnsavedText(other, draft))) {
+      continue
+    }
+    if (size + textLength(draft) > MISSING_WORKSPACE_TEXT_LIMIT) {
+      noteTextTooLargeToKeep(file.id)
+      continue
+    }
+    size += textLength(draft)
+    offeredInNotice.add(draft)
+    stranded[file.worktreeId] = [...held, draft]
+  }
+  return { strandedEditorDrafts: stranded }
+}
+
+const textLength = (draft: PersistedOpenFile): number => draft.dirtyDraftContent?.length ?? 0

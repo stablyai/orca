@@ -1,3 +1,4 @@
+import { withoutTextsOfRemovedWorkspaces } from '../../lib/workspace/persistence/stranded-editor-drafts'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { AppStoreGet, AppStoreSet } from '../types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -262,6 +263,10 @@ export function createRemoveProjectBody(
             worktreesByRepo: nextWorktrees,
             detectedWorktreesByRepo: nextDetectedWorktrees,
             lastVisitedAtByWorktreeId: nextLastVisitedAtByWorktreeId,
+            strandedEditorDrafts: withoutTextsOfRemovedWorkspaces(
+              s.strandedEditorDrafts,
+              (key) => repoIdFullyRemoved && getRepoIdFromWorktreeId(key) === projectId
+            ),
             folderWorkspacePathStatuses: {},
             sortEpoch: s.sortEpoch + 1,
             // Why: removing the last repo must reset activeView + clear activeWorktreeId so App renders Landing, not an empty settings/terminal pane.

@@ -33,4 +33,6 @@ export function cloneWorkspaceSessionState(session: WorkspaceSessionState): Work
 
 export type WorkspaceSessionOwnerRemovalOptions = {
   advanceTerminalTopologyRevision?: boolean | ((ownerKey: string) => boolean)
+  /** The workspace is only missing from a scan: its unsaved texts stay. */
+  keepsUnsavedTexts?: (ownerKey: string) => boolean
 }

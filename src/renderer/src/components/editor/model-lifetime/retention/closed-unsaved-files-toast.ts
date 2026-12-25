@@ -13,6 +13,7 @@ import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { reportReopenedTexts } from './reopened-text-report'
 import {
   recordSelfWrite,
@@ -152,17 +153,13 @@ const shownNotices = new Map<string | number, ClosedFilesHolder>()
 
 /** Their workspace is back with these texts, so a notice offering them would open them twice. */
 export function withdrawClosedUnsavedFiles(
-  environmentId: string,
+  environmentId: string | undefined,
   returned: readonly PersistedOpenFile[]
 ): void {
   const isBack = ({ draft }: ClosedUnsavedFile): boolean =>
-    draft?.runtimeEnvironmentId === environmentId &&
-    returned.some(
-      (file) =>
-        file.worktreeId === draft.worktreeId &&
-        file.filePath === draft.filePath &&
-        file.dirtyDraftContent === draft.dirtyDraftContent
-    )
+    draft !== undefined &&
+    (draft.runtimeEnvironmentId ?? undefined) === environmentId &&
+    returned.some((file) => isSameUnsavedText(file, draft))
   for (const [toastId, holder] of shownNotices) {
     const files = holder.files?.filter((file) => !isBack(file)) ?? []
     if (files.length === 0) {
@@ -175,16 +172,44 @@ export function withdrawClosedUnsavedFiles(
   }
 }
 
+/** The saved copies of texts that now have files of their own go. */
+function settleKeptTexts(reopened: readonly PersistedOpenFile[]): void {
+  const { strandedEditorDrafts, settleRecoveredStrandedEditorDrafts } = useAppStore.getState()
+  settleRecoveredStrandedEditorDrafts(
+    new Set(
+      Object.values(strandedEditorDrafts)
+        .flat()
+        .filter(
+          (kept) => kept.workspaceMissing && reopened.some((file) => isSameUnsavedText(file, kept))
+        )
+    )
+  )
+}
+
 /** Toast callbacks retain a clearable holder; dismissal releases kept records and recovered text. */
 export function showClosedUnsavedFilesToast(
   closed: readonly ClosedUnsavedFile[],
   workspaceLabel: string,
-  notice: number
+  notice: number,
+  tooLargeToKeep = 0
 ): void {
   const holder: ClosedFilesHolder = { files: closed }
   let reopening = false
   const toastId = toast.warning(closedUnsavedFilesToastTitle(closed.length, workspaceLabel), {
     duration: Number.POSITIVE_INFINITY,
+    ...(tooLargeToKeep > 0
+      ? {
+          description: translate(
+            'components.workspace.delete.unsavedEdits.tooLargeToKeep',
+            '{{count}} files are too large to keep once this message closes. Reopen them now.',
+            {
+              count: tooLargeToKeep,
+              defaultValue_one:
+                '{{count}} file is too large to keep once this message closes. Reopen it now.'
+            }
+          )
+        }
+      : {}),
     action: {
       label: translate('components.workspace.delete.unsavedEdits.reopen', 'Reopen'),
       onClick: (event) => {
@@ -196,15 +221,18 @@ export function showClosedUnsavedFilesToast(
         const asked = holder.files
         void reopenClosedUnsavedFiles(asked).then((failed) => {
           reopening = false
-          void reportReopenedTexts(
-            asked.flatMap((file) => (file.draft && !failed.includes(file) ? [file.draft] : []))
+          const reopened = asked.flatMap((file) =>
+            file.draft && !failed.includes(file) ? [file.draft] : []
           )
+          settleKeptTexts(reopened)
+          void reportReopenedTexts(reopened)
           // Dismiss can release the holder while creation is still in flight.
           if (!holder.files) {
             return
           }
           holder.files = failed.length > 0 ? failed : null
           if (!holder.files) {
+            shownNotices.delete(toastId)
             toast.dismiss(toastId)
           }
         })
