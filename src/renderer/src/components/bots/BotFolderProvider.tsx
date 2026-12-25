@@ -15,42 +15,61 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
-import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
+import { moveBotPin, toggleBotPin } from './bot-pins'
+import { moveToFolder } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import type { useBotSidebarList } from './use-bot-sidebar-list'
 import type { BotSidebarSelectionEntry, BotSidebarRowSelection } from './use-bot-sidebar-selection'
+import { focusFellToNothing } from './use-needs-you-focus'
 const FolderDialog = lazyWithPreload(
   () => import('./BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
   { reloadKey: 'bot-folder-dialog' }
 )
 
+/** Once a menu has closed, puts lost focus back on the row, else beside it. Never takes newer focus. */
+function keepRowFocus(list: HTMLElement | null, ids: readonly (string | undefined)[]): void {
+  const until = performance.now() + 500
+  const step = (): void => {
+    if (document.querySelector('[role="menu"]') && performance.now() < until) {
+      requestAnimationFrame(step)
+    } else if (focusFellToNothing()) {
+      const places = ids.map((id) => `[data-bot-row="${CSS.escape(id ?? '')}"]`)
+      const place = [...places, '[data-bot-pins-header]'].find((each) => list?.querySelector(each))
+      const stop = ':is([data-worktree-title-inline-rename],button,[tabindex="0"])'
+      list?.querySelector<HTMLElement>(`${place} ${stop}`)?.focus({ preventScroll: true })
+    }
+  }
+  requestAnimationFrame(step)
+}
+
 export function BotFolderProvider({
   startWithFolder,
   children,
   enabled,
-  layout,
-  shownFolders,
+  list: { sharedLayout: layout, layout: shown, manual, grouped, rows, pinned, canPin },
   order,
-  manualRootIds,
   savedEntries,
   selectionForEntry,
   listRef,
-  endForReveal
+  endForReveal,
+  onNewBotInFolder
 }: {
   startWithFolder?: boolean
   children: ReactNode
   enabled: boolean
-  manualRootIds?: readonly string[]
-  layout: FolderLayout
-  /** The folders this window lists. */
-  shownFolders: FolderLayout['folders']
+  list: ReturnType<typeof useBotSidebarList>
   /** The entries a write may place, also those in other windows, so it keeps their places. */
   order: readonly string[]
   savedEntries: readonly BotSidebarSelectionEntry[]
   selectionForEntry: (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection
   listRef: RefObject<HTMLDivElement | null>
+  onNewBotInFolder?: (folderId: string) => void
   endForReveal: () => void
 }) {
   const t = useTranslate()
+  const shownFolders = shown.folders
+  const manualRootIds = manual ? grouped?.rootIds : undefined
+  const [position, setPosition] = useState('')
   const [folderAction, setFolderAction] = useState<FolderAction | null>(
     startWithFolder ? { kind: 'new', keys: [] } : null
   )
@@ -98,11 +117,42 @@ export function BotFolderProvider({
     },
     [endForReveal, selectionForEntry, savedEntries]
   )
+  const pins = useMemo(() => {
+    if (!canPin) {
+      return null
+    }
+    const listed = pinned?.listed ?? []
+    const nameOf = (id: string): string => {
+      const entry = savedEntries.find((each) => each.id === id)
+      const owner = entry?.kind === 'bot' ? entry.bot : entry?.group
+      return (owner ?? layout.folders.find((folder) => `folder:${folder.id}` === id))?.name ?? ''
+    }
+    return {
+      listed,
+      own: pinned?.own,
+      filedIn: (id: string) => grouped?.byKey.get(id)?.id,
+      toggle: (id: string) => {
+        const at = rows.findIndex((row) => row.id === id)
+        toggleBotPin(id, nameOf(id), !listed.length)
+        keepRowFocus(listRef.current, [id, (rows[at + 1] ?? rows[at - 1])?.id])
+      },
+      shift: (id: string, step: number) => {
+        const to = listed.indexOf(id) + step
+        if (listed[to] && moveBotPin(listed, id, to)) {
+          const at = { name: nameOf(id), at: to + 1, count: listed.length }
+          setPosition(t('bots.pins.position', '{{name}}, {{at}} of {{count}}', at))
+          keepRowFocus(listRef.current, [id])
+        }
+      }
+    }
+  }, [canPin, pinned, grouped, rows, savedEntries, layout, listRef, t])
   const menu = useMemo(
     () =>
       enabled
         ? {
             layout,
+            pins,
+            newBot: onNewBotInFolder,
             rootIds: manualRootIds ?? shownFolders.map((f) => `folder:${f.id}`),
             manualOrder: manualRootIds || isSecondaryAppWindow() ? order : undefined,
             edit: (action: FolderAction) => {
@@ -125,11 +175,24 @@ export function BotFolderProvider({
             }
           }
         : null,
-    [enabled, layout, shownFolders, manualRootIds, order, finishFolderEdit, t]
+    [
+      enabled,
+      layout,
+      pins,
+      shownFolders,
+      manualRootIds,
+      order,
+      finishFolderEdit,
+      onNewBotInFolder,
+      t
+    ]
   )
   return (
     <FolderMenuContext.Provider value={menu}>
       {children}
+      <div role="status" className="sr-only">
+        {position}
+      </div>
       {folderAction && (
         <Suspense fallback={null}>
           <FolderDialog

@@ -15,7 +15,7 @@ import {
   readRunningOrcaMcpMeta,
   withKnownSessionMcpServers
 } from '../../../../../mcp-servers/session-mcp-at-rest'
-import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
+import { chatPassiveReadFolder } from '../../../../agent-session/records/agent-session-passive-read-folder'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { AgentSessionMcpParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-params'
 
@@ -88,10 +88,14 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
         sessionId,
         agent: saved.provider,
         workspaceId: saved.location.workspaceId,
-        cwd: async () =>
-          agentSessionPinnedLaunchDirectory(saved) ??
-          (await host.deps.resolveWorkspacePath?.(saved.location.workspaceId).catch(() => null)) ??
-          null,
+        cwd: () =>
+          chatPassiveReadFolder(saved, async (id) => {
+            const folder = await host.deps.resolveWorkspacePath?.(id)
+            if (!folder) {
+              throw new Error('the chat has no known folder')
+            }
+            return folder
+          }).catch(() => null),
         accountHome: record.accountHome,
         running,
         manages: manage !== undefined

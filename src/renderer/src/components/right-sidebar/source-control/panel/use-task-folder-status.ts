@@ -65,7 +65,7 @@ export function useTaskFolderStatus(
   const refresh = useRef<((reason: 'event' | 'load' | 'wake') => void) | null>(null)
   const loadStatus = useCallback(() => refresh.current?.('load'), [])
   const scheduleStatus = useCallback(() => refresh.current?.('event'), [])
-  // The user's Refresh or Retry: it may start members' stopped WSL distros (E9).
+  // The user's Refresh or Retry: it may start members' stopped WSL distros.
   const refreshStatus = useCallback(() => refresh.current?.('wake'), [])
 
   // Paired host facts can arrive mid-read. Only event matching depends on them.

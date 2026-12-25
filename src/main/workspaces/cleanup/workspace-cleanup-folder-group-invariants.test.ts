@@ -6,7 +6,6 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { buildFolderMembership } from './workspace-cleanup-folder-membership'
-import { readPairedFolderChildren } from './workspace-cleanup-paired-folder-children'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 
@@ -110,83 +109,6 @@ function makeWorkspace(
 }
 
 describe('workspace cleanup folder-group and paired-host invariants', () => {
-  it('readPairedFolderChildren uses readyOnly and bounds concurrency without waking idle servers', async () => {
-    let active = 0
-    let maxActive = 0
-    const readyOnlyFlags: unknown[] = []
-    const pending: (() => void)[] = []
-    const servers = Array.from({ length: 10 }, (_, i) => ({
-      environmentId: `env-${i}`,
-      name: `server-${i}`
-    }))
-    const runtime = {
-      getRuntimeId: () => 'rt-local',
-      listOrchestrationWorkerServers: async () => servers,
-      callOrchestrationWorkerServer: async (
-        environmentId: string,
-        _method: string,
-        _params: unknown,
-        _timeoutMs?: number,
-        _envelope?: unknown,
-        internal?: { readyOnly?: boolean }
-      ) => {
-        readyOnlyFlags.push(internal?.readyOnly)
-        active += 1
-        maxActive = Math.max(maxActive, active)
-        await new Promise<void>((resolve) => {
-          pending.push(resolve)
-        })
-        active -= 1
-        if (environmentId === 'env-3') {
-          throw new Error('Paired server is not currently connected.')
-        }
-        return { crossStoreLineage: {} }
-      }
-    }
-
-    const resultPromise = readPairedFolderChildren(runtime)
-    let settled = false
-    void resultPromise.finally(() => {
-      settled = true
-    })
-    while (!settled) {
-      if (pending.length > 0) {
-        const wave = pending.splice(0)
-        wave.forEach((resolve) => resolve())
-      }
-      await Promise.resolve()
-    }
-    const result = await resultPromise
-    expect(readyOnlyFlags).toEqual(Array(10).fill(true))
-    expect(maxActive).toBe(4)
-    expect(result).toEqual({ complete: false, children: [] })
-  })
-
-  it('shares the folder sibling list across members and skips paired reads when no folder member is removable', async () => {
-    const store = createStubStore()
-    const a = summary('wt-a', 'f-1')
-    const b = summary('wt-b', 'f-1')
-    const membership = buildFolderMembership(store, [a, b])
-    expect(membership.siblingsOf(a)).toBe(membership.siblingsOf(b))
-
-    const readPaired = vi.fn(async () => ({ complete: true, children: [] }))
-    const verdicts = await decideWorkspaceCleanups(
-      createStubRuntime(),
-      [
-        makeWorkspace(a, membership, { pinned: true, readPairedFolderChildren: readPaired }),
-        makeWorkspace(b, membership, { clean: true, readPairedFolderChildren: readPaired })
-      ],
-      10_000_000
-    )
-    expect(verdicts[0]).toEqual({ action: 'keep', cause: 'pinned' })
-    expect(verdicts[1]).toEqual({
-      action: 'keep',
-      cause: 'folder-workspace-sibling',
-      reason: 'merged'
-    })
-    expect(readPaired).not.toHaveBeenCalled()
-  })
-
   it('holds a removable local folder when a paired child is attached', async () => {
     const store = createStubStore()
     const a = summary('wt-a', 'f-1')

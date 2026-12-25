@@ -285,10 +285,11 @@ function QuickTabBody({
     cardProps,
     parentBranchPrefill
   ])
-  const { createBlocked, handleCreate } = useCreateAfterEmojiShortcodes(
+  const { createBlocked, handleCreate, pendingEmojiShortcodes } = useCreateAfterEmojiShortcodes(
     cardProps,
     createDisabled,
-    createNow
+    createNow,
+    modalData.prefilledNameShortcodes
   )
   const addProject = useComposerHostedAddProject({
     nameInputRef,
@@ -356,6 +357,7 @@ function QuickTabBody({
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
+        pendingEmojiShortcodes={pendingEmojiShortcodes}
         projectLocked={modalData.lockProject === true}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}

@@ -1673,7 +1673,27 @@
       "taskCount_one": "{{count}} Aufgabe",
       "taskCount_other": "{{count}} Aufgaben",
       "workerCount_one": "{{count}} Worker",
-      "workerCount_other": "{{count}} Worker"
+      "workerCount_other": "{{count}} Worker",
+      "workflow": "Workflow",
+      "doneCount": "{{count}} fertig",
+      "endedTitle": "Beendet",
+      "workflowsSection": "Workflows",
+      "workflowFailed": "Fehlgeschlagen",
+      "workflowRunning": "Läuft",
+      "workflowQueued": "In Warteschlange",
+      "workflowStopped": "Gestoppt",
+      "workflowUnknown": "Status unbekannt",
+      "workflowNotRun": "Nicht ausgeführt",
+      "workflowDone": "Fertig",
+      "workflowAgents": "Agenten",
+      "workflowMore": "+{{count}} weitere",
+      "workflowRunFailed": "Lauf fehlgeschlagen",
+      "workflowProgress": "{{done}} von {{total}} zugewiesenen Agenten fertig",
+      "workflowCount_one": "{{count}} Workflow",
+      "workflowCount_other": "{{count}} Workflows",
+      "workflowPhaseNumber": "Phase {{number}}",
+      "workflowNotListed": "{{count}} weitere nicht aufgeführt",
+      "workflowPhasePosition": "Phase {{position}}/{{phases}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "Warten auf {{count}} Befehl",
@@ -5316,7 +5336,8 @@
     },
     "commitRunners": {
       "actionFailed": "Aktion der Quellcodeverwaltung fehlgeschlagen",
-      "commitFailed": "Commit fehlgeschlagen"
+      "commitFailed": "Commit fehlgeschlagen",
+      "unconfirmed": "Nicht bestätigt. Prüfe die Commits vor dem erneuten Committen."
     },
     "conflictAbort": {
       "abortMerge": "Merge abbrechen",
@@ -5480,6 +5501,7 @@
       "discardButton": "Verwerfen",
       "discardConfirmMessage": "Änderungen an „{{path}}“ verwerfen? Dies kann nicht rückgängig gemacht werden.",
       "discardTitle": "Änderung verwerfen?",
+      "loadBranchesFailed": "Branches konnten nicht geladen werden",
       "openPrMessage": "Im Browser öffnen?",
       "openPrWithWarning": "Im Browser öffnen?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request erstellt",
@@ -6399,6 +6421,7 @@
     "listErrors": {
       "connectJiraFailed": "Verbindung zu Jira fehlgeschlagen",
       "connectLinearFailed": "Verbindung zu Linear fehlgeschlagen",
+      "createIssueUnconfirmed": "Nicht bestätigt. Prüfe die Issues vor dem erneuten Erstellen.",
       "createLinearIssueFailed": "Linear-Issue konnte nicht erstellt werden",
       "createProviderIssueFailed": "{{provider}}-Issue konnte nicht erstellt werden",
       "createTaskFailed": "Aufgabe konnte nicht erstellt werden",
