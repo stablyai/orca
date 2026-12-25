@@ -222,7 +222,12 @@ function createBotHomeTabPlacer(store: StoreApi<AppState>): (scope?: PlacementSc
   let running = false
   const shown: ShownHomeGroups = new Map()
   return (scope = null) => {
-    if (running || !readBotsEnabled()) {
+    if (running) {
+      return
+    }
+    if (!readBotsEnabled()) {
+      // Selections go unwatched while bots are off.
+      shown.clear()
       return
     }
     running = true

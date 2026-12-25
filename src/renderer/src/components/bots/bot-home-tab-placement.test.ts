@@ -10,9 +10,10 @@ const BOT = {
   chatSessionId: 'home-session',
   folderWorkspaceId: 'bot-ws'
 }
+let botsEnabled = true
 vi.mock('@/lib/bot-catalog', () => ({
   readBots: () => [BOT],
-  readBotsEnabled: () => true,
+  readBotsEnabled: () => botsEnabled,
   subscribeToBotChanges: () => () => {}
 }))
 vi.mock('@/lib/bot-catalog-snapshot', () => ({ readBots: () => [BOT] }))
@@ -40,6 +41,7 @@ let stop: (() => void) | null = null
 afterEach(() => {
   stop?.()
   stop = null
+  botsEnabled = true
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -142,6 +144,17 @@ it('leaves a group whose selection changed while there was no Home, even back ag
   replaced(async (show) => {
     show({ left: 'other' })
     show({ left: 'side' })
+    show({ inRight: 'new' }, 'new')
+    await Promise.resolve()
+    expect(leftShows()).toBe('side')
+  }))
+
+it('leaves a group picked from while bots were off, even back again', () =>
+  replaced(async (show) => {
+    botsEnabled = false
+    show({ left: 'other' })
+    show({ left: 'side' })
+    botsEnabled = true
     show({ inRight: 'new' }, 'new')
     await Promise.resolve()
     expect(leftShows()).toBe('side')

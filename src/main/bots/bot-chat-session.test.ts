@@ -149,8 +149,11 @@ describe('a Home Chat for each person', () => {
       shareNames.saved(before, next)
     }
     const created: { sessionId: string; of: BotHomeOf }[] = []
-    const showTab = vi.fn(async (_bot: Bot, _sessionId: string) => {})
-    // Moves of what showed a replaced Home: the new Home, and whether its tab was shown by then.
+    const listed = new Set<string>()
+    const showTab = vi.fn(async (_bot: Bot, sessionId: string) => {
+      listed.add(sessionId)
+    })
+    // Moves of what showed a replaced Home: the new Home, and whether its tab was listed by then.
     const places: { moves: [string, boolean][] } = { moves: [] }
     // The chat whose tab is the bot's home's active one; closing it makes another tab active.
     let activeTab: string | null = null
@@ -204,7 +207,7 @@ describe('a Home Chat for each person', () => {
       },
       showTab,
       holdTabPlace: () => (next) => {
-        places.moves.push([next, showTab.mock.calls.some(([, shown]) => shown === next)])
+        places.moves.push([next, listed.has(next)])
       },
       isTabActive: (_bot, sessionId) => activeTab === sessionId,
       activateTab,
@@ -282,11 +285,11 @@ describe('a Home Chat for each person', () => {
     expect(rig!.store.getConversation(ALICE_HOME)?.conversationName).not.toBe('Alice’s Home')
   })
 
-  it('moves a device to the new Home only after that Home’s tab is shown', async () => {
+  it('moves a device to the new Home once its tab is listed, even if the first listing fails', async () => {
     const { chats, showTab, places } = await setup()
+    showTab.mockRejectedValueOnce(new Error('tab_list_failed'))
     const next = await chats.reset('bot-1', 'owner')
     expect(places.moves).toEqual([[next, true]])
-    expect(showTab).toHaveBeenCalled()
   })
 
   // The record as stored, not as reads title it.

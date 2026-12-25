@@ -13,7 +13,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import { botHomeLifecycle, type BotHomeHandover } from './bot-home-lifecycle'
+import { botHomeLifecycle, type BotHomeHandover, type BotHomePlace } from './bot-home-lifecycle'
 import type { ChatStatusLineHost } from './bot-chat-status-line'
 import { botStructuredHost, requireStructuredHost } from './hosts/bot-structured-host'
 export { requireStructuredHost } from './hosts/bot-structured-host'
@@ -127,6 +127,20 @@ export function botChatSessions(deps: BotChatDependencies) {
     return sessionId
   }
 
+  const homePlace = (host: BotChatHost, of: BotHomeOf): BotHomePlace => {
+    let take: ((nextSessionId: string) => void) | undefined
+    return {
+      hold: (replaced) => {
+        take = deps.holdTabPlace?.(replaced)
+      },
+      show: async (bot, sessionId) => {
+        await shown(host, bot, of, sessionId)
+        take?.(sessionId)
+        return sessionId
+      }
+    }
+  }
+
   /** That person's Home session id, created on first use. */
   const ensure = (botId: string, of: BotHomeOf): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) =>
@@ -151,18 +165,19 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const show = (saved: Bot, sessionId: string) => shown(host, saved, of, sessionId)
-      const replaceHome = () => replace(host, bot, of, requestedBy, show)
-      return shown(host, bot, of, await runKeyedSerializedOperation(queues, key, replaceHome))
+      const place = homePlace(host, of)
+      const replaceHome = () => replace(host, bot, of, requestedBy, place)
+      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
 
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
-      const adoptHome = () => adopt(host, bot, of, replaced, next)
+      const place = homePlace(host, of)
+      const adoptHome = () => adopt(host, bot, of, replaced, next, place)
       const saved = await runKeyedSerializedOperation(queues, key, adoptHome)
       if (saved) {
-        await shown(host, saved, of, next)
+        await place.show(saved, next)
       }
       return saved !== null
     })

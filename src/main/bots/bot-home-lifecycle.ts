@@ -51,6 +51,13 @@ export type BotHomeHandover = {
   moveRunChat: MoveRunChat
 }
 
+/** Where a retiring Home is shown, kept for the Home that takes over. */
+export type BotHomePlace = {
+  hold: (replacedSessionId: string) => void
+  /** Lists the Home, then shows it where the held one was. Repeating it after a failure is safe. */
+  show: (bot: Bot, sessionId: string) => Promise<string>
+}
+
 export function botHomeLifecycle(
   deps: Pick<
     BotChatDependencies,
@@ -58,7 +65,6 @@ export function botHomeLifecycle(
     | 'createChat'
     | 'showTab'
     | 'isTabActive'
-    | 'holdTabPlace'
     | 'activateTab'
     | 'closeChat'
     | 'dropUnreadMail'
@@ -74,7 +80,7 @@ export function botHomeLifecycle(
     bot: Bot,
     of: BotHomeOf,
     requestedBy?: string,
-    show?: (saved: Bot, sessionId: string) => Promise<unknown>
+    place?: BotHomePlace
   ): Promise<string> => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
@@ -85,11 +91,10 @@ export function botHomeLifecycle(
     // Read before the close, which makes another tab its workspace's active one.
     const wasActive =
       hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
-    // Also read before the close: where the old Home is shown, for the new one to take.
-    const showInPlace = hadOld && replaced !== null ? deps.holdTabPlace?.(replaced) : undefined
     // The Home's own turn asked (`orca bot new-chat`), so the close cuts that turn as it asked.
     const ownTurn = hadOld && replaced !== null && replaced === requestedBy
     if (hadOld && replaced) {
+      place?.hold(replaced)
       const unmark = ownTurn ? markChatClosingOnItsOwnTurn(replaced) : () => {}
       const closed = await deps.closeChat(replaced).catch((error: unknown) => {
         unmark()
@@ -114,7 +119,7 @@ export function botHomeLifecycle(
       if (hadOld && replaced && of === 'owner') {
         const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
         await restore(bot, replaced).catch(() => undefined)
-        showInPlace?.(replaced)
+        await place?.show(bot, replaced).catch(() => undefined)
       }
       throw error
     }
@@ -133,11 +138,8 @@ export function botHomeLifecycle(
           console.warn('[bots] the new Home tab was not brought to the front:', error)
         )
     }
-    if (showInPlace) {
-      // The move needs the tab listed, and an unconfirmed one is listed only by being shown.
-      await show?.(saved, sessionId).catch(() => undefined)
-      showInPlace(sessionId)
-    }
+    // Before the handover, which can take a while; the caller shows it again if this fails.
+    await place?.show(saved, sessionId).catch(() => undefined)
     await deps.handOverRuns?.(saved, of, replaced, sessionId)
     await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
     await deps.dropUnreadMail(bot, replaced)
@@ -178,7 +180,8 @@ export function botHomeLifecycle(
     bot: Bot,
     of: BotHomeOf,
     replacedSessionId: string,
-    nextSessionId: string
+    nextSessionId: string,
+    place?: BotHomePlace
   ): Promise<Bot | null> => {
     if (!botHomeOpenable(bot, of) || nextSessionId === replacedSessionId) {
       return null
@@ -235,8 +238,8 @@ export function botHomeLifecycle(
           : currentHome
     const hadOld = Boolean(host.deps.store.getConversation(oldSessionId))
     const wasActive = hadOld && of === 'owner' && deps.isTabActive?.(bot, oldSessionId) === true
-    const showInPlace = hadOld ? deps.holdTabPlace?.(oldSessionId) : undefined
     if (hadOld) {
+      place?.hold(oldSessionId)
       const closed = await deps.closeChat(oldSessionId)
       if (!closed.stopped) {
         throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
@@ -266,7 +269,7 @@ export function botHomeLifecycle(
       if (hadOld && of === 'owner') {
         const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
         await restore(bot, oldSessionId).catch(() => undefined)
-        showInPlace?.(oldSessionId)
+        await place?.show(bot, oldSessionId).catch(() => undefined)
       }
       throw error
     }
@@ -277,7 +280,7 @@ export function botHomeLifecycle(
           console.warn('[bots] the adopted Home tab was not brought to the front:', error)
         )
     }
-    showInPlace?.(nextSessionId)
+    await place?.show(saved, nextSessionId).catch(() => undefined)
     await finalizeAdoptedHome(host, saved, of, replacedRoot, oldSessionId, nextSessionId)
     return saved
   }
