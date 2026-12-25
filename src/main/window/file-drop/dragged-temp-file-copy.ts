@@ -6,7 +6,7 @@ import {
   formatByteCeiling,
   REMOTE_IMPORT_MAX_FILE_BYTES,
   REMOTE_IMPORT_MAX_TOTAL_BYTES
-} from '../../ipc/runtime-import-limits'
+} from '../../ipc/runtime-transfers/runtime-import-limits'
 import {
   hasDragTempMarker,
   isPathWithin,
@@ -44,6 +44,8 @@ export type DragTempCopyItemResult =
       destPath: string
       byteLength?: number
       directory?: string
+      /** Already validated and stored in the local chat attachment store as an inline image. */
+      storedChatImage?: boolean
     }
   /** Checked and held open, unread: a local chat writes it straight into its store. */
   | { sourcePath: string; status: 'opened'; source: CheckedDragTempSource }

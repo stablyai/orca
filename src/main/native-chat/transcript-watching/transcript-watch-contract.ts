@@ -27,6 +27,8 @@ export type SubscribeNativeChatTranscriptArgs = ResolveSessionFileOptions & {
     beforeOffset: number,
     lifecycle?: NativeChatTurnLifecycle
   ) => void
+  /** Already-published rows rewritten in place: same ids, offsets and order. Absent falls back to onReplace. */
+  onUpdate?: (messages: NativeChatMessage[]) => void
   initialLimit?: number
   sourceOrder?: boolean
   filePath?: string

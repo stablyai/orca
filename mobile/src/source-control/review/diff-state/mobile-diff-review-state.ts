@@ -2,7 +2,8 @@ import type {
   DiffReviewScope,
   MobileDiffReviewFileState,
   MobileDiffReviewState
-} from '../../../../../src/shared/diff-comment-types'
+} from '../../../../../src/shared/file-review/diff-comment-types'
+import { isRecord } from '../../../../../src/shared/validation/record'
 
 export type MobileDiffReviewFileDescriptor = {
   key: string
@@ -10,10 +11,6 @@ export type MobileDiffReviewFileDescriptor = {
   oldPath?: string
   scope: DiffReviewScope
   diffIdentity: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function normalizeScope(value: unknown): DiffReviewScope | null {
@@ -60,10 +57,6 @@ export function normalizeMobileDiffReviewState(value: unknown): MobileDiffReview
     completedAt: typeof value.completedAt === 'number' ? value.completedAt : undefined,
     files
   }
-}
-
-export function createMobileDiffReviewState(now: number): MobileDiffReviewState {
-  return { version: 1, updatedAt: now, files: {} }
 }
 
 export function mergeMobileDiffReviewState(

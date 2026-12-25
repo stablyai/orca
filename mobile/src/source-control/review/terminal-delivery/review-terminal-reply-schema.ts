@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/zod-salvage'
+import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
 import { AGENT_STATUS_STATES } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
 import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import {
@@ -13,6 +13,8 @@ const reviewTerminalTabSchema = z
     type: z.literal('terminal'),
     id: z.string().min(1),
     terminal: z.string().min(1),
+    parentTabId: salvagedOptional('parentTabId', z.string()),
+    leafId: salvagedOptional('leafId', z.string()),
     title: salvagedOptional('title', z.string()),
     // Which agent runs in it, so a note can go straight to the only one; older hosts send neither.
     launchAgent: salvagedOptional('launchAgent', z.string()),
@@ -39,6 +41,8 @@ const reviewTerminalTabSchema = z
     return {
       id: tab.id,
       terminal: tab.terminal,
+      ...(tab.parentTabId ? { parentTabId: tab.parentTabId } : {}),
+      ...(tab.leafId ? { leafId: tab.leafId } : {}),
       title: tab.title ?? 'Terminal',
       ...(agent ? { agent } : {})
     }
@@ -60,5 +64,12 @@ export const reviewTerminalSendAcceptedSchema = z
     send: salvagedOptional('send', z.looseObject({ accepted: z.unknown().optional() }))
   })
   .transform((reply) => reply.send?.accepted !== false)
+
+// The host's word for an agent showing a question; no other state holds a send back.
+export const reviewTerminalAwaitsAnswerSchema = z
+  .looseObject({
+    agentStatus: salvagedOptional('agentStatus', z.looseObject({ status: z.unknown().optional() }))
+  })
+  .transform((reply) => reply.agentStatus?.status === 'permission')
 
 export type MobileReviewTerminalTab = z.output<typeof reviewTerminalTabSchema>

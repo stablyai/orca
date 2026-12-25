@@ -12,7 +12,7 @@ import {
   sshTargetLabelsEqual
 } from '@/store/slices/ssh/ssh-target-metadata'
 import { sanitizeSshTargetGeneration } from '../../../../../shared/remote-runtime/ssh/ssh-target-generation'
-import { forEachWithConcurrency } from '../../../../../shared/map-with-concurrency'
+import { forEachWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 
 /** Mirror server-owned SSH state into only its per-environment bucket so paired desktops get reconnect overlays (STA-1468); local SSH maps remain independent. */
 
@@ -25,7 +25,7 @@ function environmentTarget(environmentId: string): { kind: 'environment'; enviro
 }
 
 async function fetchEnvironmentSshTargets(environmentId: string): Promise<SshTargetSummary[]> {
-  const { targets } = await callRuntimeRpc<{ targets: SshTargetSummary[] }>(
+  const { targets } = await callRuntimeRpc(
     environmentTarget(environmentId),
     'ssh.listTargetSummaries',
     undefined,
@@ -69,7 +69,7 @@ async function syncEnvironmentRemovedSshTargetLabels(
   generation: number
 ): Promise<void> {
   try {
-    const { labels } = await callRuntimeRpc<{ labels: Record<string, string> }>(
+    const { labels } = await callRuntimeRpc(
       environmentTarget(environmentId),
       'ssh.listRemovedTargetLabels',
       undefined,
@@ -91,7 +91,7 @@ async function fetchEnvironmentSshConnectionStates(
       return
     }
     try {
-      const { state } = await callRuntimeRpc<{ state: SshConnectionState | null }>(
+      const { state } = await callRuntimeRpc(
         environmentTarget(environmentId),
         'ssh.getState',
         { targetId: target.id },
@@ -277,7 +277,7 @@ export async function connectRuntimeEnvironmentSshTarget(
   targetId: string
 ): Promise<SshConnectionState | null> {
   const generation = getEnvironmentSshStateGeneration(environmentId)
-  const { state } = await callRuntimeRpc<{ state: SshConnectionState | null }>(
+  const { state } = await callRuntimeRpc(
     environmentTarget(environmentId),
     'ssh.connect',
     { targetId },

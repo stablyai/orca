@@ -3,7 +3,7 @@ import type {
   ProjectGroupImportMode,
   ProjectGroupImportResult
 } from '../project/groups/project-group-types'
-import { createNonSecureContextUuid } from '../non-secure-context-uuid'
+import { createNonSecureContextUuid } from '../identifiers/non-secure-context-uuid'
 
 export const NESTED_REPO_TELEMETRY_MAX_REPO_COUNT = 500
 
@@ -22,6 +22,7 @@ export const NESTED_REPO_SCAN_RESULTS = [
 export type NestedRepoScanTelemetryResult = (typeof NESTED_REPO_SCAN_RESULTS)[number]
 
 export const NESTED_REPO_IMPORT_ACTIONS = [
+  'import_project',
   'import_group',
   'import_separate',
   'open_as_folder',

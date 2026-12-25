@@ -1,4 +1,4 @@
-import type { CliInstallStatus } from '../../../shared/cli-install-types'
+import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failure'
@@ -46,7 +46,7 @@ type WslCliInstallerOptions = {
   wslRunner?: WslCliRun
 }
 
-export type ManagedWslCliRepairResult = {
+type ManagedWslCliRepairResult = {
   changed: boolean
   managed: boolean
   status: CliInstallStatus
@@ -309,11 +309,4 @@ async function runWslCommand(
     throw new Error(describeWslProcessFailure(result))
   }
   return result.stdout
-}
-
-export const _internals = {
-  buildWslBridgeScript,
-  buildWslLauncher,
-  getBridgePathFromCommandPath,
-  parseManagedLauncherTarget
 }

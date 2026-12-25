@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../src/shared/zod-salvage'
+import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
 import type { WorktreeDisplayNameSource } from '../row-presentation/worktree-display-name'
 
 // Consumers guard these fields; salvage unreadable records as absent rather than failing unrelated reads.
@@ -15,7 +15,8 @@ export const sessionWorktreeRecordSchema = z
         path: salvagedOptional('path', z.string()),
         hostId: salvagedOptional('hostId', z.string()),
         branch: salvagedOptional('branch', z.string().nullable()),
-        diffComments: z.unknown().optional()
+        diffComments: z.unknown().optional(),
+        mobileDiffReview: z.unknown().optional()
       })
     )
   })
@@ -28,6 +29,7 @@ export const sessionWorktreeRecordSchema = z
           hostId?: string
           branch?: string | null
           diffComments?: unknown
+          mobileDiffReview?: unknown
         })
       | undefined => reply.worktree
   )

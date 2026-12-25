@@ -2,14 +2,13 @@ import { useLayoutEffect, useState } from 'react'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, vi, type Mock } from 'vitest'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../../shared/work-items/task-source-context'
 import type { JiraPatchOptions } from '../../store/slices/jira/jira-slice-contract'
 import type { AppState } from '../../store/types'
-import { getJiraReadIdentity } from '@/store/slices/jira/jira-read-coordination'
 import type * as I18n from '@/i18n/i18n'
 import type {
   jiraAddIssueCommentForTarget,
@@ -21,7 +20,7 @@ import type {
 } from '@/runtime/jira/runtime-jira-detail-client'
 import type { jiraListAssignableUsersForTarget } from '@/runtime/jira/runtime-jira-user-fields-client'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import JiraIssueWorkspace from '../JiraIssueWorkspace'
+import JiraIssueWorkspace from '../task-page/jira/issue-workspace/JiraIssueWorkspace'
 
 const runtimeMocks: {
   jiraAddIssueCommentForTarget: Mock<typeof jiraAddIssueCommentForTarget>
@@ -62,36 +61,34 @@ vi.mock('@/runtime/jira/runtime-jira-detail-client', () => ({
 vi.mock('@/runtime/jira/runtime-jira-user-fields-client', () => ({
   jiraListAssignableUsersForTarget: runtimeMocks.jiraListAssignableUsersForTarget
 }))
-vi.mock('@/store', () => ({
-  useAppStore: (
-    selector: (
-      state: Pick<
-        AppState,
-        | 'settings'
-        | 'jiraStatus'
-        | 'jiraStatusContextKey'
-        | 'jiraConnectionRevisions'
-        | 'readJiraStatus'
-        | 'patchJiraIssue'
-      >
-    ) => unknown
-  ) =>
-    selector({
-      settings: editState.settings,
-      jiraStatus: { connected: false, viewer: null },
-      jiraStatusContextKey: null,
-      jiraConnectionRevisions: {},
-      readJiraStatus: store.readJiraStatus,
-      patchJiraIssue: (key: string, patch: Partial<JiraIssue>, options?: JiraPatchOptions) =>
-        store.patchJiraIssue(key, patch, options)
-    })
+vi.mock('@/store', async () => ({
+  useAppStore: (await import('zustand')).create<
+    Pick<
+      AppState,
+      | 'settings'
+      | 'jiraStatus'
+      | 'jiraStatusContextKey'
+      | 'jiraConnectionRevisions'
+      | 'readJiraStatus'
+      | 'patchJiraIssue'
+    >
+  >(() => ({
+    get settings() {
+      return editState.settings
+    },
+    jiraStatus: { connected: false, viewer: null },
+    jiraStatusContextKey: null,
+    jiraConnectionRevisions: {},
+    readJiraStatus: store.readJiraStatus,
+    patchJiraIssue: (key, patch, options) => store.patchJiraIssue(key, patch, options)
+  }))
 }))
 vi.mock('@/i18n/i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof I18n>()),
   translate: (_key: string, fallback: string, options?: Parameters<typeof I18n.translate>[2]) =>
     fallback.replace(/\{\{(\w+)\}\}/g, (match, key: string) => String(options?.[key] ?? match))
 }))
-vi.mock('@/components/sidebar/CommentMarkdown', () => ({
+vi.mock('@/components/comment-markdown/CommentMarkdown', () => ({
   default: ({ content }: { content: string }) => <div>{content}</div>
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -113,17 +110,7 @@ export function jiraIssue(title: string, overrides: Partial<JiraIssue> = {}): Ji
   }
 }
 
-export const otherIssue = jiraIssue('Other issue', { id: '10002', key: 'ENG-2' })
-
-let selectIssueImplementation: ((issue: JiraIssue | null) => void) | null = null
 let selectSourceImplementation: ((source: TaskSourceContext) => void) | null = null
-
-export function selectIssue(issue: JiraIssue | null): void {
-  if (!selectIssueImplementation) {
-    throw new Error('Render StoreBackedWorkspace before selecting an issue')
-  }
-  selectIssueImplementation(issue)
-}
 
 export function selectSource(source: TaskSourceContext): void {
   if (!selectSourceImplementation) {
@@ -137,7 +124,6 @@ export const initialSource: TaskSourceContext = {
   projectId: 'project-1',
   hostId: 'local'
 }
-export const initialSourceContextKey = getJiraReadIdentity(null, initialSource).contextKey
 
 // Read optimistically patched issues from the store as the task page does, producing new same-issue objects.
 export function StoreBackedWorkspace({ initial }: { initial: JiraIssue }): React.JSX.Element {
@@ -154,10 +140,8 @@ export function StoreBackedWorkspace({ initial }: { initial: JiraIssue }): React
     )
   )
   useLayoutEffect(() => {
-    selectIssueImplementation = setIssue
     selectSourceImplementation = setSource
     return () => {
-      selectIssueImplementation = null
       selectSourceImplementation = null
     }
   }, [])

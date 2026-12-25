@@ -1,9 +1,10 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/zod-salvage'
+import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
   prCount,
+  prFlag,
   prNullableText,
   prStringList,
   prText,
@@ -21,6 +22,7 @@ import {
 export const githubWorkItemDetailSchema = z
   .looseObject({
     body: prText('body'),
+    bodyUnavailable: prFlag('bodyUnavailable'),
     comments: salvagedOptional('comments', detailCommentListSchema),
     item: salvagedOptional(
       'item',
@@ -57,6 +59,7 @@ export const gitlabWorkItemDetailSchema = z
       })
     ),
     assignees: prStringList('assignees'),
+    headSha: prText('headSha'),
     pipeline: salvagedOptional(
       'pipeline',
       z.looseObject({

@@ -1,18 +1,18 @@
 import { useState, useCallback, useMemo, useSyncExternalStore, type SetStateAction } from 'react'
-import type { TaskPageProviderStateModel } from '../../use-task-page-provider-state'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { appStoreActions } from '@/store/actions'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { sortWorkItemsByNumber } from '../../../../../../shared/work-items/work-item-order'
+import { sortWorkItemsByRecency } from '../../../../../../shared/work-items/work-item-order'
 import { stripRepoQualifiers } from '../../../../../../shared/work-items/task-query'
 import type { GitHubSourceCollections } from '@/store/github/sources/source-collections'
 import { githubCollectionScope } from '@/store/github/sources/source-preference-ownership'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { buildTaskPageGitHubResumeContextKey } from '../cache/task-page-github-resume-cache'
 
-type CollectionInput = Pick<
-  TaskPageProviderStateModel,
-  'selectedRepos' | 'getCachedWorkItems' | 'initialTaskQuery'
-> & {
+type CollectionInput = {
   collections: GitHubSourceCollections
+  selectedRepos: Repo[]
+  initialTaskQuery: string
   selectedReposKey: string
   appliedTaskSearch: string
   githubPageSize: number
@@ -26,7 +26,6 @@ export function useTaskPageGitHubCollectionState(input: CollectionInput) {
     selectedRepos,
     selectedReposKey,
     initialTaskQuery,
-    getCachedWorkItems,
     appliedTaskSearch,
     githubPageSize,
     githubPerRepoPageLimit
@@ -42,7 +41,7 @@ export function useTaskPageGitHubCollectionState(input: CollectionInput) {
     const trimmed = initialTaskQuery.trim()
     const merged: GitHubWorkItem[] = []
     for (const r of selectedRepos) {
-      const cached = getCachedWorkItems(
+      const cached = appStoreActions.getCachedWorkItems(
         r.id,
         githubPerRepoPageLimit,
         trimmed,
@@ -56,7 +55,7 @@ export function useTaskPageGitHubCollectionState(input: CollectionInput) {
     if (merged.length === 0) {
       return { key: githubResumeContextKey, value: empty }
     }
-    const page0 = sortWorkItemsByNumber(merged).slice(0, githubPageSize)
+    const page0 = sortWorkItemsByRecency(merged, (item) => item).slice(0, githubPageSize)
     return { key: githubResumeContextKey, value: [page0] }
   })
   const pages = useMemo(

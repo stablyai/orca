@@ -1,11 +1,13 @@
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
 import type { AgentModelCatalogReadParams } from './agent-model-catalog-service-contract'
 import type { AgentModelCatalogBinding } from './agent-model-catalog-snapshot'
-import { withTimeout } from '../../../shared/promise-timeout-fallback'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import type { AgentModelCatalogRefresh } from './agent-model-catalog-refresh'
 
 export const AGENT_MODEL_CATALOG_PICKER_WAIT_MS = 30_000
+/** Bounds a demanding read's wait for its refresh's input check (async file reads, no shell). */
+export const AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS = 100
 
 /** Follow a fingerprint until success, exhaustion or a fixed deadline. */
 export class AgentModelCatalogListingWaiters {

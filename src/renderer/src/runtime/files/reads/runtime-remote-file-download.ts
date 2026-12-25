@@ -1,7 +1,4 @@
-import type {
-  RuntimeFilePreviewResult,
-  RuntimeFileReadChunkResult
-} from '../../../../../shared/file-content/runtime-file-read'
+import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
@@ -9,10 +6,15 @@ import type { getRemoteFileArgs } from '../runtime-file-routing'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { translate } from '@/i18n/i18n'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
-const REMOTE_DOWNLOAD_UPDATE_REQUIRED_MESSAGE =
-  'Remote file download requires a newer Orca server. Update the headless server and try again.'
+function remoteDownloadUpdateRequiredMessage(): string {
+  return translate(
+    'auto.runtime.errors.remoteDownloadUpdateRequired',
+    'Remote file download requires a newer Orca server. Update the headless server and try again.'
+  )
+}
 
 export type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
 
@@ -20,7 +22,7 @@ export async function remoteChunkedDownloadAvailable(
   remoteArgs: RemoteFileDownloadArgs
 ): Promise<boolean> {
   try {
-    await callRuntimeRpc<RuntimeFileReadChunkResult>(
+    await callRuntimeRpc(
       remoteArgs.target,
       'files.readChunk',
       {
@@ -43,9 +45,10 @@ export async function remoteChunkedDownloadAvailable(
 
 export async function readRemoteDownloadChunk(
   remoteArgs: RemoteFileDownloadArgs,
-  offset: number
+  offset: number,
+  expectedEnvironmentPairingRevision?: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
 ): Promise<RuntimeFileReadChunkResult> {
-  return callRuntimeRpc<RuntimeFileReadChunkResult>(
+  return callRuntimeRpc(
     remoteArgs.target,
     'files.readChunk',
     {
@@ -54,7 +57,7 @@ export async function readRemoteDownloadChunk(
       offset,
       length: REMOTE_DOWNLOAD_CHUNK_BYTES
     },
-    { timeoutMs: 60_000 }
+    { timeoutMs: 60_000, expectedEnvironmentPairingRevision }
   )
 }
 
@@ -66,8 +69,12 @@ export async function downloadRemoteRuntimeFile(
   if (!(await remoteChunkedDownloadAvailable(remoteArgs))) {
     return downloadRemoteFileViaPreview(remoteArgs, suggestedName)
   }
+  // Why: every chunk must come from the pairing that was current when the download started.
+  const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
+    remoteArgs.target.environmentId
+  )
   return streamDownloadedFile(suggestedName, (offset) =>
-    readRemoteDownloadChunk(remoteArgs, offset)
+    readRemoteDownloadChunk(remoteArgs, offset, expectedEnvironmentPairingRevision)
   )
 }
 
@@ -86,7 +93,7 @@ export function downloadGrantedRuntimeFile(
     grant.target.environmentId
   )
   return streamDownloadedFile(suggestedName, (offset) =>
-    callRuntimeRpc<RuntimeFileReadChunkResult>(
+    callRuntimeRpc(
       grant.target,
       'files.readTerminalArtifactChunk',
       {
@@ -145,7 +152,7 @@ export async function downloadRemoteFileViaPreview(
   suggestedName: string
 ): Promise<RuntimeFileDownloadResult> {
   try {
-    const result = await callRuntimeRpc<RuntimeFilePreviewResult>(
+    const result = await callRuntimeRpc(
       remoteArgs.target,
       'files.readPreview',
       { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
@@ -153,7 +160,7 @@ export async function downloadRemoteFileViaPreview(
     )
     // Legacy empty metadata-free binary means unsupported; recognized zero-byte previews remain valid.
     if (result.isBinary && !result.content && !result.isImage && !result.mimeType) {
-      throw new Error(REMOTE_DOWNLOAD_UPDATE_REQUIRED_MESSAGE)
+      throw new Error(remoteDownloadUpdateRequiredMessage())
     }
     return await window.api.fs.saveDownloadedFile({
       suggestedName,
@@ -162,7 +169,7 @@ export async function downloadRemoteFileViaPreview(
     })
   } catch (error) {
     if (isUnsupportedRemotePreviewDownload(error)) {
-      throw new Error(REMOTE_DOWNLOAD_UPDATE_REQUIRED_MESSAGE)
+      throw new Error(remoteDownloadUpdateRequiredMessage())
     }
     throw error
   }

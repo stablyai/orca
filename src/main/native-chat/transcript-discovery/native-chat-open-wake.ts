@@ -34,12 +34,15 @@ export function nativeChatTranscriptDistro(
 
 /**
  * Opening or paging a chat is a user act: start its stopped distro so the gated transcript reads
- * that follow can run (E9). Later watch and poll reads stay background and never start it.
+ * that follow can run. Later watch and poll reads stay background and never start it.
  */
 export async function wakeNativeChatTranscriptDistro(distro: string | null): Promise<void> {
   if (
     !distro ||
-    !(await blockedWslDistroForPath('', distro, { leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS }))
+    !(await blockedWslDistroForPath('', distro, {
+      leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS,
+      fresh: true
+    }))
   ) {
     return
   }
@@ -58,7 +61,7 @@ export function openNativeChatTranscript(
   requestedPath: string | undefined,
   wake: boolean
 ): { transcriptPath: string | undefined; waking: Promise<void> | null } {
-  const statusRows = agentHookServer.getStatusSnapshot()
+  const statusRows = agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId)
   const transcriptPath = nativeChatTranscriptPathOnExecutionHost(
     statusRows,
     sessionId,

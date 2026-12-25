@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RepoHookSettings } from '../../../../../../shared/orca-yaml-hook-types'
+import type { RepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   areHookSettingsDraftsEqual,
@@ -76,6 +76,9 @@ export function useRepositoryHookSettingsDraft({
       const next: RepoHookSettings = {
         ...current,
         scripts: { ...current.scripts, [hookName]: nextScript }
+      }
+      if (hookName === 'setup' && current.scripts.setup !== nextScript) {
+        delete next.scripts.devcontainerCommands
       }
       hookSettingsDraftRef.current = next
       setHookSettingsDraft(next)

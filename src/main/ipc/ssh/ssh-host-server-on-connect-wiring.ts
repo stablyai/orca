@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   getManagedOrcadFenceEnvironmentId,
   managedOrcadServerName
@@ -34,10 +34,9 @@ import { knownSshHostPlatform } from '../../ssh/remote-host/ssh-host-platform-me
 import { knownOrcadTunnelTransport } from '../../managed-server/lifecycle/orcad-tunnel-transport-memo'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { releaseUnreachableOrcadSetup } from '../../managed-server/migration/cutover/orcad-unreachable-setup-release'
-import { getCurrentMainWindow } from './ssh-ipc-context'
 import { broadcastSshState } from './ssh-renderer-broadcast'
 import { connectInFlight } from './ssh-connect-attempt-registry'
-import { startLegacyRelayBridge } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-registry'
+import { startLegacyRelayBridge } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
 import { isBridgeableLease } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-leases'
 
 export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConnectDeps {
@@ -60,7 +59,7 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
     retainCommittedSource: async (target) => {
       const head = findOrcadMigrationSourceCutoverForTarget(userDataPath, target.id)
       if (head?.phase !== 'destination-committed') {
-        return 0
+        return []
       }
       await retainOrcadMigrationSource(userDataPath, head.migrationId, store)
       // Retry what earlier connects could not reach the server to re-enable.
@@ -73,7 +72,7 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
             target.id,
             orcadServerAutomationEnablerFor(environment)
           )
-        : 0
+        : []
     },
     hasTemplate: hasOrcadTemplate,
     recordedUnavailable: (target) =>
@@ -181,7 +180,7 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
         return
       }
       setSshHostServerStatus(target.id, { kind: 'setting-up', phase })
-      broadcastSshState(getCurrentMainWindow, target.id, {
+      broadcastSshState(target.id, {
         targetId: target.id,
         status: 'connecting',
         error: null,

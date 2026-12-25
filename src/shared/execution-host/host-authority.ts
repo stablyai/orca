@@ -6,7 +6,7 @@ import {
   parseRoutableExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../execution-host'
+} from './execution-host'
 
 export type HostAuthorityEndpoint =
   | { kind: 'self' }
@@ -17,9 +17,6 @@ export type HostAuthority = {
   /** Relative to `endpoint`: its own machine, or one of its SSH targets. */
   at: typeof LOCAL_EXECUTION_HOST_ID | `ssh:${string}`
 }
-
-/** A resource named by its owner, so adapters derive params and route from one value. */
-export type HostRef = { authority: HostAuthority; id: string }
 
 const NESTED_PREFIX = 'nested:'
 

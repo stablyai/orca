@@ -14,6 +14,7 @@ export const NATIVE_MODULE_BUILD_PACKAGES = [
 export const NATIVE_MODULE_TARGET_PACKAGES = ['electron']
 export const NATIVE_MODULE_WORKSPACES = [
   'native/windows-notifications',
+  'native/windows-power',
   'native/windows-registry',
   'native/windows-security'
 ]
@@ -116,7 +117,9 @@ export function nativeWorkspaceSettings(contents, closure) {
     Object.entries(parse(contents) ?? {})
       .filter(([setting]) => !RESOLUTION_ONLY_WORKSPACE_SETTINGS.has(setting))
       .map(([setting, value]) =>
-        setting === 'allowBuilds' && value && typeof value === 'object'
+        (setting === 'allowBuilds' || setting === 'permissions') &&
+        value &&
+        typeof value === 'object'
           ? [setting, Object.fromEntries(Object.entries(value).filter(([name]) => names.has(name)))]
           : [setting, value]
       )

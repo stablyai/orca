@@ -1,11 +1,9 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubPRFallbackSource } from '../cache/cache-model'
 import { getHostedReviewCacheKey } from '../../slices/hosted-review/hosted-review-cache-identity'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
-import '../cache/cache-identity'
 import { getGitHubRepoCacheKey } from '../../../../../shared/github/cache/github-cache-key'
 import { isFresh } from '../cache/cache-policy'
 import {
@@ -19,17 +17,17 @@ import {
   prRequestGenerations,
   type InflightPR
 } from '../requests/request-coordination'
-import { sharedPromiseSettlementWaiters } from '../../../../../shared/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
 import { getGitHubSourceTarget, settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
 import { captureLinkedReviewClearScope, clearLinkedReview } from './linked-review-clear'
 import { shouldClearDivergedLinkedMergedPR } from '../../../../../shared/github/pull-requests/refresh/linked-pr-staleness'
 import { startPullRequestLookup } from './pull-request-execution'
 import { findWorktreeById } from '../refresh/worktree-refresh'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export const createPullRequestActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchPRForBranch'> => ({
   fetchPRForBranch: async (repoPath, branch, options): Promise<PRInfo | null> => {
     const repo = findRepoForGitHubOwner(
@@ -127,6 +125,7 @@ export const createPullRequestActions = (
       !inflightRequest.controller.signal.aborted &&
       (!options?.force || inflightRequest.force) &&
       inflightRequest.lookupHintKey === lookupHintKey &&
+      (!inflightRequest.background || isBackgroundPRRead(options)) &&
       !(
         inflightRequest.reason === 'swr' &&
         bypassesGitHubPRRefreshFreshness(options?.reason ?? 'manual')
@@ -183,6 +182,7 @@ export const createPullRequestActions = (
       force: Boolean(options?.force),
       generation,
       reason: options?.reason,
+      background: isBackgroundPRRead(options),
       lookupHintKey
     }
     inflightPRRequests.set(cacheKey, inflight)
@@ -216,4 +216,9 @@ function waitForPullRequest(
       }
       throw error
     })
+}
+
+/** Tagged by its caller, or a timer's revalidation the user didn't ask for (#46567). */
+function isBackgroundPRRead(options: Parameters<GitHubSlice['fetchPRForBranch']>[2]): boolean {
+  return options?.background === true || (options?.reason === 'swr' && options.userRefresh !== true)
 }

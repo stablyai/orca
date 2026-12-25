@@ -6,10 +6,10 @@ import { NativeChatInlineVisualsSetting } from './NativeChatInlineVisualsSetting
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getChatAppearanceSearchEntries } from '../appearance/chat/chat-appearance-search'
 import { ChatTurnActivitySetting } from './ChatTurnActivitySetting'
 import { getChatTurnActivityTitle } from './chat-turn-activity-search'
@@ -18,6 +18,7 @@ import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfa
 import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 
 export function ChatSettingsSection({
   settings,
@@ -30,6 +31,7 @@ export function ChatSettingsSection({
   hasUnsavedChatPromptChanges = false,
   searchEntries,
   showDesktopOnlySettings,
+  hostScope,
   isMounted
 }: {
   settings: GlobalSettings
@@ -42,10 +44,11 @@ export function ChatSettingsSection({
   hasUnsavedChatPromptChanges?: boolean
   searchEntries: SettingsSearchEntry[]
   showDesktopOnlySettings: boolean
+  hostScope: SettingsHostScope
   isMounted: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const title = t('settings.appearance.chat.title', 'Chat UI')
   const appearanceTitle = t('auto.components.settings.Settings.2b4474780a', 'Appearance')
   const launchEntries = getChatLaunchEntriesByKey(t)
@@ -115,6 +118,7 @@ export function ChatSettingsSection({
           <ChatBehaviorSetting
             settings={settings}
             updateSettings={updateSettings}
+            hostScope={hostScope}
             forceVisible={showAllBehavior}
           />
           {showDesktopOnlySettings ? (
@@ -123,6 +127,7 @@ export function ChatSettingsSection({
               settings={settings}
               updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
+              hostScope={hostScope}
               onDirtyChange={onChatPromptDirtyChange}
               forceVisible={
                 matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges

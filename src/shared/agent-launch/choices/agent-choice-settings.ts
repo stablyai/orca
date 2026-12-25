@@ -1,4 +1,4 @@
-import { findOptionOccurrence } from '../../command-option-occurrence'
+import { findOptionOccurrence } from '../../cli/command-option-occurrence'
 import {
   agentRequiredValueOptions,
   removeAgentArgOption
@@ -74,16 +74,6 @@ export function rewriteAgentChoiceSettings(
     result[effective.index] = `${tokens[effective.index].split('=')[0]}=${edited}`
   }
   return result
-}
-
-export function agentChoiceSettingsArguments(
-  agent: AgentType,
-  names: readonly string[],
-  tokens: readonly string[]
-): Record<string, unknown>[] {
-  const effective = agentChoiceSettingsOccurrences(agent, names, tokens).at(-1)
-  const settings = readAgentChoiceSettings(effective?.value)
-  return settings ? [settings] : []
 }
 
 export function withoutInlineAgentChoiceSettings(

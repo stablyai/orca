@@ -4,14 +4,13 @@ import type { AppState } from '@/store/types'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../../../../shared/cross-platform-path'
+} from '../../../../../../shared/file-access/cross-platform-path'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import '@/store/project-groups/project-group-owner-routing'
 import { createNestedRepoScanId } from '../../project-admission/dialog/add-repo-dialog-types'
 
 export type FolderProjectGroupRefreshDependencies = Pick<
@@ -161,7 +160,12 @@ export async function refreshFolderProjectGroup(
       continue
     }
     const repo = ownedRepos().find((candidate) => candidate.id === entry.projectId)
-    if (repo && (await dependencies.moveProjectToGroup(repo, resolveTargetGroup(repo.path).id))) {
+    if (
+      repo &&
+      (await dependencies.moveProjectToGroup(repo, resolveTargetGroup(repo.path).id, undefined, {
+        errorFeedback: 'silent'
+      }))
+    ) {
       movedCount++
     }
   }

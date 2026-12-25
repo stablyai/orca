@@ -8,14 +8,12 @@ import {
   requireStructuredCleanupHost
 } from '../creation/structured-agent-session-gate'
 import { HoldParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 export const STRUCTURED_AGENT_SESSION_HOLD_METHODS = [
   defineMethod({
     name: 'agentSession.hold',
     permission: 'workspace',
+    share: 'not-shared',
     params: HoldParams,
     handler: async (params, ctx) => {
       await requireInstalledStructuredHost(ctx, params.sessionId)
@@ -25,6 +23,7 @@ export const STRUCTURED_AGENT_SESSION_HOLD_METHODS = [
   defineMethod({
     name: 'agentSession.release',
     permission: 'workspace',
+    share: 'not-shared',
     params: HoldParams,
     handler: async (_params, ctx) => {
       requireStructuredCleanupHost(ctx)

@@ -6,18 +6,15 @@ import {
 } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/cross-platform-path'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
 import { assertOrcadMigrationStagedCatalogClaims } from './orcad-staged-catalog-claims'
 import {
   toOrcadDestinationFolderWorkspace,
   toOrcadDestinationProjectGroup,
   toOrcadDestinationRepository
 } from '../destination/orcad-destination-catalog-projection'
-import {
-  syncProjectHostSetupCompatibilityState,
-  type RepoLifecycleOperations
-} from '../../loading-store/project-catalog/repo-lifecycle-operations'
+import type { RepoCatalog } from '../../loading-store/project-catalog/repo-catalog'
 import type { StoreRuntimeState } from '../../loading-store/store-runtime-state'
 import {
   applyPreparedOrcadMigrationDormantState,
@@ -92,14 +89,14 @@ export function prepareOrcadMigrationCatalog(
 export function applyPreparedOrcadMigrationCatalog(
   prepared: PreparedOrcadMigrationCatalog,
   state: StoreRuntimeState['state'],
-  repos: RepoLifecycleOperations
+  repoCatalog: RepoCatalog
 ): void {
   state.projectGroups.push(...prepared.newProjectGroups)
   state.repos.push(...prepared.newRepositories)
   state.folderWorkspaces.push(...prepared.newFolderWorkspaces)
   applyPreparedOrcadMigrationDormantState(prepared.dormantState, state)
   if (prepared.newRepositories.length > 0) {
-    syncProjectHostSetupCompatibilityState(repos)
+    repoCatalog.syncProjectHostSetups()
   }
 }
 

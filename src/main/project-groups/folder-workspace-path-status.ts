@@ -1,7 +1,10 @@
 import { resolveQualifiedFolderWorkspaceResult } from '../../shared/folder-workspaces/folder-workspace-execution-host'
-import { parseExecutionHostId, type ExecutionHostId } from '../../shared/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../shared/execution-host/execution-host'
 import { stat as statLocalPath } from 'node:fs/promises'
-import { isPathInsideOrEqual } from '../../shared/cross-platform-path'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import type {
   FolderWorkspacePathStatus,
   FolderWorkspacePathStatusRequest
@@ -114,7 +117,7 @@ async function statFolderPath(
     return { path, exists: false, reason: 'unavailable' }
   }
 
-  // A stat of a stopped distro's \\wsl.localhost folder boots it (E9): unknown, never missing.
+  // A stat of a stopped distro's \\wsl.localhost folder boots it: unknown, never missing.
   // A user act on the distro (runAsWslUserAct) passes and may start it.
   if (await blockedWslDistroForPath(path)) {
     return { path, exists: false, reason: 'unavailable' }

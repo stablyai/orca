@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../../src/shared/clipboard-image'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../../src/shared/clipboard/clipboard-image'
 import { MOBILE_CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from '../../../files/attachments/mobile-clipboard-image-upload-chunk'
 
 // Picked media exceeds frame/reply ceilings, especially after base64; stage behind a handle and read chunks before release.
@@ -76,3 +76,13 @@ export const mediaNameParamsSchema = z.strictObject({ handle: handleSchema })
 export const mediaNameResultSchema = z.strictObject({
   name: z.string().min(1).max(BRIDGE_MEDIA_NAME_MAX_CHARS).nullable()
 })
+
+// Optional verb: reports skipped items from a partial multi-select without breaking strict mediaPickResultSchema for older pages.
+export const mediaSkippedParamsSchema = z.strictObject({})
+
+export const mediaSkippedResultSchema = z.strictObject({
+  count: z.number().int().min(0).max(BRIDGE_MEDIA_MAX_LIVE_HANDLES),
+  reason: z.enum(['native_media_too_large', 'unreadable']).nullable()
+})
+
+export type BridgeMediaSkipped = z.infer<typeof mediaSkippedResultSchema>

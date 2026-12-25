@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
 import { sameAgentPickerSetupSource as sameSource } from './agent-launch-picker-setup-source'
 import {
   agentPickerDraft,
@@ -73,7 +74,8 @@ export function useAgentPickerSetup({
   draftId = 'agent',
   preset,
   mode = 'launch',
-  open
+  open,
+  discardOnUnmount = false
 }: {
   entry: AgentPickerEntry
   initial?: AgentPickerDraft
@@ -84,9 +86,10 @@ export function useAgentPickerSetup({
   preset?: AgentPickerSetupIdentity
   mode?: 'launch' | 'select'
   open: boolean
+  discardOnUnmount?: boolean
 }) {
   const currentSurface = surface ?? initial?.surface
-  const [, publish] = useReducer((version: number) => version + 1, 0)
+  const [version, publish] = useReducer((value: number) => value + 1, 0)
   const key = JSON.stringify([entry.draftTarget?.key, entry.agent, draftId])
   const launchKey = nativeChatLaunchPromptDraftScopeKey(
     entry.worktreeId ?? '',
@@ -124,7 +127,7 @@ export function useAgentPickerSetup({
         : () => {},
     [mode, open, launchKey]
   )
-  useSyncExternalStore(subscribe, () => read()?.draft)
+  const subscribedDraft = useSyncExternalStore(subscribe, () => read()?.draft)
   // The last pick the form took while this panel is open, carried into a record its scope reset recreates.
   const [picked, setPicked] = useState<AgentPickerDraft>()
   const matches = useCallback(
@@ -145,8 +148,8 @@ export function useAgentPickerSetup({
     [draftScope, key, launchKey, slot, mode, entry.ownerKey, currentSurface]
   )
   const live = useRef<typeof lifetime | undefined>(undefined)
-  const collection = sessionDrafts.get(draftScope)
-  const retained = read()
+  const collection = recomputeOn([version], () => sessionDrafts.get(draftScope))
+  const retained = recomputeOn([subscribedDraft, version], read)
   const acquire = useCallback(
     (authored?: AgentPickerDraft) => {
       let record = read()
@@ -165,11 +168,8 @@ export function useAgentPickerSetup({
         if (mode === 'launch') {
           writeLaunchSetupOptions(launchKey, record.draft, slot, record)
         } else {
-          let drafts = sessionDrafts.get(draftScope)
-          if (!drafts) {
-            drafts = new Map()
-            sessionDrafts.set(draftScope, drafts)
-          }
+          const drafts = sessionDrafts.get(draftScope) ?? new Map<string, RetainedSetup>()
+          sessionDrafts.set(draftScope, drafts)
           drafts.set(key, record)
         }
       }
@@ -218,6 +218,24 @@ export function useAgentPickerSetup({
       activeRecord.active = false
     }
   }, [open, read, acquire, retained, mode, initial])
+  const release = useRef(() => {})
+  useLayoutEffect(() => {
+    release.current = () => {
+      const current = read()
+      if (current) {
+        pickedSetups.delete(current)
+        if (discardOnUnmount && mode === 'select') {
+          const drafts = sessionDrafts.get(draftScope)
+          if (drafts?.get(key) === current) {
+            drafts.delete(key)
+          }
+        }
+      }
+    }
+  }, [read, discardOnUnmount, mode, draftScope, key])
+  // Why: a panel that unmounts while open (a closed dropdown) never renders closed, so release its
+  // pick here; reopening then starts from the form's saved setup, including edits made meanwhile.
+  useLayoutEffect(() => () => release.current(), [])
   let record = retained && matches(retained) ? retained : undefined
   const currentDraft = (draft: AgentPickerDraft) => {
     const current =

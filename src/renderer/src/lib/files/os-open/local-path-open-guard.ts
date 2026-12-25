@@ -4,7 +4,7 @@ import {
   parseRoutableExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
 import { translate } from '@/i18n/i18n'
 import { getWindowsPathAccess } from './windows-path-access'
@@ -27,7 +27,7 @@ export function isLocalPathOpenBlocked(owner: LocalPathOpenOwner): boolean {
 
 /**
  * Reveal in the file manager and open in an external editor: this computer's paths, plus a WSL
- * host's, which Windows reaches through `\\wsl.localhost` (D5). Main re-checks the owner.
+ * host's, which Windows reaches through `\\wsl.localhost`. Main re-checks the owner.
  */
 export function isRevealOrEditorOpenBlocked(owner: LocalPathOpenOwner): boolean {
   return (

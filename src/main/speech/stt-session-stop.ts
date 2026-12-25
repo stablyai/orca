@@ -1,4 +1,4 @@
-import { errorMessage } from '../../shared/error-message'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   sttEngineUsers,
   type SttEngine,
@@ -256,6 +256,19 @@ export async function teardownIdleSttEngine(
   ) {
     await teardownSttEngine(state, engine)
   }
+}
+
+/** Ends the speech process even mid-dictation; its sessions are dropped, so a late stop does not wait on it. */
+export async function shutDownSttEngine(state: SttSessionState): Promise<void> {
+  state.shutDown = true
+  const engine = state.engine
+  if (!engine) {
+    return
+  }
+  for (const session of sttEngineUsers(state, engine)) {
+    state.sessions.delete(session.owner)
+  }
+  await teardownSttEngine(state, engine)
 }
 
 /** Only for a process no session uses. */

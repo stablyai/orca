@@ -2,7 +2,7 @@ import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifestSource
 } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { PersistedState } from '../../../../../shared/persisted-state-types'
+import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { OrcadMigrationTerminalScrollbackSnapshot } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
 import {
@@ -19,6 +19,7 @@ import {
 import {
   collectUnsupportedSessionItems,
   projectDormantSessionFocus,
+  projectMainOwnedSshMigrationFocus,
   projectSessionToDestination,
   isUnsavedDraftItem,
   transferableSleepingAgentSession,
@@ -37,12 +38,13 @@ import {
 } from './orcad-source-session-copy-resolution'
 import { withoutOrcadMigrationDrafts } from '../worktrees/orcad-source-draft-rename'
 import { hasClosedTerminalTabRecord } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
 import { orcadMigrationSessionPartitions } from './orcad-source-session-partitions'
 import { collectDuplicateOrcadMigrationSessionIdentities } from './orcad-source-duplicate-session-identities'
 import {
   hasDuplicateOrcadMigrationScrollbackDescriptors,
+  type OrcadMigrationScrollbackReading,
   projectOrcadMigrationSessionScrollback
 } from '../scrollback/orcad-source-scrollback-state'
 
@@ -64,18 +66,11 @@ export function collectOrcadMigrationSourceWorkspaceSession(
   catalog: OrcadMigrationCatalogPayload,
   storage?: TerminalScrollbackSnapshotStorage,
   leaveBehind = false,
-  daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+  scrollback?: OrcadMigrationScrollbackReading
 ): OrcadMigrationSourceWorkspaceSessionInspection {
   let collected: OrcadMigrationSourceWorkspaceSessionInspection
   try {
-    collected = collectWorkspaceSession(
-      state,
-      source,
-      catalog,
-      storage,
-      leaveBehind,
-      daemonHistoryLeaf
-    )
+    collected = collectWorkspaceSession(state, source, catalog, storage, leaveBehind, scrollback)
   } catch (error) {
     console.warn('[migration] Unreadable workspace session blocks the move:', error)
     collected = {
@@ -106,7 +101,7 @@ function collectWorkspaceSession(
   catalog: OrcadMigrationCatalogPayload,
   storage: TerminalScrollbackSnapshotStorage | undefined,
   leaveBehind: boolean,
-  daemonHistoryLeaf: ((tabId: string, leafId: string) => boolean) | undefined
+  scrollback: OrcadMigrationScrollbackReading | undefined
 ): OrcadMigrationSourceWorkspaceSessionInspection {
   const sourceScope = createOrcadMigrationExportScope({ source, catalog, repos: state.repos })
   const fragments: SessionFragment[] = []
@@ -129,6 +124,9 @@ function collectWorkspaceSession(
   )
   const sourceTerminalTabIds = new Set(
     partitions.flatMap(({ terminalTabIds }) => [...terminalTabIds])
+  )
+  const hasSourceHostPartition = partitions.some(
+    ({ scope }) => scope.partitionHostId === scope.hostId
   )
   for (const { saved, session, scope, terminalTabIds } of partitions) {
     const sourceHostPartition = scope.partitionHostId === scope.hostId
@@ -161,10 +159,11 @@ function collectWorkspaceSession(
           ? unqualifyOrcadMigrationOwnerKey(ownerKey)
           : null,
       mapWorktreeId: unqualifyOrcadMigrationOwnerKey,
-      projectSessionFocus: sourceHostPartition
-        ? ({ source, transferred, terminalTabIds }) =>
-            projectDormantSessionFocus(source, transferred, scope, terminalTabIds)
-        : undefined,
+      projectSessionFocus:
+        sourceHostPartition && scope.partitionHostId === LOCAL_EXECUTION_HOST_ID
+          ? ({ source, transferred, terminalTabIds }) =>
+              projectDormantSessionFocus(source, transferred, scope, terminalTabIds)
+          : undefined,
       projectSleepingAgentSession: (record) =>
         transferableSleepingAgentSession(record, session, scope, terminalTabIds)
           ? {
@@ -174,10 +173,26 @@ function collectWorkspaceSession(
             }
           : null
     })
-    if (!sourceHostPartition) {
-      // Global client focus does not belong on the destination host.
+    const useLocalSshFocus = scope.partitionHostId !== LOCAL_EXECUTION_HOST_ID
+    if (!sourceHostPartition || useLocalSshFocus) {
+      // Global client focus lives on `local`; clear any partition copy before projecting local focus.
       fragment.activeWorktreeId = null
       delete fragment.activeWorkspaceKey
+      if (sourceHostPartition) {
+        projectMainOwnedSshMigrationFocus(
+          state.workspaceSession,
+          fragment,
+          scope,
+          sourceTerminalTabIds
+        )
+      } else if (!hasSourceHostPartition && scope.partitionHostId === LOCAL_EXECUTION_HOST_ID) {
+        projectMainOwnedSshMigrationFocus(
+          state.workspaceSession,
+          fragment,
+          orcadMigrationPartitionScope(sourceScope, sourceScope.hostId),
+          sourceTerminalTabIds
+        )
+      }
     }
     dropOrcadMigrationTerminalBindings(fragment)
     if (hasTransferredSessionState(fragment)) {
@@ -185,7 +200,7 @@ function collectWorkspaceSession(
         projectSessionToDestination(fragment, scope),
         storage,
         leaveBehind,
-        daemonHistoryLeaf
+        scrollback
       )
       blockedItems.push(...projected.blockedItems)
       leftBehindItems.push(...projected.leftBehindItems)

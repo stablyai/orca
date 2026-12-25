@@ -1,5 +1,5 @@
-import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { getRepoExecutionHostId } from '../../../shared/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -7,7 +7,6 @@ import {
   parseWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
-import '../../../shared/worktree/id'
 import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   getWorktreeIdFromHostIdentity,

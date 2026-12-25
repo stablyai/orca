@@ -1,11 +1,11 @@
 /**
- * The converted key of a renderer-stored entry of a UNC Windows-drive project (D1c), or null when
+ * The converted key of a renderer-stored entry of a UNC Windows-drive project, or null when
  * the entry is not one. Same stores and key shapes as the WSL move's renderer rewrite
- * (renderer/src/lib/wsl-move-renderer-store-keys.ts), but the project stays on this computer.
+ * (src/renderer/src/lib/workspace/persistence/wsl-move-renderer-store-keys.ts), but the project stays on this computer.
  */
-import { normalizeRuntimePathForComparison } from '../cross-platform-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../execution-host'
-import type { PythonEnvironment } from '../notebook-kernel-types'
+import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
+import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
+import type { PythonEnvironment } from '../editor/notebooks/notebook-kernel-types'
 import { wslUncDrivePathToWindows } from '../file-access/wsl-paths'
 
 /** A converted conversion's renderer half, as main lists it. */

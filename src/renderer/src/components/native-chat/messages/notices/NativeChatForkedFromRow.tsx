@@ -6,7 +6,7 @@ import { ForkMarkedName } from '../../fork/ForkMarkedName'
 import {
   NATIVE_CHAT_NOTICE_COPY,
   type NativeChatNoticeLook
-} from '../../../../../../shared/native-chat/native-chat-notice'
+} from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 
 /** The rule after a fork's inherited history: a pill that opens the source while it can be opened,
  *  plain words otherwise (source unknown to its host, or the pane cannot open chats now). */
@@ -23,7 +23,7 @@ export function NativeChatForkedFromRow({
   ) : (
     <bdi>{look.sourceName}</bdi>
   )
-  return (
+  const divider = (
     // Plain text with decorative rules: a separator role would hide the source button from screen readers.
     <div className="flex items-center gap-3 py-2 text-xs text-chat-foreground-faint">
       <span aria-hidden className="h-px min-w-6 flex-1 bg-border" />
@@ -54,5 +54,18 @@ export function NativeChatForkedFromRow({
       )}
       <span aria-hidden className="h-px min-w-6 flex-1 bg-border" />
     </div>
+  )
+  return look.sourceKeepsSchedules ? (
+    <div>
+      {divider}
+      <p className="pb-2 text-center text-xs text-chat-foreground-faint">
+        {t(
+          'components.native-chat.notices.forkedFromSchedules',
+          NATIVE_CHAT_NOTICE_COPY.forkedFromSchedules
+        )}
+      </p>
+    </div>
+  ) : (
+    divider
   )
 }

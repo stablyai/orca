@@ -6,7 +6,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifestSource
@@ -15,7 +15,7 @@ import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { PersistedState } from '../../../../../shared/persisted-state-types'
+import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
@@ -75,6 +75,19 @@ type OrcadMigrationScopeArgs = {
   catalog: OrcadMigrationCatalogPayload
   /** Detect repo IDs shared by other hosts. */
   repos: readonly Repo[]
+}
+
+/** One local project, whose unqualified rows are this computer's whoever else has the id. */
+export function localProjectScope(repoId: string): OrcadMigrationLocalWslSourceScope {
+  return {
+    kind: 'local-wsl',
+    targetId: null,
+    targetGeneration: null,
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    repoIds: new Set([repoId]),
+    folderWorkspaceKeys: new Set(),
+    sharedRepoIds: new Set()
+  }
 }
 
 /** For the SSH conversion's own steps (census, subtraction): a WSL manifest reaching them throws. */

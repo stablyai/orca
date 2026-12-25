@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { closeMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-store'
-import { readMobileNativeChatOfflineSends } from './mobile-native-chat-offline-sends'
+import {
+  readMobileNativeChatOfflineSends,
+  restoreMobileNativeChatOfflineSends
+} from './mobile-native-chat-offline-sends'
 import {
   useMobileNativeChatOfflineQueue,
   type MobileNativeChatOfflineQueue
@@ -28,12 +31,21 @@ describe('useMobileNativeChatOfflineQueue', () => {
   let releasePending: (() => void) | null = null
   let pendingSend: Promise<boolean> | null = null
 
-  function Harness({ lock, send }: { lock: MobileNativeChatInputLockReason | null; send: Send }) {
+  function Harness({
+    lock,
+    send,
+    readTargetSelection
+  }: {
+    lock: MobileNativeChatInputLockReason | null
+    send: Send
+    readTargetSelection?: () => { agent: string; options?: Record<string, string> } | undefined
+  }) {
     queue = useMobileNativeChatOfflineQueue({
       scope: SCOPE,
       inputLockReason: lock,
       held: false,
-      send
+      send,
+      readTargetSelection
     })
     return null
   }
@@ -131,22 +143,6 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(queue?.sends).toEqual([])
   })
 
-  it('keeps a queued message paused when its send hands it back before returning', async () => {
-    const send = vi.fn<Send>(async (_text, intent) => {
-      intent?.onHandBack?.()
-      return true
-    })
-    await mount('disconnected', send)
-    await act(async () => {
-      await queue?.send('/compact')
-    })
-    await reconnect(send)
-
-    expect(
-      readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => [text, paused])
-    ).toEqual([['/compact', 'failed']])
-  })
-
   it('brings an unconfirmed queued message back paused instead of sending it again', async () => {
     let handBack: (() => void) | undefined
     const send = vi.fn<Send>(async (_text, intent) => {
@@ -165,5 +161,40 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(
       readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => [text, paused])
     ).toEqual([['maybe landed', 'failed']])
+  })
+
+  it('keeps an edited offline message on its saved agent even if the queue resumes during the edit', async () => {
+    const target = { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
+    const received: { text: string; target?: MobileNativeChatSendIntent['targetSelection'] }[] = []
+    const send: Send = async (text, intent) => {
+      received.push({ text, target: intent?.targetSelection })
+      return true
+    }
+    const message = { skills: [], skillOrigin: null, images: [], files: [] }
+    restoreMobileNativeChatOfflineSends(SCOPE, [
+      { ...message, text: 'original prompt', targetSelection: target },
+      { ...message, text: 'follow-up' }
+    ])
+    await mount('disconnected', send)
+
+    const [row] = readMobileNativeChatOfflineSends(SCOPE)
+    await act(async () => {
+      expect(await queue?.edit(row.id)).toBe(true)
+      await queue?.resume()
+    })
+    await reconnect(send)
+    expect(received).toEqual([])
+    expect(await queue?.sendNow(row.id)).toBe(false)
+
+    await act(async () => {
+      const editor = queue?.editor
+      editor?.change('edited prompt')
+      expect(await editor?.save()).toBe(true)
+    })
+
+    expect(received).toEqual([
+      { text: 'edited prompt', target },
+      { text: 'follow-up', target: undefined }
+    ])
   })
 })

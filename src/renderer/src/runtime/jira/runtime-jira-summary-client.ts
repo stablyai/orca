@@ -1,5 +1,5 @@
 import type { JiraConnectionStatus, JiraIssue } from '../../../../shared/jira/jira-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { rowLessSourceTarget } from '../hosts/selection/default-creation-host'
 import type { RowLessSource as RuntimeJiraSettings } from '../hosts/selection/default-creation-host'
@@ -23,7 +23,7 @@ export async function jiraLookupIssueSummary(
   const target = rowLessSourceTarget(settings)
   const args = { key, siteId }
   if (target.kind === 'environment') {
-    return callRuntimeRpc<JiraIssue | null>(target, 'jira.lookupIssueSummary', args, {
+    return callRuntimeRpc(target, 'jira.lookupIssueSummary', args, {
       timeoutMs: 30_000,
       signal
     })

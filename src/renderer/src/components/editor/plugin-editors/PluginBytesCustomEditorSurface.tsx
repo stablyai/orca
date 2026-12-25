@@ -6,11 +6,12 @@ import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plug
 import { CUSTOM_EDITOR_DOCUMENT_MAX_BYTES } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
 import { matchPluginFile } from '../../../../../shared/plugins/contributions/plugin-file-match'
 import { fileTypeOfPath } from '../../../../../shared/plugins/contributions/plugin-file-type'
-import { formatBytes } from '../../../../../shared/format-bytes'
+import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { Button } from '../../ui/button'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import PluginCustomEditorFrame from './PluginCustomEditorFrame'
+import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
 import {
   editorBytesDocument,
@@ -62,13 +63,17 @@ export default function PluginBytesCustomEditorSurface({
   file,
   fileContent,
   onSave,
-  reloadContent
+  reloadContent,
+  viewStateKey,
+  viewStateOwner
 }: {
   editor: ActivePluginCustomEditor
   file: OpenFile
   fileContent: FileContent
   onSave: (content: string) => Promise<boolean>
   reloadContent: (file: OpenFile) => void
+  viewStateKey: string
+  viewStateOwner: EditorTabViewStateOwner
 }): React.JSX.Element {
   const t = useTranslate()
   const [state, setState] = useState<BytesState>({ status: 'ok' })
@@ -183,6 +188,8 @@ export default function PluginBytesCustomEditorSurface({
         <PluginCustomEditorFrame
           editor={editor}
           fileId={fileId}
+          viewStateKey={viewStateKey}
+          viewStateOwner={viewStateOwner}
           content=""
           readOnly={file.readOnly === true}
           onContentChange={noopContentChange}

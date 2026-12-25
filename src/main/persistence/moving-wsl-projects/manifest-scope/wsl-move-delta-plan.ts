@@ -12,35 +12,41 @@
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import { isOrcadMigrationLocalWslSource } from '../../../../shared/orcad-migration/orcad-migration-source-kind'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
-  WSL_MOVE_CUTOVER_PHASES,
-  WSL_MOVE_CUTOVER_VERSION,
   isWslMoveCutoverFinished,
+  wslMoveCutoverVersionFor,
   wslMoveJournalKey,
-  type WslMoveCutover
+  type WslMoveCutover,
+  type WslMoveFocusBeforePause,
+  type WslMoveInitiator
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import {
-  listWslMoveCutoverChain,
-  scanWslMoveCutovers,
-  writeWslMoveCutover
-} from '../cutover-recovery/wsl-move-cutover-journal'
+  wslMoveSourcePathToLinux,
+  type WslMappedDrive,
+  type WslMoveDriveFolder
+} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import {
   wslMoveLocalRowIdentity,
   wslMoveRowKey,
-  wslMoveScopeRefs,
   wslMoveTakenRowIdentity,
   type WslMoveRowRef
 } from '../cutover-recovery/wsl-move-retained-source'
-import { collectWslMoveScope, type WslMoveScope } from './wsl-move-scope'
+import {
+  collectWslMoveScope,
+  type WslMoveScope,
+  type WslMoveScopeDrives,
+  type WslMoveScopeState
+} from './wsl-move-scope'
+import { readWslMoveUntakenProjects, wslMoveRefsOf } from './wsl-move-untaken-projects'
+import {
+  wslMovePlannedDriveWorkspaces,
+  type WslMoveStayingFolder,
+  type WslMoveDriveWorkspaces
+} from './wsl-move-drive-workspaces'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
-
-type WslMovePlanState = {
-  repos: readonly Repo[]
-  folderWorkspaces: readonly FolderWorkspace[]
-  projectGroups: readonly ProjectGroup[]
-}
+import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
 
 /** What the destination host holds now, read before planning: the journal alone can't say. */
 export type WslMoveHostHolding = {
@@ -48,6 +54,8 @@ export type WslMoveHostHolding = {
   folderWorkspaceIds: readonly string[]
   /** The highest source generation it has received for this distro; 0 for none. */
   highestGeneration: number
+  /** Its own repositories' folders: a project whose folder is another one there stays here. */
+  repos: readonly { id: string; path: string }[]
 }
 
 export type WslMovePlanRefusal =
@@ -73,56 +81,41 @@ export type WslMovePlan = {
   /** On the host with no move to show for it, e.g. after "Use on this computer again". */
   heldByHost: WslMoveRowRef[]
   refused: WslMoveScope['refused']
+  /** The drives mapped into the distro this plan read; journaled with the move. */
+  mappedDrives?: WslMappedDrive[]
+  /** The moving workspaces on a Windows drive; journaled with the move. */
+  driveFolders?: WslMoveDriveFolder[]
+  /** Workspace folders the host doesn't list; their rows stay here. */
+  unmovedPaths?: string[]
+  stayingFolders?: WslMoveStayingFolder[]
 }
 
 export type WslMovePlanResult =
   | { outcome: 'ready'; plan: WslMovePlan }
-  | { outcome: 'refused'; code: WslMovePlanRefusal }
-
-const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-
-const refsOf = (scope: {
-  repoIds: readonly string[]
-  folderWorkspaceIds: readonly string[]
-}): WslMoveRowRef[] => [
-  ...scope.repoIds.map((id) => ({ kind: 'repo' as const, id })),
-  ...scope.folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
-]
+  | { outcome: 'refused'; code: WslMovePlanRefusal; refused?: WslMoveScope['refused'] }
 
 /** Throws only when the journal cannot be read. */
 export function planWslMove(
   userDataPath: string,
-  state: WslMovePlanState,
+  state: WslMoveScopeState,
   distro: string,
   host: WslMoveHostHolding,
   /** The projects the user ticked; absent means the whole distro. */
-  selection?: { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] }
+  selection?: { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] },
+  drives: WslMoveScopeDrives = {},
+  driveWorkspaces: WslMoveDriveWorkspaces = new Map()
 ): WslMovePlanResult {
   const journalKey = wslMoveJournalKey(distro)
-  const chain = listWslMoveCutoverChain(userDataPath, journalKey)
-  const head = chain.at(-1)
+  const { head, taken, scope, untaken, ownedElsewhere } = readWslMoveUntakenProjects(
+    userDataPath,
+    state,
+    distro,
+    drives
+  )
   if (head && !isWslMoveCutoverFinished(head)) {
     return { outcome: 'refused', code: 'wsl_move_already_in_flight' }
   }
-  // Newest move per row: what the host holds for it now.
-  const taken = new Map<string, { ref: WslMoveRowRef; owner: Readonly<WslMoveCutover> }>()
-  for (const cutover of chain) {
-    for (const ref of wslMoveScopeRefs(cutover)) {
-      taken.set(wslMoveRowKey(ref), { ref, owner: cutover })
-    }
-  }
-  // Another distro's host owns these, even if an older build has since pointed them here.
-  const ownedElsewhere = new Set(
-    scanWslMoveCutovers(userDataPath)
-      .filter(
-        (cutover) =>
-          cutover.journalKey !== journalKey &&
-          WSL_MOVE_CUTOVER_PHASES.indexOf(cutover.phase) >= COMMITTED_FROM
-      )
-      .flatMap((cutover) => wslMoveScopeRefs(cutover).map(wslMoveRowKey))
-  )
-  const held = new Set(refsOf(host).map(wslMoveRowKey))
-  const scope = collectWslMoveScope(state, distro)
+  const held = new Set(wslMoveRefsOf(host).map(wslMoveRowKey))
   const selected = (ref: WslMoveRowRef): boolean =>
     !selection ||
     (ref.kind === 'repo' ? selection.repoIds : selection.folderWorkspaceIds).includes(ref.id)
@@ -138,24 +131,63 @@ export function planWslMove(
       rows.set(wslMoveRowKey({ kind: 'folder', id: folder.id }), folder)
     }
   }
-  const candidates = refsOf(scope)
-  const inScope = new Set(candidates.map(wslMoveRowKey))
-  const fresh: WslMoveRowRef[] = []
-  const changed: WslMoveRowRef[] = []
-  const heldByHost: WslMoveRowRef[] = []
-  for (const ref of candidates) {
-    const key = wslMoveRowKey(ref)
-    if (taken.has(key)) {
-      continue
+  const inScope = new Set(wslMoveRefsOf(scope).map(wslMoveRowKey))
+  // A taken row is judged under the mapping its move read, not today's.
+  const ownerScopes = new Map<string, ReadonlySet<string>>()
+  const inOwnerScope = (owner: Readonly<WslMoveCutover>, key: string): boolean => {
+    if (!owner.mappedDrives?.length) {
+      return inScope.has(key)
     }
-    if (ownedElsewhere.has(key)) {
-      changed.push(ref)
-    } else if (held.has(key)) {
-      heldByHost.push(ref)
-    } else if (selected(ref)) {
-      fresh.push(ref)
+    let keys = ownerScopes.get(owner.migrationId)
+    if (!keys) {
+      keys = new Set(
+        wslMoveRefsOf(collectWslMoveScope(state, distro, { mappedDrives: owner.mappedDrives })).map(
+          wslMoveRowKey
+        )
+      )
+      ownerScopes.set(owner.migrationId, keys)
     }
+    return keys.has(key)
   }
+  const changed: WslMoveRowRef[] = [...ownedElsewhere]
+  const heldByHost = untaken.filter((ref) => held.has(wslMoveRowKey(ref)))
+  const fresh = untaken.filter((ref) => !held.has(wslMoveRowKey(ref)) && selected(ref))
+  const driveRefusalOf = (ref: WslMoveRowRef) => {
+    const project = ref.kind === 'repo' ? driveWorkspaces.get(ref.id) : undefined
+    return project && 'refusal' in project ? project.refusal : undefined
+  }
+  const hostPathOf = (repoId: string): string | null => {
+    const row = rows.get(wslMoveRowKey({ kind: 'repo', id: repoId }))
+    return row && 'path' in row
+      ? wslMoveSourcePathToLinux(row.path, distro, drives.mappedDrives)
+      : null
+  }
+  const movable = fresh.filter((ref) => !driveRefusalOf(ref))
+  const conflicts = wslMoveHostPathConflicts(
+    movable.flatMap((ref) => {
+      const row = ref.kind === 'repo' ? rows.get(wslMoveRowKey(ref)) : undefined
+      return row && 'path' in row ? [{ id: row.id, path: row.path }] : []
+    }),
+    host.repos,
+    distro,
+    drives.mappedDrives ?? []
+  )
+  const moving = movable.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
+  const refused: WslMoveScope['refused'] = [
+    ...scope.refused,
+    ...fresh.flatMap((ref) => {
+      const why = driveRefusalOf(ref)
+      // The host reads the folder whatever its tabs do, so it can hold a project of its own there.
+      const hostPath = why?.reason === 'outside-workspace-tabs' && hostPathOf(ref.id)
+      return why
+        ? [{ kind: 'repo' as const, id: ref.id, ...why, ...(hostPath ? { hostPath } : {}) }]
+        : []
+    }),
+    ...[...conflicts].map(([id, reason]) => {
+      const hostPath = reason === 'host-path-conflict' && hostPathOf(id)
+      return { kind: 'repo' as const, id, reason, ...(hostPath ? { hostPath } : {}) }
+    })
+  ]
   const removed: WslMoveRowRef[] = []
   for (const [key, { ref, owner }] of taken) {
     const row = rows.get(key)
@@ -163,15 +195,18 @@ export function planWslMove(
       removed.push(ref)
     } else if (
       // Out of scope now (a path left the distro), or another identity.
-      !inScope.has(key) ||
-      wslMoveTakenRowIdentity(owner, ref) !== wslMoveLocalRowIdentity(row, distro)
+      !inOwnerScope(owner, key) ||
+      wslMoveTakenRowIdentity(owner, ref) !==
+        wslMoveLocalRowIdentity(row, distro, owner.mappedDrives)
     ) {
       changed.push(ref)
     }
   }
-  if (fresh.length === 0) {
-    return { outcome: 'refused', code: 'wsl_move_nothing_new' }
+  if (moving.length === 0) {
+    // The reasons go along, or "already on the host" would hide why nothing can move.
+    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
   }
+  const repoIds = moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id)
   return {
     outcome: 'ready',
     plan: {
@@ -185,12 +220,14 @@ export function planWslMove(
         : {}),
       // Strictly increasing even past a dropped move, whose generation only the host remembers.
       generation: Math.max(head?.manifest.source.generation ?? 0, host.highestGeneration) + 1,
-      repoIds: fresh.filter((ref) => ref.kind === 'repo').map((ref) => ref.id),
-      folderWorkspaceIds: fresh.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
+      repoIds,
+      folderWorkspaceIds: moving.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
       changed,
       removed,
       heldByHost,
-      refused: scope.refused
+      refused,
+      mappedDrives: (drives.mappedDrives ?? []).map((drive) => ({ ...drive })),
+      ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
     }
   }
 }
@@ -213,6 +250,9 @@ export function journalWslMove(args: {
   destinationName: string
   /** Carried disabled; the host turns them back on after commit. */
   automationsToReenable?: readonly string[]
+  initiator?: WslMoveInitiator
+  /** The local focus before the pause; kept only when it named a workspace. */
+  focusBeforePause?: WslMoveFocusBeforePause
   now?: () => Date
 }): WslMoveCutover {
   const { plan, manifest } = args
@@ -231,7 +271,7 @@ export function journalWslMove(args: {
   }
   const timestamp = (args.now ?? (() => new Date()))().toISOString()
   const cutover: WslMoveCutover = {
-    version: WSL_MOVE_CUTOVER_VERSION,
+    version: wslMoveCutoverVersionFor(plan.mappedDrives),
     migrationId: manifest.migrationId,
     phase: 'prepared',
     startedAt: timestamp,
@@ -242,9 +282,16 @@ export function journalWslMove(args: {
     manifestSha256: manifest.manifestSha256,
     provenExitedSessionIds: [],
     rewrittenStores: [],
+    ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
+    ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
+    ...(plan.unmovedPaths?.length ? { unmovedWorktreePaths: plan.unmovedPaths } : {}),
     ...(plan.supersedesMigrationId ? { supersedesMigrationId: plan.supersedesMigrationId } : {}),
     ...(args.automationsToReenable?.length
       ? { automationsToReenable: [...args.automationsToReenable] }
+      : {}),
+    ...(args.initiator ? { initiator: args.initiator } : {}),
+    ...(args.focusBeforePause?.activeWorktreeId || args.focusBeforePause?.activeWorkspaceKey
+      ? { focusBeforePause: args.focusBeforePause }
       : {}),
     manifest: { ...manifest, source }
   }

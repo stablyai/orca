@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { SparsePreset } from '../../../shared/worktree/create-types'
 import type { RetiredNameRegistry } from '../../../shared/worktree/naming/retired-name-registry'
@@ -113,11 +116,15 @@ function rekeyWorkspaceLineageRecord(
 ): PersistedState['workspaceLineageByChildKey'] {
   const next: PersistedState['workspaceLineageByChildKey'] = {}
   for (const [oldKey, lineage] of Object.entries(record)) {
-    const newChildKey = rekeyWorkspaceKey(oldRepoId, newRepoId, oldKey as WorkspaceKey)
-    const newParentKey = rekeyWorkspaceKey(oldRepoId, newRepoId, lineage.parentWorkspaceKey)
-    if (newChildKey === oldKey && newParentKey === lineage.parentWorkspaceKey) {
+    // Membership, not key change: a move keeps the repo id, so keys can stay identical.
+    if (
+      !ownerKeyBelongsToRepo(oldKey, oldRepoId) &&
+      !ownerKeyBelongsToRepo(lineage.parentWorkspaceKey, oldRepoId)
+    ) {
       continue
     }
+    const newChildKey = rekeyWorkspaceKey(oldRepoId, newRepoId, oldKey as WorkspaceKey)
+    const newParentKey = rekeyWorkspaceKey(oldRepoId, newRepoId, lineage.parentWorkspaceKey)
     next[newChildKey] = {
       ...structuredClone(lineage),
       childWorkspaceKey: newChildKey,

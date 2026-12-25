@@ -5,8 +5,7 @@ import {
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
-import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '../../../../../shared/execution-host/execution-host'
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
 
 type SetupHandle = { scopeKey: string; active: boolean; readonly initialScope: string }
@@ -230,9 +229,6 @@ export function captureLaunchDraftDestination(
     },
     active: true
   }
-}
-export function readLaunchSetupOptions(scope: string, slot = ''): AgentPickerDraft | undefined {
-  return launchDraftSource(scope)?.options?.get(slot)?.draft
 }
 export function clearLaunchDraftSourcesForTests(): void {
   handles.clear()

@@ -1,6 +1,10 @@
 import { z } from 'zod'
-import { toRuntimeExecutionHostId } from '../../execution-host'
-import { adoptEndpointProjectCatalog, adoptEndpointRepo } from '../../endpoint-catalog-adoption'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { toRuntimeExecutionHostId } from '../../execution-host/execution-host'
+import {
+  adoptEndpointProjectCatalog,
+  adoptEndpointRepo
+} from '../../project/catalog/endpoint-catalog-adoption'
 import { ProjectGroupSchema } from './project-section-catalog-schema'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import { projectHostSetupProjectionFromRepos } from '../../project/host-setup/project-host-setup-projection'
@@ -8,7 +12,7 @@ import type { Project, ProjectHostSetup } from '../../project/project-types'
 import type { Repo } from '../../repository/repo-types'
 import type { RuntimeRpcResponse } from '../../remote-runtime/rpc/runtime-rpc-envelope'
 import type { PairedServerCatalog } from './sidebar-project-catalog'
-import { salvagingArray } from '../../zod-salvage'
+import { salvagingArray } from '../../validation/zod-salvage'
 
 // The server's own rows as it sends them; the adoption and projection steps normalize the rest.
 function rowWith<T>(...keys: string[]) {
@@ -16,14 +20,22 @@ function rowWith<T>(...keys: string[]) {
   return z.custom<T>((value) => identity.safeParse(value).success)
 }
 
-const RepoListReplySchema = z.object({
-  repos: salvagingArray(rowWith<Repo>('id', 'path', 'displayName'))
-})
-const ProjectGroupListReplySchema = z.object({ groups: salvagingArray(ProjectGroupSchema) })
-const ProjectListReplySchema = z.object({ projects: salvagingArray(rowWith<Project>('id')) })
-const ProjectHostSetupListReplySchema = z.object({
-  setups: salvagingArray(rowWith<ProjectHostSetup>('id', 'projectId', 'repoId'))
-})
+const RepoListReplySchema = lazyZodSchema(() =>
+  z.object({
+    repos: salvagingArray(rowWith<Repo>('id', 'path', 'displayName'))
+  })
+)
+const ProjectGroupListReplySchema = lazyZodSchema(() =>
+  z.object({ groups: salvagingArray(ProjectGroupSchema) })
+)
+const ProjectListReplySchema = lazyZodSchema(() =>
+  z.object({ projects: salvagingArray(rowWith<Project>('id')) })
+)
+const ProjectHostSetupListReplySchema = lazyZodSchema(() =>
+  z.object({
+    setups: salvagingArray(rowWith<ProjectHostSetup>('id', 'projectId', 'repoId'))
+  })
+)
 
 function answer<Schema extends z.ZodType>(
   response: PromiseSettledResult<RuntimeRpcResponse<unknown>>,
@@ -43,7 +55,9 @@ export async function fetchPairedServerCatalog(
   previous: PairedServerCatalog | null
 ): Promise<PairedServerCatalog | null> {
   const [repoReply, groupReply, projectReply, setupReply] = await Promise.allSettled(
-    ['repo.list', 'projectGroup.list', 'project.list', 'projectHostSetup.list'].map(call)
+    ['repo.list', 'projectGroup.list', 'project.list', 'projectHostSetup.list'].map((method) =>
+      call(method)
+    )
   )
   const repoList = answer(repoReply, RepoListReplySchema)
   if (!repoList) {

@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import {
   ONBOARDING_FINAL_STEP,
   ONBOARDING_FLOW_VERSION
@@ -6,12 +7,13 @@ import { CONTEXTUAL_TOUR_IDS } from '../../../shared/feature-education/contextua
 import { FEATURE_INTERACTION_IDS } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { FeatureInteractionState } from '../../../shared/feature-education/interactions/feature-interactions'
 import { FEATURE_TIP_SEEN_IDS } from '../../../shared/feature-education/feature-tips'
-import type { PersistedUIState } from '../../../shared/persisted-ui-state-types'
+import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { Store } from '../../persistence/loading-store/store'
 
 export const DEV_SHOW_FIRST_RUN_EDUCATION_ENV = 'ORCA_DEV_SHOW_FIRST_RUN_EDUCATION'
 
-type DevEducationStore = Pick<Store, 'getOnboarding' | 'updateOnboarding' | 'getUI' | 'updateUI'>
+type DevEducationStore = Pick<Store, 'getUI' | 'updateUI'> &
+  StorePartsPick<{ preferences: 'getOnboarding' | 'updateOnboarding' }>
 
 export function shouldSuppressDevEducation(args: {
   isDev: boolean
@@ -26,10 +28,10 @@ export function shouldSuppressDevEducation(args: {
 }
 
 export function suppressDevEducationForStore(store: DevEducationStore, now = Date.now()): void {
-  const onboarding = store.getOnboarding()
+  const onboarding = store.parts.preferences.getOnboarding()
   if (onboarding.closedAt === null) {
     // Default dev profiles skip first-run surfaces; the env override keeps onboarding testable.
-    store.updateOnboarding({
+    store.parts.preferences.updateOnboarding({
       flowVersion: ONBOARDING_FLOW_VERSION,
       closedAt: now,
       outcome: 'completed',
@@ -48,6 +50,9 @@ export function suppressDevEducationForStore(store: DevEducationStore, now = Dat
   }
   if (!sameArray(ui.contextualToursSeenIds, nextContextualToursSeenIds)) {
     updates.contextualToursSeenIds = nextContextualToursSeenIds
+  }
+  if (ui.onboardingSettled === false) {
+    updates.onboardingSettled = true
   }
   if (ui.contextualToursAutoEligible !== false) {
     updates.contextualToursAutoEligible = false

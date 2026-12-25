@@ -5,7 +5,7 @@ import {
   useLocalWindowsTerminalCapabilities,
   useWindowsTerminalCapabilities
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
-import { useWindowsTerminalCapabilityOwnerKey } from '@/hooks/useWindowsTerminalCapabilityOwnerKey'
+import { useWindowsTerminalCapabilityOwnerKey } from '@/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import {
   getSettingsEntryHostSelection,
@@ -13,11 +13,25 @@ import {
 } from '../navigation/settings-project-list'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsNavigationModel } from '../navigation/use-settings-navigation-model'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  getRuntimeTargetHostId,
+  runtimeTargetEnvironmentId
+} from '@/runtime/rpc/targets/runtime-client-target'
 
 export function useSettingsTerminalModel(
-  model: SettingsStoreModel,
-  navigation: SettingsNavigationModel
+  model: Pick<
+    SettingsStoreModel,
+    | 'settingsHostScope'
+    | 'isWindows'
+    | 'isWebClient'
+    | 'settingsProjectList'
+    | 'settingsProjectHostSelection'
+    | 'settingsProjectSetupSelection'
+    | 'repos'
+    | 'mountedSectionIds'
+    | 'setMountedSectionIds'
+  >,
+  navigation: Pick<SettingsNavigationModel, 'neededSectionIds'>
 ) {
   const scopeEnvironmentId = runtimeTargetEnvironmentId(model.settingsHostScope.target)
   const windowsTerminalCapabilityOwnerKey = useWindowsTerminalCapabilityOwnerKey(scopeEnvironmentId)
@@ -32,7 +46,10 @@ export function useSettingsTerminalModel(
   )
   const needsLocalWindowsRuntimeCapabilities =
     (model.isWindows || model.isWebClient) &&
-    (navigation.neededSectionIds.has('agents') || navigation.neededSectionIds.has('general'))
+    (navigation.neededSectionIds.has('agents') ||
+      navigation.neededSectionIds.has('general') ||
+      navigation.neededSectionIds.has('terminal') ||
+      needsRepoWindowsRuntimeCapabilities)
   // Removed servers have no capabilities to load; never probe a substitute host.
   const shouldLoadWindowsTerminalCapabilities =
     model.settingsHostScope.available &&
@@ -74,12 +91,17 @@ export function useSettingsTerminalModel(
     target: { kind: 'local' },
     hostPlatform: localWindowsRuntimeCapabilities.hostPlatform
   })
-  const isWindowsTerminalHost = runtimeWslSupportedPlatform
+  // Windows shell controls describe this desktop when it runs Windows, else the scoped Windows host.
+  const terminalWindowsShellCapabilities = localWslSupportedPlatform
+    ? localWindowsRuntimeCapabilities
+    : windowsTerminalCapabilities
 
   if ([...navigation.neededSectionIds].some((id) => !model.mountedSectionIds.has(id))) {
     // Record needed sections during render to avoid a blank pass before an effect.
     model.setMountedSectionIds(navigation.neededSectionIds)
   }
+
+  const fallbackHostId = getRuntimeTargetHostId(model.settingsHostScope.target)
 
   // Load hooks from the selected host’s repo ID, which may differ from the representative.
   const neededRepos = useMemo(() => {
@@ -97,7 +119,8 @@ export function useSettingsTerminalModel(
         settingsProject,
         model.repos,
         hostSelection.hostId,
-        hostSelection.setupId
+        hostSelection.setupId,
+        fallbackHostId
       )
       if (repo) {
         reposByHostIdentity.set(getRepoHostIdentity(repo), repo)
@@ -105,6 +128,7 @@ export function useSettingsTerminalModel(
     }
     return [...reposByHostIdentity.values()]
   }, [
+    fallbackHostId,
     navigation.neededSectionIds,
     model.repos,
     model.settingsProjectHostSelection,
@@ -118,7 +142,7 @@ export function useSettingsTerminalModel(
     localWindowsRuntimeCapabilities,
     runtimeWslSupportedPlatform,
     localWslSupportedPlatform,
-    isWindowsTerminalHost,
+    terminalWindowsShellCapabilities,
     neededRepos
   }
 }

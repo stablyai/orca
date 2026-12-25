@@ -11,7 +11,7 @@ import type {
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceScanProgress
 } from '../../../shared/workspace-disk-space/workspace-space-types'
-import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { WorkspaceSpaceChange } from '../../../shared/workspace-disk-space/workspace-space-change'
 
@@ -30,6 +30,8 @@ export type WorkspaceCleanupApi = {
   finishRemovalSnapshotPruneBatch?: (args: WorkspaceCleanupSnapshotPruneBatchArgs) => Promise<void>
   /** This app's own cleanup runner finished a run. */
   onRunFinished: (callback: (run: WorkspaceCleanupRunFinishedEvent['run']) => void) => () => void
+  /** This app freed Codex history outside a cleanup run. */
+  onCodexHistorySizeChanged: (callback: () => void) => () => void
 }
 
 export type WorkspaceSpaceApi = {

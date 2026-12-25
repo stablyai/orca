@@ -11,11 +11,11 @@ import {
   ptyOwnership,
   setAdoptedPtyOwnership,
   setPtyOwnership
-} from '../provider/ownership-state'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+} from '../../../providers/pty/ownership-state'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { PtyExitProof } from '../../../pty/process-retirement/pty-exit-proof'
-import { errorMessage } from '../../../../shared/error-message'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { retirePersistedStablePaneOwner } from './stable-owner'
 
 /** Track before saving; failed save/stop must not make a potentially live process disappear from ownership. */

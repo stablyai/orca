@@ -1,5 +1,5 @@
 import { basename, extname, join } from 'node:path'
-import { createInterface } from 'node:readline'
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import type {
   AiVaultScanIssue,
   AiVaultSession,
@@ -26,7 +26,7 @@ import {
   SUBAGENT_TRANSCRIPT_PREFIX
 } from './session-scanner-subagent-transcripts'
 import { asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/trimmed-string'
+import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
@@ -188,7 +188,7 @@ async function collectSubagentTaskStatuses(parentFilePath: string): Promise<Map<
     { encoding: 'utf-8' },
     SUBAGENT_FS_PRIORITY
   )
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     for await (const line of lines) {
       const hasNotification = line.includes(CLAUDE_TASK_NOTIFICATION_MARKER)
@@ -222,8 +222,7 @@ async function collectSubagentTaskStatuses(parentFilePath: string): Promise<Map<
   } catch {
     // A missing/unreadable parent transcript degrades to recency-only status.
   } finally {
-    // readline.close() leaves its input open; destroy the gated stream even after read failures.
-    lines.close()
+    // Destroy the gated stream even after read failures.
     input.destroy()
   }
   return statuses

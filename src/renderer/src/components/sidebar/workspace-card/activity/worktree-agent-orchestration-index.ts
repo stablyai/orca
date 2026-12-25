@@ -61,18 +61,6 @@ let runtimeEntriesCache: RuntimeEntriesCache | null = null
 let tabMembershipCache: TabMembershipCache | null = null
 let paneWorktreeProjectionCache: PaneWorktreeProjectionCache | null = null
 let orchestrationIndexCache: OrchestrationIndexCache | null = null
-let indexBuildCount = 0
-
-export function releaseWorktreeAgentOrchestrationIndexCache(): void {
-  runtimeEntriesCache = null
-  tabMembershipCache = null
-  paneWorktreeProjectionCache = null
-  orchestrationIndexCache = null
-}
-
-export function _getWorktreeAgentOrchestrationIndexBuildCountForTest(): number {
-  return indexBuildCount
-}
 
 /** Key on live attribution for exact runtime pane keys, preserving early SSH rows and ignoring stale entry.paneKey fields. */
 function projectPaneWorktreeIds(
@@ -95,7 +83,7 @@ function projectPaneWorktreeIds(
     : new Map<string, string>()
   for (const [paneKey, context] of runtimeEntries) {
     paneWorktreeIds.push(
-      agentStatusByPaneKey[paneKey]?.worktreeId,
+      agentStatusByPaneKey.get(paneKey)?.worktreeId,
       represented.get(paneKey),
       represented.size > 0 && context.parentPaneKey
         ? represented.get(context.parentPaneKey)
@@ -180,7 +168,6 @@ function buildIndex(
   tabsByWorktree: OrchestrationIndexState['tabsByWorktree'],
   paneWorktreeIds: readonly (string | undefined)[]
 ): ReadonlyMap<string, RuntimeOrchestrationRecord> {
-  indexBuildCount += 1
   const worktreeIdsByTabId = getWorktreeIdsByTabId(tabsByWorktree)
   const recordsByWorktree = new Map<string, RuntimeOrchestrationRecord>()
 

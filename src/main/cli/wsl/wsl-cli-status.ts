@@ -1,4 +1,4 @@
-import type { CliInstallStatus } from '../../../shared/cli-install-types'
+import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import { getBridgePathFromCommandPath, getPosixDirname } from './wsl-cli-scripts'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 
@@ -145,7 +145,7 @@ export function unreachableWslCliStatus(distro: string): CliInstallStatus {
   )
 }
 
-/** A background status read found the distro stopped (E9); Settings' refresh is a user act that starts it. */
+/** A background status read found the distro stopped; Settings' refresh is a user act that starts it. */
 export function notRunningWslCliStatus(
   distro: string,
   state: 'stopped' | 'unverifiable'

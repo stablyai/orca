@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/LoadingSpinner'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,7 +9,7 @@ import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user
 
 /**
  * "<distro> is stopped" with Start, where a surface would otherwise show a read error. Only the click
- * boots (E9). `connecting` swaps in "Connecting to <distro>…" while it boots, so the stale error never shows.
+ * boots. `connecting` swaps in "Connecting to <distro>…" while it boots, so the stale error never shows.
  */
 export function WslHostStoppedNotice({
   environmentId,

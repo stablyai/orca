@@ -1,4 +1,7 @@
-import { replaceTabBuckets, replaceRecordEntries } from '@/store/keyed-record-transitions'
+import {
+  replaceTabBuckets,
+  replaceRecordEntries
+} from '@/store/record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
 
 type TerminalTabReconnectState = Pick<
@@ -33,6 +36,7 @@ type OrphanTerminalCleanupState = Pick<
   | 'tabsByWorktree'
   | 'ptyIdsByTabId'
   | 'runtimePaneTitlesByTabId'
+  | 'runtimePaneTitleAuthoritativeRevisionByTabId'
   | 'expandedPaneByTabId'
   | 'canExpandPaneByTabId'
   | 'terminalLayoutsByTabId'
@@ -188,6 +192,8 @@ export function buildOrphanTerminalCleanupPatch(
       tabsByWorktree: state.tabsByWorktree,
       ptyIdsByTabId: state.ptyIdsByTabId,
       runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
+      runtimePaneTitleAuthoritativeRevisionByTabId:
+        state.runtimePaneTitleAuthoritativeRevisionByTabId,
       terminalLayoutsByTabId: state.terminalLayoutsByTabId,
       pendingStartupByTabId: state.pendingStartupByTabId
     }
@@ -208,6 +214,10 @@ export function buildOrphanTerminalCleanupPatch(
     ptyIdsByTabId: replaceRecordEntries<string[]>(state.ptyIdsByTabId, deletions),
     runtimePaneTitlesByTabId: replaceRecordEntries<Record<number, string>>(
       state.runtimePaneTitlesByTabId,
+      deletions
+    ),
+    runtimePaneTitleAuthoritativeRevisionByTabId: replaceRecordEntries<Record<number, number>>(
+      state.runtimePaneTitleAuthoritativeRevisionByTabId,
       deletions
     ),
     terminalLayoutsByTabId: replaceRecordEntries<AppState['terminalLayoutsByTabId'][string]>(

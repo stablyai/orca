@@ -9,6 +9,8 @@ export type AgentModelCatalogProgress = ((
   /** Retain the latest accumulator; only real reads or settlement materialize it. */
   defer?: (read: () => AgentModelCatalogSuccess, known: (model: string) => boolean) => void
   demanded?: () => ReadonlySet<string>
+  /** Update the flight's observed input stamp right after probe-time home preparation. */
+  observePreparedStamp?: (stamp: string) => void
 }
 
 export type AgentModelCatalogResolvedProbe = {
@@ -61,5 +63,7 @@ export type AgentModelCatalogDiscovery =
       listingNamesConfiguredModel: boolean
       /** Project-dependent catalogs require a chat folder and cannot be prewarmed. */
       listsInChatFolder?: true
+      /** Too heavy to start speculatively; lists only when asked. */
+      listsOnDemand?: true
     }
   | { kind: 'unavailable'; reason: string }

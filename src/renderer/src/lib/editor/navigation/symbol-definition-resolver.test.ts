@@ -1,0 +1,442 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+import {
+  buildRelativeImportCandidates,
+  extractImportSpecifierAtColumn,
+  findLocalSymbolImport,
+  joinWorktreePath
+} from './import-path-resolver'
+import { GRAMMAR_SPECS, type TreeSitterGrammarId } from './language-grammar-registry'
+import {
+  clearDefinitionResolutionCache,
+  resolveSymbolDefinitions,
+  type DefinitionSearchHost
+} from './symbol-definition-resolver'
+import { findDefinitionsInText } from './tree-sitter-runtime'
+import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
+
+const LANGUAGE_FIXTURES: Record<
+  TreeSitterGrammarId,
+  { symbol: string; expectedLine: number; source: string }
+> = {
+  typescript: {
+    symbol: 'composePrompt',
+    expectedLine: 3,
+    source: [
+      '// composePrompt in comment',
+      'const label = "composePrompt"',
+      'export function composePrompt(name: string): string {',
+      '  return name',
+      '}',
+      'composePrompt("call")'
+    ].join('\n')
+  },
+  tsx: {
+    symbol: 'UserBadge',
+    expectedLine: 2,
+    source: [
+      '// UserBadge comment',
+      'export const UserBadge = () => <span>UserBadge</span>',
+      'const el = <UserBadge />'
+    ].join('\n')
+  },
+  javascript: {
+    symbol: 'formatDate',
+    expectedLine: 2,
+    source: [
+      '// formatDate',
+      'export function formatDate(d) { return String(d) }',
+      'formatDate(1)'
+    ].join('\n')
+  },
+  python: {
+    symbol: 'build_index',
+    expectedLine: 2,
+    source: [
+      '# build_index',
+      'def build_index(items):',
+      '    return list(items)',
+      'build_index([])'
+    ].join('\n')
+  },
+  go: {
+    symbol: 'NewServer',
+    expectedLine: 3,
+    source: [
+      'package main',
+      '// NewServer',
+      'func NewServer() int { return 1 }',
+      'func main() { _ = NewServer() }'
+    ].join('\n')
+  },
+  rust: {
+    symbol: 'parse_frame',
+    expectedLine: 2,
+    source: ['// parse_frame', 'pub fn parse_frame(buf: &[u8]) -> usize { buf.len() }'].join('\n')
+  },
+  java: {
+    symbol: 'LocalizedController',
+    expectedLine: 2,
+    source: [
+      '// LocalizedController',
+      'public class LocalizedController {',
+      '  void run() {}',
+      '}'
+    ].join('\n')
+  },
+  cpp: {
+    symbol: 'FLOAT32',
+    expectedLine: 2,
+    source: ['// FLOAT32', 'typedef float FLOAT32;', 'FLOAT32 x = 1.0f;'].join('\n')
+  },
+  csharp: {
+    symbol: 'OrderService',
+    expectedLine: 2,
+    source: ['// OrderService', 'public class OrderService {', '  public void Run() {}', '}'].join(
+      '\n'
+    )
+  },
+  ruby: {
+    symbol: 'calculate_tax',
+    expectedLine: 2,
+    source: ['# calculate_tax', 'def calculate_tax(amount)', '  amount * 0.1', 'end'].join('\n')
+  },
+  php: {
+    symbol: 'InvoiceController',
+    expectedLine: 3,
+    source: ['<?php', '// InvoiceController', 'class InvoiceController {}'].join('\n')
+  },
+  bash: {
+    symbol: 'deploy_release',
+    expectedLine: 2,
+    source: ['# deploy_release', 'deploy_release() {', '  echo ok', '}', 'deploy_release'].join(
+      '\n'
+    )
+  }
+}
+
+describe('tree-sitter definition queries', () => {
+  it('compiles and resolves definitions across every registered grammar while ignoring comments and calls', async () => {
+    for (const spec of GRAMMAR_SPECS) {
+      const fixture = LANGUAGE_FIXTURES[spec.id]
+      const sites = await findDefinitionsInText(spec.id, fixture.source, fixture.symbol)
+      expect(sites, `grammar ${spec.id}`).toHaveLength(1)
+      expect(sites[0]?.line, `grammar ${spec.id}`).toBe(fixture.expectedLine)
+    }
+  })
+})
+
+describe('import-path-resolver', () => {
+  it('blocks path traversal above worktree root and handles POSIX and Windows roots', () => {
+    expect(buildRelativeImportCandidates('src/a.ts', '../../../etc/passwd', 'ecmascript')).toEqual(
+      []
+    )
+    expect(buildRelativeImportCandidates('src/a.ts', './utils.js', 'ecmascript')).toContain(
+      'src/utils.ts'
+    )
+    expect(joinWorktreePath('/repo/wt', 'src/utils.ts')).toBe('/repo/wt/src/utils.ts')
+    expect(joinWorktreePath('C:\\Users\\dev\\repo', 'src/utils.ts')).toBe(
+      'C:\\Users\\dev\\repo\\src\\utils.ts'
+    )
+    expect(joinWorktreePath('\\\\wsl.localhost\\Ubuntu\\repo', 'src/utils.ts')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\repo\\src\\utils.ts'
+    )
+  })
+
+  it('extracts relative specifiers at cursor and resolves aliased local imports', () => {
+    const line = `import { composePrompt as buildPrompt } from './prompts/helpers'`
+    const specifier = extractImportSpecifierAtColumn(
+      line,
+      line.indexOf('helpers') + 1,
+      'ecmascript'
+    )
+    expect(specifier?.specifier).toBe('./prompts/helpers')
+
+    expect(findLocalSymbolImport(line, 'buildPrompt', 'ecmascript')).toEqual({
+      specifier: './prompts/helpers',
+      importedName: 'composePrompt'
+    })
+
+    // Must not over-match across earlier `export const ...` statements into a later `from`.
+    const multiStatement = [
+      'export const unrelated = 1;',
+      'const other = 2;',
+      `import { realFn } from './real'`
+    ].join('\n')
+    expect(findLocalSymbolImport(multiStatement, 'unrelated', 'ecmascript')).toBeNull()
+    expect(findLocalSymbolImport(multiStatement, 'realFn', 'ecmascript')).toEqual({
+      specifier: './real',
+      importedName: 'realFn'
+    })
+
+    // Multi-line parenthesized Python relative import with comment after earlier item + alias.
+    const pyMultiLine = [
+      'from ..core.helpers import (',
+      '    first,  # comment before next line',
+      '    build_index as make_idx,  # alias',
+      ')'
+    ].join('\n')
+    expect(findLocalSymbolImport(pyMultiLine, 'make_idx', 'python')).toEqual({
+      specifier: '..core.helpers',
+      importedName: 'build_index'
+    })
+
+    // Suffix-specific TypeScript ESM swaps (.mjs -> .mts, .cjs -> .cts) and file-before-dir order.
+    expect(buildRelativeImportCandidates('src/a.ts', './codec.mjs', 'ecmascript')).toEqual([
+      'src/codec.mjs',
+      'src/codec.mts',
+      'src/codec.d.mts'
+    ])
+    expect(buildRelativeImportCandidates('src/a.ts', './codec.cjs', 'ecmascript')).toEqual([
+      'src/codec.cjs',
+      'src/codec.cts',
+      'src/codec.d.cts'
+    ])
+    const widgetCandidates = buildRelativeImportCandidates('src/a.ts', './widgets', 'ecmascript')
+    expect(widgetCandidates.indexOf('src/widgets/index.ts')).toBeLessThan(
+      widgetCandidates.indexOf('src/widgets')
+    )
+
+    // Bounded linear scan: 5,000 repeated `import ` tokens must return null immediately.
+    const longComment = `// ${'import '.repeat(5000)}`
+    expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
+  })
+})
+
+describe('destructured bindings, default imports, shadowing, and cache safety', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+  })
+
+  it('isolates cache by modelInstanceId, passes ripgrep filters, and skips caching failed reads', async () => {
+    let failReads = true
+    const searchFiles = vi.fn(async () => ({
+      files: [{ filePath: '/repo/src/target.ts', relativePath: 'src/target.ts', matches: [] }],
+      totalMatches: 1,
+      truncated: false
+    }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      pathsExist: async (paths) => paths.map(() => false),
+      readFile: async () => {
+        if (failReads) {
+          throw new Error('transient read error')
+        }
+        return { content: 'export function targetSym() {}\n' }
+      }
+    }
+
+    const base = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/caller.ts',
+      relativePath: 'src/caller.ts',
+      languageId: 'typescript',
+      sourceText: 'targetSym()\n',
+      lineText: 'targetSym()',
+      lineNumber: 1,
+      column: 2,
+      symbolName: 'targetSym',
+      contentVersion: 1
+    }
+
+    // Transient read failure returns empty without caching the miss.
+    expect(await resolveSymbolDefinitions({ ...base, modelInstanceId: 1 }, host)).toEqual([])
+    expect(searchFiles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        includePattern: expect.stringContaining('*.ts'),
+        excludePattern: '/src/caller.ts'
+      }),
+      undefined
+    )
+
+    // Retry immediately succeeds once read recovers.
+    failReads = false
+    const recovered = await resolveSymbolDefinitions({ ...base, modelInstanceId: 1 }, host)
+    expect(recovered[0]?.relativePath).toBe('src/target.ts')
+
+    // Distinct modelInstanceId (e.g. diff original vs modified pane) does not share cache slot.
+    const original = await resolveSymbolDefinitions(
+      {
+        ...base,
+        modelInstanceId: 2,
+        sourceText: 'export function targetSym() {}\ntargetSym()\n',
+        lineNumber: 2
+      },
+      host
+    )
+    expect(original[0]?.relativePath).toBe('src/caller.ts')
+    expect(original[0]?.line).toBe(1)
+  })
+})
+
+describe('concurrency, cancellation, and size bounds', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+  })
+
+  it('handles concurrent multi-language parses without cross-language parser interference', async () => {
+    const grammars: TreeSitterGrammarId[] = ['typescript', 'python', 'go', 'rust', 'java', 'cpp']
+    const results = await Promise.all(
+      grammars.map((id) =>
+        findDefinitionsInText(id, LANGUAGE_FIXTURES[id].source, LANGUAGE_FIXTURES[id].symbol)
+      )
+    )
+    for (let i = 0; i < grammars.length; i += 1) {
+      const id = grammars[i]
+      expect(results[i], `concurrent ${id}`).toHaveLength(1)
+      expect(results[i]?.[0]?.line, `concurrent ${id}`).toBe(LANGUAGE_FIXTURES[id].expectedLine)
+    }
+  })
+
+  it('skips binary/oversized files and does not cache cancelled lookups', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const searchFiles = vi.fn(async () => ({
+      files: [
+        { filePath: '/repo/src/huge.ts', relativePath: 'src/huge.ts', matches: [] },
+        { filePath: '/repo/src/bin.ts', relativePath: 'src/bin.ts', matches: [] },
+        { filePath: '/repo/src/good.ts', relativePath: 'src/good.ts', matches: [] }
+      ],
+      totalMatches: 3,
+      truncated: false
+    }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      pathsExist: async (paths) => paths.map(() => false),
+      readFile: async (filePath) => {
+        if (filePath.endsWith('huge.ts')) {
+          return { content: `export function targetFn() {}\n${'x'.repeat(600_000)}` }
+        }
+        if (filePath.endsWith('bin.ts')) {
+          return { content: 'export function targetFn() {}', isBinary: true }
+        }
+        return { content: 'export function targetFn() { return 1 }\n' }
+      }
+    }
+
+    const baseReq = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/caller.ts',
+      relativePath: 'src/caller.ts',
+      languageId: 'typescript',
+      sourceText: 'targetFn()\n',
+      lineText: 'targetFn()',
+      lineNumber: 1,
+      column: 2,
+      symbolName: 'targetFn'
+    }
+
+    // Aborted call returns empty without calling search or caching.
+    expect(await resolveSymbolDefinitions({ ...baseReq, signal: controller.signal }, host)).toEqual(
+      []
+    )
+    expect(searchFiles).not.toHaveBeenCalled()
+
+    // Subsequent non-aborted call succeeds and skips huge + binary files.
+    const hits = await resolveSymbolDefinitions(baseReq, host)
+    expect(hits.map((h) => h.relativePath)).toEqual(['src/good.ts'])
+  })
+})
+
+it('finds a declaration when the uses of its name alone fill the search cap', async () => {
+  const uses = 'shop.Save(); Order.find; list.save!; $el(1);\n'.repeat(400)
+  const files: Record<string, string> = {
+    '/repo/a.cs': uses,
+    '/repo/a.js': uses,
+    '/repo/a.rb': uses,
+    '/repo/a.ts': `class Lane {\n  isDisposed(): boolean {\n  }\n}\n${'lane.isDisposed()\n'.repeat(400)}`,
+    '/repo/z.cs': 'class Shop\n{\n  public async Task<int> Save(int id)\n  {\n  }\n}\n',
+    '/repo/z.js': 'export const $el = 1\n',
+    '/repo/z.rb': 'class Shop::Order\n  def self.find(id) = id\n  def save! = 1\nend\n',
+    '/repo/z.ts': 'export const isDisposed = false\n'
+  }
+  for (let index = 0; index < 20; index++) {
+    files[`/repo/longer-${index}.ts`] = `export function indexForKey${index}(): void {}\n`
+  }
+  files['/repo/nested.ts'] =
+    'function build() {\n  const indexFor = (a: string) => {\n    return a\n  }\n}\n'
+  for (let index = 0; index < 20; index++) {
+    files[`/repo/page-${index}.tsx`] = 'export default withAuth(Page)\n'
+    files[`/repo/spec-${index}.rb`] = 'travel_to(date) { go }\n'
+    files[`/repo/job-${index}.py`] = 'async with open_db() as db:\n    pass\n'
+    files[`/repo/cart-${index}.cc`] = 'void add() {\n  const Basket basket;\n}\n'
+    files[`/repo/local-${index}.ts`] = 'function run() {\n  let indexFor: Index\n}\n'
+    files[`/repo/use-${index}.rs`] = 'fn f() {\n    let x = Frame::MAX_LEN;\n}\n'
+  }
+  files['/repo/with-auth.tsx'] = 'export function withAuth(page: Page) {}\n'
+  files['/repo/time.rb'] = 'def travel_to(date)\nend\n'
+  files['/repo/store.py'] = 'def open_db():\n    pass\n'
+  files['/repo/shop.h'] = 'class Basket {\n};\n'
+  files['/repo/z.rs'] = 'impl Frame {\n    const MAX_LEN: usize = 3;\n}\n'
+  const host: DefinitionSearchHost = {
+    searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0 }) => {
+      const pattern = new RegExp(useRegex ? query : escapeRegex(query), caseSensitive ? '' : 'i')
+      const lines = Object.entries(files).flatMap(([filePath, text]) =>
+        text.split('\n').map((lineContent, index) => ({ filePath, lineContent, line: index + 1 }))
+      )
+      const hits = lines.filter((line) => pattern.test(line.lineContent)).slice(0, maxResults)
+      return {
+        files: Object.keys(files).flatMap((filePath) => {
+          const matches = hits
+            .filter((hit) => hit.filePath === filePath)
+            .map(({ line, lineContent }) => ({ line, lineContent, column: 1, matchLength: 1 }))
+          return matches.length > 0
+            ? [{ filePath, relativePath: filePath.slice('/repo/'.length), matches }]
+            : []
+        }),
+        totalMatches: hits.length,
+        truncated: hits.length === maxResults
+      }
+    },
+    readFile: async (filePath) => ({ content: files[filePath] }),
+    pathsExist: async (paths) => paths.map(() => false)
+  }
+
+  const declarations: [string, string, number][] = [
+    ['Save', 'z.cs', 3],
+    ['Order', 'z.rb', 1],
+    ['find', 'z.rb', 2],
+    ['save!', 'z.rb', 3],
+    ['$el', 'z.js', 1],
+    // The uses include the declaration itself, and z.ts declares the same name.
+    ['isDisposed', 'a.ts', 2]
+  ]
+  for (const [symbolName, relativePath, line] of declarations) {
+    const [symbol] = await searchWorkspaceSymbols(
+      { worktreePath: '/repo', query: symbolName },
+      host
+    )
+    expect(symbol).toMatchObject({ name: symbolName, relativePath, line })
+
+    const caller = `caller${relativePath.slice(1)}`
+    const definitions = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: `/repo/${caller}`,
+        relativePath: caller,
+        languageId: '',
+        sourceText: '',
+        lineText: '',
+        lineNumber: 1,
+        column: 1,
+        symbolName
+      },
+      host
+    )
+    expect(definitions).toMatchObject([{ relativePath, line }])
+  }
+
+  // Below the cap, but more files match each name than are parsed.
+  const belowCap: [string, string, number][] = [
+    ['indexFor', 'nested.ts', 2],
+    ['withAuth', 'with-auth.tsx', 1],
+    ['travel_to', 'time.rb', 1],
+    ['open_db', 'store.py', 1],
+    ['Basket', 'shop.h', 1],
+    ['MAX_LEN', 'z.rs', 2]
+  ]
+  for (const [query, relativePath, line] of belowCap) {
+    const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
+    expect(symbol).toMatchObject({ name: query, relativePath, line })
+  }
+})

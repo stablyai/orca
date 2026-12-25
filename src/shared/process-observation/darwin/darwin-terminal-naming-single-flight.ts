@@ -3,7 +3,7 @@ import {
   createSettleNotifier,
   monotonicNow,
   type Settled
-} from '../../deadline-settle-notifier'
+} from '../../concurrency/deadline-settle-notifier'
 
 type NamingPass = {
   claimedAtMs: number
@@ -52,8 +52,4 @@ export async function waitForDarwinTerminalNaming(
 
 export function isDarwinTerminalNamingInFlight(): boolean {
   return namingInFlight !== null
-}
-
-export function resetDarwinTerminalNamingForTests(): void {
-  namingInFlight = null
 }

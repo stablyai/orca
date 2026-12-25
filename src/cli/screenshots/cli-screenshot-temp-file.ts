@@ -9,26 +9,32 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { toWslCallerPath } from '../hosts/wsl-caller-distro'
 
 const SCREENSHOT_TTL_MS = 24 * 60 * 60 * 1000
 const SCREENSHOT_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 const SCREENSHOT_CLEANUP_MARKER = '.last-cleanup'
-const SCREENSHOT_FILE_SUFFIX = /-screenshot\.(png|jpg|img)$/
+const SCREENSHOT_FILE_SUFFIX = /-(screenshot\.(png|jpg|img)|page\.pdf)$/
 
 export type CliScreenshotTempDir = { envVar: string; dirName: string }
 
-/** Saves a base64 screenshot where the CLI runs, so the agent can open it as an image. */
+/** Saves a base64 capture (screenshot or PDF) where the CLI runs, so the agent can open the file. */
 export function writeCliScreenshotTempFile(
   dir: CliScreenshotTempDir,
   requestId: string,
   data: string,
-  extension: 'png' | 'jpg' | 'img'
+  extension: 'png' | 'jpg' | 'img' | 'pdf'
 ): { path: string; expiresAt: string } {
   const outputDir = screenshotTempDir(dir)
   cleanupExpiredScreenshots(outputDir)
-  const path = join(outputDir, `${safeCliFileStem(requestId)}-screenshot.${extension}`)
+  const name = extension === 'pdf' ? 'page' : 'screenshot'
+  const path = join(outputDir, `${safeCliFileStem(requestId)}-${name}.${extension}`)
   writeFileSync(path, Buffer.from(data, 'base64'), { mode: 0o600 })
-  return { path, expiresAt: new Date(Date.now() + SCREENSHOT_TTL_MS).toISOString() }
+  return {
+    // A WSL shell opens the Windows temp file through its drive mount, not as C:\...
+    path: toWslCallerPath(path),
+    expiresAt: new Date(Date.now() + SCREENSHOT_TTL_MS).toISOString()
+  }
 }
 
 function screenshotTempDir(dir: CliScreenshotTempDir): string {

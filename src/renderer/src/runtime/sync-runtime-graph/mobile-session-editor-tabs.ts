@@ -3,8 +3,9 @@ import type {
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { Tab } from '../../../../shared/tab-types'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
+import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import type { MobileSessionWorktreeInputs } from './types'
 import {
   getMobileMarkdownSourceFile,
@@ -23,7 +24,7 @@ export function buildMobileMarkdownTab(
     return null
   }
   const draftVersion = inputs.editorDraftVersionByFileId.get(sourceFile.id)
-  const title = file.relativePath.split(/[\\/]/).pop() || file.relativePath || 'Markdown'
+  const title = editorTabFileName(file.relativePath, file.filePath) || 'Markdown'
   const unifiedTabId = unifiedTab?.id
   return {
     type: 'markdown',
@@ -53,7 +54,7 @@ export function buildMobileFileTab(
   file: AppState['openFiles'][number],
   unifiedTab?: Tab
 ): RuntimeMobileSessionFileTab {
-  const title = file.relativePath.split(/[\\/]/).pop() || file.relativePath || 'File'
+  const title = editorTabFileName(file.relativePath, file.filePath) || 'File'
   const diffSource = isMobileFileDiffSource(file.diffSource) ? file.diffSource : undefined
   const unifiedTabId = unifiedTab?.id
   return {

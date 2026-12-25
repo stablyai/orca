@@ -1,4 +1,4 @@
-import type { SecretAtRestProtection } from '../../../shared/secret-at-rest-protection'
+import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
 import type {
   DictationContext,
@@ -14,7 +14,7 @@ import type {
 
 export type SpeechApi = {
   getCatalog: () => Promise<SpeechModelManifest[]>
-  getModelStates: () => Promise<SpeechModelState[]>
+  getModelStates: (waitForModel?: string) => Promise<SpeechModelState[]>
   getOpenAiApiKeyStatus: () => Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null

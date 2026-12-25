@@ -44,11 +44,12 @@ import {
 import { getExternalAutomationLastRunSnapshot } from './automation-list-last-run'
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
 import { AutomationListNextRunCell } from './AutomationListNextRunCell'
+import { formatAutomationNextRun } from '../automation-page-parts'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export type AutomationListExternalRowProps = {
   entry: ExternalAutomationListEntry
-  selectedExternalKey: string | null | undefined
+  isSelected: boolean
   relativeNow: number
   sshConnectionStates: ReadonlyMap<string, Pick<SshConnectionState, 'status'>>
   externalActionKey: string | null
@@ -63,10 +64,10 @@ export type AutomationListExternalRowProps = {
   ) => void
 }
 
-export function AutomationListExternalRow({
+export const AutomationListExternalRow = React.memo(function AutomationListExternalRow({
   entry,
   showHost = false,
-  selectedExternalKey,
+  isSelected,
   relativeNow,
   sshConnectionStates,
   externalActionKey,
@@ -76,7 +77,6 @@ export function AutomationListExternalRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const providerLabel = getExternalProviderLabel(entry.manager)
-  const isSelected = selectedExternalKey === entry.key
   const sshStatus =
     entry.manager.target.type === 'ssh'
       ? sshConnectionStates.get(entry.manager.target.connectionId)?.status
@@ -100,7 +100,7 @@ export function AutomationListExternalRow({
   const hostLabel = externalAutomationHostLabel(entry, t)
   const projectLabel = entry.job.workdir ?? providerLabel
   const nextRunLabel = entry.job.enabled
-    ? formatExternalDate(entry.job.nextRunAt, relativeNow, t, intlLocale)
+    ? formatExternalDate(entry.job.nextRunAt, relativeNow, t, intlLocale, formatAutomationNextRun)
     : t('auto.components.automations.AutomationsPage.paused', 'Paused')
   const lastRunSnapshot = getExternalAutomationLastRunSnapshot(entry.job, t)
 
@@ -161,15 +161,23 @@ export function AutomationListExternalRow({
               {hostLabel}
             </span>
           ) : null}
-          <AutomationListNextRunCell enabled={entry.job.enabled} nextRunLabel={nextRunLabel} />
+          <AutomationListNextRunCell
+            enabled={entry.job.enabled}
+            nextRunLabel={nextRunLabel}
+            nextRunTitle={
+              entry.job.enabled
+                ? formatExternalDate(entry.job.nextRunAt, relativeNow, t, intlLocale)
+                : undefined
+            }
+          />
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="size-7 text-muted-foreground"
+                variant="ghost-muted"
+                size="icon-toolbar"
+                className="justify-self-end"
                 aria-label={t(
                   'auto.components.automations.AutomationsPage.rowActions',
                   'Automation actions'
@@ -258,4 +266,4 @@ export function AutomationListExternalRow({
       </ContextMenuContent>
     </ContextMenu>
   )
-}
+})

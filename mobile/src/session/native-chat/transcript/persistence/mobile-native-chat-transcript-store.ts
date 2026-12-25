@@ -1,15 +1,16 @@
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/native-chat-scope-cache'
+import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { encodeNativeChatTranscriptIdentity } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { decodeDeviceStoreValue } from '../../../../device-store/device-store-value-codec'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
   resolveMobileNativeChat,
   type MobileNativeChatTab
 } from '../../conversation/mobile-native-chat-eligibility'
+import { isRecord } from '../../../../../../src/shared/validation/record'
 
 // Bump when a stored shape changes: other versions read as a miss.
 export const STORED_TRANSCRIPT_VERSION = 1
@@ -24,7 +25,7 @@ export type StoredTerminalChatTranscript = {
   beforeOffset: number | null
 }
 
-// Only the journal: what the agent is doing now (K1) comes from the live read.
+// Only the journal: what the agent is doing now comes from the live read.
 export type StoredStructuredJournal = Pick<
   StructuredAgentSessionState,
   'epoch' | 'cursor' | 'fence' | 'items' | 'submissions' | 'hasOlder'
@@ -49,10 +50,9 @@ export function terminalChatTranscriptIdentity(
 
 export function structuredChatTranscriptIdentity(
   sourceIdentity: string,
-  agent: string | null,
   sessionId: string | null
 ): string {
-  return encodeNativeChatTranscriptIdentity([sourceIdentity, agent, sessionId])
+  return encodeNativeChatTranscriptIdentity([sourceIdentity, sessionId])
 }
 
 /** The identity a stored tab's chat reads under, or null when the tab names no chat. */
@@ -69,7 +69,7 @@ export function storedTabChatTranscriptIdentity(
   }
   const source = encodeNativeChatTranscriptIdentity([hostId, worktreeId])
   return tab.type === 'agent-session'
-    ? structuredChatTranscriptIdentity(source, resolution.agent, resolution.sessionId)
+    ? structuredChatTranscriptIdentity(source, resolution.sessionId)
     : terminalChatTranscriptIdentity(
         source,
         resolution.agent,
@@ -81,10 +81,6 @@ export function storedTabChatTranscriptIdentity(
 // Identities carry worktree paths and transcript paths, so the key is a hash; the store already fences hosts.
 export function chatTranscriptStoreKey(identity: string): string {
   return `transcript:${bytesToHex(sha256(identity))}`
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function readStoredValue(raw: string): StoredChatTranscript | null {

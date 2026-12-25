@@ -4,13 +4,18 @@ import {
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   hasImagePromptMarker,
+  imageTranscriptUnitPrompt,
   isImageSourceUserTurn,
-  normalizeImageTranscriptMessages,
+  nativeChatImageTranscriptGroups,
   normalizeNativeChatUserText,
   normalizedNativeChatUserMessageText
 } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+import { skillInvocationTexts } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-command-envelope'
 import { nativeChatPendingOccurrence } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
-import type { NativeChatPendingSend } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import type {
+  matchNativeChatPendingSends,
+  NativeChatPendingSend
+} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 export type UnconfirmedSend = {
   draftKey: string
@@ -21,10 +26,7 @@ export type UnconfirmedSend = {
   deadline: ReturnType<typeof setTimeout> | null
 }
 
-export type PendingImagePreviewEcho = Pick<
-  NativeChatPendingSend,
-  'id' | 'text' | 'sentAt' | 'afterMessageId' | 'matchingOccurrence'
-> & { images?: string[] }
+export type PendingImagePreviewEcho = NativeChatPendingSend & { images?: string[] }
 
 export type SentImagePreview = {
   messageId: string
@@ -58,25 +60,21 @@ export function mergeSentImagePreviews(
   return next
 }
 
-function imagePreviewReplacementMessageId(
-  messages: readonly NativeChatMessage[],
-  sourceIndex: number
-): string | null {
-  const source = messages[sourceIndex]
-  if (!source || !isImageSourceUserTurn(source)) {
-    return null
+// Image-source row id -> the prompt row id it folds into.
+function imageSourceFoldTargets(messages: readonly NativeChatMessage[]): Map<string, string> {
+  const targets = new Map<string, string>()
+  for (const unit of nativeChatImageTranscriptGroups(messages)) {
+    const prompt = imageTranscriptUnitPrompt(unit)
+    if (!prompt) {
+      continue
+    }
+    for (const message of unit) {
+      if (message !== prompt) {
+        targets.set(message.id, prompt.id)
+      }
+    }
   }
-  let nextIndex = sourceIndex + 1
-  while (
-    messages[nextIndex]?.source === source.source &&
-    isImageSourceUserTurn(messages[nextIndex]!)
-  ) {
-    nextIndex++
-  }
-  const prompt = messages[nextIndex]
-  return prompt?.role === 'user' && prompt.source === source.source && hasImagePromptMarker(prompt)
-    ? prompt.id
-    : null
+  return targets
 }
 
 // Move local previews when progressive source-only rows fold into a new marker-bearing authoritative id.
@@ -89,14 +87,10 @@ export function migrateImagePreviewMessageIds(
   if (!sessionPreviews) {
     return previous
   }
-  const messageIndexById = new Map(messages.map((message, index) => [message.id, index]))
+  const foldTargets = imageSourceFoldTargets(messages)
   let nextSession: Record<string, string[]> | null = null
   for (const [messageId, images] of Object.entries(sessionPreviews)) {
-    const sourceIndex = messageIndexById.get(messageId)
-    if (sourceIndex === undefined) {
-      continue
-    }
-    const replacementId = imagePreviewReplacementMessageId(messages, sourceIndex)
+    const replacementId = foldTargets.get(messageId)
     if (!replacementId) {
       continue
     }
@@ -109,7 +103,7 @@ export function migrateImagePreviewMessageIds(
 
 // A boundary on an image-source row lives on in the prompt row it folded into.
 function foldedBoundaryIndex(
-  messages: readonly NativeChatMessage[],
+  foldTargets: () => ReadonlyMap<string, string>,
   normalizedIndexById: ReadonlyMap<string, number>,
   boundaryId: string | null | undefined
 ): number | undefined {
@@ -120,17 +114,25 @@ function foldedBoundaryIndex(
   if (direct !== undefined) {
     return direct
   }
-  const rawIndex = messages.findIndex((message) => message.id === boundaryId)
-  const promptId = rawIndex === -1 ? null : imagePreviewReplacementMessageId(messages, rawIndex)
+  const promptId = foldTargets().get(boundaryId)
   return promptId ? normalizedIndexById.get(promptId) : undefined
 }
 
 // Carry phone-local preview URIs onto authoritative rows because host paths/marker-only turns cannot display those photos.
-export function findLandedImagePreviewEchoes(
-  messages: readonly NativeChatMessage[],
-  entries: readonly PendingImagePreviewEcho[]
-): LandedImagePreviewEcho[] {
-  const normalized = normalizeImageTranscriptMessages(messages)
+export function findLandedImagePreviewEchoes({
+  messages,
+  echoRows: normalized,
+  pending: entries,
+  matches
+}: {
+  messages: readonly NativeChatMessage[]
+  echoRows: readonly NativeChatMessage[]
+  pending: readonly PendingImagePreviewEcho[]
+  matches: ReturnType<typeof matchNativeChatPendingSends>
+}): LandedImagePreviewEcho[] {
+  if (!entries.some((entry) => entry.images?.length)) {
+    return []
+  }
   const messageIndexById = new Map(normalized.map((message, index) => [message.id, index]))
   // Use raw image-marker provenance; normalized text alone could misidentify a caption-prefix match.
   const imageMessageIds = new Set(
@@ -144,21 +146,38 @@ export function findLandedImagePreviewEchoes(
       )
       .map((message) => message.id)
   )
+  let foldTargets: Map<string, string> | undefined
+  const readFoldTargets = () => (foldTargets ??= imageSourceFoldTargets(messages))
   const claimedMessageIds = new Set<string>()
   const landed: LandedImagePreviewEcho[] = []
 
-  for (const entry of entries) {
+  // An invocation can match a short or a qualified caption. Bind the photo to the same send as its echo.
+  for (const [index, entry] of entries.entries()) {
     if (!entry.images?.length) {
       continue
     }
     const targetText = normalizeNativeChatUserText(entry.text)
+    if (targetText.startsWith('/')) {
+      const messageId = matches[index]?.foldedMatchId
+      if (messageId) {
+        if (!claimedMessageIds.has(messageId)) {
+          claimedMessageIds.add(messageId)
+          landed.push({ pendingId: entry.id, messageId, images: entry.images })
+        }
+        continue
+      }
+    }
+    // Only exclude glued rows recorded against this entry; a send retired by a row never carries that row's claim.
+    const entryClaimedGluedRows = entry.claimedGluedRowIds?.length
+      ? new Set(entry.claimedGluedRowIds)
+      : null
     const candidates = normalized.filter((message) => {
-      if (message.role !== 'user') {
+      if (message.role !== 'user' || entryClaimedGluedRows?.has(message.id)) {
         return false
       }
       if (targetText) {
         const text = normalizedNativeChatUserMessageText(message)
-        if (text === null) {
+        if (text === null || (targetText.startsWith('/') && skillInvocationTexts(message, text))) {
           return false
         }
         // Adjacent TUI sends may concatenate; allow prefix matches only for proven image rows or image echoes can never retire.
@@ -169,7 +188,7 @@ export function findLandedImagePreviewEchoes(
       const imageCount = message.blocks.filter(isImageRefBlock).length
       return message.blocks.length === 0 || imageCount >= entry.images!.length
     })
-    const tailIndex = foldedBoundaryIndex(messages, messageIndexById, entry.afterMessageId)
+    const tailIndex = foldedBoundaryIndex(readFoldTargets, messageIndexById, entry.afterMessageId)
     // Same boundary-relative occurrence as the shared pending rule, so older identical rows cannot bind.
     const candidate = candidates.filter(
       (message) => tailIndex === undefined || (messageIndexById.get(message.id) ?? -1) > tailIndex
