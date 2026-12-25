@@ -122,6 +122,17 @@ describe('agent sleep planner', () => {
     ).toEqual([cleared.paneKey])
   })
 
+  it("never stops a pane that only shows a shared host's conversation", () => {
+    const attached = entry({ executionHost: 'shared' })
+    expect(
+      plannedPaneKeys(
+        snapshot({
+          agentStatusByPaneKey: acceptedAgentStatuses([[attached.paneKey, attached]])
+        })
+      )
+    ).toEqual([])
+  })
+
   it('requires the idle threshold and blocks input after done', () => {
     const fresh = entry({ stateStartedAt: NOW - 1_000, updatedAt: NOW - 1_000 })
     expect(

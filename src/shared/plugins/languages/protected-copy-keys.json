@@ -342,6 +342,7 @@
     "auto.components.settings.PluginInstallDialog.checking",
     "auto.components.settings.PluginInstallDialog.continue",
     "auto.components.settings.PluginInstallDialog.description",
+    "auto.components.settings.PluginInstallDialog.gitConnectionFailed",
     "auto.components.settings.PluginInstallDialog.gitHelp",
     "auto.components.settings.PluginInstallDialog.gitLabel",
     "auto.components.settings.PluginInstallDialog.gitPlaceholder",
