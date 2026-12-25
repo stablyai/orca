@@ -92,8 +92,8 @@ export function createRendererRecoveryReloadWatchdog(
       armTimer(reload)
       return
     }
-    // A veto can leave the replacement load running after its original timeout.
-    if (reload.macRecovery && isClosing() && !isRecoveryTargetGone()) {
+    // A restart or queued recovery may release the window after the load deadline.
+    if (reload.macRecovery && hasMacRecoveryOwner() && !isRecoveryTargetGone()) {
       armMacCheck(() => onBudgetExpired(reload), MAC_RECOVERY_RECHECK_MS)
       return
     }
@@ -192,6 +192,8 @@ export function createRendererRecoveryReloadWatchdog(
   }
 
   const isClosing = (): boolean => isWindowClosing() || opts?.getIsQuitting?.() === true
+  const hasMacRecoveryOwner = (): boolean =>
+    isClosing() || isRecoveryPending() || opts?.isRendererRecoveryHeld?.() === true
   const isRecoveryTargetGone = (): boolean =>
     mainWindow.isDestroyed() || rendererWebContents.isDestroyed() || isSystemSessionEnding()
   const isStopping = (): boolean =>
@@ -220,15 +222,8 @@ export function createRendererRecoveryReloadWatchdog(
         clearTimer()
         return
       }
-      // A vetoed quit can queue a fresh recovery even after the original deadline.
-      const closing = isClosing()
-      const now = Date.now()
-      if (closing) {
-        reload.capAt = now + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR
-      }
-      const remaining = reload.capAt - now
-      if (remaining > 0 && (closing || isRecoveryPending() || opts?.isRendererRecoveryHeld?.())) {
-        armMacCheck(check, Math.min(MAC_RECOVERY_RECHECK_MS, remaining))
+      if (hasMacRecoveryOwner()) {
+        armMacCheck(check, MAC_RECOVERY_RECHECK_MS)
         return
       }
       clearTimer()
@@ -251,8 +246,12 @@ export function createRendererRecoveryReloadWatchdog(
       progress: reload.milestone,
       ...(errorCode === undefined ? {} : { errorCode })
     })
-    // A replacement's error page can cancel queued recovery. Watch for the next native reload.
-    if (reload.macRecovery === 'waiting' && errorCode !== undefined && !prompt) {
+    // An error page can cancel queued recovery even after a replacement times out.
+    if (
+      reload.macRecovery &&
+      !prompt &&
+      (reload.macRecovery === 'waiting' || hasMacRecoveryOwner())
+    ) {
       waitForMacRecovery(reload)
       return
     }
