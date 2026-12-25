@@ -17,4 +17,13 @@ describe('subagentMessageText fenced code', () => {
       ['```', 'echo hi'].join('\n')
     )
   })
+
+  it.each(['    ', '\t'])('keeps the code of a fence nested in a list with indent %j', (indent) => {
+    const code = [`${indent}# comment`, '', `${indent}* __init__(**kw)`]
+    expect(
+      subagentMessageText(
+        ['- a', `${indent}\`\`\`py`, ...code, `${indent}\`\`\``, 'After **bold**'].join('\n')
+      )
+    ).toBe(['a', '', ...code, '', 'After bold'].join('\n'))
+  })
 })
