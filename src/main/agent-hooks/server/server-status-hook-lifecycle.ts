@@ -28,10 +28,10 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   })
   protected readonly claudeContinuations = new ClaudeSessionContinuationTracker()
   protected readonly paneClaudeViews = new PaneClaudeAgentViews(this.state.lastStatusByPaneKey, {
-    resolvePaneKey: (paneKey) => this.resolvePaneKeyAlias(paneKey),
+    resolvePaneKey: (paneKey) => this.paneKeyAliases.resolve(paneKey),
     statusForPane: (paneKey) => this.getStatusSnapshotForPane(paneKey),
     statusHooksEnabled: () => this.statusHooksEnabled,
-    statusHydrationFailed: () => this.statusHydrationFailed
+    statusHydrationFailed: () => this.lastStatusRestore.failed
   })
   readonly claudeAgentViews = this.paneClaudeViews.bridge
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
@@ -47,7 +47,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   }
 
   get lastStatusPath(): string | null {
-    return this.lastStatusFilePath
+    return this.statusPersistence.filePath
   }
 
   protected stopStatusHookLifecycle(): void {
@@ -89,7 +89,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     if ((await this.checkAgentPresence(paneKey)) === 'exited') {
       return false
     }
-    const row = this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
+    const row = this.state.lastStatusByPaneKey.get(this.paneKeyAliases.resolve(paneKey))
     return row?.agentPresence?.suspended !== true && row?.agentPresence?.ended !== true
   }
 
@@ -237,11 +237,11 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     const statusHookGeneration = this.statusHookGeneration
     if (!this.ownerStateInitialized) {
       // Hydrate before binding so the first live hook sees restored ownership.
-      if (this.lastStatusFilePath) {
+      if (this.statusPersistence.filePath) {
         this.hydrateLastStatusFromDisk()
         this.modelWaits.resumeRestoredTurns()
       }
-      this.captureHydratedAuthorityCommitments()
+      this.launchAuthority.captureRestored()
       // Held, the offline spool stays unread: draining consumes it, and no undo puts it back.
       if (this.heldIngress) {
         return
@@ -254,13 +254,13 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         await drainAgentHookSpoolAsync({
           endpointDir: this.runtimeEnv.endpointDir,
           getPersistedLaunchTokenHash: (paneKey) =>
-            this.hydratedLaunchTokenHashByPaneKey.get(this.resolvePaneKeyAlias(paneKey)),
+            this.launchAuthority.tokenHashes.get(this.paneKeyAliases.resolve(paneKey)),
           ingest: async (record: SpoolRecord) => {
             if (this.token !== token || this.statusHookGeneration !== statusHookGeneration) {
               throw new Error('Status hook spool replay interrupted')
             }
             await this.ingestSpoolRecord(record, answerBy)
-            replayedPaneKeys.add(this.resolvePaneKeyAlias(record.paneKey))
+            replayedPaneKeys.add(this.paneKeyAliases.resolve(record.paneKey))
           }
         })
         if (this.token !== token || this.statusHookGeneration !== statusHookGeneration) {
