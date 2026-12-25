@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { lstat, mkdir, readFile, realpath, stat } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
@@ -53,24 +53,6 @@ function load(): Promise<StoredSources> {
   return loaded
 }
 
-async function writeStore(path: string, contents: string): Promise<void> {
-  const link = await lstat(path).catch((error: unknown) => {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return null
-    }
-    throw error
-  })
-  const writePath = link?.isSymbolicLink() ? await realpath(path) : path
-  const mode = link === null ? undefined : (await stat(writePath)).mode & 0o777
-  await mkdir(dirname(writePath), { recursive: true })
-  await writeFileDurable(
-    durableWriteTempPath(writePath, 'cookie-import-sources'),
-    writePath,
-    contents,
-    mode
-  )
-}
-
 function change(apply: (sources: StoredSources) => StoredSources | null): Promise<void> {
   const run = changes.then(async () => {
     const next = apply(await load())
@@ -81,7 +63,7 @@ function change(apply: (sources: StoredSources) => StoredSources | null): Promis
     try {
       const path = storePath()
       await mkdir(dirname(path), { recursive: true })
-      await writeStore(path, JSON.stringify(next))
+      await writeFileDurable(durableWriteTempPath(path), path, JSON.stringify(next))
     } catch {
       // A display-only badge must not make cookie import or clear fail.
     }

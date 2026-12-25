@@ -1,14 +1,4 @@
-import {
-  chmodSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,10 +31,12 @@ vi.mock('node:fs/promises', async () => {
   }
 })
 
+const FILE_NAME = 'client-route-cookie-import-sources.json'
 let userDataDir = ''
 let dir = ''
 
 beforeEach(() => {
+  vi.resetModules()
   dir = mkdtempSync(join(tmpdir(), 'orca-cookie-source-store-'))
   userDataDir = join(dir, 'user-data')
   failure.enabled = false
@@ -56,28 +48,25 @@ afterEach(() => {
 
 const source = { browserFamily: 'chrome' as const, importedAt: 1 }
 
-it('updates a symlink target atomically while preserving its link and mode', async () => {
-  const target = join(dir, 'sources.json')
-  const link = join(userDataDir, 'client-route-cookie-import-sources.json')
-  writeFileSync(target, '{}')
-  chmodSync(target, 0o600)
-  mkdirSync(userDataDir)
-  symlinkSync(target, link)
-
+it('keeps both imports recorded at the same time', async () => {
   const { recordClientRouteCookieImportSource } =
     await import('./client-route-cookie-import-source-store')
-  await recordClientRouteCookieImportSource({ route: 'env-1', profileId: 'profile-1', source })
+  await Promise.all([
+    recordClientRouteCookieImportSource({ route: 'env-1', profileId: 'profile-1', source }),
+    recordClientRouteCookieImportSource({ route: 'env-2', profileId: 'profile-2', source })
+  ])
 
-  expect(lstatSync(link).isSymbolicLink()).toBe(true)
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ 'env-1\u0000profile-1': source })
-  expect(lstatSync(target).mode & 0o777).toBe(0o600)
-  expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  expect(JSON.parse(readFileSync(join(userDataDir, FILE_NAME), 'utf8'))).toEqual({
+    'env-1\u0000profile-1': source,
+    'env-2\u0000profile-2': source
+  })
+  expect(readdirSync(userDataDir)).toEqual([FILE_NAME])
 })
 
 it('preserves the previous file and removes a partial temp file after ENOSPC', async () => {
-  const target = join(dir, 'user-data', 'client-route-cookie-import-sources.json')
+  const target = join(userDataDir, FILE_NAME)
   const previous = '{"env-1\\u0000profile-1":{"browserFamily":"chrome","importedAt":1}}'
-  mkdirSync(join(dir, 'user-data'))
+  mkdirSync(userDataDir)
   writeFileSync(target, previous)
   failure.enabled = true
 
@@ -86,5 +75,5 @@ it('preserves the previous file and removes a partial temp file after ENOSPC', a
   await recordClientRouteCookieImportSource({ route: 'env-2', profileId: 'profile-2', source })
 
   expect(readFileSync(target, 'utf8')).toBe(previous)
-  expect(readdirSync(join(dir, 'user-data')).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  expect(readdirSync(userDataDir)).toEqual([FILE_NAME])
 })
