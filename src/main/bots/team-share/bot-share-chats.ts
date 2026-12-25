@@ -109,7 +109,7 @@ export function stampHomeChatActsFor(
   ) {
     return
   }
-  runtime.getOrchestrationDb().recordBotConversationActsFor(
+  runtime.getOrchestrationDb().botConversationActsFor.recordBotConversationActsFor(
     sessionId,
     author
       ? {
