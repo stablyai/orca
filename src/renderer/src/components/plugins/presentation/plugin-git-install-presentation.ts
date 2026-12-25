@@ -6,7 +6,7 @@ import type {
   PluginGitResolution,
   PluginGitSourceResolution
 } from '../../../../../shared/plugins/installation/plugin-git-resolution'
-import { isGitConnectionFailure } from '../../../../../shared/git/remotes/git-access-failure'
+import { isGitConnectionFailure } from '#shared/git/remotes/git-access-failure'
 
 export function pluginGitInputErrorMessage(reason: PluginGitInstallInputError): string {
   switch (reason) {
