@@ -7,6 +7,7 @@ import {
   createMarkdownCodeSpanScanner,
   skipMarkdownBacktickRun
 } from '../../../../../../shared/markdown/markdown-code-span-scanner'
+import { createInlineHtmlEndFinder } from './markdown-inline-html-scanner'
 import { encodeMarkdownSourceLinkDestination } from './markdown-link-destination'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
@@ -18,6 +19,10 @@ type ReferenceLinkDefinition = {
 
 const REFERENCE_DEFINITION_PATTERN =
   /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+
+// Matches from a link text's closing bracket through its destination and title, or a whole autolink.
+const LINK_TARGET_PATTERN =
+  /\]\([ \t]*(?:<[^<>\n]*>|[^\s()<>]*(?:\([^\s()<>]*\)[^\s()<>]*)*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?|<[A-Za-z][A-Za-z\d+.-]+:[^\s<>]*>/y
 
 function normalizeReferenceLabel(label: string): string {
   let normalized = ''
@@ -123,6 +128,11 @@ function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefini
   return `[${text}](${escapedUrl} "${escapedTitle}")`
 }
 
+function findLinkTargetEnd(markdown: string, index: number): number | null {
+  LINK_TARGET_PATTERN.lastIndex = index
+  return LINK_TARGET_PATTERN.test(markdown) ? LINK_TARGET_PATTERN.lastIndex : null
+}
+
 function replaceReferenceLinks(
   markdown: string,
   definitions: Map<string, ReferenceLinkDefinition>
@@ -131,15 +141,24 @@ function replaceReferenceLinks(
   let index = 0
   const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
   const codeSpans = createMarkdownCodeSpanScanner(markdown)
+  const findInlineHtmlEnd = createInlineHtmlEndFinder(markdown)
+  // Backticks before this offset belong to inline HTML or a link target and cannot open a code span.
+  let literalBacktickEnd = 0
 
   while (index < markdown.length) {
-    if (markdown[index] === '`' && !isInsideFence(index)) {
+    const char = markdown[index]
+    const insideFence = isInsideFence(index)
+    const canStartInline = !insideFence && index >= literalBacktickEnd
+    if (canStartInline && (char === '<' || char === ']') && !isEscaped(markdown, index)) {
+      literalBacktickEnd = findInlineHtmlEnd(index) ?? findLinkTargetEnd(markdown, index) ?? index
+    }
+    if (canStartInline && char === '`') {
       const spanEnd = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
       result += markdown.slice(index, spanEnd)
       index = spanEnd
       continue
     }
-    if (isInsideFence(index) || markdown[index] !== '[' || isEscaped(markdown, index)) {
+    if (insideFence || char !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]
       index += 1
       continue
