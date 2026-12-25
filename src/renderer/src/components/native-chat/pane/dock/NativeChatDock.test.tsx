@@ -20,14 +20,14 @@ beforeEach(() => {
   watchers.length = 0
   vi.stubGlobal(
     'ResizeObserver',
-    class {
+    class implements ResizeObserver {
       private readonly watcher: Watcher
       constructor(callback: ResizeObserverCallback) {
         this.watcher = {
           observed: [],
           disconnected: false,
           callback,
-          observer: this as unknown as ResizeObserver
+          observer: this
         }
         watchers.push(this.watcher)
       }
@@ -103,16 +103,15 @@ it('avoids duplicate dock-fit passes for uncapped answer fields while keeping ca
   vi.spyOn(answer, 'scrollHeight', 'get').mockImplementation(() => answerHeight)
   const watcher = live()[0]!
   const triggerResize = (target: Element, height: number): void => {
-    watcher.callback(
-      [
-        {
-          target,
-          contentRect: new DOMRect(0, 0, 300, height),
-          borderBoxSize: [{ blockSize: height, inlineSize: 300 }]
-        } as unknown as ResizeObserverEntry
-      ],
-      watcher.observer
-    )
+    const boxSize: ResizeObserverSize = { blockSize: height, inlineSize: 300 }
+    const entry: ResizeObserverEntry = {
+      target,
+      contentRect: new DOMRectReadOnly(0, 0, 300, height),
+      borderBoxSize: [boxSize],
+      contentBoxSize: [boxSize],
+      devicePixelContentBoxSize: [boxSize]
+    }
+    watcher.callback([entry], watcher.observer)
   }
   triggerResize(answer, 400)
   fitSpy.mockClear()
