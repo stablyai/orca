@@ -1,19 +1,21 @@
 // Send background push after socket fan-out without making sockets wait or fail on gateway results.
-import {
-  allowsMobilePushDelivery,
-  mobilePushAlertContent
-} from '../../../shared/notifications/mobile-push-alert'
+import { mobilePushAlertContent } from '../../../shared/notifications/mobile-push-alert'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,
   pushAlertId,
-  pushBurstHolder,
-  pushBurstSubject,
   mirrorCoverage,
   type MirrorCoverage,
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
+import {
+  buildMobilePushNotificationPayload,
+  redactedMobilePushNotificationId,
+  type MobilePushDeliveryMode
+} from './mobile-push-delivery-policy'
+import { captureNotificationReplyTarget } from './notification-reply-target'
+import { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 import type { PushSendResult, PushGatewayClient, PushSendNotification } from './push-gateway-client'
 import { PushOutcomeCounters } from './push-outcome-counters'
 import type {
@@ -21,37 +23,20 @@ import type {
   PushCoverageResult
 } from '../../../shared/rpc-contract/notifications/notifications-params'
 import {
-  buildMobilePushNotificationPayload,
-  redactedMobilePushNotificationId,
-  type MobilePushDeliveryMode
-} from './mobile-push-delivery-policy'
-
-import {
-  dropDeadPushRegistrations,
-  livePushTargets,
-  type PushDispatcherRegistry,
-  type PushTarget
-} from './push-target-registry'
-
-export {
-  dropDeadPushRegistrations,
-  livePushTargets,
-  type PushDispatcherRegistry
-} from './push-target-registry'
+  notificationReplyFields,
+  type NotificationReplyTarget
+} from '../../../shared/notifications/notification-reply'
+import type {
+  PushDispatcherOptions,
+  PushDispatcherRegistry,
+  PushTarget
+} from './push-dispatch-contract'
+export type { PushDispatcherRegistry } from './push-dispatch-contract'
+export { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 
 const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
 export const MAX_REGISTRATIONS_PER_SEND = 20
-
-type PushDispatcherOptions = {
-  client: Pick<PushGatewayClient, 'send'>
-  registry: PushDispatcherRegistry
-  deliveryMode?: MobilePushDeliveryMode
-  /** Test seam: lets a suite drive the single retry without real time. */
-  scheduleRetry?: (run: () => void, delayMs: number) => void
-  coverage?: ExecutionHostPushCoverage
-  onRegistrationsDropped?: () => void
-}
 
 export type { PushCoverageRequest }
 
@@ -67,10 +52,14 @@ export class PushDispatcher {
   private readonly deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
   private readonly coverage: ExecutionHostPushCoverage | undefined
+  private readonly replyFor: PushDispatcherOptions['replyFor']
+  private readonly replyCategory: PushDispatcherOptions['replyCategory']
   private readonly onRegistrationsDropped: (() => void) | undefined
 
   constructor(options: PushDispatcherOptions) {
     this.coverage = options.coverage
+    this.replyFor = options.replyFor
+    this.replyCategory = options.replyCategory
     this.onRegistrationsDropped = options.onRegistrationsDropped
     this.client = options.client
     this.registry = options.registry
@@ -96,17 +85,18 @@ export class PushDispatcher {
     if (this.stopped || this.deliveryMode === 'disabled') {
       return
     }
+    const replyTarget = captureNotificationReplyTarget(event, this.replyFor)
     const answer =
       event.type === 'notification' && this.coverage
         ? mirrorCoverage(this.registry, event, this.coverage)
         : undefined
     if (!answer) {
-      this.send(event)
+      this.send(event, undefined, replyTarget)
       return
     }
     void answer.then((covered) => {
       if (!this.stopped) {
-        this.send(event, covered)
+        this.send(event, covered, replyTarget)
       }
     })
   }
@@ -117,9 +107,13 @@ export class PushDispatcher {
       : { coveredTokenDigests: [] }
   }
 
-  private send(event: MobileNotificationEvent, covered?: MirrorCoverage): void {
+  private send(
+    event: MobileNotificationEvent,
+    covered: MirrorCoverage | undefined,
+    replyTarget: NotificationReplyTarget | null
+  ): void {
     try {
-      const plan = this.planSend(event, covered)
+      const plan = this.planSend(event, covered, replyTarget)
       if (!plan) {
         return
       }
@@ -160,7 +154,8 @@ export class PushDispatcher {
 
   private planSend(
     event: MobileNotificationEvent,
-    covered?: MirrorCoverage
+    covered: MirrorCoverage | undefined,
+    capturedReplyTarget: NotificationReplyTarget | null
   ): { targets: PushTarget[]; notification: PushSendNotification } | null {
     if (event.type === 'dismiss') {
       const target = event.dismissedDelivery ?? event
@@ -191,32 +186,25 @@ export class PushDispatcher {
     if (!content) {
       return null
     }
-    const targets = livePushTargets(this.registry.listDevices(), Date.now()).flatMap((target) => {
-      const { deviceId, registration } = target
-      if (
-        !allowsMobilePushDelivery(registration.filter, event) ||
-        (registration.tokenDigest !== undefined && covered?.digests.has(registration.tokenDigest))
-      ) {
-        return []
-      }
-      if (event.emittedAt === undefined) {
-        return [target]
-      }
-      const holder = pushBurstHolder(deviceId, registration.tokenDigest)
-      const slot = this.slots.reserve(holder, pushBurstSubject(event), event.emittedAt)
-      return slot ? [{ ...target, slot }] : []
-    })
+    const targets = this.slots.reserveTargets(this.registry, event, covered)
     if (targets.length === 0) {
       return null
     }
+    // Question previews cannot be recalled while gateway delivery is disabled.
+    const mode = isAgentSessionQuestionAttentionKey(event.notificationId)
+      ? 'redacted'
+      : this.deliveryMode
+    const notification = buildMobilePushNotificationPayload(mode, event, content)
+    if (mode !== 'full') {
+      return { targets, notification }
+    }
+    this.replyCategory?.refresh()
+    const replyTarget = this.replyCategory?.allows()
+      ? captureNotificationReplyTarget(event, this.replyFor, capturedReplyTarget)
+      : null
     return {
       targets,
-      // Question previews cannot be recalled while gateway delivery is disabled.
-      notification: buildMobilePushNotificationPayload(
-        isAgentSessionQuestionAttentionKey(event.notificationId) ? 'redacted' : this.deliveryMode,
-        event,
-        content
-      )
+      notification: { ...notification, ...notificationReplyFields(notification, replyTarget) }
     }
   }
 
@@ -275,6 +263,21 @@ export class PushDispatcher {
         return queued
       }
       this.outcomes.record(result.reason)
+      // An older gateway rejects unknown reply fields and drops the whole alert. Send it once more
+      // without those fields, and stop attaching them until the next capability probe.
+      if (
+        attempt === 0 &&
+        result.reason === 'rejected' &&
+        notificationHasReplyFields(notification)
+      ) {
+        this.replyCategory?.refuse()
+        return await this.deliver(
+          currentTargets,
+          notificationWithoutReplyFields(notification),
+          attempt + 1,
+          receipts
+        )
+      }
       // Retry transport misses once; an identical refused payload will be refused again.
       if (attempt === 0 && result.reason === 'unreachable') {
         // Inside this delivery, so a mirroring host's coverage ask waits for the retry's outcome.
@@ -290,4 +293,16 @@ export class PushDispatcher {
     }
     return NOTHING_QUEUED
   }
+}
+
+function notificationHasReplyFields(notification: PushSendNotification): boolean {
+  return notification.replyTarget !== undefined || notification.category === 'orca.reply'
+}
+
+function notificationWithoutReplyFields(notification: PushSendNotification): PushSendNotification {
+  if (!notificationHasReplyFields(notification)) {
+    return notification
+  }
+  const { replyTarget: _replyTarget, category, ...rest } = notification
+  return category === 'orca.reply' ? rest : { ...rest, category }
 }

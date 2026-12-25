@@ -24,7 +24,7 @@ import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-k
 export function openHostLogicalClient(
   host: HostProfile,
   onLog: ConnectionLogSink,
-  options?: { previouslyConnected?: boolean }
+  options?: { backgroundSend?: boolean; previouslyConnected?: boolean }
 ): RpcClient {
   // Keep app-visible RPC/subscription identity stable while replacing physical sockets.
   // Web runs no relay supervisor, so it must keep dialing whatever endpoint it has.
@@ -55,7 +55,10 @@ export function openHostLogicalClient(
   setHostUsesRelay(host.id, host.relay !== undefined)
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
   let wasBackgrounded = AppState.currentState === 'background'
-  endpointLifecycle.setForeground(AppState.currentState === 'active', false)
+  endpointLifecycle.setForeground(
+    options?.backgroundSend === true || AppState.currentState === 'active',
+    false
+  )
   const appStateSubscription = AppState.addEventListener('change', (state) => {
     if (state === 'background') {
       wasBackgrounded = true
@@ -65,7 +68,7 @@ export function openHostLogicalClient(
     if (active) {
       wasBackgrounded = false
     }
-    endpointLifecycle.setForeground(active, fromBackground)
+    endpointLifecycle.setForeground(options?.backgroundSend === true || active, fromBackground)
   })
   // A definite revocation: cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
