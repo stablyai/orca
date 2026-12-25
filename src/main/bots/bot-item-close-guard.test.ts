@@ -6,6 +6,10 @@ import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { LivePrCheckResult } from './bot-item-close-guard'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { recordRemoteDispatchState } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
+import { settleRemoteAttemptHere } from '../runtime/orchestration/db/remote-owned/remote-placements'
+import { botItemOpenWork, hasBotItemOpenWork } from '../../shared/bots/items/bot-item-open-work'
+import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import { BOT_ITEMS_WRITE_METHODS } from '../runtime/rpc/methods/bots-items-write-methods'
 import type * as WriteSupport from '../runtime/rpc/methods/bots-items-write-support'
 import type * as CloseActsFor from '../runtime/rpc/methods/bots-items-close-acts-for'
@@ -268,5 +272,80 @@ describe('bot item close guard', () => {
     const ctxWithSignal = { ...h.context, signal: ac.signal }
     await expect(doneMethod.handler({ item: String(item.number) }, ctxWithSignal)).rejects.toThrow()
     expect(store.getStatus(item.uid)).toBe('working')
+  })
+
+  it('treats locally abandoned server-owned workers as stopped while keeping unanswered stops live', async () => {
+    const insertLink = db.db.prepare(
+      `INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, server_name, state)
+       VALUES (?, 'run_legacy_local', 'env_srv', 'fp_peer', 'fp_home', 'Build Box', ?)`
+    )
+    insertLink.run('conv_open', 'open')
+    insertLink.run('conv_closed', 'closed')
+
+    const insertDispatch = db.db.prepare(
+      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, agent)
+       VALUES (?, ?, 'run_legacy_local', 'env_srv', ?, 'dispatched', 'ready', 'codex')`
+    )
+    const entries = [
+      { id: 'ctx_abandoned_open', conv: 'conv_open', how: 'abandoned' as const },
+      { id: 'ctx_abandoned_closed', conv: 'conv_closed', how: 'abandoned' as const },
+      { id: 'ctx_stopped_unanswered', conv: 'conv_open', how: 'stopped' as const }
+    ]
+    for (const entry of entries) {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: entry.id })
+      insertDispatch.run(entry.id, entry.conv, task.id)
+      settleRemoteAttemptHere(db, entry.id, entry.how)
+    }
+
+    const serverRuntime = {
+      getOrchestrationDb: () => db,
+      resolveOrchestrationWorkerServer: async () => {
+        throw new Error('unexpected server lookup')
+      }
+    }
+    const workers = await readServerOwnedWorkers(
+      serverRuntime,
+      entries.map((entry) => entry.id)
+    )
+    expect(workers.get('ctx_abandoned_open')).toMatchObject({ state: 'stopped', stopped: true })
+    expect(typeof workers.get('ctx_abandoned_open')?.settledAt).toBe('number')
+    expect(workers.get('ctx_abandoned_closed')).toMatchObject({ state: 'stopped', stopped: true })
+    expect(workers.get('ctx_stopped_unanswered')).toMatchObject({
+      state: 'working',
+      stopped: false,
+      settledAt: null
+    })
+
+    const h = createHarness()
+    const abandonedItem = h.addItem('Abandoned remote', [
+      { kind: 'dispatch', ref: 'ctx_abandoned_open' },
+      { kind: 'dispatch', ref: 'ctx_abandoned_closed' }
+    ])
+    const abandonedViews = await h.context.runtime.botItems.join.readCloseGuardLinkViews(
+      store.links(abandonedItem.uid)
+    )
+    expect(abandonedViews).toMatchObject([
+      { kind: 'dispatch', state: 'stopped' },
+      { kind: 'dispatch', state: 'stopped' }
+    ])
+    expect(hasBotItemOpenWork(botItemOpenWork(abandonedViews))).toBe(false)
+
+    const stoppedItem = h.addItem('Unanswered stop', [
+      { kind: 'dispatch', ref: 'ctx_stopped_unanswered' }
+    ])
+    const stoppedViews = await h.context.runtime.botItems.join.readCloseGuardLinkViews(
+      store.links(stoppedItem.uid)
+    )
+    expect(stoppedViews).toMatchObject([{ kind: 'dispatch', state: 'working' }])
+    expect(hasBotItemOpenWork(botItemOpenWork(stoppedViews))).toBe(true)
+
+    recordRemoteDispatchState(db, 'ctx_abandoned_open', {
+      status: 'completed',
+      worker_state: 'succeeded',
+      last_failure: null,
+      agent: 'codex'
+    })
+    const settled = await readServerOwnedWorkers(serverRuntime, ['ctx_abandoned_open'])
+    expect(settled.get('ctx_abandoned_open')).toMatchObject({ state: 'completed', stopped: false })
   })
 })

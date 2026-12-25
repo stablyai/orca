@@ -4,6 +4,7 @@ import { buildOrchestrationTaskDisplayMetadata } from '../../shared/orchestratio
 import type { OrchestrationSessionWorkerState } from '../../shared/orchestration-session-workers'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
+  ABANDONED_HERE,
   isRemoteDispatchTerminal,
   type RemoteDispatchRow
 } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
@@ -19,10 +20,13 @@ type ServerOwnedRuntime = Pick<
 >
 
 function workerState(
-  record: Pick<RemoteDispatchRow, 'status' | 'worker_state'>,
+  record: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'task_settled_here'>,
   reporting: boolean
 ): OrchestrationSessionWorkerState {
   if (!isRemoteDispatchTerminal(record)) {
+    if (record.task_settled_here === ABANDONED_HERE) {
+      return 'stopped'
+    }
     // A re-made pairing stops the server reporting it here, so its last state proves nothing.
     return reporting ? 'working' : 'unverifiable'
   }
@@ -45,6 +49,8 @@ function projectServerOwnedWorker(
   record: ServerOwnedWorkerRow,
   hostName: string | null
 ): BotWorkWorker {
+  const abandonedHere =
+    !isRemoteDispatchTerminal(record) && record.task_settled_here === ABANDONED_HERE
   const state = workerState(record, record.link_state !== 'closed')
   const progress =
     record.status === 'dispatched' &&
@@ -70,7 +76,8 @@ function projectServerOwnedWorker(
           progressUpdatedAt: progress.updatedAt ? epochMs(progress.updatedAt) : null
         }
       : {}),
-    stopped: record.worker_state === 'stopped' || record.worker_state === 'abandoned',
+    stopped:
+      record.worker_state === 'stopped' || record.worker_state === 'abandoned' || abandonedHere,
     // Its Dispatch failed there before any worker ran.
     startFailed: record.worker_state === null && record.status === 'failed',
     host: record.environment_id,
