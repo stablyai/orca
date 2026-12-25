@@ -164,11 +164,16 @@ export async function refreshGitBashAvailabilityAsync(
   return path !== null
 }
 
+export type SetupGitBashProbe = { shell: string; path: string | null }
+
 /** Call before a host picks a shell and quotes for it, so quoting, setup and spawn share one fresh answer. */
-export async function refreshGitBashForConfiguredShell(shell: string | undefined): Promise<void> {
-  if (process.platform === 'win32' && isDefaultGitBashShellRequest(shell)) {
-    await refreshGitBashPathAsync()
+export async function refreshGitBashForConfiguredShell(
+  shell: string | undefined
+): Promise<SetupGitBashProbe | undefined> {
+  if (process.platform === 'win32' && shell && isDefaultGitBashShellRequest(shell)) {
+    return { shell: shell.trim(), path: await refreshGitBashPathAsync() }
   }
+  return undefined
 }
 
 function isDefaultGitBashShellRequest(shell: string | undefined): boolean {

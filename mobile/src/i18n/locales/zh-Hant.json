@@ -5594,6 +5594,7 @@
       "discardButton": "放棄",
       "discardConfirmMessage": "要放棄「{{path}}」的變更嗎？此操作無法復原。",
       "discardTitle": "放棄變更",
+      "loadBranchesFailed": "無法載入分支",
       "openPrMessage": "要在瀏覽器中開啟嗎？",
       "openPrWithWarning": "要在瀏覽器中開啟嗎？\n\n{{warning}}",
       "prCreatedTitle": "已建立 PR",
@@ -6513,6 +6514,7 @@
     "listErrors": {
       "connectJiraFailed": "連線至 Jira 失敗",
       "connectLinearFailed": "連線至 Linear 失敗",
+      "createIssueUnconfirmed": "尚未確認建立。再次建立前請先檢查議題。",
       "createLinearIssueFailed": "建立 Linear 議題失敗",
       "createProviderIssueFailed": "建立 {{provider}} 議題失敗",
       "createTaskFailed": "建立任務失敗",

@@ -14,6 +14,7 @@ import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-cli
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
+  let activePortScanRefreshes = 0
   return {
     workspacePortScan: null,
     workspacePortScansByKey: {},
@@ -84,12 +85,15 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
         }
       }),
     // Preserve root identity so no-op writes do not notify every store subscriber.
-    setWorkspacePortScanRefreshing: (refreshing) =>
+    setWorkspacePortScanRefreshing: (refreshing) => {
+      activePortScanRefreshes = Math.max(0, activePortScanRefreshes + (refreshing ? 1 : -1))
+      const anyRefreshing = activePortScanRefreshes > 0
       set((state) =>
-        state.workspacePortScanRefreshing === refreshing
+        state.workspacePortScanRefreshing === anyRefreshing
           ? state
-          : { workspacePortScanRefreshing: refreshing }
-      ),
+          : { workspacePortScanRefreshing: anyRefreshing }
+      )
+    },
 
     // Why: default true so enabling experimentalPet shows the pet immediately (persisted; "Hide pet" flips it false).
     petVisible: true,
