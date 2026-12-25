@@ -62,9 +62,9 @@ export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  58 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  59 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -204,6 +204,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         terminalEmulationIds: staticClosureForSuffixes(TERMINAL_EMULATION_ROOT_SUFFIXES),
         workerCoreIds: reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES),
         lightweightWorkerIds: reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),
+        pageMetadataParserIds: staticClosureForSuffixes([
+          '/src/main/network/page-metadata/head-parser.ts'
+        ]),
         watchdogWorkerIds: reachableFor(WATCHDOG_WORKER_ENTRY_NAMES),
         sttWorkerIds: reachableFor(STT_WORKER_ENTRY_NAMES),
         sessionScannerIds: reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES),

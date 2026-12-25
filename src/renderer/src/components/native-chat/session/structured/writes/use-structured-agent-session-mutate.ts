@@ -1,6 +1,7 @@
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 // Give each press its own operation ID; join pending targeted Stops only for older hosts. Command settlement survives provider changes; late pane presentation does not.
 
+import type { RpcMethodName } from '../../../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { AGENT_SESSION_GOAL_CONTROL_COPY as GOAL_COPY } from '../../../../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import { agentSessionGoalControlWords } from '../../goals/agent-session-goal-control-words'
 import { useCallback, useContext, useRef } from 'react'
@@ -45,7 +46,7 @@ type ExecutionResult<T> = StructuredAgentSessionWriteOutcome<T> & {
 }
 
 type WriteArgs = [
-  method: string,
+  method: RpcMethodName,
   fingerprintMethod: string,
   fields: Record<string, unknown>,
   operationId?: string
@@ -126,7 +127,7 @@ export function useStructuredAgentSessionMutate(args: {
 
   const send = useCallback(
     async <T>(
-      method: string,
+      method: RpcMethodName,
       fingerprintMethod: string,
       fields: Record<string, unknown>,
       /** The fence when the press happened, read before any await, so a write never retargets. */
@@ -211,7 +212,7 @@ export function useStructuredAgentSessionMutate(args: {
     }
     const isCurrent = capturePresentation()
     const execute = async <T>(
-      method: string,
+      method: RpcMethodName,
       fingerprintMethod: string,
       fields: Record<string, unknown>,
       operationId?: string

@@ -85,19 +85,22 @@ export function mutateQueued<TValue>(
   )
 }
 
+type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }
+type QueuedSend = QueuedAction & { expectedBodyFingerprint?: string; currentSpeedKey?: string }
+
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; messageId: string; currentSpeedKey?: string }
+  { envelope, ...fields }: QueuedSend
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const { messageId, envelope, currentSpeedKey } = params
-  const operationId = envelope.clientOperationId
+  const { messageId, expectedBodyFingerprint, currentSpeedKey } = fields
+  const clientMessageId = envelope.clientOperationId
   /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
   let interruptTurnId: string | null = null
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
-    fields: { messageId, currentSpeedKey },
+    fields,
     conversationWrite: true,
     commandReceipt: {
       result: (row) => journalRowReceiptResult(row, 'submission'),
@@ -136,33 +139,30 @@ export async function sendQueuedStructuredAgentMessage(
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
       }
+      if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
+        return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
+      }
       // Commands cannot steer; enforce idle-only Send even for older clients.
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
-      const prepared = await prepareQueuedSpeedSend(
-        { context, caller, sessionId, record, row, work, journal },
-        currentSpeedKey
-      )
+      const send = { context, caller, sessionId, record, row, work, journal }
+      const prepared = await prepareQueuedSpeedSend(send, currentSpeedKey)
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
       }
       if (prepared.kind === 'wait') {
         interruptTurnId = prepared.interruptTurnId
-        return {
-          ok: true,
-          value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
-        }
+        return { ok: true, value: { clientMessageId, queued: queuedReceipt(prepared.card) } }
       }
       let appended = false
-      const submissionId = operationId
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         // A confirmed speed exception must never start a new turn if the live one ends.
-        liveInput.bindLiveBatchTurn(journal, submissionId, prepared.liveTurn)
+        liveInput.bindLiveBatchTurn(journal, clientMessageId, prepared.liveTurn)
         await journal.appendSubmission(
           {
-            clientMessageId: submissionId,
+            clientMessageId,
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
@@ -207,14 +207,14 @@ export async function sendQueuedStructuredAgentMessage(
         throw error
       } finally {
         if (prepared.liveTurn && !appended && !ctx.operationReceipt?.isCommitted()) {
-          liveInput.unbindLiveBatchTurn(journal, submissionId)
+          liveInput.unbindLiveBatchTurn(journal, clientMessageId)
         }
       }
-      const submission = await ctx.journal.reads.submission(submissionId)
+      const submission = await journal.reads.submission(clientMessageId)
       if (!submission) {
         throw new Error('agent_session_submission_lost')
       }
-      return { ok: true, value: { clientMessageId: submissionId, submission } }
+      return { ok: true, value: { clientMessageId, submission } }
     },
     // Replay the receipt’s original handoff, never the card’s newer handoff.
     replay: async (ctx, _outcome, receipt) => {
@@ -226,7 +226,7 @@ export async function sendQueuedStructuredAgentMessage(
         if (handedOff) {
           return { clientMessageId: handedOff.clientMessageId, submission: handedOff }
         }
-        return card ? { clientMessageId: operationId, queued: queuedReceipt(card) } : null
+        return card ? { clientMessageId, queued: queuedReceipt(card) } : null
       }
       const submission =
         receipt?.kind === 'journal-row' && receipt.epoch === ctx.journal.cursor().epoch
@@ -238,7 +238,7 @@ export async function sendQueuedStructuredAgentMessage(
         : null
     }
   }
-  const result = await mutateQueued(context, caller, params.envelope, plan)
+  const result = await mutateQueued(context, caller, envelope, plan)
   // Outside the lane, once the card is marked: the turn's end is written on that lane.
   queuedPick.interruptTurnForPick(context, envelope.sessionId, result.ok ? interruptTurnId : null)
   return result
@@ -248,7 +248,7 @@ export async function sendQueuedStructuredAgentMessage(
 export function deleteQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; messageId: string }
+  params: QueuedAction
 ): Promise<AgentSessionMutationResult<AgentSessionQueuedMessageDeleteResult>> {
   const { messageId } = params
   const plan: MutationPlan<AgentSessionQueuedMessageDeleteResult> = {

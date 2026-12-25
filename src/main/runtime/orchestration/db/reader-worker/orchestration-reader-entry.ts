@@ -25,12 +25,15 @@ import {
   batchDispatchReports,
   readPrints
 } from '../../../../bots/bot-items-linked-worker-print-reads'
+import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
+import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
   OrchestrationReaderResponse
 } from './orchestration-reader-protocol'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-orchestration-reader')
 
@@ -71,7 +74,7 @@ export function handleOrchestrationRead(
     return {
       id: request.id,
       ok: false,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }
@@ -110,6 +113,8 @@ function runRead(
       })
     case 'workerLineageRows':
       return readWorkerLineageRows(connection, request.args.dispatchIds)
+    case 'serverOwnedWorkerRows':
+      return readServerOwnedWorkerRows(connection, request.args.dispatchIds)
     case 'workerAttentionInputs':
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
     case 'linkedWorkerPrints':
@@ -119,6 +124,8 @@ function runRead(
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),
         reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
       }
+    case 'inboxReply':
+      return readInboxReply(connection, request.args)
   }
 }
 

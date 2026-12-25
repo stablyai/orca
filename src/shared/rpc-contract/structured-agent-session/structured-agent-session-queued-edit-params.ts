@@ -10,28 +10,16 @@ import {
   MAX_SKILL_REFS
 } from './structured-agent-session-message-params'
 
-const cardIdentity = {
+const moveIdentity = {
   envelope: MutationEnvelope,
   messageId: Identifier('Invalid queued message id')
 }
-export const QueuedMessageSendParams = lazyZodSchema(() =>
-  z
-    .object({
-      ...cardIdentity,
-      currentSpeedKey: z
-        .string()
-        .regex(/^[0-9a-f]{64}$/)
-        .optional()
-    })
-    .strict()
-)
-
 export const QueuedMessageMoveParams = lazyZodSchema(() =>
   z.union([
     z
-      .object({ ...cardIdentity, beforeMessageId: Identifier('Invalid anchor id').nullable() })
+      .object({ ...moveIdentity, beforeMessageId: Identifier('Invalid anchor id').nullable() })
       .strict(),
-    z.object({ ...cardIdentity, afterMessageId: Identifier('Invalid anchor id') }).strict()
+    z.object({ ...moveIdentity, afterMessageId: Identifier('Invalid anchor id') }).strict()
   ])
 )
 

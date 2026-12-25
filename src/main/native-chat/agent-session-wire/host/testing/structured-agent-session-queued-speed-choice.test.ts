@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { QueuedMessageSendParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
+import { QueuedMessageSendParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   QUEUED_RIG_CALLER,
@@ -55,9 +55,10 @@ async function speedTurn(serviceTier = 'priority') {
   function confirm(
     messageId: string,
     currentSpeedKey: string,
-    operationId = hostTestOperationId()
+    operationId = hostTestOperationId(),
+    expectedBodyFingerprint?: string
   ) {
-    const fields = { messageId, currentSpeedKey }
+    const fields = { messageId, currentSpeedKey, expectedBodyFingerprint }
     const params = QueuedMessageSendParams.parse({
       envelope: current.envelope(fields, 'agentSession.queuedMessageSend', operationId),
       ...fields
@@ -215,6 +216,36 @@ it('requires a new decision after a queued correction is edited', async () => {
   })
   expect(await current.handoff(id)).toBeUndefined()
   expect(await cards.get(id)).toMatchObject({ state: 'waiting' })
+})
+
+it('requires both the reviewed text and the speed confirmation to match after a second window edits', async () => {
+  const { current, queue, offer, confirm } = await speedTurn()
+  const id = await queue({ serviceTier: 'default' })
+  const cards = current.journal().queuedMessages
+  const before = (await cards.get(id))!.fingerprint
+  const oldChoice = await offer(id)
+  const edit = { messageId: id, expectedBodyFingerprint: before, text: 'Only change the tests' }
+  expect(
+    await current.host.queuedMessageUpdate(
+      { callerKey: 'window-2' },
+      {
+        ...edit,
+        envelope: current.envelope(edit, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+      }
+    )
+  ).toMatchObject({ ok: true, value: { status: 'updated' } })
+  const after = (await cards.get(id))!.fingerprint
+  const fresh = await offer(id)
+  expect(await confirm(id, fresh.key, hostTestOperationId(), before)).toMatchObject({ ok: false })
+  expect(await confirm(id, oldChoice.key, hostTestOperationId(), after)).toMatchObject({
+    ok: false
+  })
+  expect(await current.handoff(id)).toBeUndefined()
+  const op = hostTestOperationId()
+  expect(await confirm(id, fresh.key, op, after)).toMatchObject({ ok: true })
+  expect(await confirm(id, fresh.key, op, after)).toMatchObject({ ok: true, replayed: true })
+  const linked = await current.journal().reads.input({ kind: 'linked-to', messageId: id })
+  expect(linked.submissions).toHaveLength(1)
 })
 
 it('only offers the speed exception when all other controls match and both tiers are known', async () => {
