@@ -25,7 +25,7 @@ import { refreshGitStatusForWorktree } from './git-status-refresh'
 
 export type SourceControlStatusRefresh = {
   refreshActiveGitStatus: (signal?: AbortSignal) => Promise<void>
-  refreshActiveGitStatusAfterMutation: () => Promise<void>
+  refreshActiveGitStatusAfterMutation: (shouldApply?: () => boolean) => Promise<void>
   refreshGitStatusAfterPullRequestGeneration: (
     context: PullRequestGenerationContext
   ) => Promise<void>
@@ -63,7 +63,7 @@ export function useSourceControlStatusRefresh({
     })
   )
   const refreshActiveGitStatus = useCallback(
-    async (signal?: AbortSignal): Promise<void> => {
+    async (signal?: AbortSignal, shouldApply?: () => boolean): Promise<void> => {
       if (!activeWorktreeId || !worktreePath || isFolder || !activeRepoTarget) {
         return
       }
@@ -80,14 +80,14 @@ export function useSourceControlStatusRefresh({
         connectionId: copy.connectionId,
         pushTarget: activePushTarget,
         deps: useAppStore.getState(),
-        request: { admissionTier: 'interactive', ...(signal ? { signal } : {}) }
+        request: { admissionTier: 'interactive', shouldApply, ...(signal ? { signal } : {}) }
       })
     },
     [activeCopyHostId, activeRepoTarget, activeWorktreeId, activePushTarget, isFolder, worktreePath]
   )
-  const refreshActiveGitStatusAfterMutation = useCallback(async (): Promise<void> => {
+  const refreshActiveGitStatusAfterMutation = useCallback(async (shouldApply?: () => boolean) => {
     try {
-      await refreshActiveGitStatus()
+      await refreshActiveGitStatus(undefined, shouldApply)
     } catch (error) {
       console.warn('[SourceControl] post-mutation git status refresh failed', error)
     }

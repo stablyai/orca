@@ -1,4 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
+import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
+import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
+import type { SourceControlScopeRouting } from './worktree-scope'
 import { useAppStore } from '@/store'
 import { clearRememberedChangeScope } from './change-scope'
 import type { AppState } from '@/store/types'
@@ -196,6 +199,32 @@ function subscribeRetirement(): void {
       }
     }
   })
+}
+
+export function captureOperationStatusOwner(
+  store: WorktreeOperationStore,
+  worktreeId: string,
+  scope: SourceControlScopeRouting | null
+): () => boolean {
+  const { activeWorkspaceKey, activeWorkspaceExecutionHostId } = useAppStore.getState()
+  return () => {
+    const state = useAppStore.getState()
+    if (
+      state.activeWorkspaceKey !== activeWorkspaceKey ||
+      state.activeWorkspaceExecutionHostId !== activeWorkspaceExecutionHostId
+    ) {
+      return false
+    }
+    const placement =
+      scope?.presentation === 'card'
+        ? physicalWorkspaceOf(state.activeWorkspaceKey ?? state.activeWorktreeId ?? '')
+        : state.activeWorktreeId
+    if (placement !== (scope?.placementWorkspaceId ?? worktreeId)) {
+      return false
+    }
+    const hostId = scope?.executionHostId ?? worktreeGitCopyHostId(state, worktreeId)
+    return !!hostId && entries.get(`${hostId}::${worktreeId}`)?.store === store
+  }
 }
 
 /** One store per host/worktree/instance; a reused id with a new instance never inherits state. */

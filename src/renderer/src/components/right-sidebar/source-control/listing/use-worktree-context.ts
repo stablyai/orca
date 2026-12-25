@@ -58,9 +58,16 @@ export function useSourceControlWorktreeContext() {
         ) ?? null)
       : null
   )
-  const selectedWorktreeId = useSourceControlState((s) => (scope ? null : s.activeWorktreeId))
+  const selection = useSourceControlState((s) => {
+    if (!scope) {
+      return s.activeWorktreeId
+    }
+    return s.gitConflictOperationByWorktree[scope.worktreeId] === 'rebase'
+      ? s.activeWorkspaceKey
+      : null
+  })
   const activeWorktree = scopeOwner?.worktree ?? selectedWorktree
-  const activeWorktreeId = scope?.worktreeId ?? selectedWorktreeId
+  const activeWorktreeId = scope ? scope.worktreeId : selection
   const activeWorktreeInstanceId = activeWorktree?.instanceId
   const placementWorkspaceId = scope?.placementWorkspaceId ?? activeWorktreeId
   const activeGroupId = useSourceControlState((s) =>
@@ -242,6 +249,7 @@ export function useSourceControlWorktreeContext() {
     activeConnectionId,
     activeGitStatusHead,
     rebaseIndexObservation,
+    inspectionWorkspaceKey: scope ? selection : null,
     operationRunIdentity,
     gitStatusLoaded,
     activeGroupId,

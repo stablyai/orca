@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
+import { captureOperationStatusOwner } from '../panel/worktree-operation-store'
 import type {
   RebaseStopInspectFailure,
   RebaseStopReading,
@@ -25,6 +26,7 @@ export function useSourceControlRebaseContinue({
   rebaseStop,
   inspectFailure,
   indexObservation,
+  inspectionWorkspaceKey,
   worktreePath
 }: {
   activeRepoTarget: SourceControlWorktreeContext['activeRepoTarget']
@@ -41,6 +43,7 @@ export function useSourceControlRebaseContinue({
   rebaseStop: RebaseStopReading | null
   inspectFailure: RebaseStopInspectFailure | null
   indexObservation: string | null
+  inspectionWorkspaceKey: string | null
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
@@ -62,6 +65,7 @@ export function useSourceControlRebaseContinue({
     if (!shouldInspect || !activeRepoTarget || !activeWorktreeId || !worktreePath) {
       return
     }
+    const stillOwnsStatus = captureOperationStatusOwner(operationStore, activeWorktreeId, scope)
     let current = true
     const attempt = ++inspectAttempt.current
     void inspectRebaseStop(
@@ -75,7 +79,8 @@ export function useSourceControlRebaseContinue({
       statusHead,
       emptyObservation,
       emptyObservation ? rebaseStop : null,
-      () => current
+      () => current && stillOwnsStatus(),
+      refreshActiveGitStatusAfterMutation
     ).finally(() => {
       if (inspectAttempt.current === attempt) {
         setIsRetryingRebaseInspect(false)
@@ -88,8 +93,10 @@ export function useSourceControlRebaseContinue({
     activeRepoTarget,
     activeWorktreeId,
     emptyObservation,
+    inspectionWorkspaceKey,
     operationStore,
     rebaseStop,
+    refreshActiveGitStatusAfterMutation,
     scope,
     shouldInspect,
     statusHead,

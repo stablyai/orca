@@ -232,6 +232,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     rebaseStop: foundation.rebaseStop,
     inspectFailure: foundation.rebaseStopInspectFailure,
     indexObservation: foundation.rebaseIndexObservation,
+    inspectionWorkspaceKey: foundation.inspectionWorkspaceKey,
     worktreePath
   })
 
