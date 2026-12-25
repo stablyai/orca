@@ -12,6 +12,7 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import {
   dashboardCardDisplayState,
   type DashboardCard
@@ -199,18 +200,6 @@ type AgentKanbanCardProps = {
   onOpenTerminal: (card: DashboardCard) => void
 }
 
-function hasSelectionInside(container: HTMLElement): boolean {
-  const selection = window.getSelection()
-  if (!selection || selection.toString().length === 0) {
-    return false
-  }
-  const { anchorNode, focusNode } = selection
-  return (
-    (anchorNode instanceof Node && container.contains(anchorNode)) ||
-    (focusNode instanceof Node && container.contains(focusNode))
-  )
-}
-
 export const AgentKanbanCard = memo(
   function AgentKanbanCard({
     card,
@@ -231,7 +220,7 @@ export const AgentKanbanCard = memo(
     const worktreeInFooter = card.conversationName !== undefined
 
     const handleOpenClick = (event: React.MouseEvent<HTMLDivElement>): void => {
-      if (hasSelectionInside(event.currentTarget)) {
+      if (hasTextSelectionInside(event.currentTarget)) {
         return
       }
       onOpenTerminal(card)
