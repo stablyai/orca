@@ -2,7 +2,7 @@
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 const { step, log, js, sleep } = q, OLD = '5272afeda68c2fe2bbdc3f09159c66688dc27328', short = (x, n = 1500) => JSON.stringify(x)?.slice(0, n)
@@ -39,15 +39,22 @@ async function move() {
 }
 const shown = async (t) => { const r = await js(`return {drafts:Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).split('/').slice(-2).join('/'),v]),open:(g().openFiles||[]).map(f=>[f.filePath.split('/').slice(-2).join('/'),f.isDirty]),editor:[...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText)}`); log(`TEXTS ${t} ${short(r)}`); await q.shot(t.replace(/\W+/g, '-')); return JSON.stringify(r) }
 const disk = (n) => root(`cat /home/u/ssh/${n}/a.txt`)
+// what this computer has saved about the server, and what the window holds (test texts only)
+const files = async (tag, t) => {
+  for (const f of q.stateFiles(tag).filter((f) => /remote-server-[^\\/]*\.json$/.test(f))) {
+    const n = f.split(/[\\/]/).pop(); try { const o = JSON.parse(readFileSync(f, 'utf8')); for (const [id, x] of Object.entries(o.servers ?? {})) log(`FILE ${t}, ${n}, ${id.slice(0, 40)}: draftsInitialized ${x?.draftsInitialized}, windows ${short(Object.entries(x?.byWindow ?? {}).map(([k, v]) => [k, Object.keys(v?.drafts ?? {}).map((d) => d.split('/').slice(-2).join('/'))]))}, movesWithEditsHandled ${short(x?.movesWithEditsHandled)}, keys ${Object.keys(x ?? {})}`); log(`DUMP ${t}, ${n}: ${JSON.stringify(o).slice(0, 14000)}`) } catch (e) { log(`FILE ${t}, ${n}: ${e.message}`) }
+  }
+  log(`SSH STATE ${t} ` + short(await js(`return await window.api.ssh.getState({targetId:A.id})`, { id: (await target())[0]?.id }).catch(String), 900)); await shown(t)
+}
 async function round(tag, name, how) {
   log(`##### ${how}: project ${name}`); await start(tag, 'old'); const s = await connect(); if (s?.status !== 'connected') throw new Error('SETUP: the older Orca does not connect to the host'); await project(name); log('older Orca lists ' + short(await rows()))
   if (how !== 'none') { log('open ' + short(await open(name, true))); log('typed ' + short(await typeIn('MOVED-TEXT '))); await sleep(4000); await shown(`${how} before the move`) } else log('open ' + short(await open(name, false)))
   await quiet(); await end()
-  await start(tag, 'new'); const n = await connect(); log('hosts ' + short(await target())); if (!await move()) throw new Error('SETUP: "Move the new projects" is not offered'); const l = await settingsLine(); await q.shot(`${how}-line`); log(`RESULT ${how}: line about the restart ${LINE.test(l)} | ${short(l)}`); await q.leaveSettings(); await sleep(3000); await connect(); log('listed after the move ' + short(await rows()))
+  await start(tag, 'new'); const n = await connect(); log('hosts ' + short(await target())); await files(tag, `${how} a, before the move`); if (!await move()) throw new Error('SETUP: "Move the new projects" is not offered'); await files(tag, `${how} b, about 8 s after the move`); const l = await settingsLine(); await q.shot(`${how}-line`); log(`RESULT ${how}: line about the restart ${LINE.test(l)} | ${short(l)}`); await q.leaveSettings(); await sleep(3000); await connect(); log('listed after the move ' + short(await rows()))
   if (how === 'none') { log(`on disk ${short(disk(name))}`); await end(); return }
   log('open on the server ' + short(await open(name, true))); await shown(`${how} moved, not restarted`)
-  if (how === 'save') { log('typed on the server ' + short(await typeIn('SERVER-TEXT '))); await q.ctrl('s', 83); await sleep(4000); log(`on disk after saving ${short(disk(name))}`) }
-  await end(); await start(tag, 'new'); await connect(); await sleep(6000); await open(name, false); const t = await shown(`${how} after the restart`); const l2 = await settingsLine(); await q.shot(`${how}-line-after`); await q.leaveSettings()
+  if (how === 'save') { log('typed on the server ' + short(await typeIn('SERVER-TEXT '))); await q.ctrl('s', 83); await sleep(4000); log(`on disk after saving ${short(disk(name))}`); await files(tag, 'save c, after saving') }
+  await end(); await start(tag, 'new'); await connect(); await sleep(6000); await open(name, false); await files(tag, `${how} d, after the restart`); const t = await shown(`${how} after the restart`); const l2 = await settingsLine(); await q.shot(`${how}-line-after`); await q.leaveSettings()
   log(`RESULT ${how}: after the restart the moved text shows ${t.includes('MOVED-TEXT')}, as recovered ${/\(recovered/.test(t)}, line about the restart ${LINE.test(l2)}, on disk ${short(disk(name))}`); await end()
 }
 export async function run(...hows) {
