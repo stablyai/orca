@@ -13,14 +13,18 @@ import {
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
 import { typedLinkStaysText } from './rich-markdown-typed-link'
-import { correctMarkInputRule } from '../schema/rich-markdown-mark-input-rule'
+import {
+  correctMarkInputRule,
+  delimiterBeforeLinkRule
+} from '../schema/rich-markdown-mark-input-rule'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
 }
 
 const GFM_AUTOLINK_START = /^(?:[a-z][a-z0-9+-]*:|www\.)/i
-const EMAIL_ADDRESS = /^[^\s@/]+@[^\s@/]+$/
+// GFM leaves `~` out of an email, so `~~` typed before one still opens strikethrough.
+const EMAIL_ADDRESS = /^[^\s@/~]+@[^\s@/]+$/
 
 // Linkify links any name ending in a TLD (README.md, lib.rs); GFM needs a scheme, www. or an email.
 function isGfmAutolinkText(text: string): boolean {
@@ -122,11 +126,12 @@ export const RichMarkdownLink = Link.extend({
       'addInputRules',
       { ...this, options: { ...this.options, markdownLinks: true } }
     )
-    return markdownRules().map((rule) => {
+    const typedLinkRules = markdownRules().map((rule) => {
       const { handler } = rule
       rule.handler = (props) => (typedLinkStaysText(props, this.type) ? null : handler(props))
       return correctMarkInputRule(rule, this.type, { checkDelimiters: false })
     })
+    return [delimiterBeforeLinkRule(this.type), ...typedLinkRules]
   },
   addPasteRules() {
     const rules = this.parent?.() ?? []

@@ -1,61 +1,50 @@
-import type { InputRule } from '@tiptap/core'
-import type { MarkType, Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { InputRule } from '@tiptap/core'
+import type { MarkType } from '@tiptap/pm/model'
+import type { EditorState } from '@tiptap/pm/state'
 
 type InputRuleProps = Parameters<InputRule['handler']>[0]
 
-const isProtectedMark = (mark: { type: { name: string } }): boolean =>
-  mark.type.name === 'link' || mark.type.name === 'code'
-
-/** Whether the range covers an inline leaf node: `%leaf%` placeholder text breaks position alignment. */
-export function rangeHasLeafNode(doc: ProseMirrorNode, from: number, to: number): boolean {
-  if (from >= to) {
-    return false
-  }
-  let leaf = false
-  doc.nodesBetween(from, to, (node) => {
-    if (!node.isText && node.isLeaf) {
-      leaf = true
-    }
-  })
-  return leaf
-}
-
-/** Whether text in the range already has a link or code mark, or the range covers an inline leaf node. */
-export function rangeHasProtectedContent(doc: ProseMirrorNode, from: number, to: number): boolean {
-  if (from >= to) {
-    return false
-  }
-  let protectedContent = false
-  doc.nodesBetween(from, to, (node) => {
-    if (!protectedContent) {
-      protectedContent = node.isText ? node.marks.some(isProtectedMark) : node.isLeaf
-    }
-  })
-  return protectedContent
-}
-
-/**
- * Tiptap deletes only the delimiters around the matched text, so check those ranges: an opening
- * delimiter inside a link or code label, or a closing delimiter inside a link or code span, would
- * delete a character that belongs to that mark.
- */
-function delimitersAreProtected(
-  doc: ProseMirrorNode,
+/** Whether the range has one of these marks from existing text; text typed next to a link joins that link. */
+export function rangeHasExistingMark(
+  { doc, storedMarks, selection }: EditorState,
   range: { from: number; to: number },
-  match: InputRuleProps['match']
+  types: string[]
 ): boolean {
-  const fullMatch = match[0]
+  if (range.from >= range.to) {
+    return false
+  }
+  const typingMarks = storedMarks ?? selection.$from.marks()
+  let found = false
+  doc.nodesBetween(range.from, range.to, (node) => {
+    found ||= node.marks.some(
+      (mark) => types.includes(mark.type.name) && !mark.isInSet(typingMarks)
+    )
+  })
+  return found
+}
+
+/** Whether a delimiter that Tiptap would delete is part of an existing link or code span. */
+function delimitersAreProtected({ state, range, match }: InputRuleProps): boolean {
   const label = match.at(-1)!
-  const labelStart = fullMatch.indexOf(label)
-  const labelEnd = labelStart + label.length
-  const startSpaces = fullMatch.search(/\S/)
-  const prefixFrom = range.from + startSpaces
-  const prefixTo = Math.min(range.from + labelStart, range.to)
-  const suffixFrom = Math.min(range.from + labelEnd, range.to)
-  return (
-    rangeHasProtectedContent(doc, prefixFrom, prefixTo) ||
-    rangeHasProtectedContent(doc, suffixFrom, range.to)
-  )
+  const labelFrom = range.from + match[0].indexOf(label)
+  const opening = { from: range.from + match[0].search(/\S/), to: labelFrom }
+  const closing = { from: labelFrom + label.length, to: range.to }
+  return [opening, closing].some((part) => rangeHasExistingMark(state, part, ['link', 'code']))
+}
+
+/** At the start of a block a typed delimiter would join the link after it and look like part of its label. */
+export function delimiterBeforeLinkRule(type: MarkType): InputRule {
+  return new InputRule({
+    find: /^[*_~]$/,
+    undoable: false,
+    handler: ({ state, range, match }) => {
+      if (type.isInSet(state.doc.nodeAt(range.to)?.marks ?? [])) {
+        state.tr
+          .insertText(match[0], range.from, range.to)
+          .removeMark(range.from, range.from + match[0].length, type)
+      }
+    }
+  })
 }
 
 /** Keeps Tiptap's typing rules for marks from changing the text around what they mark. */
@@ -77,10 +66,7 @@ export function correctMarkInputRule(
     ) {
       return null
     }
-    if (
-      rangeHasLeafNode(doc, range.from, range.to) ||
-      (checkDelimiters && delimitersAreProtected(doc, range, match))
-    ) {
+    if (checkDelimiters && delimitersAreProtected(props)) {
       return null
     }
     const marks = storedMarks ?? selection.$from.marks()

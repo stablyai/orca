@@ -149,6 +149,44 @@ describe('rich markdown emphasis shortcuts', () => {
     expect(markdown).toBe('see [\\_id](docs/id.md) and user\\_')
   })
 
+  it('still formats text typed around a link', () => {
+    const edited = (source: string, run: (editor: Editor) => void): string =>
+      withEditor(run, readMarkdown, source)
+    const typeAt = (editor: Editor, at: 'start' | 'end', text: string): void => {
+      editor.commands.setTextSelection(at === 'start' ? 1 : editor.state.doc.content.size - 1)
+      type(editor, text)
+    }
+    for (const mark of ['**', '~~']) {
+      const pastedUrl = edited('', (editor) => {
+        type(editor, `see ${mark}`)
+        editor.view.pasteText('https://e.com/x')
+        type(editor, `${mark} now`)
+      })
+      expect(pastedUrl).toBe(`see [${mark}https://e.com/x${mark} now](https://e.com/x)`)
+      const wholeLine = edited('[guide](docs/a.md) more', (editor) => {
+        typeAt(editor, 'start', mark)
+        typeAt(editor, 'end', mark)
+      })
+      expect(wholeLine).toBe(`${mark}[guide](docs/a.md) more${mark}`)
+    }
+    expect(edited('https://e.com/x', (editor) => typeAt(editor, 'end', ' and **b** ok'))).toBe(
+      '[https://e.com/x and **b** ok](https://e.com/x)'
+    )
+    expect(edited('[guide](docs/a.md)', (editor) => typeAt(editor, 'start', '**b** '))).toBe(
+      '**b** [guide](docs/a.md)'
+    )
+    expect(typed('~~a@b.com now~~ first')).toBe('~~a@b.com now~~ first')
+  })
+
+  it('makes an image from a typed alt text and a pasted url', () => {
+    const markdown = withEditor((editor) => {
+      type(editor, '![alt](')
+      editor.view.pasteText('https://e.com/a.png')
+      type(editor, ') first')
+    }, readMarkdown)
+    expect(markdown).toBe('![alt](https://e.com/a.png) first')
+  })
+
   it('applies the same rule to pasted text', () => {
     expect(pasted('timeout = 60 * 60 * 24 and a ** b ** c done')).toBe(
       'timeout = 60 * 60 * 24 and a ** b ** c done'

@@ -1,7 +1,7 @@
 import Image from '@tiptap/extension-image'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { RichMarkdownLink } from './rich-markdown-link-mark'
-import { rangeHasProtectedContent } from '../schema/rich-markdown-mark-input-rule'
+import { rangeHasExistingMark } from '../schema/rich-markdown-mark-input-rule'
 
 const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
@@ -10,13 +10,9 @@ export const RichMarkdownImage = Image.extend({
   addInputRules() {
     return (this.parent?.() ?? []).map((rule) => {
       const { handler } = rule
-      rule.handler = (props) => {
-        // The greedy image pattern spans earlier `![` text, which can swallow a link typed in between.
-        const { doc } = props.state
-        return rangeHasProtectedContent(doc, props.range.from, props.range.to)
-          ? null
-          : handler(props)
-      }
+      // The greedy image pattern spans earlier `![` text, which can swallow a link typed in between.
+      rule.handler = (props) =>
+        rangeHasExistingMark(props.state, props.range, ['link']) ? null : handler(props)
       return rule
     })
   },
