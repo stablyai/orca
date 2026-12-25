@@ -1,7 +1,6 @@
 // One navigation at a time — a rail pick or a diff reveal — pinned until it lands; rail picks and a subagent view's history page through one cancellable history loop.
 
 import { useCallback, useContext, useEffect } from 'react'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { latestAgentSessionContextClearSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -26,6 +25,7 @@ import { sequenceOfSlot } from './native-chat-waiting-row'
 import { nativeChatItemHistoryStep } from './native-chat-item-history-step'
 import { useNativeChatMessageReveal } from './use-native-chat-message-reveal'
 import { useNativeChatReadingPosition } from './use-native-chat-reading-position'
+import { useNativeChatQuestionOwner } from './use-native-chat-question-owner'
 import { useNativeChatQuestionCheckpoint } from './use-native-chat-question-checkpoint'
 import { useNativeChatNavigationActions } from './use-native-chat-navigation-actions'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
@@ -56,8 +56,6 @@ export type NativeChatNavigationOptions = {
   transcriptKey: string
   session: Pick<NativeChatLiveSession, 'sessionId' | 'readPhase' | 'readCurrent' | 'returnToLive'> &
     Partial<Pick<NativeChatLiveSession, 'beginQuestionLive' | 'olderHistoryGeneration'>>
-  hostId?: ExecutionHostId
-  workspaceId?: string
   isVisible: boolean
   loadEarlier: () => Promise<NativeChatOlderPageResult>
   offerManualPaging?: NativeChatOlderHistoryAutoload['offerManualPaging']
@@ -87,8 +85,6 @@ export function useNativeChatNavigation(options: NativeChatNavigationOptions) {
     subagentId,
     transcriptKey,
     session,
-    hostId,
-    workspaceId,
     isVisible,
     loadEarlier,
     offerManualPaging,
@@ -101,6 +97,7 @@ export function useNativeChatNavigation(options: NativeChatNavigationOptions) {
     readerAtEnd,
     scrollToBottom
   } = options
+  const { hostId, workspaceId } = useNativeChatQuestionOwner()
   const { issue, cancelRailJump, nextRequestId } = request
   const { sessionId, returnToLive, readPhase } = session
   const {

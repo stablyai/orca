@@ -64,7 +64,7 @@ export type WslHookRelayManagerDeps = {
   /** Recovery must not boot a distro the user shut down. */
   isDistroRunning: typeof isWslDistroRunning
   deferUntilRunning: typeof deferUntilWslDistroRunning
-  /** Starting a relay runs wsl.exe; only a running distro, or a user act's, may get one (E9). */
+  /** Starting a relay runs wsl.exe; only a running distro, or a user act's, may get one. */
   blockedForExec: typeof blockedWslDistroForExec
   spawnRelay: typeof spawnWslRelayProcess
   runInstall: typeof runWslInstallProcess

@@ -28,6 +28,7 @@ import {
 } from './viewport/virtualization/NativeChatTranscriptItems'
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
 import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
+import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
@@ -57,7 +58,6 @@ import { NativeChatPullRequestChangeContext } from './tools/pull-requests/Native
 import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-transcript-tail-row'
 import { useRereadWorkersOnNewRows } from './native-chat-workers-context'
 import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
-import { useNativeChatQuestionOwner } from './viewport/navigation/use-native-chat-question-owner'
 
 const NO_SLOTS: readonly NativeChatTranscriptSlot[] = []
 
@@ -73,6 +73,7 @@ export function NativeChatMessageList({
   railOutline = null,
   isVisible = true,
   isWorking,
+  queueSendsNext,
   expandSignal,
   workingStartedAt,
   settledTurns: journalSettledTurns,
@@ -87,7 +88,6 @@ export function NativeChatMessageList({
   structuredAttachments = false,
   workerChip
 }: NativeChatMessageListProps): React.JSX.Element {
-  const questionOwner = useNativeChatQuestionOwner()
   const receipts = useNativeChatQuestionReceipts(journalItems)
   const settledTurns = useNativeChatHeldSettledTurns(
     journalSettledTurns,
@@ -183,6 +183,7 @@ export function NativeChatMessageList({
     openedPullRequests: openedPullRequests.byTurn,
     expandedTurnKeys: expandedTurnIds,
     isWorking: working,
+    queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
     lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',
     subagentHeads: scope.heads,
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
@@ -281,7 +282,6 @@ export function NativeChatMessageList({
     subagentId,
     transcriptKey,
     session,
-    ...questionOwner,
     isVisible,
     loadEarlier: olderHistory.loadEarlier,
     offerManualPaging: olderHistory.offerManualPaging,

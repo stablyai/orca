@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path'
 import { resolveDaemonUnixSocketPath } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { isTransientConnectError } from './rust-pty-host-connect-errors'
 import { macTerminalHostIdentityArgs } from './mac-terminal-host-identity'
-import { isRecord } from './rust-pty-wire'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { isRecord } from '#shared/validation/record'
 
 const HOST_READY_TIMEOUT_MS = 8_000
 const HOST_CONNECT_TIMEOUT_MS = 5_000

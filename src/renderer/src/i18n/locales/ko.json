@@ -5697,8 +5697,6 @@
             "8c17d6786d": "창 닫기",
             "copyTerminalId": "터미널 ID 복사",
             "2cf85a6a55": "창 ID 복사",
-            "39809d152f": "제목 설정…",
-            "clearPaneTitle": "창 제목 지우기",
             "06c2b0f043": "창 크기 균등화",
             "98bccf4fa2": "터미널을 아래로 분할",
             "20e565d865": "터미널 오른쪽 분할",
@@ -7662,7 +7660,8 @@
           "deleteFailed": "Orca가 클라우드에서 이 항목을 삭제할 수 없습니다.",
           "deleted": "클라우드에서 삭제됨",
           "moreActions": "{{name}}에 대한 추가 작업",
-          "deletePackage": "클라우드에서 삭제"
+          "deletePackage": "클라우드에서 삭제",
+          "deleteWithLinks": "모든 링크와 함께 삭제"
         },
         "SkillSharedLinksView": {
           "loading": "공유 링크 로드 중…",
@@ -14069,6 +14068,7 @@
           "gitRefInvalid": "# 뒤의 버전이 올바른 태그, 브랜치 또는 커밋 이름이 아닙니다.",
           "gitRefNotFound": "이 저장소에는 {{value0}}(이)라는 태그나 브랜치가 없습니다.",
           "gitUnreachable": "이 저장소를 읽을 수 없습니다. URL과 Git 계정의 접근 권한을 확인하세요.",
+          "gitConnectionFailed": "연결하지 못했습니다. URL과 연결을 확인하세요.",
           "resolvedLatestTag": "최신 버전 {{value0}}(커밋 {{value1}})을 설치합니다.",
           "resolvedTag": "{{value0}}(커밋 {{value1}})을 설치합니다.",
           "resolvedBranch": "브랜치 {{value0}}의 현재 상태(커밋 {{value1}})를 설치합니다.",
@@ -16069,11 +16069,11 @@
             "a1f2c8d901": "보기"
           },
           "SourceControl": {
+            "1406954883": "모든 메모 지우기...",
             "memberPushSkipped": "로컬에 커밋했습니다. 다른 작업이 진행 중입니다. 작업이 끝나면 푸시하세요.",
             "memberReviewChanged": "저장소가 변경되었습니다. 새로고침하고 변경 사항을 검토한 후 다시 시도하세요.",
             "incompleteTaskIndex": "소스 제어에서 모든 변경 사항을 표시할 수 없습니다. 변경 범위를 줄이고 새로고침한 후 커밋하세요.",
             "createPrIntentReviewStaged": "스테이징된 변경 사항을 검토한 후 PR 만들기를 다시 시도하세요.",
-            "1406954883": "모든 메모 지우기...",
             "conflictsSection": "충돌",
             "cc05b2d088": "파일 탐색기에서 열기",
             "03194cfff4": "여기에서 연 충돌에서 파생된 로컬 세션 상태입니다.",
@@ -22669,9 +22669,6 @@
         "openTerminal": "터미널에서 응답",
         "recommended": "추천",
         "stepOf": "{{value0}}/{{value1}}",
-        "answered": "답변함",
-        "previous": "이전 질문",
-        "nextQuestion": "다음 질문",
         "back": "뒤로",
         "skipAndSubmit": "건너뛰고 제출",
         "questionStepLabel": "{{value0}}, {{value1}}/{{value2}}",
@@ -22964,7 +22961,10 @@
         "show": "보기",
         "role": {
           "generalPurpose": "범용"
-        }
+        },
+        "loadingSteps": "단계 로드 중…",
+        "earlierSteps": "이전 단계는 표시되지 않습니다",
+        "stepsUnread": "단계를 읽지 못했습니다"
       },
       "drop": {
         "messageTitle": "놓아서 이 메시지에 첨부",
@@ -24097,7 +24097,13 @@
         "elsewhereRow_one": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
         "elsewhereRowStatic_one": "{{chat}}, 워커 {{count}}개 실행 중",
         "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중",
-        "unknownAgent": "에이전트"
+        "unknownAgent": "에이전트",
+        "workflowCount_one": "워크플로 {{count}}개",
+        "workflowCount_other": "워크플로 {{count}}개",
+        "workflowsRegion": "워크플로",
+        "tasksRegion": "백그라운드 작업",
+        "doneCount": "{{count}}개 완료",
+        "workflowAgentCount": "에이전트 {{done}}/{{total}}"
       },
       "webhookSetup": {
         "heading": "웹훅 설정",
@@ -24402,6 +24408,23 @@
       },
       "groupMember": {
         "sendInRoom": "그룹 채팅에서 메시지를 보내세요."
+      },
+      "workflowRun": {
+        "failed": "실패",
+        "running": "실행 중",
+        "queued": "대기 중",
+        "stopped": "중지됨",
+        "unknown": "상태 알 수 없음",
+        "notRun": "실행되지 않음",
+        "done": "완료",
+        "failedCount": "{{count}}개 실패",
+        "runFailed": "실행 실패",
+        "progress": "배정된 에이전트 {{total}}개 중 {{done}}개 완료",
+        "unphased": "에이전트",
+        "more": "+{{count}}개 더",
+        "phaseTitle": "단계 {{index}}",
+        "phasePosition": "단계 {{position}}/{{phases}}",
+        "notListed": "목록에 없는 항목 {{count}}개"
       }
     },
     "tab": {
@@ -25422,6 +25445,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "이 스위치는 이 컴퓨터에만 적용됩니다. Orca가 WSL 또는 SSH로 설정한 서버는 익명 사용 데이터를 직접 보내지 않습니다. Orca 앱을 실행하는 다른 컴퓨터에는 자체 스위치가 있습니다.",
+        "diagnosticsThisComputer": "이 파일은 {{host}}이(가) 아닌 이 컴퓨터의 Orca를 다룹니다.",
         "loadFailed": "이 호스트의 설정을 불러오지 못했습니다.",
         "updateHostToChange": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
@@ -26826,6 +26851,7 @@
         "alreadyAdded": "{{distro}}은(는) 이미 호스트입니다.",
         "distroStopped": "목록을 읽은 후 {{distro}}이(가) 중지되었습니다. 시작하려면 “시작 및 추가”를 선택하세요.",
         "distroUnverifiable": "WSL이 {{distro}} 실행 여부에 응답하지 않았습니다. 목록을 새로고침하거나 대화 상자에서 추가하세요. 필요하면 시작합니다.",
+        "distroListUnavailable": "Windows에서 설치된 WSL 배포판 목록을 가져오지 못했습니다. 잠시 후 다시 시도하세요.",
         "wsl1": "{{distro}}은(는) Orca에서 더 이상 지원하지 않는 WSL 1을 사용합니다. Windows 터미널에서 다음 명령으로 WSL 2로 변환하세요: {{command}}",
         "notRegistered": "{{distro}}은(는) 설치된 WSL 배포판이 아닙니다. Windows 터미널에서 {{command}}을(를) 실행해 설치된 배포판을 확인하거나, 다시 설치한 후 재시도하세요.",
         "sshManaged": "{{distro}}에서 이미 “{{server}}”의 Orca 서버가 실행 중이며, 이 컴퓨터는 SSH로 해당 서버에 연결합니다. 먼저 해당 서버를 제거하세요. WSL 호스트로 옮기는 기능은 아직 지원되지 않습니다."
@@ -28076,7 +28102,7 @@
       "chatBillingDetail": "사용량 과금",
       "chatBillingShort": "GCP",
       "loginNow": "현재 agy 로그인",
-      "signedInUnread": "agy에 로그인되어 있습니다",
+      "signedInUnread": "로그인됨",
       "unreadDetail": "어떤 계정인지 보려면 계정을 표시하세요. macOS가 키체인 접근 허용을 요청할 수 있습니다.",
       "showAccount": "계정 표시",
       "agyCli": "agy CLI",
@@ -30300,7 +30326,9 @@
       "cancelled": "이동이 취소되었습니다. 이동된 항목이 없습니다.",
       "finishedEarlierMove": "Orca가 먼저 {{distro}}(으)로의 이전 이동을 완료했습니다. 창을 다시 로드한 후 이 이동을 다시 시작하세요.",
       "mappedDriveUnverifiable": "Orca가 일부 프로젝트가 저장된 드라이브 문자를 확인할 수 없습니다. 드라이브가 연결되어 있는지 확인한 뒤 다시 시도하세요.",
-      "nothingMovable": "이 프로젝트 중 아직 {{distro}} 호스트로 이동할 수 있는 항목이 없습니다. 각 항목에 이유가 표시됩니다."
+      "nothingMovable": "이 프로젝트 중 아직 {{distro}} 호스트로 이동할 수 있는 항목이 없습니다. 각 항목에 이유가 표시됩니다.",
+      "unsavedTextNotKept": "이동하면 다음 파일의 저장하지 않은 변경 사항을 유지할 수 없어 아무것도 이동하지 않았습니다. 파일을 저장하거나 닫은 후 다시 시도하세요:",
+      "windowNotSaved": "Orca 창이 저장하지 않은 텍스트를 제때 저장하지 못해 아무것도 이동하지 않았습니다. 다시 시도하세요."
     },
     "step": {
       "preparing": "준비 중",
@@ -30380,6 +30408,9 @@
       "distroReplacedRegistryUnreadable": "Windows의 WSL 배포판 목록을 읽지 못해 아무것도 이동하지 않았습니다. 호스트로 이동을 다시 선택하세요.",
       "distroReplacedMoveRunning": "{{distro}} 호스트로의 이동이 이미 진행 중입니다. 완료되면 호스트로 이동을 다시 선택하세요.",
       "deferred": "{{distro}} 호스트로의 이동을 마무리하는 중입니다. 일부 터미널 또는 채팅이 아직 사용 중입니다.",
+      "waitingConnectFailed": "Orca가 연결할 수 없어 {{distro}} 호스트로의 이동이 대기 중입니다.",
+      "waitingConnectOnLaunchOff": "실행 시 연결이 꺼져 있어 {{distro}} 호스트로의 이동이 대기 중입니다. 계속하려면 다시 확인을 선택하세요.",
+      "waitingTryFailed": "{{distro}} 호스트로 이동하려는 마지막 시도가 실패했습니다. 다시 시도하려면 다시 확인을 선택하세요.",
       "stuck": "{{distro}} 호스트로의 이전 이동이 아직 마무리되지 않았습니다.",
       "declined": "이 프로젝트를 이 컴퓨터로 되돌렸기 때문에 이동이 일시 중지되었습니다.",
       "stateLost": "{{distro}}에 대한 이전 선택 내용이 유실되어 Orca가 이 프로젝트를 자동으로 이동하지 않습니다.",
@@ -30465,6 +30496,11 @@
       "openSettings": "WSL 호스트 설정 열기",
       "driveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 프로젝트를 열지 않으며, 이 프로젝트에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "folderDriveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 이 폴더들에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다."
+    },
+    "typingLock": {
+      "title": "프로젝트 이동을 마무리하는 중…",
+      "giveBackTitle": "프로젝트를 다시 이동할 준비를 하는 중…",
+      "description": "저장하지 않은 텍스트는 유지됩니다. 잠시 후 다시 입력할 수 있습니다. 터미널과 채팅은 계속 실행됩니다."
     }
   },
   "automations": {
@@ -30874,7 +30910,7 @@
       "serveSimUnavailable": "serve-sim을 사용할 수 없습니다.",
       "serveSimNoEndpoints": "serve-sim이 스트림 엔드포인트를 반환하지 않았습니다.",
       "serveSimEndpointUnreachable": "serve-sim이 시작되었지만 스트림 엔드포인트에 연결할 수 없습니다.",
-      "deviceHubInputBlocked": "Xcode의 Device Hub가 이 시뮬레이터의 입력을 가져가서 탭과 입력이 전달되지 않습니다. Device Hub를 종료한 다음 시뮬레이터를 다시 연결하세요.",
+      "deviceHubInputBlocked": "Xcode의 Device Hub 또는 다른 자동화 도구가 이 시뮬레이터의 입력을 가져가서 탭과 입력이 전달되지 않을 수 있습니다. 해당 도구를 종료하고 시뮬레이터를 다시 연결하거나 에뮬레이터 창에서 입력 복구를 사용하세요.",
       "androidSdkMissing": "Android SDK를 찾을 수 없습니다. Android Studio를 설치하고 ANDROID_HOME을 설정하세요.",
       "adbUnavailable": "adb를 사용할 수 없습니다.",
       "noAndroidDevices": "Android 기기나 AVD를 찾을 수 없습니다. Android Studio에서 생성하세요.",
@@ -31003,6 +31039,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "프레임 없음"
+    },
+    "repair": {
+      "title": "{{device}}의 입력을 복구할까요?",
+      "description": "시뮬레이터의 시스템 UI를 다시 시작하고 실행 중인 앱을 닫으므로 저장하지 않은 앱 상태가 손실될 수 있습니다. 시뮬레이터는 켜진 상태로 유지됩니다.",
+      "action": "입력 복구",
+      "shared": "다른 워크스페이스도 이 시뮬레이터를 사용 중이며 연결이 끊어집니다.",
+      "restarted": "시뮬레이터의 입력 서비스를 다시 시작했습니다. 탭해서 입력이 작동하는지 확인하세요.",
+      "failed": "시뮬레이터 입력을 복구하지 못했습니다.",
+      "working": "입력을 복구하고 다시 연결하는 중…",
+      "open": "입력 복구…"
     }
   },
   "ephemeralVm": {
@@ -35672,6 +35718,7 @@
     "toolsLabel": "앱 도구",
     "workspaces": "워크스페이스",
     "more": "더 보기",
+    "resources": "리소스",
     "customize": "사용자 지정",
     "pageRegion": "페이지",
     "account": "계정",

@@ -43,6 +43,15 @@ const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
 const mountedLeases = new Set<CombinedDiffViewLease>()
 
+export function hasUnsavedCombinedDiffEdits(): boolean {
+  for (const memory of memoryByViewKey.values()) {
+    if (memory.view?.sections.some(hasUnsavedEdit)) {
+      return true
+    }
+  }
+  return false
+}
+
 function isMountedViewKey(viewKey: string): boolean {
   for (const lease of mountedLeases) {
     if (lease.viewKey === viewKey) {

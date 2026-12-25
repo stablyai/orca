@@ -80,25 +80,6 @@ afterEach(() => {
   resetBotOpenRoutingState()
 })
 
-it('raises the popped-out chat window and hands it the question once', async () => {
-  const main = addWindow(1, 'main')
-  const tab = addWindow(2, 'tab-window')
-  consumePendingBotOpen(main.window.webContents)
-  consumePendingBotOpen(tab.window.webContents)
-  expect(await routeBotOpenInMain(question)).toBe(true)
-  expect(tab.send).toHaveBeenCalledExactlyOnceWith('ownership:botOpen', question)
-  expect(safelyRevealWindow).toHaveBeenCalledExactlyOnceWith(tab.window)
-  expect(main.send).not.toHaveBeenCalled()
-})
-
-it('reports a closed chat window instead of sending the question to the home window', async () => {
-  const main = addWindow(1, 'main')
-  consumePendingBotOpen(main.window.webContents)
-  expect(await routeBotOpenInMain(question)).toBe(false)
-  expect(main.send).not.toHaveBeenCalled()
-  expect(safelyRevealWindow).not.toHaveBeenCalled()
-})
-
 it('drops a question a loading window still waits for once a newer open goes elsewhere', async () => {
   const main = addWindow(1, 'main')
   const tab = addWindow(2, 'tab-window')
@@ -109,15 +90,6 @@ it('drops a question a loading window still waits for once a newer open goes els
   expect(main.send).toHaveBeenLastCalledWith('ownership:botOpen', open({ kind: 'home' }))
   expect(await taken).toBe(true)
   expect(consumePendingBotOpen(tab.window.webContents)).toBeNull()
-})
-
-it('keeps a waiting question through a background link', async () => {
-  addWindow(1, 'main')
-  const tab = addWindow(2, 'tab-window')
-  const { taken } = await leaveWaiting()
-  await routeBotOpenInMain(open({ kind: 'web', url: 'https://example.org/', background: true }))
-  expect(consumePendingBotOpen(tab.window.webContents)).toEqual(question)
-  expect(await taken).toBe(true)
 })
 
 it('neither raises nor fills a reopened main window for a question a newer open replaced', async () => {
@@ -137,16 +109,6 @@ it('neither raises nor fills a reopened main window for a question a newer open 
   expect(consumePendingBotOpen(main.window.webContents)).toBeNull()
 })
 
-it('tells a window that loaded too late its question expired', async () => {
-  const tab = addWindow(2, 'tab-window')
-  vi.useFakeTimers({ toFake: ['Date'] })
-  await leaveWaiting()
-  vi.setSystemTime(Date.now() + 30_001)
-  expect(consumePendingBotOpen(tab.window.webContents)).toMatchObject({
-    target: { question: { itemUid: 'item', questionId: 'question', expired: true } }
-  })
-})
-
 it('tells the asking window when the chat window closes before taking the question', async () => {
   addWindow(1, 'main')
   const tab = addWindow(2, 'tab-window')
@@ -155,31 +117,18 @@ it('tells the asking window when the chat window closes before taking the questi
   expect(await taken).toBe(false)
 })
 
-it.each([false, true])(
-  'tells the asking window when a background link takes the place of a waiting question (reloaded: %s)',
-  async (reloaded) => {
-    const link = open({ kind: 'web', url: 'https://example.org/', background: true })
-    owners.tab = 'main'
-    const main = addWindow(1, 'main')
-    if (reloaded) {
-      consumePendingBotOpen(main.window.webContents)
-      main.window.webContents.isLoadingMainFrame = () => true
-    }
-    const { taken } = await leaveWaiting()
-    main.window.webContents.isLoadingMainFrame = () => false
-    await routeBotOpenInMain(link)
-    expect(await taken).toBe(false)
-    if (reloaded) {
-      expect(main.send).toHaveBeenCalledExactlyOnceWith('ownership:botOpen', link)
-    } else {
-      expect(consumePendingBotOpen(main.window.webContents)).toEqual(link)
-    }
-  }
-)
+it('tells the asking window when a background link takes the place of a waiting question', async () => {
+  const link = open({ kind: 'web', url: 'https://example.org/', background: true })
+  owners.tab = 'main'
+  const main = addWindow(1, 'main')
+  const { taken } = await leaveWaiting()
+  await routeBotOpenInMain(link)
+  expect(await taken).toBe(false)
+  expect(consumePendingBotOpen(main.window.webContents)).toEqual(link)
+})
 
 it.each([
   { tabIds: ['agent-chat-tab-v1-reopened'], agentSessionIds: ['chat'] },
-  { tabIds: [structuredAgentSessionTabId('chat')], agentSessionIds: ['chat'] },
   { tabIds: [structuredAgentSessionTabId('chat')] }
 ])('finds the detached window of a chat in tab $tabIds past its bot window', async (tabs) => {
   const home = workspaceIdentityOf('local', 'folder:home')

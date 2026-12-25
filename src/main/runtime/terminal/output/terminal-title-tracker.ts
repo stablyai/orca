@@ -5,10 +5,8 @@ import type { TerminalAgent } from '../../../../shared/agent-status/identity/ter
 import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { shouldEmitTitleFactForFrame } from './decorative-title-fact-emission'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
-import {
-  type TerminalTitleFactMeta,
-  createTerminalTitleTracker
-} from '../../../../shared/terminal/output/terminal-output-side-effects'
+import type { TerminalTitleFactMeta } from '../../../../shared/terminal/output/terminal-output-side-effects'
+import { createTerminalTitleTracker } from '../../../../shared/terminal/output/terminal-output-side-effects'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -30,6 +28,7 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
   protected abstract applyPtyProgramActivity(ptyId: string, activity: AgentStatus | null): void
 
   protected abstract onTitleAgentStatusChanged(): void
+  protected abstract hookReportsTurns(ptyId: string): boolean
   protected abstract nextTitleObservationSequence(): number
   abstract readLaunchedAgentForeground(
     ptyId: string,
@@ -42,7 +41,7 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
     isStoppedReversibly: (ptyId) => this.isStoppedReversibly(ptyId),
     readStatusRow: (paneKey) => this.getAgentStatusSnapshotForPaneFn?.(paneKey)[0],
     publishStatus: (event) => this.onTerminalAgentStatus?.(event),
-    recordFact: (ptyId, fact) => this.recordTerminalSideEffectFact(ptyId, fact)
+    recordFact: (ptyId, fact) => this.terminalSideEffects.record(ptyId, fact)
   })
 
   protected readonly screenIdle = new TerminalScreenIdle({
@@ -64,7 +63,7 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
   /** An exited agent can leave its title behind; with the shell proven in front, the pane shows its
    *  tab's default title until the next title arrives. */
   protected async clearAgentTitleAtShell(ptyId: string): Promise<void> {
-    const title = this.getTrackedDisplayTitleForPty(ptyId)
+    const title = this.terminalTitles.display(ptyId)
     const agent = title ? resolveTerminalTitlePolicyAgentType(title) : null
     if (agent === null) {
       return
@@ -98,30 +97,6 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
     this.onTitleAgentStatusChanged()
     this.mobileSessionTabsAgentStatusHeartbeat.observeSemanticTitle(ptyId)
     this.touchMobileSessionSnapshotsForPty(ptyId)
-  }
-
-  protected getUnpersistedTrackedTitleForPty(ptyId: string | null): string | null {
-    if (!ptyId || this.getTrackedRawTitleForPty(ptyId) !== null) {
-      return null
-    }
-    // Why: a manual title is authoritative until explicitly cleared with null.
-    const pty = this.ptysById.get(ptyId)
-    if (pty && pty.title !== null) {
-      return null
-    }
-    return this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.getLastNormalizedTitle() ?? null
-  }
-
-  /** Synthetic hook titles bypass both xterms; mobile snapshots must prefer main's tracker over serialized lastTitle. */
-  protected preferTrackedLastTitle<T extends { lastTitle?: string }>(
-    ptyId: string,
-    snapshot: T
-  ): T {
-    const tracked = this.getTrackedDisplayTitleForPty(ptyId)
-    if (!tracked) {
-      return snapshot
-    }
-    return { ...snapshot, lastTitle: tracked }
   }
 
   /** Decorative comparison key: only recognized agent titles fold spinner frames. */
@@ -173,7 +148,7 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
             if (live) {
               live.lastTitleFactAtMs = nowMs
             }
-            this.recordTerminalSideEffectFact(ptyId, {
+            this.terminalSideEffects.record(ptyId, {
               kind: 'title',
               normalizedTitle,
               rawTitle,
@@ -218,10 +193,16 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
         // main is the single byte parser for local/SSH PTYs; the renderer
         // store handler decides what the facts mean (notification policy).
         onAgentBecameWorking: () => {
-          this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-working' })
+          this.orchestrationMailboxPointerDelivery.holds.agentTurnChanged(ptyId)
+          this.terminalSideEffects.record(ptyId, { kind: 'agent-working' })
         },
         onAgentBecameIdle: (title, meta) => {
-          this.recordTerminalSideEffectFact(ptyId, {
+          // A stale title is a guess that the turn ended: an agent's own hook row knows better.
+          const outrankedGuess = meta?.staleWorkingTitleClear && this.hookReportsTurns(ptyId)
+          if (meta?.status !== 'permission' && !outrankedGuess) {
+            this.orchestrationMailboxPointerDelivery.holds.titleRested(ptyId)
+          }
+          this.terminalSideEffects.record(ptyId, {
             kind: 'agent-idle',
             title,
             ...(meta?.status ? { status: meta.status } : {}),
@@ -235,29 +216,29 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
           this.applyPtyProgramActivity(ptyId, activity)
         },
         onCommandStarted: () => {
-          this.noteCommandStarted(ptyId)
+          this.shellCommandMarks.noteStarted(ptyId)
           this.openCodeRunLifetime.onCommandStarted(ptyId)
         },
         onCommandFinished: (exitCode: number | null) => {
-          this.noteCommandFinished(ptyId, exitCode)
+          this.shellCommandMarks.noteFinished(ptyId, exitCode)
         },
         onBell: () => {
-          this.recordTerminalSideEffectFact(ptyId, { kind: 'bell' })
+          this.terminalSideEffects.record(ptyId, { kind: 'bell' })
         },
         onPrLink: (link: TerminalGitHubPRLink) => {
-          this.recordTerminalSideEffectFact(ptyId, { kind: 'pr-link', link })
+          this.terminalSideEffects.record(ptyId, { kind: 'pr-link', link })
         },
         // Why: hidden-delivery-gated views never see 2031 bytes; facts keep their theme registry truthful.
         onMode2031Subscribe: () => {
-          this.recordTerminalSideEffectFact(ptyId, { kind: '2031-subscribe' })
+          this.terminalSideEffects.record(ptyId, { kind: '2031-subscribe' })
         },
         onMode2031Unsubscribe: () => {
-          this.recordTerminalSideEffectFact(ptyId, { kind: '2031-unsubscribe' })
+          this.terminalSideEffects.record(ptyId, { kind: '2031-unsubscribe' })
         }
       },
       initialTitle !== null ? { initialTitle } : {}
     )
-    tracker.setTransientSideEffectScanningEnabled(this.terminalSideEffectConsumerAvailable)
+    tracker.setTransientSideEffectScanningEnabled(this.terminalSideEffects.hasConsumer)
     const entry: RuntimePtyTitleTrackerEntry = {
       tracker,
       applyingChunk: false,
@@ -276,5 +257,39 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
     }
     this.ptyTitleTrackersByPtyId.set(ptyId, entry)
     return entry
+  }
+
+  /** Synthetic title/bell frames update the stateless title path only, never emulator/tail/stats or the real escape scanner, which may hold a split OSC. Legacy byte delivery still applies when side effects are off. */
+  ingestSyntheticTitleFrame(ptyId: string, data: string): void {
+    const entry = this.getOrCreatePtyTitleTrackerEntry(ptyId)
+    entry.applyingChunk = true
+    entry.chunkTouchedSessionTabs = false
+    try {
+      entry.tracker.applySyntheticTitleFrame(data)
+    } finally {
+      entry.applyingChunk = false
+      this.terminalSideEffects.flushPending(ptyId, entry)
+    }
+    if (entry.chunkTouchedSessionTabs) {
+      this.touchMobileSessionSnapshotsForPty(ptyId)
+    }
+  }
+
+  /** When daemon scan authority thins output, suppress main transient scans of gapped bytes to avoid duplicate/phantom facts; titles remain main-owned. */
+  setPtyTransientFactDelegation(
+    ptyId: string,
+    delegated: boolean,
+    scanSeedAnsi?: string,
+    mode2031PendingSubscribe?: true
+  ): void {
+    const entry = this.getOrCreatePtyTitleTrackerEntry(ptyId)
+    entry.tracker.setTransientFactScanningSuppressed(delegated)
+    if (!delegated && scanSeedAnsi) {
+      // Seed scanner carry at authority handoff so a split escape cannot mint/swallow bells; suppress title scanning because titles were never delegated.
+      entry.tracker.handleChunk(scanSeedAnsi, {
+        titleScanData: '',
+        mode2031PendingSubscribe
+      })
+    }
   }
 }
