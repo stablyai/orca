@@ -16,6 +16,7 @@ import type { ManagedProviderProcess } from '../../provider-process/managed-prov
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 import type { DescendantTreeVerdict } from '../../pty/process-retirement/pty-descendant-exit-verification'
 import type { ProviderRelayStream } from './provider-relay-attachment'
+import { ProviderRelayCloseState } from './provider-relay-close-state'
 import { ProviderRelayHost } from './provider-relay-host'
 
 type ReprovingReaper = {
@@ -296,5 +297,51 @@ describe('daemon-side reclamation of unproven ended relays', () => {
     )
     expect(second.exit).not.toBeNull()
     expect(await settleWhen(() => host.list([relayId]).relays.length === 0)).toBe(true)
+  })
+})
+
+describe('ProviderRelayCloseState positive treeCloseProven tracking', () => {
+  it('omits treeCloseProven on natural exit without close and on selfExit with null tree', async () => {
+    const state = new ProviderRelayCloseState()
+    expect(state.listed.treeCloseProven).toBeUndefined()
+
+    const selfExitManaged = {
+      supervised: false,
+      child: { writerPid: undefined, groupVerdict: undefined },
+      close: async () => ({ root: 'exited' as const, tree: null, selfExit: true as const })
+    }
+    await state.close(
+      true,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: close reads only these ManagedProviderProcess members.
+      selfExitManaged as unknown as ManagedProviderProcess,
+      undefined
+    )
+    expect(state.listed.treeCloseUnproven).toBeUndefined()
+    expect(state.listed.treeCloseProven).toBeUndefined()
+  })
+
+  it('emits treeCloseProven only after explicit tree exit or reprove, and clears it if unproven', async () => {
+    const state = new ProviderRelayCloseState()
+    const exitedManaged = {
+      supervised: false,
+      child: { writerPid: undefined, groupVerdict: undefined },
+      close: async () => ({ root: 'exited' as const, tree: 'exited' as const })
+    }
+    await state.close(
+      true,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: close reads only these ManagedProviderProcess members.
+      exitedManaged as unknown as ManagedProviderProcess,
+      undefined
+    )
+    expect(state.listed.treeCloseProven).toBe(true)
+    expect(state.listed.treeCloseUnproven).toBeUndefined()
+
+    expect(state.proveTreeExited({ root: 'exited', tree: 'live' })).toBe(false)
+    expect(state.listed.treeCloseUnproven).toBe(true)
+    expect(state.listed.treeCloseProven).toBeUndefined()
+
+    expect(state.settleReprovedTree()).toBe(true)
+    expect(state.listed.treeCloseUnproven).toBeUndefined()
+    expect(state.listed.treeCloseProven).toBe(true)
   })
 })

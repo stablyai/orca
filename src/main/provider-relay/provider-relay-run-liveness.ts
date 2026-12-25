@@ -9,7 +9,6 @@ import { retainProviderRelayObservation, settleProviderRelay } from './provider-
 import {
   fenceOlderProviderRelayRunPlacements,
   forgetListedProviderRelayChat,
-  keptProviderRelay,
   keptProviderRelayAttachable,
   keptProviderRelayOutstanding,
   lookupProviderRelayInstance,
@@ -17,13 +16,16 @@ import {
   noteProviderRelayRunVerdict,
   providerRelayRunAskAwaitsProof,
   providerRelayRunAskCurrent,
-  providerRelayRunAskProvenGone,
   placeKeptProviderRelay,
   providerRelayMayKeep,
   providerRelayAgentReattachable,
   type ProviderRelayRunGoneProof,
   type ProviderRelayRunUnknownRequirement
 } from './provider-relay-launch-inventory'
+import {
+  adoptConcurrentGone,
+  keptSnapshotRecordsExit
+} from './provider-relay-run-liveness-settlement'
 import {
   providerRelayAttachedByOther,
   sharedProviderRelayPartEnded
@@ -236,10 +238,19 @@ async function decide(
   // table, a reused pid, a probe past its deadline). A root exit whose close left the tree
   // unproven is not such evidence: it falls through to the process proof below instead of
   // forgetting a possibly-live subtree.
-  if (client === null && keptSnapshotRecordsExit(record, placement)) {
+  if (client === null && keptSnapshotRecordsExit(record.sessionId, placement)) {
     settleProviderRelay(placement.daemon.instance, placement.relayId)
     forget()
-    return 'gone'
+    return {
+      verdict: 'gone',
+      goneProof: {
+        instance: placement.daemon.instance,
+        relayId: placement.relayId,
+        fresh: true,
+        treeCloseProven: true,
+        retention: 'all'
+      }
+    }
   }
   // Its daemon start can't answer: only proven process exit ends the run. A daemon can lose its
   // endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
@@ -290,57 +301,6 @@ async function decide(
     )
   }
   return { verdict: 'unknown', unknownReq: req }
-}
-
-/**
- * The app's kept row for this run's relay names the same relay under the now-unreachable start
- * and its snapshot already records the agent root's exit: that start saw the exit before it
- * died. A root exit whose close left the descendant tree unproven (treeCloseUnproven) is not
- * terminal evidence: the subtree may still be live under an unreachable start, so such a
- * snapshot never settles here — only both processes independently proven gone does.
- */
-function keptSnapshotRecordsExit(
-  record: ProviderRelayRunRecord,
-  placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
-): boolean {
-  const kept = keptProviderRelay(record.sessionId)
-  return (
-    kept !== undefined &&
-    kept.daemonInstance === placement.daemon.instance &&
-    kept.info.relayId === placement.relayId &&
-    kept.info.exit !== null &&
-    kept.info.treeCloseUnproven !== true
-  )
-}
-
-function adoptConcurrentGone(
-  chatKey: string,
-  ask: number | null,
-  req: ProviderRelayRunUnknownRequirement,
-  settleOwnRetention: () => void,
-  forget: () => void
-): DecideOutcome | null {
-  if (ask === null) {
-    return null
-  }
-  const prior = providerRelayRunAskProvenGone(
-    chatKey,
-    ask,
-    req.instance,
-    req.relayId,
-    req.requireTreeCloseProof,
-    req.requireFresh
-  )
-  if (!prior) {
-    return null
-  }
-  if (prior.retention === 'all') {
-    settleProviderRelay(req.instance, req.relayId)
-  } else if (prior.retention === 'observation') {
-    settleOwnRetention()
-  }
-  forget()
-  return { verdict: 'gone', goneProof: prior }
 }
 
 /**

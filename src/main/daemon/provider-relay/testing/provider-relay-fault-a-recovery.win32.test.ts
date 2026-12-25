@@ -5,8 +5,8 @@ import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProviderRelayHost } from '../provider-relay-host'
 
-// xiha 事项49 fault A 隔离恢复集成（收敛二轮1）：real Windows processes, no mocks for the daemon
-// side. An agent exits after output; the daemon keeps the ended relay (its exit was never
+// Isolated Windows recovery integration with real processes and no daemon-side mocks.
+// An agent exits after output; the daemon keeps the ended relay (its exit was never
 // collected by an app); a later app-side close — the same channel.close() the isolated-tree
 // settle path issues — must retire the relay so a fresh spawn can start in the same chat.
 describe.skipIf(process.platform !== 'win32')(
@@ -55,7 +55,7 @@ describe.skipIf(process.platform !== 'win32')(
 
     it('retires an exited relay on an app-side close so the chat can spawn again', async () => {
       const relayId = await spawnAgent(
-        'console.log("fault-a-output")\n' + 'setTimeout(() => process.exit(0), 50)\n',
+        'console.log("fault-a-output")\nsetTimeout(() => process.exit(0), 50)\n',
         'fault-a-chat'
       )
       // The agent exits naturally; the daemon keeps the ended relay listed for an app to collect.
@@ -90,7 +90,7 @@ describe.skipIf(process.platform !== 'win32')(
       // `reclaimable` requires spool.ackedSeq === nextSeq - 1, so with the line unacked a
       // finished-only close must refuse and keep the relay listed (fail-closed, no false recovery).
       const relayId = await spawnAgent(
-        'console.log("unacked-line")\n' + 'setTimeout(() => process.exit(0), 50)\n',
+        'console.log("unacked-line")\nsetTimeout(() => process.exit(0), 50)\n',
         'fault-a-unacked-chat'
       )
       await vi.waitFor(

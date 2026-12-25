@@ -43,6 +43,7 @@ import {
 vi.mock('./provider-relay-exit-probes', () => ({
   provenGone: () => Promise.resolve(false),
   agentProvenGone: () => Promise.resolve(false),
+  processesProvenGone: () => Promise.resolve('unproven'),
   cancelProviderRelayExitProbes: () => {}
 }))
 
@@ -558,10 +559,10 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     ).resolves.toBeNull()
   })
 
-  // xiha 事项49 fault A3/A5: unread output must never wedge a chat permanently. A Claude relay
-  // (not an opensEnded integration) whose agent exited with lines no app took refuses the next
-  // spawn fail-closed while its close is unproven, then the settlement's close retry proves the
-  // tree exited and the same send recovers — unread history blocks nothing permanently.
+  // Unread output must never wedge a chat permanently. A Claude relay (not an opensEnded
+  // integration) whose agent exited with lines no app took refuses the next spawn fail-closed
+  // while its close is unproven, then the settlement's close retry proves the tree exited and
+  // the same send recovers.
   it('recovers a send when an exited Claude relay keeps unread output, without a second writer beside it', async () => {
     registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
     const chatKey = `chat-unread-claude-${Date.now()}`
@@ -569,11 +570,7 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     let childStdout: PassThrough | null = null
     const { dir, host, calls } = await createTestHost({
       prefix: 'orca-relay-unread-claude-',
-      // One extra unproven close: with the A1 in-send settle (事项49), a first spawn-only send
-      // consumes a close and may settle; this arc checks the fail-closed refusal BEFORE any close
-      // proves the tree, then recovery via the reattach-style send.
       closeResults: [
-        { root: 'exited', tree: 'live' },
         { root: 'exited', tree: 'live' },
         { root: 'exited', tree: 'exited' }
       ],
@@ -583,62 +580,50 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
       }
     })
     const relayId = await spawnTestRelay(host, dir, chatKey)
-    childStdout!.write('{"type":"unread-tail"}\n')
     const record = relayedRecord(chatKey, relayId, 'claude', 'tok-unread')
     installProviderRelayRunGate((key) =>
       key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
     )
 
-    // Attach the kept relay once so the app's inventory holds it; its unread tail stays unacked.
     const initial = await launchRelayedProviderProcess(
       { command: '/usr/bin/claude', args: [], cwd: dir },
       { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
     )
     expect(initial).not.toBeNull()
-    await initial!.managed.close()
+    await initial!.keep!()
+    childStdout!.write('{"type":"unread-tail"}\n')
+    await turns()
+    await host.close(relayId, undefined)
     await turns()
     const listed = host.list([relayId]).relays[0]
     expect(listed.exit).not.toBeNull()
     expect(listed.treeCloseUnproven).toBe(true)
     expect(listed.ackedSeq).toBeLessThan(listed.nextSeq - 1)
 
-    // Fail-closed while the close is unproven: a spawn refuses, no second writer starts.
-    const trySend = () =>
-      launchRelayedProviderProcess(
-        { command: '/usr/bin/claude', args: [], cwd: dir },
-        { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
-      )
-    calls.length = 0
+    // Strict tree-close checks still keep the unproven exited relay fail-closed.
     await expect(
-      launchRelayedProviderProcess(
-        { command: '/usr/bin/claude', args: [], cwd: dir },
-        { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
-      )
-    ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
-    expect(calls).not.toContain('relayAttach')
+      providerRelayRunLiveness(record, { fresh: true, requireTreeCloseProof: true })
+    ).resolves.toBe('kept')
 
-    // The recovery send (reattach-like, as the app's rebind path runs) retries the close,
-    // proves the tree exited, settles the run gone, and clears the kept relay.
-    await expect(trySend()).resolves.toBeNull()
-    expect(calls).not.toContain('relayAttach')
-    expect(host.list([relayId]).relays).toHaveLength(0)
-
-    // The same send as a fresh spawn now starts: the unread tail wedged nothing permanently, and
-    // the fresh writer binds only the new relay it spawned (the old relay is already gone above).
+    // Under #61309, a normal spawn-only send settles the exited relay without attaching to it and
+    // starts a fresh writer cleanly.
     calls.length = 0
-    await expect(
-      launchRelayedProviderProcess(
-        { command: '/usr/bin/claude', args: [], cwd: dir },
-        { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
-      )
-    ).resolves.not.toBeNull()
+    const fresh = await launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
+    )
+    expect(fresh).not.toBeNull()
+    expect(fresh!.reattached).toBe(false)
+    expect(calls).toContain('relayClose')
     expect(calls).toContain('relaySpawn')
-    expect(calls).toContain('relayAttach')
+    expect(calls.indexOf('relayClose')).toBeLessThan(calls.indexOf('relaySpawn'))
+    expect(host.list(undefined, [chatKey]).relays.some((info) => info.relayId !== relayId)).toBe(
+      true
+    )
   })
 
-  // xiha 事项49 fault A5 (the incident's exact shape): a kept relay whose agent is dead but whose
-  // close is unproven (unread tail, tree unproven) settles once a close proves the tree exited —
-  // a send during the kept window refuses fail-closed, and the same send afterwards recovers.
+  // A kept relay whose agent exited with an unproven close and unread tail settles once a close
+  // proves the tree exited; strict checks keep it until then and recover afterwards.
   it('settles a kept relay with unread output once its close proves the tree exited', async () => {
     registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
     const chatKey = `chat-dead-pid-unread-${Date.now()}`
@@ -656,7 +641,6 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
       }
     })
     const relayId = await spawnTestRelay(host, dir, chatKey)
-    childStdout!.write('{"type":"pending-tail"}\n')
     const record = relayedRecord(chatKey, relayId, 'claude', 'tok-dead-pid')
     installProviderRelayRunGate((key) =>
       key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
@@ -666,25 +650,27 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
       { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
     )
     expect(initial).not.toBeNull()
-    await initial!.managed.close()
-    // The close left the run kept (dead agent, unproven tree, unread tail). A next send asks the
-    // run gate again, which re-lists the relay into the inventory before refusing; the inventory
-    // row (not the raw record) is what settlement consumes.
-    await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('kept')
-    const kept = keptProviderRelay(chatKey)!
-    // Settlement of an exited, unattachable relay with unread output retries the close; once it
-    // proves the tree exited (second close result) the run settles gone and the relay is removed.
+    await initial!.keep!()
+    childStdout!.write('{"type":"pending-tail"}\n')
+    await turns()
+    await host.close(relayId, undefined)
+    await turns()
     await expect(
-      settleEndedKeptProviderRelay(chatKey, kept!, { connected: true })
+      providerRelayRunLiveness(record, { fresh: true, requireTreeCloseProof: true })
+    ).resolves.toBe('kept')
+    const kept = keptProviderRelay(chatKey)!
+    await expect(
+      settleEndedKeptProviderRelay(chatKey, kept!, {
+        connected: true,
+        requireTreeCloseProof: true
+      })
     ).resolves.toBeNull()
     expect(keptProviderRelay(chatKey)).toBeUndefined()
     expect(host.list([relayId]).relays).toHaveLength(0)
   })
 
-  // xiha 事项49 fault A1: a spawn-only provider (Claude never reattaches) must not refuse a send
-  // forever when its kept relay's agent is already exit-proven. The same single send settles the
-  // dead relay (close reties prove the tree) and then starts fresh; a relay the close can't prove
-  // still refuses fail-closed.
+  // A spawn-only provider (Claude never reattaches) settles an exit-proven kept relay and starts
+  // fresh in one send; a relay that cannot settle still refuses fail-closed.
   it('lets a spawn-only send settle an exit-proven kept relay and start fresh in one send', async () => {
     registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
     const chatKey = `chat-spawn-settle-${Date.now()}`
@@ -702,21 +688,26 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
       }
     })
     const relayId = await spawnTestRelay(host, dir, chatKey)
-    childStdout!.write('{"type":"unread-tail"}\n')
     const record = relayedRecord(chatKey, relayId, 'claude', 'tok-spawn-settle')
     installProviderRelayRunGate((key) =>
-      key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
+      key === chatKey
+        ? providerRelayRunLiveness(record, { fresh: true, requireTreeCloseProof: true })
+        : Promise.resolve('gone')
     )
     const initial = await launchRelayedProviderProcess(
       { command: '/usr/bin/claude', args: [], cwd: dir },
       { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
     )
     expect(initial).not.toBeNull()
-    await initial!.managed.close()
-    // The run asks its gate again (as its next send does): kept again, row placed.
-    await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('kept')
+    await initial!.keep!()
+    childStdout!.write('{"type":"unread-tail"}\n')
+    await turns()
+    await host.close(relayId, undefined)
+    await turns()
+    await expect(
+      providerRelayRunLiveness(record, { fresh: true, requireTreeCloseProof: true })
+    ).resolves.toBe('kept')
 
-    // The send itself (spawn-only, no reattach step anywhere) settles and starts fresh.
     calls.length = 0
     const fresh = await launchRelayedProviderProcess(
       { command: '/usr/bin/claude', args: [], cwd: dir },
@@ -725,55 +716,33 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(fresh).not.toBeNull()
     expect(calls).toContain('relayClose')
     expect(host.list([relayId]).relays).toHaveLength(0)
-    // The fresh writer runs beside nothing: the old relay is gone before its spawn admitted.
   })
 
-  it('still refuses a spawn-only send while the close cannot prove the tree exited', async () => {
+  it('still refuses a spawn-only send while the kept relay is still live or attachable', async () => {
     registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
     const chatKey = `chat-spawn-refuse-${Date.now()}`
     chatKeys.push(chatKey)
-    let childStdout: PassThrough | null = null
-    const { dir, host } = await createTestHost({
+    const { dir, host, calls } = await createTestHost({
       prefix: 'orca-relay-spawn-refuse-',
-      closeResults: [
-        { root: 'exited', tree: 'live' },
-        { root: 'exited', tree: 'live' }
-      ],
-      keepStdoutOpenOnExit: true,
-      onCreated: (stdout) => {
-        childStdout = stdout
-      }
+      closeResults: [{ root: 'live', tree: 'live' }]
     })
     const relayId = await spawnTestRelay(host, dir, chatKey)
-    childStdout!.write('{"type":"unread-tail"}\n')
     const record = relayedRecord(chatKey, relayId, 'claude', 'tok-spawn-refuse')
     installProviderRelayRunGate((key) =>
       key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
     )
-    const initial = await launchRelayedProviderProcess(
-      { command: '/usr/bin/claude', args: [], cwd: dir },
-      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
-    )
-    expect(initial).not.toBeNull()
-    await initial!.managed.close()
     await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('kept')
-    // The close's own detach settles asynchronously; the refusal itself must be fail-closed either
-    // way, and once it lands the relay stays listed but attached to no one.
-    await vi.waitFor(() => {
-      const listed = host.list([relayId]).relays[0]
-      expect(listed).toBeDefined()
-      expect(listed?.attached ?? false).toBe(false)
-    })
 
-    // The tree never proves exited: fail-closed, the send refuses and nothing starts beside it.
+    calls.length = 0
     await expect(
       launchRelayedProviderProcess(
         { command: '/usr/bin/claude', args: [], cwd: dir },
         { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
       )
     ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+    expect(calls).not.toContain('relaySpawn')
     expect(host.list([relayId]).relays).toHaveLength(1)
-    expect(host.list([relayId]).relays[0].attached).toBe(false)
+    expect(host.list([relayId]).relays[0].exit).toBeNull()
   })
 
   // fault-A review: two spawn-only sends of the same chat fired concurrently would each settle

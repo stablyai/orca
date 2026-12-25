@@ -33,12 +33,13 @@ import {
   turns
 } from './provider-relay-ended-settlement-fixtures'
 
-import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
+import { processesProvenGone } from './provider-relay-exit-probes'
 // #57697: on this host the process probes can never complete their proof (no start-time
 // table, a reused pid, or a probe past its deadline), so every probe reports 'unproven'.
 vi.mock('./provider-relay-exit-probes', () => ({
   provenGone: vi.fn(async () => false),
   agentProvenGone: vi.fn(async () => false),
+  processesProvenGone: vi.fn(async () => 'unproven'),
   cancelProviderRelayExitProbes: vi.fn()
 }))
 
@@ -78,8 +79,10 @@ describe('kept-relay settlement when the daemon instance dies', () => {
     })
     const relayId = await spawnTestRelay(host, dir, chatKey)
     const record = relayedRecord(chatKey, relayId, 'claude', 'tok-dead-daemon')
-    installProviderRelayRunGate((key) =>
-      key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
+    installProviderRelayRunGate((key, options) =>
+      key === chatKey
+        ? providerRelayRunLiveness(record, { fresh: true, ...options })
+        : Promise.resolve('gone')
     )
 
     const initial = await launchRelayedProviderProcess(
@@ -90,9 +93,10 @@ describe('kept-relay settlement when the daemon instance dies', () => {
     await initial!.managed.close()
     await turns()
 
-    // The start is still live: its own word records the relay (ended, close unproven) into the
-    // app's kept row. That row is the app's last word from a live start.
-    await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('kept')
+    // Under #61309, strict tree-close checks keep the exited unproven relay in the kept row.
+    await expect(
+      providerRelayRunLiveness(record, { fresh: true, requireTreeCloseProof: true })
+    ).resolves.toBe('kept')
     expect(keptProviderRelay(chatKey)).toBeDefined()
 
     // The daemon start dies: the channel's identity no longer names it, and the probes on this
@@ -111,7 +115,10 @@ describe('kept-relay settlement when the daemon instance dies', () => {
 
     await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('unknown')
     await expect(
-      settleEndedKeptProviderRelay(chatKey, relay, { connected: false })
+      settleEndedKeptProviderRelay(chatKey, relay, {
+        connected: false,
+        requireTreeCloseProof: true
+      })
     ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
     expect(keptProviderRelay(chatKey)).toBeDefined()
   })
@@ -185,8 +192,10 @@ describe('kept-relay settlement when the daemon instance dies', () => {
     await initial!.managed.close()
     await turns()
 
-    // The live start's own word records the relay into the kept row (ended, close unproven).
-    await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('kept')
+    // Under #61309, strict tree-close checks record the exited unproven relay into the kept row.
+    await expect(
+      providerRelayRunLiveness(record, { fresh: true, requireTreeCloseProof: true })
+    ).resolves.toBe('kept')
 
     // The start dies. Its unproven tree is not terminal evidence on this host: the send refuses
     // instead of settling the kept relay and starting a second writer, and the kept row survives
@@ -299,9 +308,7 @@ describe('kept-relay settlement when the daemon instance dies', () => {
     // The start dies. Earlier tests' daemon-proof answers are cached for 2 s; let them lapse so
     // this send's proof — the one that completes — is what settles the run.
     setInstance('daemon-start-new')
-    await new Promise((resolve) => setTimeout(resolve, 2_100))
-    vi.mocked(provenGone).mockResolvedValueOnce(true)
-    vi.mocked(agentProvenGone).mockResolvedValueOnce(true)
+    vi.mocked(processesProvenGone).mockResolvedValueOnce('daemon-and-agent-gone')
     const spawned = await launchRelayedProviderProcess(
       { command: '/usr/bin/claude', args: [], cwd: dir },
       { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
@@ -319,5 +326,75 @@ describe('kept-relay settlement when the daemon instance dies', () => {
 
     await spawned!.managed.close()
     await turns()
+  })
+
+  it('keeps a natural root exit without treeCloseProven unknown under an unreachable daemon', async () => {
+    registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
+    const chatKey = `chat-dead-daemon-natural-${Date.now()}`
+    chatKeys.push(chatKey)
+    const { dir, host, client, setInstance } = await createTestHost({
+      prefix: 'orca-relay-dead-daemon-natural-',
+      closeResults: [{ root: 'exited', tree: 'exited' }],
+      keepStdoutOpenOnExit: true
+    })
+    const relayId = await spawnTestRelay(host, dir, chatKey)
+    const record = relayedRecord(chatKey, relayId, 'claude', 'tok-dead-natural')
+    const baseInfo = host.list([relayId]).relays[0]
+    const channel = providerRelayChannel(client)
+    const ask = beginProviderRelayRunAsk(chatKey)
+    await placeKeptProviderRelay(
+      chatKey,
+      {
+        channel,
+        info: {
+          ...baseInfo,
+          exit: { code: 0, signal: null },
+          treeCloseUnproven: undefined,
+          treeCloseProven: undefined
+        },
+        daemonInstance: INSTANCE,
+        reportsOutputEnded: true
+      },
+      ask
+    )
+
+    setInstance('daemon-start-new')
+    await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('unknown')
+    expect(keptProviderRelay(chatKey)).toBeDefined()
+  })
+
+  it('converges a kept row with exit and positive treeCloseProven under an unreachable daemon', async () => {
+    registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
+    const chatKey = `chat-dead-daemon-pos-proven-${Date.now()}`
+    chatKeys.push(chatKey)
+    const { dir, host, client, setInstance } = await createTestHost({
+      prefix: 'orca-relay-dead-daemon-pos-proven-',
+      closeResults: [{ root: 'exited', tree: 'exited' }],
+      keepStdoutOpenOnExit: true
+    })
+    const relayId = await spawnTestRelay(host, dir, chatKey)
+    const record = relayedRecord(chatKey, relayId, 'claude', 'tok-dead-pos-proven')
+    const baseInfo = host.list([relayId]).relays[0]
+    const channel = providerRelayChannel(client)
+    const ask = beginProviderRelayRunAsk(chatKey)
+    await placeKeptProviderRelay(
+      chatKey,
+      {
+        channel,
+        info: {
+          ...baseInfo,
+          exit: { code: 0, signal: null },
+          treeCloseUnproven: undefined,
+          treeCloseProven: true
+        },
+        daemonInstance: INSTANCE,
+        reportsOutputEnded: true
+      },
+      ask
+    )
+
+    setInstance('daemon-start-new')
+    await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('gone')
+    expect(keptProviderRelay(chatKey)).toBeUndefined()
   })
 })

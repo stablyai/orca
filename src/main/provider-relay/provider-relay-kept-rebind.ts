@@ -1,9 +1,7 @@
 import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
-// xiha 事项49 fault A4: a refusal the person cannot act on reads as a dead end. Each variant names
-// the moves that actually clear it (save work; quit Orca the ordinary way; restart interactively),
-// never a passive wait for a reconnect that no restart performs. xiha 收敛二轮2: this refusal does
-// NOT prove the agent is gone, and unknown/kept does not identify a stale daemon generation, so the
-// copy never names ending any process — quitting Orca normally lets Orca reclaim its own daemon.
+// Name the recovery steps the user can take rather than telling them to wait passively for a
+// reconnect. An unreachable/kept verdict does not prove the agent exited or identify a stale daemon
+// generation, so the copy never asks the user to terminate Orca processes by hand.
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 const KEPT_UNREACHABLE_START_DETAIL =
   "Orca can't reach this chat's agent, which may still be running, so it won't start a second one. Save your work, quit Orca the ordinary way (not from a shell), then reopen it from the desktop — Start menu or a shortcut — and send again. If the refusal persists, update Orca or contact support with Orca's logs (Help > Show Logs); don't end any Orca process by hand."
