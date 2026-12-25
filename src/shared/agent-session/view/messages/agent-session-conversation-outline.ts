@@ -87,6 +87,10 @@ export function nativeChatUserMessagePreview(
 
 const replies = new WeakMap<readonly NativeChatBlock[], string>()
 
+function plainLine(markdown: string): string {
+  return stripInlineMarkdown(markdown).replace(/\s+/g, ' ').trim()
+}
+
 /** An assistant message as preview prose: fenced code, directive lines, rules and markdown markers
  *  dropped, cut to the preview cap. */
 export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string {
@@ -94,31 +98,38 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   if (cached !== undefined) {
     return cached
   }
-  const lines: string[] = []
+  const paragraphs: string[] = []
+  let inParagraph = false
   let length = 0
   const fences = createMarkdownFenceTracker()
   // Lazily, stopping at the cap: a reply can be many thousands of lines.
   for (const raw of iterateProcessOutputLines(deriveNativeChatRowContent(blocks).markdown)) {
     const line = raw.trim()
+    const continues = inParagraph
+    inParagraph = false
     if (fences.consume(line) || fences.insideFence) {
       continue
     }
     if (isNativeChatDirectiveLine(raw)) {
       continue
     }
-    const plain = stripInlineMarkdown(line.replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, ''))
-      .replace(/\s+/g, ' ')
-      .trim()
+    const text = line.replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, '')
+    const plain = plainLine(text)
     if (!/[\p{L}\p{N}]/u.test(plain)) {
       continue
     }
-    lines.push(plain)
+    // Bold can wrap onto the next line, so a paragraph's marks are paired over all its lines.
+    paragraphs.push(continues && text === line ? `${paragraphs.pop()}\n${text}` : text)
+    inParagraph = true
     length += plain.length + 1
     if (length > AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS) {
       break
     }
   }
-  const prose = truncateOutlinePreview(lines.join(' '), AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS)
+  const prose = truncateOutlinePreview(
+    paragraphs.map(plainLine).join(' '),
+    AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS
+  )
   replies.set(blocks, prose)
   return prose
 }
