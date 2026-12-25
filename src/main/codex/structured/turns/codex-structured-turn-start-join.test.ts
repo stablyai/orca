@@ -284,16 +284,18 @@ it.each([
   { effort: 'minimal', supportsMinimal: false, delayed: true, expected: 'medium' },
   { effort: 'minimal', supportsMinimal: true, delayed: false, expected: 'minimal' },
   { effort: 'low', supportsMinimal: false, delayed: true, expected: 'low' },
-  { effort: 'minimal', supportsMinimal: false, delayed: false, expected: 'medium' }
+  { effort: 'minimal', supportsMinimal: false, delayed: false, expected: 'medium' },
+  { effort: 'low', delayed: false, expected: 'low' },
+  { effort: 'minimal', supportsMinimal: false, delayed: false, expected: 'minimal', unlisted: true }
 ])(
   'sends $expected on the first kickoff and retry for a saved $effort',
-  async ({ effort, supportsMinimal, delayed, expected }) => {
+  async ({ effort, supportsMinimal, delayed, expected, unlisted }) => {
     running.turnId = null
     const writes: Record<string, unknown>[] = []
     const models = {
       data: [
         {
-          model: 'test-model',
+          model: unlisted ? 'other-model' : 'test-model',
           isDefault: true,
           defaultReasoningEffort: 'medium',
           supportedReasoningEfforts: ['low', 'medium', ...(supportsMinimal ? ['minimal'] : [])].map(
@@ -307,12 +309,16 @@ it.each([
     const host = {
       threadId: 'thread',
       options: new Map<string, string>(),
+      reportedOptions: { model: 'test-model', effort },
       dispatchEchoes: createCodexDispatchEchoes(),
       turnOpenWaits: { wait: async () => undefined },
       connection: {
         request: async (method: string, params: Record<string, unknown> = {}) => {
           if (method === 'model/list') {
             catalogRequested.resolve()
+            if (supportsMinimal === undefined) {
+              throw new Error('catalog unavailable')
+            }
             return catalog
           }
           writes.push(params)
@@ -339,6 +345,7 @@ it.each([
       }
       await send
     }
+    expect(host.reportedOptions.effort).toBe(expected)
     expect(writes).toMatchObject(
       ['first', 'retry'].map((id) => ({
         clientUserMessageId: id,
@@ -347,5 +354,40 @@ it.each([
         collaborationMode: { settings: { model: 'test-model', reasoning_effort: expected } }
       }))
     )
+  }
+)
+
+it.each([false, true])(
+  'steers without waiting on a running turn (opens during listing: %s)',
+  async (opensDuringListing) => {
+    running.turnId = opensDuringListing ? null : 'live'
+    const methods: string[] = []
+    const catalogRequested = Promise.withResolvers<void>()
+    const catalog = Promise.withResolvers<unknown>()
+    const host = {
+      threadId: 'thread',
+      options: new Map<string, string>(),
+      dispatchEchoes: createCodexDispatchEchoes(),
+      turnOpenWaits: { wait: async () => undefined },
+      connection: {
+        request: async (method: string) => {
+          methods.push(method)
+          if (method === 'model/list') {
+            catalogRequested.resolve()
+            return catalog.promise
+          }
+          return { turn: { id: 'live' } }
+        }
+      }
+    }
+    const send = startCodexTurn(host, {
+      body: { ...body, origin: 'bot-created' },
+      clientMessageId: 'kickoff'
+    })
+    await Promise.race([send, catalogRequested.promise])
+    running.turnId = 'live'
+    catalog.resolve({ data: [] })
+    expect(await send).toEqual({ turnId: 'live', via: 'steer' })
+    expect(methods).toEqual(opensDuringListing ? ['model/list', 'turn/steer'] : ['turn/steer'])
   }
 )

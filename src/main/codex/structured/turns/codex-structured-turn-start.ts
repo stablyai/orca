@@ -6,12 +6,13 @@ import {
   codexMessageInputOptions,
   compileCodexMessageOptions
 } from '../../../../shared/agent-session/options/codex-message-compiler'
-import { steerCodexTurn } from './codex-structured-turn-steer'
+import { steerCodexTurn, steerRunningCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import {
   codexKickoffEffort,
   readCodexKickoffModels,
+  settleCodexKickoffEffort,
   turnInputFor,
   withCodexEffort
 } from './codex-structured-message-options'
@@ -26,7 +27,7 @@ import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-ses
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
+import { codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
 type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
@@ -57,25 +58,17 @@ export async function startCodexTurn(
     host.dispatchEchoes.disarm(input.clientMessageId)
     refuseLiveInput()
   }
-  const kickoffModels =
-    input.body.origin === 'bot-created' ? await readCodexKickoffModels(host, input) : undefined
-  let runningTurnId: string | null
-  try {
-    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-    runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
-  } catch (error) {
-    host.dispatchEchoes.disarm(input.clientMessageId)
-    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-    throw error
-  }
-  let steered = steerable(runningTurnId) ? await steerCodexTurn(host, runningTurnId, input) : null
-  // Retry steering once if another turn opened during the refused request.
-  const runningSince = steered ? undefined : [...(host.activeTurnIds ?? [])].at(-1)
-  if (steerable(runningSince) && runningSince !== runningTurnId) {
-    steered = await steerCodexTurn(host, runningSince, input)
-  }
+  const steered = await steerRunningCodexTurn(host, input)
   if (steered) {
     return steered
+  }
+  const kickoffModels =
+    input.body.origin === 'bot-created' ? await readCodexKickoffModels(host, input) : undefined
+  if (input.body.origin === 'bot-created') {
+    const openedWhileListing = await steerRunningCodexTurn(host, input)
+    if (openedWhileListing) {
+      return openedWhileListing
+    }
   }
   let previousApplied = host.appliedTurnOptions
   let previousInput = host.appliedTurnInputOptions
@@ -230,7 +223,7 @@ export async function startCodexTurn(
   if (resetEffort) {
     previousApplied = withCodexEffort(previousApplied ?? {}, undefined)
     previousInput = withCodexEffort(previousInput ?? {}, undefined)
-    host.options.delete('effort')
+    settleCodexKickoffEffort(host, requestControls.model, requested.effort)
   }
   host.appliedTurnOptions = { ...previousApplied, ...requested }
   host.appliedTurnInputOptions = codexMessageInputOptions(

@@ -34,9 +34,7 @@ export async function readCodexKickoffModels(host: CodexTurnHost, input: CodexTu
     }
     return host.connection.request('model/list', params, { timeoutMs })
   })
-  return (
-    (await waitForPromiseWithSignal(listing, input.signal).catch(() => undefined))?.models ?? []
-  )
+  return (await waitForPromiseWithSignal(listing, input.signal).catch(() => undefined))?.models
 }
 
 export function codexKickoffEffort(
@@ -44,15 +42,29 @@ export function codexKickoffEffort(
   model: string | undefined,
   effort: string | undefined
 ): string | undefined {
-  if (!models || effort === undefined) {
+  if (!models || model === undefined || effort === undefined) {
     return effort
   }
-  const row = models.find((entry) => (model === undefined ? entry.isDefault : entry.id === model))
-  const offered = row?.effortsKnown === false ? [] : row?.efforts
+  const row = models.find((entry) => entry.id === model)
+  if (!row || row.effortsKnown === false) {
+    return effort
+  }
+  const offered = row.efforts
   if (offered?.some((choice) => choice.value === effort)) {
     return effort
   }
   return offered?.find((choice) => choice.value === row?.defaultEffort)?.value
+}
+
+export function settleCodexKickoffEffort(
+  host: CodexTurnHost,
+  model: string | undefined,
+  effort: string | undefined
+): void {
+  host.options.delete('effort')
+  if (host.reportedOptions && host.reportedOptions.model === model) {
+    host.reportedOptions.effort = effort
+  }
 }
 
 export function withCodexEffort<T extends string | undefined>(

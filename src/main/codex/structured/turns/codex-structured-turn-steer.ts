@@ -3,11 +3,11 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import type { CodexTurnHost } from './codex-structured-turn-contract'
+import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { turnInputFor } from './codex-structured-message-options'
-import { waitForCodexTurnEnd } from './codex-structured-turn-open-wait'
+import { codexRunningOrOpeningTurn, waitForCodexTurnEnd } from './codex-structured-turn-open-wait'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
@@ -91,4 +91,25 @@ export async function steerCodexTurn(
     }
     throw error
   }
+}
+
+export async function steerRunningCodexTurn(host: CodexTurnHost, input: CodexTurnInput) {
+  const steerable = (id: string | null | undefined): id is string =>
+    Boolean(id && !host.abortedTurnIds?.has(id))
+  let runningTurnId: string | null
+  try {
+    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
+  } catch (error) {
+    host.dispatchEchoes.disarm(input.clientMessageId)
+    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    throw error
+  }
+  let steered = steerable(runningTurnId) ? await steerCodexTurn(host, runningTurnId, input) : null
+  // Retry steering once if another turn opened during the refused request.
+  const runningSince = steered ? undefined : [...(host.activeTurnIds ?? [])].at(-1)
+  if (steerable(runningSince) && runningSince !== runningTurnId) {
+    steered = await steerCodexTurn(host, runningSince, input)
+  }
+  return steered
 }

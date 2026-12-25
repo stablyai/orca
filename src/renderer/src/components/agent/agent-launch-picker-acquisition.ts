@@ -191,17 +191,16 @@ class AgentPickerAcquisition {
     }
     if (!catalog) {
       clearAgentPickerJobDemand(job)
-      return
     }
     delete job.relist
     // An open picker waits on a running listing, and again when a wait used its whole budget.
     const refresh =
       !signal.aborted &&
       this.observers.size > 0 &&
-      (catalog.waitExpired === true || catalog.listingInProgress === true)
+      (catalog?.waitExpired === true || catalog?.listingInProgress === true)
     this.entries = updateAgentPickerCatalog(this.entries, job, {
-      catalog,
-      catalogRead: refresh ? 'pending' : 'settled'
+      catalog: catalog ?? { origin: 'unknown' },
+      catalogRead: refresh ? 'pending' : catalog ? 'settled' : 'failed'
     })
     if (refresh) {
       this.queued.refresh.add(index)
