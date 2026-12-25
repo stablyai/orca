@@ -41,7 +41,7 @@ export function createPureClientFreezeController(
     readStateForUnload: () => (frozen ? getState() : null),
     sendPatch: (envId, patch) => {
       returnedTexts.noteGone(patch.workspacesGone ?? [])
-      void window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)?.catch?.(() => {})
+      return window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)
     }
   })
   const flushOverlay = (): Promise<boolean> =>
