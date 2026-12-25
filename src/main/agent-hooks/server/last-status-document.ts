@@ -1,6 +1,7 @@
 import { currentSystemBootId } from '../../system/system-boot'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { isValidPaneKey } from './server-status-identity'
-import { AGENT_STATUS_HYDRATE_MAX_AGE_MS as HYDRATE_MAX_AGE_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
+import { AGENT_STATUS_HYDRATE_MAX_AGE_MS as HYDRATE_MAX_AGE_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import { LAST_STATUS_FILE_VERSION } from './server-constants'
 import type {
   EnrichedAgentHookEventPayload,
@@ -9,19 +10,31 @@ import type {
   PersistedAgentHookEventPayload
 } from './server-types'
 import { authorityCommitmentsMatch } from './server-persistence-validation'
-import { AgentHookServerHydration } from './server-hydration'
-import { pruneAgentExits, serializeAgentExits } from './agent-exit-evidence'
-import { KeyedDeadlines } from '../../../shared/collections/keyed-deadlines'
+import { launchAuthorityEvidence, type LaunchAuthority } from './launch-authority'
+import { pruneAgentExits, serializeAgentExits, type AgentExitEvidence } from './agent-exit-evidence'
+import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 import { selectedStatusEntries } from './last-status-saved-rows'
 import { toSavedAgentPresence } from './windows-hook-agent-process'
 
 /** The saved last-status document for some or all panes; the save path decides which panes. */
-export abstract class AgentHookServerStatusFile extends AgentHookServerHydration {
-  protected readonly statusCacheExpiry = new KeyedDeadlines()
+export class LastStatusDocument {
+  /** When each saved piece passes the restart TTL and must be written out again. */
+  readonly expiry = new KeyedDeadlines()
 
-  protected buildStatusFile(keys?: readonly string[], includeExits = true): LastStatusFile {
+  constructor(
+    private readonly parts: {
+      rows: HookListenerState['lastStatusByPaneKey']
+      authority: LaunchAuthority
+      exits: Map<string, AgentExitEvidence>
+      placementKeepsRow: (row: EnrichedAgentHookEventPayload) => boolean
+      /** The boot an unconfirmed restored turn was saved under. */
+      turnBootOf: (row: EnrichedAgentHookEventPayload) => string | undefined
+    }
+  ) {}
+
+  build(keys?: readonly string[], includeExits = true): LastStatusFile {
     if (!keys) {
-      this.statusCacheExpiry.clear()
+      this.expiry.clear()
     }
     const entries: Record<string, PersistedAgentHookEventPayload> = {}
     const authorityCommitments: Record<string, PersistedAgentHookAuthorityCommitment> = {}
@@ -29,10 +42,10 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
     // Restart drops rows older than the TTL unless a placed pane still holds them.
     const ttlCutoff = Date.now() - HYDRATE_MAX_AGE_MS
     for (const [paneKey, commitment] of selectedStatusEntries(
-      this.persistedAuthorityCommitmentsByPaneKey,
+      this.parts.authority.commitments,
       keys
     )) {
-      this.statusCacheExpiry.set(
+      this.expiry.set(
         `commitment\0${paneKey}`,
         commitment.observedAt >= ttlCutoff ? commitment.observedAt + HYDRATE_MAX_AGE_MS : undefined
       )
@@ -40,13 +53,13 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
         authorityCommitments[paneKey] = { ...commitment }
       }
     }
-    for (const [paneKey, payload] of selectedStatusEntries(this.state.lastStatusByPaneKey, keys)) {
+    for (const [paneKey, payload] of selectedStatusEntries(this.parts.rows, keys)) {
       // Why: never persist invalid keys (matches the hydrate-path invariant).
       if (!isValidPaneKey(paneKey)) {
         continue
       }
       const enrichedPayload = payload as EnrichedAgentHookEventPayload
-      this.statusCacheExpiry.set(
+      this.expiry.set(
         `entry\0${paneKey}`,
         !enrichedPayload.paneSleep && enrichedPayload.receivedAt >= ttlCutoff
           ? enrichedPayload.receivedAt + HYDRATE_MAX_AGE_MS
@@ -57,7 +70,7 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
         enrichedPayload.structuredHost ||
         (!enrichedPayload.paneSleep &&
           enrichedPayload.receivedAt < ttlCutoff &&
-          !this.placementKeepsRow(enrichedPayload))
+          !this.parts.placementKeepsRow(enrichedPayload))
       ) {
         continue
       }
@@ -84,11 +97,11 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
         executionHost: _executionHost,
         ...persistedPayload
       } = enrichedPayload
-      const launchTokenHash = this.hydratedLaunchTokenHashByPaneKey.get(paneKey)
+      const launchTokenHash = this.parts.authority.tokenHashes.get(paneKey)
       const { claudeTaskWakeupPending: _pendingWakeup, ...persistedStatus } =
         persistedPayload.payload
       const turnBootId = enrichedPayload.restoredUnconfirmed
-        ? this.restoredTurnBoot(enrichedPayload)
+        ? this.parts.turnBootOf(enrichedPayload)
         : enrichedPayload.payload.state !== 'done' &&
             enrichedPayload.providerSession &&
             !enrichedPayload.attachedFrom &&
@@ -114,7 +127,7 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
             ? { executionHost: 'shared' as const }
             : {})
       }
-      const commitment = this.toAuthorityEvidence(persistedPayload, launchTokenHash)
+      const commitment = launchAuthorityEvidence(persistedPayload, launchTokenHash)
       if (commitment && !conflictedCommitments.has(paneKey)) {
         const existing = authorityCommitments[paneKey]
         if (existing && !authorityCommitmentsMatch(existing, commitment)) {
@@ -127,21 +140,18 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
     }
     // Panes without successor agents would otherwise retain exit evidence forever.
     if (includeExits) {
-      pruneAgentExits(this.agentExitedAtByPaneKey, ttlCutoff, (paneKey) =>
-        this.state.lastStatusByPaneKey.has(paneKey)
-      )
+      pruneAgentExits(this.parts.exits, ttlCutoff, (paneKey) => this.parts.rows.has(paneKey))
     }
     // Runtime keeps an old exit for a live row; the saved copy keeps it only beside a saved row.
     const agentExits = includeExits
-      ? serializeAgentExits(this.agentExitedAtByPaneKey).filter(
+      ? serializeAgentExits(this.parts.exits).filter(
           (exit) =>
-            exit.at >= ttlCutoff ||
-            exit.paneKeys.some((paneKey) => this.state.lastStatusByPaneKey.has(paneKey))
+            exit.at >= ttlCutoff || exit.paneKeys.some((paneKey) => this.parts.rows.has(paneKey))
         )
       : []
     if (includeExits) {
-      for (const [key, exit] of this.agentExitedAtByPaneKey) {
-        this.statusCacheExpiry.set(
+      for (const [key, exit] of this.parts.exits) {
+        this.expiry.set(
           `exit\0${key}`,
           exit.at >= ttlCutoff ? exit.at + HYDRATE_MAX_AGE_MS : undefined
         )
