@@ -3,6 +3,7 @@ import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/a
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { actsForOwner } from '../../../../shared/bots/access/bot-acts-for'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
+import { botShareAskerOf } from '../../../../shared/bots/bot-home-of'
 import { BotChatContinueInConnector } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { readBotConversationActsFor } from '../../../bots/access/bot-conversation-acts-for'
@@ -32,6 +33,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../core'
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
 import { botChatMailReach } from './bots-chat-reach'
+import { readFirstMessageActsFor } from './orchestration/messaging/bot-first-message-acts-for'
 
 function stripChatPrefix(raw: string): string {
   const trimmed = raw.trim()
@@ -200,8 +202,24 @@ export const BOT_CHATS_CONTINUE_METHOD = defineMethod({
       throw new InvalidArgumentError('Worker sub-sessions cannot be continued in IM.')
     }
 
-    const recordedActsFor = readBotConversationActsFor(runtime, canonicalId)
-    if (recordedActsFor && !actsForOwner(recordedActsFor.actsFor)) {
+    let recordedActsFor = readBotConversationActsFor(runtime, canonicalId)
+    if (!recordedActsFor) {
+      const host = getStructuredAgentSessionHost()
+      const db = runtime.getOrchestrationDb()
+      if (host && db) {
+        const first = await readFirstMessageActsFor(
+          db,
+          host.journalReads(canonicalId),
+          null,
+          (accountId) => botShareAskerOf(bot, accountId).name ?? null
+        ).catch(() => null)
+        if (first) {
+          db.botConversationActsFor.recordBotConversationActsFor(canonicalId, { actsFor: first })
+          recordedActsFor = { actsFor: first }
+        }
+      }
+    }
+    if (!recordedActsFor || !actsForOwner(recordedActsFor.actsFor)) {
       throw new InvalidArgumentError('Only the bot owner’s native chats can be continued in IM.')
     }
 

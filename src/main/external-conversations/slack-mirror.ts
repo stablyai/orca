@@ -96,7 +96,9 @@ export class SlackMirror extends SlackMirrorLinks {
     const direct = this.directTransport(link)
     const mirror = direct
       ? direct.defaultOn(link, asker)
-      : slackMirrorDefault(opener, asker.place.kind, link, this.deps.botSetting(link.bot.botId))
+      : link.source === 'slack'
+        ? slackMirrorDefault(opener, asker.place.kind, link, this.deps.botSetting(link.bot.botId))
+        : false
     const next = { ...link, opener, mirror }
     return this.write(linked, next) ? { workspace, link: next } : linked
   }
