@@ -323,10 +323,11 @@ export function AgentSessionContinuationDialog({
               setPick({
                 request,
                 agent,
-                // Re-selecting the picked agent reports no surface, so its earlier one stays.
+                // An installed agent keeps its terminal fallback if the host declines the chat.
                 surface:
                   draft?.surface ??
-                  surface ??
+                  (detectedIds?.includes(agent) ? undefined : surface) ??
+                  // Re-selecting the picked agent reports no surface, so its earlier one stays.
                   (currentPick?.agent === agent ? currentPick.surface : undefined),
                 draft,
                 entry
