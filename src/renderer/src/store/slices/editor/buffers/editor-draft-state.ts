@@ -18,7 +18,7 @@ export type EditorDraftState = {
   clearEditorDrafts: (fileIds: string[]) => void
 }
 
-export function markFrameBaselinesLocallyEdited(
+function markFrameBaselinesLocallyEdited(
   baselines: Record<string, FrameEditorDraftBaseline>,
   viewIds: readonly string[]
 ): Record<string, FrameEditorDraftBaseline> {

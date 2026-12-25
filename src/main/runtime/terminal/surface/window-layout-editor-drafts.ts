@@ -174,7 +174,7 @@ export function resolveOwnerChangeEntries(
   return entries
 }
 
-/** Per-desktop-window draft state: attaches drafts on full layouts and emits per-file diffs, of its own writes only the removals. */
+/** Per-desktop-window draft state: attaches drafts on full layouts and emits per-file diffs on non-self writes. */
 export function createWindowDraftSync(params: {
   readonly windowKey: string
   readonly epoch: string
@@ -236,16 +236,11 @@ export function createWindowDraftSync(params: {
           continue
         }
         lastSentByKey.set(key, nextDrafts)
-        // Never echo a window's own typing back, but its layout cache must drop the drafts it cleared.
-        const own = writerOf(key) === params.windowKey
-        if (own && !diff.removed) {
+        // Suppress self-echo when this desktop window itself wrote the draft.
+        if (writerOf(key) === params.windowKey) {
           continue
         }
-        changes.push({
-          key,
-          change: 'records',
-          editorDrafts: own ? { removed: diff.removed } : diff
-        })
+        changes.push({ key, change: 'records', editorDrafts: diff })
       }
       if (changes.length > 0) {
         params.onEvent({
