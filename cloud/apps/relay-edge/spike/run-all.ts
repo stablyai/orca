@@ -2,7 +2,7 @@
 // and the shipped phone protocol parsers against the edge Worker. Local keys only.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SignJWT, exportJWK, generateKeyPair } from 'jose'
@@ -12,6 +12,7 @@ import type { Socket } from 'node:net'
 import { RelayPhoneHelloSchema } from '../../../../src/shared/remote-runtime/relay/mobile-relay-phone-protocol'
 import { GRACE_MS, GUARD, GUARD_BYTES, ORIGIN, PING_MS, PORT, SILENCE_MS, b64url, makeControl, openPhone, record, results, sleep, waitFor, workerdRssMb, type Ctx } from './run-all-harness'
 import { runLifecycleChecks } from './run-all-lifecycle'
+import { writeDevVars } from '../test/dev-server'
 
 async function main(): Promise<void> {
   // ---- local keys and stub credential ----
@@ -19,20 +20,17 @@ async function main(): Promise<void> {
   const jwk = { ...(await exportJWK(publicKey)), kid: 'spike', alg: 'ES256', use: 'sig' }
   const phoneToken = b64url(randomBytes(32))
   const phoneTokenHash = createHash('sha256').update(phoneToken).digest('base64url')
-  writeFileSync(
-    new URL('../.dev.vars', import.meta.url),
-    [
-      `RELAY_JWKS='${JSON.stringify({ keys: [jwk] })}'`,
-      `PING_INTERVAL_MS=${PING_MS}`,
-      `SILENCE_TIMEOUT_MS=${SILENCE_MS}`,
-      `ORPHAN_GRACE_MS=${GRACE_MS}`,
-      `SPIKE_RESUME_TOKEN_HASHES=resume:dev-spike:${phoneTokenHash}`,
-      `SPIKE_ADMIN=1`,
-      `SPLICE_SILENT_BYTES_MAX=${GUARD ? GUARD_BYTES : 0}`,
-      `SPLICE_SILENT_WINDOW_MS=10000`,
-      `EDGE_BACKEND=spike`
-    ].join('\n')
-  )
+  const restoreDevVars = writeDevVars([
+    `RELAY_JWKS='${JSON.stringify({ keys: [jwk] })}'`,
+    `PING_INTERVAL_MS=${PING_MS}`,
+    `SILENCE_TIMEOUT_MS=${SILENCE_MS}`,
+    `ORPHAN_GRACE_MS=${GRACE_MS}`,
+    `SPIKE_RESUME_TOKEN_HASHES=resume:dev-spike:${phoneTokenHash}`,
+    `SPIKE_ADMIN=1`,
+    `SPLICE_SILENT_BYTES_MAX=${GUARD ? GUARD_BYTES : 0}`,
+    `SPLICE_SILENT_WINDOW_MS=10000`,
+    `EDGE_BACKEND=spike`
+  ])
   const host = nacl.box.keyPair()
   const relayHostId = createHash('sha256').update(host.publicKey).digest('base64url').slice(0, 16)
   const keypair = {
@@ -69,6 +67,7 @@ async function main(): Promise<void> {
     }
     await runTests({ jwt, keypair, identity, relayHostId, phoneToken })
   } finally {
+    restoreDevVars()
     dev.kill('SIGINT')
     await sleep(500)
     rmSync(state, { recursive: true, force: true })
@@ -178,10 +177,10 @@ async function runTests(ctx: Ctx): Promise<void> {
       const victimDropped = await waitFor(() => victim.closed !== null, 5000)
       healthy.ws.send('after-splice-reset')
       const healthyOk = await waitFor(() => healthy.inbox.some((m) => m.data === 'after-splice-reset'), 3000)
-      // Fill the host's 8-connection budget (2 phones are still live: `phone` and `healthy`).
-      // The reset splice must not hold a slot: 6 more succeed, and a 7th is refused 4429.
+      // Fill the host's 32-connection budget (2 phones are still live: `phone` and `healthy`).
+      // The reset splice must not hold a slot: 30 more succeed, and a 31st is refused 4429.
       const extra = []
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 30; i++) {
         extra.push(openPhone(ctx))
         await waitFor(() => extra.at(-1)!.hello !== null || extra.at(-1)!.closed !== null, 5000)
       }
@@ -189,8 +188,8 @@ async function runTests(ctx: Ctx): Promise<void> {
       const over = openPhone(ctx)
       await waitFor(() => over.closed !== null, 5000)
       record('R4 splice object reset drops only that phone; control + other splice live; budget reclaimed + enforced',
-        victimDropped && healthyOk && main.client.isLive() && okCount === 6 && over.closed === 4429,
-        `victimClose=${victim.closed} healthyEcho=${healthyOk} control=${main.client.isLive()} newPhonesOk=${okCount}/6 ninthClose=${over.closed}`)
+        victimDropped && healthyOk && main.client.isLive() && okCount === 30 && over.closed === 4429,
+        `victimClose=${victim.closed} healthyEcho=${healthyOk} control=${main.client.isLive()} newPhonesOk=${okCount}/30 overClose=${over.closed}`)
       for (const p of extra) { p.ws.close() }
     }
     healthy.ws.close()

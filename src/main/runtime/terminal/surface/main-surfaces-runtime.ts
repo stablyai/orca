@@ -1,4 +1,4 @@
-// Layout-owner builds: the runtime's main surfaces, which answer pane questions from main's layout
+// The runtime's main surfaces, which answer pane questions from main's layout
 // and write the session.tabs rows of the workspaces main owns.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -9,7 +9,6 @@ import {
   type WorkspaceIdentityHostHint
 } from '../../window-ownership/workspace-identity-resolution'
 import * as surfaceWorkspaceLookup from '../../window-ownership/runtime-surface-workspace-lookup'
-import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../../session-tabs/restoration/mobile-session-membership'
 import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
 import {
   collectRuntimeBrowserPageIds,
@@ -18,18 +17,18 @@ import {
   startedMainTerminalSurfaces
 } from './main-terminal-surfaces'
 import { createMainRowExternalChangeReader } from './main-owned-session-rows'
+import { RetainedSourcePartitionExclusionCache } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
-  type RuntimeMobileSessionTabsSnapshot,
   type RuntimeRendererSyncWindowGraph,
-  type RuntimeSyncWindowGraph
+  type RuntimeSyncWindowGraph,
+  type RuntimeSyncWindowGraphResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { PaneStartStatuses } from './pane-start-statuses'
 import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as PublicationPreservationMethods } from '../../session-tabs/restoration/mobile-session-publication-preservation'
+import type { HeadlessMobileTabPreservation } from '../../session-tabs/restoration/mobile-session-preservation'
 import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { runtimeBrowserEngineSessionTabs } from '../../browser/installation/runtime-browser-commands-factory'
@@ -47,9 +46,32 @@ const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } a
 
 export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWindowGraph {
   abstract get workspaceLayoutReads(): WorkspaceLayoutReads
-  declare protected readonly paneStartStatuses: PaneStartStatuses
+  protected abstract readonly headlessTabPreservation: HeadlessMobileTabPreservation
 
-  /** Layout-owner builds: the window's graph with main's own panes merged across all live windows. */
+  async syncWindowGraph(
+    windowId: number,
+    graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
+    options?: { includeAgentSenders?: boolean; permanentHeadless?: boolean }
+  ): Promise<RuntimeSyncWindowGraphResult> {
+    return this.installWindowGraph(windowId, graph, options)()
+  }
+
+  /** Installs the graph, then tells the sidebar what it changed. */
+  protected installWindowGraph(
+    ...args: Parameters<typeof this.installGraph>
+  ): ReturnType<typeof this.installGraph> {
+    const activity = this.sidebarFacts?.workspaceActivity
+    const before = activity?.shownPanes()
+    const reply = this.installGraph(...args)
+    if (activity && before) {
+      const delta = this.lastInstallActivityDelta
+      this.lastInstallActivityDelta = null
+      activity.graphInstalled(before, delta)
+    }
+    return reply
+  }
+
+  /** The window's graph with main's own panes merged across all live windows. */
   protected withMainSurfaces(
     windowId: number,
     graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
@@ -69,9 +91,11 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       const generation =
         'rendererGeneration' in graph && typeof graph.rendererGeneration === 'string'
           ? graph.rendererGeneration
-          : (this.windowPublishers.get(windowId)?.rendererGeneration ??
-            (windowId === this.authoritativeWindowId ? this.rendererGeneration : null))
-      const { reset, changedWorkspaces } = this.windowPublishers.views.recordWindow(
+          : (this.graphAuthority.publishers.get(windowId)?.rendererGeneration ??
+            (windowId === this.authoritativeWindowId
+              ? this.graphAuthority.rendererGeneration
+              : null))
+      const { reset, changedWorkspaces } = this.graphAuthority.publishers.views.recordWindow(
         windowId,
         generation,
         graph.viewByWorkspace
@@ -117,9 +141,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   private externalRowChanges(since: unknown) {
     this.readExternalRowChanges ??= createMainRowExternalChangeReader({
       store: () => this.store,
-      viewReports: this.windowPublishers.views,
+      viewReports: this.graphAuthority.publishers.views,
       heldRows: this.mobileSessionTabsByWorktree,
-      hasHostWindow: () => this.hasHostWindow(),
+      hasHostWindow: () => this.graphAuthority.hasHostWindow(),
       rendererGeneration: () => this.authoritativeRendererGeneration()
     })
     return this.readExternalRowChanges(since)
@@ -148,14 +172,14 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     const stored =
       this.mobileSessionTabsByWorktree.get(worktreeId) ??
       emptyMobileSessionTabsSnapshot(worktreeId, instanceId, this.mainRowsEpoch(undefined))
-    this.reconcileHeadlessMobileSessionBrowserTabs(worktreeId, stored)
+    this.headlessBrowserTabs.reconcile(worktreeId, stored)
     return true
   }
 
   private authoritativeRendererGeneration(): string | null {
     return (
-      this.windowPublishers.views.generationOf(this.authoritativeWindowId) ??
-      this.rendererGeneration
+      this.graphAuthority.publishers.views.generationOf(this.authoritativeWindowId) ??
+      this.graphAuthority.rendererGeneration
     )
   }
 
@@ -163,7 +187,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
    *  (headless activation reads that prefix), kept stable across N windows while authority stays the same. */
   private mainRowsEpoch(previous: string | undefined): string {
     return (
-      (this.hasHostWindow() && this.authoritativeRendererGeneration()) ||
+      (this.graphAuthority.hasHostWindow() && this.authoritativeRendererGeneration()) ||
       (previous && isHeadlessBuiltPublication(previous)
         ? previous
         : `headless:${Date.now().toString(36)}`)
@@ -174,12 +198,21 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     return this.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
   }
 
-  protected isPureClientPartitionExcluded(_hostId: string): boolean {
-    return false
+  private readonly retainedSourceExclusions = new RetainedSourcePartitionExclusionCache()
+
+  protected abstract isPureClientPartitionExcluded(hostId: string): boolean
+
+  protected isLayoutPartitionExcluded(hostId: string): boolean {
+    return (
+      this.isPureClientPartitionExcluded(hostId) ||
+      this.retainedSourceExclusions.isExcluded(this.store, hostId)
+    )
   }
 
-  protected isFrozenForQuit(): boolean {
-    return false
+  protected refreshRetainedSourcePartitionExclusions(
+    invalidate: (hostId: ExecutionHostId) => void
+  ): void {
+    this.retainedSourceExclusions.refresh(this.store, invalidate)
   }
 
   private mainSurfaces(): ReturnType<typeof mainTerminalSurfaces> {
@@ -188,9 +221,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       reads: () => this.workspaceLayoutReads,
       homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
       routeListingToken: () => this.getTwinRepoRouteListingToken(),
-      isExcludedPartition: (hostId) => this.isPureClientPartitionExcluded(hostId),
+      isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
       registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
-      exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
+      exited: (ptyId) => this.getPtyLivenessVerdict(ptyId)?.status === 'exited',
       onPtyStateChanged: (listener) => this.terminalIdentity.handleTouches.listenPty(listener),
       isLeafBoundToPty: (tabId, leafId, ptyId) => {
         const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))
@@ -201,7 +234,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
           leaf.writable === (this.graphStatus === 'ready')
         )
       },
-      paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
+      paneStartFact: (paneKey, binding) => this.paneStarts.startStatuses.get(paneKey, binding),
       readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
       publish: (publisher, next) => {
         try {
@@ -217,22 +250,28 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         // A store that keeps the rows it holds has nothing new for clients.
         const changed = this.storeMobileSessionSnapshot(worktreeId, next, projectedOrder) !== before
         if (changed) {
-          this.scheduleMobileSessionTabsChanged(worktreeId)
+          this.sessionTabsPublication.schedule(worktreeId)
         }
         return changed
       },
       fenceRows: (rows) => {
         this.nativeChatDraftResolutions.reconcile(rows)
-        return this.applyMobileSessionRetirementFences(
+        return this.sessionSurfaceMembership.fenceSnapshot(
           this.nativeChatDraftResolutions.applyFence(rows)
         )
       },
       fenceRowsReadOnly: (rows) =>
-        this.applyMobileSessionRetirementFences(this.nativeChatDraftResolutions.applyFence(rows)),
-      viewOf: (worktreeId) => this.windowPublishers.views.viewOf(worktreeId, this.hasHostWindow()),
+        this.sessionSurfaceMembership.fenceSnapshot(
+          this.nativeChatDraftResolutions.applyFence(rows)
+        ),
+      viewOf: (worktreeId) =>
+        this.graphAuthority.publishers.views.viewOf(
+          worktreeId,
+          this.graphAuthority.hasHostWindow()
+        ),
       publicationEpoch: (previous) => this.mainRowsEpoch(previous),
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
-      keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
+      keepsRuntimePage: (held, row) => this.headlessTabPreservation.keeps(held, row),
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
       livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId),
       externalRowChanges: (since) => this.externalRowChanges(since),
@@ -252,21 +291,6 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       engineSessionTabs: backend ? undefined : runtimeBrowserEngineSessionTabs(worktreeId)
     })
   }
-
-  protected abstract applyMobileSessionRetirementFences(
-    ...args: Parameters<
-      TouchMobileSessionTabsForWorktreeMethods['applyMobileSessionRetirementFences']
-    >
-  ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['applyMobileSessionRetirementFences']>
-
-  protected abstract shouldPreserveHeadlessMobileSessionTab(
-    ...args: Parameters<PublicationPreservationMethods['shouldPreserveHeadlessMobileSessionTab']>
-  ): ReturnType<PublicationPreservationMethods['shouldPreserveHeadlessMobileSessionTab']>
-
-  protected abstract reconcileHeadlessMobileSessionBrowserTabs(
-    worktreeId: string,
-    existing: RuntimeMobileSessionTabsSnapshot
-  ): void
 
   resolveWorkspaceIdentity(
     worktreeId: string,

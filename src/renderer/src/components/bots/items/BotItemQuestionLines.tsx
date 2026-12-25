@@ -11,26 +11,27 @@ import {
   botItemPicksText,
   botItemQuickReplyText,
   type BotItemQuestionShape
-} from '../../../../../shared/bots/bot-item-ask'
+} from '../../../../../shared/bots/items/bot-item-ask'
 import {
   botItemAnswer,
   botItemUnsentAnswers
-} from '../../../../../shared/bots/bot-item-answer-lines'
+} from '../../../../../shared/bots/items/bot-item-answer-lines'
 import {
   botItemHeldAnswer,
   botItemHeldAnswersComment
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 import {
   botItemShownAskEnd,
   type BotItemAskEnd
-} from '../../../../../shared/bots/bot-item-question-answers'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-item-question-answers'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { botItemHeldAnswersLimitNotice, useBotItemHeldAnswers } from './bot-item-held-answers'
 import { botItemLineDraftEdit, useBotItemLineDrafts } from './bot-item-other-drafts'
+import { useBotItemOffline } from './bot-item-offline-context'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
@@ -72,6 +73,8 @@ export function BotItemQuestionLines({
   actions?: BotItemQuickReplyActions
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
+  const sendDisabled = Boolean(actions?.sendDisabled || offline)
   const steps = actions?.steps?.askId === askId ? actions.steps : null
   const several = shape.decisions.length > 1
   // Answers held for an ask the agent no longer waits on (it asked again): its draft, until sent.
@@ -101,6 +104,9 @@ export function BotItemQuestionLines({
   })
   const answered = lines.map((line) => line?.words ?? null)
   const sendQuick = (text: string): boolean => {
+    if (sendDisabled) {
+      return false
+    }
     const over = actions?.send(text)
     if (over) {
       toast.error(botItemHeldAnswersLimitNotice(t, over))
@@ -237,6 +243,7 @@ export function BotItemQuestionLines({
                   question={decision.question}
                   quickReplies={decision.replies}
                   multi={decision.multi === true}
+                  sendDisabled={sendDisabled}
                   onPick={(reply, edit) => {
                     const text = botItemQuickReplyText(shape, decision, reply)
                     if (edit) {

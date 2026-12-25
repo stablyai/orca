@@ -1,3 +1,4 @@
+import type { RestoredCodexOrder } from './codex-turn-ordinals'
 import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -16,7 +17,13 @@ import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agen
 
 export type CodexJournalItemNotification = Pick<
   Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
-  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt'
+  | 'threadId'
+  | 'method'
+  | 'params'
+  | 'observedAt'
+  | 'dispatchSequenceAtReceipt'
+  | 'helperSnapshot'
+  | 'helperRevision'
 >
 
 export type CodexActiveJournalItem = {
@@ -32,6 +39,8 @@ export type CodexActiveJournalItem = {
 
 export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
+  /** The primary thread's model, for a rejection that names none. */
+  model?: () => string | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean
   sink: StructuredAgentSessionEventSink
@@ -63,6 +72,8 @@ export type CodexJournalTranslatorDeps = {
   schedule?: AgentSessionDeltaCoalescerDeps['schedule']
   /** Live sessions only: history import has no app-server to read an app's document from. */
   mcpApps?: CodexMcpAppCapture
+  /** Called when a terminal failure classifies as notSignedIn (including retry-correlated frames). */
+  onAuthFailure?: () => void
 }
 
 export type CodexJournalTranslator = {
@@ -81,7 +92,12 @@ export type CodexJournalTranslator = {
   resolvePrompt: (journalItemId: string) => void
   flush: () => void
   /** A kept agent's running turn: its messages, in order, keep the ordinals the live run gave them. */
-  seedTurnOrdinals: (threadId: string, turnId: string, messageItemIds: readonly string[]) => void
+  seedTurnOrdinals: (
+    threadId: string,
+    turnId: string,
+    messageItemIds: readonly string[],
+    restored?: RestoredCodexOrder
+  ) => void
   /** Rows history import left running, by `codexTurnItemKey`. */
   seedSavedRows: (rows: ReadonlyMap<string, AgentJournalItemIdentity> | undefined) => void
   /** A kept agent's running items, from Codex's history: a replay from mid-item keeps their fields. */

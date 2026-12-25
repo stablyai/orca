@@ -6,6 +6,7 @@ import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-prom
 import { gitReportedPath } from '../git-pathspec'
 import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
+import { readTrackedLetterCase } from '../tracked-letter-case'
 import { addGitattributesStampPaths } from '../input-stamps/gitattributes-stamp-paths'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import {
@@ -255,9 +256,20 @@ async function loadDiff(
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
       // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+      const readHeadSide = async (): Promise<GitBlobReadResult> => {
+        const blob = await readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+        if (blob.exists || blob.failed) {
+          return blob
+        }
+        const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)
+        return trackedPath === null
+          ? blob
+          : readGitBlobAtOidPath(worktreePath, 'HEAD', trackedPath, options, conversion)
+      }
       blobs = await Promise.all([
+        // Only the editor names a file as the disk does; other callers pass Git's own spelling.
         compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+          ? readHeadSide()
           : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
         hostWorktreePath
           ? readWorkingTreeFile(
@@ -282,6 +294,13 @@ async function loadDiff(
     options.maxContentBytes,
     !rightBlob.exists && !rightBlob.failed
   )
+  // An empty text side would show every line as removed. Changes mode (compareAgainstHead) shows the editor's
+  // own text, so it still needs the HEAD side; a binary result makes no such claim.
+  if (rightBlob.failed && result.kind === 'text' && !compareAgainstHead) {
+    throw new Error(
+      `Could not read ${filePath}. Another program may be using it, or Orca may lack permission.`
+    )
+  }
   // Converted output and the LFS store can change independently of the stamp.
   const reusable =
     canReuseBlob(leftBlob) &&
@@ -290,6 +309,9 @@ async function loadDiff(
     !(await leftConversion.hasDriver)
   if (result.kind === 'text' && !result.largeDiffRenderLimit && rightBlob.utf8DiskSignature) {
     result.modifiedUtf8DiskSignature = await rightBlob.utf8DiskSignature()
+  }
+  if (result.kind === 'text' && rightBlob.isSymlink) {
+    result.modifiedIsSymlink = true
   }
   return { result, reusable }
 }

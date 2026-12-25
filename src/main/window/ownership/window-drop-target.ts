@@ -1,4 +1,4 @@
-import { appWindows, type AppWindowEntry } from '../app-window-registry'
+import { appWindowFocusRank, appWindows, type AppWindowEntry } from '../app-window-registry'
 
 export function resolveWindowDropTarget(
   source: AppWindowEntry | null,
@@ -22,9 +22,28 @@ export function resolveWindowDropTarget(
       x >= bounds.x && x < bounds.x + bounds.width && y >= bounds.y && y < bounds.y + bounds.height
     )
   })
-  // Overlapping windows have no portable stacking order. Cancel ambiguous drops.
   if (hits.length === 0) {
     return null
   }
-  return hits.length === 1 && hits[0].trust === 'full' ? hits[0].windowKey : source.windowKey
+  if (hits.length === 1) {
+    return hits[0].trust === 'full' ? hits[0].windowKey : source.windowKey
+  }
+  // Resolve overlapping candidates by Orca's observed focus order; if undecided, cancel silently.
+  let winner: AppWindowEntry | null = null
+  let maxRank = 0
+  let tied = false
+  for (const hit of hits) {
+    const rank = appWindowFocusRank(hit)
+    if (rank > maxRank) {
+      maxRank = rank
+      winner = hit
+      tied = false
+    } else if (rank > 0 && rank === maxRank) {
+      tied = true
+    }
+  }
+  if (!winner || tied) {
+    return source.windowKey
+  }
+  return winner.trust === 'full' ? winner.windowKey : source.windowKey
 }

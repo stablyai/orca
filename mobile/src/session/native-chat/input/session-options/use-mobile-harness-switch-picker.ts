@@ -17,7 +17,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   useHostTargetModelChoices,
   type HostModelChoices
-} from '../../../../bots/use-bot-model-choices'
+} from '../../../../bots/settings/use-bot-model-choices'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileAgentLaunchQueries } from '../../../agent-launch/mobile-agent-launch-queries'
 import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-agent-loader'
@@ -195,9 +195,11 @@ export function buildTargetSwitchPatch(args: {
     options[descriptorId] = typeof value === 'boolean' ? String(value) : value
   }
   const activeId = options.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
+  const keep = descriptorId === 'model' ? undefined : harnessSwitch
   const modelLabel =
-    (descriptorId === 'model' ? undefined : harnessSwitch.targetModelLabel) ??
-    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined)
+    keep?.pickedModelLabel ??
+    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined) ??
+    keep?.targetModelLabel
   return { agent: pending.agent, options, ...(modelLabel && { modelLabel }) }
 }
 

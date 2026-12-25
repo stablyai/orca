@@ -16,6 +16,7 @@ import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
+import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
   assertLocalWriteTargetIsRegularFile,
@@ -224,6 +225,10 @@ export async function writeLocalTextFileWithDiskPrecondition(
     }
     await assertLocalWriteTargetIsRegularFile(filePath)
     await beforeWrite?.(requestedPath)
+    if (precondition.allowMissing === true) {
+      // The file's folder may have been deleted with it.
+      await ensureDirectory(dirname(filePath))
+    }
     const { createMode } = precondition
     // The IPC path has no schema, so anything but plain permission bits takes the default mode.
     const created =
