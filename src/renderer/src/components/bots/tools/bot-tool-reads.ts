@@ -8,7 +8,7 @@ import {
   botChangeConcerns,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../../../shared/bots/bot-change-scope'
+} from '../../../../../shared/bots/core/bot-change-scope'
 import { notifyToolReaders, toolsRevision } from './bot-tools-revision'
 
 type Problems = Record<string, BotToolProblem>

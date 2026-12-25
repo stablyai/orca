@@ -7,11 +7,14 @@ import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
-import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { createBotLookupIndex } from '../../shared/bots/core/bot-lookup-index'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { botLinkedSkillsFolder } from '../bots/skills/bot-skill-projects'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/workspaces/bot-project-runtime-env'
-import type { botStructuredSessionWiring, WiredBot } from '../bots/bot-structured-session-wiring'
+import type {
+  botStructuredSessionWiring,
+  WiredBot
+} from '../bots/chats/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/chats/bot-chat-reads'
 import { noteBotPermissionPicked } from '../bots/workspaces/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'

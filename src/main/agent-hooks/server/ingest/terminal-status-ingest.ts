@@ -210,14 +210,15 @@ export class TerminalStatusIngest {
     const replacesEndedAgent =
       speaksForRunningProgram(event) &&
       this.parts.programClaims.takesOverEndedRow(paneKey, hearsProgram)
+    const previous = replacesEndedAgent ? undefined : recorded
     return {
       ...address,
       event,
-      payload: payloadForRow(event, recorded),
+      payload: payloadForRow(event, recorded, previous),
       paneKey,
       terminalHandle,
       newRun: startsNewRun(event),
-      previous: replacesEndedAgent ? undefined : recorded,
+      previous,
       mutationBefore: moved || (replacesEndedAgent ? recorded : undefined),
       replacesEndedAgent
     }

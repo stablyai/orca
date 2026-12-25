@@ -18,8 +18,6 @@ import {
   type WarmSidecarWorker
 } from './acp-warm-sidecar-worker'
 
-export type { AcpWarmSidecarPoolOptions, WarmSidecarRunInput }
-
 type BreakerState = { failures: number; openUntil: number }
 
 /** Keeps up to `maxWorkers` warm, isolated, tool-free ACP processes for fast prompt suggestions. */

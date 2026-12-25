@@ -1417,7 +1417,14 @@
       "importDone": {
         "title": "{{name}} a été importé depuis {{app}}",
         "unchanged": "Rien n’a été modifié dans {{app}}.",
-        "soulOnComputer": "Ouvrez l’âme et la mémoire dans Orca sur votre ordinateur."
+        "soulOnComputer": "Ouvrez l’âme et la mémoire dans Orca sur votre ordinateur.",
+        "automations_one": "{{count}} automatisation",
+        "automations_other": "{{count}} automatisations",
+        "automations_many": "{{count}} automatisations",
+        "pausedTitle": "{{things}} en pause",
+        "pausedWhy": "Activez-les une fois l’ancien {{name}} désactivé.",
+        "openAutomations": "Ouvrir les automatisations",
+        "stayedUnchanged": "Toujours dans {{app}}, sans modification : {{things}}."
       },
       "composio": {
         "setUpTitle": "{{app}} nécessite une configuration unique dans Composio",
@@ -1455,7 +1462,20 @@
         "sampleCall": "Appel d’exemple",
         "send": "Envoyer"
       },
-      "finishOnComputer": "Terminez dans Orca sur votre ordinateur"
+      "finishOnComputer": "Terminez dans Orca sur votre ordinateur",
+      "importPlan": {
+        "bringAgain": "Importer à nouveau {{name}} depuis {{app}}",
+        "bring": "Importer {{name}} depuis {{app}}",
+        "things": "{{count}} éléments seront importés.",
+        "nothingPicked": "Rien n’est sélectionné.",
+        "pick": "Choisir ce qui sera importé",
+        "bringOver": "L’importer",
+        "bringing": "Importation de {{name}}",
+        "neverCopied": "Les clés et identifiants de connexion ne sont jamais copiés.",
+        "leftOutTitle": "Exclus",
+        "alreadyTitle": "Déjà présent",
+        "staysTitle": "Reste dans {{app}}"
+      }
     },
     "eventRow": {
       "running": "En cours",
@@ -6657,8 +6677,6 @@
     "hostedReview": {
       "priorityUrgent": "Urgent",
       "noReviewers": "Aucun reviewer",
-      "unknownHead": "head inconnu",
-      "base": "base",
       "closePullRequestTitle": "Fermer la Pull Request",
       "closePrConfirm": "Fermer la PR #{{number}} ?",
       "closePrLabel": "Fermer la PR",

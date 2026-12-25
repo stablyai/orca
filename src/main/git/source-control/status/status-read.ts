@@ -15,6 +15,7 @@ import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-met
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
+import { readIgnoreCaseForStatus } from './status-untracked-directories'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
 import { waitForIndexLockRelease } from './status-index-lock-wait'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
@@ -22,6 +23,7 @@ import type { GetStatusOptions } from './get-status-options'
 import { statusReadLeaseOwner } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from '../mutations/rebase-index-observation'
 import { detectConflictOperation } from '../mutations/git-conflict-operation'
+import { readBranchNamedDetached } from '../resolve-git-dir'
 import {
   readOperationRunIdentity,
   readStableRunIdentity
@@ -132,7 +134,8 @@ async function runGetStatus(
   const {
     parser,
     stoppedEarly,
-    error: statusError
+    error: statusError,
+    stampedConfig: porcelainStampedConfig
   } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks)
   let didHitLimit = false
   if (statusError === undefined) {
@@ -147,7 +150,11 @@ async function runGetStatus(
   }
 
   let entries: GitStatusEntry[] = []
-  const { head, branch, upstreamName, upstreamAheadBehind } = parser.branch
+  const { head, upstreamName, upstreamAheadBehind } = parser.branch
+  let { branch } = parser.branch
+  if (head && !branch && (await readBranchNamedDetached(worktreePath, options))) {
+    branch = 'refs/heads/(detached)'
+  }
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 
@@ -230,6 +237,14 @@ async function runGetStatus(
     }
   }
 
+  // Reuse the stamped config read during porcelain scanning; otherwise read alongside follow-up probes.
+  const ignoreCasePromise = readIgnoreCaseForStatus(
+    worktreePath,
+    options,
+    statusSucceeded,
+    porcelainStampedConfig
+  )
+
   // Count only populated areas and skip truncated scans to avoid unbounded numstat work.
   let branchLineTotal: GitBranchLineTotal | undefined
   let branchLineTotalUnavailable: string | undefined
@@ -256,7 +271,10 @@ async function runGetStatus(
     clearGitStatusLineStatsCacheKey(lineStatsCacheKey, lineStatsWriteToken)
   }
 
-  const effectiveUpstreamStatus = upstreamProbe ? await upstreamProbe : undefined
+  const [effectiveUpstreamStatus, ignoreCase] = await Promise.all([
+    upstreamProbe ?? Promise.resolve(undefined),
+    ignoreCasePromise
+  ])
   // Cancellation during follow-up probes must still reject.
   if (options.signal?.aborted) {
     const error = new Error('The operation was aborted.')
@@ -297,6 +315,7 @@ async function runGetStatus(
     ...(conflictOperation !== 'unknown' ? { operationRunIdentity } : {}),
     head,
     branch,
+    ...(ignoreCase ? { ignoreCase: true } : {}),
     ...(readError !== undefined ? { readError } : {}),
     ...(options.includeIgnored ? { ignoredPaths: parser.ignoredPaths } : {}),
     ...(branchLineTotal ? { branchLineTotal } : {}),
