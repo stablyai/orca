@@ -1,11 +1,12 @@
+import { refreshRuntimeSidebar } from './runtime-sidebar-refresh'
 import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { refreshRuntimeEnvironmentSshTargetMetadata } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '../../../store'
 import { refreshRemoteAgentOrchestration } from '@/runtime/agent-orchestration/remote-agent-orchestration'
+import { readHostActivityMarks } from '@/runtime/activity-marks/activity-mark-host-reads'
 import {
   createRuntimeProjectRefreshScheduler,
-  refreshRuntimeProjectWorktreesAndLineage,
   type RuntimeProjectRefreshScheduler
 } from './runtime-project-refresh-scheduler'
 
@@ -13,6 +14,7 @@ import {
 export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRefreshScheduler {
   return createRuntimeProjectRefreshScheduler({
     refresh: async (environmentId) => {
+      const sidebar = refreshRuntimeSidebar(environmentId, { refreshGroups: true })
       // Why: project events can reveal target CRUD, but known target states already arrive by push.
       void refreshRuntimeEnvironmentSshTargetMetadata(environmentId).catch(() => {})
       // Why: hosts without workspaceViewChanged still refresh their columns here.
@@ -21,22 +23,9 @@ export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRef
       void refreshBotHost(toRuntimeExecutionHostId(environmentId))
       // Workers that started while this window was away, or the host slept, announced themselves to no one here.
       refreshRemoteAgentOrchestration(environmentId)
-      const repos = await useAppStore.getState().fetchRuntimeEnvironmentRepos(environmentId)
-      // Group/folder edits share reposChanged; refresh groups before folders to resolve their owners.
-      const runtimeOwner = { runtimeEnvironmentId: environmentId }
-      // Refresh catalogs/worktrees independently so two catalog RPC timeouts cannot delay lineage convergence.
-      await Promise.all([
-        (async () => {
-          await useAppStore.getState().fetchProjectGroups(runtimeOwner)
-          await useAppStore.getState().fetchFolderWorkspaces(runtimeOwner)
-        })(),
-        refreshRuntimeProjectWorktreesAndLineage(
-          environmentId,
-          repos,
-          (repoId, options) => useAppStore.getState().fetchWorktrees(repoId, options),
-          (options) => useAppStore.getState().fetchWorktreeLineage(options)
-        )
-      ])
+      // Marks other devices set while this window was away.
+      readHostActivityMarks(environmentId)
+      await sidebar
     },
     onError: (error) => {
       console.error('Failed to refresh runtime projects:', error)

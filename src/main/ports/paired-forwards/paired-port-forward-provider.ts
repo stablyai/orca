@@ -2,7 +2,10 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { BROWSER_NETWORK_TUNNEL_MAX_STREAMS } from '../../browser/network/tunnels/browser-network-tunnel-stream-state'
 import { reserveBrowserTunnelOrcaListenerPort } from '../../browser/network/tunnels/browser-network-tunnel-destination-policy'
 import { pipeUpstreamToClient } from '../../browser/network/tunnels/remote-browser-socks-upstream'
-import { createSocksClientAdmission } from '../../browser/network/tunnels/remote-browser-socks-client-owner'
+import {
+  createSocksClientAdmission,
+  holdSocksClientOwnerLookup
+} from '../../browser/network/tunnels/remote-browser-socks-client-owner'
 import { listenForPortForward } from '../../ssh/port-forwarding/ssh2-port-forward-provider'
 import type {
   PortForwardStartOptions,
@@ -10,6 +13,7 @@ import type {
   StartedPortForward
 } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import type { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // A desktop without IPv6 loopback can't hold [::1], and nothing local can listen there either.
 const IPV6_UNAVAILABLE = /EADDRNOTAVAIL|EAFNOSUPPORT|EPROTONOSUPPORT/
@@ -33,7 +37,7 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
     let closed = false
     const target = { host: options.remoteHost, port: options.remotePort }
 
-    // Another OS account on this computer may not ride this desktop's pairing (uid on Linux, SID on Windows; macOS has no lookup).
+    // Another OS account on this computer may not ride this desktop's pairing (uid on Linux, SID on Windows, own processes on macOS).
     const admitClient = createSocksClientAdmission('port forward')
     const forward = (socket: Socket): void => {
       tunnel.open(target).then(
@@ -55,7 +59,13 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
           pipeUpstreamToClient(upstream, socket)
           socket.resume()
         },
-        () => socket.destroy()
+        (error: unknown) => {
+          console.warn(
+            `[port-forwards] Paired forward :${socket.localPort ?? options.localPort} -> ${target.host}:${target.port} failed:`,
+            errorMessage(error)
+          )
+          socket.destroy()
+        }
       )
     }
     const accept = (socket: Socket): void => {
@@ -75,7 +85,14 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
       return server
     }
 
-    const servers = [await listen(options.localHost, options.localPort)]
+    // Held before the first connection can arrive, so admission never finds the lookup stopped.
+    const releaseOwnerLookup = holdSocksClientOwnerLookup()
+    const servers = [
+      await listen(options.localHost, options.localPort).catch((error: unknown) => {
+        releaseOwnerLookup()
+        throw error
+      })
+    ]
     const address = servers[0]!.address()
     const localPort = typeof address === 'object' && address ? address.port : options.localPort
     // Browsers try [::1] first for localhost, so the forward holds that address too; a later local
@@ -86,13 +103,14 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
         servers.push(await listen('::1', localPort))
       }
     } catch (error) {
-      if (!IPV6_UNAVAILABLE.test(error instanceof Error ? error.message : String(error))) {
+      if (!IPV6_UNAVAILABLE.test(errorMessage(error))) {
         // A client may already hold the IPv4 half; close() would wait on it forever.
         closed = true
         for (const socket of activeSockets) {
           socket.destroy()
         }
         await new Promise((resolve) => servers[0]!.close(resolve))
+        releaseOwnerLookup()
         throw error
       }
     }
@@ -105,6 +123,7 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
       }
       closed = true
       releaseReservation()
+      releaseOwnerLookup()
       for (const socket of activeSockets) {
         socket.destroy()
       }

@@ -1,12 +1,14 @@
-import type { UISlice, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import {
+  DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
+import type { AppStoreSet } from '../../types'
 
 /** Agents-view preferences; each setter persists immediately and stays separate from workspace-nav state. */
-export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISlice> {
+export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UISlice> {
   return {
     agentsVisibleHostIds: null,
     setAgentsVisibleHostIds: (ids) => {
@@ -58,6 +60,11 @@ export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISl
     setAgentsGroupBy: (v) => {
       set({ agentsGroupBy: v })
       window.api.ui.set({ agentsGroupBy: v }).catch(console.error)
+    },
+    activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
+    setActivityInboxStatusFilter: (v) => {
+      set({ activityInboxStatusFilter: v })
+      window.api.ui.set({ activityInboxStatusFilter: v }).catch(console.error)
     }
   }
 }

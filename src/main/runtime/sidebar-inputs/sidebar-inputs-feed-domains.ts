@@ -6,12 +6,12 @@ import {
 } from './sidebar-inputs-desktop-facts'
 export { readRuntimeDesktopSidebarFacts } from './sidebar-inputs-desktop-facts'
 
-import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
+import { onWslHostStatusesChanged } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 
-import type { OrcaRuntimeWithSidebarTemporal } from './orca-runtime-sidebar-temporal'
+import type { SidebarFacts } from './sidebar-facts'
 import type { PairedServerRowsSnapshot } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type { PairedServerRowsProducer } from './workspace-rows/paired-server-rows-producer'
 import type { WorkspaceLifecycleQueue } from '../workspaces/lifecycle/workspace-lifecycle-queue'
@@ -31,7 +31,7 @@ import { parseExecutionHostId } from '../../../shared/execution-host/execution-h
 import { keyWorkspaceActivityByRow } from '../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
 
 export type SidebarInputsFeedSources = {
-  facts: OrcaRuntimeWithSidebarTemporal
+  facts: SidebarFacts
   pairedServerRows: PairedServerRowsProducer
   workspaceLifecycle: WorkspaceLifecycleQueue
   workspaceRows: WorkspaceRowsProducer
@@ -41,6 +41,7 @@ export type SidebarInputsFeedSources = {
     listener: (event: RuntimeClientEvent) => void,
     options: { consumesTerminalSideEffects: false }
   ) => () => void
+  onInstallationIdLoaded?: (installationId: string) => void
 }
 
 /** Every merged producer's snapshot, keyed per entity: a change re-sends only what it touched. */
@@ -79,6 +80,9 @@ export function sidebarInputsFeedDomains(
   const installationLoaded = readStoreInstallationId(null, getCanonicalUserDataPath()).then(
     (id) => {
       installationId = id
+      if (id) {
+        sources.onInstallationIdLoaded?.(id)
+      }
     }
   )
   const requireStore = (): RuntimeStore => {
@@ -109,7 +113,7 @@ export function sidebarInputsFeedDomains(
       ready: () => workspaceRows.ready(),
       watch: (changed) => {
         const detaches = [
-          facts.workspaceActivityFacts.revision.onChange(changed),
+          facts.workspaceActivity.facts.revision.onChange(changed),
           workspaceRows.revision.onChange(changed),
           pairedServerRows.revision.onChange(changed),
           // This desktop's saved session for a paired server holds its browser and chat tabs there.
@@ -224,15 +228,16 @@ export function sidebarInputsFeedDomains(
           watchCatalog(changed),
           store?.onWorkspaceSessionWritten?.(() => changed()),
           // Pins, settings (saved with or without notifying), UI, and catalog saves (repos, folders, SSH).
-          store?.onStateWritten?.((domains) => {
+          store?.onStateWritten?.((domains, options) => {
             if (
-              savedWorkspaceCatalog(domains) ||
-              DESKTOP_WRITE_DOMAINS.some((domain) => domains?.includes(domain))
+              !options?.onlyExternalConversationLinks &&
+              (savedWorkspaceCatalog(domains) ||
+                DESKTOP_WRITE_DOMAINS.some((domain) => domains?.includes(domain)))
             ) {
               changed(urgent)
             }
           }),
-          getWslHostService()?.onStatusesChanged(changed)
+          onWslHostStatusesChanged(changed)
         ]
         let watching = true
         void installationLoaded.then(() => {
@@ -257,8 +262,8 @@ export function sidebarInputsFeedDomains(
           // Manual repo order and project order live in the UI state.
           sources.store()?.onUIChanged?.(() => changed()),
           // Some catalog writes (a project rename) announce no event.
-          sources.store()?.onStateWritten?.((domains) => {
-            if (savedWorkspaceCatalog(domains)) {
+          sources.store()?.onStateWritten?.((domains, options) => {
+            if (!options?.onlyExternalConversationLinks && savedWorkspaceCatalog(domains)) {
               changed()
             }
           })

@@ -2,7 +2,12 @@ import { isDeepStrictEqual } from 'node:util'
 import { isAlias, isMap, isNode, isScalar, isSeq, parseDocument, visit } from 'yaml'
 import type { Document, YAMLMap, YAMLSeq } from 'yaml'
 import type { HermesConfig } from './hermes-config-yaml'
-import { HERMES_EDITED_LISTS, applyHermesPluginSourceEdits } from './hermes-config-source-edits'
+import {
+  HERMES_EDITED_LISTS,
+  applyHermesPluginSourceEdits,
+  isUnsetHermesValue
+} from './hermes-config-source-edits'
+import { errorMessage } from '../../shared/errors/error-message'
 
 function preserveRemovedComments(sequence: YAMLSeq, removed: unknown[], first: unknown): void {
   const comments = removed.flatMap((node) =>
@@ -23,14 +28,14 @@ function updateStringSequence(
   key: string,
   values: unknown
 ): void {
-  if (values === undefined) {
+  if (values === undefined || values === null) {
     return
   }
   if (!Array.isArray(values) || values.some((value) => typeof value !== 'string')) {
     throw new Error(`Hermes ${sectionKey}.${key} must be a string list`)
   }
   const sequence = section.get(key, true)
-  if (sequence === undefined) {
+  if (sequence === undefined || isUnsetHermesValue(sequence)) {
     section.set(key, values)
     return
   }
@@ -95,7 +100,7 @@ export function updateHermesPluginDocument(
         continue
       }
       let section = document.get(sectionKey, true)
-      if (section === undefined) {
+      if (section === undefined || isUnsetHermesValue(section)) {
         document.set(sectionKey, document.createNode({}))
         section = document.get(sectionKey, true)
       }
@@ -107,7 +112,7 @@ export function updateHermesPluginDocument(
       }
       for (const key of keys) {
         const existing = section.get(key, true)
-        if (existing === undefined) {
+        if (existing === undefined || isUnsetHermesValue(existing)) {
           continue
         }
         // Aliases into an edited list could silently change unrelated settings.
@@ -146,6 +151,6 @@ export function updateHermesPluginDocument(
     }
     return { content: output }
   } catch (error) {
-    return { content: null, detail: error instanceof Error ? error.message : String(error) }
+    return { content: null, detail: errorMessage(error) }
   }
 }

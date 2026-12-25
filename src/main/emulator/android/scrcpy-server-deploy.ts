@@ -25,6 +25,8 @@ export type ScrcpyServerOptions = {
   maxSize?: number
   maxFps?: number
   videoBitRate?: number
+  /** The server reports each device copy; Android 12+ then shows its clipboard-access toast. */
+  clipboardAutosync?: boolean
   deviceJarPath?: string
   version?: string
 }
@@ -39,7 +41,7 @@ export function startScrcpyServerArgs(serial: string, options: ScrcpyServerOptio
     'audio=false',
     'control=true',
     'cleanup=true',
-    'clipboard_autosync=false',
+    `clipboard_autosync=${options.clipboardAutosync === true}`,
     'video_codec=h264'
   ]
   if (options.maxSize !== undefined) {

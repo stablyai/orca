@@ -1,8 +1,10 @@
 import type { PluginErrorCode } from '../../../../shared/plugins/frames/plugin-protocol'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { PluginHostCallError, PluginRuntimeCallError } from './plugin-host-call-scope'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
+import type { RpcContext } from '../../../runtime/rpc/core'
 
 /** The runtime RPC the `orca` CLI calls, run in process; rejects with the runtime's error.
  *  `beforeEffect` runs right before the runtime acts, after its own waits; a throw refuses it.
@@ -13,7 +15,7 @@ export type PluginRuntimeRpc = (
   options?: {
     signal?: AbortSignal
     beforeEffect?: () => void
-    plugin?: { key: string; name: string }
+    plugin?: Omit<NonNullable<RpcContext['plugin']>, 'assertActive'>
   }
 ) => Promise<unknown>
 
@@ -53,7 +55,7 @@ export function pluginRuntimeFailure(error: unknown): unknown {
   ) {
     return error
   }
-  const detail = error instanceof Error ? error.message : String(error)
+  const detail = errorMessage(error)
   // The runtime answers a code (`selector_not_found`); some refusals arrive as a bare message.
   const code =
     error instanceof Error && 'code' in error && typeof error.code === 'string'
@@ -88,13 +90,18 @@ export function pluginHostRpc(services: PluginHostServices): PluginRuntimeRpc {
 export function pluginHostEffect(
   ctx: PluginHostMethodContext,
   method: string,
-  params: unknown
+  params: unknown,
+  onAgentLaunchPublished?: NonNullable<RpcContext['plugin']>['onAgentLaunchPublished']
 ): Promise<unknown> {
   ctx.scope.assertActive()
   return pluginHostRpc(ctx.services)(method, params, {
     ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {}),
     beforeEffect: () => ctx.scope.assertActive(),
-    plugin: { key: ctx.pluginId, name: ctx.scope.pluginName ?? ctx.pluginId }
+    plugin: {
+      key: ctx.pluginId,
+      name: ctx.scope.pluginName ?? ctx.pluginId,
+      ...(onAgentLaunchPublished ? { onAgentLaunchPublished } : {})
+    }
   })
 }
 

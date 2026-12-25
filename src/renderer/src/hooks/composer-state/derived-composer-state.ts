@@ -1,7 +1,6 @@
 import { useProjectGroupSetup } from './workspace-setup/use-project-group-setup'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
-import type { DerivedComposerStateInput } from './composer-target-input-contracts'
-
+import type { ComposerGroups } from './composer-groups'
 import { useMemo } from 'react'
 import {
   normalizeSparseDirectoryLines,
@@ -24,38 +23,47 @@ import { getSetupConfig } from '../../../../shared/workspace-setup/hooks/orca-ho
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import { useRetiredWorktreeNames } from '@/hooks/composer-state/workspace-identity/useRetiredWorktreeNames'
-import { getSuggestedCreatureName } from '@/components/sidebar/workspace-creation/naming/worktree-name-suggestions'
+import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name-suggestions'
+import { useTranslate } from '@/i18n/use-translate'
 const EMPTY_SPARSE_PRESETS: SparsePreset[] = []
 
-export function useDerivedComposerState(input: DerivedComposerStateInput) {
+export function useDerivedComposerState(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
+  const t = useTranslate()
+  const { enableIssueAutomation, sparsePresetsByRepo, worktreesByRepo } = groups.composerTargetStore
+  const { selectedProjectGroup } = groups.initialTargetState
   const {
-    selectedProjectGroup,
     isProjectGroupTarget,
-    agentPrompt,
+    repoId,
+    selectedRepo,
+    selectedRepoHookContextKey,
+    selectedRepoIsGit
+  } = groups.runtimeTargetSelection
+  const { agentPrompt, linkedWorkItem, name } = groups.sourceContextState
+  const { linkedIssue, linkedPR } = groups.workspaceIdentityState
+  const {
     checkedHooksContextKey,
-    enableIssueAutomation,
     hasLoadedIssueCommand,
     issueCommandTemplate,
     linkDebouncedQuery,
     linkDirectItem,
     linkItems,
-    linkedIssue,
-    linkedPR,
-    linkedWorkItem,
-    name,
-    repoId,
-    selectedRepo,
-    selectedRepoHookContextKey,
-    selectedRepoIsGit,
     selectedRepoSlug,
     setupDecision,
     sparseDirectories,
     sparseEnabled,
-    sparsePresetsByRepo,
     sparseSelectedPresetId,
-    worktreesByRepo,
     yamlHooks
-  } = input
+  } = groups.asyncComposerState
 
   const groupSetup = useProjectGroupSetup(isProjectGroupTarget ? selectedProjectGroup : null)
 
@@ -90,18 +98,27 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
       return null
     }
     if (selectedRepo?.connectionId) {
-      return 'Sparse checkout is only supported for local repos right now.'
+      return t(
+        'auto.hooks.useComposerState.sparseError.localReposOnly',
+        'Sparse checkout is only supported for local repos right now.'
+      )
     }
     if (normalizedSparseDirectories.length === 0) {
-      return 'Enter at least one repo-relative directory.'
+      return t(
+        'auto.hooks.useComposerState.sparseError.emptyDirectories',
+        'Enter at least one repo-relative directory.'
+      )
     }
     if (
       normalizedSparseDirectories.some((entry) => entry === '.' || entry.split('/').includes('..'))
     ) {
-      return 'Use repo-relative directories, not root or parent paths.'
+      return t(
+        'auto.hooks.useComposerState.sparseError.invalidDirectories',
+        'Use repo-relative directories, not root or parent paths.'
+      )
     }
     return null
-  }, [normalizedSparseDirectories, selectedRepo?.connectionId, selectedRepoIsGit, sparseEnabled])
+  }, [normalizedSparseDirectories, selectedRepo?.connectionId, selectedRepoIsGit, sparseEnabled, t])
 
   const parsedLinkedIssueNumber = useMemo(
     () => (linkedIssue.trim() ? parseGitHubIssueOrPRNumber(linkedIssue) : null),
@@ -114,14 +131,14 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
       return linkedPR
     }
     const fromName = parseGitHubIssueOrPRLink(name)
-    if (fromName && fromName.type === 'pr') {
-      // Require the resolved selected-repo slug to match, preventing links to a foreign same-numbered PR.
-      if (
-        selectedRepoSlug &&
-        githubRepoIdentityKey(fromName.slug) === githubRepoIdentityKey(selectedRepoSlug)
-      ) {
-        return fromName.number
-      }
+    // Require the resolved selected-repo slug to match, preventing links to a foreign same-numbered PR.
+    if (
+      fromName &&
+      fromName.type === 'pr' &&
+      selectedRepoSlug &&
+      githubRepoIdentityKey(fromName.slug) === githubRepoIdentityKey(selectedRepoSlug)
+    ) {
+      return fromName.number
     }
     return null
   }, [linkedPR, name, selectedRepoSlug])
@@ -244,24 +261,18 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
 
   return {
     groupSetup,
-    sparsePresetsForRepo,
     sparsePresets,
     normalizedSparseDirectories,
     effectivePresetId,
     sparseError,
     parsedLinkedIssueNumber,
     effectiveLinkedPR,
-    currentYamlHooks,
     setupConfig,
     setupSupport,
     setupPolicy,
-    linkedWorkItemProvider,
     requiresExplicitSetupChoice,
     resolvedSetupDecision,
-    isSetupCheckPending,
     shouldWaitForSetupCheck,
-    retiredNamesRefreshKey,
-    retiredWorktreeNames,
     fallbackCreatureName,
     workspaceSeedName,
     shouldApplyLinkedOnlyTemplate,

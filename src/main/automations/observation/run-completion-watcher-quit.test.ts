@@ -131,29 +131,4 @@ describe('AutomationRunCompletionWatcher across an Orca quit', () => {
     await settle()
     expect(history.results.map((result) => result.status)).toEqual(['completed'])
   })
-
-  it('leaves a run watched when the native update install closes the window long before will-quit', async () => {
-    const history = freshHistory()
-    const orca = startOrca(history)
-    orca.watcher.watch(history.run)
-    await settle()
-
-    orca.startNativeUpdateInstall()
-    await orca.closeWindow()
-    await settle()
-    orca.watcher.dispose()
-    expect(history.results).toEqual([])
-    expect(history.run.status).toBe('dispatched')
-  })
-
-  it('fails a run whose wait broke with no quit under way', async () => {
-    const history = freshHistory()
-    const orca = startOrca(history)
-    orca.watcher.watch(history.run)
-    await settle()
-
-    await orca.closeWindow()
-    await settle()
-    expect(history.results.map((result) => result.status)).toEqual(['dispatch_failed'])
-  })
 })

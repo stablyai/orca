@@ -1,15 +1,14 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useShellStorage } from '../platform/shell-storage/shell-storage'
 import { useDirectionPadAvailable } from '../layout/use-shell-side-rail'
 import { settleSessionPreferenceRead } from './session-preference-read'
-import { useEffect, useRef, useCallback, useState } from 'react'
+import { useEffect, useRef, useCallback, useMemo, useState } from 'react'
+import { recomputeOn } from '../hooks/recompute-on'
 import { AppState, type AppStateStatus, Platform } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { currentAppStateStatus } from '../platform/app-state-status'
 import { loadHosts } from '../host-catalog/host-store'
-import {
-  loadTerminalAccessoryLayout,
-  saveTerminalSmartRail
-} from '../terminal/key-input/terminal-accessory-layout'
+import { loadTerminalAccessoryLayout } from '../terminal/key-input/terminal-accessory-layout'
 import {
   recoverActiveTerminalAfterForeground,
   shouldRecoverTerminalOnAppStateChange
@@ -18,33 +17,45 @@ import {
   loadCustomKeys,
   subscribeStoredCustomKeys
 } from '../terminal/key-input/terminal-custom-keys'
-import type { MobileSessionTabReconciliationModel } from './tabs/use-mobile-session-tab-reconciliation'
 
-export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationModel) {
+export function useMobileSessionLifecycle(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'keyPreferences'
+    | 'hostDetails'
+    | 'connectionRefs'
+    | 'panes'
+    | 'streams'
+    | 'selection'
+    | 'feedback'
+    | 'subscriptions'
+    | 'terminalSubscriber'
+  >
+) {
   const shellStorage = useShellStorage()
   const padAvailable = useDirectionPadAvailable()
   const [customKeysLoaded, setCustomKeysLoaded] = useState(false)
   const [accessoryLayoutLoaded, setAccessoryLayoutLoaded] = useState(false)
+  const { hostId } = scope.route
+  const { connState } = scope.connection
   const {
-    hostId,
-    connState,
     customKeys,
     setCustomKeys,
     setVisibleBuiltInIds,
     setDirectionPadEnabled,
     setSmartRailEnabled,
-    setHostEndpoint,
-    setHostName,
-    connStateRef,
-    terminalRefs,
-    initializedHandlesRef,
-    terminalResume,
-    activeHandleRef,
-    visibleTerminalHandlesRef,
-    scheduleDelayedAction,
-    unsubscribeTerminal,
-    subscribeToTerminal
-  } = scope
+    setToolbarItemIds
+  } = scope.keyPreferences
+  const { setHostEndpoint, setHostName } = scope.hostDetails
+  const { connStateRef } = scope.connectionRefs
+  const { terminalRefs, initializedHandlesRef } = scope.streams
+  const { terminalResume, unsubscribeTerminal } = scope.subscriptions
+  const { activeHandleRef } = scope.selection
+  const { visibleTerminalHandlesRef } = scope.panes
+  const { scheduleDelayedAction } = scope.feedback
+  const { subscribeToTerminal } = scope.terminalSubscriber
   // Shared-client authentication owns identity; this host read supplies only connection hints.
   useEffect(() => {
     if (!hostId) {
@@ -71,23 +82,27 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
     customKeysRef.current = customKeys
   }, [customKeys])
   const customKeysReadRevisionRef = useRef(0)
-  const refreshCustomKeys = useCallback(() => {
-    const revision = ++customKeysReadRevisionRef.current
-    const keysAtStart = customKeysRef.current
-    void settleSessionPreferenceRead(loadCustomKeys(keysAtStart)).then((keys) => {
-      if (customKeysReadRevisionRef.current === revision) {
-        if (keys && customKeysRef.current === keysAtStart) {
-          setCustomKeys(keys)
+  const refreshCustomKeys = useMemo(
+    () =>
+      recomputeOn([shellStorage], () => () => {
+        const revision = ++customKeysReadRevisionRef.current
+        const keysAtStart = customKeysRef.current
+        void settleSessionPreferenceRead(loadCustomKeys(keysAtStart)).then((keys) => {
+          if (customKeysReadRevisionRef.current === revision) {
+            if (keys && customKeysRef.current === keysAtStart) {
+              setCustomKeys(keys)
+            }
+            setCustomKeysLoaded(true)
+          }
+        })
+        return () => {
+          if (customKeysReadRevisionRef.current === revision) {
+            customKeysReadRevisionRef.current += 1
+          }
         }
-        setCustomKeysLoaded(true)
-      }
-    })
-    return () => {
-      if (customKeysReadRevisionRef.current === revision) {
-        customKeysReadRevisionRef.current += 1
-      }
-    }
-  }, [shellStorage])
+      }),
+    [shellStorage]
+  )
 
   useEffect(
     () =>
@@ -102,36 +117,30 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
   )
 
   const layoutReadRevisionRef = useRef(0)
-  const refreshAccessoryLayout = useCallback(() => {
-    const revision = ++layoutReadRevisionRef.current
-    void settleSessionPreferenceRead(loadTerminalAccessoryLayout(padAvailable)).then((layout) => {
-      if (layoutReadRevisionRef.current === revision) {
-        if (layout) {
-          setVisibleBuiltInIds(layout.visibleBuiltInIds)
-          setDirectionPadEnabled(layout.directionPadEnabled !== false)
-          setSmartRailEnabled(layout.smartRail === true)
+  const refreshAccessoryLayout = useMemo(
+    () =>
+      recomputeOn([shellStorage], () => () => {
+        const revision = ++layoutReadRevisionRef.current
+        void settleSessionPreferenceRead(loadTerminalAccessoryLayout(padAvailable)).then(
+          (layout) => {
+            if (layoutReadRevisionRef.current === revision) {
+              if (layout) {
+                setVisibleBuiltInIds(layout.visibleBuiltInIds)
+                setDirectionPadEnabled(layout.directionPadEnabled !== false)
+                setSmartRailEnabled(layout.smartRail === true)
+                setToolbarItemIds(layout.toolbarItemIds)
+              }
+              setAccessoryLayoutLoaded(true)
+            }
+          }
+        )
+        return () => {
+          if (layoutReadRevisionRef.current === revision) {
+            layoutReadRevisionRef.current += 1
+          }
         }
-        setAccessoryLayoutLoaded(true)
-      }
-    })
-    return () => {
-      if (layoutReadRevisionRef.current === revision) {
-        layoutReadRevisionRef.current += 1
-      }
-    }
-  }, [padAvailable, shellStorage])
-
-  const handleSmartRailChange = useCallback(
-    (enabled: boolean) => {
-      // A read that started before the toggle must not flip it back.
-      layoutReadRevisionRef.current += 1
-      setSmartRailEnabled(enabled)
-      saveTerminalSmartRail(enabled, padAvailable).catch((error: unknown) => {
-        console.warn('[terminal-keys] the store would not take the Smart rail setting', error)
-        setSmartRailEnabled(!enabled)
-      })
-    },
-    [padAvailable]
+      }),
+    [padAvailable, shellStorage]
   )
 
   useFocusEffect(
@@ -217,10 +226,6 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
   }, [connState, scheduleDelayedAction, subscribeToTerminal, terminalResume, unsubscribeTerminal])
   return {
     accessoryPreferencesReady: customKeysLoaded && accessoryLayoutLoaded,
-    handleSmartRailChange,
     pendingForegroundRecoveryRef
   }
 }
-
-export type MobileSessionLifecycleModel = MobileSessionTabReconciliationModel &
-  ReturnType<typeof useMobileSessionLifecycle>

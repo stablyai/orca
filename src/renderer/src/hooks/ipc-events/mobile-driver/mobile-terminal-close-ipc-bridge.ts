@@ -1,9 +1,14 @@
+import {
+  forgetMailWakeLaunchToken,
+  rememberMailWakeLaunchToken
+} from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { createRuntimeFilePositionQueue } from './runtime-file-position'
 import { applyClosedTerminalLeafNotice } from '@/components/terminal-pane/layout/close/closed-terminal-leaf-notice'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
 import { createProjectMovePauseFollower } from '@/components/sidebar/workspace-actions/sleep/project-move-pause-follower'
+import { followWslMoveTypingLock } from '@/components/wsl-move/wsl-move-typing-lock'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { persistWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
@@ -23,7 +28,8 @@ import {
   type RuntimeNavigationTarget
 } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 
-// Non-host targets stay off-screen without visit accounting; files.open always names a target, so absence is only legacy switching.
+// A non-host target only adds the tab: this window's selection in that workspace, viewed or not, is
+// its own person's. files.open always names a target, so absence is only legacy switching.
 function openRuntimeEditorTab(
   worktreeId: string,
   navigation: RuntimeNavigationTarget | undefined,
@@ -31,10 +37,7 @@ function openRuntimeEditorTab(
 ): void {
   const store = useAppStore.getState()
   if (navigation !== undefined && !navigationTargetsHost(navigation)) {
-    const isViewed =
-      worktreeId === store.activeWorktreeId ||
-      (isFloatingWorkspaceId(worktreeId) && selectFloatingWorkspacePanelVisible(store))
-    open(store, isViewed ? 'none' : 'background')
+    open(store, 'none')
     return
   }
   revealWorkspaceSurface(store, worktreeId)
@@ -80,7 +83,11 @@ function showOnceWorkspaceDraws({ worktreeId }: RuntimeEditorTabReveal, show: ()
 
 export function registerMobileAndTerminalCloseIpcBridge(
   unsubs: (() => void)[],
-  requestSleepingAgentWake: (worktreeId: string) => void
+  requestSleepingAgentWake: (
+    worktreeId: string,
+    paneKey?: string,
+    prepareOnly?: boolean
+  ) => void | Promise<boolean>
 ): void {
   const positionFile = createRuntimeFilePositionQueue(unsubs)
   unsubs.push(
@@ -100,7 +107,15 @@ export function registerMobileAndTerminalCloseIpcBridge(
             },
             { selection }
           )
-          positionFile(fileId, position, selection === 'focus')
+          if (typeof fileId === 'string') {
+            positionFile(fileId, position, selection === 'focus')
+          } else {
+            void fileId.then((id) => {
+              if (id) {
+                positionFile(id, position, selection === 'focus')
+              }
+            })
+          }
         })
       }
     )
@@ -219,10 +234,35 @@ export function registerMobileAndTerminalCloseIpcBridge(
     unsubs.push(window.api.ui.onWorkspaceSleep(followWorkspaceSleep))
   }
 
+  const { onWslMoveTypingLock, respondWslMoveTypingLock } = window.api.ui
+  if (onWslMoveTypingLock && respondWslMoveTypingLock) {
+    unsubs.push(
+      onWslMoveTypingLock((request) => {
+        void followWslMoveTypingLock(request, respondWslMoveTypingLock)
+      })
+    )
+  }
+
   unsubs.push(
-    window.api.ui.onResumeSleepingAgents(({ worktreeId }) => {
-      // Phone opens wake sleeping agents without changing the desktop’s workspace, tab or view.
-      requestSleepingAgentWake(worktreeId)
-    })
+    window.api.ui.onResumeSleepingAgents(
+      ({ worktreeId, paneKey, prepareOnly, requestId, launchToken }) => {
+        if (paneKey && !prepareOnly) {
+          rememberMailWakeLaunchToken(paneKey, launchToken)
+        }
+        // Phone opens wake sleeping agents without changing the desktop’s workspace, tab or view.
+        const result = requestSleepingAgentWake(worktreeId, paneKey, prepareOnly)
+        void Promise.resolve(result)
+          .catch(() => false)
+          .then((woke) => {
+            // A wake that never reached the pane's startup must not lend its id to a later launch.
+            if (paneKey && launchToken && woke !== true) {
+              forgetMailWakeLaunchToken(paneKey, launchToken)
+            }
+            if (requestId) {
+              window.api.ui.replySleepingAgentWake({ requestId, woke: woke === true })
+            }
+          })
+      }
+    )
   )
 }

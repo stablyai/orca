@@ -16,6 +16,39 @@ import type {
 import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import type { TerminalOutputCredit } from './terminal-output-credit'
 
+export function startRendererMountWait(
+  args: TerminalSubscriptionArgs,
+  state: TerminalSubscribeBinaryState
+): Promise<boolean> {
+  const { runtime, ptyId, serializerGenerationBeforeMobileFit, registration } = args
+  const { signal } = registration
+  // Idle PTYs emit no later bytes; wait for evidence this remount settled before replay.
+  const mountWaitController = new AbortController()
+  const abortMountWait = (): void => mountWaitController.abort()
+  state.abortRendererMountWait = abortMountWait
+  if (signal.aborted) {
+    abortMountWait()
+  } else {
+    signal.addEventListener('abort', abortMountWait, { once: true })
+  }
+  const rendererReadyPromise = runtime.rendererTerminalSerializer
+    .waitUntilReady(
+      ptyId,
+      serializerGenerationBeforeMobileFit,
+      undefined,
+      mountWaitController.signal
+    )
+    .catch(() => false)
+  const finishMountWait = (): void => {
+    signal.removeEventListener('abort', abortMountWait)
+    if (state.abortRendererMountWait === abortMountWait) {
+      state.abortRendererMountWait = () => {}
+    }
+  }
+  void rendererReadyPromise.then(finishMountWait, finishMountWait)
+  return rendererReadyPromise
+}
+
 export function activateTerminalSubscribeBinaryLive(
   args: TerminalSubscriptionArgs,
   state: TerminalSubscribeBinaryState,
@@ -48,7 +81,9 @@ export function activateTerminalSubscribeBinaryLive(
         if (recovery.seq !== runtime.getPtyOutputSequence(ptyId)) {
           return
         }
-        runtime.replaceHeadlessTerminalFromRendererSnapshotForRecovery(ptyId, recovery)
+        if (state.canSeedHeadlessFromRenderer) {
+          runtime.headlessTerminalRecovery.replaceFromRendererSnapshot(ptyId, recovery)
+        }
         // Shipped clients apply resized snapshots in place, recovering blank xterm without resubscribe.
         const recoveryStats = sendSnapshotFrames(state.sendFrame, {
           ...recoveryFrame,
@@ -73,7 +108,9 @@ export function activateTerminalSubscribeBinaryLive(
           scrollbackRows: recovery.scrollbackRows,
           truncatedByByteBudget: recovery.truncatedByByteBudget === true
         })
-        await deepenHeadlessCopyToDesktopDepth(runtime, ptyId, recovery, () => !state.closed)
+        if (state.canSeedHeadlessFromRenderer) {
+          await deepenHeadlessCopyToDesktopDepth(runtime, ptyId, recovery, () => !state.closed)
+        }
       })
       .catch(() => {})
   }
@@ -114,7 +151,8 @@ export function activateTerminalSubscribeBinaryLive(
           kind: 'resized',
           displayMode: event.displayMode,
           reason: event.reason
-        })
+        }),
+        () => state.outputBatcher?.flush()
       )
         .then((restreamed) => {
           if (state.closed || state.resizeGeneration !== eventGeneration) {

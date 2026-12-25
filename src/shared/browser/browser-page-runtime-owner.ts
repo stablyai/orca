@@ -1,7 +1,7 @@
 import type { BrowserPage } from './workspaces/browser-workspace-types'
 
 export function getBrowserPageRuntimeEnvironmentId(
-  page: BrowserPage,
+  page: Pick<BrowserPage, 'browserRuntimeEnvironmentId'>,
   inferredRuntimeEnvironmentId: string | null | undefined
 ): string | null {
   if (page.browserRuntimeEnvironmentId !== undefined) {

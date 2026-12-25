@@ -1,82 +1,51 @@
-import type { ComposerModel } from '../composer-model'
-
-type SourceIdentityActionsInput = Pick<
-  ComposerModel,
-  | 'applyLinkedWorkItem'
-  | 'branchAutoNameRef'
-  | 'branchIntent'
-  | 'branchNameOverride'
-  | 'branchNameOverridePreservesNameEdits'
-  | 'forkPushWarning'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'pushTarget'
-  | 'setBranchNameOverride'
-  | 'setBranchIntent'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCreateError'
-  | 'setForkPushWarning'
-  | 'setLinkDebouncedQuery'
-  | 'setLinkDirectItem'
-  | 'setLinkPopoverOpen'
-  | 'setLinkQuery'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setPushTarget'
-  | 'setReuseSelectedBranch'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import '@/lib/workspace/creation/new-workspace'
-import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { shouldApplyWorkspaceSourceAutoName } from '../../../../../shared/new-workspace/workspace-source'
 import { isLinearLinkedWorkItem } from '@/lib/work-items/linear/linear-linked-work-item'
 import { resolveComposerManualBranchNameChange } from '../../../../../shared/new-workspace/composer-branch-selection'
 
-export function useSourceIdentityActions(input: SourceIdentityActionsInput) {
+export function useSourceIdentityActions(
+  groups: Pick<
+    ComposerGroups,
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'githubSourceApplication'
+  >
+) {
+  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName } =
+    groups.sourceContextState
   const {
-    applyLinkedWorkItem,
-    branchAutoNameRef,
     branchIntent,
     branchNameOverride,
     branchNameOverridePreservesNameEdits,
     forkPushWarning,
-    lastAutoNameRef,
-    linkedWorkItem,
-    name,
     pushTarget,
     setBranchNameOverride,
     setBranchIntent,
     setBranchNameOverridePreservesNameEdits,
-    setCreateError,
     setForkPushWarning,
-    setLinkDebouncedQuery,
-    setLinkDirectItem,
-    setLinkPopoverOpen,
-    setLinkQuery,
     setLinkedGitLabIssue,
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
     setPushTarget,
-    setReuseSelectedBranch,
+    setReuseSelectedBranch
+  } = groups.workspaceIdentityState
+  const {
+    branchAutoNameRef,
+    lastAutoNameRef,
+    setCreateError,
+    setLinkDebouncedQuery,
+    setLinkDirectItem,
+    setLinkPopoverOpen,
+    setLinkQuery,
     smartSourceSelectionRef
-  } = input
+  } = groups.asyncComposerState
+  const { applyLinkedWorkItem } = groups.githubSourceApplication
 
   // Clear the other provider’s hidden slots so stale identity cannot win review routing.
   const applyLinkedGitLabWorkItem = useCallback(
@@ -99,20 +68,12 @@ export function useSourceIdentityActions(input: SourceIdentityActionsInput) {
         title: item.title,
         url: item.url
       })
-      // Why: GitLabWorkItem.branchName lines up structurally with GitHubWorkItem's; cast to reuse the naming heuristic without forking it.
-      const suggestedName = getLinkedWorkItemSuggestedName({
-        type: item.type === 'mr' ? 'pr' : 'issue',
-        number: item.number,
-        title: item.title,
-        branchName: item.branchName
-      } as unknown as GitHubWorkItem)
-      const titleName = getLinkedWorkItemWorkspaceName({
+      const nextName = getLinkedWorkItemWorkspaceName({
         type: item.type,
         provider: 'gitlab',
         number: item.number,
         title: item.title
-      })
-      const nextName = titleName?.seedName ?? suggestedName
+      }).seedName
       if (
         nextName &&
         shouldApplyWorkspaceSourceAutoName({

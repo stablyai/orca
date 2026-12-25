@@ -1,4 +1,5 @@
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { terminalExitError } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
@@ -36,7 +37,7 @@ export async function handOverWhenReady(
     launchedAt: number
     receipt: Pick<
       Parameters<typeof continueWorkerStartInBackground>[0],
-      'runId' | 'taskId' | 'launch' | 'mode'
+      'runId' | 'taskId' | 'launch' | 'mode' | 'warning'
     >
     handOver: (deliveryDeadline?: number) => Promise<unknown>
     bindTerminal: () => void
@@ -158,6 +159,24 @@ async function awaitPlacedWorkerReadiness(
   return null
 }
 
+/** A reused slept agent resumes in place first, so readiness, authority and custody are its woken
+ *  process's; returns the stopped process whose custody passes to the resume. */
+export async function wakeReusedSleptAgent(
+  runtime: OrcaRuntimeService,
+  placed: Pick<PlacedWorkerReadiness, 'structuredSession'> & { terminalHandle: string },
+  workerChat: unknown,
+  timeoutMs: number
+): Promise<string | null> {
+  if (placed.structuredSession || workerChat) {
+    return null
+  }
+  const incarnation = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
+    ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
+    : null
+  await runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
+  return incarnation
+}
+
 /** Records the wait's Setup outcome; one that left the worker unready fails the start. */
 async function settleReadinessWait(
   args: PlacedWorkerReadiness,
@@ -172,14 +191,15 @@ async function settleReadinessWait(
   if (setupStage.setup.state === 'failed' || unobserved) {
     args.onSetupFailed()
   }
-  throw new Error(
+  throw terminalExitError(
     wait.blockedReason
       ? await agentStartupBlockedMessage(runtime, setupStage.terminalHandle, wait.blockedReason)
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession
           ? `Setup did not finish before the structured worker started (${wait.status}).`
-          : `Agent did not become ready (${wait.status}).`
+          : `Agent did not become ready (${wait.status}).`,
+    'exitCause' in wait ? wait.exitCause : undefined
   )
 }
 

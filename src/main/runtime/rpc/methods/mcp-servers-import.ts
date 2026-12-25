@@ -1,5 +1,5 @@
 // mcpServers.discover/move/copy: the "In your agents" servers on this host, and bringing one into
-// the host list. Only reached through mcpServers.*, which refuses while the switch is off.
+// the host list.
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { MCP_FILE_AGENTS, type McpServer } from '../../../../shared/mcp-servers/mcp-servers'
@@ -21,6 +21,7 @@ import {
 } from '../../../mcp-servers/agent-configs/agent-mcp-import'
 import { AgentMcpConfigEditError } from '../../../mcp-servers/agent-configs/agent-mcp-config-removal'
 import { hasMcpAgentProblem } from '../../../mcp-servers/mcp-agent-problems'
+import { thisAppOrcaCliLauncher } from '../../../cli/launchers/this-app-orca-cli-launcher'
 import { terminalMcpAdapterFor } from '../../../mcp-servers/terminal/terminal-mcp-adapters'
 import { addMcpServers } from '../../../mcp-servers/mcp-host-list-add'
 import { findOwnMcpServer, readMcpAgentFiles } from '../../../mcp-servers/mcp-host-list-file-reads'
@@ -38,12 +39,17 @@ const isLocal = (executionHostId: string | null | undefined): boolean =>
  * Orca into their own file, the others when their terminal takes the servers and no launch learned
  * otherwise. Orca launches no other agent (Gemini CLI) with the list.
  */
-async function hostListReaches(): Promise<AgentMcpReach> {
-  const agentFiles = await readMcpAgentFiles()
+async function hostListReaches(agents: readonly string[]): Promise<AgentMcpReach> {
+  // The consent is read only when a file-based agent is asked about.
+  const asksFiles = agents.some((agent) => MCP_FILE_AGENTS.some((fileAgent) => fileAgent === agent))
+  const hasLauncher = asksFiles
+    ? thisAppOrcaCliLauncher(getAppEnvironment().getPath('userData')) !== null
+    : false
+  const agentFiles = asksFiles && hasLauncher ? await readMcpAgentFiles() : null
   return (agent) => {
     const fileAgent = MCP_FILE_AGENTS.find((candidate) => candidate === agent)
     if (fileAgent) {
-      return agentFiles[fileAgent]
+      return hasLauncher && agentFiles?.[fileAgent] === true
     }
     return isTuiAgent(agent) && terminalMcpAdapterFor(agent) !== null && !hasMcpAgentProblem(agent)
   }
@@ -88,13 +94,17 @@ function editFailure(error: AgentMcpConfigEditError): string {
 type AgentMcpImport = (
   host: AgentMcpImportHost,
   key: string,
-  add: AddImportedMcpServer<McpServer>
+  add: AddImportedMcpServer<McpServer>,
+  confirmed?: readonly string[]
 ) => Promise<McpServer>
 
-/** Adds the discovered server to the host list (scoped like its agent copy) by `importer`. */
+/**
+ * Adds the discovered server to the host list (scoped like its agent copy) by `importer`. `agents`:
+ * the ones a Move's confirm named, which bound the copies it takes out.
+ */
 export async function importAgentMcpServer(
   context: RpcContext,
-  key: string,
+  { key, agents }: { key: string; agents?: readonly string[] },
   importer: AgentMcpImport
 ): Promise<{ server: McpServer }> {
   let added = false
@@ -123,7 +133,7 @@ export async function importAgentMcpServer(
     return saved!
   }
   try {
-    return { server: await importer(agentMcpImportHost(context.runtime), key, add) }
+    return { server: await importer(agentMcpImportHost(context.runtime), key, add, agents) }
   } catch (error) {
     if (error instanceof AgentMcpServerImportError) {
       throw error.reason === 'gone' ? new McpServersError('mcp_server_gone', error.message) : error

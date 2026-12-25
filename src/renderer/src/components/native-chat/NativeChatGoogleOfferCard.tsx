@@ -4,11 +4,11 @@ import { useContext } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { botTarget, callBotRpc } from '@/lib/bot-hosts'
-import { connectorDescription } from '../bots/AddConnectorDialog'
+import { botTarget } from '@/lib/bot-hosts'
+import { connectorDescription } from '../bots/connectors/bot-connector-descriptions'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
-import { BOT_CONNECTORS } from '../bots/bot-connectors'
-import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
+import { BOT_CONNECTORS } from '../bots/connectors/bot-connectors'
+import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { refreshGoogle, useGoogleHost } from '../bots/google/google-connect-client'
 import { tellGoogleConnected } from '../bots/google/google-connected-answer'
@@ -22,12 +22,17 @@ import { useGoogleSignIn } from '../bots/google/use-google-sign-in'
 import { useTurnOnBotGoogle } from '../bots/google/use-turn-on-bot-google'
 import { giveBotGoogleAccount, readFreshBot } from '../bots/google/give-bot-google-account'
 import type { Bot } from '../../../../shared/bot-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,
   NativeChatCardStatus
 } from './NativeChatCardFrame'
-import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
+import {
+  callOfferAnswer,
+  NativeChatOfferActions,
+  useNativeChatOffer
+} from './NativeChatOfferActions'
 import { googleOfferFace, googleOfferSignedInAnswer } from './google-offer-face'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 
@@ -43,7 +48,7 @@ export function NativeChatGoogleOfferCard({
   const chat = useContext(NativeChatBotKickoffContext)
   const setup = useConnectorSetup(bot)
   const turnOnGoogle = useTurnOnBotGoogle()
-  const signIn = useGoogleSignIn(botTarget(bot), bot)
+  const signIn = useGoogleSignIn(botTarget(bot), `offer:${messageId}`)
   const view = useGoogleHost(botTarget(bot))
   const google = view.status === 'ready' ? view.google : null
   const face = google ? googleOfferFace(google, bot.google === true) : { kind: 'connect' as const }
@@ -77,14 +82,12 @@ export function NativeChatGoogleOfferCard({
       // A hidden card answer: the Connected card already shows the account, and the bot reads a fact.
       hidden: () =>
         answering.answer(
-          async () =>
-            (
-              await callBotRpc<{ sent: boolean }>(bot, 'google.bot.connected', {
-                botId: bot.id,
-                account: connected.email,
-                ...(chat?.sessionId ? { sessionId: chat.sessionId } : {})
-              })
-            ).sent,
+          () =>
+            callOfferAnswer(bot, 'google.bot.connected', {
+              botId: bot.id,
+              account: connected.email,
+              ...(chat?.sessionId ? { sessionId: chat.sessionId } : {})
+            }),
           chosen,
           again
         ),
@@ -109,7 +112,7 @@ export function NativeChatGoogleOfferCard({
 
   const { newApp, updateNotice } = useGoogleNewApp(botTarget(bot), signIn, () => {
     void startGoogleSetupInChat(bot, 'chat', { newApp: true }).catch((error: unknown) =>
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     )
   })
 
@@ -194,7 +197,12 @@ export function NativeChatGoogleOfferCard({
           <GoogleSignInWaiting state={signIn.state} onCancel={signIn.cancel} onNewApp={newApp} />
         </div>
       ) : signIn.state.kind === 'failed' ? (
-        <GoogleSignInFailed className="mt-0.5" error={signIn.state.error} onNewApp={newApp} />
+        <GoogleSignInFailed
+          className="mt-0.5"
+          error={signIn.state.error}
+          errorCode={signIn.state.errorCode}
+          onNewApp={newApp}
+        />
       ) : null}
       {updateNotice ? <div className="mt-1">{updateNotice}</div> : null}
       {setup.dialogs}
