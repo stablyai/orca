@@ -1,7 +1,10 @@
 // Shown workspaces main removed: they build from no layout, so what the store shows of them goes.
 
 import type { AppState } from '@/store/types'
-import { strandMissingWorkspaceTexts } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
+import {
+  noteDroppedBeforeListing,
+  strandMissingWorkspaceTexts
+} from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
 import {
   flushPurgedWorkspaceEdits,
   noticeRemovedUnsavedFiles
@@ -32,6 +35,7 @@ export function keepMissingTexts(
   )
   const state = store.getState()
   const closed = filesOf(state)
+  noteDroppedBeforeListing(missing)
   const editorBufferKeepRequest = noticeRemovedUnsavedFiles(state, closed)
   store.setState({
     ...strandMissingWorkspaceTexts(state, missing),

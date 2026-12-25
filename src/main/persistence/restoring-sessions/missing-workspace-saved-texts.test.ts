@@ -9,6 +9,7 @@ import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
 } from '../../../shared/orca-profiles/constants'
+import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { windowViewRecordOf } from '../../../shared/workspace-layout/persistence/window-view-record'
 import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
@@ -32,7 +33,7 @@ const row = {
   language: 'plaintext',
   dirtyDraftContent: 'typed'
 }
-const sessionWithText = (...files: (typeof row)[]) => ({
+const sessionWithText = (...files: PersistedOpenFile[]) => ({
   ...getDefaultWorkspaceSession(),
   openFilesByWorktree: { [AWAY]: files.length > 0 ? files : [row] }
 })
@@ -48,7 +49,7 @@ const ownershipGone = vi.fn()
 let profileDir: string
 let store: Store
 
-function openStore(hostId: ExecutionHostId): void {
+function openStore(hostId: ExecutionHostId, file: PersistedOpenFile = row): void {
   const state = getDefaultPersistedState(profileDir)
   state.repos = [
     {
@@ -61,7 +62,7 @@ function openStore(hostId: ExecutionHostId): void {
       ...(hostId === 'local' ? {} : { connectionId: 'box' })
     }
   ]
-  const session = sessionWithText()
+  const session = sessionWithText(file)
   if (hostId === 'local') {
     state.workspaceSession = session
   } else {
@@ -80,7 +81,7 @@ function openStore(hostId: ExecutionHostId): void {
 const scanLeavesOut = () => dropWorkspacesTheListingInvalidates(store, emptyScan)
 
 /** A window's save on layouts main owns: its drafts go into the files main holds. */
-function windowSaves(hostId: ExecutionHostId, ...files: (typeof row)[]): void {
+function windowSaves(hostId: ExecutionHostId, ...files: PersistedOpenFile[]): void {
   const view = windowViewRecordOf(
     hostId,
     { ...getDefaultWorkspaceSession(), openFilesByWorktree: { [AWAY]: files } },
@@ -156,15 +157,73 @@ it.each(['ssh:box', 'local'] as const)(
   }
 )
 
-it('keeps the texts when the window forgets a workspace that a scan left out', () => {
-  openStore('ssh:box')
+it.each(['ssh:box', 'local'] as const)(
+  'drops the texts of a workspace of %s that went missing, when it is removed after a restart',
+  (hostId) => {
+    // As the last run saved it: this run has no scan or removal to go by.
+    openStore(hostId, { ...row, workspaceMissing: true, fromProjectMove: true })
+    scanLeavesOut()
+    expect(savedTexts(hostId)).toEqual(['typed'])
+    removeWorktreeMetaRow(store, AWAY, hostId)
+    expect(savedTexts(hostId)).toBeUndefined()
+    windowSaves(hostId, row)
+    scanLeavesOut()
+    expect(savedTexts(hostId)).toBeUndefined()
+    forgetWorkspacesRemovedInOrca(hostId, [AWAY])
+  }
+)
+
+function windowForgets(): unknown {
   const handlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
   registerHostCatalogHandlers({ store }, { handle: (name, handler) => handlers.set(name, handler) })
-  const result = Reflect.apply(
-    handlers.get('worktrees:forgetRemovedForExecutionHost')!,
+  return Reflect.apply(handlers.get('worktrees:forgetRemovedForExecutionHost')!, undefined, [
     undefined,
-    [undefined, { repoId: 'repo', executionHostId: 'ssh:box', worktreeIds: [AWAY] }]
-  )
-  expect(result).toEqual({ forgottenWorktreeIds: [AWAY] })
+    { repoId: 'repo', executionHostId: 'ssh:box', worktreeIds: [AWAY] }
+  ])
+}
+
+it('keeps the texts when the window forgets a workspace that a scan left out', () => {
+  openStore('ssh:box')
+  expect(windowForgets()).toEqual({ forgottenWorktreeIds: [AWAY] })
   expect(savedTexts('ssh:box')).toEqual(['typed'])
 })
+
+it.each([['typed'], [undefined]])(
+  'takes a first text (%s) that the window saves after the scan, and drops the file without one',
+  (dirtyDraftContent) => {
+    const hostId = 'ssh:box'
+    openStore(hostId, { ...row, dirtyDraftContent: undefined })
+    store.parts.sessionSnapshots.setWorkspaceSession(
+      {
+        ...store.getWorkspaceSession(hostId),
+        unifiedTabs: {
+          [AWAY]: [
+            {
+              id: 'tab',
+              entityId: row.filePath,
+              groupId: 'group',
+              worktreeId: AWAY,
+              contentType: 'editor',
+              label: 'a.txt',
+              customLabel: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ]
+        },
+        tabGroups: {
+          [AWAY]: [{ id: 'group', worktreeId: AWAY, activeTabId: 'tab', tabOrder: ['tab'] }]
+        }
+      },
+      hostId
+    )
+    scanLeavesOut()
+    windowForgets()
+    if (dirtyDraftContent) {
+      windowSaves(hostId, { ...row, dirtyDraftContent, workspaceMissing: true })
+    }
+    scanLeavesOut()
+    expect(savedTexts(hostId)).toEqual(dirtyDraftContent && [dirtyDraftContent])
+  }
+)

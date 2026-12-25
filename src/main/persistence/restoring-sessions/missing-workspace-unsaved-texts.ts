@@ -13,6 +13,7 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
+import { editorTabShowsFile } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
@@ -46,14 +47,20 @@ export function keepsTextsOfMissingTargets(
   })
 }
 
-/** Every unsaved text of a missing workspace; a paired server's copy is that server's to keep. */
-function missingWorkspaceTexts(files: readonly PersistedOpenFile[]): PersistedOpenFile[] {
+/**
+ * Every unsaved text of a missing workspace; a paired server's copy is that server's to keep. A clean file
+ * that had its tab stays until the next scan: the window may not have saved its first text yet.
+ */
+function missingWorkspaceTexts(
+  files: readonly PersistedOpenFile[],
+  staysClean: (file: PersistedOpenFile) => boolean
+): PersistedOpenFile[] {
   return files
-    .filter((file) => holdsUnsavedText(file) && !file.runtimeEnvironmentId)
+    .filter((file) => !file.runtimeEnvironmentId && (holdsUnsavedText(file) || staysClean(file)))
     .map((file) => {
       const [text, ...strandedDrafts] = unsavedDraftFiles([file])
       return {
-        ...text!,
+        ...(text ?? file),
         fromProjectMove: true,
         workspaceMissing: true,
         ...(strandedDrafts.length > 0 ? { strandedDrafts } : {})
@@ -65,10 +72,18 @@ function missingWorkspaceTexts(files: readonly PersistedOpenFile[]): PersistedOp
 export function withMissingWorkspaceTexts(
   before: WorkspaceSessionState,
   after: WorkspaceSessionState,
-  ownerKeys: Iterable<string>
+  ownerKeys: Iterable<string>,
+  dropsTextlessFiles = false
 ): WorkspaceSessionState {
   const kept = [...ownerKeys].flatMap((key) => {
-    const texts = missingWorkspaceTexts(before.openFilesByWorktree?.[key] ?? [])
+    const texts = missingWorkspaceTexts(
+      before.openFilesByWorktree?.[key] ?? [],
+      (file) =>
+        before.unifiedTabs?.[key]?.some(({ entityId }) =>
+          editorTabShowsFile(entityId, file, file.worktreeId)
+        ) ??
+        (file.workspaceMissing === true && !dropsTextlessFiles)
+    )
     return texts.length > 0 ? [[key, texts] as const] : []
   })
   return kept.length === 0

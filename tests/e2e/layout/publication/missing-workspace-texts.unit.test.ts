@@ -1,83 +1,170 @@
+// A scan leaves a workspace of this computer out for a moment: main and the window, joined as in the app.
 import { toast } from 'sonner'
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../src/shared/orca-profiles/constants'
+import {
+  getDefaultPersistedState,
+  getDefaultWorkspaceSession
+} from '../../../../src/shared/orca-profiles/constants'
+import type { DetectedWorktreeListResult } from '../../../../src/shared/worktree/types'
 import { windowViewRecordOf } from '../../../../src/shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
-import { removeWorkspaceSessionOwners } from '../../../../src/main/persistence/restoring-sessions/session-owner-removal'
+import { Store } from '../../../../src/main/persistence/loading-store/store'
+import { dropWorkspacesTheListingInvalidates } from '../../../../src/main/persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { windowViewPatchForMain } from '../../../../src/main/persistence/window-save-view'
+import { getLocalWorktreeCatalogVersion } from '../../../../src/main/workspaces/catalog/local-worktree-scan-generation'
 import { WorkspaceLayoutStream } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream'
-import type { WorkspaceLayoutStreamDeps } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream-reconcile'
+import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
+import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
-import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 
-vi.mock('@/store/index', async () => {
-  const { createTestStore } = await import('@/store/testing/app-store-test-fixture')
-  return { useAppStore: createTestStore() }
-})
+const created = vi.hoisted((): string[] => [])
+vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
+  createUntitledMarkdownFile: async (path: string, worktreeId: string) => {
+    created.push(worktreeId)
+    const relativePath = `recovered-${created.length}.md`
+    const filePath = `${path}/${relativePath}`
+    return { filePath, relativePath, worktreeId, language: 'markdown', mode: 'edit' }
+  }
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
+  ...(await original<object>()),
+  callRuntimeRpc: async () => ({ ok: true, result: {} })
+}))
 vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: () => ({ close() {} })
 }))
 
-const AWAY = `${TEST_REPO.id}::/away`
+const [HERE, AWAY] = ['repo::/here', 'repo::/away']
 const FILE = '/away/a.txt'
-const group = { id: 'group', worktreeId: AWAY, activeTabId: 'tab', tabOrder: ['tab'] }
-const withOpenFile: WorkspaceSessionState = {
-  ...getDefaultWorkspaceSession(),
-  openFilesByWorktree: {
-    [AWAY]: [
-      {
-        filePath: FILE,
-        relativePath: 'a.txt',
-        worktreeId: AWAY,
-        language: 'plaintext',
-        dirtyDraftContent: 'typed'
-      }
-    ]
-  },
-  unifiedTabs: {
-    [AWAY]: [
-      {
-        id: 'tab',
-        entityId: FILE,
-        groupId: group.id,
-        worktreeId: AWAY,
-        contentType: 'editor',
-        label: 'a.txt',
-        customLabel: null,
-        color: null,
-        sortOrder: 0,
-        createdAt: 1
-      }
-    ]
-  },
-  tabGroups: { [AWAY]: [group] },
-  tabGroupLayouts: { [AWAY]: { type: 'leaf', groupId: group.id } }
+const repo = { id: 'repo', path: '/here', displayName: 'repo', badgeColor: '#000', addedAt: 1 }
+const row = (id: string) =>
+  makeWorktree({ id, repoId: 'repo', path: id.slice('repo::'.length), hostId: 'local' })
+
+let profileDir: string
+let store: Store
+let stream: WorkspaceLayoutStream
+
+const scanOf = (...ids: string[]): DetectedWorktreeListResult => ({
+  repoId: 'repo',
+  repoKind: 'git',
+  authoritative: true,
+  source: 'git',
+  catalogVersion: getLocalWorktreeCatalogVersion('repo'),
+  worktrees: ids.map((id) => ({
+    ...row(id),
+    ownership: 'orca-managed',
+    selectedCheckout: false,
+    visible: true
+  }))
+})
+
+async function framesArrive(): Promise<void> {
+  await stream.replyAfterCommit(async () => ({}))
+  await vi.dynamicImportSettled()
 }
 
-afterEach(() => vi.restoreAllMocks())
+const mainScans = async (...ids: string[]) => {
+  dropWorkspacesTheListingInvalidates(store, scanOf(...ids))
+  await framesArrive()
+}
 
-it("keeps the window's latest text when main's frame drops the workspace before the window lists it", async () => {
-  const notice = vi.spyOn(toast, 'warning').mockReturnValue('notice')
-  let session = withOpenFile
-  let written = (): void => {}
-  const store: ReturnType<WorkspaceLayoutStreamDeps['store']> = {
-    getWorkspaceSession: () => session,
-    getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
-    onWorkspaceSessionWritten: (listener) => {
-      written = () => listener(LOCAL_EXECUTION_HOST_ID, new Set([AWAY]))
-      return () => {}
+async function windowLists(...ids: string[]): Promise<void> {
+  const { setState, getState } = useAppStore
+  mergeFetchedWorktrees(setState, getState, {
+    repoId: 'repo',
+    hostId: 'local',
+    ownerWasMissingAtStart: false,
+    requestStartedWorktrees: getState().worktreesByRepo.repo,
+    refresh: { status: 'admitted', executionHostId: 'local', result: scanOf(...ids) }
+  })
+  await vi.dynamicImportSettled()
+}
+
+const savedTexts = () => {
+  const view = windowViewRecordOf(
+    LOCAL_EXECUTION_HOST_ID,
+    buildWorkspaceSessionPayload(useAppStore.getState()),
+    [HERE, AWAY]
+  )
+  const session = store.getWorkspaceSession()
+  const { patch } = windowViewPatchForMain(session, {}, LOCAL_EXECUTION_HOST_ID, view)
+  store.parts.sessionSnapshots.setWorkspaceSession({ ...session, ...patch })
+  return store
+    .getWorkspaceSession()
+    .openFilesByWorktree?.[AWAY]?.map(({ dirtyDraftContent }) => dirtyDraftContent)
+}
+
+const shownTexts = () => {
+  const { openFiles, editorDrafts } = useAppStore.getState()
+  return openFiles.flatMap(({ id }) => editorDrafts[id] ?? [])
+}
+
+/** The window shows the file with `saved` as main has it, then the user types. */
+async function typeAfterSave(saved: string | undefined): Promise<void> {
+  const state = getDefaultPersistedState(profileDir)
+  state.repos = [repo]
+  state.workspaceSession = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: {
+      [AWAY]: [
+        {
+          filePath: FILE,
+          relativePath: 'a.txt',
+          worktreeId: AWAY,
+          language: 'plaintext',
+          dirtyDraftContent: saved
+        }
+      ]
     },
-    onWorkspaceSessionOperationEnded: () => () => {}
+    unifiedTabs: {
+      [AWAY]: [
+        {
+          id: 'tab',
+          entityId: FILE,
+          groupId: 'group',
+          worktreeId: AWAY,
+          contentType: 'editor',
+          label: 'a.txt',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    tabGroups: {
+      [AWAY]: [{ id: 'group', worktreeId: AWAY, activeTabId: 'tab', tabOrder: ['tab'] }]
+    },
+    tabGroupLayouts: { [AWAY]: { type: 'leaf', groupId: 'group' } }
   }
-  const stream = new WorkspaceLayoutStream({
+  const authority = { readSerializedState: () => undefined, writeSerializedState: () => {} }
+  store = new Store({
+    dataFile: join(profileDir, 'orca-state.json'),
+    profileStateAuthority: authority,
+    initialAuthorityState: { authority, takeParsedState: () => state },
+    skipLayoutOwnerLoadRepairs: true
+  })
+  stream = new WorkspaceLayoutStream({
     store: () => store,
     homeHostId: () => LOCAL_EXECUTION_HOST_ID,
     liveTitle: () => null
   })
-  useAppStore.setState({ repos: [TEST_REPO], groupsByWorktree: { [AWAY]: [] } })
+  useAppStore.setState({
+    repos: [repo],
+    worktreesByRepo: { repo: [row(HERE), row(AWAY)] },
+    groupsByWorktree: { [AWAY]: [] },
+    activeWorktreeId: HERE,
+    activeWorkspaceExecutionHostId: 'local',
+    workspaceSessionReady: true
+  })
+  await windowLists(HERE, AWAY)
   const frames = openWorkspaceLayoutFrameSync(useAppStore)
   onTestFinished(() => frames.close())
   frames.start()
@@ -88,28 +175,71 @@ it("keeps the window's latest text when main's frame drops the workspace before 
   })
   onTestFinished(sub.unsubscribe)
   frames.receive({ type: 'snapshot', epoch: sub.epoch, seq: sub.seq, workspaces: sub.snapshot })
-  await Promise.resolve()
-  const state = useAppStore.getState
-  expect(state().editorDrafts[FILE]).toBe('typed')
-  state().setEditorDraft(FILE, 'typed later')
+  recoverStrandedEditorDrafts()
+  await framesArrive()
+  expect(shownTexts()).toEqual(saved === undefined ? [] : [saved])
+  useAppStore.getState().setEditorDraft(FILE, 'typed later')
+  useAppStore.getState().markFileDirty(FILE, true)
+}
 
-  session = removeWorkspaceSessionOwners(session, new Set([AWAY]), {
-    keepsUnsavedTexts: () => true
-  })!
-  written()
-  await stream.replyAfterCommit(async () => ({}))
-  await Promise.resolve()
-  expect(state().openFiles).toEqual([])
-  await vi.waitFor(() => expect(notice).toHaveBeenCalledOnce())
+beforeEach(() => {
+  created.length = 0
+  profileDir = mkdtempSync(join(tmpdir(), 'missing-window-texts-'))
+  installFakeAppEnvironment({ getPath: () => profileDir })
+  vi.stubGlobal('window', {
+    api: { session: {}, worktrees: {}, fs: {} },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => true
+  })
+  vi.spyOn(toast, 'warning').mockReturnValue('notice')
+  vi.spyOn(toast, 'dismiss').mockReturnValue('notice')
+})
+afterEach(async () => {
+  await store.freezeWritesAsync()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  rmSync(profileDir, { recursive: true, force: true })
+})
 
-  const view = windowViewRecordOf(
-    LOCAL_EXECUTION_HOST_ID,
-    buildWorkspaceSessionPayload(state()),
-    [AWAY],
-    new Set(['openFilesByWorktree'])
-  )
-  const { patch } = windowViewPatchForMain(session, {}, LOCAL_EXECUTION_HOST_ID, view)
-  expect({ ...session, ...patch }.openFilesByWorktree?.[AWAY]).toMatchObject([
-    { filePath: FILE, dirtyDraftContent: 'typed later', workspaceMissing: true }
-  ])
+it.each([
+  ['main', 'typed'],
+  ['main', undefined],
+  ['the window', 'typed'],
+  ['the window', undefined]
+])(
+  'opens the latest text once when the workspace is back, dropped by %s first with %s saved',
+  async (first, saved) => {
+    await typeAfterSave(saved)
+    if (first === 'main') {
+      await mainScans(HERE)
+      await windowLists(HERE)
+    } else {
+      dropWorkspacesTheListingInvalidates(store, scanOf(HERE))
+      await windowLists(HERE)
+      await framesArrive()
+    }
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledOnce())
+    expect(savedTexts()).toEqual(['typed later'])
+    expect(created).toEqual([])
+
+    await mainScans(HERE, AWAY)
+    await windowLists(HERE, AWAY)
+    await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith('notice'))
+    await windowLists(HERE, AWAY)
+    expect(created).toEqual([AWAY])
+    expect(shownTexts()).toEqual(['typed later'])
+    expect(savedTexts()).toEqual([undefined])
+  }
+)
+
+it('opens the text again when the window never saw the workspace missing', async () => {
+  await typeAfterSave('typed')
+  await mainScans(HERE)
+  expect(created).toEqual([])
+  await windowLists(HERE, AWAY)
+  await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith('notice'))
+  expect(created).toEqual([AWAY])
+  expect(shownTexts()).toEqual(['typed later'])
 })

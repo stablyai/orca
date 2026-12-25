@@ -9,7 +9,10 @@ import {
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import { splitWorktreeId } from '../../../../../../shared/worktree/id'
-import { isOfferedInNotice } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
+import {
+  awaitsListing,
+  isOfferedInNotice
+} from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { collectMovedInRuntimeWorkspaces } from '@/runtime/window-ownership/window-ownership-move-in-detection'
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
@@ -51,7 +54,7 @@ export function strandedDraftWorkspace(
   worktreeId: string,
   draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>
 ): StrandedDraftWorkspace {
-  if (fromBeforeWindowChange.has(draft)) {
+  if (fromBeforeWindowChange.has(draft) || awaitsListing(worktreeId, draft)) {
     return 'wait'
   }
   const isFloating = isFloatingWorkspaceId(worktreeId)

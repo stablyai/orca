@@ -35,4 +35,6 @@ export type WorkspaceSessionOwnerRemovalOptions = {
   advanceTerminalTopologyRevision?: boolean | ((ownerKey: string) => boolean)
   /** The workspace is only missing from a scan: its unsaved texts stay. */
   keepsUnsavedTexts?: (ownerKey: string) => boolean
+  /** A repeated scan: files kept for a text that never came go. */
+  dropsTextlessFiles?: boolean
 }

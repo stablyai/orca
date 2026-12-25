@@ -25,6 +25,25 @@ export function isOfferedInNotice(draft: object): boolean {
   return offeredInNotice.has(draft)
 }
 
+/** Main's frame dropped these before this window listed them again, so the catalog here still names them. */
+const droppedBeforeListing = new Set<string>()
+
+export function noteDroppedBeforeListing(workspaceIds: readonly string[]): void {
+  workspaceIds.forEach((id) => droppedBeforeListing.add(id))
+}
+
+/** Whether a text may go back to its listed workspace: not on a listing older than main's drop. */
+export function awaitsListing(workspaceId: string, draft: object): boolean {
+  return offeredInNotice.has(draft) && droppedBeforeListing.has(workspaceId)
+}
+
+/** The project was listed; true when texts waited for that. */
+export function settleDroppedBeforeListing(repoId: string): boolean {
+  const listed = [...droppedBeforeListing].filter((id) => getRepoIdFromWorktreeId(id) === repoId)
+  listed.forEach((id) => droppedBeforeListing.delete(id))
+  return listed.length > 0
+}
+
 /** Only main's own git projects; an id two hosts share names no single saved session. */
 function isKeptWhenMissing(s: AppState, workspaceId: string): boolean {
   const repoId = getRepoIdFromWorktreeId(workspaceId)

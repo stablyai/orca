@@ -28,7 +28,10 @@ import {
   worktreeListingRefusal,
   type WorktreeListingMergeOutcome
 } from './detected-worktree-refresh-admission'
-import { strandMissingWorkspaceTexts } from '../teardown/missing-workspace-unsaved-texts'
+import {
+  settleDroppedBeforeListing,
+  strandMissingWorkspaceTexts
+} from '../teardown/missing-workspace-unsaved-texts'
 import { withoutTextsOfRemovedWorkspaces } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
@@ -226,6 +229,10 @@ export function mergeFetchedWorktrees(
           removedInOrca.includes(key)
         )
       }))
+    }
+    if (args.refresh.result.authoritative && settleDroppedBeforeListing(args.repoId)) {
+      // An unchanged list changes nothing else that would retry the texts.
+      set((s) => ({ strandedEditorDrafts: { ...s.strandedEditorDrafts } }))
     }
     // Why: applied outside the updater so a repeated updater call cannot double-apply the removal memory.
     forgetAuthoritativelyRemovedWorktrees(args.hostId, authoritativelySeenIds)

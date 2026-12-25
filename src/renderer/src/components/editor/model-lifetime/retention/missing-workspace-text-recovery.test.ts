@@ -199,6 +199,22 @@ it('drops the text when the workspace was removed here, before or after it went 
   await settled()
 })
 
+it('opens the text nowhere when the workspace is removed after a restart, before its host answered', async () => {
+  open('typed')
+  scan([main])
+  // Not listed yet in the new run, so the text waits.
+  restart([])
+  await settled()
+  expect(savedTexts()).toEqual(['typed'])
+  applyRemoveWorktreeSuccessState(useAppStore.setState, away.id, new Set())
+  scan([main], { removedInOrca: [away.id] })
+  await settled()
+  expect(savedTexts()).toEqual([])
+  restart([main])
+  await settled()
+  expect(created).toEqual([])
+})
+
 it('says that a text over the size limit is not kept', async () => {
   open('x'.repeat(16 * 1024 * 1024 + 1))
   scan([main])

@@ -87,9 +87,14 @@ export function removeWorkspaceSessionOwners(
   }
 
   const next = removeWorkspaceSessionOwnersStructurally(session, ownerKeys, options)
-  const { keepsUnsavedTexts } = options
+  const { keepsUnsavedTexts, dropsTextlessFiles } = options
   return keepsUnsavedTexts && next !== session
-    ? withMissingWorkspaceTexts(session, next, [...ownerKeys].filter(keepsUnsavedTexts))
+    ? withMissingWorkspaceTexts(
+        session,
+        next,
+        [...ownerKeys].filter(keepsUnsavedTexts),
+        dropsTextlessFiles
+      )
     : next
 }
 
