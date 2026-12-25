@@ -45,6 +45,21 @@ const stoppingWindowRecovered = (
   (window === 'session' || window === 'weekly') &&
   (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
 
+/** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
+const deadlineOnlyStopRecovered = (
+  { window, blockers }: Pick<NativeChatUsageLimitCut, 'window' | 'blockers'>,
+  turnEndedAt: number,
+  reading: ProviderRateLimits,
+  redeemedAt: number | undefined
+) =>
+  !window &&
+  !blockers?.length &&
+  redeemedAt !== undefined &&
+  redeemedAt > turnEndedAt &&
+  reading.updatedAt >= redeemedAt &&
+  (reading.session?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT &&
+  (reading.weekly?.usedPercent ?? 100) < 100
+
 export function accountHoldVerdict({
   cut,
   movedCut,
@@ -154,14 +169,7 @@ export function accountHoldVerdict({
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
     (stoppingWindowRecovered(cut, currentReading) ||
-      // Some refusals only name a deadline. Room alone cannot identify their stopping window.
-      (!cut.window &&
-        !cut.blockers?.length &&
-        account?.redeemedAt !== undefined &&
-        account.redeemedAt > cut.turnEndedAt &&
-        currentReading.updatedAt >= account.redeemedAt &&
-        (currentReading.session?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT &&
-        (currentReading.weekly?.usedPercent ?? 100) < 100))
+      deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
