@@ -1,4 +1,4 @@
-// Edge-native director (dark; docs/relay-edge/research/director-removal.md §3, step 1): the
+// Edge-native director (dark): the
 // Worker answers the director's client-facing endpoints from the host's own object, but only for
 // requests whose dialled hostname is DIRECTOR_HOSTNAME. Unset (every environment today): null, and
 // the Worker routes exactly as it does without this file.
@@ -194,7 +194,7 @@ export function directorConfig(env: Env): DirectorConfig | null {
   return config
 }
 
-// Front door routing (§3): the front door for a host DIRECTOR_FRONT_DOOR_HOSTS lists, or for an ask
+// Front door routing: the front door for a host DIRECTOR_FRONT_DOOR_HOSTS lists, or for an ask
 // from one of its countries; undefined for the edge. `byCountry`: the ask's country matched (not
 // only the id), as the legacy director's edgeFrontDoorFor. The country is the trusted ingress hop's
 // client country, else the platform's (request.cf) for a direct request.

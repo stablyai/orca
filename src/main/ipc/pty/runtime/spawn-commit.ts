@@ -3,7 +3,7 @@ import {
   isNativeWindowsLocalPtySpawn,
   recordPtyEffectiveShell
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
-import { normalizeValidPaneKey } from '../pane/key-state'
+import { normalizeValidPaneKey } from '../../../pty/pane/key-state'
 import type { RuntimePtySpawnState } from './spawn-state'
 import { startupCwdFallbackOutcome } from '../host-env/spawn-startup-target'
 import { commitPtySpawn } from '../spawn/spawn-commit-assembly'

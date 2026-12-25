@@ -36,6 +36,23 @@ import {
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
 import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
+import { isWslMoveUnsavedTextSaved } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { openFilesWithUnsavedText } from '../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
+
+/** What a window may still save while a move holds its other state. */
+function unsavedTextOnly(
+  stored: WorkspaceSessionState,
+  save: WorkspaceSessionPatch
+): WorkspaceSessionPatch {
+  return save.openFilesByWorktree
+    ? {
+        openFilesByWorktree: openFilesWithUnsavedText(
+          stored.openFilesByWorktree,
+          save.openFilesByWorktree
+        )
+      }
+    : {}
+}
 
 export function registerSessionHandlers(
   store: Store,
@@ -118,7 +135,10 @@ export function registerSessionHandlers(
         hostId,
         senderWindowKey
       )
-      const next = sessionForMain(save, hostId, fencedView)
+      const full = sessionForMain(save, hostId, fencedView)
+      const next = isWslMoveUnsavedTextSaved()
+        ? { ...stored, ...unsavedTextOnly(stored, full) }
+        : full
       runWithDraftWriteWindow(senderWindowKey, () => {
         store.setWorkspaceSession(next, hostId)
       })
@@ -153,12 +173,11 @@ export function registerSessionHandlers(
       hostId,
       senderWindowKey
     )
-    const { save, written, unkept, partitionAdvance } = patchForMain(
-      own,
-      hostId,
-      entries,
-      fencedView
-    )
+    const whole = patchForMain(own, hostId, entries, fencedView)
+    const textOnly = isWslMoveUnsavedTextSaved()
+    const save = textOnly ? unsavedTextOnly(stored, whole.save) : whole.save
+    const { written, unkept } = whole
+    const partitionAdvance = textOnly ? undefined : whole.partitionAdvance
     if (Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)) {
       noteWindowSessionSaveUnchangedIfLoaded(hostId)
       return { status: 'unchanged', ...(unkept ? { unkept } : {}) }

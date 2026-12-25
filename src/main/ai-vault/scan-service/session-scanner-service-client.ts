@@ -311,7 +311,8 @@ export class AiVaultScannerServiceClient {
     if (!this.disposed) {
       this.sessionSearch.scheduleBackgroundReconcile(
         this.options.backgroundReconcileMs ?? state.AI_VAULT_SERVICE_BACKGROUND_RECONCILE_MS,
-        () => this.startSessionSearchChild()
+        () => this.startSessionSearchChild(),
+        this.options.canWakeInBackground
       )
     }
   }

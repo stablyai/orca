@@ -26,7 +26,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import {
   structuredTabsShowingConversation,
   type StructuredTab
-} from '../native-chat/session/status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 
 export const NO_BOT_BACKGROUND_SESSIONS: readonly StructuredTab[] = []
 

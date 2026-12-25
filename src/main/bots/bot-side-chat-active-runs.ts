@@ -9,6 +9,7 @@ import {
 import { scopedCrewChange } from '../runtime/orchestration/crew/crew-changes'
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { activeRunIds } from '../runtime/orchestration/db/runs/active-runs'
 
 export type SideChatRuns = {
   runIds: string[]
@@ -25,22 +26,13 @@ export type SideChatNoticeWork = {
   itemNumbers: readonly number[]
   automationIds: readonly string[]
   questionMessageIds: readonly string[]
+  /** Requests the replaced Home Chat read and never answered, which its successor owes now. */
+  incomingRequestIds: readonly string[]
 }
 
 const LIMIT = 10
 const J = 'IN (SELECT value FROM json_each(?))'
 const EMPTY_RUNS: SideChatRuns = { runIds: [], finished: [], workers: [] }
-
-const ACTIVE_RUN_SQL = `SELECT 1 WHERE
-  EXISTS (SELECT 1 FROM dispatch_contexts WHERE run_id = ?1 AND status IN ('pending', 'dispatched'))
-  OR EXISTS (SELECT 1 FROM remote_dispatches WHERE run_id = ?1 AND status IN ('pending', 'dispatched') AND task_settled_here = 0)
-  OR EXISTS (SELECT 1 FROM remote_run_links l JOIN remote_placements rp ON rp.conversation_id = l.conversation_id WHERE l.run_id = ?1 AND l.state = 'open' AND rp.state = 'reserved')
-  OR EXISTS (SELECT 1 FROM tasks WHERE run_id = ?1 AND status IN ('pending', 'ready', 'dispatched', 'blocked'))
-  OR EXISTS (SELECT 1 FROM decision_gates WHERE run_id = ?1 AND status = 'pending')
-  OR EXISTS (SELECT 1 FROM messages WHERE to_handle = ?2 AND read = 0 AND delivery_contract = 'current_delivery')
-  OR EXISTS (SELECT 1 FROM question_threads WHERE run_id = ?1 AND status = 'pending')
-  OR EXISTS (SELECT 1 FROM remote_owned_questions WHERE run_id = ?1 AND ended IS NULL)
-  OR EXISTS (SELECT 1 FROM open_bot_requests WHERE from_handle = ?2)`
 
 const strCol = (row: unknown, key: string) => {
   const v = row && typeof row === 'object' ? Object.getOwnPropertyDescriptor(row, key)?.value : null
@@ -145,6 +137,17 @@ export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]
   return `Open peer questions/handoffs: ${shown.map(fmtQuestion).join(', ')}${extra}. Answers addressed to the old chat stay there; ask again from here if still needed.`
 }
 
+const fmtWorker = (w: SideChatRuns['workers'][number]) =>
+  w.title ? `dispatch:${w.id} ("${w.title}")` : `dispatch:${w.id}`
+
+/** Handover notice line for the Runs that moved. */
+export const sideChatRunsLine = ({ runIds, workers }: SideChatRuns) =>
+  workers.length
+    ? `Active workers: ${workers.map(fmtWorker).join(', ')}.`
+    : runIds.length
+      ? `Handed over ${runIds.length} active ${runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
+      : ''
+
 const UNCOVERED_WORK_SQL = `SELECT path, atom FROM json_tree(?1) WHERE atom IS NOT NULL
   EXCEPT
   SELECT told.path, told.atom FROM messages m INDEXED BY idx_thread,
@@ -203,16 +206,8 @@ export function readSideChatRuns(
   if (!bound.length) {
     return EMPTY_RUNS
   }
-  const stmt = db.db.prepare(ACTIVE_RUN_SQL)
-  const runIds: string[] = []
-  const finished: string[] = []
-  for (const id of bound) {
-    if (stmt.get(id, `run:${id}`)) {
-      runIds.push(id)
-    } else {
-      finished.push(id)
-    }
-  }
+  const runIds = activeRunIds(db, bound)
+  const finished = bound.filter((id) => !runIds.includes(id))
   if (!includeWorkers || !runIds.length) {
     return { runIds, finished, workers: [] }
   }

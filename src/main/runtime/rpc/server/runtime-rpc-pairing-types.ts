@@ -76,10 +76,12 @@ export type PairingOfferUnavailable = {
 }
 
 export type MobilePairingOfferArgs = {
+  isCurrent?: () => boolean
   address?: string | null
   connectionMode?: MobilePairingConnectionMode
   name?: string
   rotate?: boolean
+  rotateFromDeviceId?: string
   offerTtlMs?: number
   createdByDeviceId?: string
   reach?: RuntimePairingReach

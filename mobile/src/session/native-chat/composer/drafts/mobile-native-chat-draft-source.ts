@@ -59,7 +59,8 @@ setMobileNativeChatDraftSource({
         files: savedMobileNativeChatFiles(inputs.files).filter((file) => !sending.has(file.path)),
         inFlight,
         queued: savedMobileNativeChatOfflineSends(scope, inFlight),
-        ...(inputs.targetSelection ? { targetSelection: inputs.targetSelection } : {})
+        ...(inputs.targetSelection ? { targetSelection: inputs.targetSelection } : {}),
+        ...(inputs.unconfirmedPost ? { unconfirmedPost: inputs.unconfirmedPost } : {})
       }
       if (isSavedDraftKept(draft)) {
         saved.set(scope, draft)
@@ -85,7 +86,8 @@ setMobileNativeChatDraftSource({
     updateMobileNativeChatDraftInputs(scope, (held) => ({
       ...held,
       images: restoredImages(saved.images),
-      files: restoredFiles(saved.files)
+      files: restoredFiles(saved.files),
+      unconfirmedPost: saved.unconfirmedPost
     }))
     writeMobileNativeChatDraftSkills(scope, null, saved.skills)
     if (saved.text !== '') {

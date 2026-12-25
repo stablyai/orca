@@ -194,6 +194,7 @@ export function MobileWhoCanAskPersonRow(props: {
           {...press}
           leading={<MobileWhoCanAskMemberFace member={member} />}
           title={name}
+          wrapTitle={member.kind === 'group'}
           busy={props.busy}
         />
       )}

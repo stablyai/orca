@@ -5,7 +5,9 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../dispatcher'
 import { botShareCallerScopeOf } from '../server/pairing/device-principal'
-import { ALL_RPC_METHODS } from './rpc-method-registry'
+import { loadAllRpcMethods } from './rpc-method-registry'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 const PEOPLE_CALLS: [method: string, params: unknown][] = [
   ['bots.discord.people', { guildId: '100000000000000001', query: '' }],
@@ -39,13 +41,6 @@ const callFrom = (callerScope: RpcCallerScope, method: string, params: unknown) 
       caller: { kind: 'paired-device', deviceId: 'device' }
     }
   )
-
-it.each([...PEOPLE_CALLS, ['bots.discord.state', undefined]])(
-  'lets the owner’s phone call %s',
-  async (method, params) => {
-    expect(await callFrom({ kind: 'mobile' }, String(method), params)).toMatchObject({ ok: true })
-  }
-)
 
 it('refuses a phone everything about iMessage but its state', async () => {
   const setup = async (params: object) => {

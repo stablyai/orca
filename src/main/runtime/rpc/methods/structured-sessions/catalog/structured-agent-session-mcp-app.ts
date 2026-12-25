@@ -1,6 +1,9 @@
 // An MCP App's document and requests; its server comes from the journal row the host captured, never the client.
 
-import type { AgentJournalMcpApp } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import {
+  mcpAppVersion,
+  type AgentJournalMcpApp
+} from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   AgentSessionMcpAppCallToolParams,
   AgentSessionMcpAppDocumentParams,
@@ -76,7 +79,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         return { ok: false, reason: 'not-an-app' }
       }
       const snapshot = await readMcpAppSnapshot(app)
-      return snapshot ? { ok: true, snapshot } : { ok: false, reason: 'gone' }
+      return snapshot
+        ? { ok: true, snapshot, version: mcpAppVersion(app) }
+        : { ok: false, reason: 'gone' }
     }
   }),
   // Calls spend the person's MCP credentials, so only their own clients make them.

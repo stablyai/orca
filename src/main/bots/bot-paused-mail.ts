@@ -3,6 +3,7 @@ import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import type { StructuredSessionMail } from '../runtime/orchestration/mailbox/routing/structured-session-mail'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { BotController } from './bot-controller'
 import { isBotOwnChat } from './bot-own-chat'
@@ -27,7 +28,7 @@ export function pausedBotChatHoldsMail(runtime: BotMailRuntime, sessionId: strin
 /** On resume a bot's chats take the mail they held as after any busy period: each gets its idle
  *  edge's redrive, and its queue looks again at the cards it walked past. */
 export function releaseHeldBotMail(
-  runtime: BotMailRuntime & { redriveStructuredSessionMail: (sessionId: string) => void },
+  runtime: BotMailRuntime & { structuredSessionMail: Pick<StructuredSessionMail, 'redrive'> },
   bot: Pick<Bot, 'id'>
 ): void {
   const store = readAgentSessionRecordStore()
@@ -41,7 +42,7 @@ export function releaseHeldBotMail(
       botOfHomeWorkspace(bots, record.location.workspaceId)?.id === bot.id &&
       isBotOwnChat(record, db, store)
     ) {
-      runtime.redriveStructuredSessionMail(record.sessionId)
+      runtime.structuredSessionMail.redrive(record.sessionId)
       getStructuredAgentSessionHost()?.wakeQueuedMessages(record.sessionId)
     }
   }

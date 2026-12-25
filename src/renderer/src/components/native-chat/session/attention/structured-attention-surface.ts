@@ -12,7 +12,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { resolveNotificationTabOwner } from '@/attention/notification-subject-owner'
 import { executionHostIdForNotificationOwner } from '@/attention/bot-spawned-agent'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   findTabByChatPaneKey,
   isStructuredTab

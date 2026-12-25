@@ -1,3 +1,4 @@
+import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type React from 'react'
 import type { useAppStore } from '@/store'
 import type { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
@@ -25,6 +26,7 @@ export type SmartWorkspaceNameFieldProps = {
   onRepoChange: (repoId: string) => void
   value: string
   onValueChange: (value: string) => void
+  pendingEmojiShortcodes: PendingWorkspaceEmojiShortcodes
   onGitHubItemSelect: (item: GitHubWorkItem) => void
   /** Optional; when omitted, GitLab paste-URL detection is silently skipped. */
   onGitLabItemSelect?: (item: GitLabWorkItem) => void

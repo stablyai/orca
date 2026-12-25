@@ -1,4 +1,4 @@
-import type { BotChatBaseBuild } from './bot-chat-tree-base'
+import type { BotChatBaseBuild } from './chat-tree/bot-chat-tree-base'
 import type { Bot } from '../../shared/bot-types'
 import {
   handedAgentRows,
