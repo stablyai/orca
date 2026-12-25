@@ -255,7 +255,7 @@ export class RuntimeGitLabQueryCommands {
         getRepoRoutingConnectionId(repo),
         ...localGitArgs
       )
-    // A link preview is no user act, so it never boots a stopped distro (E9).
+    // A link preview is no user act, so it never boots a stopped distro.
     const result = await (preview
       ? guardWslUncPathAccess(repo.path, read, { wslDistro: localGitArgs[0]?.wslDistro })
       : read())

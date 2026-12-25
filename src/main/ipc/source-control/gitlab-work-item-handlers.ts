@@ -114,7 +114,7 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
           repoConnectionId(repo),
           ...localGitArgs
         )
-      // A link preview is no user act, so it never boots a stopped distro (E9).
+      // A link preview is no user act, so it never boots a stopped distro.
       const result = await (args.preview
         ? guardWslUncPathAccess(repo.path, read, { wslDistro: localGitArgs[0]?.wslDistro })
         : read())
