@@ -12,12 +12,24 @@ export const EMPTY_TAB_STRIP_OVERFLOW_STATE: TabStripOverflowState = {
 
 /** A mouse wheel only scrolls vertically; turn it sideways on a horizontal strip. */
 export function scrollStripSidewaysOnWheel(el: HTMLElement, event: WheelEvent): boolean {
-  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+  if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
     return false
   }
   event.preventDefault()
   el.scrollLeft += event.deltaY
   return true
+}
+
+/** Vertical wheel scrolls the segments sideways, as the tab strip does; React's onWheel is passive. */
+export function attachSidewaysWheel(el: HTMLDivElement | null): (() => void) | undefined {
+  if (!el) {
+    return undefined
+  }
+  const onWheel = (event: WheelEvent): void => {
+    scrollStripSidewaysOnWheel(el, event)
+  }
+  el.addEventListener('wheel', onWheel, { passive: false })
+  return () => el.removeEventListener('wheel', onWheel)
 }
 
 export type TabStripThumbLayout = {

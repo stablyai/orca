@@ -16,3 +16,11 @@ export const ClientEventsUnsubscribeParams = lazyZodSchema(() =>
       .pipe(z.string().min(1, 'Missing subscriptionId'))
   })
 )
+
+export const ClaimLegacyJournalRetirementParams = lazyZodSchema(() =>
+  z.strictObject({
+    consumer: z.uuid(),
+    notAccepting: z.union([z.literal(true), z.int().positive()]).optional(),
+    result: z.strictObject({ receipt: z.uuid(), accepted: z.boolean() }).optional()
+  })
+)

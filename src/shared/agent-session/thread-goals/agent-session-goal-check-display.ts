@@ -1,5 +1,6 @@
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { isAgentSessionContextClear } from '../conversation-context/agent-session-context-clear'
+import { isCrossProviderHarnessSwitchStatus } from '../lifecycle/provider-switch/agent-session-provider-switch'
 import type {
   AgentJournalRenderItem,
   AgentJournalThreadGoal
@@ -32,6 +33,9 @@ export function agentSessionGoalCheckDisplay(
     }
     if (isAgentSessionContextClear(item.body)) {
       return null
+    }
+    if (isCrossProviderHarnessSwitchStatus(item.body)) {
+      break
     }
     if (!isRootAgentJournalItem(item)) {
       continue

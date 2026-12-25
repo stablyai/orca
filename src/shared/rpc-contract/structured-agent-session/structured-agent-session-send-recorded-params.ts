@@ -13,6 +13,11 @@ export const SendRecordedParams = lazyZodSchema(() =>
 
 export const MAX_EARLIER_OPERATIONS_QUERY = 128
 
+export type EarlierOperationsResult = {
+  earliestSequence: number | null
+  supportsFromSequence?: true
+}
+
 export const EarlierOperationsParams = lazyZodSchema(() =>
   OptionsParams.extend({
     operationIds: z

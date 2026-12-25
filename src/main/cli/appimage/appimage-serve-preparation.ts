@@ -4,6 +4,10 @@ import { mkdir, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
+  openAppImageDescriptor,
+  type AppImageDescriptor
+} from '../../updater/linux-package/appimage-descriptor'
+import {
   ensureAppImageExtractedRoot,
   isAppImageExtractionComplete,
   resolveAppImageCacheRootPath,
@@ -11,7 +15,10 @@ import {
   type AppImageExtractionOptions
 } from './appimage-extracted-root'
 import { APPIMAGE_EXTRACTION_TIMEOUT_MS } from './appimage-extraction-pruning'
+import { tightenGroupWritableCache } from './appimage-group-write-risk'
+import { rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
 const PROGRESS_INTERVAL_MS = 15_000
@@ -35,64 +42,80 @@ export async function prepareAppImageCopyForServe(
   const budgetMs = options.budgetMs ?? APPIMAGE_SERVE_PREPARATION_BUDGET_MS
   const deadlineAt = Date.now() + budgetMs
   const log = options.log ?? ((line: string) => console.log(line))
-  const root = resolveAppImageExtractedRoot(options)
-  if (!root) {
+  const ownedDescriptor = options.appImageDescriptor
+    ? null
+    : openAppImageDescriptor(options.appImagePath)
+  const descriptor = options.appImageDescriptor ?? ownedDescriptor
+  if (!descriptor) {
     return { status: 'unavailable', reason: 'the AppImage file is not readable', deadlineAt }
   }
-  if (isAppImageExtractionComplete(root)) {
-    return { status: 'ready', deadlineAt }
-  }
-  const cacheRootPath = resolveAppImageCacheRootPath(options)
-  const startedAt = Date.now()
-  log(
-    `[serve] First start of this AppImage: unpacking a stable copy into ${cacheRootPath} ` +
-      `(up to ${formatSeconds(budgetMs)})`
-  )
-  const refusal = await (options.probeCache ?? probeAppImageCache)(
-    cacheRootPath,
-    options.appImagePath
-  )
-  if (refusal) {
-    log(`[serve] Cannot unpack the AppImage copy: ${refusal}`)
-    return { status: 'unavailable', reason: refusal, deadlineAt }
-  }
-  const progress = setInterval(
-    () =>
-      log(
-        `[serve] Still unpacking the AppImage copy (${formatSeconds(Date.now() - startedAt)} elapsed)`
-      ),
-    options.progressIntervalMs ?? PROGRESS_INTERVAL_MS
-  )
-  progress.unref?.()
   try {
-    const extracted = await withAppImageRegistrationLock(
-      cacheRootPath,
-      () => ensureAppImageExtractedRoot({ ...options, deadlineAt }),
-      { deadlineAt }
+    const boundOptions = { ...options, appImageDescriptor: descriptor }
+    const root = resolveAppImageExtractedRoot(boundOptions)
+    if (!root) {
+      return { status: 'unavailable', reason: 'the AppImage file is not readable', deadlineAt }
+    }
+    if (isAppImageExtractionComplete(root) && descriptor.matchesCurrentStats()) {
+      void rememberRunningAppImageCopy(root.rootPath)
+      return { status: 'ready', deadlineAt }
+    }
+    const cacheRootPath = resolveAppImageCacheRootPath(boundOptions)
+    const startedAt = Date.now()
+    log(
+      `[serve] First start of this AppImage: unpacking a stable copy into ${cacheRootPath} ` +
+        `(up to ${formatSeconds(budgetMs)})`
     )
-    if (!extracted) {
-      const reason =
-        Date.now() >= deadlineAt
-          ? `it did not finish within ${formatSeconds(budgetMs)}`
-          : 'the AppImage could not be unpacked'
+    const refusal = await (options.probeCache ?? probeAppImageCache)(
+      cacheRootPath,
+      options.appImagePath,
+      descriptor
+    )
+    if (refusal) {
+      log(`[serve] Cannot unpack the AppImage copy: ${refusal}`)
+      return { status: 'unavailable', reason: refusal, deadlineAt }
+    }
+    const progress = setInterval(
+      () =>
+        log(
+          `[serve] Still unpacking the AppImage copy (${formatSeconds(Date.now() - startedAt)} elapsed)`
+        ),
+      options.progressIntervalMs ?? PROGRESS_INTERVAL_MS
+    )
+    progress.unref?.()
+    try {
+      const extracted = await withAppImageRegistrationLock(
+        cacheRootPath,
+        () => ensureAppImageExtractedRoot({ ...boundOptions, deadlineAt }),
+        { deadlineAt }
+      )
+      if (!extracted || !descriptor.matchesCurrentStats()) {
+        const reason =
+          Date.now() >= deadlineAt
+            ? `it did not finish within ${formatSeconds(budgetMs)}`
+            : 'the AppImage could not be unpacked'
+        log(`[serve] Cannot unpack the AppImage copy: ${reason}`)
+        return { status: 'unavailable', reason, deadlineAt }
+      }
+      log(`[serve] AppImage copy ready after ${formatSeconds(Date.now() - startedAt)}`)
+      void rememberRunningAppImageCopy(root.rootPath)
+      return { status: 'ready', deadlineAt }
+    } catch (error) {
+      const reason = errorMessage(error)
       log(`[serve] Cannot unpack the AppImage copy: ${reason}`)
       return { status: 'unavailable', reason, deadlineAt }
+    } finally {
+      clearInterval(progress)
     }
-    log(`[serve] AppImage copy ready after ${formatSeconds(Date.now() - startedAt)}`)
-    return { status: 'ready', deadlineAt }
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    log(`[serve] Cannot unpack the AppImage copy: ${reason}`)
-    return { status: 'unavailable', reason, deadlineAt }
   } finally {
-    clearInterval(progress)
+    ownedDescriptor?.close()
   }
 }
 
 /** Null when the cache is a private, writable directory that can run programs and has room. */
 export async function probeAppImageCache(
   cacheRootPath: string,
-  appImagePath: string
+  appImagePath: string,
+  appImageDescriptor?: AppImageDescriptor
 ): Promise<string | null> {
   try {
     await mkdir(cacheRootPath, { recursive: true, mode: 0o700 })
@@ -102,9 +125,15 @@ export async function probeAppImageCache(
       return `${cacheRootPath} belongs to another user`
     }
     if ((stats.mode & 0o022) !== 0) {
-      return `${cacheRootPath} is writable by other users`
+      const risk = await tightenGroupWritableCache(cacheRootPath)
+      if (risk) {
+        return risk
+      }
     }
-    const needed = (await stat(appImagePath)).size * FREE_SPACE_FACTOR
+    const fileSize = appImageDescriptor
+      ? Number(appImageDescriptor.snapshot.size)
+      : (await stat(appImagePath)).size
+    const needed = fileSize * FREE_SPACE_FACTOR
     const fsStats = await statfs(cacheRootPath)
     if (fsStats.bavail * fsStats.bsize < needed) {
       return `${cacheRootPath} needs about ${Math.ceil(needed / 1024 / 1024)} MB free`
@@ -134,7 +163,7 @@ function describeError(error: unknown): string {
   if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
     return error.code
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function formatSeconds(ms: number): string {

@@ -1,14 +1,17 @@
 import { ArrowRight, Bot, Check, Copy, Loader2, RefreshCw, Server } from 'lucide-react'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { EphemeralVmRecipeRow } from './EphemeralVmRecipeRow'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { EPHEMERAL_VMS_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
@@ -19,6 +22,9 @@ import {
   launchEnvironmentSetupAgent,
   pickEnvironmentSetupRepo
 } from '@/lib/agent-session/launch/environment-setup-agent-launch'
+import { appStoreActions } from '@/store/actions'
+import { cn } from '@/lib/class-names'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 
 type RecipeCatalogEntry = Awaited<
   ReturnType<typeof window.api.ephemeralVm.listRecipeCatalog>
@@ -30,9 +36,9 @@ const AGENT_PROMPT =
 
 export function EphemeralVmsPane(): React.JSX.Element {
   const t = useTranslate()
-  const openModal = useAppStore((state) => state.openModal)
-  const repos = useAppStore((state) => state.repos)
-  const activeRepoId = useAppStore((state) => state.activeRepoId)
+  const openModal = appStoreActions.openModal
+  const repos = useUserManagedRepos()
+  const activeRepoId = useAppStoreKey('activeRepoId')
   const setupRepo = pickEnvironmentSetupRepo(repos, activeRepoId)
   const [agentLaunching, setAgentLaunching] = useState(false)
   const activeSkillRuntime = useActiveProjectSkillRuntime()
@@ -75,12 +81,11 @@ export function EphemeralVmsPane(): React.JSX.Element {
     } catch (error) {
       if (mountedRef.current && generation === refreshGenerationRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : translate(
-                'auto.components.settings.EphemeralVmsPane.loadError',
-                'Could not load recipes.'
-              )
+          readIpcErrorDetail(error) ??
+            translate(
+              'auto.components.settings.EphemeralVmsPane.loadError',
+              'Could not load recipes.'
+            )
         )
       }
     } finally {
@@ -282,7 +287,7 @@ export function EphemeralVmsPane(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.EphemeralVmsPane.recipesHelp',
-                'Recipes from orca.yaml and enabled plugins show up here, ready to launch a workspace on.'
+                'Launch workspaces with recipes from orca.yaml or enabled plugins.'
               )}
             </p>
           </div>
@@ -309,7 +314,14 @@ export function EphemeralVmsPane(): React.JSX.Element {
                 : t('auto.components.settings.EphemeralVmsPane.none', 'No recipes found yet.')}
             </div>
           ) : (
-            <div className="divide-y divide-border/50">
+            <div
+              className={cn(
+                'divide-y divide-border/50',
+                // Past five recipes the list scrolls in its card; the cap shows about five and a half rows.
+                recipes.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+                  'max-h-[21rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+              )}
+            >
               {recipes.map(({ entry, recipe }) => (
                 <EphemeralVmRecipeRow
                   key={`${entry.repoId}:${recipe.id}`}

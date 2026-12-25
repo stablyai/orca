@@ -5,14 +5,13 @@ import {
   readDaemonPidRecord
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
+import { WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } from '../../daemon/launch/daemon-startup-timeout'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   OrcadTerminalsNotDurableError,
   takeOrcadServeSupervision
 } from '../serve-startup/orcad-serve-supervision'
-
-const WINDOWS_DAEMON_STARTUP_TIMEOUT_MS = 30_000
 
 type OrcadDaemonStartup =
   | { state: 'live'; pid: number | null }
@@ -28,8 +27,6 @@ export async function startOrcadDaemon(
   // Daemons must survive SSH logout; macOS GUI-session retirement would kill their terminals.
   const policy = {
     macosLoginSessionWatch: false,
-    // Old daemons retain old code/umask; recycle only once terminals cannot be lost.
-    recycleStaleDaemonOnEveryPlatform: true,
     spawnAdmission: resolveTerminalSpawnAdmissionMode(),
     // First Windows execution of uploaded Node/conpty may exceed 10 seconds under antivirus.
     ...(platform === 'win32' ? { startupTimeoutMs: WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } : {})

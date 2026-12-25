@@ -1,10 +1,9 @@
-import { serialize } from 'node:v8'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { UtilityWorkerRelayBudget } from './utility-worker-relay-budget'
-import type {
-  UtilityWorkerHostRequest,
-  UtilityWorkerPortEvent
-} from './utility-worker-host-protocol'
+import {
+  UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
+  UtilityWorkerRelayBudget
+} from './utility-worker-relay-budget'
+import type { UtilityWorkerHostRequest } from './utility-worker-host-protocol'
 
 const electronMock = await vi.hoisted(async () => {
   const { EventEmitter } = await import('node:events')
@@ -68,8 +67,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { UtilityWorkerHost } from './utility-worker-host'
-
 afterEach(() => {
   electronMock.children.length = 0
   electronMock.portPairs.length = 0
@@ -132,96 +129,65 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
     budget.ackBatch([fullSeq])
     expect(relayed).toHaveLength(totalReplies + 2)
   })
-})
 
-describe('UtilityWorkerHost batched acks', () => {
-  it('coalesces acks per setImmediate and flushes before worker exit or host retire', async () => {
-    const host = new UtilityWorkerHost(
-      'test-readers',
-      () => '/tmp/host-entry.js',
-      () => {
-        throw new Error('should not fall back in-process')
-      },
-      undefined,
-      undefined,
-      1024
-    )
+  it('meters per-worker budgets independently from unbudgeted siblings and expires missed acks', () => {
+    vi.useFakeTimers()
+    try {
+      let nowMs = 0
+      const relayed: { id: number; bytes: number; seq: number | undefined }[] = []
+      const expired: number[] = []
+      const budget = new UtilityWorkerRelayBudget(
+        (id, bytes, seq) => relayed.push({ id, bytes: bytes.byteLength, seq }),
+        (id) => expired.push(id),
+        () => nowMs
+      )
 
-    const worker = host.spawn({ filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' })
-    const child = electronMock.children[0]!
-    const { port1 } = electronMock.portPairs[0]!
+      budget.setWorkerLimit(1, 128)
+      budget.setWorkerLimit(3, 128)
 
-    child.emit('message', { type: 'ready' })
-    const releases: (() => void)[] = []
-    worker.on('message', (_message: unknown, release?: () => void) => {
-      if (release) {
-        releases.push(release)
-      }
-    })
+      // Worker 1 fills its own 128 B budget; its second reply waits for an ack.
+      budget.offer(1, new Uint8Array(128))
+      budget.offer(1, new Uint8Array(64))
+      expect(relayed).toEqual([{ id: 1, bytes: 128, seq: 1 }])
 
-    const sendReply = (seq: number) => {
-      const event: UtilityWorkerPortEvent = {
-        type: 'message',
-        bytes: serialize({ ok: seq }),
-        more: false,
-        seq
-      }
-      port1.postMessage(event)
+      // Unbudgeted sibling worker 2 relays immediately without a seq/ack cycle.
+      budget.offer(2, new Uint8Array(512))
+      budget.offer(2, new Uint8Array(512))
+      expect(relayed.slice(1)).toEqual([
+        { id: 2, bytes: 512, seq: undefined },
+        { id: 2, bytes: 512, seq: undefined }
+      ])
+
+      // Another per-worker budgeted sibling (worker 3) is not blocked behind worker 1.
+      budget.offer(3, new Uint8Array(64))
+      budget.offer(3, new Uint8Array(64))
+      expect(relayed.slice(3)).toEqual([
+        { id: 3, bytes: 64, seq: 2 },
+        { id: 3, bytes: 64, seq: 3 }
+      ])
+
+      // Acking worker 1 releases its held reply; acking both returns worker 1 to 0 outstanding.
+      budget.ack(1)
+      expect(relayed.at(-1)).toEqual({ id: 1, bytes: 64, seq: 4 })
+      budget.ackBatch([4, 2, 3])
+
+      // Missed-ack path: worker 1 fills its budget and never gets acked; hold limit expires it
+      // and flushes its follower without affecting unbudgeted worker 2.
+      budget.offer(1, new Uint8Array(128))
+      budget.offer(1, new Uint8Array(64))
+      let exitedAfterDrop = false
+      budget.after(1, () => {
+        exitedAfterDrop = true
+      })
+      nowMs = UTILITY_WORKER_RELAY_HOLD_LIMIT_MS
+      vi.advanceTimersByTime(UTILITY_WORKER_RELAY_HOLD_LIMIT_MS)
+      expect(expired).toEqual([1])
+      expect(exitedAfterDrop).toBe(true)
+
+      budget.offer(2, new Uint8Array(256))
+      expect(relayed.at(-1)).toEqual({ id: 2, bytes: 256, seq: undefined })
+    } finally {
+      vi.useRealTimers()
     }
-
-    sendReply(1)
-    sendReply(2)
-    sendReply(3)
-    for (const release of releases.splice(0)) {
-      release()
-    }
-
-    // Not flushed synchronously; coalesced into a single { type: 'ack', seqs } on setImmediate.
-    const acksBefore = child.posted.filter((msg) => msg.type === 'ack')
-    expect(acksBefore).toEqual([])
-
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    const acksAfter = child.posted.filter((msg) => msg.type === 'ack')
-    expect(acksAfter).toEqual([{ type: 'ack', seqs: [1, 2, 3] }])
-
-    // Pending acks flush synchronously before worker exit.
-    sendReply(4)
-    sendReply(5)
-    for (const release of releases.splice(0)) {
-      release()
-    }
-    const exitEvent: UtilityWorkerPortEvent = { type: 'exit', code: 0 }
-    port1.postMessage(exitEvent)
-    const acksOnExit = child.posted.filter((msg) => msg.type === 'ack')
-    expect(acksOnExit).toEqual([
-      { type: 'ack', seqs: [1, 2, 3] },
-      { type: 'ack', seqs: [4, 5] }
-    ])
-
-    // Also flush on host retire / will-quit if a second worker leaves pending acks.
-    const worker2 = host.spawn({ filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' })
-    const { port1: port1b } = electronMock.portPairs[1]!
-    const releases2: (() => void)[] = []
-    worker2.on('message', (_message: unknown, release?: () => void) => {
-      if (release) {
-        releases2.push(release)
-      }
-    })
-    port1b.postMessage({
-      type: 'message',
-      bytes: serialize({ ok: 6 }),
-      more: false,
-      seq: 6
-    } satisfies UtilityWorkerPortEvent)
-    releases2.pop()?.()
-    electronMock.appEmitter.emit('will-quit')
-    expect(child.posted.filter((msg) => msg.type === 'ack')).toEqual([
-      { type: 'ack', seqs: [1, 2, 3] },
-      { type: 'ack', seqs: [4, 5] },
-      { type: 'ack', seqs: [6] }
-    ])
-    const terminated = worker2.terminate()
-    port1b.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
-    await terminated
   })
 })

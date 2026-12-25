@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { workerDockScope } from './WorkerDockPill'
@@ -132,20 +133,31 @@ export function useWorkerDockHoverIntent({
       dockDialog.current = null
       return
     }
-    // Opened by the pointer while focus stays elsewhere: Escape closes it first, before the message
-    // box takes Escape (to stop a turn), unless a dialog or menu is open to take it.
+    // Open while focus is elsewhere: Escape closes it first, before the message box takes Escape (to
+    // stop a turn), unless a dialog or menu is open to take it. A hovered one is under the pointer;
+    // any other takes Escape only from focus in its own pane.
     const key = (event: KeyboardEvent) => {
+      const element = root.current
       if (
-        event.key === 'Escape' &&
-        opener.current === 'hover' &&
-        root.current &&
-        !root.current.contains(document.activeElement) &&
-        !heldOpen(root.current)
+        event.key !== 'Escape' ||
+        isImeOwnedKeyboardEvent(event) ||
+        !opener.current ||
+        !element ||
+        element.contains(document.activeElement) ||
+        heldOpen(element)
       ) {
-        event.preventDefault()
-        event.stopPropagation()
-        dismiss()
+        return
       }
+      if (
+        opener.current !== 'hover' &&
+        document.activeElement?.closest('[data-native-chat-root]') !==
+          element.closest('[data-native-chat-root]')
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      dismiss()
     }
     // A keyboard-opened panel follows focus: into the dock, into a dialog opened from it, or away
     // (a dialog closing moves focus too).
@@ -244,11 +256,24 @@ export function useWorkerDockHoverIntent({
   return {
     enter,
     leave,
-    /** A press on the pill toggles the panel: a pointer's pins what it opens, a key's is kept while
-     *  focus stays in the dock. */
-    press(by: 'pointer' | 'key') {
+    /** A row opened a view over the dock: the panel waits under it, as if pressed open. */
+    pin(): void {
       cancel()
+      if (opener.current === 'hover') {
+        opener.current = 'press'
+      }
+    },
+    /** A press on the pill toggles the panel: a pointer's pins what it opens, a key's is kept while
+     *  focus stays in the dock. A pointer's press on a hover-opened panel pins it instead; returns
+     *  whether the panel should toggle. */
+    press(by: 'pointer' | 'key'): boolean {
+      cancel()
+      if (expanded && by === 'pointer' && opener.current === 'hover') {
+        opener.current = 'press'
+        return false
+      }
       opener.current = expanded ? null : by === 'key' ? 'key' : 'press'
+      return true
     }
   }
 }

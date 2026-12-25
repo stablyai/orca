@@ -9,7 +9,7 @@ import { useAppStore } from '@/store'
 export async function confirmDiscardUnsavedDraft(
   confirm: ConfirmationDialogContextValue | null,
   hasUnsavedDraft: boolean,
-  destination: 'projects' | 'hosts'
+  destination: 'projects' | 'hosts' | 'leave'
 ): Promise<boolean> {
   if (!hasUnsavedDraft || !confirm) {
     return true
@@ -20,10 +20,15 @@ export async function confirmDiscardUnsavedDraft(
           'auto.components.new.workspace.manageSettings.discardForProjectsDescription',
           'Opening project settings will close this form and discard your unsaved changes.'
         )
-      : translate(
-          'auto.components.new.workspace.manageSettings.discardForHostsDescription',
-          'Opening host settings will close this form and discard your unsaved changes.'
-        )
+      : destination === 'hosts'
+        ? translate(
+            'auto.components.new.workspace.manageSettings.discardForHostsDescription',
+            'Opening host settings will close this form and discard your unsaved changes.'
+          )
+        : translate(
+            'auto.components.new.workspace.manageSettings.discardGenericDescription',
+            'Leaving this form will discard your unsaved changes.'
+          )
   return confirm({
     title: translate(
       'auto.components.new.workspace.manageSettings.discardTitle',
@@ -36,15 +41,15 @@ export async function confirmDiscardUnsavedDraft(
   })
 }
 
-export function useManageProjectsSettingsAction(
+export function useConfirmDiscardDraftAction(
   hasUnsavedDraft: boolean
-): (repoId: string | null) => void {
+): (action: () => void) => void {
   const confirm = useContext(ConfirmationDialogContext)
   return useCallback(
-    (repoId: string | null) => {
-      void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'projects').then((approved) => {
+    (action: () => void) => {
+      void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'leave').then((approved) => {
         if (approved) {
-          openManageProjectsSettings(repoId)
+          action()
         }
       })
     },
@@ -52,15 +57,32 @@ export function useManageProjectsSettingsAction(
   )
 }
 
-export function useManageHostsSettingsAction(
+export function useManageProjectsSettingsAction(
   hasUnsavedDraft: boolean,
   onBeforeOpen?: () => void
+): (repoId: string | null) => void {
+  const confirm = useContext(ConfirmationDialogContext)
+  return useCallback(
+    (repoId: string | null) => {
+      void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'projects').then((approved) => {
+        if (approved) {
+          onBeforeOpen?.()
+          openManageProjectsSettings(repoId)
+        }
+      })
+    },
+    [confirm, hasUnsavedDraft, onBeforeOpen]
+  )
+}
+
+export function useManageHostsSettingsAction(
+  hasUnsavedDraft: boolean,
+  onBeforeOpen?: () => boolean | void
 ): () => void {
   const confirm = useContext(ConfirmationDialogContext)
   return useCallback(() => {
     void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'hosts').then((approved) => {
-      if (approved) {
-        onBeforeOpen?.()
+      if (approved && onBeforeOpen?.() !== false) {
         openManageHostsSettings()
       }
     })

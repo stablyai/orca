@@ -153,7 +153,7 @@ export class CodexResetCreditCoordinator {
       if (this.ledger.hasPendingForTarget(target)) {
         throw new Error('A previous reset attempt for this target still has an unknown outcome.')
       }
-      const homeResolution = this.dependencies.runtimeHome.prepareForRateLimitFetch(target)
+      const homeResolution = await this.dependencies.runtimeHome.prepareForRateLimitFetch(target)
       // A skipped home cannot authorize spending a credit against system default (#STA-4422).
       if (homeResolution.kind === 'skip') {
         throw new ManagedCodexHomeTemporarilyUnavailableError()

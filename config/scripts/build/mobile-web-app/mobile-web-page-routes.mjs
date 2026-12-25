@@ -59,11 +59,12 @@ const DECLARED_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]/files/[worktreeId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
-    // Older shells cannot open PDFs; the preview asks for an app update instead. Without native.file.share the row sheet has no Share.
+    // Older shells cannot open PDFs or Office files; the preview asks for an app update instead. Without native.file.share the row sheet has no Share.
     // Match preview grants for in-document navigation; older shells render inert HTML links.
     optionalGrants: [
       'externalNavigation',
       'native.pdf.view',
+      'native.document.view',
       'native.file.share',
       'native.image.act',
       DEVICE_STORE_GRANT
@@ -76,6 +77,7 @@ const DECLARED_PAGE_ROUTES = [
     optionalGrants: [
       'externalNavigation',
       'native.pdf.view',
+      'native.document.view',
       'native.file.share',
       'native.image.act',
       DEVICE_STORE_GRANT
@@ -121,9 +123,43 @@ const DECLARED_PAGE_ROUTES = [
     ],
     optionalGrants: [
       'externalNavigation',
+      'native.media.skipped',
       'native.image.act',
       'native.speech.act',
       'native.a11y.announce',
+      DEVICE_STORE_GRANT
+    ]
+  },
+  // A shared agent's page and its chats run on the phone's own link to the agent's host, which only a
+  // shell that serves its watch and Send again (the shared-agents verb) can give them. Its chats take
+  // photos and dictation as a chat's do (audio all-or-none, the phone's recognizer optional); New chat
+  // and Back navigate, and Copy writes the clipboard.
+  {
+    pathname: '/h/[hostId]/shared/[environmentId]',
+    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.sharedagents.act'],
+    optionalGrants: [DEVICE_STORE_GRANT]
+  },
+  {
+    pathname: '/h/[hostId]/shared/[environmentId]/[sessionId]',
+    grants: [
+      'navigate',
+      'storage',
+      'externalLink',
+      'haptics',
+      'native.clipboard.write',
+      'native.media.pick',
+      'native.media.read',
+      'native.media.release',
+      'native.audio.start',
+      'native.audio.read',
+      'native.audio.stop',
+      'native.sharedagents.act'
+    ],
+    optionalGrants: [
+      'externalNavigation',
+      'native.media.skipped',
+      'native.image.act',
+      'native.speech.act',
       DEVICE_STORE_GRANT
     ]
   },
@@ -152,7 +188,9 @@ const DECLARED_PAGE_ROUTES = [
     optionalGrants: [
       'externalNavigation',
       'native.media.name',
+      'native.media.skipped',
       'native.pdf.view',
+      'native.document.view',
       'native.file.share',
       'native.image.act',
       'native.speech.act',

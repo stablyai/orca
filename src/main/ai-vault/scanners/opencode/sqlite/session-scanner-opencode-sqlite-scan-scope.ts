@@ -69,9 +69,9 @@ export async function withOpenCodeSqliteScanScope<T>(fn: () => Promise<T>): Prom
 export function runOpenCodeSqliteScanRequest<T>(
   signal: AbortSignal | undefined,
   fn: (signal?: AbortSignal, owner?: WorkerThreadRequestOwner) => Promise<T>,
-  agent?: SqliteReaderAgent | 'native-chat'
+  agent?: SqliteReaderAgent | 'native-chat' | 'antigravity'
 ): Promise<T> {
-  // Only OpenCode's stores share the scan budget; ZCode and Hermes keep their own databases.
+  // Only OpenCode's stores share the scan budget; ZCode, Hermes, and Antigravity keep their own databases.
   const scope = agent === 'opencode2' || agent === undefined ? scanScope.getStore() : undefined
   return scope ? scope.run(signal, fn) : fn(signal)
 }

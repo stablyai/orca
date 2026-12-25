@@ -1,27 +1,24 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { SettingsNavTarget } from '@/components/settings/navigation/settings-navigation-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { appStoreActions } from '@/store/actions'
 
-/** Persists the preference and keeps its reversal one click away. */
-export function persistConfirmationSkipPreference({
-  updates,
-  settingsSectionId,
-  updateSettings,
-  openSettingsPage,
-  openSettingsTarget
-}: {
-  updates: Partial<GlobalSettings>
-  settingsSectionId: string
-  updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
-  openSettingsPage: () => void
-  openSettingsTarget: (target: {
-    pane: SettingsNavTarget
-    repoId: string | null
-    sectionId?: string
-  }) => void
-}): void {
-  void updateSettings(updates).then(
+/** Where Settings turns each question back on. */
+const SWITCHES = {
+  skipDeleteChatConfirm: { pane: 'general', sectionId: 'general-skip-delete-chat-confirm' },
+  skipDeleteArtifactConfirm: { pane: 'general', sectionId: 'general-skip-delete-artifact-confirm' },
+  skipDeleteAutomationConfirm: {
+    pane: 'general',
+    sectionId: 'general-skip-delete-automation-confirm'
+  },
+  skipRemovePhoneConfirm: { pane: 'general', sectionId: 'general-skip-remove-phone-confirm' },
+  skipBotAgentSwitchConfirm: { pane: 'bots' },
+  skipRemoveAccessConfirm: { pane: 'bots' }
+} as const
+
+/** Saves "Don't ask again" and says where to undo it, or that it could not be saved. */
+export function persistConfirmationSkipPreference(setting: keyof typeof SWITCHES): void {
+  const { updateSettingsOrThrow, openSettingsPage, openSettingsTarget } = appStoreActions
+  updateSettingsOrThrow({ [setting]: true }).then(
     () =>
       toast.success(
         translate(
@@ -37,8 +34,9 @@ export function persistConfirmationSkipPreference({
           action: {
             label: translate('auto.components.confirmation.skip.openSettings', 'Open Settings'),
             onClick: () => {
+              // First, because a second window hands its target to the main one when Settings opens.
+              openSettingsTarget({ ...SWITCHES[setting], repoId: null })
               openSettingsPage()
-              openSettingsTarget({ pane: 'general', repoId: null, sectionId: settingsSectionId })
             }
           }
         }

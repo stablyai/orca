@@ -8,6 +8,7 @@ import { MobileSearchField } from '../../../../components/controls/MobileSearchF
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { hostedReviewBaseLabel } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 
 // The Create PR sheet's base picker: desktop's ref search, as branch names.
 export function PrBasePicker({
@@ -58,6 +59,7 @@ export function PrBasePicker({
   }, [client, query, worktreeId])
 
   const options = results ?? [current]
+  const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
       <SheetHeader
@@ -81,14 +83,17 @@ export function PrBasePicker({
           </Text>
         ) : (
           <ListGroup>
-            {options.map((ref) => (
-              <ListRow
-                key={ref}
-                title={ref}
-                selected={ref === current}
-                onPress={() => onPick(ref)}
-              />
-            ))}
+            {options.map((ref) => {
+              const branch = hostedReviewBaseLabel(ref)
+              return (
+                <ListRow
+                  key={ref}
+                  title={branch}
+                  selected={branch === currentBranch}
+                  onPress={() => onPick(ref)}
+                />
+              )
+            })}
           </ListGroup>
         )}
       </View>

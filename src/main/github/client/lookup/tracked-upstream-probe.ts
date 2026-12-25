@@ -115,7 +115,11 @@ export async function probeRawTrackedUpstreamBranches(
   probeFailed: boolean
   rawUpstreamsByBranchName: Map<string, string>
 }> {
-  const args = ['for-each-ref', '--format=%(refname)%00%(upstream)', 'refs/heads']
+  const args = [
+    'for-each-ref',
+    '--format=%(refname)%00%(upstream)%00%(upstream:remotename)',
+    'refs/heads'
+  ]
   requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
   try {
     const result = await withRepositoryGitCause(

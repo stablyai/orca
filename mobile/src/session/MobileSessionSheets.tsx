@@ -1,28 +1,95 @@
+import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { Copy } from 'lucide-react-native'
-import { MobileSessionTerminalLayoutSheet } from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
+import {
+  MobileSessionTerminalLayoutSheet,
+  type MobileSessionTerminalLayoutSheetController
+} from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
 import { QuickCommandsSheet } from '../terminal/quick-commands/QuickCommandsSheet'
 import { triggerError } from '../platform/haptics/haptics'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { MobileSessionTabRenameModal } from './tabs/MobileSessionTabRenameModal'
+import {
+  MobileSessionTabRenameModal,
+  type MobileSessionTabRenameModalController
+} from './tabs/MobileSessionTabRenameModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { CustomKeyModal } from '../terminal/shortcuts/settings/CustomKeyModal'
 import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
-import { MobileSessionLeaveDraftsSheet } from './MobileSessionLeaveDraftsSheet'
+import {
+  MobileSessionLeaveDraftsSheet,
+  type MobileSessionLeaveDraftsSheetController
+} from './MobileSessionLeaveDraftsSheet'
 import { MobileNewTabSheet } from './tabs/MobileNewTabSheet'
-import { MobileNewHomeChatConfirm } from './MobileNewHomeChatConfirm'
+import {
+  MobileNewHomeChatConfirm,
+  type MobileNewHomeChatConfirmController
+} from './MobileNewHomeChatConfirm'
 import {
   MobileBrowserProfilePicker,
   useMobileNewBrowserProfile
 } from './tabs/MobileBrowserProfilePicker'
 import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobile-windows-shell-choices'
+import type { MobileSessionBotItemsHostController } from './mobile-session-bot-items-host-controller'
 
-export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
+export type MobileSessionSheetsController = Pick<
+  MobileSessionController,
+  | 'worktreeId'
+  | 'isFolderWorkspaceRoute'
+  | 'isFloatingWorkspaceRoute'
+  | 'client'
+  | 'worktreeName'
+  | 'pendingDiffNotesDelivery'
+  | 'setPendingDiffNotesDelivery'
+  | 'showCreateTabDrawer'
+  | 'setShowCreateTabDrawer'
+  | 'showQuickCommands'
+  | 'setShowQuickCommands'
+  | 'showTerminalLayout'
+  | 'setShowTerminalLayout'
+  | 'discardMarkdownTarget'
+  | 'setDiscardMarkdownTarget'
+  | 'setCustomKeys'
+  | 'showCustomKeyModal'
+  | 'setShowCustomKeyModal'
+  | 'deleteKeyTarget'
+  | 'setDeleteKeyTarget'
+  | 'showDictationSetup'
+  | 'closeDictationSetup'
+  | 'browserScreencastSupported'
+  | 'browserHostSupport'
+  | 'quickCommandsSupported'
+  | 'showToast'
+  | 'confirmDiscardMarkdown'
+  | 'handleDeleteCustomKey'
+  | 'handleCreateTerminal'
+  | 'launchQuickCommand'
+  | 'handleCreateMarkdownNote'
+  | 'handleCreateBrowser'
+  | 'bulkCloseConfirm'
+  | 'createTabAgentStatusRow'
+  | 'createTabAgentOptions'
+  | 'createTabAgentSurfaceChoice'
+  | 'sendDiffNotesAgentActions'
+  | 'worktreeHostId'
+  | 'quickCommandAgentPromptMaxLength'
+  | 'botNewTabActions'
+> &
+  MobileSessionBotItemsHostController &
+  MobileSessionTerminalLayoutSheetController &
+  MobileNewHomeChatConfirmController &
+  MobileSessionLeaveDraftsSheetController &
+  MobileSessionTabRenameModalController
+
+export const MobileSessionSheets = memo(function MobileSessionSheets({
+  controller
+}: {
+  controller: MobileSessionSheetsController
+}) {
   const t = useMobileTranslation()
   const {
     worktreeId,
@@ -48,6 +115,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     showDictationSetup,
     closeDictationSetup,
     browserScreencastSupported,
+    browserHostSupport,
     quickCommandsSupported,
     showToast,
     confirmDiscardMarkdown,
@@ -70,9 +138,12 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     sheetOpen: showCreateTabDrawer,
     worktreeId
   })
+  const canCreateBrowser =
+    !isFloatingWorkspaceRoute ||
+    (browserHostSupport.floatingWorkspace && browserScreencastSupported === true)
   const browserProfile = useMobileNewBrowserProfile(
     client,
-    showCreateTabDrawer && !isFloatingWorkspaceRoute && browserScreencastSupported === true
+    showCreateTabDrawer && canCreateBrowser && browserScreencastSupported === true
   )
   return (
     <>
@@ -92,6 +163,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
             : getRepoIdFromWorktreeId(worktreeId) || null
         }
         repoName={worktreeName || null}
+        executionHostId={controller.worktreeHostId}
         agentPromptMaxLength={controller.quickCommandAgentPromptMaxLength}
         onLaunch={launchQuickCommand}
       />
@@ -103,16 +175,22 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         surfaceChoice={createTabAgentSurfaceChoice}
         agentStatusRow={createTabAgentStatusRow}
         bot={controller.botNewTabActions}
-        // Why: browser/markdown creation resolve a real worktree on the host
-        // (browser.tabCreate, files.createFile); the floating sentinel is
-        // terminal-only over RPC, so those options hide there.
-        canCreateBrowser={!isFloatingWorkspaceRoute}
+        canCreateBrowser={canCreateBrowser}
         browserProfileLabel={browserProfile.newTabLabel}
         onChooseBrowserProfile={() => browserProfile.setPickerOpen(true)}
+        // Why: files.createFile resolves a real worktree on the host; the floating sentinel has none.
         canCreateMarkdownNote={!isFloatingWorkspaceRoute && onPairedHost}
         onClose={() => setShowCreateTabDrawer(false)}
-        onCreateAgent={(agent, nativeChatDefault) =>
-          void handleCreateTerminal(agent, undefined, nativeChatDefault)
+        onCreateAgent={(option) =>
+          void handleCreateTerminal(
+            option.agent,
+            option.chatOnly
+              ? { chatOnly: true }
+              : option.terminalView
+                ? { terminalView: true }
+                : undefined,
+            option.nativeChatDefault
+          )
         }
         terminalShells={terminalShells}
         onCreateTerminal={(shell) =>
@@ -206,4 +284,4 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
     </>
   )
-}
+})

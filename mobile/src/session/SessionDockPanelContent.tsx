@@ -1,8 +1,8 @@
 import { memo } from 'react'
 import { MobileSourceControlRoutePanel } from '../source-control/MobileSourceControlRoutePanel'
 import { MobileFileExplorerPanel } from '../files/explorer/MobileFileExplorerPanel'
-import { MobileBotItemsDock } from '../bots/MobileBotItemsScreen'
-import type { BotPanelOpen } from '../bots/MobileBotPanel'
+import { MobileBotItemsDock } from '../bots/items/MobileBotItemsScreen'
+import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
 import type { ActivePanel } from './session-panel-host'
 
 export type SessionDockPanelContentProps = {
@@ -12,6 +12,8 @@ export type SessionDockPanelContentProps = {
   name: string
   /** Where a docked Items page opens. */
   itemsOpen: BotPanelOpen
+  /** Per-session slot so two sessions on the same workspace never read each other's host. */
+  itemsSlot?: string
   onRequestClose: () => void
 }
 
@@ -22,6 +24,7 @@ export const SessionDockPanelContent = memo(function SessionDockPanelContent({
   worktreeId,
   name,
   itemsOpen,
+  itemsSlot,
   onRequestClose
 }: SessionDockPanelContentProps) {
   if (activePanel === 'items') {
@@ -29,6 +32,7 @@ export const SessionDockPanelContent = memo(function SessionDockPanelContent({
       <MobileBotItemsDock
         hostId={hostId}
         worktreeId={worktreeId}
+        slot={itemsSlot}
         open={itemsOpen}
         onClose={onRequestClose}
       />

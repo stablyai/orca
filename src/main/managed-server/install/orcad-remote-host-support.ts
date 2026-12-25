@@ -58,13 +58,26 @@ export function posixProcessAliveShellFunction(
   )
 }
 
-/** Prints a PID's argv; slim Linux images ship no ps, so fall back to /proc (#34149). */
+/** Prints a PID's full argv: prefers `/proc` on Linux to avoid 80-col `ps` truncation, falls back to `ps -ww` on BSD/macOS. */
 export function posixProcessArgsShellFunction(): string {
   return (
-    'orcad_args() { orcad_argv=$(ps -o args= -p "$1" 2>/dev/null) && [ -n "$orcad_argv" ] || ' +
-    '{ orcad_argv=$(tr "\\000" " " 2>/dev/null < "/proc/$1/cmdline") || return 1; ' +
+    'orcad_args() { if [ -r "/proc/$1/cmdline" ]; then ' +
+    'orcad_argv=$(tr "\\000" " " 2>/dev/null < "/proc/$1/cmdline") || return 1; ' +
     // Kernel threads and zombies have no argv; their stat line still names them.
-    '[ -n "$orcad_argv" ] || orcad_argv=$(cat "/proc/$1/stat" 2>/dev/null) || return 1; }; ' +
+    '[ -n "$orcad_argv" ] || orcad_argv=$(cat "/proc/$1/stat" 2>/dev/null) || return 1; ' +
+    'else orcad_argv=$(ps -ww -o args= -p "$1" 2>/dev/null) && [ -n "$orcad_argv" ] || return 1; fi; ' +
     'printf "%s\\n" "$orcad_argv"; };'
+  )
+}
+
+/** Defines `orcad_reused PID`: 0 when its argv proves it does not run this slot; unreadable argv proves nothing. Needs `orcad_args`. */
+export function posixSlotPidReusedShellFunction(): string {
+  // The probe's own shell, or the shell wrapping it, carries the slot paths in its argv; after a
+  // restart either can hold the old PID. A shell elsewhere may be an older launcher's live parent.
+  // Match standalone server flag `--json` so BUN_BE_BUN child workers (detached daemon/CLI) never mimic server liveness.
+  return (
+    'orcad_reused() { { [ "$1" = "$$" ] || [ "$1" = "$PPID" ]; } && return 0; ' +
+    'args=$(orcad_args "$1") && [ -n "$args" ] && ' +
+    'case "$args" in *"$orcad_launcher"* | *"$orcad_server"* | *"$orcad_standalone --json"*) return 1;; *) return 0;; esac; };'
   )
 }

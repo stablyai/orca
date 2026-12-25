@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
-import { detachTerminalLayoutLeaf } from '@/components/terminal-pane/layout/detach/terminal-layout-leaf-detach'
-import { collapseParkedTerminalLeaf } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-pty-watcher'
+import { detachTerminalLayoutLeaf } from '@/lib/terminal/layout/terminal-layout-leaf-detach'
+import { collapseParkedTerminalLeaf } from '@/components/terminal-pane/parking/output-watchers/parked-terminal-leaf-collapse'
 import {
   capturedPanesByTabId,
   disposeParkedTerminalWatcherForTabPty,
@@ -10,14 +10,13 @@ import {
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { releaseTerminalScrollIntentKey } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import { startTerminalTabProviderRetirement } from '@/store/terminals/retirement/terminal-tab-close-providers'
 import { getTerminalPtyOwnershipIdentity } from '@/store/terminals/retirement/terminal-tab-retirement'
 import type { TerminalPtyOwnershipIndex } from '@/store/terminals/retirement/terminal-pty-ownership-index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
@@ -54,10 +53,16 @@ export function closeUnmountedTerminalSplitPane(
   const worktreeId = ownershipIndex.getTabWorktreeId(pane.tabId)
   let identity: string | null = null
   let hasExactPtyInSameTab = false
+  let hasExactPtyOwnerOutsidePane = false
   let hasOwnerOutsidePane = false
   if (ptyId) {
     identity = getTerminalPtyOwnershipIdentity(state, ptyId, worktreeId)
     hasExactPtyInSameTab = ownershipIndex.hasExactPtyInSameTabOutsideLeaf(
+      ptyId,
+      pane.tabId,
+      pane.leafId
+    )
+    hasExactPtyOwnerOutsidePane = ownershipIndex.hasExactPtyOwnerOutsidePane(
       ptyId,
       pane.tabId,
       pane.leafId
@@ -75,7 +80,22 @@ export function closeUnmountedTerminalSplitPane(
         ...retirementPlan.localOrSshPtyIds,
         ...retirementPlan.runtimeTerminals.map((terminal) => terminal.ptyId)
       ])
-      disposeParkedTerminalWatchersForPtyIds([...watcherPtyIds])
+      const unownedExactWatcherPtyIds: string[] = []
+      for (const candidatePtyId of watcherPtyIds) {
+        const hasExactOwner =
+          candidatePtyId === ptyId
+            ? hasExactPtyOwnerOutsidePane
+            : ownershipIndex.hasExactPtyOwnerOutsidePane(candidatePtyId, pane.tabId, pane.leafId)
+        if (!hasExactOwner) {
+          unownedExactWatcherPtyIds.push(candidatePtyId)
+        }
+      }
+      if (unownedExactWatcherPtyIds.length > 0) {
+        disposeParkedTerminalWatchersForPtyIds(unownedExactWatcherPtyIds)
+      }
+      if (!hasExactPtyInSameTab && hasExactPtyOwnerOutsidePane) {
+        disposeParkedTerminalWatcherForTabPty(pane.tabId, ptyId)
+      }
       if (
         retirementPlan.localOrSshPtyIds.length > 0 ||
         retirementPlan.runtimeTerminals.length > 0
@@ -89,14 +109,26 @@ export function closeUnmountedTerminalSplitPane(
           tabId: pane.tabId
         })
       }
-      for (const retiringPtyId of watcherPtyIds) {
+      for (const retiringPtyId of unownedExactWatcherPtyIds) {
+        if (state.pendingPtyShutdownIds?.[retiringPtyId]) {
+          continue
+        }
         const lifetime = getTerminalNoticeLifetime(retiringPtyId)
         if (lifetime) {
           retireTerminalNoticeLifetime(lifetime)
         }
       }
-    } else if (!hasExactPtyInSameTab) {
-      disposeParkedTerminalWatcherForTabPty(pane.tabId, ptyId)
+    } else {
+      if (!hasExactPtyInSameTab) {
+        disposeParkedTerminalWatcherForTabPty(pane.tabId, ptyId)
+      }
+      // Why: exact-spelled notice state outlives the last raw-alias owner when survivors only hold a scoped spelling.
+      if (!hasExactPtyOwnerOutsidePane && !state.pendingPtyShutdownIds?.[ptyId]) {
+        const lifetime = getTerminalNoticeLifetime(ptyId)
+        if (lifetime) {
+          retireTerminalNoticeLifetime(lifetime)
+        }
+      }
     }
   }
   const captured = capturedPanesByTabId.get(pane.tabId)
@@ -105,16 +137,16 @@ export function closeUnmountedTerminalSplitPane(
     if (capturedPane?.noticeLifetime) {
       const capturedLifetime = capturedPane.noticeLifetime
       delete capturedPane.noticeLifetime
-      if (!capturedLifetime.retired) {
-        const capturedHasOtherOwner =
+      if (!capturedLifetime.retired && !state.pendingPtyShutdownIds?.[capturedLifetime.ptyId]) {
+        const capturedHasExactOwner =
           capturedLifetime.ptyId === ptyId
-            ? hasOwnerOutsidePane
-            : ownershipIndex.hasOwnerOutsidePane(
-                getTerminalPtyOwnershipIdentity(state, capturedLifetime.ptyId, captured.worktreeId),
+            ? hasExactPtyOwnerOutsidePane
+            : ownershipIndex.hasExactPtyOwnerOutsidePane(
+                capturedLifetime.ptyId,
                 pane.tabId,
                 pane.leafId
               )
-        if (!capturedHasOtherOwner) {
+        if (!capturedHasExactOwner) {
           retireTerminalNoticeLifetime(capturedLifetime)
         }
       }
@@ -131,22 +163,20 @@ export function closeUnmountedTerminalSplitPane(
       }
     }
   }
-  const sentToLayoutOwner =
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    sendLayoutCommandToOwner(
-      pane.worktreeId,
-      { type: 'closePane', tabId: pane.tabId, leafId: pane.leafId },
-      {
-        apply: () => {},
-        asToday: () =>
-          commitTerminalSurfaceClose(
-            pane.worktreeId,
-            { kind: 'pane', tabId: pane.tabId, leafId: pane.leafId },
-            'user'
-          ),
-        refused: () => {}
-      }
-    )
+  const sentToLayoutOwner = sendLayoutCommandToOwner(
+    pane.worktreeId,
+    { type: 'closePane', tabId: pane.tabId, leafId: pane.leafId },
+    {
+      apply: () => {},
+      asToday: () =>
+        commitTerminalSurfaceClose(
+          pane.worktreeId,
+          { kind: 'pane', tabId: pane.tabId, leafId: pane.leafId },
+          'user'
+        ),
+      refused: () => {}
+    }
+  )
   if (!sentToLayoutOwner) {
     commitTerminalSurfaceClose(
       pane.worktreeId,
@@ -160,8 +190,10 @@ export function closeUnmountedTerminalSplitPane(
   collapseParkedTerminalLeaf(pane.tabId, pane.leafId, ptyId ?? undefined)
   releaseTerminalScrollIntentKey(pane.leafId)
   if (ptyId && !hasExactPtyInSameTab) {
-    if (hasOwnerOutsidePane) {
+    if (hasExactPtyOwnerOutsidePane) {
       state.clearTabPtyId(pane.tabId, ptyId, { preserveSharedPtyState: true })
+    } else if (hasOwnerOutsidePane) {
+      state.clearTabPtyId(pane.tabId, ptyId, { skipActivityBump: true })
     } else {
       state.clearTabPtyId(pane.tabId, ptyId)
     }

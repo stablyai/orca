@@ -1,11 +1,16 @@
 import { lstat, readlink } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
   nativeSkillPathSemantics,
   normalizedSkillPath,
   skillPathInside
 } from '../../../shared/skills/paths/skill-path-containment'
 import type { SkillPlacementResult } from '../../../shared/skills/installation/skill-install-contract'
+import { nativeBundledSkillFilesystem } from '../bundled-skill-install/bundled-skill-filesystem'
+import {
+  linkPointsAt,
+  resolveBundledSkillRealPath
+} from '../bundled-skill-install/bundled-skill-targets'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import type { SkillInstallReceiptV1 } from '../transaction-state/skill-install-provenance'
 
@@ -18,10 +23,18 @@ function pathInside(root: string, path: string): boolean {
   return skillPathInside(root, path, nativeSkillPathSemantics())
 }
 
-async function aliasTargetsCanonical(path: string, canonicalPath: string): Promise<boolean> {
-  const target = await readlink(path).catch(() => null)
-  return Boolean(
-    target && normalizedPath(resolve(dirname(path), target)) === normalizedPath(canonicalPath)
+/** Whether the link's own text names `path`, following links in parent folders but not at `path` itself. */
+export async function linkNamesPath(link: string, path: string): Promise<boolean> {
+  const target = await readlink(link).catch(() => null)
+  if (!target) {
+    return false
+  }
+  const parent = await resolveBundledSkillRealPath(nativeBundledSkillFilesystem, dirname(path))
+  return linkPointsAt(
+    nativeBundledSkillFilesystem,
+    link,
+    { target, linked: null },
+    join(parent, basename(path))
   )
 }
 
@@ -56,10 +69,7 @@ export async function isRemovableSkillPlacement(input: {
     return false
   }
   if (input.placement.topology === 'provider-alias') {
-    return (
-      stat.isSymbolicLink() &&
-      aliasTargetsCanonical(input.placement.path, input.receipt.canonicalPath)
-    )
+    return stat.isSymbolicLink() && linkNamesPath(input.placement.path, input.receipt.canonicalPath)
   }
   if (!stat.isDirectory()) {
     return false

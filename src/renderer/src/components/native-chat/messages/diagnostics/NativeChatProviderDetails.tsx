@@ -1,13 +1,17 @@
+import { ChevronRight } from 'lucide-react'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatProviderFrameSummary } from '../../../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
+import { hostCopyStatusRowText } from '../../../../lib/host-copy/host-copy-text'
+import { nativeChatTimelineRevealClass } from '../events/native-chat-timeline-row'
 
 export function ProviderFrameRow({
   block,
   summary,
   detail,
   showProvider = true,
+  revealChevronOnHover = false,
   summaryClassName,
   bodyClassName,
   open,
@@ -17,6 +21,7 @@ export function ProviderFrameRow({
   summary?: string
   detail?: string
   showProvider?: boolean
+  revealChevronOnHover?: boolean
   summaryClassName?: string
   bodyClassName?: string
 } & DisclosureOpenProps): React.JSX.Element | null {
@@ -29,6 +34,7 @@ export function ProviderFrameRow({
     <NativeChatDetailsDisclosure
       open={open}
       onOpenChange={onOpenChange}
+      revealChevronOnHover={revealChevronOnHover}
       summaryClassName={summaryClassName}
       bodyClassName={bodyClassName}
       lead={
@@ -36,7 +42,7 @@ export function ProviderFrameRow({
           <span className="font-medium text-chat-foreground-strong">{frame.provider}</span>
         ) : null
       }
-      summary={summary ?? nativeChatProviderFrameSummary(block)}
+      summary={summary ?? hostCopyStatusRowText(block, t) ?? nativeChatProviderFrameSummary(block)}
       trail={
         frame?.payload.truncated ? (
           <span>
@@ -68,6 +74,7 @@ export function NativeChatDetailsDisclosure({
   summary,
   lead,
   trail,
+  revealChevronOnHover = false,
   summaryClassName,
   bodyClassName,
   open,
@@ -77,13 +84,18 @@ export function NativeChatDetailsDisclosure({
   summary: string
   lead?: React.ReactNode
   trail?: React.ReactNode
+  /** Hide the chevron until hover/focus when rendered as a full-width chat timeline row. */
+  revealChevronOnHover?: boolean
   summaryClassName?: string
   bodyClassName?: string
   children: React.ReactNode
 } & DisclosureOpenProps): React.JSX.Element {
   return (
     <details
-      className="group text-xs text-chat-foreground-faint"
+      className={cn(
+        'group text-xs text-chat-foreground-faint',
+        revealChevronOnHover && 'group/timeline-row'
+      )}
       open={open}
       onToggle={
         onOpenChange
@@ -93,16 +105,20 @@ export function NativeChatDetailsDisclosure({
     >
       <summary
         className={cn(
-          'flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 font-mono hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 font-mono hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden',
           summaryClassName
         )}
       >
-        <span className="inline-flex w-3.5 shrink-0 items-center justify-center transition-transform motion-reduce:transition-none group-open:rotate-90">
-          ›
-        </span>
         {lead}
         <span className="min-w-0 truncate">{summary}</span>
         {trail}
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open:rotate-90',
+            nativeChatTimelineRevealClass(false, revealChevronOnHover)
+          )}
+        />
       </summary>
       <pre
         data-native-chat-code-content

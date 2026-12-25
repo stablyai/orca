@@ -1,12 +1,14 @@
 // Daemon session folders record no owner in meta.json; their name is the session id, which embeds the worktree id.
 
-import { lstat, stat } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { parsePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
 import { isTerminalHistorySessionDirRecoveryProtectedAsync } from '../../daemon/history/storage/terminal-history-recovery-quarantine'
+import {
+  createLocalWorktreeGoneProbe,
+  isProbeableLocalPath,
+  type LocalWorktreeGoneProbe
+} from '../../filesystem/known-sibling-mount-proof'
 
 export type SessionFolderGcOwners = {
   /** Repos only this machine hosts; only their worktrees can be proven gone by a local stat. */
@@ -22,9 +24,8 @@ export type SessionFolderGcOwners = {
 export type SessionFolderGcScan = SessionFolderGcOwners & {
   liveWorktreeIds: ReadonlySet<string>
   goneByWorktreeId: Map<string, Promise<boolean>>
-  /** The known sibling that proved each parent's volume mounted, or null when none did. */
-  mountProofByParentKey: Map<string, Promise<string | null>>
-  knownPathsByParentKey?: Map<string, string[]>
+  /** Built on first use; caches each parent folder's mount proof for the whole scan. */
+  isWorktreeGone?: LocalWorktreeGoneProbe
   candidates: { root: string; entryPath: string; sessionId: string; worktreeId: string }[]
 }
 
@@ -58,7 +59,8 @@ export async function isSessionFolderOfGoneWorktree(
   }
   let gone = scan.goneByWorktreeId.get(owner.worktreeId)
   if (!gone) {
-    gone = isLocalWorktreeGone(owner.worktreeId, scan)
+    scan.isWorktreeGone ??= createScanGoneProbe(scan)
+    gone = isLocalWorktreeGone(owner.worktreeId, scan, scan.isWorktreeGone)
     scan.goneByWorktreeId.set(owner.worktreeId, gone)
   }
   return gone
@@ -68,71 +70,25 @@ export async function isSessionFolderOfGoneWorktree(
 export function createStillGoneCheck(
   scan: SessionFolderGcScan
 ): (worktreeId: string) => Promise<boolean> {
-  const fresh = { ...scan, mountProofByParentKey: new Map<string, Promise<string | null>>() }
-  return (worktreeId) => isLocalWorktreeGone(worktreeId, fresh)
+  const isWorktreeGone = createScanGoneProbe(scan)
+  return (worktreeId) => isLocalWorktreeGone(worktreeId, scan, isWorktreeGone)
 }
 
-async function isLocalWorktreeGone(
+function isLocalWorktreeGone(
   worktreeId: string,
-  scan: SessionFolderGcScan
+  scan: SessionFolderGcScan,
+  isWorktreeGone: LocalWorktreeGoneProbe
 ): Promise<boolean> {
   const parsed = splitWorktreeId(worktreeId)
   const repoPath = parsed && scan.localRepoPaths.get(parsed.repoId)
-  if (
-    !parsed ||
-    !repoPath ||
-    !isProbeableLocalPath(parsed.worktreePath) ||
-    worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
-  ) {
-    return false
+  if (!parsed || !repoPath || worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)) {
+    return Promise.resolve(false)
   }
-  // Only a known worktree present beside it proves the volume is mounted; a bare mount point can hold files.
-  const [repoReachable, volumeReachable] = await Promise.all([
-    isDirectory(repoPath),
-    cachedKnownSiblingPresent(parsed.worktreePath, scan)
-  ])
-  if (!repoReachable || !volumeReachable) {
-    return false
-  }
-  try {
-    // lstat: a dangling link to an ejected volume is not a deleted worktree.
-    await lstat(parsed.worktreePath)
-    return false
-  } catch (error) {
-    return errnoCodeOrUnknown(error) === 'ENOENT'
-  }
+  return isWorktreeGone(repoPath, parsed.worktreePath)
 }
 
-/** Drive paths on Windows, absolute paths elsewhere; WSL and network shares can report ENOENT for live folders. */
-function isProbeableLocalPath(path: string): boolean {
-  return process.platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(path) : path.startsWith('/')
-}
-
-async function cachedKnownSiblingPresent(
-  worktreePath: string,
-  scan: SessionFolderGcScan
-): Promise<boolean> {
-  // No case folding: on a case-sensitive volume a differently-cased parent is another folder.
-  const parentKey = resolve(dirname(worktreePath))
-  let proof = scan.mountProofByParentKey.get(parentKey)
-  if (!proof) {
-    proof = findRealSibling(knownPathsByParentKey(scan).get(parentKey) ?? [])
-    scan.mountProofByParentKey.set(parentKey, proof)
-  }
-  // Re-probe the proving sibling every call: one lstat keeps the proof current without rescanning siblings.
-  const sibling = await proof
-  return sibling !== null && (await isRealDirectory(sibling))
-}
-
-/** lstat: a symlinked sibling can point at another, still-mounted volume. */
-async function findRealSibling(siblings: readonly string[]): Promise<string | null> {
-  const found = await Promise.all(siblings.map(isRealDirectory))
-  return siblings[found.indexOf(true)] ?? null
-}
-
-function knownPathsByParentKey(scan: SessionFolderGcScan): Map<string, string[]> {
-  if (!scan.knownPathsByParentKey) {
-    const byParent = new Map<string, string[]>()
+function createScanGoneProbe(scan: SessionFolderGcScan): LocalWorktreeGoneProbe {
+  return createLocalWorktreeGoneProbe(() => {
     const known = [...scan.localRepoPaths.values()]
     for (const worktreeId of scan.liveWorktreeIds) {
       const path = splitWorktreeId(worktreeId)?.worktreePath
@@ -144,30 +100,6 @@ function knownPathsByParentKey(scan: SessionFolderGcScan): Map<string, string[]>
         known.push(path)
       }
     }
-    for (const path of known) {
-      const key = resolve(dirname(path))
-      const siblings = byParent.get(key)
-      if (siblings) {
-        siblings.push(path)
-      } else {
-        byParent.set(key, [path])
-      }
-    }
-    scan.knownPathsByParentKey = byParent
-  }
-  return scan.knownPathsByParentKey
-}
-
-function isRealDirectory(path: string): Promise<boolean> {
-  return lstat(path).then(
-    (info) => info.isDirectory(),
-    () => false
-  )
-}
-
-function isDirectory(path: string): Promise<boolean> {
-  return stat(path).then(
-    (info) => info.isDirectory(),
-    () => false
-  )
+    return known
+  })
 }

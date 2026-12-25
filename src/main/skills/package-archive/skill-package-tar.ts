@@ -6,12 +6,17 @@ import { pipeline } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
 import { SKILL_PACKAGE_MAX_COMPRESSED_BYTES } from '../../../shared/skills/packages/skill-package-manifest'
 import { createDeterministicGzipStore } from './skill-package-deterministic-gzip'
+import { formatPaxRecord } from '../../archive/pax-record'
 import {
   buildUstarEntryHeader,
+  tryBuildUstarEntryHeader,
   USTAR_BLOCK_BYTES,
-  ustarPaddingBytes
+  ustarPaddingBytes,
+  type UstarEntry
 } from '../../archive/ustar-entry-header'
 const TAR_EXPANDED_LIMIT = 40 * 1024 * 1024
+const PAX_FILE_NAME = 'pax-file'
+const TAR_ERROR_PREFIX = 'skill-package'
 
 export type SkillTarWriteEntry = {
   path: string
@@ -27,11 +32,27 @@ export type SkillTarReadEntry = {
   executable: boolean
 }
 
-function tarHeader(entry: SkillTarWriteEntry): Buffer {
-  return buildUstarEntryHeader(
-    { path: entry.path, size: entry.size, mode: entry.executable ? 0o755 : 0o644, type: 'file' },
-    'skill-package'
-  )
+function tarHeaders(entry: SkillTarWriteEntry): Buffer[] {
+  const file: UstarEntry = {
+    path: entry.path,
+    size: entry.size,
+    mode: entry.executable ? 0o755 : 0o644,
+    type: 'file'
+  }
+  const header = tryBuildUstarEntryHeader(file, TAR_ERROR_PREFIX)
+  if (header) {
+    return [header]
+  }
+  const pathRecord = Buffer.from(formatPaxRecord('path', entry.path))
+  return [
+    buildUstarEntryHeader(
+      { path: 'pax-header', size: pathRecord.length, mode: 0o644, type: 'pax' },
+      TAR_ERROR_PREFIX
+    ),
+    pathRecord,
+    Buffer.alloc(ustarPaddingBytes(pathRecord.length)),
+    buildUstarEntryHeader({ ...file, path: PAX_FILE_NAME }, TAR_ERROR_PREFIX)
+  ]
 }
 
 export async function writeSkillTarGzip(
@@ -54,7 +75,7 @@ export async function writeSkillTarGzip(
   })
   async function* tarChunks(): AsyncGenerator<Buffer> {
     for (const entry of entries) {
-      yield tarHeader(entry)
+      yield* tarHeaders(entry)
       if (entry.bytes) {
         if (entry.bytes.length !== entry.size) {
           throw new Error('skill-package-source-size-mismatch')
@@ -165,7 +186,7 @@ function validateTarChecksum(header: Buffer): void {
   }
 }
 
-export function parseSkillTarHeader(header: Buffer): SkillTarReadEntry | null {
+function parseTarHeader(header: Buffer, expectedType: '0' | 'x'): SkillTarReadEntry | null {
   if (header.length !== USTAR_BLOCK_BYTES) {
     throw new Error('skill-package-tar-truncated')
   }
@@ -177,7 +198,7 @@ export function parseSkillTarHeader(header: Buffer): SkillTarReadEntry | null {
     throw new Error('skill-package-tar-format-invalid')
   }
   const type = header[156]
-  if (type !== 0 && type !== '0'.charCodeAt(0)) {
+  if (type !== expectedType.charCodeAt(0) && !(expectedType === '0' && type === 0)) {
     throw new Error('skill-package-tar-entry-type')
   }
   const name = readString(header, 0, 100)
@@ -188,6 +209,38 @@ export function parseSkillTarHeader(header: Buffer): SkillTarReadEntry | null {
   }
   const mode = readOctal(header, 100, 8)
   return { path, size: readOctal(header, 124, 12), executable: (mode & 0o111) !== 0 }
+}
+
+export function parseSkillTarHeader(header: Buffer): SkillTarReadEntry | null {
+  return parseTarHeader(header, '0')
+}
+
+export async function readSkillTarFileHeader(
+  reader: TarByteReader,
+  expectedPath: string
+): Promise<SkillTarReadEntry | null> {
+  const header = await reader.readExact(USTAR_BLOCK_BYTES)
+  if (header[156] !== 'x'.charCodeAt(0)) {
+    return parseSkillTarHeader(header)
+  }
+  const extension = parseTarHeader(header, 'x')
+  // Only accept the path record for this validated manifest entry.
+  const expected = Buffer.from(formatPaxRecord('path', expectedPath))
+  if (extension?.size !== expected.length || extension.executable) {
+    throw new Error('skill-package-tar-pax-path-invalid')
+  }
+  const record = await reader.readExact(expected.length + ustarPaddingBytes(expected.length))
+  if (
+    !record.subarray(0, expected.length).equals(expected) ||
+    !record.subarray(expected.length).every((byte) => byte === 0)
+  ) {
+    throw new Error('skill-package-tar-pax-path-invalid')
+  }
+  const file = parseSkillTarHeader(await reader.readExact(USTAR_BLOCK_BYTES))
+  if (file?.path !== PAX_FILE_NAME) {
+    throw new Error('skill-package-tar-pax-path-invalid')
+  }
+  return { ...file, path: expectedPath }
 }
 
 export async function openSkillTarGzip(archivePath: string): Promise<{

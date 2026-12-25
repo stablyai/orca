@@ -190,7 +190,7 @@ function ChatInContext(): React.JSX.Element {
       {/* Status bar */}
       <div
         data-orca-status-bar=""
-        className="relative flex h-6 min-h-[24px] shrink-0 items-center gap-4 border-t border-border bg-[var(--bg-titlebar,var(--card))] px-3 text-xs text-muted-foreground select-none"
+        className="relative flex h-6 min-h-[24px] shrink-0 items-center gap-4 bg-background px-3.5 text-xs text-muted-foreground select-none"
       >
         <span className="inline-flex items-center gap-1 text-2xs tabular-nums">
           <Home className="size-3" />

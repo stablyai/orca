@@ -75,7 +75,7 @@ export async function readAgentSendVerdict(
   const observed = await observeStructuredSend(
     host,
     { sessionId, clientMessageId: operationId },
-    { throughAnchoredTurns: true, withoutToolOutput: true, turnShape: true },
+    { throughAnchoredTurns: true, withoutToolOutput: true, sendTurnEvidence: true },
     signal ? { signal } : undefined
   )
   if (observed.journal.cursor.epoch !== chat.epoch) {

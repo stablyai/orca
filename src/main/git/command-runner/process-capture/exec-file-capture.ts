@@ -1,20 +1,20 @@
-import { execFile, type ChildProcess, type ExecFileOptions } from 'node:child_process'
+import { execFile, type ChildProcess } from 'node:child_process'
 import { recordSubprocessSpawn } from '../../../diagnostics/main-thread-churn-probe'
 import { endSubprocessStdin } from '../../../../shared/process-streams/subprocess-stdin-write'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { nativeExecutableResolver } from '@orca/process-host/native-executable-resolution'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
-import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
+import { resolveSelectedLocalCommand } from '../../../command-path/command-path-resolver'
 import { createAbortError } from './abort-error'
 import { endAbandonedWorkerChild, killSpawnedCommandTree } from './spawned-command-tree-kill'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-
 import {
   capturesOnWorker,
-  observeCapturedStderr,
+  observeCapturedOutput,
+  resolveCaptureEnv,
   spawnedExecFile,
-  workerExecFile
+  workerExecFile,
+  type ExecFileCaptureOptions
 } from './worker-exec-file'
 import { emptyExecFileOutput, isExecFileResultObject } from './exec-file-result-shape'
 import {
@@ -23,29 +23,7 @@ import {
   type WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 
-export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> & {
-  timeout?: number
-  stdin?: string
-  terminationBarrier?: boolean | 'wait-for-posix-group'
-  /** Normal close or proven termination; mutation fences wait for this. */
-  onChildTerminated?: () => void
-  /** The child's worker died before its end was proven: capacity such as Git admission may return, fences may not. */
-  onWorkerLost?: () => void
-  /** The caller holds no mutation fence, so a lost worker ends the child's lifetime without proof (implied without onChildTerminated). */
-  workerLossEndsLifetime?: boolean
-  admissionTier?: GitAdmissionTier
-  createTimeoutError?: () => Error
-  /** Called once when the deadline — not an abort — is what ended the process. */
-  onDeadlineKill?: () => void
-  onStderr?: (chunk: string) => void
-  /** False keeps a Windows launch on main; true waits for a cold worker instead of spawning on main meanwhile. */
-  spawnOnWorkerThread?: boolean
-  /** Native Git only: launch an owned group and retain it after abnormal stop until proof. */
-  ownedPosixGroup?: boolean
-  /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
-  canStart?: () => boolean
-}
-
+export type { ExecFileCaptureOptions }
 export { execFileCaptureToTermination } from './exec-file-capture-to-termination'
 
 export function execFileCapture(
@@ -173,7 +151,7 @@ export function execFileCapture(
           windowsHide: true,
           encoding: options.encoding,
           maxBuffer: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
-          env: options.env,
+          ...resolveCaptureEnv(useWorker, options),
           ...(ownedPosixGroup
             ? {
                 detached: true,
@@ -205,17 +183,17 @@ export function execFileCapture(
         }
         if (!useWorker && process.platform === 'darwin') {
           const program = await resolveSelectedLocalCommand(command, {
-            env: options.env,
+            env: captureOptions.env,
             cwd: typeof options.cwd === 'string' ? options.cwd : undefined
           })
-          const selection = await nativeExecutableResolver.resolveAsync(program, options.env)
+          const selection = await nativeExecutableResolver.resolveAsync(program, captureOptions.env)
           if (deadline !== null && performance.now() >= deadline) {
             onDeadline()
           }
           if (settled) {
             return
           }
-          if (options.canStart?.() === false) {
+          if (options.canStart?.() === false || options.canDispatch?.() === false) {
             reportChildTerminated()
             finish(createAbortError())
             return
@@ -230,7 +208,7 @@ export function execFileCapture(
             )
           )
         } else {
-          if (options.canStart?.() === false) {
+          if (options.canStart?.() === false || options.canDispatch?.() === false) {
             reportChildTerminated()
             finish(createAbortError())
             return
@@ -244,7 +222,7 @@ export function execFileCapture(
             ...(process.platform === 'win32' ? { onOverflow: stop } : {})
           }
           child = useWorker
-            ? workerExecFile(command, args, workerOptions, complete)
+            ? workerExecFile(command, args, workerOptions, complete, options.boundOutputAfterExit)
             : ownedPosixGroup
               ? spawnedExecFile(command, captureOptions, complete, () =>
                   spawnNativeProcess(
@@ -300,9 +278,7 @@ export function execFileCapture(
       } else {
         child.once('close', reportChildTerminated)
       }
-      if (options.onStderr) {
-        observeCapturedStderr(child, options.onStderr)
-      }
+      observeCapturedOutput(child, options)
 
       // Non-interactive signers must see EOF instead of waiting on an open pipe.
       if ('id' in child) {

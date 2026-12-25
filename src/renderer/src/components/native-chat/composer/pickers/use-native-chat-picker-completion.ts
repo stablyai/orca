@@ -3,6 +3,10 @@ import type { AgentType } from '../../../../../../shared/agent-status/contracts/
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
+import {
+  isNativeChatCommandPosition,
+  isNativeChatPickedSkillDraft
+} from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
 import { emitNativeChatPickerItemAccepted } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import {
   applyNativeChatMention as applyMention,
@@ -57,6 +61,7 @@ export function useNativeChatPickerCompletion(args: {
   autocomplete: ComposerAutocomplete
   disabledRef: RefObject<boolean>
   skillOriginRef: RefObject<string | null>
+  onSkillOriginChange?: (skillOrigin: string | null) => void
   textareaRef: RefObject<NativeChatComposerInput | null>
   isComposing: () => boolean
   mentionNameMatches?: (query: string) => boolean
@@ -76,6 +81,7 @@ export function useNativeChatPickerCompletion(args: {
     autocomplete,
     disabledRef,
     skillOriginRef,
+    onSkillOriginChange,
     textareaRef,
     isComposing,
     mentionNameMatches,
@@ -87,13 +93,17 @@ export function useNativeChatPickerCompletion(args: {
 
   const completeItem = useCallback(
     (item: NativeChatPickerItem) => {
-      if (disabledRef.current || autocomplete.mode !== 'slash') {
+      if (
+        disabledRef.current ||
+        autocomplete.mode !== 'slash' ||
+        (item.kind === 'skill' && item.unavailableReason)
+      ) {
         return
       }
       const [text, at] = readLiveDraft(textareaRef, draft, caret)
       const result = applyPickerSuggestion(text, at, item)
+      const from = result.caret - result.insertedToken.length - 1
       if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
-        const from = result.caret - result.insertedToken.length - 1
         textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
       }
       commitCompletion({
@@ -105,7 +115,17 @@ export function useNativeChatPickerCompletion(args: {
         clearDismissed,
         result
       })
-      skillOriginRef.current = item.kind === 'skill' ? result.insertedToken : null
+      if (result.insertedToken !== '' && isNativeChatCommandPosition(result.draft, from)) {
+        const nextOrigin = item.kind === 'skill' ? result.insertedToken : null
+        skillOriginRef.current = nextOrigin
+        onSkillOriginChange?.(nextOrigin)
+      } else if (
+        skillOriginRef.current &&
+        !isNativeChatPickedSkillDraft(skillOriginRef.current, result.draft)
+      ) {
+        skillOriginRef.current = null
+        onSkillOriginChange?.(null)
+      }
       emitNativeChatPickerItemAccepted({ agent, itemKind: item.kind })
     },
     [
@@ -120,6 +140,7 @@ export function useNativeChatPickerCompletion(args: {
       setCaret,
       setDraft,
       skillOriginRef,
+      onSkillOriginChange,
       textareaRef
     ]
   )

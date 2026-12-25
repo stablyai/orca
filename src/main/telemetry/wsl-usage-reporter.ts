@@ -1,8 +1,6 @@
 // Windows-only daily usage; gather registry/WSL state only while transmission is enabled. Reuse confirmed running distros, otherwise share one probe when user distros exist.
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Store } from '../persistence/loading-store/store'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
@@ -25,14 +23,18 @@ import {
   wslHostsGateState
 } from '../wsl/host-lifecycle/wsl-host-gate'
 import { isForeignLink, readWorktreeLinks } from '../git/worktrees/removal/worktree-prune-guard'
+import { currentWslMoveOrchestrator } from '../ipc/wsl/wsl-move-orchestrator-start'
 import { isTelemetryEnabled, track } from './client'
+import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
+import { wslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   buildWslUsageSnapshot,
   classifyLocalWslProject,
-  classifyWslHostProject,
-  type WslUsageProject,
   type WslUsageSnapshotInput
 } from './wsl-usage-snapshot'
+import { collectWslProjects, type WslUsageStore } from './wsl-usage-projects'
+import { gatherWslUsageMoveState } from './wsl-usage-move-state'
+import { legacyWslAuthDrainOutcomeCounts } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 
 export const WSL_USAGE_SNAPSHOT_INTERVAL_MS = 24 * 60 * 60 * 1000
 // Hourly ticks compare time only; gathering stays at most daily.
@@ -53,44 +55,6 @@ function readWslPackageVersion(): string | null {
   }
 }
 
-export type WslUsageStore = Pick<Store, 'getRepos' | 'getProjects'> & {
-  getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault'>>
-}
-
-export function collectWslProjects(
-  store: WslUsageStore,
-  gateOpen: boolean,
-  readHostDistros: () => Map<string, string>,
-  defaultDistro: string | null
-): WslUsageProject[] {
-  const projects: WslUsageProject[] = []
-  let wslHostDistroByEnvironment: Map<string, string> | null = null
-  for (const repo of store.getRepos()) {
-    const host = parseExecutionHostId(getRepoExecutionHostId(repo))
-    if (!host || host.kind === 'local') {
-      const project = classifyLocalWslProject(
-        repo,
-        resolveLocalWorkspaceRuntime(store, repo, repo.path)
-      )
-      if (project) {
-        // Resolve null distro to the default so distinct counts do not invent another distro.
-        projects.push({ ...project, distro: project.distro ?? defaultDistro })
-      }
-      continue
-    }
-    // Gated-off WSL hosts are never listed or reached, so they don't count as usage either.
-    if (host.kind !== 'runtime' || !gateOpen) {
-      continue
-    }
-    wslHostDistroByEnvironment ??= readHostDistros()
-    const distro = wslHostDistroByEnvironment.get(host.environmentId)
-    if (distro) {
-      projects.push(classifyWslHostProject(repo, distro))
-    }
-  }
-  return projects
-}
-
 /**
  * Windows-drive WSL git repos with a linked worktree whose link is a Linux path (WSL Git made it).
  * File reads only, one folder per such repo; no Git is spawned, so a repo whose `.git` is a file
@@ -107,6 +71,7 @@ export async function countWindowsDriveReposWithWslWorktrees(
     }
     const project = classifyLocalWslProject(
       repo,
+      { repoId: repo.id },
       resolveLocalWorkspaceRuntime(store, repo, repo.path)
     )
     if (project?.location !== 'windows_drive' || project.kind !== 'git') {
@@ -171,16 +136,23 @@ export async function gatherWslUsageSnapshotInput(
   const userDistros = await listWslHostDistros({
     readRegistrations: async () => registrations,
     readRunning: async () => {
-      const running = await listRunningDistrosForSnapshot(registrations, projects.length > 0)
+      // Repo projects alone gate the probe, so counting folder workspaces runs no new `wsl.exe`.
+      const running = await listRunningDistrosForSnapshot(
+        registrations,
+        projects.some((project) => !project.folderWorkspace)
+      )
       distrosRunningKnown = running !== null
       return { status: 'confirmed', distros: running ?? [] }
     }
   })
+  // An unread sidecar may hide a decline, so its records count only once read.
+  const orchestrator = currentWslMoveOrchestrator()
   return {
     registeredDistroCount: registrations?.length ?? null,
     distrosRunningKnown,
     // A confirmed read never yields 'unverifiable'; the snapshot's schema keeps its two states.
-    userDistros: userDistros.map(({ version, state }) => ({
+    userDistros: userDistros.map(({ name, version, state }) => ({
+      distro: name,
       version,
       state: state === 'running' ? 'running' : 'stopped'
     })),
@@ -191,7 +163,16 @@ export async function gatherWslUsageSnapshotInput(
     wslHostsGateOpen: gateOpen,
     wslHostsGateState: wslHostsGateState(),
     wslHostsPolicy: wslHostsAppliedPolicyState(),
-    wslHostsMovedProjects: wslHostsAppliedMovedProjects()
+    wslHostsMovedProjects: wslHostsAppliedMovedProjects(),
+    moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
+    autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
+    bridgeOfflineState: wslBridgeOfflineState(),
+    codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
+    moveState: await gatherWslUsageMoveState(
+      store,
+      userDataPath,
+      orchestrator?.choicesLoaded ? orchestrator.list() : []
+    )
   }
 }
 

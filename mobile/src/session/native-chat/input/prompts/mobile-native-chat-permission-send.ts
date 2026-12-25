@@ -1,4 +1,5 @@
 import { useCallback, type MutableRefObject } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   sendMobileNativeChatMessageWithOutcome,
@@ -42,13 +43,18 @@ export function useMobileNativeChatPermissionSend(args: {
     async (text: string, requireStartupDialog?: string): Promise<boolean> => {
       const terminal = args.handleRef.current
       if (!args.client || !terminal || !args.enabled) {
-        args.onSendError('Response not sent (disconnected)')
+        args.onSendError(
+          translate(
+            'chat.promptSend.responseNotSentDisconnected',
+            'Response not sent (disconnected)'
+          )
+        )
         return false
       }
       // A choice keystroke must not interleave into a mid-flight composed write
       // (image paste, paced answer) on the same PTY.
       if (!acquireMobileNativeChatTerminalWrite(terminal)) {
-        args.onSendError('Response not sent')
+        args.onSendError(translate('chat.promptSend.responseNotSent', 'Response not sent'))
         return false
       }
       // Do not heal stale input through active overlays: they swallow clears but still acknowledge writes, consuming the marker without clearing the paste.
@@ -67,9 +73,14 @@ export function useMobileNativeChatPermissionSend(args: {
       if (outcome === 'unknown') {
         // Why: the response may have been delivered (ack lost / path cutover) —
         // a definite "not sent" would invite a double answer.
-        args.onSendError('Response unconfirmed — check chat before retrying')
+        args.onSendError(
+          translate(
+            'chat.promptSend.responseUnconfirmed',
+            'Response unconfirmed — check chat before retrying'
+          )
+        )
       } else if (outcome === 'rejected') {
-        args.onSendError('Response not sent')
+        args.onSendError(translate('chat.promptSend.responseNotSent', 'Response not sent'))
       }
       return outcome === 'accepted'
     },

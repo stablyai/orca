@@ -1,5 +1,6 @@
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import type { CaptureStructuredAgentSessionPresentation } from '../../session/structured/writes/use-structured-agent-session-mutate'
+import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import type { AgentSessionConversationCommand } from '../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
@@ -21,6 +22,11 @@ import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-
 
 export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
+  /** A group addresses a quoted reply before the composer adds its quote; a command goes without one. */
+  addressReply?: (
+    text: string,
+    botId?: string
+  ) => { text: string; command?: true } | { error: string }
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
   send: (
@@ -34,10 +40,13 @@ export type NativeChatStructuredComposerTransport = {
   sendBlockedReason?: string
   /** What a plain send does now, and whether Cmd/Ctrl+Enter would send it the other way. */
   sendFollowUp?: NativeChatSendFollowUp
+  /** Sending into the running turn cancels it first: mid-turn steer controls read Interrupt & send. */
+  steerInterrupts?: boolean
   /** `onSent` fires once a conversation command leaves for the host, before its reply. */
   dispatchCommand: (
     text: string,
-    onSent?: () => void
+    onSent?: () => void,
+    options?: { requireConfirmed?: boolean }
   ) => Promise<StructuredAgentSessionCommandOutcome>
   optionsSurface: SessionOptionsSurface
   optionSnapshot: SessionOptionDescriptor[]
@@ -60,7 +69,9 @@ export type NativeChatStructuredComposerTransport = {
   pendingCreationId?: string
   worktreeId?: string
   /** Present only where the host can set this session's goal. */
-  threadGoal?: { setObjective: (objective: string) => Promise<boolean> }
+  threadGoal?: {
+    setObjective: (objective: string) => Promise<AgentSessionThreadGoalOutcome>
+  }
   /** `/btw`; absent where Orca can't fork this chat, so the command stays the agent's. */
   sideChat?: NativeChatSideChat
   /** Present only where the host can read this chat's Codex account usage. */

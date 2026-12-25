@@ -13,7 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 // Why: the label track's 0 minimum keeps a long label from widening the table, while the
 // fixed parts still set the table's minimum width so rows cover them in a narrow pane.
 const TABLE_BAND_ROW_CLASS =
-  'grid min-w-0 grid-flow-col grid-cols-[auto_minmax(0,max-content)] auto-cols-max whitespace-nowrap'
+  'grid min-w-0 grid-flow-col grid-cols-[minmax(0,max-content)] auto-cols-max whitespace-nowrap'
 
 type Props = {
   group: ProjectGroup
@@ -59,13 +59,17 @@ export default function ProjectGroupHeader({
       <span
         className={cn('items-center gap-2', inTable ? TABLE_BAND_ROW_CLASS : 'flex sticky left-3')}
       >
-        {expanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        <span ref={labelRef} className={cn('font-medium', inTable && 'truncate')}>
+        <span ref={labelRef} className={cn('min-w-0 font-medium', inTable && 'truncate')}>
           {label}
         </span>
-        <span className="rounded-full border border-border/50 bg-background px-1.5 text-[10px] text-muted-foreground">
+        <span className="shrink-0 rounded-full border border-border/50 bg-background px-1.5 text-[10px] text-muted-foreground">
           {group.rows.length}
         </span>
+        {expanded ? (
+          <ChevronDown className="size-3.5 shrink-0" />
+        ) : (
+          <ChevronRight className="size-3.5 shrink-0" />
+        )}
         {dateRange ? <span className="text-[10px] text-muted-foreground">{dateRange}</span> : null}
         {isCurrent ? (
           <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300">

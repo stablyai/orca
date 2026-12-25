@@ -3,6 +3,7 @@ import pg from 'pg'
 import type { CloudDatabase } from './cloud-database.js'
 
 const LISTEN_CONNECTION_TIMEOUT_MS = 2_000
+const LISTEN_KEEPALIVE_INITIAL_DELAY_MS = 10_000
 const LISTEN_RETRY_BASE_MS = 1_000
 const LISTEN_RETRY_MAX_MS = 30_000
 // LISTEN takes no bind parameters, so a channel is a plain identifier.
@@ -55,7 +56,9 @@ export function openCloudNotifications(input: {
         {
           connectionString: databaseUrl,
           application_name: input.applicationName ? `${input.applicationName}/listen` : undefined,
-          connectionTimeoutMillis: LISTEN_CONNECTION_TIMEOUT_MS
+          connectionTimeoutMillis: LISTEN_CONNECTION_TIMEOUT_MS,
+          keepAlive: true,
+          keepAliveInitialDelayMillis: LISTEN_KEEPALIVE_INITIAL_DELAY_MS
         },
         channel,
         handlers

@@ -9,6 +9,7 @@ import {
 } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
 import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
+import { automationScheduleSpreadMs } from '../../../shared/automations/scheduling/automation-schedule-spread'
 
 /**
  * The zone an automation's hours are read in; undefined reads the host's own clock. A desktop
@@ -121,6 +122,19 @@ export function getLatestAutomationOccurrence(
     automation.rrule,
     automation.dtstart,
     now,
+    automationScheduleZone(automation, authority)
+  )
+}
+
+/** How long after `occurrence` its scheduled run starts, read in the same zone as its occurrences. */
+export function getAutomationScheduleSpreadMs(
+  automation: Automation,
+  authority: AutomationStorageAuthority,
+  occurrence: number
+): number {
+  return automationScheduleSpreadMs(
+    automation,
+    occurrence,
     automationScheduleZone(automation, authority)
   )
 }

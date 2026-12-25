@@ -5,10 +5,8 @@ import {
   setStructuredAgentSessionOption,
   changeStructuredAgentSessionThreadGoal
 } from '../operations/structured-agent-session-host-mutations'
-import {
-  switchStructuredAgentSessionProvider,
-  type SwitchStructuredAgentSessionProviderParams
-} from '../operations/structured-agent-session-provider-switch'
+import type { ChatStopSurface } from '../operations/structured-agent-session-chat-stop'
+import { setStructuredAgentSessionTargetSelection } from '../operations/structured-agent-session-target-selection'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
@@ -18,6 +16,7 @@ import type {
   StructuredAgentSessionConversationLifetime
 } from './structured-agent-session-host-types'
 import { readStructuredAgentSessionOptions } from '../options/structured-agent-session-options-read'
+import { applyStructuredAgentSessionLaunchOptionsBatch } from '../options/structured-agent-session-launch-options'
 
 import type { StructuredAgentSessionOptionsReader } from '../options/structured-agent-session-resting-options'
 import { IN_PROCESS_OPTIONS_READER } from '../options/structured-agent-session-option-observation'
@@ -38,6 +37,7 @@ import type { StructuredAgentSessionConversations } from './structured-agent-ses
 import type * as conversation from '../delivery/structured-agent-session-host-delivery'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
+import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 type Inputs = {
   deps: StructuredAgentSessionHostDeps
@@ -53,15 +53,18 @@ type Inputs = {
     StructuredAgentSessionMutationContext['trackProviderOperation']
   >
   now: () => number
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
 /** What mutation operations read, plus the host-only status removal the delegates expose. */
 type HostMutationContext = StructuredAgentSessionMutationContext &
-  Pick<StructuredAgentSessionClientDelivery, 'removeStatus'>
+  Pick<StructuredAgentSessionClientDelivery, 'removeStatus' | 'publishRecordNotes'>
 
 export function createStructuredAgentSessionHostMutationContext(
   input: Inputs
 ): HostMutationContext {
+  const { signal } = input.lifetime
+  const beganBeforeShutdown = !signal.aborted
   return {
     deps: input.deps,
     sessions: input.sessions,
@@ -85,13 +88,23 @@ export function createStructuredAgentSessionHostMutationContext(
         input.runtimeState.currentEventSink(sessionId)?.sink
       ),
     publishWorkChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
+    publishRecordNotes: input.clientDelivery.publishRecordNotes,
     removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
     captureChildWorkStops: input.clientDelivery.captureChildWorkStops,
     childWorkOpen: input.clientDelivery.childWorkOpen,
     childWorkIncomplete: input.clientDelivery.childWorkIncomplete,
     serialize: input.serialize,
-    openConversation: input.conversationDelivery.open,
+    openConversation: (sessionId) => {
+      // A send queued ahead of child eviction still owns the serialized journal.
+      if (beganBeforeShutdown && signal.aborted) {
+        const open = input.sessions.get(sessionId)
+        if (open?.child && !open.child.close) {
+          return Promise.resolve(open)
+        }
+      }
+      return input.conversationDelivery.open(sessionId, { signal })
+    },
     claimAgent: (sessionId, callerKey) =>
       agentStart.claimOperationStart(input.attachContext(), sessionId, callerKey),
     startFlights: input.runtimeState.startFlights,
@@ -102,10 +115,14 @@ export function createStructuredAgentSessionHostMutationContext(
       joinClosingStructuredAgentSessionChild(input.attachContext(), sessionId),
     readStopping: input.clientDelivery.readStopping,
     wakeDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
+    awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
     acquireAborts: input.runtimeState.acquireAborts,
-    now: input.now
+    now: input.now,
+    ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)
+      ? { rewindCheckpoints: input.rewindCheckpoints ?? input.deps.rewindCheckpoints }
+      : {})
   }
 }
 
@@ -117,8 +134,9 @@ export function structuredAgentSessionMutationDelegates(
   return {
     cancel: (
       caller: StructuredAgentSessionCaller,
-      params: Parameters<typeof cancelStructuredAgentSessionTurn>[2]
-    ) => cancelStructuredAgentSessionTurn(context(), caller, params),
+      params: Parameters<typeof cancelStructuredAgentSessionTurn>[2],
+      surface?: ChatStopSurface
+    ) => cancelStructuredAgentSessionTurn(context(), caller, params, surface),
     supportsTurnInterrupt: (sessionId: string): boolean => {
       const { deps } = context()
       return structuredSessionSupportsTurnInterrupt(deps.store, deps.adapter, sessionId)
@@ -149,10 +167,14 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof setStructuredAgentSessionOption>[2]
     ) => setStructuredAgentSessionOption(context(), caller, params),
-    switchProvider: (
+    setTargetSelection: (
       caller: StructuredAgentSessionCaller,
-      params: SwitchStructuredAgentSessionProviderParams
-    ) => switchStructuredAgentSessionProvider(context(), caller, params),
+      params: Parameters<typeof setStructuredAgentSessionTargetSelection>[2]
+    ) => setStructuredAgentSessionTargetSelection(context(), caller, params),
+    applyLaunchOptionsBatch: (
+      sessionIds: readonly string[],
+      input: Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[2]
+    ) => applyStructuredAgentSessionLaunchOptionsBatch(context(), sessionIds, input),
     changeThreadGoal: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof changeStructuredAgentSessionThreadGoal>[2]
@@ -160,7 +182,12 @@ export function structuredAgentSessionMutationDelegates(
     rewind: (caller: StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
       rewindStructuredAgentSession(context(), attachContext(), caller, params),
     rebindKeptAgent: (sessionId: string) =>
-      rebindKeptStructuredAgentSessionAgent(context().conversation, attachContext(), sessionId),
+      rebindKeptStructuredAgentSessionAgent(
+        context().conversation,
+        attachContext(),
+        sessionId,
+        agentStart.startStructuredAgentSessionAgentForOperation
+      ),
     // Only in-process readers omit client identity.
     readOptions: (
       sessionId: string,

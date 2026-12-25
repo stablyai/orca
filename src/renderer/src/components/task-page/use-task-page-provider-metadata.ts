@@ -4,9 +4,10 @@ import type { LinearTeam } from '../../../../shared/linear/workspace-types'
 import type { JiraProject } from '../../../../shared/jira/jira-types'
 import { jiraListProjects } from '@/runtime/jira/runtime-jira-client'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { useAppStore } from '@/store'
 export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationModel) {
   const {
-    settings,
+    providerRuntimeContextKey,
     getCachedLinearTeams,
     listLinearTeams,
     linearConnected,
@@ -75,7 +76,12 @@ export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationMode
     let cancelled = false
     setAvailableJiraProjects([])
     setJiraProjectsLoading(true)
-    void jiraListProjects(jiraTaskSourceContext ?? defaultScopeSource(settings), selectedJiraSiteId)
+    // Why: key on the default host, not on every setting. An unrelated setting change emptied this
+    // list and reset an open new issue form.
+    void jiraListProjects(
+      jiraTaskSourceContext ?? defaultScopeSource(useAppStore.getState().settings),
+      selectedJiraSiteId
+    )
       .then((projects) => {
         if (!cancelled) {
           setAvailableJiraProjects(projects)
@@ -95,7 +101,7 @@ export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationMode
       cancelled = true
     }
   }, [
-    settings,
+    providerRuntimeContextKey,
     taskSource,
     jiraConnected,
     selectedJiraSiteId,

@@ -1,7 +1,8 @@
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { INTERRUPT_UNAVAILABLE } from '../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { OrchestrationError } from '../orchestration-error'
 
-function isInterruptSend(method: string, params: unknown): boolean {
+function isInterruptSend(method: string, params: unknown): params is { interrupt: true } {
   return (
     method === 'orchestration.send' &&
     typeof params === 'object' &&
@@ -9,20 +10,6 @@ function isInterruptSend(method: string, params: unknown): boolean {
     'interrupt' in params &&
     params.interrupt === true
   )
-}
-
-export function assertFederatedSendInterruptSupported(
-  method: string,
-  params: unknown,
-  supportsSendInterrupt: boolean | undefined
-): void {
-  if (isInterruptSend(method, params) && supportsSendInterrupt !== true) {
-    throw new OrchestrationError(
-      'unsupported_capability',
-      "The paired Orca server doesn't support orchestration send --interrupt yet. No effects were applied.",
-      { effectsApplied: false }
-    )
-  }
 }
 
 /** Pins a mutation to the incarnation that proved the contract, re-verifying on restart or downgrade.
@@ -33,17 +20,28 @@ export async function sendOnVerifiedFederationRuntime(args: {
   params: unknown
   verifiedRuntimeIds: Map<string, string>
   verifiedInterruptSupport: Map<string, boolean>
-  send: (expectedRuntimeId: string) => Promise<RuntimeRpcResponse<unknown>>
+  send: (expectedRuntimeId: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>
   verify: () => Promise<{ runtimeId: string; supportsSendInterrupt: boolean }>
 }): Promise<RuntimeRpcResponse<unknown>> {
   const { selector, method, params, verifiedRuntimeIds, verifiedInterruptSupport, send, verify } =
     args
   const verifiedRuntimeId = verifiedRuntimeIds.get(selector)
   const needsInterrupt = isInterruptSend(method, params)
+  const sendVerified = async (runtimeId: string, supportsInterrupt: boolean) => {
+    if (!needsInterrupt || supportsInterrupt) {
+      return send(runtimeId, params)
+    }
+    const { interrupt: _interrupt, ...plainSend } = params
+    const response = await send(runtimeId, plainSend)
+    if (response.ok && typeof response.result === 'object' && response.result !== null) {
+      return { ...response, result: { ...response.result, interrupt: INTERRUPT_UNAVAILABLE } }
+    }
+    return response
+  }
   const cachedSupportsInterrupt = verifiedInterruptSupport.get(selector) === true
 
   if (verifiedRuntimeId && (!needsInterrupt || cachedSupportsInterrupt)) {
-    const response = await send(verifiedRuntimeId)
+    const response = await send(verifiedRuntimeId, params)
     if (response.ok || response.error.code !== 'runtime_environment_changed') {
       return response
     }
@@ -52,14 +50,19 @@ export async function sendOnVerifiedFederationRuntime(args: {
   }
 
   const verified = await verify()
-  assertFederatedSendInterruptSupported(method, params, verified.supportsSendInterrupt)
-  const response = await send(verified.runtimeId)
+  const response = await sendVerified(verified.runtimeId, verified.supportsSendInterrupt)
   if (!response.ok && response.error.code === 'runtime_environment_changed') {
     verifiedRuntimeIds.delete(selector)
     verifiedInterruptSupport.delete(selector)
     const rechecked = await verify()
-    assertFederatedSendInterruptSupported(method, params, rechecked.supportsSendInterrupt)
-    return send(rechecked.runtimeId)
+    return sendVerified(rechecked.runtimeId, rechecked.supportsSendInterrupt)
   }
   return response
+}
+
+export function sendResult(response: RuntimeRpcResponse<unknown>): unknown {
+  if (response.ok === false) {
+    throw new OrchestrationError(response.error.code, response.error.message, response.error.data)
+  }
+  return response.result
 }

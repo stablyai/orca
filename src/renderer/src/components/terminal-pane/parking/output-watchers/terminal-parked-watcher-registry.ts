@@ -1,7 +1,7 @@
 import {
   isTerminalNoticeLifetimeCurrent,
   type TerminalNoticeLifetime
-} from '../../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 /** Store-free registry/disposal lets shutdown slices stop watchers synchronously without re-entering store initialization through the watcher lifecycle import. */
 import { WorkspaceParkedTerminalRegistry } from './workspace-parked-terminal-registry'
 import { invalidateTerminalParkingInputs } from '../terminal-parking-input-events'
@@ -13,6 +13,7 @@ import {
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { releaseTerminalScrollIntentKey } from '../../../../lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
+import { clearPreservedParkedWatcherEviction } from './parked-watcher-eviction-preservation'
 
 export type ParkedTerminalPaneCapture = {
   noticeLifetime?: TerminalNoticeLifetime
@@ -147,6 +148,8 @@ export function retainParkedWatcherPty(tabId: string, ptyId: string): () => void
   if (!tabIds) {
     watcherTabIdsByPtyId.set(ptyId, (tabIds = new Set()))
   }
+  // Keep insertion order MRU so bulk PTY disposal tears down standby tabs before the active byte watcher.
+  tabIds.delete(tabId)
   tabIds.add(tabId)
   return () => {
     tabIds.delete(tabId)
@@ -259,6 +262,7 @@ export function disposeRemovedWorktreeParkedTerminalWatchers(
 }
 
 export function disposeAllParkedTerminalWatchers(): void {
+  clearPreservedParkedWatcherEviction()
   for (const tabId of Array.from(parkedWatchersByTabId.keys())) {
     disposeParkedTabWatchers(tabId)
   }
@@ -276,6 +280,7 @@ function disposeRemovedWorktreeParkedTabWatchers(
 }
 
 export function retireParkedTerminalWorktree(worktreeId: string): void {
+  clearPreservedParkedWatcherEviction(worktreeId)
   disposeRemovedWorktreeParkedTerminalWatchers(worktreeId)
   for (const tabId of Array.from(capturedPanesByTabId.workspaceTabIds(worktreeId))) {
     retireParkedTerminalTab(tabId)

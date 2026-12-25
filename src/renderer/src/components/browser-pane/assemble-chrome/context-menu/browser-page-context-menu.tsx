@@ -51,9 +51,11 @@ export function BrowserPageContextMenu({
       if (event.browserPageId !== browserPageId) {
         return
       }
-      // Why: convert OS screen cursor coords to renderer CSS pixels — immune to guest/renderer coordinate-space mismatches from zoom/DPI.
-      const x = Math.round(windowDipToCssPx(event.screenX - window.screenX))
-      const y = Math.round(windowDipToCssPx(event.screenY - window.screenY))
+      // Why: the OS cursor is immune to guest/renderer zoom/DPI mismatches; without it, use Chromium's window-DIP click point.
+      const dipX = event.screenX === undefined ? event.x : event.screenX - window.screenX
+      const dipY = event.screenY === undefined ? event.y : event.screenY - window.screenY
+      const x = Math.round(windowDipToCssPx(dipX))
+      const y = Math.round(windowDipToCssPx(dipY))
       setContextMenu({
         x,
         y,

@@ -8,6 +8,7 @@ export const FILE_SEARCH_METHODS = [
   defineMethod({
     name: 'files.search',
     permission: 'workspace',
+    share: 'not-shared',
     params: FileSearch,
     handler: async (
       params,

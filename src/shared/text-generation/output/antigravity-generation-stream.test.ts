@@ -84,23 +84,24 @@ describe('parseAntigravityGenerationOutput', () => {
     ).toMatchObject({ ok: false, errorCode: 'antigravityNoFinalResult' })
   })
 
-  it('surfaces top-level error events when no final result arrives or ahead of partial response text', () => {
-    expect(
-      parseAntigravityGenerationOutput(
-        JSON.stringify({ event: 'error', message: 'Authentication required' })
-      )
-    ).toEqual({ ok: false, error: 'Authentication required' })
+  it('bounds deeply nested error objects without overflowing the call stack', () => {
+    const depth = 20_000
+    const deepError = `{"event":"result","result":{"status":"ERROR","error":${'{"error":'.repeat(depth)}"boom"${'}'.repeat(depth)}}}`
+    expect(parseAntigravityGenerationOutput(deepError)).toEqual({
+      ok: false,
+      error: 'Antigravity reported an error.'
+    })
 
     expect(
       parseAntigravityGenerationOutput(
-        [
-          JSON.stringify({ event: 'error', message: 'Rate limit exceeded' }),
-          JSON.stringify({
-            event: 'result',
-            result: { status: 'ERROR', response: 'partial draft text' }
-          })
-        ].join('\n')
+        JSON.stringify({
+          event: 'result',
+          result: {
+            status: 'ERROR',
+            error: { message: '   ', error: { detail: 'Nested detail' } }
+          }
+        })
       )
-    ).toEqual({ ok: false, error: 'Rate limit exceeded' })
+    ).toEqual({ ok: false, error: 'Nested detail' })
   })
 })

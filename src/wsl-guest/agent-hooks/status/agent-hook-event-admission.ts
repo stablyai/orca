@@ -39,6 +39,7 @@ type RelayHookAdmissionHost = {
 
 export type RelayHookAdmissionOptions = {
   isReplay?: boolean
+  spooledAt?: number
   checkPresence?: boolean
   onAccepted?: (event: AgentHookEventPayload) => void
 }
@@ -92,6 +93,13 @@ export function applyRelayHookEvent(
       process: incoming.agentPresence?.process
     })
   ) {
+    return undefined
+  }
+  if (incoming.restatesClientRow) {
+    // Why: if cached, its placeholder turn would replay as real state.
+    if (!host.isPaneSurfaceRetired(incoming.paneKey)) {
+      host.forward(buildRelayHookEnvelope(incoming, source, env, version, options))
+    }
     return undefined
   }
   const cancellation = reconcileRelayClaudeCancel(host.state, previous, incoming, source)
@@ -166,7 +174,20 @@ export function applyRelayHookEvent(
     ...(claudeSettledRequests ? { claudeSettledRequests } : {})
   })
   options.onAccepted?.(event)
-  host.forward(buildRelayHookEnvelope(event, source, env, version, options))
+  // Forward continuation metadata so desktop validates against its own retained owner even after a relay restart.
+  host.forward(
+    buildRelayHookEnvelope(event, source, env, version, {
+      ...options,
+      ...(incoming.continuesOwnerSession && !event.agentPresence?.process
+        ? {
+            continuesOwnerSession: true,
+            ...(incoming.continuesFromSession
+              ? { continuesFromSession: incoming.continuesFromSession }
+              : {})
+          }
+        : {})
+    })
+  )
   const sender = incoming.agentPresence?.process
   const owner = event.agentPresence
   // Why: a live hook proves its own process alive; only another process's hook casts doubt on the owner.

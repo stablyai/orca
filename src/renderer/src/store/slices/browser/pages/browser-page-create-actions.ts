@@ -1,32 +1,28 @@
+import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import {
   queueKagiPrivateInitialNavigation,
   discardKagiPrivateInitialNavigation
 } from '@/lib/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  RemoteBrowserPageHandle
-} from '../browser-slice-contract'
+import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
 import {
+  assertBrowserPageIdUnused,
   buildBrowserPage,
   findPage,
   findWorkspace,
   mirrorWorkspaceFromActivePage
 } from './browser-page-records'
-import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
-import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { admitBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
-import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import { forgetBrowserAgentPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserPageCreateActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'createBrowserPage' | 'closeBrowserPage'> {
   return {
     createBrowserPage: (workspaceId, url, options) => {
@@ -34,13 +30,16 @@ export function createBrowserPageCreateActions(
       if (!workspace) {
         return null
       }
+
+      assertBrowserPageIdUnused(get(), options?.browserPageId)
+
       const page = buildBrowserPage(
         workspaceId,
         workspace.worktreeId,
         url,
         options?.title,
         options?.browserRuntimeEnvironmentId,
-        undefined,
+        options?.browserPageId,
         options?.docLocation
       )
       if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
@@ -112,9 +111,8 @@ export function createBrowserPageCreateActions(
           }
         }
       }
-      // Switch point: main adds the page to the tab first; the window shows it once main did.
+      // Main adds the page to the tab first; the window shows it once main did.
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         sendBrowserLayoutCommand(
           get,
           workspace.worktreeId,
@@ -211,6 +209,7 @@ export function createBrowserPageCreateActions(
             ),
             remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
             browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+            browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, [pageId]),
             browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
             browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
           }
@@ -240,11 +239,9 @@ export function createBrowserPageCreateActions(
           get().setTabLabel(item.id, workspace.title)
         }
       }
-      const page = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? findPage(get().browserPagesByWorkspace, pageId)
-        : null
+      const page = findPage(get().browserPagesByWorkspace, pageId)
       const owner = page ? findWorkspace(get().browserTabsByWorktree, page.workspaceId) : null
-      // Switch point: main drops the page from its tab first; the window closes it once main did.
+      // Main drops the page from its tab first; the window closes it once main did.
       if (
         page &&
         owner &&

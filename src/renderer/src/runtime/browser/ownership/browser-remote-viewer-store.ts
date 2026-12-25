@@ -1,10 +1,12 @@
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
+
 // Track streaming separately from driving: passive viewers hold no presence lock but still need painting to keep Chromium producing frames.
 
 const remotelyViewedPageIds = new Set<string>()
 
 type BrowserRemoteViewerChangeListener = (browserPageId: string) => void
 const changeListeners = new Set<BrowserRemoteViewerChangeListener>()
-const snapshotListeners = new Set<() => void>()
+const snapshotListeners = createListenerSet()
 let version = 0
 
 export function onBrowserRemoteViewerChange(
@@ -14,12 +16,7 @@ export function onBrowserRemoteViewerChange(
   return () => changeListeners.delete(listener)
 }
 
-export function subscribeBrowserRemoteViewerSnapshot(listener: () => void): () => void {
-  snapshotListeners.add(listener)
-  return () => {
-    snapshotListeners.delete(listener)
-  }
-}
+export const subscribeBrowserRemoteViewerSnapshot = snapshotListeners.subscribe
 
 export function getBrowserRemoteViewerSnapshot(): number {
   return version
@@ -30,9 +27,7 @@ function notifyChange(browserPageId: string): void {
   for (const listener of changeListeners) {
     listener(browserPageId)
   }
-  for (const listener of snapshotListeners) {
-    listener()
-  }
+  snapshotListeners.notify()
 }
 
 export function setRemoteViewersForBrowserPage(
@@ -77,7 +72,14 @@ export function hydrateBrowserRemoteViewerPages(browserPageIds: readonly string[
     affectedPageIds.add(browserPageId)
     remotelyViewedPageIds.add(browserPageId)
   }
-  for (const browserPageId of affectedPageIds) {
-    notifyChange(browserPageId)
+  if (affectedPageIds.size === 0) {
+    return
   }
+  version += 1
+  for (const browserPageId of affectedPageIds) {
+    for (const listener of changeListeners) {
+      listener(browserPageId)
+    }
+  }
+  snapshotListeners.notify()
 }

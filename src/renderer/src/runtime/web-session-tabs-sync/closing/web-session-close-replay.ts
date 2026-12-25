@@ -255,17 +255,20 @@ export function pairedTerminalTabCloseIntentStoreOf(
   }
 }
 
-/** Reconcile the full catalog, including servers removed while closed: discard absent/retired peers’ closes. Proven same-machine re-pairs persist the new pairing so reload still replays them. */
+/** Reconcile the full catalog, including servers removed while closed: discard absent/retired peers’ closes. `listed` is `knownRuntimeHostIds`; null (not yet known) discards only retired peers'. Proven same-machine re-pairs persist the new pairing so reload still replays them. */
 export function reconcileWebSessionCloseReplaysWithCatalog(
   store: PairedTerminalTabCloseIntentStore,
   catalog: {
-    listed: ReadonlySet<string>
+    listed: ReadonlySet<string> | null
     retired: readonly string[]
     sameHost: readonly { id: string; fromRevision: number; toRevision: number }[]
   }
 ): void {
   for (const [environmentId, held] of Object.entries(store.getIntents() ?? {})) {
-    if (!catalog.listed.has(environmentId) || catalog.retired.includes(environmentId)) {
+    if (
+      (catalog.listed && !catalog.listed.has(environmentId)) ||
+      catalog.retired.includes(environmentId)
+    ) {
       const keys = held.map(pairedTerminalTabCloseIntentKey)
       changeHeldIntents(store, environmentId, () => store.clear(environmentId, keys))
     }

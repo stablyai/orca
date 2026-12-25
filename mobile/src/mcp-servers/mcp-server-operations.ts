@@ -12,6 +12,7 @@ import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import {
   AttemptSchema,
+  BotToolProblemSchema,
   SignInStatusSchema,
   ToolDetailsSchema,
   type PhoneOwnedSignInOps
@@ -27,6 +28,7 @@ export const McpServerSchema = z.looseObject({
   transport: z.enum(['http', 'command']).catch('http'),
   remote: z.boolean().catch(false),
   signIn: SignInStatusSchema.optional().catch(undefined),
+  keyMissing: z.literal(true).optional().catch(undefined),
   agentsOff: z.array(z.string()).catch([]),
   workspaces: z
     .looseObject({ later: z.boolean(), on: z.array(z.string()), off: z.array(z.string()) })
@@ -44,9 +46,10 @@ const AgentFilesSchema = z
   .looseObject({
     grok: z.boolean().catch(false),
     cursor: z.boolean().catch(false),
-    droid: z.boolean().catch(false)
+    droid: z.boolean().catch(false),
+    antigravity: z.boolean().catch(false)
   } satisfies Record<McpFileAgent, z.ZodType>)
-  .catch({ grok: false, cursor: false, droid: false })
+  .catch({ grok: false, cursor: false, droid: false, antigravity: false })
 
 /** Per agent, a problem with every server for it: an org policy, or no route into its terminal. */
 const AgentProblemsSchema = z
@@ -64,7 +67,8 @@ const AgentProblemsSchema = z
 const ListSchema = z.looseObject({
   servers: z.array(McpServerSchema),
   agentFiles: AgentFilesSchema,
-  agentProblems: AgentProblemsSchema
+  agentProblems: AgentProblemsSchema,
+  projectBoundBotHomeKeys: z.array(z.string()).optional().catch(undefined)
 })
 
 export type PhoneMcpServerList = z.output<typeof ListSchema>
@@ -89,6 +93,10 @@ function operation<Method extends RpcMethodName, Variant extends string, Value>(
 export const mcpServersListRead = operation(
   'mcpServers.list',
   rpcResultVariant('mcp-servers', ListSchema)
+)
+export const mcpBotsEnabledRead = operation(
+  'bots.list',
+  rpcResultVariant('mcp-bots-enabled', z.looseObject({ botsEnabled: z.boolean() }))
 )
 // A paste naming several servers adds each; `server` is the first.
 export const mcpServerAdd = operation(
@@ -147,13 +155,7 @@ export const mcpServerProblemsRead = operation(
   rpcResultVariant(
     'mcp-server-problems',
     z.looseObject({
-      problems: z.record(
-        z.string(),
-        z.looseObject({
-          kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
-          detail: z.string().optional()
-        })
-      )
+      problems: z.record(z.string(), BotToolProblemSchema)
     })
   )
 )

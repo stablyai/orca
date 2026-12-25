@@ -4,12 +4,15 @@ import type { Worktree, DetectedWorktree } from '../../../../shared/worktree/typ
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
+import { getIndexedWorktreeMetaIdsForRepoPrefix } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 import { isWslMoveRepoBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForHost,
-  readWorktreeMetaForHost
+  peekWorktreeMetaForRepo,
+  readWorktreeMetaForHost,
+  readWorktreeMetaForRepo
 } from '../../../persistence/host-qualified-worktree-meta'
 import {
   createWorktreeVisibilitySourceMatcher,
@@ -21,25 +24,33 @@ import {
   applyMetadataFallbackVisibility
 } from '../../../../shared/worktree/visibility/ownership'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
-import { getProjectHostSetupMetaUpdates } from './worktree-discovery-metadata'
+import {
+  getProjectHostSetupWorktreeMeta,
+  getWorkspaceOwnershipUpdates
+} from '../../../../shared/project/host-setup/project-host-setup-lookup'
+import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
+import { readFolderWorkspaceListing } from '../../../workspaces/catalog/folder-workspace-listing'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
+import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
 import {
   getFolderWorkspaceInstanceIdentity,
   getFolderWorkspaceRootId,
   mergeFolderWorkspace
 } from '../folder-workspace-model'
 
-// During WSL moves, project repairs stay in memory to avoid mutating the source store.
+// Repairs stay in memory for read-only listings, and during WSL moves to avoid mutating the source store.
 function folderMetaWriter(
   store: Store,
-  repo: Repo
+  repo: Repo,
+  persist: boolean
 ): (worktreeId: string, updates: Partial<WorktreeMeta>) => WorktreeMeta {
-  if (!isWslMoveRepoBlocked(repo)) {
+  if (persist && !isWslMoveRepoBlocked(repo)) {
     return (worktreeId, updates) =>
       store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), updates)
   }
+  const readMeta = persist ? readWorktreeMetaForRepo : peekWorktreeMetaForRepo
   return (worktreeId, updates) => {
-    const existing = store.getWorktreeMeta(worktreeId)
+    const existing = readMeta(store, worktreeId, repo)
     // Without persistence, derive root identity so repeated listings cannot mint new instances.
     const instanceId =
       existing?.instanceId ??
@@ -50,22 +61,15 @@ function folderMetaWriter(
   }
 }
 
-export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
-  const writeMeta = folderMetaWriter(store, repo)
-  const rootId = getFolderWorkspaceRootId(repo)
-  const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
-  const allMeta = store.getAllWorktreeMeta()
-  const ids: string[] = [rootId]
-  for (const worktreeId in allMeta) {
-    if (worktreeId.startsWith(instancePrefix) && Object.hasOwn(allMeta, worktreeId)) {
-      ids.push(worktreeId)
-    }
-  }
-
+export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): Worktree[] {
+  const writeMeta = folderMetaWriter(store, repo, persist)
+  const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
+  const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
+  const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
   return ids
     .map((worktreeId) => {
-      const existing = allMeta[worktreeId]
-      const ownershipUpdates = getProjectHostSetupMetaUpdates(store, repo, existing)
+      const existing = getRepoOwnedWorktreeMeta(repo, worktreeId, metadata, ownerCount)
+      const ownershipUpdates = getWorkspaceOwnershipUpdates(ownership, existing)
       const meta =
         existing?.instanceId && Object.keys(ownershipUpdates).length === 0
           ? existing
@@ -78,19 +82,46 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
       return mergeFolderWorkspace(repo, worktreeId, meta)
     })
     .sort((a, b) => {
-      if (a.id === rootId) {
+      if (a.isMainWorktree) {
         return -1
       }
-      if (b.id === rootId) {
+      if (b.isMainWorktree) {
         return 1
       }
       return (b.createdAt ?? b.lastActivityAt) - (a.createdAt ?? a.lastActivityAt)
     })
 }
 
-export function buildFolderDetectedWorktrees(store: Store, repo: Repo): DetectedWorktree[] {
+/** A folder project's stored rows, or null when another host's metadata claims one of them. */
+export function listFolderRepoWorktrees(
+  store: Store,
+  repo: Repo,
+  persist = true
+): DetectedWorktree[] | null {
+  const rootId = getFolderWorkspaceRootId(repo)
+  const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
+  const allWorktreeMeta = store.getAllWorktreeMeta()
+  // Raw keys, not the host's own rows: another host's claim is what this looks for.
+  const folderWorkspaceIds = (
+    getIndexedWorktreeMetaIdsForRepoPrefix(allWorktreeMeta, repo.id) ?? Object.keys(allWorktreeMeta)
+  ).filter((id) => id === rootId || id.startsWith(instancePrefix))
+  return hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)
+    ? null
+    : projectWorktreeLineageWithHostPeers(
+        store,
+        repo,
+        buildFolderDetectedWorktrees(store, repo, persist)
+      )
+}
+
+export function buildFolderDetectedWorktrees(
+  store: Store,
+  repo: Repo,
+  persist = true
+): DetectedWorktree[] {
   const settings = store.getSettings()
-  const worktrees = listFolderWorkspaces(store, repo)
+  const worktrees = listFolderWorkspaces(store, repo, persist)
+  const readMeta = persist ? readWorktreeMetaForRepo : peekWorktreeMetaForRepo
   const worktreeVisibilitySourceMatcher = createWorktreeVisibilitySourceMatcher(
     [repo.path, ...worktrees.map((worktree) => worktree.path)],
     resolveCustomWorktreeVisibilitySources(repo, settings.worktreeVisibilityDefaults),
@@ -100,7 +131,7 @@ export function buildFolderDetectedWorktrees(store: Store, repo: Repo): Detected
     toDetectedWorktree({
       repo,
       worktree,
-      meta: store.getWorktreeMeta(worktree.id),
+      meta: readMeta(store, worktree.id, repo),
       settings,
       knownOrcaLayouts: [],
       isLegacyRepoForVisibility: true,

@@ -14,6 +14,7 @@ export type RequestOwner = {
   barrier: number
   requirement: number
   applicationRevision: number
+  listFence?: number
 }
 
 export type RequestCohort = {
@@ -25,13 +26,19 @@ export type RequestCohort = {
 export type MobileSessionTabsStreamHealthOptions<Result, Tab> = {
   client: RpcClient
   scope: string
-  apply: (result: Result, source?: SessionTabsStreamSource) => SessionTabsApplyOutcome<Tab>
+  apply: (
+    result: Result,
+    source?: SessionTabsStreamSource,
+    listFence?: number
+  ) => SessionTabsApplyOutcome<Tab>
   consumeAccepted: (
     result: Result,
     effectiveTabs: readonly Tab[],
     source: SessionTabsStreamSource
   ) => void
-  observeListResult?: (result: Result) => void
+  observeListResult?: (result: Result, listFence?: number) => void
+  canApplyConcurrentList?: (result: Result) => boolean
+  captureListFence?: () => number
   hasRecoveryNeed: () => boolean
   allowRecoveryPoll?: () => boolean
   getApplicationRevision?: () => number

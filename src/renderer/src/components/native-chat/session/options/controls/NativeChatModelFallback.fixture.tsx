@@ -34,7 +34,7 @@ function ModelPicker({ fallbackModel }: { fallbackModel?: string }) {
         setOption: async () => ({ snapshot: [] }),
         invokeAction: async () => ({ snapshot: [] })
       }}
-      isWorking={true}
+      isWorking
       snapshot={[
         {
           id: 'model',

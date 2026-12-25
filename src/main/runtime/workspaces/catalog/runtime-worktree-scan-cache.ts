@@ -21,6 +21,9 @@ const SLOW_SCAN_DUTY_MULTIPLIER = 4
 const LARGE_REPO_MS_PER_WORKTREE = 20
 export const MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS = 60_000
 export const MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS = WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
+// A failed scan is retried sooner than good rows expire, so one bad scan of a giant repo cannot hide
+// recovery for the whole success window.
+export const MAX_RUNTIME_SCAN_FAILURE_REUSE_MS = 120_000
 
 export function adaptiveWorktreeScanTtlMs(
   baseTtlMs: number,
@@ -69,4 +72,26 @@ export function resolveWorktreeScanCacheTtlMs(
   return !getRepoRoutingConnectionId(repo) && isAgentScratchRepoRootPath(repo.path)
     ? WORKTREE_SCAN_AGENT_SCRATCH_TTL_MS
     : WORKTREE_SCAN_CACHE_TTL_MS
+}
+
+export function runtimeWorktreeScanTtlMs(
+  repo: Repo,
+  observation: WorktreeCatalogObservation | undefined
+): number {
+  return adaptiveWorktreeScanTtlMs(
+    resolveWorktreeScanCacheTtlMs(repo),
+    observation,
+    MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
+  )
+}
+
+// Last-known rows keep a listing useful after a failed scan but cannot justify dropping an alert.
+export function isFreshForNotification(
+  repo: Repo,
+  known: { observation: WorktreeCatalogObservation; latestScanFailed: boolean }
+): boolean {
+  return (
+    !known.latestScanFailed &&
+    Date.now() - known.observation.confirmedAt <= runtimeWorktreeScanTtlMs(repo, known.observation)
+  )
 }

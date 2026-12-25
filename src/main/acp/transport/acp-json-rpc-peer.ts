@@ -124,14 +124,18 @@ export class AcpJsonRpcPeer {
       return Promise.reject(new Error('ACP pending request capacity exceeded'))
     }
     let timeoutMs: number | null
+    let id: number
+    let line: string
     try {
       timeoutMs = requestTimeout(
         options.timeoutMs === undefined ? this.limits.requestTimeoutMs : options.timeoutMs
       )
+      id = this.calls.nextId()
+      line = encodeNdjson({ jsonrpc: '2.0', id, method, params }, this.limits.maxLineBytes)
     } catch (error) {
       return Promise.reject(error)
     }
-    const id = this.calls.nextId(options.onId)
+    options.onId?.(id)
     const controller = new AbortController()
     return new Promise((resolve, reject) => {
       const settle = (response: AcpResponse): void => {
@@ -157,7 +161,7 @@ export class AcpJsonRpcPeer {
         reject: (error) => settle({ error }),
         timer
       })
-      void this.send({ jsonrpc: '2.0', id, method, params }, controller.signal).catch((error) => {
+      void this.writer.write(line, controller.signal).catch((error) => {
         const pending = this.pending.get(id)
         // A write lost to the agent no longer reading leaves the call to the output drain.
         if (!pending || this.outputEnd.error) {
@@ -170,23 +174,14 @@ export class AcpJsonRpcPeer {
     })
   }
 
-  notify(method: string, params: unknown): Promise<void> {
-    return this.send({ jsonrpc: '2.0', method, params })
-  }
-
+  notify = (method: string, params: unknown): Promise<void> =>
+    this.send({ jsonrpc: '2.0', method, params })
   /** Aborts signals; handlers still own replies. */
-  cancelIncomingRequests(): void {
-    this.incoming.cancel()
-  }
-
-  close(error: Error = new AcpConnectionClosedError()): void {
-    this.shutdown(error, false)
-  }
-
+  cancelIncomingRequests = (): void => this.incoming.cancel()
+  close = (error: Error = new AcpConnectionClosedError()): void => this.shutdown(error, false)
   /** Reject calls immediately; the process owner bounds how long final notifications can arrive. */
-  drainNotifications(error: Error = new AcpConnectionClosedError()): void {
+  drainNotifications = (error: Error = new AcpConnectionClosedError()): void =>
     this.shutdown(error, true)
-  }
 
   private shutdown(error: Error, drainNotifications: boolean): void {
     if (this.terminalError && (!this.drainingNotifications || drainNotifications)) {
@@ -223,7 +218,6 @@ export class AcpJsonRpcPeer {
     }
   }
   private readonly onEnd = (): void => this.close()
-
   private endOutput(error: Error): void {
     if (this.terminalError || !this.outputEnd.begin(error)) {
       return
@@ -315,7 +309,7 @@ export class AcpJsonRpcPeer {
     settleAcpReply({
       record,
       frame,
-      pending: this.pending,
+      calls: this.calls,
       rejectPending: (id, error) => this.rejectPending(id, error),
       diagnose: (message) => this.diagnose(message)
     })

@@ -1,4 +1,5 @@
 import { webContents } from 'electron'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
@@ -20,6 +21,7 @@ import {
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
 import {
   forgetBrowserPageGuestsGone,
+  noteBrowserPageGuestEvicted,
   noteBrowserPageGuestGone,
   unloadedPageIds
 } from './browser-extension-unloaded-pages'
@@ -165,7 +167,7 @@ export function noteWindowSessionSaveUnchanged(hostId: string | null | undefined
 
 function reconcileSavedBrowserPages(
   next: SavedBrowserTabsSource,
-  hostId: ExecutionHostId | null
+  hostId: WorkspaceSessionPartitionId | null
 ): void {
   if (unloadedPageIds.size === 0 && assignedByPageId.size === 0) {
     return
@@ -237,4 +239,4 @@ export function takeDiscardedBrowserTabId(
   return assigned
 }
 
-export { forgetBrowserPageGuestsGone, noteBrowserPageGuestGone }
+export { forgetBrowserPageGuestsGone, noteBrowserPageGuestEvicted, noteBrowserPageGuestGone }

@@ -1,6 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import {
   AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../../../shared/agent-launch/installation/agent-cli-update'
 import { AgentCliUpdateToast, type AgentCliUpdateToastView } from './AgentCliUpdateToast'
@@ -16,10 +17,16 @@ const AUTO: [AgentCliUpdateAgent, string, string][] = [
   ['kilo', '7.8.17', '7.8.32'],
   ['codebuddy', '2.159.0', '2.186.0']
 ]
-const MANUAL: [AgentCliUpdateAgent, string, string, string][] = [
-  ['kimi', '0.18.0', '2.7.3', 'brew upgrade kimi-code'],
-  ['hermes', '0.23.3', '0.23.4', 'hermes update'],
-  ['aug', '0.24.0', '1.2.3', 'npm install -g @augmentcode/auggie@latest']
+const MANUAL: [AgentCliUpdateAgent, string, string, AgentCliManualUpdate][] = [
+  ['kimi', '0.18.0', '2.7.3', { command: 'brew upgrade kimi-code' }],
+  ['hermes', '0.23.3', '0.23.4', { command: 'hermes update' }],
+  ['aug', '0.24.0', '1.2.3', { command: 'npm install -g @augmentcode/auggie@latest' }],
+  [
+    'dsh',
+    '0.2.2-rc.1',
+    '0.2.2-rc.5',
+    { url: 'https://deepseek-harness.github.io/deepseek-harness/' }
+  ]
 ]
 
 function autoItems(count: number): [AgentCliUpdateAgent, string, string][] {
@@ -54,7 +61,7 @@ function items(view: AgentCliUpdateToastView, count: number): AgentCliUpdateToas
       from,
       to,
       status,
-      manualCommand: null,
+      manual: null,
       onOpenFailure: () => {}
     }
   })
@@ -63,14 +70,14 @@ function items(view: AgentCliUpdateToastView, count: number): AgentCliUpdateToas
   }
   return [
     ...auto,
-    ...MANUAL.map(([agent, from, to, command], index) => ({
+    ...MANUAL.map(([agent, from, to, manual], index) => ({
       key: `manual-${index}`,
       hostLabel: null,
       agent,
       from,
       to,
       status: 'idle' as const,
-      manualCommand: command
+      manual
     }))
   ]
 }

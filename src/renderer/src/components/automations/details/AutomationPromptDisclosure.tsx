@@ -112,15 +112,15 @@ export function AutomationPromptDisclosure({ prompt }: { prompt: string }): Reac
             aria-controls={contentId}
             onClick={toggleExpanded}
           >
+            {expanded
+              ? t('auto.components.automations.AutomationPromptDisclosure.showLess', 'Show less')
+              : t('auto.components.automations.AutomationPromptDisclosure.showMore', 'Show more')}
             <ChevronDown
               className={cn(
                 'transition-transform motion-reduce:transition-none',
                 expanded && 'rotate-180'
               )}
             />
-            {expanded
-              ? t('auto.components.automations.AutomationPromptDisclosure.showLess', 'Show less')
-              : t('auto.components.automations.AutomationPromptDisclosure.showMore', 'Show more')}
           </Button>
         </div>
       ) : null}

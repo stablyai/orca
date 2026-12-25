@@ -1,3 +1,4 @@
+import { terminalViewMountTabIds } from '../workspace-mounting/terminal-provider-probe-holds'
 import { MountedTerminalWorktrees } from '../workspace-mounting/split-group-mount'
 import { useEffect, useRef } from 'react'
 import { useTerminalStartupActivation } from '../workspace-mounting/use-terminal-startup-activation'
@@ -14,50 +15,19 @@ import {
   pruneParkedTerminalWatchers,
   terminalWatcherLiveWorkspaceIds
 } from '../../terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
+import { clearPreservedParkedWatcherEviction } from '../../terminal-pane/parking/output-watchers/parked-watcher-eviction-preservation'
 
 import { useAppStore } from '@/store'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
 import type { TerminalWatcherInputSnapshot } from './terminal-watcher-input-snapshot'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
+import { withUnadmittedMountTabIds } from '../workspace-mounting/background-terminal-worktree-mount'
+import { registerMountedWorktreeEvictionCoverage } from '../workspace-mounting/mounted-worktree-lru-eviction'
 
 // Why shared: surfaces without watchable live tabs need no per-pass allocation.
 const NO_PARKED_TAB_IDS: ReadonlySet<string> = new Set()
 
-type TerminalWatcherController = Pick<
-  TerminalColdActivationController,
-  | 'activationDeferredMountTabIdsByWorktreeRef'
-  | 'activeTabId'
-  | 'activeTabIdByWorktree'
-  | 'activeView'
-  | 'activeWorktreeId'
-  | 'activityTerminalPortals'
-  | 'anyMountedWorktreeHasLayout'
-  | 'backgroundMountRevision'
-  | 'createTab'
-  | 'effectiveParkedTerminalWorktreeIds'
-  | 'evictionExemptTerminalTabIds'
-  | 'getEffectiveLayoutForWorktree'
-  | 'groupsByWorktree'
-  | 'hydrationSucceeded'
-  | 'measurableBackgroundWorktreeIdsRef'
-  | 'mountedWorktreeIdsRef'
-  | 'pairedRuntimeParkingEnvironmentIds'
-  | 'pendingStartupByTabId'
-  | 'reconcileWorktreeTabModel'
-  | 'renderedActiveWorktreeId'
-  | 'startupTerminalTabHold'
-  | 'tabsByWorktree'
-  | 'terminalParkingEnabled'
-  | 'terminalProviderSnapshotCapabilityRevision'
-  | 'terminalSshParkingEnabled'
-  | 'terminalStartupRestorationReady'
-  | 'terminalTitleSnapshotAuthorityEnabled'
-  | 'workspaceSessionReady'
-  | 'workspaceSurfaceIdSet'
-  | 'workspaceSurfaceIds'
->
-
-export function useTerminalWatcherEffects(controller: TerminalWatcherController): void {
+export function useTerminalWatcherEffects(controller: TerminalColdActivationController): void {
   const {
     activationDeferredMountTabIdsByWorktreeRef,
     activeTabId,
@@ -66,12 +36,15 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     activityTerminalPortals,
     anyMountedWorktreeHasLayout,
     backgroundMountRevision,
+    backgroundMountTabIdsByWorktreeRef,
+    probeHoldsByWorktreeRef,
     effectiveParkedTerminalWorktreeIds,
     evictionExemptTerminalTabIds,
     getEffectiveLayoutForWorktree,
     groupsByWorktree,
     measurableBackgroundWorktreeIdsRef,
     mountedWorktreeIdsRef,
+    mountedWorktreeMembershipRevision,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
     renderedActiveWorktreeId,
@@ -120,12 +93,11 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     }
     if (previous) {
       if (
-        previous.activeTabId !== activeTabId ||
-        previous.backgroundMountRevision !== backgroundMountRevision
+        (previous.activeTabId !== activeTabId ||
+          previous.backgroundMountRevision !== backgroundMountRevision) &&
+        renderedActiveWorktreeId
       ) {
-        if (renderedActiveWorktreeId) {
-          dirty.add(renderedActiveWorktreeId)
-        }
+        dirty.add(renderedActiveWorktreeId)
       }
       if (
         previous.activeView !== activeView ||
@@ -192,6 +164,7 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     }
     const syncEntriesByWorktreeId = new Map<string, ParkedTerminalTabWatcherSyncEntry>()
     for (const workspaceId of dirty) {
+      clearPreservedParkedWatcherEviction(workspaceId)
       if (!workspaceSurfaceIdSet.has(workspaceId)) {
         continue
       }
@@ -226,11 +199,14 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
             }
           }
         }
-        deferredTabIds = selectParkedEquivalentMountTabIds(
-          activationDeferredMountTabIdsByWorktreeRef.current.get(workspaceId),
-          startupTerminalTabHold,
+        const restriction = terminalViewMountTabIds(
+          probeHoldsByWorktreeRef.current,
+          backgroundMountTabIdsByWorktreeRef.current,
           workspaceId
         )
+        const cold = activationDeferredMountTabIdsByWorktreeRef.current.get(workspaceId)
+        const held = selectParkedEquivalentMountTabIds(cold, startupTerminalTabHold, workspaceId)
+        deferredTabIds = withUnadmittedMountTabIds(held, restriction, tabs)
         for (const tab of tabs) {
           if (
             deferredTabIds?.has(tab.id) &&
@@ -279,12 +255,15 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     activeTabIdByWorktree,
     anyMountedWorktreeHasLayout,
     backgroundMountRevision,
+    backgroundMountTabIdsByWorktreeRef,
+    probeHoldsByWorktreeRef,
     evictionExemptTerminalTabIds,
     getEffectiveLayoutForWorktree,
     groupsByWorktree,
     effectiveParkedTerminalWorktreeIds,
     measurableBackgroundWorktreeIdsRef,
     mountedWorktreeIdsRef,
+    mountedWorktreeMembershipRevision,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
     renderedActiveWorktreeId,
@@ -298,7 +277,15 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     workspaceSurfaceIdSet,
     workspaceSurfaceIds
   ])
-  useEffect(() => () => disposeAllParkedTerminalWatchers(), [])
+  useEffect(() => {
+    const unregisterCoverage = registerMountedWorktreeEvictionCoverage(
+      mountedWorktreeIdsRef.current
+    )
+    return () => {
+      unregisterCoverage()
+      disposeAllParkedTerminalWatchers()
+    }
+  }, [mountedWorktreeIdsRef])
 
   useTerminalStartupActivation(controller)
 }

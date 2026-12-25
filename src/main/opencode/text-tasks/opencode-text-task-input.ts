@@ -4,6 +4,7 @@ import { prepareV1File, prepareV2File } from './opencode-text-task-files'
 import path from 'node:path'
 import type { TextGenerationOperation } from '../../text-generation/source-control-text-generation-types'
 import { pathToFileURL } from 'node:url'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type OpenCodeTextTaskInput = {
   directory: string
@@ -259,7 +260,7 @@ export async function prepareOpenCodeTextTaskInput(input: {
     variant: v2 ? input.variant : (values.get('variant') ?? input.variant),
     command: values.get('command'),
     title: values.has('title')
-      ? values.get('title') || prompt.slice(0, 50) + (prompt.length > 50 ? '...' : '')
+      ? values.get('title') || sliceAtCodeUnitLimit(prompt, 50) + (prompt.length > 50 ? '...' : '')
       : undefined
   }
   if (v2) {

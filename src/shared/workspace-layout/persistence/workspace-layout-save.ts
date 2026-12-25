@@ -17,7 +17,7 @@ import {
   FACT_SESSION_FIELDS,
   VIEW_SESSION_FIELDS
 } from './workspace-layout-beside'
-import { editorFileKey, editorTabNamesFile } from '../editor-tabs/workspace-layout-editor-tab-file'
+import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LoadedWorkspaceLayout } from './workspace-layout-load-types'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { paneKeyOf, tabsInOrder, type WorkspaceLayout } from '../workspace-layout-model'
@@ -37,7 +37,8 @@ function saveWorkspace(
   key: string,
   workspace: WorkspaceLayout,
   loaded: LoadedWorkspaceLayout,
-  session: WorkspaceMaps
+  session: WorkspaceMaps,
+  keepEmptyGroups: boolean
 ): void {
   const { facts, desktopView: view } = loaded
   const { worktreeId } = workspace
@@ -73,7 +74,7 @@ function saveWorkspace(
     session.tabsByWorktree[key] = rows
   }
   const groups: TabGroup[] = workspace.groups
-    .filter((group) => group.tabOrder.length > 0)
+    .filter((group) => keepEmptyGroups || group.tabOrder.length > 0)
     .map((group) => {
       const selection = view.groups[key]?.[group.id]
       const activeTabId = selection?.activeTabId
@@ -101,13 +102,19 @@ function saveWorkspace(
   }
   if (workspace.editorFiles) {
     // Tabs own preview state; persist the file’s copy only when at least one tab is preview.
-    const previewTabs = workspace.tabs.filter((tab) => tab.kind === 'editor' && tab.isPreview)
+    const previewFiles = new Set(
+      workspace.tabs.flatMap((tab) => {
+        if (tab.kind !== 'editor' || !tab.isPreview) {
+          return []
+        }
+        const file = editorTabFile(workspace, tab.entityId)
+        return file ? [file] : []
+      })
+    )
     session.openFilesByWorktree[key] = workspace.editorFiles.map((file): PersistedOpenFile => ({
       ...file,
       worktreeId,
-      ...(previewTabs.some((tab) => editorTabNamesFile(workspace, tab.entityId, file))
-        ? { isPreview: true }
-        : {}),
+      ...(previewFiles.has(file) ? { isPreview: true } : {}),
       ...view.editorDrafts[key]?.[editorFileKey(file)]
     }))
   }
@@ -159,7 +166,11 @@ function saveWorkspaceRecords({
   }
 }
 
-export function saveWorkspaceLayout(loaded: LoadedWorkspaceLayout): WorkspaceSessionState {
+/** `keepEmptyGroups` is for a window drawing main's frames only: a saved profile never holds an empty group. */
+export function saveWorkspaceLayout(
+  loaded: LoadedWorkspaceLayout,
+  options: { keepEmptyGroups?: true } = {}
+): WorkspaceSessionState {
   const { layout, desktopView: view, facts, carried } = loaded
   const { records, legacy } = layout
   const maps: WorkspaceMaps = {
@@ -172,7 +183,7 @@ export function saveWorkspaceLayout(loaded: LoadedWorkspaceLayout): WorkspaceSes
     browserTabsByWorktree: {}
   }
   for (const [key, workspace] of Object.entries(layout.workspaces)) {
-    saveWorkspace(key, workspace, loaded, maps)
+    saveWorkspace(key, workspace, loaded, maps, options.keepEmptyGroups === true)
   }
   return {
     ...pickStoredFields(view, VIEW_SESSION_FIELDS),

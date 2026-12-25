@@ -1,34 +1,34 @@
 import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import {
   assertManagedBrowserMaterializationAllowed,
   getClientCreationActionPolicy
 } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
+  assertBrowserPageIdUnused,
   buildBrowserPage,
-  buildWorkspaceFromPage,
-  findPage,
-  findWorkspace
+  buildWorkspaceFromPage
 } from '../pages/browser-page-records'
 import { getBrowserSessionProfileHostId } from '../hosts/browser-host-state'
 import { resolveNewBrowserTabProfile } from '../profiles/browser-new-tab-profile'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
+import { admitBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import {
   getRegisteredPairedBrowserTabCreator,
   loadPairedBrowserTabCreator
 } from './paired-browser-tab-creator'
-import { findGroupAndWorktree } from '../../tabs/tab-group-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserTabActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   | 'createBrowserTab'
@@ -39,15 +39,10 @@ export function createBrowserTabActions(
     createBrowserTab: (worktreeId, url, options) => {
       options?.validateLinkPlacement?.(get())
       assertManagedBrowserMaterializationAllowed(get(), options?.browserRuntimeEnvironmentId)
-      const workspaceId = createBrowserUuid()
       const browserPageId = options?.browserPageId
-      if (
-        browserPageId &&
-        (findWorkspace(get().browserTabsByWorktree, browserPageId) ||
-          findPage(get().browserPagesByWorkspace, browserPageId))
-      ) {
-        throw new Error(`Browser page ${browserPageId} already exists`)
-      }
+      // A frame-drawn server names the tab by its page, so the frame that lists it is this tab.
+      const workspaceId = (options?.namedByPage && browserPageId) || createBrowserUuid()
+      assertBrowserPageIdUnused(get(), browserPageId)
       const page = buildBrowserPage(
         workspaceId,
         worktreeId,
@@ -127,6 +122,7 @@ export function createBrowserTabActions(
               ...(options?.validateLinkPlacement
                 ? { validatePlacement: options.validateLinkPlacement }
                 : {}),
+              ...(options?.namedByPage ? { id: workspaceId } : {}),
               entityId: workspaceId,
               label: browserTab.title,
               targetGroupId: options?.targetGroupId,
@@ -150,9 +146,8 @@ export function createBrowserTabActions(
         }
         admitLinkPageMount()
       }
-      // Switch point: main opens the tab under these ids and its frame draws it.
+      // Main opens the tab under these ids and its frame draws it.
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         openBrowserTabThroughLayoutOwner(get, {
           worktreeId,
           browserTab,
@@ -184,8 +179,8 @@ export function createBrowserTabActions(
     openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection) => {
       const state = get()
       // Why: the invoking group owns its workspace; global selection may already point elsewhere.
-      const worktreeId =
-        findGroupAndWorktree(state.groupsByWorktree, groupId)?.worktreeId ?? state.activeWorktreeId
+      const target = resolveCreationTarget(state, groupId)
+      const worktreeId = target.worktreeId
       if (!worktreeId) {
         return
       }
@@ -212,7 +207,7 @@ export function createBrowserTabActions(
             url: defaultUrl,
             ...resolveWebRuntimeBrowserClientTargetGroup(
               get(),
-              { workspaceId: worktreeId, targetGroupId: groupId, split },
+              { workspaceId: worktreeId, targetGroupId: target.groupId, split },
               runtimeEnvironmentId
             )
           })
@@ -222,10 +217,7 @@ export function createBrowserTabActions(
           }
         } catch (error) {
           // Why: browser.headless.v1 remotes succeed above, so a failure here is real; surface it instead of a confusing local-tab fallback (split ownership).
-          console.warn(
-            '[browser] remote browser tab creation failed:',
-            error instanceof Error ? error.message : String(error)
-          )
+          console.warn('[browser] remote browser tab creation failed:', errorMessage(error))
           throw error
         }
         throw new Error('The paired runtime could not create a managed browser tab.')
@@ -234,7 +226,7 @@ export function createBrowserTabActions(
         title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
         focusAddressBar: true,
         browserRuntimeEnvironmentId: null,
-        ...(split ? { split } : { targetGroupId: groupId })
+        ...(split ? { split } : { targetGroupId: target.groupId })
       })
       get().recordFeatureInteraction('browser-tab-created')
     },
@@ -263,13 +255,10 @@ export function createBrowserTabActions(
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url,
-            profileId
+            profileId: profileId ?? 'default'
           })
         } catch (error) {
-          console.warn(
-            '[browser] remote profile tab creation failed:',
-            error instanceof Error ? error.message : String(error)
-          )
+          console.warn('[browser] remote profile tab creation failed:', errorMessage(error))
           return false
         }
       }

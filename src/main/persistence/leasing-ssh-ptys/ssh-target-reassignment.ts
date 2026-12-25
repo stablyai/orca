@@ -85,7 +85,7 @@ export function reassignSshTargetId(
   let metaChanged = false
   for (const [worktreeId, meta] of Object.entries(operations.state.worktreeMeta)) {
     if (meta.hostId === oldHostId && !identityResult.preservedWorktreeIds.has(worktreeId)) {
-      meta.hostId = newHostId
+      operations.state.worktreeMeta[worktreeId] = { ...meta, hostId: newHostId }
       metaChanged = true
     }
   }

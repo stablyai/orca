@@ -1,13 +1,7 @@
-import { z } from 'zod'
-import {
-  isEquivalentPaneKey,
-  parseWorkerTerminalPriorOwnerIds
-} from '../orchestration/db/pane-key-match'
-import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
-import { potentiallyLiveRemoteAttachmentSql } from '../orchestration/db/federation/remote-attachment-liveness'
+import { isEquivalentPaneKey } from '../orchestration/db/pane-key-match'
 import { isStructuredWorkerHandle } from '../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
-import { tolerant } from './agent-sender-row-decoding'
+import { readOrchestrationCacheExternalVersion } from '../orchestration/db/cache-revisions/orchestration-cache-revisions'
 import {
   agentSenderExecutionKey as executionKey,
   agentSenderPaneFacts as paneFacts
@@ -20,52 +14,24 @@ import {
   releaseAgentSenderHistoryKeys
 } from './runtime-agent-sender-history-triggers'
 import { AgentSenderLineageGraph } from './runtime-agent-sender-lineage'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import {
+  AGENT_SENDER_PANE_READS,
+  holdsWorker,
+  readWorkerHistoryLineageDispatches,
+  readWorkerHistoryOwnedResources,
+  readWorkerHistoryPaneSlices,
+  type PaneSlice,
+  type RemoteWorker,
+  type WorkerHistoryDispatchRow,
+  type WorkerHistoryOwnedResourceRow
+} from './runtime-agent-sender-worker-history-queries'
+
+export { AGENT_SENDER_PANE_READS }
 
 /** An identity (`dispatch:<id>`, or an earlier handle of that worker) located in a live pane. */
 export type AgentSenderWorker = { identity: string; paneKey: string; dispatchActor?: true }
-type RemoteWorker = AgentSenderWorker & { homePeerFingerprint: string }
 export type AgentSenderWorkers = { workers: AgentSenderWorker[]; remote: RemoteWorker[] }
 
-const remoteRow = lazyZodSchema(() =>
-  z.object({
-    dispatchId: z.string(),
-    homePeerFingerprint: z.string(),
-    processIncarnation: z.string().nullable()
-  })
-)
-const assignedRow = lazyZodSchema(() => z.object({ id: z.string(), handle: z.string().nullable() }))
-
-// Each reads one live pane through an index; the active and potentially-live predicates are the
-// partial indexes' own, so neither scans every Dispatch or attachment that pane ever had.
-export const AGENT_SENDER_PANE_READS = {
-  resources: 'SELECT * FROM worker_terminal_resources WHERE pane_key = ?',
-  assigned: `SELECT id, assignee_handle AS handle FROM dispatch_contexts
-    WHERE assignee_pane_key = ? AND status IN ('pending', 'dispatched')`,
-  attachments: `SELECT dispatch_id AS dispatchId, home_peer_fingerprint AS homePeerFingerprint,
-      process_incarnation AS processIncarnation
-    FROM remote_dispatch_attachments WHERE pane_key = ? AND ${potentiallyLiveRemoteAttachmentSql()}`
-} as const
-
-/** The worker still runs this very execution: its terminal is held and was recorded on this
- *  process. A missing incarnation proves nothing. */
-function holdsWorker(resource: WorkerTerminalResourceRow, pane: AgentSenderPane): boolean {
-  return (
-    resource.ownership_state !== 'released' &&
-    resource.release_state !== 'released' &&
-    resource.retained_reason !== 'identity_unproven' &&
-    resource.process_incarnation !== null &&
-    resource.process_incarnation === pane.processIncarnation
-  )
-}
-
-/** What one live pane contributes, from its three indexed reads. */
-type PaneSlice = {
-  facts: string
-  candidates: string[]
-  former: [string, WorkerTerminalResourceRow][]
-  remote: RemoteWorker[]
-}
 type DispatchEntry = { parent: string | null; rows: AgentSenderWorker[] }
 export type AgentSenderHistoryWork = {
   lineageReads: number
@@ -75,10 +41,13 @@ export type AgentSenderHistoryWork = {
 
 /** Live workers' sender history, kept between builds: a write re-reads only the panes and
  *  Dispatch lineages its keys reach. A commit from another connection, which no trigger sees,
- *  rebuilds everything. */
+ *  rebuilds everything via batched queries. */
 export class AgentSenderWorkerHistory {
   private readonly slices = new Map<string, PaneSlice>()
-  private readonly graph = new AgentSenderLineageGraph()
+  private readonly graph = new AgentSenderLineageGraph<
+    WorkerHistoryDispatchRow,
+    WorkerHistoryOwnedResourceRow
+  >()
   private dataVersion: unknown
   private cold = true
   private result: AgentSenderWorkers = { workers: [], remote: [] }
@@ -89,7 +58,7 @@ export class AgentSenderWorkerHistory {
     work: AgentSenderHistoryWork
   ): AgentSenderWorkers {
     const dirty = readAgentSenderDirtyKeys(db)
-    const version = db.db.pragma('data_version', { simple: true })
+    const version = readOrchestrationCacheExternalVersion(db.db, 'agent_sender_history')
     if (version !== this.dataVersion) {
       this.reset()
       this.dataVersion = version
@@ -165,6 +134,7 @@ export class AgentSenderWorkerHistory {
     work: AgentSenderHistoryWork
   ): void {
     let changed = this.cold
+    const dirtyPanes: AgentSenderPane[] = []
     for (const key of dirty) {
       if (!key.startsWith('p:')) {
         continue
@@ -173,10 +143,14 @@ export class AgentSenderWorkerHistory {
       const paneKey = key.slice(2)
       this.slices.delete(paneKey)
       const pane = live.get(paneKey)
-      const next = pane ? this.readPane(db, pane, work) : undefined
-      if (next) {
-        this.slices.set(paneKey, next)
+      if (pane) {
+        dirtyPanes.push(pane)
       }
+    }
+    for (const [paneKey, slice] of readWorkerHistoryPaneSlices(db, dirtyPanes, (count) => {
+      work.paneReads += count
+    })) {
+      this.slices.set(paneKey, slice)
     }
     const visit = () => {
       if (work.lineageVisits !== undefined) {
@@ -190,17 +164,15 @@ export class AgentSenderWorkerHistory {
       return
     }
     const former = new Map(panes.flatMap((pane) => this.slices.get(pane.paneKey)?.former ?? []))
-    const read =
-      <T>(fn: (id: string) => T) =>
-      (id: string) => {
-        work.lineageReads++
-        return fn(id)
-      }
+    const onLineageRead = () => {
+      work.lineageReads++
+    }
     this.graph.retain(
       [...this.slices.values()].flatMap((slice) => slice.candidates),
       {
-        dispatch: read((id) => db.getDispatchContextById(id)),
-        ownedResource: read((id) => db.getWorkerTerminalResourceByOwner(id))
+        dispatches: (ids, recursive) =>
+          readWorkerHistoryLineageDispatches(db, ids, recursive, onLineageRead),
+        ownedResources: (ids) => readWorkerHistoryOwnedResources(db, ids, onLineageRead)
       },
       visit
     )
@@ -237,52 +209,11 @@ export class AgentSenderWorkerHistory {
     }
   }
 
-  private readPane(db: OrchestrationDb, pane: AgentSenderPane, work: AgentSenderHistoryWork) {
-    work.paneReads += 3
-    const candidates = new Set<string>()
-    const former: [string, WorkerTerminalResourceRow][] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
-    const resources = db.db
-      .prepare(AGENT_SENDER_PANE_READS.resources)
-      .all(pane.paneKey) as WorkerTerminalResourceRow[]
-    for (const row of resources) {
-      if (!holdsWorker(row, pane)) {
-        continue
-      }
-      // A malformed list loses only that row's former owners, as the release path tolerates it.
-      const priors = parseWorkerTerminalPriorOwnerIds(row.prior_owner_dispatch_ids) ?? []
-      for (const id of [row.owner_dispatch_id, row.origin_dispatch_id, ...priors]) {
-        candidates.add(id)
-      }
-      former.push(...priors.map((id): [string, WorkerTerminalResourceRow] => [id, row]))
-    }
-    // Before its terminal is recorded, an active Dispatch counts only on the execution it names.
-    const assigned = db.db.prepare(AGENT_SENDER_PANE_READS.assigned).all(pane.paneKey)
-    for (const row of tolerant(assignedRow, assigned)) {
-      if (row.handle === pane.handle) {
-        candidates.add(row.id)
-      }
-    }
-    const attachments = db.db.prepare(AGENT_SENDER_PANE_READS.attachments).all(pane.paneKey)
-    const remote = tolerant(remoteRow, attachments).flatMap((attachment) =>
-      attachment.processIncarnation && attachment.processIncarnation === pane.processIncarnation
-        ? [
-            {
-              identity: `dispatch:${attachment.dispatchId}`,
-              paneKey: pane.paneKey,
-              homePeerFingerprint: attachment.homePeerFingerprint
-            }
-          ]
-        : []
-    )
-    return { facts: paneFacts(pane), candidates: [...candidates], former, remote }
-  }
-
   private entry(
     id: string,
     live: Map<string, AgentSenderPane>,
     executions: Map<string, AgentSenderPane | null>,
-    former: Map<string, WorkerTerminalResourceRow>
+    former: Map<string, WorkerHistoryOwnedResourceRow>
   ): DispatchEntry {
     const row = this.graph.row(id)
     const resource = this.graph.resource(id) ?? former.get(id)

@@ -15,10 +15,11 @@ import type { AppState } from '../../../types'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { restorableEditorFile } from './editor-tab-layout-owner'
+import { previewHoldsDraft } from './replaceable-preview-tab'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
 import { editorTabFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { stableJson } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import { sameJson } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import {
   publishEditorFile,
   publishEditorView
@@ -75,6 +76,25 @@ function placementGroupId(
   return groups[0]?.id ?? state.ensureWorktreeRootGroup?.(worktreeId)
 }
 
+/**
+ * Before a preview open: the group's previews holding an unsaved draft lost their promotion (an edit
+ * before its frame, a refused or failed ask), so they are asked again; main applies calls in order,
+ * so those land first. Their ids go with the open too, as main's own guard.
+ */
+function keepDraftPreviewsBeforeOpen(
+  state: AppState,
+  worktreeId: string,
+  groupId: string | undefined
+): string[] {
+  const holdingDraft = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
+    (tab) => (!groupId || tab.groupId === groupId) && previewHoldsDraft(state, tab)
+  )
+  for (const tab of holdingDraft) {
+    state.makePreviewFilePermanent(tab.entityId, tab.id)
+  }
+  return holdingDraft.map((tab) => tab.id)
+}
+
 /** Return proposed tab ID; null for paired-owned layouts/missing OpenFile means caller draws directly. */
 export function openEditorTabThroughLayoutOwner(
   state: AppState,
@@ -88,6 +108,7 @@ export function openEditorTabThroughLayoutOwner(
   }
   const tabId = open.fixedTabId ?? createBrowserUuid()
   const groupId = placementGroupId(state, worktreeId, open.groupId)
+  const dirtyTabIds = open.isPreview ? keepDraftPreviewsBeforeOpen(state, worktreeId, groupId) : []
   const command: WindowLayoutCommand = {
     type: 'openEditorTab',
     tabId,
@@ -96,23 +117,29 @@ export function openEditorTabThroughLayoutOwner(
     ...editorTabContent(file, worktreeId),
     ...(groupId ? { groupId, ...newGroupSplitOf(state, worktreeId, groupId, tabId) } : {}),
     ...(open.index !== undefined ? { index: open.index } : {}),
-    // Main stamps the tab's time (ledger L186); the frame draws it.
-    ...(open.isPreview ? { preview: true } : {})
+    // Main stamps the tab's time; the frame draws it.
+    ...(open.isPreview ? { preview: true } : {}),
+    ...(dirtyTabIds.length > 0 ? { dirtyTabIds } : {})
   }
   const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId })
+  const show = (shownId: string): void => {
+    if (!isPendingTab(tabId)) {
+      return
+    }
+    // A throwing selection must not leave the tab pending: its waiters would never run.
+    try {
+      selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
+    } finally {
+      settle(shownId)
+    }
+  }
+  // A tab main already shows under this id is a repeat open: only main's reply names the tab it kept.
+  const frameShowsTab = (): boolean =>
+    layoutFrameWorkspace(worktreeId)?.tabs.some((entry) => entry.id === tabId) === true
+  const repeat = frameShowsTab()
   const sent = sendLayoutApply(state, worktreeId, command, {
-    apply: (result) => {
-      if (!isPendingTab(tabId)) {
-        return
-      }
-      const shownId = result.tabId ?? tabId
-      // A throwing selection must not leave the tab pending: its waiters would never run.
-      try {
-        selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
-      } finally {
-        settle(shownId)
-      }
-    },
+    apply: (result) => show(result.tabId ?? tabId),
+    ...(repeat ? {} : { framed: { shows: frameShowsTab, act: () => show(tabId) } }),
     asToday: () => {
       if (!isPendingTab(tabId)) {
         return
@@ -162,10 +189,8 @@ function frameHoldsEditorContent(
   }
   const record = content.file && editorTabFile(workspace, tab.entityId)
   return (
-    (!content.view ||
-      stableJson(shown.editorView ?? null) === stableJson(publishEditorView(content.view))) &&
-    (!content.file ||
-      (record !== undefined && stableJson(record) === stableJson(publishEditorFile(content.file))))
+    (!content.view || sameJson(shown.editorView ?? null, publishEditorView(content.view))) &&
+    (!content.file || (record !== undefined && sameJson(record, publishEditorFile(content.file))))
   )
 }
 

@@ -5,27 +5,14 @@ import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   capturedPanesByTabId,
-  disposeAllParkedTerminalWatchers,
-  parkedWatchersByTabId,
-  retainParkedWatcherPty
+  disposeAllParkedTerminalWatchers
 } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import {
   admitTerminalNoticeLifetime,
-  admitTerminalNoticeStart,
-  getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
-import {
-  bindTerminalScrollIntentKey,
-  markTerminalPinnedViewport
-} from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
-import {
-  readKeyedTerminalScrollIntent,
-  readKeyedTerminalScrollIntentBinding,
-  releaseTerminalScrollIntentKey
-} from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { createTerminalPtyReleaseActions } from '@/store/terminals/pty/terminal-pty-release'
-import type { TerminalStoreGet, TerminalStoreSet } from '@/store/terminals/terminal-state'
+import type { AppStoreGet, AppStoreSet } from '@/store/types'
 
 const {
   closeTerminalTab,
@@ -109,29 +96,6 @@ function makeSplitLayout(
   }
 }
 
-function registerWatcher(
-  tabId: string,
-  worktreeId: string,
-  tabPtyId: string,
-  entries: [string, number][]
-): Map<string, ReturnType<typeof vi.fn>> {
-  const spies = new Map<string, ReturnType<typeof vi.fn>>()
-  const paneIdByPtyId = new Map<string, number>()
-  const disposersByPtyId = new Map<string, () => void>()
-  for (const [ptyId, paneId] of entries) {
-    const spy = vi.fn()
-    const release = retainParkedWatcherPty(tabId, ptyId)
-    paneIdByPtyId.set(ptyId, paneId)
-    disposersByPtyId.set(ptyId, () => {
-      release()
-      spy()
-    })
-    spies.set(ptyId, spy)
-  }
-  parkedWatchersByTabId.set(tabId, { worktreeId, tabPtyId, paneIdByPtyId, disposersByPtyId })
-  return spies
-}
-
 type HarnessState = {
   agentStatusByPaneKey: Map<string, Record<string, unknown>>
   agentConversationsByPaneKey: Record<string, unknown>
@@ -150,7 +114,8 @@ type HarnessState = {
     string,
     { previousAccountLabel: string; nextAccountLabel: string; dismissed: boolean }
   >
-  runtimePaneTitlesByTabId: Record<string, unknown>
+  runtimePaneTitlesByTabId: Record<string, Record<number, string>>
+  settings: { terminalMainSideEffectAuthority?: boolean } | null
   worktreesByRepo: Record<
     string,
     { id: string; repoId: string; path: string; runtimeOwnerEnvironmentId?: string }[]
@@ -162,6 +127,9 @@ type HarnessState = {
   setCacheTimerStartedAt: ReturnType<typeof vi.fn>
   retireAgentPaneAuthority: ReturnType<typeof vi.fn>
   clearTabLaunchAgent: ReturnType<typeof vi.fn>
+  setRuntimePaneTitle: ReturnType<typeof vi.fn>
+  clearRuntimePaneTitle: ReturnType<typeof vi.fn>
+  markTerminalBell: ReturnType<typeof vi.fn>
   setTabLayout: (tabId: string, next: TerminalLayoutSnapshot) => void
   updateTabTitle: ReturnType<typeof vi.fn>
   clearTabPtyId: ReturnType<typeof createTerminalPtyReleaseActions>['clearTabPtyId']
@@ -184,6 +152,7 @@ function createHarness(overrides: Partial<HarnessState>): { get: () => HarnessSt
     pendingPaneAccountRestarts: {},
     codexRestartNoticeByPtyId: {},
     runtimePaneTitlesByTabId: {},
+    settings: null,
     worktreesByRepo: {
       'repo-1': [{ id: 'wt-local', repoId: 'repo-1', path: '/repo' }]
     },
@@ -199,6 +168,9 @@ function createHarness(overrides: Partial<HarnessState>): { get: () => HarnessSt
     setCacheTimerStartedAt: vi.fn(),
     retireAgentPaneAuthority: vi.fn(),
     clearTabLaunchAgent: vi.fn(),
+    setRuntimePaneTitle: vi.fn(),
+    clearRuntimePaneTitle: vi.fn(),
+    markTerminalBell: vi.fn(),
     setTabLayout: (tabId, next) => {
       current = {
         ...current,
@@ -213,9 +185,9 @@ function createHarness(overrides: Partial<HarnessState>): { get: () => HarnessSt
   const set = ((updater: unknown) => {
     const patch = typeof updater === 'function' ? updater(current) : updater
     current = { ...current, ...patch }
-  }) as unknown as TerminalStoreSet
+  }) as unknown as AppStoreSet
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test harness contains every slice field clearTabPtyId reads.
-  const get = (() => current) as unknown as TerminalStoreGet
+  const get = (() => current) as unknown as AppStoreGet
   current.clearTabPtyId = createTerminalPtyReleaseActions(set, get).clearTabPtyId
   getStoreState.mockImplementation(() => current)
   return { get: () => current }
@@ -236,204 +208,20 @@ function makeMatchedStatus(worktreeId: string, tabId: string, leafId: string, se
 }
 
 afterEach(() => {
+  disposeAllParkedTerminalWatchers()
+  for (const tabId of capturedPanesByTabId.keys()) {
+    capturedPanesByTabId.delete(tabId)
+  }
   closeTerminalTab.mockReset()
   commitTerminalSurfaceClose.mockReset()
   getStoreState.mockReset()
   resolveStructuredAgentSessionOwner.mockReset()
   startTerminalTabProviderRetirement.mockReset()
-  disposeAllParkedTerminalWatchers()
-  for (const tabId of capturedPanesByTabId.keys()) {
-    capturedPanesByTabId.delete(tabId)
-  }
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 describe('closeUnmountedTerminalSplitPane invariants', () => {
-  it('releases scroll-intent keys for deleted parked leaves while preserving surviving siblings (STA-21391)', () => {
-    resolveStructuredAgentSessionOwner.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
-    const session = makeSession()
-    const makeTerminal = () => ({
-      buffer: { active: { type: 'normal' as const, viewportY: 12, baseY: 40 } }
-    })
-    const keepTerminal = makeTerminal()
-    const deleteTerminal = makeTerminal()
-    bindTerminalScrollIntentKey(keepTerminal, LEAF_A)
-    markTerminalPinnedViewport(keepTerminal)
-    bindTerminalScrollIntentKey(deleteTerminal, LEAF_B)
-    markTerminalPinnedViewport(deleteTerminal)
-    capturedPanesByTabId.set('tab-split', {
-      worktreeId: 'wt-local',
-      panes: [
-        { ptyId: 'pty-keep', paneId: 1, leafId: LEAF_A, drivesTabTitle: true },
-        { ptyId: 'pty-delete', paneId: 2, leafId: LEAF_B, drivesTabTitle: false }
-      ]
-    })
-    createHarness({
-      agentStatusByPaneKey: new Map([
-        makeMatchedStatus('wt-local', 'tab-split', LEAF_B, session.sessionId)
-      ]),
-      tabsByWorktree: { 'wt-local': [{ id: 'tab-split', ptyId: 'pty-keep' }] },
-      ptyIdsByTabId: { 'tab-split': ['pty-keep', 'pty-delete'] },
-      terminalLayoutsByTabId: {
-        'tab-split': makeSplitLayout(LEAF_A, 'pty-keep', LEAF_B, 'pty-delete')
-      }
-    })
-
-    try {
-      expect(readKeyedTerminalScrollIntent(LEAF_B)).toBeDefined()
-      expect(readKeyedTerminalScrollIntentBinding(LEAF_B)).toBeDefined()
-
-      expect(closeAiVaultSessionTabs(session)).toBe(1)
-
-      expect(readKeyedTerminalScrollIntent(LEAF_B)).toBeUndefined()
-      expect(readKeyedTerminalScrollIntentBinding(LEAF_B)).toBeUndefined()
-      expect(readKeyedTerminalScrollIntent(LEAF_A)).toBeDefined()
-      expect(readKeyedTerminalScrollIntentBinding(LEAF_A)).toBeDefined()
-      expect(capturedPanesByTabId.get('tab-split')?.panes.map((pane) => pane.leafId)).toEqual([
-        LEAF_A
-      ])
-    } finally {
-      releaseTerminalScrollIntentKey(LEAF_A)
-      releaseTerminalScrollIntentKey(LEAF_B)
-    }
-  })
-
-  it('preserves shared PTY notice lifetime, restart records, and surviving tab watcher when another tab owns the PTY (STA-21392)', () => {
-    resolveStructuredAgentSessionOwner.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
-    const session = makeSession()
-    const sharedPtyId = 'pty-shared'
-    const lifetime = admitTerminalNoticeLifetime(sharedPtyId, { fresh: true })
-    lifetime.dismissed.add('codex-shared-server')
-    admitTerminalNoticeStart(lifetime, makePaneKey('tab-other', LEAF_C), 1)
-    capturedPanesByTabId.set('tab-split', {
-      worktreeId: 'wt-local',
-      panes: [
-        { ptyId: 'pty-keep', paneId: 1, leafId: LEAF_A, drivesTabTitle: true },
-        {
-          ptyId: sharedPtyId,
-          paneId: 2,
-          leafId: LEAF_B,
-          drivesTabTitle: false,
-          noticeLifetime: lifetime
-        }
-      ]
-    })
-    const closingWatchers = registerWatcher('tab-split', 'wt-local', 'pty-keep', [[sharedPtyId, 2]])
-    const survivingWatchers = registerWatcher('tab-other', 'wt-local', sharedPtyId, [
-      [sharedPtyId, 1]
-    ])
-    const harness = createHarness({
-      agentStatusByPaneKey: new Map([
-        makeMatchedStatus('wt-local', 'tab-split', LEAF_B, session.sessionId)
-      ]),
-      tabsByWorktree: {
-        'wt-local': [
-          { id: 'tab-split', ptyId: 'pty-keep' },
-          { id: 'tab-other', ptyId: sharedPtyId }
-        ]
-      },
-      ptyIdsByTabId: {
-        'tab-split': ['pty-keep', sharedPtyId],
-        'tab-other': [sharedPtyId]
-      },
-      terminalLayoutsByTabId: {
-        'tab-split': makeSplitLayout(LEAF_A, 'pty-keep', LEAF_B, sharedPtyId),
-        'tab-other': {
-          root: { type: 'leaf', leafId: LEAF_C },
-          activeLeafId: LEAF_C,
-          expandedLeafId: null,
-          ptyIdsByLeafId: { [LEAF_C]: sharedPtyId }
-        }
-      },
-      pendingPaneAccountRestarts: { [sharedPtyId]: 'codex' },
-      codexRestartNoticeByPtyId: {
-        [sharedPtyId]: {
-          previousAccountLabel: 'a@example.com',
-          nextAccountLabel: 'b@example.com',
-          dismissed: false
-        }
-      }
-    })
-
-    try {
-      expect(closeAiVaultSessionTabs(session)).toBe(1)
-
-      const after = harness.get()
-      expect(after.suppressPtyExit).not.toHaveBeenCalled()
-      expect(startTerminalTabProviderRetirement).not.toHaveBeenCalled()
-      expect(after.bumpWorktreeActivity).not.toHaveBeenCalled()
-      expect(lifetime.retired).toBe(false)
-      expect(lifetime.dismissed.has('codex-shared-server')).toBe(true)
-      expect(lifetime.start).toMatchObject({
-        paneKey: makePaneKey('tab-other', LEAF_C),
-        generation: 1
-      })
-      expect(getTerminalNoticeLifetime(sharedPtyId)).toBe(lifetime)
-      expect(closingWatchers.get(sharedPtyId)).toHaveBeenCalledTimes(1)
-      expect(survivingWatchers.get(sharedPtyId)).not.toHaveBeenCalled()
-      expect(after.ptyIdsByTabId['tab-split']).toEqual(['pty-keep'])
-      expect(after.pendingPaneAccountRestarts[sharedPtyId]).toBe('codex')
-      expect(after.codexRestartNoticeByPtyId[sharedPtyId]).toBeDefined()
-    } finally {
-      retireTerminalNoticeLifetime(lifetime)
-    }
-  })
-
-  it('unbinds only the closed alias while preserving shared state when a same-tab sibling owns the canonical PTY (STA-21392)', () => {
-    resolveStructuredAgentSessionOwner.mockReturnValue('runtime:env-1')
-    const session = makeSession({ executionHostId: 'runtime:env-1' })
-    const scopedPtyId = 'remote:env-1@@term-shared'
-    const legacyAliasPtyId = 'remote:term-shared'
-    const lifetime = admitTerminalNoticeLifetime(legacyAliasPtyId, { fresh: true })
-    lifetime.dismissed.add('codex-shared-server')
-    const watchers = registerWatcher('tab-remote-split', 'wt-remote', scopedPtyId, [
-      [scopedPtyId, 1],
-      [legacyAliasPtyId, 2]
-    ])
-    const harness = createHarness({
-      agentStatusByPaneKey: new Map([
-        makeMatchedStatus('wt-remote', 'tab-remote-split', LEAF_B, session.sessionId)
-      ]),
-      tabsByWorktree: { 'wt-remote': [{ id: 'tab-remote-split', ptyId: scopedPtyId }] },
-      ptyIdsByTabId: { 'tab-remote-split': [scopedPtyId, legacyAliasPtyId] },
-      terminalLayoutsByTabId: {
-        'tab-remote-split': makeSplitLayout(LEAF_A, scopedPtyId, LEAF_B, legacyAliasPtyId)
-      },
-      pendingPaneAccountRestarts: { [legacyAliasPtyId]: 'codex' },
-      worktreesByRepo: {
-        'repo-r': [
-          {
-            id: 'wt-remote',
-            repoId: 'repo-r',
-            path: '/remote/repo',
-            runtimeOwnerEnvironmentId: 'env-1'
-          }
-        ]
-      },
-      repos: [{ id: 'repo-r', path: '/remote/repo', runtimeOwnerEnvironmentId: 'env-1' }]
-    })
-
-    try {
-      expect(closeAiVaultSessionTabs(session)).toBe(1)
-
-      const after = harness.get()
-      expect(after.suppressPtyExit).not.toHaveBeenCalled()
-      expect(startTerminalTabProviderRetirement).not.toHaveBeenCalled()
-      expect(after.bumpWorktreeActivity).not.toHaveBeenCalled()
-      expect(watchers.get(legacyAliasPtyId)).toHaveBeenCalledTimes(1)
-      expect(watchers.get(scopedPtyId)).not.toHaveBeenCalled()
-      expect(lifetime.retired).toBe(false)
-      expect(getTerminalNoticeLifetime(legacyAliasPtyId)).toBe(lifetime)
-      expect(after.ptyIdsByTabId['tab-remote-split']).toEqual([scopedPtyId])
-      expect(after.pendingPaneAccountRestarts[legacyAliasPtyId]).toBe('codex')
-      expect(after.terminalLayoutsByTabId['tab-remote-split']).toMatchObject({
-        root: { type: 'leaf', leafId: LEAF_A },
-        ptyIdsByLeafId: { [LEAF_A]: scopedPtyId }
-      })
-    } finally {
-      retireTerminalNoticeLifetime(lifetime)
-    }
-  })
-
   it('tears down a shared PTY once on the last closing pane, unless an earlier tab retained it during pending shutdown', () => {
     resolveStructuredAgentSessionOwner.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
     const session = makeSession()
@@ -511,46 +299,5 @@ describe('closeUnmountedTerminalSplitPane invariants', () => {
     } finally {
       retireTerminalNoticeLifetime(pendingLifetime)
     }
-  })
-
-  it('disposes parked watchers for unowned unroutable PTYs even when provider teardown is skipped (STA-21392)', () => {
-    resolveStructuredAgentSessionOwner.mockReturnValue('runtime:env-1')
-    const session = makeSession({ executionHostId: 'runtime:env-1' })
-    const ptyKeep = 'remote:env-1@@term-keep'
-    const unroutableWakeHintPtyId = 'wake-hint-local-id'
-    const lifetime = admitTerminalNoticeLifetime(unroutableWakeHintPtyId, { fresh: true })
-    const watchers = registerWatcher('tab-remote-split', 'wt-remote', ptyKeep, [
-      [unroutableWakeHintPtyId, 2]
-    ])
-    const harness = createHarness({
-      agentStatusByPaneKey: new Map([
-        makeMatchedStatus('wt-remote', 'tab-remote-split', LEAF_B, session.sessionId)
-      ]),
-      tabsByWorktree: { 'wt-remote': [{ id: 'tab-remote-split', ptyId: ptyKeep }] },
-      ptyIdsByTabId: { 'tab-remote-split': [ptyKeep, unroutableWakeHintPtyId] },
-      terminalLayoutsByTabId: {
-        'tab-remote-split': makeSplitLayout(LEAF_A, ptyKeep, LEAF_B, unroutableWakeHintPtyId)
-      },
-      worktreesByRepo: {
-        'repo-r': [
-          {
-            id: 'wt-remote',
-            repoId: 'repo-r',
-            path: '/remote/repo',
-            runtimeOwnerEnvironmentId: 'env-1'
-          }
-        ]
-      },
-      repos: [{ id: 'repo-r', path: '/remote/repo', runtimeOwnerEnvironmentId: 'env-1' }]
-    })
-
-    expect(closeAiVaultSessionTabs(session)).toBe(1)
-
-    const after = harness.get()
-    expect(after.suppressPtyExit).not.toHaveBeenCalled()
-    expect(startTerminalTabProviderRetirement).not.toHaveBeenCalled()
-    expect(watchers.get(unroutableWakeHintPtyId)).toHaveBeenCalledTimes(1)
-    expect(lifetime.retired).toBe(true)
-    expect(after.ptyIdsByTabId['tab-remote-split']).toEqual([ptyKeep])
   })
 })

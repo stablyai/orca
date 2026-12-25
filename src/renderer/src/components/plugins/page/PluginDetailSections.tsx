@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, Loader2, ShieldCheck } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { PluginTrust } from '../presentation/plugin-access-profile'
 import { pluginTrustWarnings } from '../presentation/plugin-consent-copy'
 import { Button } from '../../ui/button'
@@ -168,7 +169,12 @@ export function PluginLogsSection({
               <Button
                 variant="ghost"
                 size="xs"
-                onClick={() => void window.api.ui.writeClipboardText(text)}
+                onClick={() =>
+                  void copyClipboardText({
+                    text,
+                    failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+                  })
+                }
               >
                 {t('auto.components.settings.PluginDetailSections.copyLogs', 'Copy')}
               </Button>

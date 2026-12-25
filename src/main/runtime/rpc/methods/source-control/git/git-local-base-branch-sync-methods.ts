@@ -4,6 +4,7 @@ import {
   GitLocalBaseBranchSync,
   GitLocalBaseBranchSyncOperation
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
+import { defineGitUserActMethod } from './git-user-act-method'
 
 // Why the caller: an operation's status and Undo answer only the client that started it.
 function localBaseBranchSyncCall(
@@ -18,29 +19,36 @@ function localBaseBranchSyncCall(
 
 /** The "main not updated" card's Sync, its lost-reply status and its one Undo. */
 export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.syncLocalBaseBranch',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitLocalBaseBranchSync,
-    handler: async ({ localBranch, localOid, remoteOid, ...operation }, context) =>
+    handler: async (
+      { localBranch, localOid, remoteOid, remoteTrackingRef, ...operation },
+      context
+    ) =>
       context.runtime.syncRuntimeLocalBaseBranch(localBaseBranchSyncCall(operation, context), {
         localBranch,
         localOid,
-        remoteOid
+        remoteOid,
+        ...(remoteTrackingRef ? { remoteTrackingRef } : {})
       })
   }),
   defineMethod({
     name: 'git.localBaseBranchSyncStatus',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitLocalBaseBranchSyncOperation,
     handler: async (operation, context) =>
       context.runtime.readRuntimeLocalBaseBranchSyncStatus(
         localBaseBranchSyncCall(operation, context)
       )
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.undoLocalBaseBranchSync',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitLocalBaseBranchSyncOperation,
     handler: async (operation, context) =>
       context.runtime.undoRuntimeLocalBaseBranchSync(localBaseBranchSyncCall(operation, context))

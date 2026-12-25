@@ -20,14 +20,17 @@ type Params<Result, Tab> = {
   worktreeId: string
   applySessionTabs: (
     result: Result,
-    source?: SessionTabsStreamSource
+    source?: SessionTabsStreamSource,
+    listFence?: number
   ) => SessionTabsApplyOutcome<Tab>
   consumeAcceptedSessionTabs: (
     result: Result,
     effectiveTabs: readonly Tab[],
     source: SessionTabsStreamSource
   ) => void
-  observeListResult?: (result: Result) => void
+  observeListResult?: (result: Result, listFence?: number) => void
+  canApplyConcurrentList?: (result: Result) => boolean
+  captureListFence?: () => number
   fetchTerminals: (options?: MobileTerminalInventoryRefreshOptions) => Promise<boolean>
   terminalInventoryRecoveryScopeKey: string
   hasRecoveryNeed: () => boolean
@@ -42,7 +45,7 @@ type Params<Result, Tab> = {
 }
 
 type ResultActions = {
-  fetchSessionTabs: () => Promise<void>
+  fetchSessionTabs: (source?: 'after-activation') => Promise<void>
   ensureSessionTabs: () => Promise<void>
   fetchPendingBrowserSessionTabs: () => Promise<void>
   retryPendingTerminalRecovery: () => Promise<void>
@@ -59,6 +62,8 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
   applySessionTabs,
   consumeAcceptedSessionTabs,
   observeListResult,
+  canApplyConcurrentList,
+  captureListFence,
   fetchTerminals,
   terminalInventoryRecoveryScopeKey,
   hasRecoveryNeed,
@@ -108,6 +113,8 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
             apply: applySessionTabs,
             consumeAccepted: consumeAcceptedSessionTabs,
             observeListResult,
+            canApplyConcurrentList,
+            captureListFence,
             hasRecoveryNeed: combinedHasRecoveryNeed,
             allowRecoveryPoll: getPendingTerminalRecoveryContextKey ? allowRecoveryPoll : undefined,
             getApplicationRevision,
@@ -122,6 +129,8 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
       client,
       consumeAcceptedSessionTabs,
       observeListResult,
+      canApplyConcurrentList,
+      captureListFence,
       getApplicationRevision,
       allowRecoveryPoll,
       combinedHasRecoveryNeed,
@@ -255,7 +264,7 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
 
   return {
     fetchSessionTabs: useCallback(
-      () => controller?.requestReconciliation() ?? resolved,
+      (source) => controller?.requestReconciliation(source) ?? resolved,
       [controller]
     ),
     ensureSessionTabs: useCallback(

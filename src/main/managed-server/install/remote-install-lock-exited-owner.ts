@@ -22,9 +22,13 @@ export function posixCheck(
     return `${variableName}=0;`
   }
   const ownerPath = quotePosixShell(`${lockDir.replace(/\/+$/u, '')}/${exitedOwner.fileName}`)
+  const ageCheck =
+    exitedOwner.quietSeconds < 0
+      ? ''
+      : ` && [ "\${${ageVariable}:-0}" -gt ${exitedOwner.quietSeconds} ] 2>/dev/null`
   return (
-    `${variableName}=0; if [ "$(cat ${ownerPath} 2>/dev/null)" = ${quotePosixShell(exitedOwner.token)} ] && ` +
-    `[ "\${${ageVariable}:-0}" -gt ${exitedOwner.quietSeconds} ] 2>/dev/null; then ${variableName}=1; fi;`
+    `${variableName}=0; if [ "$(cat ${ownerPath} 2>/dev/null)" = ${quotePosixShell(exitedOwner.token)} ]` +
+    `${ageCheck}; then ${variableName}=1; fi;`
   )
 }
 
@@ -37,8 +41,10 @@ export function windowsCheck(
     return `${variableName} = $false`
   }
   const ownerPath = `(Join-Path $lock ${powerShellLiteral(exitedOwner.fileName)})`
+  const ageCheck =
+    exitedOwner.quietSeconds < 0 ? '' : `(${ageExpression} -gt ${exitedOwner.quietSeconds}) -and `
   return (
-    `${variableName} = $false; try { ${variableName} = (${ageExpression} -gt ${exitedOwner.quietSeconds}) -and ` +
+    `${variableName} = $false; try { ${variableName} = ${ageCheck}` +
     `([System.IO.File]::ReadAllText(${ownerPath}) -ceq ${powerShellLiteral(exitedOwner.token)}) } catch {}`
   )
 }

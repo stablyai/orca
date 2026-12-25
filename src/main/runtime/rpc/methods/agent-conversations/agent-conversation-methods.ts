@@ -31,16 +31,20 @@ export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
     name: 'agent.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentListParams,
     handler: async (params, { runtime }): Promise<AgentListResult> =>
       projectAgentConversationList(
-        await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId),
+        await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId, {
+          includeSidebarHidden: true
+        }),
         params
       )
   }),
   defineMethod({
     name: 'agent.show',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentShowParams,
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
       const resolved = await resolveAgentConversation(runtime, params.id)
@@ -54,6 +58,7 @@ export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
     name: 'agent.read',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentReadParams,
     handler: async (params, ctx): Promise<AgentReadResult> =>
       readAgentConversation(ctx, await resolveAgentConversation(ctx.runtime, params.id), params)
@@ -61,12 +66,14 @@ export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
     name: 'agent.send',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentSendParams,
     handler: async (params, ctx): Promise<AgentSendResult> => sendToAgentConversation(ctx, params)
   }),
   defineMethod({
     name: 'agent.wait',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentWaitParams,
     handler: async (params, ctx): Promise<AgentWaitResult> => waitForAgentSend(ctx, params)
   })

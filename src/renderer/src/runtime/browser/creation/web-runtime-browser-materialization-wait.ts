@@ -8,11 +8,8 @@ export function waitForWebRuntimeBrowserPageMaterialization(args: {
   worktreeId: string
   remotePageId: string
   expectedGroupId?: string
-  /** A frame-drawn workspace's frames took the page over (L284): done, with no handle yet. */
-  handedToFrames?: () => boolean
 }): Promise<boolean> {
   const hasMaterialized = (state = useAppStore.getState()): boolean =>
-    args.handedToFrames?.() === true ||
     hasMaterializedWebRuntimeBrowserPage(
       state,
       args.environmentId,

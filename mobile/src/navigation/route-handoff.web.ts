@@ -1,16 +1,24 @@
-import { useMemo } from 'react'
-import { usePathname, useRouter } from 'expo-router'
+import { useCallback, useContext, useMemo } from 'react'
+import { useCanGoBack, useNavigation, useRouter } from 'expo-router'
 import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
 } from '../mobile-web-shell/bridge/protocol/bridge-caps'
-import { BRIDGE_SESSION_PANE_RETURN_GRANT } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import {
+  BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
+  BRIDGE_SESSION_PANE_RETURN_GRANT
+} from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
 import { matchesRoutePattern } from '../mobile-web-shell/routing/page-route-policy'
 import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { stringifyRouteHref, type RouterHref } from './route-href'
 import { useBackClaim } from './use-back-claim.web'
+import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
+import {
+  BRIDGE_WORKSPACE_PEER_ROUTES_GRANT,
+  acceptsWorkspacePeerHref
+} from '../mobile-web-shell/bridge/page-lifecycle/workspace-peer-route-support'
 
 function pathnameOf(href: string): string {
   const cut = href.search(/[?#]/)
@@ -93,7 +101,29 @@ export function handOffRoute(
   report: (reason: RouteHandoffRefusal, target: string) => void,
   replace = false
 ): RouteHandoffOutcome {
+  if (
+    !acceptsWorkspacePeerHref(
+      target,
+      (client.getShellSession()?.grants.native ?? []).includes(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT)
+    )
+  ) {
+    report('shell-refused', target)
+    return 'refused'
+  }
   return servedHere(client, target) ? 'local' : postRouteToShell(client, target, report, replace)
+}
+
+const GROUP_ROUTE_PATHNAME = /^\/h\/[^/]+\/group\/[^/]+\/?$/
+
+function isRelayedGroupHref(href: string): boolean {
+  const queryStart = href.indexOf('?')
+  if (queryStart === -1 || !GROUP_ROUTE_PATHNAME.test(href.slice(0, queryStart))) {
+    return false
+  }
+  const hashStart = href.indexOf('#', queryStart)
+  const search =
+    hashStart === -1 ? href.slice(queryStart + 1) : href.slice(queryStart + 1, hashStart)
+  return Boolean(new URLSearchParams(search).get('executionHost'))
 }
 
 function postRouteToShell(
@@ -107,6 +137,14 @@ function postRouteToShell(
     report('malformed-href', target)
     return 'refused'
   }
+  // Older native shells drop executionHost on /group/ routes and would open the paired computer instead.
+  if (
+    isRelayedGroupHref(target) &&
+    !(client.getShellSession()?.grants.native ?? []).includes(BRIDGE_RELAYED_GROUP_ROUTE_GRANT)
+  ) {
+    report('shell-refused', target)
+    return 'refused'
+  }
   if (!client.notifyNavigate(target, replace)) {
     report('shell-refused', target)
     return 'refused'
@@ -118,12 +156,12 @@ function postRouteToShell(
 // Local calls retain router options; handoff carries only href. Prefetch never opens native screens, while Back uses the stack that can actually pop.
 export function useRouteHandoff(): RouteHandoff {
   const client = usePageBridgeClient()
+  const peer = useContext(WorkspacePeerContext)
   const router = useRouter()
-  // Subscribe for rerenders when committed navigation changes; canGoBack otherwise has no reactive reader here.
-  usePathname()
+  const canGoBack = useCanGoBack()
   // Recheck at the press because claim and Back cross separately; false returns a stale claim’s press to native.
   useBackClaim(
-    router.canGoBack()
+    canGoBack
       ? () => {
           if (!router.canGoBack()) {
             return false
@@ -139,18 +177,18 @@ export function useRouteHandoff(): RouteHandoff {
   return useMemo<RouteHandoff>(() => {
     const report = createRefusalReporter()
     const handOff = (href: RouterHref, replace = false): RouteHandoffOutcome =>
-      handOffRoute(client, stringifyRouteHref(href), report, replace)
+      handOffRoute(client, stringifyRouteHref(workspacePeerHref(href, peer)), report, replace)
     return {
       ...router,
       push: (href, options) => {
         if (handOff(href) === 'local') {
-          router.push(href, options)
+          router.push(workspacePeerHref(href, peer), options)
         }
       },
       // Native handoff uses push; Expo’s existing-screen collapse applies only within this document.
       navigate: (href, options) => {
         if (handOff(href) === 'local') {
-          router.navigate(href, options)
+          router.navigate(workspacePeerHref(href, peer), options)
         }
       },
       // Native replace would drop this whole document, so with in-page history the top entry is popped here and the target pushed over the rest.
@@ -158,7 +196,7 @@ export function useRouteHandoff(): RouteHandoff {
         const inPageHistory = router.canGoBack()
         const outcome = handOff(href, !inPageHistory)
         if (outcome === 'local') {
-          router.replace(href, options)
+          router.replace(workspacePeerHref(href, peer), options)
         } else if (outcome === 'handed-off' && inPageHistory) {
           router.back()
         }
@@ -171,22 +209,23 @@ export function useRouteHandoff(): RouteHandoff {
       },
       dismissTo: (href, options) => {
         if (handOff(href) === 'local') {
-          router.dismissTo(href, options)
+          router.dismissTo(workspacePeerHref(href, peer), options)
         }
       },
       // Prefetch only local targets: handing a background load to native navigate would open a screen nobody requested.
       prefetch: (href) => {
         if (servedHere(client, stringifyRouteHref(href))) {
-          router.prefetch(href)
+          router.prefetch(workspacePeerHref(href, peer))
         }
       }
     }
-  }, [client, router])
+  }, [client, router, peer])
 }
 
 // The session to return to is an entry on the native stack, so the shell is asked even for a target this document serves.
 export function useShellSessionHandoff(): ShellSessionHandoff {
   const client = usePageBridgeClient()
+  const peer = useContext(WorkspacePeerContext)
   return useMemo(() => {
     const report = createRefusalReporter()
     return {
@@ -195,8 +234,22 @@ export function useShellSessionHandoff(): ShellSessionHandoff {
         return held.includes(BRIDGE_SESSION_PANE_RETURN_GRANT) && held.includes('navigate')
       },
       open: (href) => {
-        postRouteToShell(client, href, report)
+        postRouteToShell(client, stringifyRouteHref(workspacePeerHref(href, peer)), report)
       }
     }
-  }, [client])
+  }, [client, peer])
+}
+
+// With nothing beneath both in the page, the shell leaves the page, as the screen beneath's own Back would.
+export function useBackPastBeneath(): () => void {
+  const client = usePageBridgeClient()
+  const router = useRouter()
+  const navigation = useNavigation()
+  return useCallback(() => {
+    if ((navigation.getState()?.index ?? 0) >= 2) {
+      router.dismiss(2)
+    } else if (!client.notifyNavigateBack()) {
+      router.back()
+    }
+  }, [client, navigation, router])
 }

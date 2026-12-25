@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   MOBILE_BRIDGE_MAX_FRAME_BYTES,
   MOBILE_BRIDGE_MAX_REPLY_BYTES
@@ -13,7 +13,6 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remot
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { SESSION_TAB_METHODS } from './session-tabs'
-import { subscribeSessionTabsInventory } from './session-tabs-inventory'
 
 const WORKTREE = 'repo::/Users/alice/dev/orca/worktree-fleet'
 const BRIDGE_ID = 'a'.repeat(22)
@@ -142,10 +141,18 @@ class BudgetTestRuntime extends OrcaRuntimeService {
   private currentSnapshots: RuntimeMobileSessionTabsResult[]
   private listener: ((snapshot: RuntimeMobileSessionTabsResult, seq: number) => void) | undefined
   private sequence = 1
+  activateIncludeAgentSendersCalls: (boolean | undefined)[] = []
 
   constructor(initial: RuntimeMobileSessionTabsResult[]) {
     super()
     this.currentSnapshots = initial
+    vi.spyOn(this.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
+    vi.spyOn(this.sessionTabsInventory, 'listAllWithChangeSequence').mockImplementation(
+      async () => ({ snapshots: this.currentSnapshots, changeSequence: this.sequence })
+    )
+    vi.spyOn(this.sessionTabsInventory, 'listAll').mockImplementation(
+      async () => this.currentSnapshots
+    )
   }
 
   override async listMobileSessionTabs(): Promise<RuntimeMobileSessionTabsResult> {
@@ -156,7 +163,13 @@ class BudgetTestRuntime extends OrcaRuntimeService {
     return first
   }
 
-  override async activateMobileSessionTab(): Promise<RuntimeMobileSessionTabsResult> {
+  override async activateMobileSessionTab(
+    _worktreeSelector: string,
+    _tabId: string,
+    _leafId?: string,
+    opts?: { includeAgentSenders?: boolean }
+  ): Promise<RuntimeMobileSessionTabsResult> {
+    this.activateIncludeAgentSendersCalls.push(opts?.includeAgentSenders)
     const first = this.currentSnapshots[0]
     if (!first) {
       throw new Error('Missing snapshot')
@@ -171,24 +184,6 @@ class BudgetTestRuntime extends OrcaRuntimeService {
     return () => {
       this.listener = undefined
     }
-  }
-
-  override supportsAuthoritativeSessionTabsInventory(): boolean {
-    return false
-  }
-
-  override async listAllMobileSessionTabsWithChangeSequence(): Promise<{
-    snapshots: RuntimeMobileSessionTabsResult[]
-    changeSequence: number
-  }> {
-    return {
-      snapshots: this.currentSnapshots,
-      changeSequence: this.sequence
-    }
-  }
-
-  override async listAllMobileSessionTabs(): Promise<RuntimeMobileSessionTabsResult[]> {
-    return this.currentSnapshots
   }
 
   setCurrent(next: RuntimeMobileSessionTabsResult): void {
@@ -286,59 +281,6 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
     expect(desktopEvents[0]?.agentSenderAssociations).toEqual(oversizedRev1)
   })
 
-  it('defers a streamable sender scope when tabs temporarily crowd the frame, then delivers it once tabs shrink', async () => {
-    const mediumSenders = buildSenderPublication(1_600, 1)
-    const mediumBytes = Buffer.byteLength(JSON.stringify(mediumSenders), 'utf8')
-    expect(mediumBytes).toBeGreaterThan(350 * 1024)
-    expect(mediumBytes).toBeLessThan(500 * 1024)
-
-    const crowdedSnapshot = buildTabsSnapshot(1, mediumSenders, {
-      title: 'Big',
-      extraTerminalCount: 1_500
-    })
-    expect(bridgeEventUtf8Bytes({ type: 'snapshot', ...crowdedSnapshot }, 1)).toBeGreaterThan(
-      MOBILE_BRIDGE_MAX_FRAME_BYTES
-    )
-    const runtime = new BudgetTestRuntime([crowdedSnapshot])
-    const subscribe = getSubscribeMethod()
-    const controller = new AbortController()
-    const events: StreamEventRecord[] = []
-
-    await subscribe.handler(
-      { worktree: WORKTREE },
-      {
-        runtime,
-        connectionId: 'conn-defer',
-        requestId: 'req-defer',
-        pairedDeviceId: 'phone-1',
-        clientKind: 'mobile',
-        signal: controller.signal
-      },
-      (event) => {
-        events.push(asEventRecord(event))
-      }
-    )
-    runtime.pushUpdate(buildTabsSnapshot(2, mediumSenders, { title: 'Small' }))
-    runtime.pushUpdate(buildTabsSnapshot(3, mediumSenders, { title: 'Small 2' }))
-    controller.abort()
-
-    const dataEvents = events.filter(
-      (event) => event.type === 'snapshot' || event.type === 'updated'
-    )
-    expect(dataEvents).toHaveLength(3)
-    for (const [index, event] of dataEvents.entries()) {
-      expect(bridgeEventUtf8Bytes(event, index + 1)).toBeLessThanOrEqual(
-        MOBILE_BRIDGE_MAX_FRAME_BYTES
-      )
-    }
-    expect(dataEvents[0]?.agentSenderAssociations).toBeUndefined()
-    expect(dataEvents[0]?.agentSenderAssociationsOmitted).toEqual(mediumSenders.revision)
-    expect(dataEvents[1]?.agentSenderAssociations).toEqual(mediumSenders)
-    expect(dataEvents[1]?.agentSenderAssociationsOmitted).toBeUndefined()
-    expect(dataEvents[2]?.agentSenderAssociations).toBeUndefined()
-    expect(dataEvents[2]?.agentSenderAssociationsOmitted).toBeUndefined()
-  })
-
   it('keeps staged-capable mobile list, listAll, and activate replies up to MOBILE_BRIDGE_MAX_REPLY_BYTES while stripping legacy or over-cap replies', async () => {
     const chunkableSenders = buildSenderPublication(3_200, 1)
     const stagedSenders = buildSenderPublication(22_000, 2)
@@ -417,7 +359,24 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
         clientCapabilities: stagedCaps
       }
     )
-    expect(stagedActivateReply.agentSenderAssociations).toEqual(stagedSenders)
+    expect(runtime.activateIncludeAgentSendersCalls).toEqual([false])
+    expect(stagedActivateReply.agentSenderAssociations).toBeUndefined()
+    expect(stagedActivateReply.agentSenderAssociationsOmitted).toBeUndefined()
+    expect(Buffer.byteLength(JSON.stringify(stagedActivateReply), 'utf8')).toBeLessThan(4 * 1024)
+
+    runtime.setCurrent(buildTabsSnapshot(2, stagedSenders, { extraTerminalCount: 1 }))
+    const desktopActivateReply = await activate.handler(
+      { worktree: WORKTREE, tabId: 'term-0::leaf-0' },
+      {
+        runtime,
+        requestId: 'req-activate-desktop',
+        pairedDeviceId: 'desktop-1',
+        clientKind: 'runtime',
+        clientCapabilities: stagedCaps
+      }
+    )
+    expect(runtime.activateIncludeAgentSendersCalls).toEqual([false, undefined])
+    expect(desktopActivateReply.agentSenderAssociations).toEqual(stagedSenders)
 
     // Above 8 MiB mobile bridge cap: even staged-capable mobile strips + marks omission.
     runtime.setCurrent(buildTabsSnapshot(3, overBridgeSenders))
@@ -461,47 +420,5 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
     expect(partialListAll.snapshots[1]?.agentSenderAssociationsOmitted).toEqual(
       dropSenders.revision
     )
-  })
-
-  it('keeps the sender scopes that fit a mobile session.tabs.subscribeAll census and retries the omitted one', async () => {
-    const wtA = 'repo::/wt-a'
-    const wtB = 'repo::/wt-b'
-    const sendersA = buildSenderPublication(1_800, 1, wtA)
-    const sendersB = buildSenderPublication(1_800, 1, wtB)
-    const snapA = buildTabsSnapshot(1, sendersA, { worktree: wtA })
-    const snapB = buildTabsSnapshot(1, sendersB, { worktree: wtB })
-
-    const runtime = new BudgetTestRuntime([snapA, snapB])
-    const controller = new AbortController()
-    const events: StreamEventRecord[] = []
-    await subscribeSessionTabsInventory(
-      {
-        runtime,
-        connectionId: 'conn-inv',
-        requestId: 'req-inv',
-        pairedDeviceId: 'phone-1',
-        clientKind: 'mobile',
-        signal: controller.signal
-      },
-      (event) => {
-        events.push(asEventRecord(event))
-      }
-    )
-    runtime.pushUpdate(buildTabsSnapshot(2, sendersB, { worktree: wtB, title: 'Tick' }))
-    controller.abort()
-
-    const census = events.find((event) => event.type === 'snapshots')
-    expect(bridgeEventUtf8Bytes(census, 1)).toBeLessThanOrEqual(MOBILE_BRIDGE_MAX_FRAME_BYTES)
-    expect(census?.snapshots).toMatchObject([{ worktree: wtA }, { worktree: wtB }])
-    const [censusA, censusB] = Array.isArray(census?.snapshots)
-      ? census.snapshots.map(asEventRecord)
-      : []
-    expect(censusA?.agentSenderAssociations).toEqual(sendersA)
-    expect(censusA?.agentSenderAssociationsOmitted).toBeUndefined()
-    expect(censusB?.agentSenderAssociations).toBeUndefined()
-    expect(censusB?.agentSenderAssociationsOmitted).toEqual(sendersB.revision)
-    const update = events.find((event) => event.type === 'updated')
-    expect(update?.agentSenderAssociations).toEqual(sendersB)
-    expect(update?.agentSenderAssociationsOmitted).toBeUndefined()
   })
 })

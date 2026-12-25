@@ -10,6 +10,7 @@ import {
   ORCAD_VERSION_FILENAME,
   orcadNodeRuntimeRelativePath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { NODE_RUNTIME_PIN, nodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
 
 export class OrcadBundledRuntimeError extends Error {}
@@ -21,6 +22,9 @@ export function resolveBundledOrcadRuntime(directory: string): string | null {
   const targetPath = join(directory, ORCAD_SERVER_TARGET_FILENAME)
   const hasMarker = existsSync(markerPath)
   const hasTarget = existsSync(targetPath)
+  if (!hasMarker && isBunCompiledExecutable()) {
+    return join(directory, orcadStandaloneExecutable(process.platform))
+  }
   if (!hasMarker && !hasTarget && !existsSync(join(directory, ORCAD_VERSION_FILENAME))) {
     return null
   }
@@ -66,8 +70,13 @@ export function assertOrcadServerRuntime(): void {
   if (isBunCompiledExecutable()) {
     return
   }
-  if (Number(process.versions.node.split('.')[0]) < 24) {
-    throw new OrcadBundledRuntimeError('The Orca server requires Node.js 24 or newer')
+  // Older node:sqlite builds truncate operation keys at the first NUL (nodejs/node#61954).
+  const [major, minor] = process.versions.node.split('.').map(Number)
+  const supported = (major === 24 && minor >= 16) || (major === 26 && minor >= 1) || major > 26
+  if (!supported) {
+    throw new OrcadBundledRuntimeError(
+      `The Orca server cannot use Node.js ${process.versions.node}. Use Node.js 24.16 or later in the 24.x line, or Node.js 26.1 or newer.`
+    )
   }
   const directory = resolveBundledOrcadSlot()
   const runtime = resolveBundledOrcadRuntime(directory)

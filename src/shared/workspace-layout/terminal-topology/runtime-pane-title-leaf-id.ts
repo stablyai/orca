@@ -29,7 +29,7 @@ function collectReplayCreatedPaneLeafIds(
   }
 }
 
-function collectLeafIdsInReplayCreationOrder(
+export function collectLeafIdsInReplayCreationOrder(
   node: TerminalPaneLayoutNode | null | undefined
 ): string[] {
   if (!node) {

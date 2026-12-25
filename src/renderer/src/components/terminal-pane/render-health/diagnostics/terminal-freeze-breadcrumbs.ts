@@ -9,7 +9,8 @@ import {
   recordTerminalWebglDiagnostic,
   setTerminalWebglDiagnosticRecorder
 } from '../../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
-import { maybeStartTerminalRenderDesyncSentinel } from '../terminal-render-desync-trigger'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { readRenderDesyncSentinelFlag } from '../terminal-render-desync-flag'
 
 const rendererDeliveryBreadcrumbs = createPtyDeliveryBreadcrumbRing()
 const ATLAS_FONT_PROBE_MISMATCH = 'atlas-font-probe-mismatch'
@@ -22,6 +23,13 @@ export function recordTerminalFreezeBreadcrumb(
   detail?: PtyDeliveryBreadcrumb['detail']
 ): void {
   rendererDeliveryBreadcrumbs.record(kind, detail)
+}
+
+export function recordTerminalFreezeGateBreadcrumb(hidden: boolean, ptyId: string): void {
+  rendererDeliveryBreadcrumbs.recordGate(
+    hidden ? 'renderer-gate-mark' : 'renderer-gate-unmark',
+    ptyId
+  )
 }
 
 // Lib WebGL code reports through a shared sink to avoid a components-layer import; mirror into crash breadcrumbs because renderer death loses the DevTools ring.
@@ -48,8 +56,17 @@ setTerminalWebglDiagnosticRecorder((kind, detail) => {
   }
 })
 
-// Bootstrap the opt-in production sentinel independently of pane mounting; disabled unless localStorage enables it.
-maybeStartTerminalRenderDesyncSentinel()
+// Start diagnostics early when opted in, before any terminal has mounted.
+if (readRenderDesyncSentinelFlag()) {
+  void loadChunkWithRetry(() => import('../terminal-render-desync-trigger'), {
+    reloadKey: 'terminal-render-desync-trigger',
+    canRecover: () => false
+  })
+    .then(({ maybeStartTerminalRenderDesyncSentinel }) => maybeStartTerminalRenderDesyncSentinel())
+    .catch((error: unknown) =>
+      console.warn('[terminal] render-desync sentinel failed to load', error)
+    )
+}
 
 // The patched WebGL atlas reports failed ctx.font assignments through this global; upstream coalescing bounds rasterization storms.
 type AtlasFontProbeMismatch = { desired?: string; actual?: string }

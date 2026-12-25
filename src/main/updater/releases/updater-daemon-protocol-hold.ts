@@ -5,6 +5,7 @@ import {
   isDaemonProtocolDowngrade,
   readManifestDaemonProtocolVersion
 } from '../../../shared/updater/daemon-protocol-downgrade'
+import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { PlatformManifestStatus } from './updater-release-readiness'
 
 export function isHeldForDaemonProtocol(
@@ -25,7 +26,9 @@ export function isHeldForDaemonProtocol(
 }
 
 /** Rechecks the manifest electron-updater actually loaded. */
-export function updateInfoDaemonProtocolError(info: { version: string }): string | null {
+export function updateInfoDaemonProtocolError(info: {
+  version: string
+}): UpdaterCodedMessage | null {
   return daemonProtocolDowngradeError({
     runningVersion: app.getVersion(),
     runningProtocol: PROTOCOL_VERSION,

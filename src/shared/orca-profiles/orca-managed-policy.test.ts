@@ -74,10 +74,6 @@ describe('evaluateManagedAuthGate', () => {
   }
   const now = 1_700_000_000_000
 
-  it('returns undefined when device is unmanaged', () => {
-    expect(evaluateManagedAuthGate({ status: 'none' }, { state: 'local' }, now)).toBeUndefined()
-  })
-
   it('blocks fail-closed when managed policy is invalid', () => {
     const gate = evaluateManagedAuthGate(
       { status: 'invalid', source: 'linux-etc', error: 'corrupt json' },

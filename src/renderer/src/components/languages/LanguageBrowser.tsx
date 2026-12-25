@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
 import {
   getRendererLanguageDetection,
@@ -11,7 +11,7 @@ import { isPluginUiLanguage, UI_LANGUAGE_SYSTEM } from '../../../../shared/i18n/
 import {
   isUsablePluginLanguagePack,
   PLUGIN_LANGUAGE_PACK_MIN_COVERAGE
-} from '../../../../shared/plugins/languages/plugin-language-pack-coverage'
+} from '../../../../shared/plugins/languages/plugin-language-pack-usability'
 import { requestPluginBrowse } from '@/store/plugins/navigation/plugin-preview-request'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { LanguageRowModel } from './LanguagePackRow'
@@ -40,7 +40,7 @@ export function LanguageBrowser({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const entries = usePluginLanguagePackStore((state) => state.entries)
   const detection =
     useLanguageReadiness((state) => state.detection) ?? getRendererLanguageDetection()

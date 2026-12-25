@@ -1,7 +1,9 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
+import { localizedCreateException } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import {
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewBaseRef as stripBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
@@ -120,7 +122,8 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         return
       }
       const fields = generated ?? { base: prBase, title: prTitle, body: prBody, draft: prDraft }
-      const base = stripBaseRef(fields.base).trim()
+      const base = fields.base.trim()
+      const baseBranch = stripBaseRef(base)
       const title = fields.title.trim()
       const worktreePath = activeWorktreePath ?? repo.path
       const invalidFieldsError = !title
@@ -131,7 +134,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
               value0: hostedReviewCreateCopy.reviewLabel
             }
           )
-        : !base || stripBaseRef(base).toLowerCase() === stripBaseRef(branch).toLowerCase()
+        : !baseBranch || hostedReviewBaseMatchesHead(base, branch)
           ? translate(
               'auto.components.right.sidebar.SourceControl.ae743199cd',
               'Choose a different base branch before creating a {{value0}}.',
@@ -255,15 +258,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         }
         showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider))
       } catch (error) {
-        showCreateError(
-          error instanceof Error
-            ? error.message
-            : translate(
-                'auto.components.right.sidebar.SourceControl.e2b7a1c0d9f4',
-                'Failed to create {{value0}}',
-                { value0: hostedReviewCreateCopy.reviewLabel }
-              )
-        )
+        showCreateError(localizedCreateException(error, hostedReviewCreateCopy.reviewLabel))
       } finally {
         if (createPrInFlightRef.current === requestContextKey) {
           createPrInFlightRef.current = null
@@ -307,9 +302,11 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
       setCreatePrError
     ]
   )
+  const clearCreatePrError = useCallback(() => setCreatePrError(null), [setCreatePrError])
   const { handleCreatePullRequest } = useGenerateBeforeCreatePullRequest({
     aiGenerationEnabled: prAiGenerationEnabled,
     canCreate: createComposerOpen,
+    clearCreateError: clearCreatePrError,
     createPullRequest,
     fields: { base: prBase, title: prTitle, body: prBody, draft: prDraft },
     fieldRevisions: prFieldRevisions,

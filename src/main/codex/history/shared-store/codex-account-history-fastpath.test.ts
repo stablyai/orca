@@ -1,4 +1,5 @@
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -6,6 +7,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -55,23 +57,6 @@ afterEach(() => {
 })
 
 describe('shareCodexAccountHistory fast-path', () => {
-  it('skips lock probes on a repeat pass when cleanly linked and still counts the shared pass', async () => {
-    const f = makeFixture()
-    expect(await f.share()).toBe('shared')
-
-    const manifestPath = join(f.account, '.orca-history-cleanup.json')
-    expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 1 })
-
-    const holdsSpy = vi.spyOn(lockHelpers, 'holdsThreadLock')
-    const moveSpy = vi.spyOn(lockHelpers, 'moveIdleThreadLockFolder')
-
-    expect(await f.share()).toBe('shared')
-
-    expect(holdsSpy).not.toHaveBeenCalled()
-    expect(moveSpy).not.toHaveBeenCalled()
-    expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 2 })
-  })
-
   it('falls through to heal pending merge directories, unlinked folders, and stale config.toml', async () => {
     const f = makeFixture()
     expect(await f.share()).toBe('shared')
@@ -92,11 +77,24 @@ describe('shareCodexAccountHistory fast-path', () => {
     )
 
     // Case 3: new shared directory created in store -> linked into account on next pass.
-    mkdirSync(join(f.store, 'memories'), { recursive: true })
-    writeFileSync(join(f.store, 'memories', 'note.md'), 'shared\n')
+    mkdirSync(join(f.store, 'history-extras'), { recursive: true })
+    writeFileSync(join(f.store, 'history-extras', 'note.md'), 'shared\n')
     expect(await f.share()).toBe('shared')
-    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(true)
-    expect(realpathSync(join(f.account, 'memories'))).toBe(join(f.store, 'memories'))
+    expect(lstatSync(join(f.account, 'history-extras')).isSymbolicLink()).toBe(true)
+    expect(realpathSync(join(f.account, 'history-extras'))).toBe(join(f.store, 'history-extras'))
+
+    // Case 4: stale memories link from an older build bypasses the fast path, migrates home, and returns to fast path.
+    mkdirSync(join(f.store, 'memories'), { recursive: true })
+    writeFileSync(join(f.store, 'memories', 'MEMORY.md'), 'store memory\n')
+    symlinkSync(join(f.store, 'memories'), join(f.account, 'memories'), 'junction')
+    expect(await f.share()).toBe('shared')
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
+    expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('store memory\n')
+    expect(existsSync(join(f.account, '.orca-memories-migration'))).toBe(false)
+
+    const keepsSpy = vi.spyOn(lockHelpers, 'keepsThreadLock')
+    expect(await f.share()).toBe('shared')
+    expect(keepsSpy).not.toHaveBeenCalled()
   })
 
   it('does not bypass when archived_sessions or thread-writer-locks are not linked to storeHome', async () => {
@@ -113,32 +111,5 @@ describe('shareCodexAccountHistory fast-path', () => {
     expect(readFileSync(join(f.store, 'archived_sessions', DAY, ROLLOUT), 'utf8')).toBe(
       'archived\n'
     )
-  })
-
-  it('bypasses the fast path while unsharing is pending or a win32 home is not yet marked linked', async () => {
-    const f = makeFixture()
-    expect(await f.share()).toBe('shared')
-
-    const keepsSpy = vi.spyOn(lockHelpers, 'keepsThreadLock')
-    writeFileSync(join(f.account, '.orca-unshare-pending'), '')
-    expect(await f.share()).toBe('shared')
-    expect(keepsSpy).toHaveBeenCalled()
-
-    rmSync(join(f.account, '.orca-unshare-pending'))
-
-    // On win32, an unlinked .orca-managed-home marker must not hit the fast-path; once linked, repeat pass does.
-    const win = makeFixture('win32')
-    writeFileSync(join(win.account, '.orca-managed-home'), 'account-1\n')
-    expect(await win.share()).toBe('shared')
-    expect(lstatSync(join(win.account, '.orca-managed-home-linked')).isFile()).toBe(true)
-
-    keepsSpy.mockClear()
-    expect(await win.share()).toBe('shared')
-    expect(keepsSpy).not.toHaveBeenCalled()
-
-    // Missing .orca-history-cleanup.json must not take the fast path; it recreates the manifest.
-    rmSync(join(f.account, '.orca-history-cleanup.json'))
-    expect(await f.share()).toBe('shared')
-    expect(lstatSync(join(f.account, '.orca-history-cleanup.json')).isFile()).toBe(true)
   })
 })

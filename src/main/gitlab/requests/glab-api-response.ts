@@ -1,3 +1,5 @@
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+
 export type GlabApiResponse = {
   body: string
   headers: Record<string, string>
@@ -28,10 +30,11 @@ export function parseGlabPaginationHeader(
   value: string | undefined,
   minimum: number
 ): number | undefined {
-  if (!value) {
+  const count = value?.trim()
+  if (!count || !/^\d+$/.test(count)) {
     return undefined
   }
-  const parsed = Number.parseInt(value, 10)
+  const parsed = Number(count)
   return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : undefined
 }
 
@@ -53,7 +56,7 @@ export function parseGlabJsonList<T>(payload: string): T[] {
   }
   // Slice original bytes without serializing a multi-megabyte parsed object for its preview.
   throw new GlabNonListResponseError(
-    `GitLab returned a non-list response: ${payload.trim().slice(0, REPORTED_PAYLOAD_LIMIT)}`
+    `GitLab returned a non-list response: ${sliceAtCodeUnitLimit(payload.trim(), REPORTED_PAYLOAD_LIMIT)}`
   )
 }
 
@@ -65,7 +68,7 @@ function gitlabErrorText(parsed: unknown): string | null {
   const { message, error } = parsed as { message?: unknown; error?: unknown }
   for (const value of [message, error]) {
     if (typeof value === 'string' && value.trim()) {
-      return value.trim().slice(0, REPORTED_PAYLOAD_LIMIT)
+      return sliceAtCodeUnitLimit(value.trim(), REPORTED_PAYLOAD_LIMIT)
     }
   }
   return null
