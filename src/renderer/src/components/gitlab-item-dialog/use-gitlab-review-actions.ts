@@ -231,7 +231,8 @@ export function useGitLabReviewActions(
           ...repoSelector,
           iid: item.number,
           discussionId: threadId,
-          resolved
+          resolved,
+          projectRef: item.projectRef
         })
         if (res.ok) {
           if (mountedRef.current) {

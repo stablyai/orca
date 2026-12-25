@@ -10,8 +10,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useCardBot } from '@/lib/bot-catalog'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { cn } from '@/lib/class-names'
-import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
-import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
+import { BotAvatar, BotAvatarTile } from '../bots/avatars/BotAvatar'
+import { BOT_MASCOT_URLS } from '../bots/avatars/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { useBotOfferCard } from '../bots/use-bot-offer-card'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -26,7 +26,7 @@ import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presen
 import { useBotOfferAgentCheck } from '../bots/use-bot-offer-agent-check'
 
 const LazyNewBotDialog = lazy(() =>
-  import('../bots/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
+  import('../bots/create/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
 )
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -139,12 +139,6 @@ function OfferCard({
               ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
               : chatUnavailableLabel(availability.reason, t)
         }
-  // An agent installed or a computer back since: looking at the card again asks again.
-  const recheckUnavailable = (): void => {
-    if (availability.kind === 'unavailable') {
-      recheck()
-    }
-  }
   const shown = { ...offer, proposal: { ...proposal, worktrees: card.worktrees } }
   const taken = useTakenOver(created, card.worktrees)
   const view = botCreateOfferView(shown, state, created, taken, say, (text) =>
@@ -176,8 +170,9 @@ function OfferCard({
   return (
     <div
       className="group/card [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring"
-      onPointerEnter={recheckUnavailable}
-      onFocus={recheckUnavailable}
+      // The agent may have been installed, removed or turned off since: looking at the card asks again.
+      onPointerEnter={recheck}
+      onFocus={recheck}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && hasDetails && open) {
           event.preventDefault()

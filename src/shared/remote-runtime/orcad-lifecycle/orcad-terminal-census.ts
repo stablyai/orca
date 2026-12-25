@@ -1,5 +1,5 @@
 /** Terminal census for lifecycle planning; null is unverifiable, never zero. Lost contact cannot prove process death
- * (docs/reference/ssh-execution-boundary.md). */
+ * (docs/agents-md-refs/ssh-execution-boundary.md). */
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 

@@ -7,7 +7,11 @@ import {
   resolveWorktreeScanRuntime
 } from './runtime-worktree-scan-cache'
 import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { createLocalAdminFingerprintVerifier } from './repo-worktree-admin-fingerprint'
+import { isWorktreeAdminWatchLive } from './worktree-scan-admin-budget'
+import {
+  createLocalAdminFingerprintVerifier,
+  skipsOversizedAdminProbe
+} from './repo-worktree-admin-fingerprint'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import { scanLocalRepoWorktreesForResolution } from './repo-worktree-resolution-scan'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -46,8 +50,9 @@ import {
   worktreeCatalogHygienePlan
 } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
 import type { Store } from '../../../persistence/loading-store/store'
-import { SUPERSEDED_SCAN_RESCANS } from '../../../ipc/worktrees/listing/overtaken-scan-rerun'
+import { SUPERSEDED_SCAN_RESCANS } from '../../../workspaces/catalog/overtaken-scan-rerun'
 
+const WATCHED_LARGE_REPO_TTL_MS = 60_000
 const TRANSIENT_FAILURE_BACKOFF_MIN_MS = 30_000
 const FAILURE_BACKOFF_DURATION_MULTIPLIER = 4
 const MAX_FAILURE_BACKOFF_MS = MAX_UNAVAILABLE_ROOT_BACKOFF_MS
@@ -115,14 +120,26 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     const adminVerifier = gitOptions.wslDistro
       ? undefined
       : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
-    const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
+    const extendIfWatched =
+      adminVerifier &&
+      ttlMs < WATCHED_LARGE_REPO_TTL_MS &&
+      !claimsHygiene &&
+      known?.current &&
+      !known.latestScanFailed &&
+      skipsOversizedAdminProbe(known.observation)
+    // The minimum staggered ceiling is 225s, so the watch lookup below replaces this check under 60s.
+    const verifier =
+      adminVerifier && (extendIfWatched || ttlMs < adminVerifier.ceilingMs)
+        ? adminVerifier
+        : undefined
     const store = this.store
     const { observation, superseded } = await readWorktreeCatalog(
       repo,
       runtimeKey,
       {
         kind: 'runtime',
-        maxAgeMs: ttlMs,
+        maxAgeMs:
+          extendIfWatched && isWorktreeAdminWatchLive(repo.id) ? WATCHED_LARGE_REPO_TTL_MS : ttlMs,
         reusesFailure: true,
         failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
         // Readers that joined an overtaken scan follow current truth, within the detected listing's bound.

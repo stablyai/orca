@@ -8,7 +8,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
-import { useBotCreateHost, type BotCreateHost } from './bot-create-hosts'
+import { useBotCreateHost, type BotCreateHost } from './create/bot-create-hosts'
 import { openRemoteOfferBot, type BotOfferRoute } from './bot-offer-acceptance'
 import { useNewBotShare, type NewBotShareChoice } from './NewBotSharePicker'
 
