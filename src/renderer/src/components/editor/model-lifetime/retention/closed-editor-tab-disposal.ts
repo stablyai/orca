@@ -12,7 +12,10 @@ import {
   type MonacoModelRegistry,
   type DisposableMonacoModel
 } from '../../diff/monaco-view/diff-monaco-model-disposal'
-import { toEditorModelUriWith, type EditorModelUriFactory } from '../identity/editor-model-uri-core'
+import {
+  toEditorModelUriWith,
+  type EditorModelUriFactory
+} from '@/lib/editor/monaco/editor-model-uri-core'
 import {
   isKeptEditorBufferView,
   type EditorBufferKeptRecords

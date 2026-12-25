@@ -27,7 +27,7 @@ import type { TerminalRecord as Terminal } from '../terminal/session/inventory/m
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionHeaderMenuTarget } from './mobile-header-menu-target'
 import type { MobileSessionFoundationModel } from './use-mobile-session-foundation'
-import { createBotItemsPageSlot } from '../bots/bot-items-page-host'
+import { createBotItemsPageSlot } from '../bots/items/bot-items-page-host'
 
 export function useMobileSessionScreenState(
   scope: Pick<MobileSessionFoundationModel, 'worktreeId' | 'initialCreateWarning'>

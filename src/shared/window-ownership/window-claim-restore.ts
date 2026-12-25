@@ -19,11 +19,11 @@ import {
   type WorkspaceIdentity
 } from './window-claims'
 import { promoteNonFloatingPrimary } from './window-claim-mutations'
-import { remapLocalWorkspacePayload } from './window-claim-workspace-migration'
+import { localWorkspaceIdRemap, remapWindowPayload } from './window-claim-workspace-migration'
 
 export type RestorableWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
 
-/** Structural subset of P4's PersistedWindowRecord so restore pruning stays Electron-free. */
+/** Structural subset of PersistedWindowRecord so restore pruning stays Electron-free. */
 export type PersistedOwnershipWindowRecord = {
   readonly windowKey: string
   readonly kind: RestorableWindowKind
@@ -123,7 +123,7 @@ export function isWindowClaimRestorable(
     return false
   }
 
-  // W11: floating terminal ownership ("last window that opened it") never survives close/restore.
+  // Floating terminal ownership ("last window that opened it") never survives close/restore.
   if (
     isFloatingTerminalWindowClaim(claim) ||
     claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID
@@ -196,7 +196,7 @@ export function pruneRestoredWindowClaims(
         prunedWindowKeys.push(record.windowKey)
         continue
       }
-      // K1: any sidebar window holding a bot claim restores before pure workspace windows so bot homes reserve first.
+      // Any sidebar window holding a bot claim restores before pure workspace windows so bot homes reserve first.
       if (decoded.claims.some((claim) => claim.kind === 'bot')) {
         botRecords.push({ record, kind: record.kind, decoded })
       } else {
@@ -211,7 +211,7 @@ export function pruneRestoredWindowClaims(
   const restoredWindowKeys = new Set<string>()
   const claimedItems = new Set<ClaimItemIdentity>()
 
-  // K1: reserve every restorable bot home across all saved windows before filtering workspace claims.
+  // Reserve every restorable bot home across all saved windows before filtering workspace claims.
   for (const { decoded } of botRecords) {
     for (const claim of decoded.claims) {
       if (claim.kind === 'bot' && isWindowClaimRestorable(claim, catalog)) {
@@ -229,7 +229,7 @@ export function pruneRestoredWindowClaims(
   for (const { record, kind: recordKind, decoded } of ordered) {
     const remapped =
       catalog.migratedLocalWorktreeIds && catalog.migratedLocalWorktreeIds.size > 0
-        ? remapLocalWorkspacePayload(decoded, catalog.migratedLocalWorktreeIds)
+        ? remapWindowPayload(decoded, localWorkspaceIdRemap(catalog.migratedLocalWorktreeIds))
         : { payload: decoded, changed: false }
     const payload = remapped.payload
 

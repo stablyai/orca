@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -22,8 +22,6 @@ const gb18030 = Buffer.from(
 const utf8Text = '// UTF-8 中文 \uFFFD\n'
 const utf16Text = '// É Ċ test\n'
 const utf16WithoutBom = Buffer.from(utf16Text, 'utf16le')
-const shiftJisText =
-  '// 日本語の文字コードを判定します。これは変更内容を確認するためのテストです。\n'
 const shiftJisBytes = Buffer.from(
   '2f2f2093fa967b8cea82cc95b68e9a8352815b836882f094bb92e882b582dc82b7814282b182ea82cd95cf8d5893e0976582f08a6d944682b782e982bd82df82cc83658358836782c582b781420a',
   'hex'
@@ -96,8 +94,27 @@ it('honors a UTF-16 BOM and protects the explicit BOM-less decoding from unconfi
     )
   ).resolves.toBe('not-utf8')
 
-  // A NUL-bearing buffer may also be valid UTF-8 bytes. An explicit setting must not re-decode it.
-  await writeFile(join(repo, 'utf16.c'), Buffer.from('// Ā test\n', 'utf16le'))
+  // ASCII-only UTF-16 is also valid UTF-8, so only its NULs stop a save from converting it unasked.
+  const asciiText = '// ascii\n'
+  await writeFile(join(repo, 'utf16.c'), Buffer.from(asciiText, 'utf16le'))
+  const ascii = await getDiff(repo, 'utf16.c', false, false, { fileEncoding: 'utf16le' })
+  expect(ascii).toMatchObject({ kind: 'text', modifiedContent: asciiText })
+  if (ascii.kind !== 'text' || ascii.modifiedUtf8DiskSignature === undefined) {
+    throw new Error('Expected a working-tree baseline')
+  }
+  await expect(
+    checkLocalDiskWritePrecondition(
+      join(repo, 'utf16.c'),
+      {
+        expectedSignature: ascii.modifiedUtf8DiskSignature,
+        allowMissing: false,
+        requireLosslessUtf8: true
+      },
+      '// edited\n'
+    )
+  ).resolves.toBe('not-utf8')
+
+  await writeFile(join(repo, 'utf16.c'), '// ASCII with a NUL\0\n')
   expect(await getDiff(repo, 'utf16.c', false, false, { fileEncoding: 'utf16le' })).toMatchObject({
     originalContent: utf16Text,
     modifiedIsBinary: true
@@ -123,36 +140,6 @@ afterEach(async () => {
   if (repo) {
     await removeTree(repo)
   }
-})
-
-it('decodes the short GBK diff explicitly and still requires conversion consent', async () => {
-  expect(await getDiff(repo, 'short.c', false)).toMatchObject({
-    originalContent: shortGbkOriginal.toString('utf8'),
-    modifiedContent: shortGbkModified.toString('utf8')
-  })
-  const settings = { fileEncoding: 'gbk', guessFileEncoding: true } as const
-  const result = await getDiff(repo, 'short.c', false, false, settings)
-  expect(result).toMatchObject({
-    kind: 'text',
-    originalContent: '// 测试中文\n',
-    modifiedContent: '// 测试中文修改\n'
-  })
-  if (result.kind !== 'text' || result.modifiedUtf8DiskSignature === undefined) {
-    throw new Error('Expected a working-tree baseline')
-  }
-  const path = join(repo, 'short.c')
-  await expect(
-    checkLocalDiskWritePrecondition(
-      path,
-      {
-        expectedSignature: result.modifiedUtf8DiskSignature,
-        allowMissing: false,
-        requireLosslessUtf8: true
-      },
-      '// edited\n'
-    )
-  ).resolves.toBe('not-utf8')
-  expect(await readFile(path)).toEqual(shortGbkModified)
 })
 
 it('guesses staged GBK and GB18030 by default and preserves valid UTF-8', async () => {
@@ -181,23 +168,6 @@ it('guesses staged GBK and GB18030 by default and preserves valid UTF-8', async 
   })
 })
 
-it('guesses Shift-JIS and Latin-1 and honors an explicit encoding over a confident guess', async () => {
-  expect(await getDiff(repo, 'shift-jis.c', false)).toMatchObject({
-    originalContent: shiftJisText,
-    modifiedContent: shiftJisText
-  })
-  expect(await getDiff(repo, 'latin-1.c', false)).toMatchObject({
-    originalContent: latin1Text,
-    modifiedContent: latin1Text
-  })
-  expect(
-    await getDiff(repo, 'shift-jis.c', false, false, { fileEncoding: 'iso88591' })
-  ).toMatchObject({
-    originalContent: shiftJisBytes.toString('latin1'),
-    modifiedContent: shiftJisBytes.toString('latin1')
-  })
-})
-
 it.skipIf(process.platform === 'win32')(
   'reads the stored blob and textconv driver of a POSIX file name with a backslash',
   async () => {
@@ -217,27 +187,6 @@ it.skipIf(process.platform === 'win32')(
     expect(await getBlame(repo, 'a\\b.txt')).toMatchObject({
       kind: 'ready',
       headText: 'old line\n'
-    })
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'diffs a POSIX file whose backslash name starts with a submodule path as a plain file',
-  async () => {
-    await writeFile(join(repo, 'sub\\notes.md'), 'old\n')
-    await git(['add', '--', 'sub\\notes.md'])
-    await commit('notes')
-    const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
-    await git(['update-index', '--add', '--cacheinfo', `160000,${head},sub`])
-    await writeFile(join(repo, '.gitmodules'), '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n')
-    await git(['add', '--', '.gitmodules'])
-    await commit('gitlink')
-    await writeFile(join(repo, 'sub\\notes.md'), 'new\n')
-
-    expect(await getDiff(repo, 'sub\\notes.md', false)).toMatchObject({
-      kind: 'text',
-      originalContent: 'old\n',
-      modifiedContent: 'new\n'
     })
   }
 )

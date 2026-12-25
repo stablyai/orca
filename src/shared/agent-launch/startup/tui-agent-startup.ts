@@ -17,6 +17,7 @@ import { planHermesStartupQuery } from './hermes-startup-query'
 import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import type { AgentLaunchOptionInputs } from '../../agent-session/options/launch/agent-session-option-launch'
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import { withPlanPowerShellCallOperator } from './powershell-call-operator'
 import { argvPromptSeparator } from './argv-prompt-separator'
@@ -36,7 +37,7 @@ export type AgentStartupPlan = {
   sessionOptions?: Record<string, SessionOptionValue>
 }
 
-type AgentStartupPlanArgs = {
+type AgentStartupPlanArgs = AgentLaunchOptionInputs & {
   agent: TuiAgent
   prompt: string
   cmdOverrides: Partial<Record<TuiAgent, string>>
@@ -45,8 +46,6 @@ type AgentStartupPlanArgs = {
   allowEmptyPromptLaunch?: boolean
   agentArgs?: string | null
   agentEnv?: Record<string, string> | null
-  sessionOptions?: Record<string, SessionOptionValue>
-  sessionOptionsOverrideAgentArgs?: boolean
   /** Remote Linux deploys orca, so skip the local-only orca-ide rename. */
   isRemote?: boolean
   /** Orca types into this launch after start, so a startup update prompt would take that input. */
@@ -78,6 +77,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     shell,
     agentArgs: usesQuery ? null : args.agentArgs,
     sessionOptions: args.sessionOptions,
+    listedEfforts: args.listedEfforts,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
     isRemote: args.isRemote,
     suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt,

@@ -6,7 +6,7 @@ import { useSourceControlWatchConsumers } from '../components/editor/external-ch
 import { useWebSessionTabsSync } from '../runtime/web-session-tabs-sync/use-web-session-tabs-sync'
 import { useVisibleReviewRefreshReporting } from '../store/slices/hosted-review/refresh/use-visible-review-refresh-reporting'
 import { useRemoteHostPRAutoRefreshCadence } from '../store/github/refresh/use-remote-host-pr-auto-refresh-cadence'
-import { useBotPanelMemory } from '../components/bots/use-bot-panel-memory'
+import { useBotPanelMemory } from '../components/bots/panel/use-bot-panel-memory'
 import { LazyBackgroundService } from './LazyBackgroundService'
 
 const GitStatusPolling = lazy(() =>

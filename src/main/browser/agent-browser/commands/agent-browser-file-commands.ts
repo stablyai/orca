@@ -140,7 +140,10 @@ export class AgentBrowserFileCommands {
         // a file the agent reads from disk cannot be.
         assertBrowserPasswordAgentMayRead(target.webContentsId, '`download`')
         await mkdir(path.dirname(savePath), { recursive: true })
-        const claim = this.executor.browserManager.claimNextDownload(target.webContentsId, savePath)
+        const claim = this.executor.browserManager.downloadClaims.claimNext(
+          target.webContentsId,
+          savePath
+        )
         try {
           await this.executor.execAgentBrowser(sessionName, ['click', selector])
           if (!(await withTimeout(claim.started, AGENT_DOWNLOAD_START_TIMEOUT_MS, false))) {

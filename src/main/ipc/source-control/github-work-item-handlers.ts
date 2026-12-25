@@ -21,7 +21,7 @@ import {
   getGitHubRepoConnectionId,
   readGitHubRepoUnlessWslStopped,
   type GitHubRepoScopedArgs
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
 // A sidebar card's issue retry is a background read too, so the refusal can't promise one.
@@ -101,7 +101,7 @@ export function registerGitHubWorkItemHandlers(
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      // A multi-repo Tasks open and the composer fan out across every repo: background (E9).
+      // A multi-repo Tasks open and the composer fan out across every repo: background, so no stopped WSL distro starts.
       return readGitHubRepoUnlessWslStopped(
         store,
         repo,
@@ -161,7 +161,8 @@ export function registerGitHubWorkItemHandlers(
         number: number
         type: 'issue' | 'pr'
         preview?: boolean
-        /** A submit, pasted link or Refresh may start a stopped WSL distro (E9). */
+        speculative?: boolean
+        /** A submit, pasted link or Refresh may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
     ) => {
@@ -174,7 +175,7 @@ export function registerGitHubWorkItemHandlers(
           args.type,
           getGitHubRepoConnectionId(repo),
           getGitHubLocalGitOptionArgs(store, repo)[0],
-          { preview: args.preview === true }
+          { preview: args.preview === true, speculative: args.speculative === true }
         )
       return readGitHubRepoUnlessWslStopped(store, repo, read, {
         wake: args.wakeWslDistro === true
@@ -186,7 +187,7 @@ export function registerGitHubWorkItemHandlers(
         ownerRepo?: GitHubOwnerRepo
         canonical?: boolean
         expectedGhAccount?: GhAccountBinding | null
-        /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro (E9). */
+        /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
     ) => {
@@ -249,7 +250,7 @@ export function registerGitHubWorkItemHandlers(
         status: GitHubPRFile['status']
         headSha: string
         baseSha: string
-        /** A Reload or expand click may start a stopped WSL distro; a section scrolled in may not (E9). */
+        /** A Reload or expand click may start a stopped WSL distro; a section scrolled in may not. */
         wakeWslDistro?: boolean
       }
     ) => {

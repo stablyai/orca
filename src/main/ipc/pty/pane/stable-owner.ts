@@ -9,8 +9,8 @@ import { retireTerminalSurfaceFromPersistence } from '../../../runtime/terminal/
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { getPtySshConnectionId } from '../provider/registry'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { getPtySshConnectionId } from '../../../providers/pty/registry'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 

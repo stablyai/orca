@@ -13,7 +13,7 @@ import {
 import type { WorkspaceSource } from '../../../../../shared/workspace/creation/workspace-source'
 import { isRepoHiddenFromProjects } from '../../../../../shared/project/catalog/hidden-projects'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
+import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
 import {
   currentWindowBotClaims,
   currentWindowProjectClaim,
@@ -33,7 +33,7 @@ export type ScopedWindowComposerModalData = {
   telemetrySource: WorkspaceSource
 }
 
-/** Find the repository registration owned by a project window claim, matching the exact host only (W12). */
+/** Find the repository registration owned by a project window claim, matching the exact host only. */
 export function findProjectWindowRepo(
   repos: readonly Repo[],
   claim: { readonly hostId: ExecutionHostId; readonly repoId: string } | null
