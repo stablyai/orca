@@ -41,11 +41,7 @@ import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
 import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from './hooks/statusline-install'
 import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
-import {
-  buildClaudeHookPluginHooks,
-  publishClaudeHookPlugin,
-  removeClaudeHookPlugin
-} from './hooks/claude-hook-plugin'
+import { publishClaudeHookPlugin, removeClaudeHookPlugin } from './hooks/claude-hook-plugin'
 import {
   applyManagedHooks,
   CLAUDE_HOOK_SETTINGS,
@@ -221,12 +217,7 @@ export class ClaudeHookService {
       writeManagedScript(scriptPath, payload)
     }
     if (options.configDir === undefined) {
-      const merged = nextConfig.hooks ?? {}
-      publishClaudeHookPlugin(this.options.agent, () =>
-        buildClaudeHookPluginHooks(merged, plan, (eventName) =>
-          getInstalledManagedEventHookForms(eventName, scriptPath, this.options.settings, exePath)
-        )
-      )
+      publishClaudeHookPlugin(this.options, nextConfig.hooks ?? {}, plan, scriptPath, exePath)
     }
     // Profiles inherit statusLine from the default-home settings copy.
     if (options.configDir === undefined && plan.statusLine === 'install') {

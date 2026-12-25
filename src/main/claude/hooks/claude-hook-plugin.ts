@@ -10,8 +10,9 @@ import type {
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import { claudeManagedHookForms } from './claude-async-permission-request'
+import { getInstalledManagedEventHookForms } from './claude-managed-event-hook'
 import { CLAUDE_MANAGED_EVENTS, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
-import { hasSameManagedHookInvocation } from './hook-settings'
+import { hasSameManagedHookInvocation, type ClaudeCompatibleHookSettings } from './hook-settings'
 
 const PLUGIN_MANIFEST = {
   name: CLAUDE_HOOK_PLUGIN_NAME,
@@ -49,7 +50,7 @@ export function getClaudeHookPluginDir(userDataPath: string): string {
 }
 
 /** Reuse Orca's merged entries, keeping already-installed managed events when version lookup failed. */
-export function buildClaudeHookPluginHooks(
+function buildClaudeHookPluginHooks(
   merged: NonNullable<HooksConfig['hooks']>,
   plan: ClaudeManagedHookPlan,
   formsFor: (eventName: string) => HookCommandConfig[]
@@ -82,16 +83,23 @@ export function buildClaudeHookPluginHooks(
 
 /** A Claude started with a config folder Orca never hooked loads these through its pane's shell function. */
 export function publishClaudeHookPlugin(
-  agent: AgentHookInstallStatus['agent'],
-  buildHooks: () => HooksConfig['hooks']
+  service: { agent: AgentHookInstallStatus['agent']; settings: ClaudeCompatibleHookSettings },
+  merged: NonNullable<HooksConfig['hooks']>,
+  plan: ClaudeManagedHookPlan,
+  scriptPath: string,
+  exePath: string | null
 ): void {
-  if (agent !== 'claude') {
+  if (service.agent !== 'claude') {
     return
   }
   const root = getClaudeHookPluginDir(getAppEnvironment().getPath('userData'))
   enqueue('publish', async () => {
     await writeHooksJsonAsync(join(root, '.claude-plugin', 'plugin.json'), PLUGIN_MANIFEST)
-    await writeHooksJsonAsync(join(root, 'hooks', 'hooks.json'), { hooks: buildHooks() ?? {} })
+    await writeHooksJsonAsync(join(root, 'hooks', 'hooks.json'), {
+      hooks: buildClaudeHookPluginHooks(merged, plan, (eventName) =>
+        getInstalledManagedEventHookForms(eventName, scriptPath, service.settings, exePath)
+      )
+    })
   })
 }
 
