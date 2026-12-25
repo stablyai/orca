@@ -3,7 +3,7 @@ import { Fragment, useId } from 'react'
 import { ChevronRight, Folder, Workflow } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { RemovalUnsavedFile } from './other-window-unsaved-files'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   DeleteWorktreeChangesFileList,
@@ -32,7 +32,7 @@ export type WorktreeReviewRow = {
   checkState: DeleteWorktreeChangeCheckState | undefined
   preview: DeleteWorktreeDirtyChangePreview | undefined
   ignored: DeleteWorktreeLocalFilesState | undefined
-  unsaved: readonly OpenFile[]
+  unsaved: readonly RemovalUnsavedFile[]
 }
 
 export function formatUncommittedShort(

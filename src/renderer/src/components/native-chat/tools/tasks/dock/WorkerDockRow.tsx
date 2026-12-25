@@ -50,8 +50,10 @@ export type WorkerDockRowView = WorkerDockEntry & {
   activity?: string
   /** What it runs on and has used. */
   facts?: string
-  /** A run that is over: it never counts beside work still listed as open. */
+  /** Work that is over: it never counts beside work still listed as open. */
   ended?: boolean
+  /** It ended before the user's latest send. */
+  seen?: boolean
 }
 
 /** What the user opened in workflow trees, held by the list so windowing never forgets it. */
@@ -150,7 +152,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const state = activity
     ? workerActivityBadgeLabel(activity, t)
     : row
-      ? workerDockStateLabel(t, row.state)
+      ? // Finished work is done; "Idle" is for a worker that could take more.
+        row.ended && !workflow
+        ? workflowStateWord(t, 'done')
+        : workerDockStateLabel(t, row.state)
       : ''
   const workflowSummary = workflow
     ? workerDockWorkflowSummary(
@@ -208,7 +213,6 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           title,
           state:
             workflowSummary?.visible ||
-            // A finished run is done; "Idle" is for a worker that could take more work.
             (workflow && row.state === 'idle' ? workflowStateWord(t, workflow.state) : state),
           failed: row.state === 'failed' || row.state === 'unexpected',
           time: <WorkerDockRowTime row={row} visible={visible} />,
