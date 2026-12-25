@@ -1,0 +1,2068 @@
+diff --git a/src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-calls.ts b/src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-calls.ts
+index e3a143153182a0aadd2db8693b761a6028ad9265..fe97432bcb2a2ec84ada6cd516247921ff3c0e59 100644
+--- a/src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-calls.ts
++++ b/src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-calls.ts
+@@ -8,7 +8,10 @@ import {
+ } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+ import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+ import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
++import type {
++  RuntimeRpcFailure,
++  RuntimeRpcResponse
++} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+ import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
+ import { relayedWslHostConnection } from './relayed-wsl-host-connection'
+ import {
+@@ -38,7 +41,11 @@ import {
+   runtimeEnvironmentChangedFailure,
+   runtimeEnvironmentRevisionFailure
+ } from '../requests/runtime-environment-revision-guard'
+-import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
++import {
++  isRuntimeHostContactRevoked,
++  isRuntimeHostPairingRefused
++} from '../../../../shared/remote-runtime/host-status/runtime-host-status'
++import { relayedWslPairingRefusal } from './relayed-wsl-pairing-refusal'
+ import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
+ import { englishTranslate } from '../../../../shared/i18n/english-translate'
+ import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
+@@ -49,7 +56,7 @@ const DEFAULT_TIMEOUT_MS = 15_000
+  *  `executionHost` and would run the call on itself, so a relay it never vouched for is refused. */
+ export function relayedWslHostRefusal(
+   pairedEnvironmentId: string
+-): { code: string; message: string } | null {
++): RuntimeRpcFailure['error'] | null {
+   if (isRuntimeEnvironmentManuallyDisconnected(pairedEnvironmentId)) {
+     const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+     return {
+@@ -67,6 +74,9 @@ export function relayedWslHostRefusal(
+   if (verified && relays) {
+     return null
+   }
++  if (isRuntimeHostPairingRefused({ snapshot })) {
++    return relayedWslPairingRefusal(snapshot?.blockedReason)
++  }
+   // Only a machine that answered without the relay is too old; one not answering is just offline.
+   const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+   return {
+diff --git a/src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-pairing-refusal.ts b/src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-pairing-refusal.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bad6a26fd7115f4bde4b54f6fbc28978783d2bbe
+--- /dev/null
++++ b/src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-pairing-refusal.ts
+@@ -0,0 +1,35 @@
++import type { RuntimeHostBlockedReason } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
++import { relayedPairingRefusal } from '../../../../shared/remote-runtime/relay/relayed-pairing-refusal'
++import type { RuntimeRpcFailure } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
++import { englishTranslate } from '../../../../shared/i18n/english-translate'
++import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
++
++// The status bar's own words for it, so both places say the same.
++export function relayedWslPairingRefusal(
++  reason: RuntimeHostBlockedReason | undefined
++): RuntimeRpcFailure['error'] {
++  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
++  const [summary, explanation] =
++    reason === 'server-replaced'
++      ? [
++          translate(
++            'auto.components.status.bar.RuntimeHostStatusRow.server_replaced_summary',
++            'This host now runs a different Orca server than the one this computer paired with'
++          ),
++          translate(
++            'auto.components.status.bar.RuntimeHostStatusRow.server_replaced_explanation',
++            'Orca connects to the host as a different SSH user, or its server was reinstalled. In Settings › Remote Orca Servers, open the ⋯ menu on this server and choose Forget…, then connect the SSH host to pair with its current server.'
++          )
++        ]
++      : [
++          translate(
++            'auto.components.status.bar.RuntimeHostStatusRow.access_revoked_summary',
++            'This server revoked access for this computer'
++          ),
++          translate(
++            'auto.components.status.bar.RuntimeHostStatusRow.access_revoked_explanation',
++            'Re-pair with a new pairing link from the server to reconnect.'
++          )
++        ]
++  return relayedPairingRefusal(`${summary}. ${explanation}`)
++}
+diff --git a/src/main/runtime/mobile-desktop-relay/delegated-phone-grants.ts b/src/main/runtime/mobile-desktop-relay/delegated-phone-grants.ts
+index af8c2245fe47ba7b8ce8e907c72059e9c5289ab3..4ec3091adec2ed15fcb972e36ae439b3b43063c0 100644
+--- a/src/main/runtime/mobile-desktop-relay/delegated-phone-grants.ts
++++ b/src/main/runtime/mobile-desktop-relay/delegated-phone-grants.ts
+@@ -13,6 +13,7 @@ import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-d
+ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+ import { pairedDesktopInstanceId } from '../../ipc/runtime-environments/connections/paired-desktop-instance-id'
+ import { relayedPhoneKey, unavailable, type RelayedPhone } from './mobile-desktop-relay-link'
++import { RelayedAccessRefusal } from './relayed-access-refusal'
+ 
+ const SyncResultSchema = lazyZodSchema(() =>
+   z.object({
+@@ -116,11 +117,9 @@ export function relayedGrantOf(
+   const key = relayedPhoneKey(phone)
+   const grant = grants.grants.get(key)
+   if (!grant || grants.refused.has(key)) {
+-    throw unavailable(
+-      runtimeClient
+-        ? 'The server does not accept this computer.'
+-        : 'The server does not accept this phone.'
+-    )
++    throw runtimeClient
++      ? new RelayedAccessRefusal('The server does not accept this computer.')
++      : unavailable('The server does not accept this phone.')
+   }
+   return { grant, refused: grants.refused }
+ }
+diff --git a/src/main/runtime/mobile-desktop-relay/mobile-desktop-relay-link.ts b/src/main/runtime/mobile-desktop-relay/mobile-desktop-relay-link.ts
+index 20d16ec1cbd2d584e3e1622818b3ad7bef079570..92b856d7c116f3062ff8fc7a9d756d93cabc5d6a 100644
+--- a/src/main/runtime/mobile-desktop-relay/mobile-desktop-relay-link.ts
++++ b/src/main/runtime/mobile-desktop-relay/mobile-desktop-relay-link.ts
+@@ -18,6 +18,7 @@ import { PendingRelayedGenerationRegistry } from './relay-generation-cancellatio
+ import { RelayedPhoneReplies } from './relayed-phone-frames'
+ import { phoneWakeFor } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
+ import { RELAYED_WSL_WAKE_BUDGET_MS } from '../../../shared/remote-runtime/relay/relayed-wsl-wake-budget'
++import { relayRefusalCode } from './relayed-access-refusal'
+ 
+ export type OpenedRelayLink = {
+   socket: RemoteRuntimePassthroughSocket
+@@ -87,13 +88,13 @@ export class RelayLink {
+   }
+ 
+   endRequests(error: RemoteRuntimeClientError | null): void {
+-    for (const [id, { redemption }] of this.replies.takeOpenRequests()) {
++    for (const [id, { redemption, method }] of this.replies.takeOpenRequests()) {
+       if (!error) {
+         continue
+       }
+       const reply = () => {
+         const target = redemption?.forwarded === false ? this.environmentId : undefined
+-        this.phone.reply(failure(id, error.code, error.message, target))
++        this.phone.reply(failure(id, relayRefusalCode(error, method), error.message, target))
+       }
+       // Queue overflow can close the link inside send. Wait for its admission verdict.
+       if (redemption?.forwarded === false) {
+diff --git a/src/main/runtime/mobile-desktop-relay/mobile-desktop-relay.ts b/src/main/runtime/mobile-desktop-relay/mobile-desktop-relay.ts
+index 5206bcaa106790bb8beae74e24a96acbd470f2d9..8a24846d4423030ad16c6304a9ec64c7519867aa 100644
+--- a/src/main/runtime/mobile-desktop-relay/mobile-desktop-relay.ts
++++ b/src/main/runtime/mobile-desktop-relay/mobile-desktop-relay.ts
+@@ -34,6 +34,7 @@ import {
+   withRelayedDesktopDefaults,
+   type RelayedDesktopDefaults
+ } from './relayed-phone-frames'
++import { relayRefusalCode } from './relayed-access-refusal'
+ 
+ const RELAY_CONNECT_TIMEOUT_MS = PHONE_RELAY_CONNECT_BUDGET_MS
+ 
+@@ -63,7 +64,7 @@ export class MobileDesktopRelay {
+       options.relayedPhoneServers
+     )
+     this.runtimeHosts = new RuntimeClientHostWatch(options, this.links, this.grants, (link, why) =>
+-      this.endLink(link, unavailable(why))
++      this.endLink(link, why)
+     )
+     this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
+       this.retireEnvironment(environmentId)
+@@ -104,7 +105,8 @@ export class MobileDesktopRelay {
+     } catch (error) {
+       const refusal = relayError(error, 'The server connection was reset.')
+       const target = redeem ? environmentId : undefined
+-      return phone.reply(failure(request.id, refusal.code, refusal.message, target), request.method)
++      const code = relayRefusalCode(refusal, request.method)
++      return phone.reply(failure(request.id, code, refusal.message, target), request.method)
+     }
+     if (!this.binaryLanes.claim(link, request)) {
+       return
+diff --git a/src/main/runtime/mobile-desktop-relay/relayed-access-refusal.ts b/src/main/runtime/mobile-desktop-relay/relayed-access-refusal.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e62a5c2fddad7df9afb32c87258eae32630eb491
+--- /dev/null
++++ b/src/main/runtime/mobile-desktop-relay/relayed-access-refusal.ts
+@@ -0,0 +1,19 @@
++import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
++
++/** Retryable, unlike a refusal: the list may be readable again in a moment. */
++export const RELAYED_HOSTS_UNREADABLE =
++  'The computer relaying this connection cannot read its hosts right now.'
++
++/** The host or this desktop no longer serves a paired computer: its terminals must not retry. */
++export class RelayedAccessRefusal extends RemoteRuntimeClientError {
++  constructor(message: string) {
++    super('remote_runtime_unavailable', message)
++  }
++}
++
++/** Terminals only: other calls read `forbidden` as a phone-scope pairing. */
++export function relayRefusalCode(error: RemoteRuntimeClientError, method?: string): string {
++  return error instanceof RelayedAccessRefusal && method === 'terminal.multiplex'
++    ? 'forbidden'
++    : error.code
++}
+diff --git a/src/main/runtime/mobile-desktop-relay/relayed-computer-refusal.test.ts b/src/main/runtime/mobile-desktop-relay/relayed-computer-refusal.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc0b4c81b4c91940c83b989d24fc98cf17b91404
+--- /dev/null
++++ b/src/main/runtime/mobile-desktop-relay/relayed-computer-refusal.test.ts
+@@ -0,0 +1,81 @@
++// A paired computer's terminals stop retrying once access is gone; its other calls stay retryable.
++import { expect, it, vi } from 'vitest'
++import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
++import type { DelegatedPhoneGrantCache } from './delegated-phone-grant-cache'
++import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
++import { RelayLink } from './mobile-desktop-relay-link'
++import { relayRefusalCode } from './relayed-access-refusal'
++import { openRelayedPhoneSocket } from './relayed-phone-socket'
++import { RuntimeClientHostWatch } from './runtime-client-host-watch'
++
++vi.mock('../../../shared/remote-runtime/remote-runtime-passthrough-socket', () => ({
++  openRemoteRuntimePassthroughSocket: async () => {
++    throw new RemoteRuntimeClientError('unauthorized', 'revoked')
++  }
++}))
++vi.mock('../../../shared/remote-runtime/pairing/paired-runtime-connection', () => ({
++  pairedRuntimeConnectionFromOffer: () => ({})
++}))
++
++const host: MobileDesktopRelayHost = {
++  environmentId: 'wsl-1',
++  fence: '1\0rt_host',
++  pairing: { v: 2, endpoint: 'ws://127.0.0.1:6769', deviceToken: 'tok', publicKeyB64: 'pub' }
++}
++
++function computerLink(): RelayLink {
++  return new RelayLink(
++    host.environmentId,
++    {
++      delegatedScope: 'runtime',
++      connectionId: 'conn-1',
++      deviceId: 'device-1',
++      deviceToken: 'device-token',
++      clientCapabilities: () => [],
++      reply: () => {},
++      sendBinary: () => true
++    },
++    () => 1,
++    // Never opened here: only the refusals are under test.
++    () => new Promise(() => {})
++  )
++}
++
++function openRevoked(): Promise<unknown> {
++  return openRelayedPhoneSocket(
++    computerLink(),
++    host,
++    { token: 't', deviceId: 'host-device-1' },
++    { refused: new Set() },
++    () => true,
++    () => {}
++  )
++}
++
++function openHostNotItsOwn(): Promise<unknown> {
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal reads only these members.
++  const hosts = {
++    isOwnWslHost: async () => false,
++    onStatusChanged: () => () => {},
++    onCatalogChanged: () => () => {}
++  } as unknown as MobileDesktopRelayHosts
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before any grant is asked for.
++  const grants = {} as DelegatedPhoneGrantCache
++  return new RuntimeClientHostWatch({ hosts }, new Map(), grants, () => {}).grantForOpen(
++    computerLink(),
++    host,
++    () => true
++  )
++}
++
++it.each([
++  ['the host revoked it', openRevoked],
++  ['the host is not one of the computer’s own', openHostNotItsOwn]
++])('answers only a terminal request `forbidden` when %s', async (_why, open) => {
++  const error = await open().catch((refusal: unknown) => refusal)
++  if (!(error instanceof RemoteRuntimeClientError)) {
++    throw new Error('the open was not refused')
++  }
++  expect(relayRefusalCode(error, 'terminal.multiplex')).toBe('forbidden')
++  expect(relayRefusalCode(error, 'status.get')).toBe('remote_runtime_unavailable')
++})
+diff --git a/src/main/runtime/mobile-desktop-relay/relayed-phone-replies.ts b/src/main/runtime/mobile-desktop-relay/relayed-phone-replies.ts
+index 77ea9bce9f0f3d223cc466e3f4e6b1d1ba587f6c..37d24aaf2e16c5cb9b5ed28cbcd7b4a019b2f333 100644
+--- a/src/main/runtime/mobile-desktop-relay/relayed-phone-replies.ts
++++ b/src/main/runtime/mobile-desktop-relay/relayed-phone-replies.ts
+@@ -153,7 +153,7 @@ export class RelayedPhoneReplies {
+     this.finishHooks.set(requestId, hook)
+   }
+ 
+-  takeOpenRequests(): [string, { redemption?: RelayRedemption }][] {
++  takeOpenRequests(): [string, { redemption?: RelayRedemption; method?: string }][] {
+     const requests = [...this.openRequests].filter(([, open]) => !open.swallow)
+     for (const open of this.openRequests.values()) {
+       open.cancel?.()
+diff --git a/src/main/runtime/mobile-desktop-relay/relayed-phone-socket.ts b/src/main/runtime/mobile-desktop-relay/relayed-phone-socket.ts
+index de637b2f621d15425abdb9857b4f777fc02fa69f..e50310c6154dc2c7b563296cb8c21b837cd9a126 100644
+--- a/src/main/runtime/mobile-desktop-relay/relayed-phone-socket.ts
++++ b/src/main/runtime/mobile-desktop-relay/relayed-phone-socket.ts
+@@ -11,6 +11,7 @@ import {
+   type OpenedRelayLink
+ } from './mobile-desktop-relay-link'
+ import type { MobileDesktopRelayHost } from './mobile-desktop-relay-hosts'
++import { RelayedAccessRefusal } from './relayed-access-refusal'
+ 
+ export async function openRelayedPhoneSocket(
+   link: RelayLink,
+@@ -54,11 +55,9 @@ export async function openRelayedPhoneSocket(
+     if (error instanceof RemoteRuntimeClientError && error.code === 'unauthorized') {
+       // Retrying revoked tokens would repeatedly raise the host unpaired-device prompt.
+       grants.refused.add(relayedPhoneKey(link.phone))
+-      throw unavailable(
+-        relayedClientAudience(link.phone) === 'computer'
+-          ? 'The server revoked this computer.'
+-          : 'The server revoked this phone.'
+-      )
++      throw relayedClientAudience(link.phone) === 'computer'
++        ? new RelayedAccessRefusal('The server revoked this computer.')
++        : unavailable('The server revoked this phone.')
+     }
+     throw error
+   }
+diff --git a/src/main/runtime/mobile-desktop-relay/runtime-client-host-watch.test.ts b/src/main/runtime/mobile-desktop-relay/runtime-client-host-watch.test.ts
+index ba3e17333e3fa58801fdb8d8a908c89171bec27a..cc950470663be90d007151ec513db5afed06cda6 100644
+--- a/src/main/runtime/mobile-desktop-relay/runtime-client-host-watch.test.ts
++++ b/src/main/runtime/mobile-desktop-relay/runtime-client-host-watch.test.ts
+@@ -1,18 +1,26 @@
+ // A paired desktop/web client's live relay link is cut once its WSL host is hidden or removed, so
+ // the per-call ownership shortcut never outlives the host it vouches for.
+ import { describe, expect, it, vi } from 'vitest'
++import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+ import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
+ import { linkKey, type RelayLink } from './mobile-desktop-relay-link'
++import { RelayedAccessRefusal, relayRefusalCode } from './relayed-access-refusal'
+ import { RuntimeClientHostWatch } from './runtime-client-host-watch'
+ import type { DelegatedPhoneGrantCache } from './delegated-phone-grant-cache'
+ 
+ function rig() {
+   const own = new Set(['wsl'])
++  const list = { unreadable: false }
+   let statusChanged: () => void = () => {}
+   let catalogChanged: () => void = () => {}
+   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these members.
+   const hosts = {
+-    isOwnWslHost: async (environmentId: string) => own.has(environmentId),
++    isOwnWslHost: async (environmentId: string) => {
++      if (list.unreadable) {
++        throw new Error('EBUSY')
++      }
++      return own.has(environmentId)
++    },
+     onStatusChanged: (listener: () => void) => {
+       statusChanged = listener
+       return () => {}
+@@ -32,13 +40,14 @@ function rig() {
+     links.set(linkKey(connectionId, 'wsl'), link)
+     return link
+   }
+-  const end = vi.fn((link: RelayLink) => {
++  const end = vi.fn((link: RelayLink, _error: RemoteRuntimeClientError) => {
+     links.delete(linkKey(link.phone.connectionId, link.environmentId))
+   })
+   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this watch never syncs grants.
+   const watch = new RuntimeClientHostWatch({ hosts }, links, {} as DelegatedPhoneGrantCache, end)
+   return {
+     own,
++    list,
+     links,
+     open,
+     end,
+@@ -61,11 +70,24 @@ describe('RuntimeClientHostWatch', () => {
+       // While the link lives the shortcut still answers; the next event cuts it.
+       await expect(r.watch.owns('wsl', 'client')).resolves.toBe(true)
+       r[event]()
+-      await vi.waitFor(() => expect(r.end).toHaveBeenCalledWith(client, expect.any(String)))
++      await vi.waitFor(() =>
++        expect(r.end).toHaveBeenCalledWith(client, expect.any(RelayedAccessRefusal))
++      )
+       expect(r.end).toHaveBeenCalledTimes(1)
+       expect(r.links.has(linkKey('phone', 'wsl'))).toBe(true)
+       // With the link gone, admission reads the host list again and refuses.
+       await expect(r.watch.owns('wsl', 'client')).resolves.toBe(false)
+     }
+   )
++
++  it('cuts a client’s link retryably while the host list can’t be read', async () => {
++    const r = rig()
++    r.open('client', true)
++    r.list.unreadable = true
++    r.catalogChanged()
++    await vi.waitFor(() => expect(r.end).toHaveBeenCalledTimes(1))
++    expect(relayRefusalCode(r.end.mock.calls[0]![1], 'terminal.multiplex')).toBe(
++      'remote_runtime_unavailable'
++    )
++  })
+ })
+diff --git a/src/main/runtime/mobile-desktop-relay/runtime-client-host-watch.ts b/src/main/runtime/mobile-desktop-relay/runtime-client-host-watch.ts
+index 485968a8690d3a9a7fe7971e59f520990640428b..0ae8b570372373f02803e508cc799f0370c38741 100644
+--- a/src/main/runtime/mobile-desktop-relay/runtime-client-host-watch.ts
++++ b/src/main/runtime/mobile-desktop-relay/runtime-client-host-watch.ts
+@@ -1,3 +1,4 @@
++import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+ import { RelayedClientRefusal } from '../../../shared/remote-runtime/relay/relayed-client-audience'
+ import {
+   UnreadableRelayedDevicesError,
+@@ -14,6 +15,7 @@ import {
+   unavailable,
+   type RelayLink
+ } from './mobile-desktop-relay-link'
++import { RelayedAccessRefusal, RELAYED_HOSTS_UNREADABLE } from './relayed-access-refusal'
+ 
+ const NOT_OWN_WSL_HOST = 'Only this computer’s own WSL hosts are relayed to paired clients.'
+ 
+@@ -33,7 +35,7 @@ export class RuntimeClientHostWatch {
+     },
+     private readonly links: ReadonlyMap<string, RelayLink>,
+     private readonly grants: DelegatedPhoneGrantCache,
+-    private readonly end: (link: RelayLink, message: string) => void
++    private readonly end: (link: RelayLink, error: RemoteRuntimeClientError) => void
+   ) {
+     const { hosts } = options
+     this.hosts = hosts
+@@ -54,7 +56,8 @@ export class RuntimeClientHostWatch {
+   }
+ 
+   /** A client's live link passed the full check when it opened (and is cut when that changes),
+-   *  so per-call admission reads the host list only before its first link. */
++   *  so per-call admission reads the host list only before its first link. Rejects, retryably,
++   *  while that list can't be read. */
+   owns(environmentId: string, connectionId?: string): Promise<boolean> {
+     const link = connectionId ? this.links.get(linkKey(connectionId, environmentId)) : undefined
+     return link?.phone.delegatedScope === 'runtime'
+@@ -73,7 +76,7 @@ export class RuntimeClientHostWatch {
+       phone.delegatedScope === 'runtime' &&
+       !(await link.setup.within(this.read(host.environmentId)))
+     ) {
+-      throw unavailable(NOT_OWN_WSL_HOST)
++      throw new RelayedAccessRefusal(NOT_OWN_WSL_HOST)
+     }
+     // One budget covers the whole open, so a phone's open still answers in time.
+     const synced = await link.setup
+@@ -97,8 +100,19 @@ export class RuntimeClientHostWatch {
+     return relayedGrantOf(synced, phone)
+   }
+ 
+-  private read(environmentId: string): Promise<boolean> {
+-    return this.hosts.isOwnWslHost?.(environmentId).catch(() => false) ?? Promise.resolve(false)
++  private async read(environmentId: string): Promise<boolean> {
++    try {
++      return (await this.hosts.isOwnWslHost?.(environmentId)) ?? false
++    } catch {
++      throw unavailable(RELAYED_HOSTS_UNREADABLE)
++    }
++  }
++
++  private async refusalFor(environmentId: string): Promise<RemoteRuntimeClientError | null> {
++    return this.read(environmentId).then(
++      (own) => (own ? null : new RelayedAccessRefusal(NOT_OWN_WSL_HOST)),
++      (error: RemoteRuntimeClientError) => error
++    )
+   }
+ 
+   // One pass at a time; a trigger during it runs one more pass after.
+@@ -112,8 +126,12 @@ export class RuntimeClientHostWatch {
+       do {
+         this.checkAgain = false
+         for (const link of this.links.values()) {
+-          if (link.phone.delegatedScope === 'runtime' && !(await this.read(link.environmentId))) {
+-            this.end(link, NOT_OWN_WSL_HOST)
++          const refusal =
++            link.phone.delegatedScope === 'runtime'
++              ? await this.refusalFor(link.environmentId)
++              : null
++          if (refusal) {
++            this.end(link, refusal)
+           }
+         }
+       } while (this.checkAgain)
+diff --git a/src/main/runtime/rpc/server/runtime-client-relay-admission.test.ts b/src/main/runtime/rpc/server/runtime-client-relay-admission.test.ts
+index dde0dd079d8c3257be6c1d67a183d2a4ea4f6739..3480d9a2d7928f0973ce0d56d90f78265598720b 100644
+--- a/src/main/runtime/rpc/server/runtime-client-relay-admission.test.ts
++++ b/src/main/runtime/rpc/server/runtime-client-relay-admission.test.ts
+@@ -169,6 +169,15 @@ describe('relay admission for paired clients', () => {
+     }
+   })
+ 
++  it('refuses retryably, relaying nothing, while this computer cannot read its host list', async () => {
++    const { registry, forward, isOwnWslHost, call } = desktop()
++    const laptop = registry.addDevice('Laptop', 'runtime')
++    isOwnWslHost.mockRejectedValueOnce(new Error('EBUSY'))
++    expect(outcomeOf(await call(laptop, 'test.workspace', OWN_WSL), forward)).toBe(
++      'refused:remote_runtime_unavailable'
++    )
++  })
++
+   it('never relays a token-only socket, or from a desktop that does not relay', async () => {
+     const plain = desktop()
+     const laptop = plain.registry.addDevice('Laptop', 'runtime')
+diff --git a/src/main/runtime/rpc/server/runtime-client-relay-admission.ts b/src/main/runtime/rpc/server/runtime-client-relay-admission.ts
+index f932fe969588348c92a8807a2844b199f89a1ae5..ced5aa56860ee15f80da4855b0630da6cec6f3ed 100644
+--- a/src/main/runtime/rpc/server/runtime-client-relay-admission.ts
++++ b/src/main/runtime/rpc/server/runtime-client-relay-admission.ts
+@@ -2,6 +2,7 @@ import { z } from 'zod'
+ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+ import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+ import type { RpcMethodShare } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
++import { RELAYED_HOSTS_UNREADABLE } from '../../mobile-desktop-relay/relayed-access-refusal'
+ import { denyRpcMethodForCaller, type RpcCallerScope } from '../callers/rpc-caller-scope'
+ import type { RpcMethodPermission } from '../callers/rpc-method-permission'
+ import type { RpcRequest } from '../core'
+@@ -93,7 +94,18 @@ export async function admitRuntimeClientRelay(
+     return forbidden('Change this setting from the Orca desktop app.')
+   }
+   // Last, after every cheap check: only this computer's own WSL hosts, never another server.
+-  if (!(await input.isOwnWslHost(target.environmentId).catch(() => false))) {
++  let own: boolean
++  try {
++    own = await input.isOwnWslHost(target.environmentId)
++  } catch {
++    // Unread, not disowned: still refused, but the client may ask again.
++    return {
++      kind: 'refused',
++      code: 'remote_runtime_unavailable',
++      message: RELAYED_HOSTS_UNREADABLE
++    }
++  }
++  if (!own) {
+     return forbidden('Only this computer’s own WSL hosts are relayed to paired clients')
+   }
+   return { kind: 'relay', environmentId: target.environmentId }
+diff --git a/src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx b/src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx
+index 89965f230fe3274dd704ab99ae55adc9b14c2fdf..de762dc6af4e95fa8705a686e3cfd052ff48a418 100644
+--- a/src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx
++++ b/src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx
+@@ -157,7 +157,7 @@ export function TerminalPaneLazyOverlays({
+                         // Why the held pane's own retry: the card keeps "Retrying…" until it is known.
+                         return (
+                           transport?.retryPaneOwner?.() ??
+-                          Promise.resolve(transport?.retryRecovery?.() ?? false)
++                          Promise.resolve(transport?.retryRecovery?.(true) ?? false)
+                         )
+                       }
+                     : undefined
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-transport.ts b/src/renderer/src/components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-transport.ts
+index db4ab5cfeb7b4ea9dff66871d1939cf04beb0a8c..5c74a7dfc58441315611bfb1912b50978bba16b4 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-transport.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-transport.ts
+@@ -234,7 +234,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
+       : {}),
+     getConnectionId: () => (bridged() ? null : inner.getConnectionId?.()),
+     ownsRecovery: () => (bridged() ? false : (inner.ownsRecovery?.() ?? false)),
+-    retryRecovery: () => (bridged() ? false : (inner.retryRecovery?.() ?? false)),
++    retryRecovery: (askedByUser) =>
++      bridged() ? false : (inner.retryRecovery?.(askedByUser) ?? false),
+     reopenAfterHostReturned: () => !bridged() && (inner.reopenAfterHostReturned?.() ?? false),
+     setOutputPaused: (paused, replayNeeded) => {
+       if (!bridged()) {
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts b/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
+index 9a09cbe963d4bc60b430e8e06d80cb734f490965..cd4853075507adf19a62fea02de3e7649344c936 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
+@@ -173,6 +173,8 @@ export type PtyTransportRecoveryState = {
+   cause?: PtyRecoveryCause
+   /** A retry is parked for an outside trigger; nothing retries on its own until then. */
+   waiting?: true
++  /** Why the user's last try failed, or the pairing was refused, once the pane stops retrying. */
++  failure?: string
+   /** Why a parked pane waits, when the reason has its own copy: the host's terminal has no process. */
+   waitReason?: 'no-pty'
+   phase:
+@@ -269,7 +271,7 @@ export type PtyTransport = {
+   isConnected: () => boolean
+   getRecoveryState?: () => PtyTransportRecoveryState
+   /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
+-  retryRecovery?: () => boolean
++  retryRecovery?: (askedByUser?: boolean) => boolean
+   /** A held pane's Retry; null when none is armed. */
+   retryPaneOwner?: () => Promise<PaneOwnerRetryOutcome> | null
+   /**
+@@ -277,8 +279,8 @@ export type PtyTransport = {
+    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
+    */
+   reopenAfterHostReturned?: () => boolean
+-  /** The pane was shown: wake a terminal its host slept, as a key typed into it does. */
+-  wakeForUse?: () => void
++  /** The pane was shown, or Reconnect clicked: wake a terminal its host slept, as a key typed into it does. */
++  wakeForUse?: (askedToReconnect?: boolean) => void
+   /** True while the transport has a retry armed or parked; pane-level remounts must defer to it. */
+   ownsRecovery?: () => boolean
+   /** Typed input the host has not applied yet, which a remount would discard. */
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-relayed-host-pairing.test.tsx b/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-relayed-host-pairing.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab1e95b4795c37924d7773700af67425dfbf2ead
+--- /dev/null
++++ b/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-relayed-host-pairing.test.tsx
+@@ -0,0 +1,50 @@
++// @vitest-environment happy-dom
++import { act, cleanup, renderHook } from '@testing-library/react'
++import { afterEach, beforeEach, expect, it, vi } from 'vitest'
++import { useAppStore } from '@/store'
++import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
++import type { RuntimeHostStatusSnapshot } from '../../../../../../../shared/remote-runtime/host-status/runtime-host-status'
++import { useRelayedHostPairing } from './use-relayed-host-pairing'
++import { useRetryPanesWhenWslHostReturns } from './use-wsl-host-return-retry'
++
++const relayedHost = 'relayed-wsl:windows:wsl%3AUbuntu'
++
++function computerAnswers(snapshot: Partial<RuntimeHostStatusSnapshot>): void {
++  useAppStore.getState().setRuntimeEnvironmentStatus('windows', {
++    status: null,
++    checkedAt: 1,
++    snapshot: {
++      environmentId: 'windows',
++      pairingRevision: 1,
++      sequence: 1,
++      checkedAt: 1,
++      status: null,
++      verification: 'checking',
++      transport: 'unknown',
++      ...snapshot
++    }
++  })
++}
++
++beforeEach(() => {
++  useAppStore.setState(useAppStore.getInitialState(), true)
++  useAppStore.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'windows' })])
++})
++afterEach(cleanup)
++
++it('retries the panes of a WSL host once its computer, which revoked access, accepts this one again', () => {
++  const retryRecovery = vi.fn(() => true)
++  const panes = {
++    current: new Map([[1, { retryRecovery, getRuntimeEnvironmentId: () => relayedHost }]])
++  }
++  computerAnswers({ verification: 'blocked', blockedReason: 'access-revoked' })
++  renderHook(() => {
++    const { state, refused } = useRelayedHostPairing(relayedHost)
++    useRetryPanesWhenWslHostReturns(relayedHost, state, refused, panes)
++  })
++  act(() => computerAnswers({ verification: 'checking' }))
++  expect(retryRecovery).not.toHaveBeenCalled()
++  act(() => computerAnswers({ verification: 'verified' }))
++  // No argument: an automatic retry, which never starts a stopped host.
++  expect(retryRecovery.mock.calls).toEqual([[]])
++})
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-relayed-host-pairing.ts b/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-relayed-host-pairing.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ecbf399b71b6eb16a5aac403845d311332c74ef8
+--- /dev/null
++++ b/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-relayed-host-pairing.ts
+@@ -0,0 +1,31 @@
++import type { WslHostConnectionState } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
++import { parseRelayedWslHostEnvironmentId } from '../../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
++import {
++  isRuntimeHostPairingRefused,
++  type RuntimeEnvironmentStatus
++} from '../../../../../../../shared/remote-runtime/host-status/runtime-host-status'
++import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
++
++function selectPairing(
++  entry: RuntimeEnvironmentStatus | undefined
++): 'accepted' | 'refused' | undefined {
++  if (isRuntimeHostPairingRefused(entry)) {
++    return 'refused'
++  }
++  return entry?.snapshot?.verification === 'verified' && !entry.snapshot.retired
++    ? 'accepted'
++    : undefined
++}
++
++/** A WSL host on another computer has no state here, so its panes return when that computer accepts this one again. */
++export function useRelayedHostPairing(ownerEnvironmentId: string | null): {
++  state: WslHostConnectionState | undefined
++  refused: boolean
++} {
++  const relayed = ownerEnvironmentId ? parseRelayedWslHostEnvironmentId(ownerEnvironmentId) : null
++  const pairing = useRuntimeHostStatusViewSelector(relayed?.pairedEnvironmentId, selectPairing)
++  return {
++    state: pairing === 'accepted' ? 'ready' : undefined,
++    refused: pairing === 'refused'
++  }
++}
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-wsl-host-return-retry.ts b/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-wsl-host-return-retry.ts
+index 72098b760e6164fb0c1fc579a642018dd817bb9d..68caa701e83dacb59a827303eafa4b9f8ee7ecdf 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-wsl-host-return-retry.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/recovery/wsl/use-wsl-host-return-retry.ts
+@@ -2,6 +2,11 @@ import { useEffect, useRef } from 'react'
+ import type { WslHostConnectionState } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+ import type { PtyTransport } from '../../pty-transport-types'
+ 
++type RetriablePane = Pick<
++  PtyTransport,
++  'getRuntimeEnvironmentId' | 'retryRecovery' | 'reopenAfterHostReturned'
++>
++
+ /** Arms on a stop or while WSL hosts are off and the host is not Ready; fires once that host is Ready. */
+ export function wslHostReturnStep(
+   armedFor: string | null,
+@@ -28,7 +33,7 @@ export function useRetryPanesWhenWslHostReturns(
+   status: WslHostConnectionState | undefined,
+   /** WSL hosts off and the owner host not Ready: its refusals end when it reaches Ready. */
+   refusedUntilReady: boolean,
+-  paneTransports: { readonly current: ReadonlyMap<number, PtyTransport> },
++  paneTransports: { readonly current: ReadonlyMap<number, RetriablePane> },
+   /** Clears the refusal errors from the panes; they are no longer true. */
+   onHostReturned?: () => void
+ ): void {
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx
+index 7ee173f80ba2669030f059c0a5ef8e64f021ea74..25b93e142e454201eda6e763752819b28eaa60e8 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx
+@@ -11,6 +11,7 @@ import {
+   usePublishRemoteServerNoticeShowing,
+   useRemoteServerNoticeClaim
+ } from '../../recovery/server-outage/remote-server-notice-claims'
++import { useRelayedHostPairing } from '../../recovery/wsl/use-relayed-host-pairing'
+ import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
+ import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
+ import {
+@@ -53,8 +54,8 @@ export function createPaneRecoveryReconnect(
+     const retry = (): void => {
+       const transport = getTransport()
+       // Why the wake first: Reconnect is the user's gesture, and only a wake fires a retry parked inside the automatic window.
+-      transport?.wakeForUse?.()
+-      transport?.retryRecovery?.()
++      transport?.wakeForUse?.(true)
++      transport?.retryRecovery?.(true)
+     }
+     // Why connect first: it pairs again, or makes the user's connect, which a pane retry alone does not.
+     if (connectFirstEnvironmentId) {
+@@ -132,11 +133,12 @@ export function TerminalPaneRecoveryPortals({
+     setTerminalError((current) => (current === null ? null : strip(current)))
+     setTerminalErrorsByPaneId((current) => mapPaneTerminalErrors(current, strip))
+   }, [ownerWslDistro, setTerminalError, setTerminalErrorsByPaneId])
++  const relayedPairing = useRelayedHostPairing(ownerEnvironmentId)
+   useRetryPanesWhenWslHostReturns(
+     ownerEnvironmentId,
+-    ownerWslHost?.state,
++    ownerWslHost?.state ?? relayedPairing.state,
+     // A host held back by leftover files dead-ends its panes until it is ready too.
+-    refusingUntilReady || distroToSetAside !== undefined,
++    refusingUntilReady || distroToSetAside !== undefined || relayedPairing.refused,
+     paneTransportsRef,
+     clearHostRefusalErrors
+   )
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalRemoteRuntimeReconnectBanner.tsx b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalRemoteRuntimeReconnectBanner.tsx
+index e51b04fa781e6b635bb01ee36f62bdf4836a27db..5b30ba33019af7482504871fed1f2026bcca259c 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalRemoteRuntimeReconnectBanner.tsx
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalRemoteRuntimeReconnectBanner.tsx
+@@ -10,7 +10,7 @@ import { paneRecoveryCause, remoteRuntimeRecoveryCopy } from './remote-runtime-r
+ import { useRecoveryServerDetails } from '../../recovery/server-outage/remote-server-outage'
+ 
+ type BannerProps = {
+-  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting' | 'waitReason'>
++  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting' | 'waitReason' | 'failure'>
+   serverName: string
+   onReconnect: () => void
+   downSince?: number | null
+@@ -126,10 +126,13 @@ export function TerminalRemoteRuntimeReconnectBanner({
+           'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedTitle',
+           'Remote runtime disconnected'
+         )}
+-        body={t(
+-          'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
+-          'Automatic retries stopped. Reconnect to resume this terminal session.'
+-        )}
++        body={
++          recovery.failure ??
++          t(
++            'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
++            'Automatic retries stopped. Reconnect to resume this terminal session.'
++          )
++        }
+         tailscaleHost={tailscaleHost}
+         action={reconnectAction(onReconnect, t)}
+       />
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/pane-reconnect-user-gesture.test.ts b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/pane-reconnect-user-gesture.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f5a275009e30b51daadd100dd9c201146b84380
+--- /dev/null
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/pane-reconnect-user-gesture.test.ts
+@@ -0,0 +1,14 @@
++import { expect, it } from 'vitest'
++import type { PtyTransport } from '../../pty-transport-types'
++import { createPaneRecoveryReconnect } from './TerminalPaneRecoveryPortals'
++
++it('marks Reconnect as asked by the user, so it may start an idle-stopped host', () => {
++  const calls: string[] = []
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Reconnect only wakes and retries it.
++  const transport = {
++    wakeForUse: (asked?: boolean) => calls.push(`wake ${asked}`),
++    retryRecovery: (asked?: boolean) => calls.push(`retry ${asked}`)
++  } as unknown as PtyTransport
++  createPaneRecoveryReconnect(() => transport, null)()
++  expect(calls).toEqual(['wake true', 'retry true'])
++})
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport-retirement.test.ts b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport-retirement.test.ts
+index 6cc694ab28fdfb2b3fc4c6c9b5c5254ab2bda558..5c042c97a8b1f95ad86ac8033b0d686d43a62a43 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport-retirement.test.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport-retirement.test.ts
+@@ -5,7 +5,10 @@ import {
+ } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+ import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+-import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
++import {
++  createRemoteRuntimeTransportMocks,
++  readyHostSessionInventoryResponse
++} from '../remote/remote-runtime-pty-transport-test-harness'
+ import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
+ 
+ vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({ tabsByWorktree: {} }) } }))
+@@ -25,7 +28,12 @@ const bridge = createRemoteRuntimeTransportMocks({
+ beforeEach(bridge.resetRemoteRuntimeTransport)
+ afterEach(() => vi.unstubAllGlobals())
+ 
+-async function createPane(environmentId = wsl, hydrated = true, tabId = 'tab-1') {
++async function createPane(
++  environmentId = wsl,
++  hydrated = true,
++  tabId = 'tab-1',
++  trustWorktreeId?: string
++) {
+   const { replaceRuntimeEnvironmentRevisions: publish, runtimeEnvironmentLifetime } =
+     await import('@/runtime/rpc/environment-revisions/runtime-environment-revision')
+   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+@@ -33,7 +41,8 @@ async function createPane(environmentId = wsl, hydrated = true, tabId = 'tab-1')
+   const transport = createRemoteRuntimePtyTransport(environmentId, {
+     worktreeId: 'wt-1',
+     tabId,
+-    leafId: 'pane:1'
++    leafId: 'pane:1',
++    trustWorktreeId
+   })
+   const replaceParent = () => publish([host], { retired: [host.id], sameHost: [] })
+   return {
+@@ -64,6 +73,162 @@ it('retires the handle and all one-shot writes when a WSL parent reuses its revi
+   expect(transport.getPtyId()).toBeNull()
+ })
+ 
++it('lets only the user, not its own reattach, wake an idle-stopped host', async () => {
++  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
++  onTestFinished(() => transport.destroy?.())
++  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
++  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
++  const { streamId } = bridge.latestSubscribePayload()
++  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
++  bridge.emitSnapshot(streamId, 'prompt$ ')
++  await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++  // Reconnect pressed as the pane recovered by itself: it starts nothing, so it asks for nothing later.
++  expect(transport.retryRecovery?.(true)).toBe(false)
++
++  const wakes: boolean[] = []
++  bridge.runtimeCall.mockImplementation(async ({ background }) => {
++    wakes.push(background !== true)
++    return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'asleep' } }
++  })
++  callbacks?.onClose?.()
++  await vi.waitFor(() => expect(wakes).not.toEqual([]))
++  expect(wakes).not.toContain(true)
++
++  transport.wakeForUse?.(true)
++  transport.retryRecovery?.(true)
++  await vi.waitFor(() =>
++    expect(bridge.runtimeCall).toHaveBeenCalledWith(
++      expect.objectContaining({ wake: true, personAsked: true })
++    )
++  )
++})
++
++it.each([
++  ['web-terminal-host-tab-1', 'connect'],
++  ['tab-1', 'connect'],
++  ['web-terminal-host-tab-1', 'attach'],
++  ['tab-1', 'attach'],
++  // Asks what the host supports before it creates, through a probe that isn't marked automatic.
++  ['tab-1', 'connect', 'wt-1']
++] as const)(
++  'lets a failed first open (%s, %s, %s) wake an idle-stopped host only when the user asks again',
++  async (tabId, entry, trustWorktreeId?: string) => {
++    const { transport } = await createPane(wsl, true, tabId, trustWorktreeId)
++    onTestFinished(() => transport.destroy?.())
++    const wakes: boolean[] = []
++    bridge.runtimeCall.mockImplementation(async ({ background }) => {
++      wakes.push(background !== true)
++      return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'asleep' } }
++    })
++    if (entry === 'attach') {
++      transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
++    } else {
++      void transport.connect({ url: '', callbacks: {} })
++    }
++    await vi.waitFor(() => expect(wakes.filter((wake) => !wake).length).toBeGreaterThan(1), 5_000)
++    expect(wakes[0]).toBe(true)
++    expect(wakes.lastIndexOf(true)).toBeLessThan(wakes.indexOf(false))
++
++    transport.wakeForUse?.(true)
++    transport.retryRecovery?.(true)
++    await vi.waitFor(
++      () =>
++        expect(bridge.runtimeCall).toHaveBeenCalledWith(
++          expect.objectContaining({ wake: true, personAsked: true })
++        ),
++      5_000
++    )
++  }
++)
++
++it.each(['terminal.create', 'status.get'])(
++  'spends one Reconnect on one %s, so its later retries never wake the host',
++  async (retried) => {
++    const { transport } = await createPane(wsl)
++    onTestFinished(() => transport.destroy?.())
++    const calls: string[] = []
++    // A timeout, not a refusal: the host may still be starting, so the retries go on.
++    bridge.runtimeCall.mockImplementation(async ({ method, wake, background }) => {
++      if (method === 'status.get' && retried !== method) {
++        return { ok: true, result: { capabilities: ['terminal.create-idempotency.v2'] } }
++      }
++      if (method === retried) {
++        calls.push(wake ? 'wake' : background ? 'background' : 'first open')
++      }
++      return { ok: false, error: { code: 'runtime_timeout', message: 'timed out' } }
++    })
++    void transport.connect({ url: '', callbacks: {} })
++    await vi.waitFor(() => expect(calls).toContain('background'), 5_000)
++    calls.length = 0
++
++    transport.retryRecovery?.(true)
++    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(1), 5_000)
++    expect(calls).toEqual(['wake', 'background'])
++  }
++)
++
++it('still lets a newer open wake the host after the create it replaced fails', async () => {
++  const { transport } = await createPane(wsl)
++  onTestFinished(() => transport.destroy?.())
++  const answers: Record<string, PromiseWithResolvers<unknown>> = {
++    'terminal.create': Promise.withResolvers(),
++    'terminal.resolvePane': Promise.withResolvers()
++  }
++  const calls: [string, boolean][] = []
++  bridge.runtimeCall.mockImplementation(async ({ method, background }) => {
++    calls.push([method, background !== true])
++    return answers[method]?.promise
++  })
++  const fail = (code: string) => ({ ok: false, error: { code, message: code } })
++  const replaced = transport.connect({ url: '', callbacks: {} })
++  await vi.waitFor(() => expect(calls).toHaveLength(1))
++  void transport.connect({ url: '', sessionId: 'pty-on-host', callbacks: {} })
++  await vi.waitFor(() => expect(calls).toHaveLength(2))
++  answers['terminal.create']!.resolve(fail('remote_runtime_unavailable'))
++  await replaced
++  answers['terminal.create'] = Promise.withResolvers()
++  answers['terminal.resolvePane']!.resolve(fail('terminal_not_found'))
++  await vi.waitFor(() => expect(calls.length).toBeGreaterThan(2))
++  expect(calls.slice(2).filter(([, wakes]) => !wakes)).toEqual([])
++})
++
++it('marks an exit check it repeats after the pane is live again as its own', async () => {
++  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
++  onTestFinished(() => transport.destroy?.())
++  const answer = bridge.runtimeCall.getMockImplementation()!
++  const checksWhileLive: unknown[] = []
++  bridge.runtimeCall.mockImplementation(async (request) => {
++    if (request.method === 'session.tabs.list') {
++      return readyHostSessionInventoryResponse('terminal-1')
++    }
++    if (request.method !== 'terminal.show') {
++      return answer(request)
++    }
++    if (transport.isConnected()) {
++      checksWhileLive.push(request)
++    }
++    return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'lost' } }
++  })
++  const subscribed = async (count: number): Promise<number> => {
++    await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(count), 5_000)
++    const { streamId } = bridge.latestSubscribePayload()
++    callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
++    bridge.emitSnapshot(streamId, 'prompt$ ')
++    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++    return streamId
++  }
++  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
++  const streamId = await subscribed(1)
++  callbacks?.onResponse({
++    ok: true,
++    result: { type: 'error', streamId, message: 'no_connected_pty' }
++  })
++  await subscribed(2)
++
++  await vi.waitFor(() => expect(checksWhileLive).not.toEqual([]), 5_000)
++  expect(checksWhileLive[0]).toMatchObject({ background: true })
++})
++
+ it.each([
+   ['destroyed', 7],
+   ['destroyed then rotated', 8],
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
+index edea961d2581de9e6a9c7c64c6ac50197fd1c814..0e690012e9ed117a4a20e4dce9755d8d9cb420bb 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
+@@ -82,6 +82,7 @@ import { createPtyOutputProcessor } from '../output/pty-output-processor'
+ import { localizeWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
+ import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
+ import {
++  isPairingRefusedError,
+   RuntimeRpcCallError,
+   unwrapRuntimeRpcResult
+ } from '../../../../runtime/rpc/calls/runtime-rpc-result'
+@@ -92,6 +93,8 @@ import {
+ } from '../../../../runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+ import { runtimeTerminalErrorMessage } from '../../../../runtime/hosted-terminals/streams/runtime-terminal-error-message'
+ import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
++import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
++import { relistRelayedWslHostAfterWake } from '../../../../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
+ import {
+   getRemoteRuntimeTerminalMultiplexer,
+   prewarmRemoteRuntimeTerminalMultiplexer
+@@ -185,6 +188,9 @@ type HostHandleReplacementPolicy = 'reuse' | 'prefer-replacement' | 'require-rep
+ /** The host closed this pane's surface for good (its process ended or it was closed); never reattach it. */
+ type RetiredHostSurface = { retiredHandle: string; ptyId: string; incarnationId?: string }
+ 
++/** What a call says of who asked, for a relayed WSL host; empty for any other host. */
++type RelayedCallTags = { wake?: true; personAsked?: true; background?: true }
++
+ type PersistedHostPaneResolution =
+   | { kind: 'resolved'; terminal: RuntimeTerminalResolvePane }
+   | { kind: 'absent' }
+@@ -390,12 +396,22 @@ export function createRemoteRuntimePtyTransport(
+   let isFirstConnect = true
+   // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
+   let userWakeRequested = false
++  let userAskedReconnect = false
++  // A new open over a recovering pane may be the user's or the pane's own, so it claims neither.
++  let reopened = false
+   let resubscribeWokeForUse = false
++  // The user asked and waits for an answer: a refusal ends the attempt rather than retry for minutes.
++  let wakeStopsWhenRefused = false
++  // Why the user's last try failed, or the pairing was refused; shown once the pane stops retrying.
++  let stopReason: string | null = null
+   // The terminal the user's wake started from, when the host slept it: only its successor gets held keys.
+   let sleptWakeHandle: string | null = null
+   // Why: a wake is spent once a terminal binds or recovery settles; a leftover one would wake the next sleep.
+   const clearUserWake = (): void => {
+     userWakeRequested = false
++    userAskedReconnect = false
++    reopened = false
++    wakeStopsWhenRefused = false
+     resubscribeWokeForUse = false
+     sleptWakeHandle = null
+   }
+@@ -460,6 +476,9 @@ export function createRemoteRuntimePtyTransport(
+     inputReadySubscription = null
+     const leftLatchForRetry = previousRecoveryPhase === 'disconnected' && recovery.isActive
+     previousRecoveryPhase = recovery.currentPhase
++    if (leftLatchForRetry || recovery.currentPhase === 'idle') {
++      stopReason = null
++    }
+     // Why: a wake belongs to the attempt it started; a failed or parked one must not wake a later reconnect.
+     if (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger) {
+       clearUserWake()
+@@ -755,6 +774,7 @@ export function createRemoteRuntimePtyTransport(
+       ...(recoveryCause && recovery.currentPhase !== 'idle' ? { cause: recoveryCause } : {}),
+       ...(recovery.awaitingExternalTrigger ? { waiting: true as const } : {}),
+       ...(noPtyParkActive() ? { waitReason: 'no-pty' as const } : {}),
++      ...(stopReason && phase === 'disconnected' ? { failure: stopReason } : {}),
+       ...(ownership
+         ? { reason: 'ownership' as const }
+         : awaitingSignIn
+@@ -765,7 +785,7 @@ export function createRemoteRuntimePtyTransport(
+ 
+   function emitRecoveryState(force = false): void {
+     const state = getRecoveryState()
+-    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting ?? ''}:${state.waitReason ?? ''}`
++    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting ?? ''}:${state.waitReason ?? ''}:${state.failure ?? ''}`
+     if (!force && key === lastRecoveryStateKey) {
+       return
+     }
+@@ -897,7 +917,7 @@ export function createRemoteRuntimePtyTransport(
+   ): Promise<boolean> {
+     const rebindWatch = startHostRebindWatch({ surfaceRetired: true })
+     const [exited, stillRetired] = await Promise.all([
+-      callRuntime<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
++      callRuntimeForRecovery<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
+         terminal: retired.retiredHandle
+       }).then(
+         ({ terminal }) => (hostRecordsTerminalExit(terminal) ? terminal : undefined),
+@@ -928,10 +948,11 @@ export function createRemoteRuntimePtyTransport(
+     hostTabId: string,
+     worktree: string,
+     intent: TabActivationIntent,
+-    timeoutMs?: number
++    timeoutMs?: number,
++    call = callRuntime
+   ): Promise<RuntimeMobileSessionTabsResult> {
+     const hintParams = hostActivationResumeHintParams(intent, opts.resumeHintForUserOpen)
+-    return callRuntime<RuntimeMobileSessionTabsResult>(
++    return call<RuntimeMobileSessionTabsResult>(
+       'session.tabs.activate',
+       {
+         worktree,
+@@ -1168,7 +1189,7 @@ export function createRemoteRuntimePtyTransport(
+                   environmentId: currentRuntimeEnvironmentId,
+                   worktreeId,
+                   load: async () => ({
+-                    snapshot: await callRuntime<RuntimeMobileSessionTabsResult>(
++                    snapshot: await callRuntimeForRecovery<RuntimeMobileSessionTabsResult>(
+                       'session.tabs.list',
+                       {
+                         worktree
+@@ -1183,7 +1204,8 @@ export function createRemoteRuntimePtyTransport(
+                 hostTabId,
+                 worktree,
+                 userWakeRequested ? 'user' : 'automatic',
+-                requestRemainingMs
++                requestRemainingMs,
++                callRuntimeForRecovery
+               )
+         lastRequestError = null
+         const nextHandle = findReadyHostSessionHandle(listed, hostTabId)
+@@ -1225,6 +1247,9 @@ export function createRemoteRuntimePtyTransport(
+         }
+       } catch (error) {
+         // Why: the inventory can race the reconnect that invalidated the handle; unknown liveness must not retire the pane.
++        if (isPairingRefusedError(error)) {
++          throw error
++        }
+         lastRequestError = error
+         if (request === 'activate') {
+           // Why: no activation failure is absence proof, whether the surface is missing or the host predates the method.
+@@ -1291,6 +1316,15 @@ export function createRemoteRuntimePtyTransport(
+     }
+   }
+ 
++  /** Nothing retries until the user pairs again; the parked replay lets that, or Reconnect, reopen it. */
++  function stopConnectOnPairingRefusal(): void {
++    connecting = false
++    setAwaitingSshSignIn(false)
++    recovery.markDisconnected()
++    scheduleConnectRetryAfterRecoverableFailure()
++    emitRecoveryState()
++  }
++
+   async function resolveHostSessionPane(
+     hostTabId: string
+   ): Promise<RuntimeTerminalResolvePane | null> {
+@@ -1298,9 +1332,13 @@ export function createRemoteRuntimePtyTransport(
+       return null
+     }
+     try {
+-      const resolved = await callRuntime<{ terminal: RuntimeTerminalResolvePane }>(
++      const resolved = await callRuntimeForEnvironment<{ terminal: RuntimeTerminalResolvePane }>(
++        currentRuntimeEnvironmentId,
+         'terminal.resolvePane',
+-        { paneKey: `${hostTabId}:${leafId}`, worktreeId }
++        { paneKey: `${hostTabId}:${leafId}`, worktreeId },
++        undefined,
++        undefined,
++        true
+       )
+       // Why: wire data; an answer without a pane must read as unresolved, not throw past this catch.
+       return resolved.terminal ?? null
+@@ -1359,7 +1397,7 @@ export function createRemoteRuntimePtyTransport(
+       }
+       if (recovery.currentPhase === 'disconnected') {
+         // Why: a bounded wait still in flight at the cutoff stays revivable; a settled single-shot retry wait does not.
+-        if (waitOutcome.boundedWaitEnded) {
++        if (waitOutcome.boundedWaitEnded || stopReason) {
+           recovery.parkRetryAfterDeadline(replayAttach)
+         }
+       } else {
+@@ -1447,23 +1485,72 @@ export function createRemoteRuntimePtyTransport(
+     } satisfies PtyConnectResult
+   }
+ 
++  // Why relayed only: this computer's own WSL hosts wake just for calls tagged `wake`, and a background call can't wait on one.
++  function onRelayedHost(): boolean {
++    return parseRelayedWslHostEnvironmentId(currentRuntimeEnvironmentId) !== null
++  }
++
++  // Only the user wakes a host; only their Reconnect may also reconnect one that went down, as Connect does.
++  function relayedCallTags(automatic: boolean): RelayedCallTags {
++    if (!onRelayedHost()) {
++      return {}
++    }
++    if (userAskedReconnect) {
++      return { wake: true, personAsked: true }
++    }
++    if (userWakeRequested) {
++      return { wake: true }
++    }
++    return automatic && !reopened ? { background: true } : {}
++  }
++
++  // A host still starting (a timeout) keeps its retries; one that refused the user would only be refused again.
++  function noteUserWakeFailure(error: unknown, recoveryEpoch: number): void {
++    if (
++      !(error instanceof RuntimeRpcCallError) ||
++      !isRecoverableRemoteRuntimeConnectionError(error) ||
++      !recovery.isCurrent(recoveryEpoch)
++    ) {
++      return
++    }
++    stopReason = error.message
++    if (wakeStopsWhenRefused && error.code === 'remote_runtime_unavailable') {
++      recovery.markDisconnected()
++    }
++  }
++
+   async function callRuntimeForEnvironment<TResult>(
+     environmentId: string,
+     method: string,
+     params?: unknown,
+-    timeoutMs = 15_000
++    timeoutMs = 15_000,
++    // The first open is the user's; once it fails, every repeat is the pane's own until they ask again.
++    tags = relayedCallTags(recovery.currentPhase !== 'idle'),
++    // Its refusal must not end an attempt the host's other answers let go on.
++    optionalRead = false
+   ): Promise<TResult> {
++    const recoveryEpoch = recovery.currentEpoch
+     const response = await window.api.runtimeEnvironments.call({
+       selector: environmentId,
+       method,
+       params,
+       timeoutMs,
++      ...tags,
+       expectedEnvironmentPairingRevision: pairing.requireCurrentRevision()
+     })
+     pairing.requireCurrentRevision()
+     try {
+-      return unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
++      const result = unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
++      if (tags.wake) {
++        void relistRelayedWslHostAfterWake(environmentId)
++      }
++      return result
+     } catch (error) {
++      if (isPairingRefusedError(error)) {
++        stopReason = error.message
++      } else if (tags.wake && !optionalRead) {
++        noteUserWakeFailure(error, recoveryEpoch)
++      }
+       // Why await: the caller's retry must read the new revision, not race the catalog re-read.
+       await refreshRuntimeEnvironmentsAfterPairingChange(error)
+       throw error
+@@ -1478,6 +1565,21 @@ export function createRemoteRuntimePtyTransport(
+     return callRuntimeForEnvironment(currentRuntimeEnvironmentId, method, params, timeoutMs)
+   }
+ 
++  // Recovery on its own must not start a WSL host Orca stopped idle; only the user's gesture may.
++  async function callRuntimeForRecovery<TResult>(
++    method: string,
++    params?: unknown,
++    timeoutMs?: number
++  ): Promise<TResult> {
++    return callRuntimeForEnvironment(
++      currentRuntimeEnvironmentId,
++      method,
++      params,
++      timeoutMs,
++      relayedCallTags(true)
++    )
++  }
++
+   function cancelTerminalCreateRetryWait(): void {
+     const waiting = terminalCreateRetryWait
+     terminalCreateRetryWait = null
+@@ -1562,7 +1664,12 @@ export function createRemoteRuntimePtyTransport(
+           if (!isRecoverableRemoteRuntimeConnectionError(statusClientError)) {
+             throw statusError
+           }
++          // Why first: a newer open owns the recovery and the user's wake by now.
++          if (destroyed || lifecycleEpoch !== expectedLifecycleEpoch) {
++            break
++          }
+           setAwaitingSshSignIn(false)
++          clearUserWake()
+           const startsRecovery = recoveryDeadlineAt === null
+           recoveryDeadlineAt ??= Date.now() + REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS
+           if (startsRecovery && !recovery.isActive) {
+@@ -1607,7 +1714,6 @@ export function createRemoteRuntimePtyTransport(
+         if (!isRecoverableRemoteRuntimeConnectionError(clientError)) {
+           throw error
+         }
+-        setAwaitingSshSignIn(false)
+         if (kind === 'agent-session') {
+           agentSessionRequiresHostAuthorityReplay = true
+         } else {
+@@ -1615,14 +1721,17 @@ export function createRemoteRuntimePtyTransport(
+         }
+         terminalCreateUnknownOutcomeError ??= error
+         reconcileExisting = true
++        if (destroyed || lifecycleEpoch !== expectedLifecycleEpoch) {
++          break
++        }
++        setAwaitingSshSignIn(false)
++        // This loop repeats without a phase change, so the user's wake ends here with its attempt.
++        clearUserWake()
+         const startsRecovery = recoveryDeadlineAt === null
+         recoveryDeadlineAt ??= Date.now() + REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS
+         if (startsRecovery && !recovery.isActive) {
+           recovery.begin()
+         }
+-        if (destroyed || lifecycleEpoch !== expectedLifecycleEpoch) {
+-          break
+-        }
+         const remainingMs = recoveryDeadlineAt - Date.now()
+         if (remainingMs <= 0 || terminalCreateRecoveryCutoffReached()) {
+           break
+@@ -1640,7 +1749,9 @@ export function createRemoteRuntimePtyTransport(
+     return null
+   }
+ 
+-  async function resolvePersistedHostPane(): Promise<PersistedHostPaneResolution> {
++  async function resolvePersistedHostPane(
++    call = callRuntime
++  ): Promise<PersistedHostPaneResolution> {
+     if (!tabId || !leafId || !worktreeId) {
+       return { kind: 'unavailable' }
+     }
+@@ -1650,7 +1761,7 @@ export function createRemoteRuntimePtyTransport(
+     }
+     let terminal: RuntimeTerminalResolvePane
+     try {
+-      const resolved = await callRuntime<{ terminal: RuntimeTerminalResolvePane }>(
++      const resolved = await call<{ terminal: RuntimeTerminalResolvePane }>(
+         'terminal.resolvePane',
+         { paneKey, worktreeId }
+       )
+@@ -1684,7 +1795,7 @@ export function createRemoteRuntimePtyTransport(
+         environmentId: currentRuntimeEnvironmentId,
+         worktreeId,
+         load: async () => ({
+-          snapshot: await callRuntime<RuntimeMobileSessionTabsResult>('session.tabs.list', {
++          snapshot: await call<RuntimeMobileSessionTabsResult>('session.tabs.list', {
+             worktree
+           })
+         })
+@@ -1819,7 +1930,7 @@ export function createRemoteRuntimePtyTransport(
+       connected = false
+       connecting = true
+       try {
+-        const resolution = await resolvePersistedHostPane()
++        const resolution = await resolvePersistedHostPane(callRuntimeForRecovery)
+         if (!current()) {
+           return
+         }
+@@ -1945,7 +2056,13 @@ export function createRemoteRuntimePtyTransport(
+       return
+     }
+     try {
+-      await callRuntimeForEnvironment(environmentId, 'terminal.close', { terminal: targetHandle })
++      await callRuntimeForEnvironment(
++        environmentId,
++        'terminal.close',
++        { terminal: targetHandle },
++        undefined,
++        {}
++      )
+     } catch {
+       // Best-effort parity with local disconnect/kill.
+     }
+@@ -2136,7 +2253,7 @@ export function createRemoteRuntimePtyTransport(
+     return opts.bufferInputUntilConnect === true && opts.releasePreconnectInput?.() !== false
+   }
+ 
+-  function requestUserWake(): void {
++  function requestUserWake(from: 'key' | 'reveal' | 'reconnect'): void {
+     if (
+       destroyed ||
+       terminalEnded ||
+@@ -2145,6 +2262,10 @@ export function createRemoteRuntimePtyTransport(
+     ) {
+       return
+     }
++    userAskedReconnect ||= from === 'reconnect'
++    // Why not a key: stopping at each refusal would flap the banner while the user types.
++    wakeStopsWhenRefused ||=
++      userAskedReconnect || (from === 'reveal' && recovery.currentPhase === 'disconnected')
+     // Why the edge only: one wake per gesture; a retry per key would cancel backoff and flap the banner.
+     if (userWakeRequested) {
+       return
+@@ -2153,11 +2274,14 @@ export function createRemoteRuntimePtyTransport(
+     if (handle && isHostSleptTerminal(currentRuntimeEnvironmentId, handle)) {
+       sleptWakeHandle = handle
+     }
+-    // Why: with no attempt to carry it, a wake would linger until some reconnect much later.
+-    if (
+-      !recovery.retryNow() &&
+-      (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger)
+-    ) {
++    if (!recovery.retryNow()) {
++      dropUserWakeWithoutAttempt()
++    }
++  }
++
++  // Why: with no attempt running or due to carry it, a wake would linger until some reconnect much later.
++  function dropUserWakeWithoutAttempt(): void {
++    if (!recovery.isActive || recovery.awaitingExternalTrigger) {
+       clearUserWake()
+     }
+   }
+@@ -2652,9 +2776,12 @@ export function createRemoteRuntimePtyTransport(
+       stillAsks() && sameWhenBothKnown(authoritativePtyIncarnationId, exited.incarnationId)
+     let rebindWatch = startHostRebindWatch()
+     void (async () => {
+-      const { terminal } = await callRuntime<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
+-        terminal: targetHandle
+-      })
++      const { terminal } = await callRuntimeForRecovery<{ terminal?: RuntimeTerminalShow }>(
++        'terminal.show',
++        {
++          terminal: targetHandle
++        }
++      )
+       if (!terminal || !hostRecordsTerminalExit(terminal) || !stillHolds(terminal)) {
+         return
+       }
+@@ -2748,9 +2875,12 @@ export function createRemoteRuntimePtyTransport(
+           environmentId: currentRuntimeEnvironmentId,
+           worktreeId,
+           load: async () => ({
+-            snapshot: await callRuntime<RuntimeMobileSessionTabsResult>('session.tabs.list', {
+-              worktree: toRuntimeWorktreeSelector(worktreeId)
+-            })
++            snapshot: await callRuntimeForRecovery<RuntimeMobileSessionTabsResult>(
++              'session.tabs.list',
++              {
++                worktree: toRuntimeWorktreeSelector(worktreeId)
++              }
++            )
+           })
+         })
+         // Why: a stopped surface the host still publishes is re-created on activation, not ended.
+@@ -2761,7 +2891,7 @@ export function createRemoteRuntimePtyTransport(
+           return false
+         }
+       }
+-      const resolved = await callRuntime<{ terminal?: RuntimeTerminalResolvePane }>(
++      const resolved = await callRuntimeForRecovery<{ terminal?: RuntimeTerminalResolvePane }>(
+         'terminal.resolvePane',
+         { paneKey: `${paneTabId}:${leafId}`, worktreeId }
+       )
+@@ -3151,7 +3281,7 @@ export function createRemoteRuntimePtyTransport(
+       )
+       return
+     } else if (tabId && leafId && worktreeId) {
+-      const resolution = await resolvePersistedHostPane()
++      const resolution = await resolvePersistedHostPane(callRuntimeForRecovery)
+       const resolved = resolution.kind === 'resolved' ? resolution.terminal : null
+       if (
+         destroyed ||
+@@ -3265,6 +3395,10 @@ export function createRemoteRuntimePtyTransport(
+             if (!runtimeTerminalErrorMessage(error).includes(ownerChanged)) {
+               recovery.markDisconnected()
+             }
++            // The pane's card gives the reason; an error over it would outlive pairing again.
++            if (isPairingRefusedError(error)) {
++              return
++            }
+             // Central error routing preserves stale/gone/SSH-expired lifecycle handling; direct surfacing would bypass recovery.
+             handleRemoteTerminalError(error)
+           }
+@@ -3591,7 +3725,7 @@ export function createRemoteRuntimePtyTransport(
+             inputJournal.acknowledge(appliedSeq, kind)
+           }
+         },
+-        onTransportClose: ({ recoverable, retryWithBackoff, stalled }) => {
++        onTransportClose: ({ recoverable, retryWithBackoff, stalled, refusal }) => {
+           const current = isCurrentSubscription()
+           transportClosed = true
+           if (!current) {
+@@ -3615,6 +3749,9 @@ export function createRemoteRuntimePtyTransport(
+             recovery.cancel()
+             setAttachmentUnavailable()
+             emitRecoveryState()
++            if (refusal) {
++              surfaceErrorMessage(refusal)
++            }
+           }
+         }
+       }
+@@ -3772,6 +3909,10 @@ export function createRemoteRuntimePtyTransport(
+         return
+       }
+       clearPendingViewportClaim()
++      if (isPairingRefusedError(error)) {
++        stopConnectOnPairingRefusal()
++        return
++      }
+       if (!connected && isRetryableUnboundAttachError(error)) {
+         // No handle means resubscribe cannot own retry; replay attach instead of latching connecting with nothing armed (#18495).
+         connecting = false
+@@ -3840,6 +3981,7 @@ export function createRemoteRuntimePtyTransport(
+   ): Promise<PtyConnectResult | undefined> {
+     if (!replay) {
+       settleSignInConnectWait()
++      reopened ||= recovery.currentPhase !== 'idle'
+     }
+     // Why: a brand-new pane shows no old screen, so its typing belongs to the terminal it creates.
+     const newTerminal =
+@@ -3923,6 +4065,14 @@ export function createRemoteRuntimePtyTransport(
+         )
+       }
+ 
++      if (recovery.currentPhase !== 'idle' && onRelayedHost()) {
++        // Why: the launch's own capability probes are untagged, so prove the host is up before any runs.
++        await callRuntime('status.get', undefined, 5_000)
++        if (destroyed || lifecycleEpoch !== connectLifecycleEpoch) {
++          return
++        }
++      }
++
+       // Why: every path below subscribes after its host RPCs; opening the stream alongside saves a round trip.
+       prewarmed = prewarmRemoteRuntimeTerminalMultiplexer(createEnvironmentId)
+ 
+@@ -4322,7 +4472,9 @@ export function createRemoteRuntimePtyTransport(
+           return await reconcilePaneOwner(options, connectLifecycleEpoch)
+         }
+         const deferral = readTerminalSpawnDeferral(error)
+-        if (deferral) {
++        if (isPairingRefusedError(error)) {
++          stopConnectOnPairingRefusal()
++        } else if (deferral) {
+           // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
+           replayLaunch = undefined
+           recovery.cancel()
+@@ -4441,7 +4593,7 @@ export function createRemoteRuntimePtyTransport(
+     // Why: the kind only gates the local hold; terminal.send gets no kind, so the host classifies desktop bytes itself.
+     sendInput(data, inputKind): boolean {
+       if (inputKind === 'driving') {
+-        requestUserWake()
++        requestUserWake('key')
+       }
+       if (releaseThenShouldHold(inputKind)) {
+         if (!data) {
+@@ -4463,7 +4615,7 @@ export function createRemoteRuntimePtyTransport(
+ 
+     sendInputAccepted(data, inputKind, options) {
+       if (inputKind === 'driving') {
+-        requestUserWake()
++        requestUserWake('key')
+       }
+       if (releaseThenShouldHold(inputKind) && data) {
+         if (inputBatcher.hasPendingValidation()) {
+@@ -4577,7 +4729,7 @@ export function createRemoteRuntimePtyTransport(
+       surfacedErrorMessages.clear()
+     },
+ 
+-    wakeForUse: requestUserWake,
++    wakeForUse: (askedToReconnect) => requestUserWake(askedToReconnect ? 'reconnect' : 'reveal'),
+ 
+     reopenAfterHostReturned() {
+       // Why only an idle pane: one already retrying or connected owns its own path back.
+@@ -4587,9 +4739,15 @@ export function createRemoteRuntimePtyTransport(
+       return replayLastTransportEntryPoint()
+     },
+ 
+-    retryRecovery() {
++    retryRecovery(askedByUser) {
++      userAskedReconnect ||= askedByUser === true
++      wakeStopsWhenRefused ||= userAskedReconnect
+       if (recovery.hasOwnerRefresh || surfacedErrorMessages.has(ownerChanged)) {
+-        return recovery.retryNow()
++        const started = recovery.retryNow()
++        if (!started) {
++          dropUserWakeWithoutAttempt()
++        }
++        return started
+       }
+       if (
+         !destroyed &&
+@@ -4635,6 +4793,7 @@ export function createRemoteRuntimePtyTransport(
+         !handle ||
+         recovery.currentPhase !== 'disconnected'
+       ) {
++        dropUserWakeWithoutAttempt()
+         return false
+       }
+       const recoveryEpoch = recovery.begin()
+diff --git a/src/renderer/src/runtime/hosted-terminals/streams/frames/remote-runtime-terminal-response-controller.ts b/src/renderer/src/runtime/hosted-terminals/streams/frames/remote-runtime-terminal-response-controller.ts
+index 40e63b55bf2602a8ce7753e89c30df494ba5d83f..bdd4b882cff8bf62f49d27efc71f5d9bbc24f0aa 100644
+--- a/src/renderer/src/runtime/hosted-terminals/streams/frames/remote-runtime-terminal-response-controller.ts
++++ b/src/renderer/src/runtime/hosted-terminals/streams/frames/remote-runtime-terminal-response-controller.ts
+@@ -70,7 +70,8 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
+       channelEnd = readChannelTerminalStreamEnd(received)
+       event = channelEnd ?? received
+     } catch (error) {
+-      this.failConnection(error instanceof Error ? error : new Error(String(error)))
++      // A relay answers a lost host this way; its own socket stays open.
++      this.handleConnectionError(error instanceof Error ? error : new Error(String(error)))
+       return
+     }
+ 
+diff --git a/src/renderer/src/runtime/hosted-terminals/streams/remote-terminal-stream-contracts.ts b/src/renderer/src/runtime/hosted-terminals/streams/remote-terminal-stream-contracts.ts
+index 01facf58117721b8f62fef83cf08ccfaad34206e..25d738d644fc855197f591338bad1825e97d73e2 100644
+--- a/src/renderer/src/runtime/hosted-terminals/streams/remote-terminal-stream-contracts.ts
++++ b/src/renderer/src/runtime/hosted-terminals/streams/remote-terminal-stream-contracts.ts
+@@ -56,6 +56,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
+ 
+ export type RemoteTerminalTransportCloseEvent = {
+   recoverable: boolean
++  /** Why it is permanent, for a stream refused before it subscribed (`onError` tells the others). */
++  refusal?: string
+   retryWithBackoff?: boolean
+   /** This stream stopped answering while the shared connection may be healthy. */
+   stalled?: true
+diff --git a/src/renderer/src/runtime/hosted-terminals/streams/transport/remote-runtime-terminal-multiplexer-base.ts b/src/renderer/src/runtime/hosted-terminals/streams/transport/remote-runtime-terminal-multiplexer-base.ts
+index d6bc698b68effcc2de589dfdb382286fb43268a6..2388957ead8006ee88daa8c48f4bbde6cce203d7 100644
+--- a/src/renderer/src/runtime/hosted-terminals/streams/transport/remote-runtime-terminal-multiplexer-base.ts
++++ b/src/renderer/src/runtime/hosted-terminals/streams/transport/remote-runtime-terminal-multiplexer-base.ts
+@@ -1,7 +1,10 @@
+ import { TerminalEventStreamIds } from '../frames/terminal-event-stream-ids'
+ import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+ import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+-import { isRecoverableRemoteRuntimeConnectionError } from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
++import {
++  isRecoverableRemoteRuntimeConnectionError,
++  toRemoteRuntimeClientErrorLike
++} from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+ import {
+   encodeTerminalStreamFrame,
+   type TerminalStreamOpcode
+@@ -129,13 +132,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
+           {
+             onResponse: (response) => this.handleResponse(response),
+             onBinary: (bytes) => this.handleBinary(bytes),
+-            onError: (error) => {
+-              if (isRecoverableRemoteRuntimeConnectionError(error)) {
+-                this.handleClose(error.message)
+-              } else {
+-                this.failConnection(Object.assign(new Error(error.message), { code: error.code }))
+-              }
+-            },
++            onError: (error) =>
++              this.handleConnectionError(
++                Object.assign(new Error(error.message), { code: error.code })
++              ),
+             onClose: () => this.handleClose('Remote Orca runtime closed the connection.')
+           }
+         )
+@@ -196,6 +196,16 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
+     this.readyRejecter = null
+   }
+ 
++  protected handleConnectionError(error: Error): void {
++    if (!isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))) {
++      this.failConnection(error)
++      return
++    }
++    // Why first: a waiting subscriber needs the code, which the close below reduces to its message.
++    this.readyRejecter?.(error)
++    this.handleClose(error.message)
++  }
++
+   protected failConnection(error: Error): void {
+     this.readyRejecter?.(error)
+     this.readyResolver = null
+@@ -206,10 +216,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
+         stream.callbacks.onError?.(error.message)
+       }
+     }
+-    this.handleClose(undefined, false)
++    this.handleClose(undefined, false, error.message)
+   }
+ 
+-  protected handleClose(message?: string, recoverable = true): void {
++  protected handleClose(message?: string, recoverable = true, refusal?: string): void {
+     const streams = Array.from(this.streams.values())
+     const closingSubscription = this.subscription
+     this.ready = false
+@@ -228,7 +238,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
+     for (const stream of streams) {
+       disposeRemoteTerminalStreamState(stream, message ?? remoteConnectionClosed())
+       const canHandleClose = Boolean(stream.callbacks.onTransportClose)
+-      stream.callbacks.onTransportClose?.({ recoverable })
++      stream.callbacks.onTransportClose?.({
++        recoverable,
++        ...(refusal && !stream.subscriptionRequested ? { refusal } : {})
++      })
+       if (message && !canHandleClose) {
+         stream.callbacks.onError?.(message)
+       }
+diff --git a/src/renderer/src/runtime/hosted-terminals/streams/transport/remote-runtime-terminal-multiplexer.test.ts b/src/renderer/src/runtime/hosted-terminals/streams/transport/remote-runtime-terminal-multiplexer.test.ts
+index 2079fcacbb5c84d5860cfa0732b661d81153b3b4..19550bb5eba4e96dd90ac6866cb846fd13a33328 100644
+--- a/src/renderer/src/runtime/hosted-terminals/streams/transport/remote-runtime-terminal-multiplexer.test.ts
++++ b/src/renderer/src/runtime/hosted-terminals/streams/transport/remote-runtime-terminal-multiplexer.test.ts
+@@ -54,6 +54,30 @@ it('pins WSL to its parent and refuses a re-registration during setup even at th
+   expect(frames).not.toContain(TerminalStreamOpcode.Subscribe)
+ })
+ 
++it('lets a terminal reattach when a relay answers that it lost the host', async () => {
++  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
++  const transport = recordRuntimeSubscription()
++  stubRuntimeEnvironmentBridge({
++    subscribe: (...args: Parameters<typeof transport.subscribe>) => {
++      const handle = transport.subscribe(...args)
++      transport.respond({ ok: true, result: { type: 'ready' } })
++      return handle
++    }
++  })
++  const closes: unknown[] = []
++  await subscribeToRuntimeTerminalData(
++    toRemoteRuntimePtyId('term_123', 'server'),
++    'observer',
++    () => {},
++    { onTransportClose: (event) => closes.push(event) }
++  )
++  transport.respond({
++    ok: false,
++    error: { code: 'remote_runtime_unavailable', message: 'The server connection was reset.' }
++  })
++  expect(closes).toEqual([{ recoverable: true }])
++})
++
+ it.each(['end', 'error', 'close'])(
+   'refuses a live tail lost to %s in the SnapshotEnd turn',
+   async (type) => {
+diff --git a/src/renderer/src/runtime/rpc/calls/runtime-rpc-result.ts b/src/renderer/src/runtime/rpc/calls/runtime-rpc-result.ts
+index 359de40ecf2be85899d5c7120cd3f1c8d0df3373..cd59a07139958fec0b1b7395662aac794493e7e5 100644
+--- a/src/renderer/src/runtime/rpc/calls/runtime-rpc-result.ts
++++ b/src/renderer/src/runtime/rpc/calls/runtime-rpc-result.ts
+@@ -3,6 +3,7 @@ import type {
+   RuntimeRpcResponse
+ } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
++import { isRelayedPairingRefusal } from '../../../../../shared/remote-runtime/relay/relayed-pairing-refusal'
+ import { FILE_WRITE_REFUSED_CODE } from '../../../../../shared/file-write/file-write-disk-precondition'
+ 
+ // Why: the CLI reads the same flattened tokens, so the matcher lives in shared and both clients use one copy.
+@@ -30,6 +31,11 @@ export class RuntimeRpcCallError extends Error {
+   }
+ }
+ 
++/** The computer relaying this WSL host refuses this client: only pairing again helps, never a retry. */
++export function isPairingRefusedError(error: unknown): error is RuntimeRpcCallError {
++  return error instanceof RuntimeRpcCallError && isRelayedPairingRefusal(error.response.error)
++}
++
+ export function unwrapRuntimeRpcResult<TResult>(response: RuntimeRpcResponse<TResult>): TResult {
+   if (response.ok === false) {
+     throw new RuntimeRpcCallError(response)
+diff --git a/src/renderer/src/runtime/web-session-tabs-sync/closing/web-session-undelivered-close.ts b/src/renderer/src/runtime/web-session-tabs-sync/closing/web-session-undelivered-close.ts
+index 6f8b509c38d769f15eb1515e55bc68401678bcde..9ca2c725bb7d50a47cdb11181b1645ea6203ea59 100644
+--- a/src/renderer/src/runtime/web-session-tabs-sync/closing/web-session-undelivered-close.ts
++++ b/src/renderer/src/runtime/web-session-tabs-sync/closing/web-session-undelivered-close.ts
+@@ -1,5 +1,5 @@
+ // Hold undelivered paired-tab closes for replay.
+-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
++import { isPairingRefusedError, RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+ import { holdWebSessionCloseForReplay } from './web-session-close-replay'
+ import { appPairedTerminalTabCloseIntentStore } from './paired-terminal-tab-close-intent-store'
+ import type { WebSessionIntentOwner } from '../identity/web-session-intent-owner'
+@@ -15,7 +15,11 @@ const UNDELIVERED_CLOSE_CODES = new Set([
+ ])
+ 
+ export function isUndeliveredCloseFailure(error: unknown): boolean {
+-  return !(error instanceof RuntimeRpcCallError) || UNDELIVERED_CLOSE_CODES.has(error.code)
++  return (
++    !(error instanceof RuntimeRpcCallError) ||
++    UNDELIVERED_CLOSE_CODES.has(error.code) ||
++    isPairingRefusedError(error)
++  )
+ }
+ 
+ /** Keeps a user close the host never received, hiding the tab until a replay reaches the host. */
+diff --git a/src/shared/remote-runtime/relay/relayed-pairing-refusal.ts b/src/shared/remote-runtime/relay/relayed-pairing-refusal.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5fdaf1fd54191f9e8269c41a1dac3743380d211f
+--- /dev/null
++++ b/src/shared/remote-runtime/relay/relayed-pairing-refusal.ts
+@@ -0,0 +1,17 @@
++import type { RuntimeRpcFailure } from '../rpc/runtime-rpc-envelope'
++
++/** `unauthorized` alone may be temporary: a WSL host's own, until its computer repairs the pairing.
++ *  This one is settled: the computer refuses this client until the user pairs again. */
++export function relayedPairingRefusal(message: string): RuntimeRpcFailure['error'] {
++  return { code: 'unauthorized', message, data: { relayedPairingRefused: true } }
++}
++
++export function isRelayedPairingRefusal({ code, data }: RuntimeRpcFailure['error']): boolean {
++  return (
++    code === 'unauthorized' &&
++    typeof data === 'object' &&
++    data !== null &&
++    'relayedPairingRefused' in data &&
++    data.relayedPairingRefused === true
++  )
++}
+diff --git a/tests/e2e/terminal/relayed-wsl-host-reconnect-wake.unit.test.ts b/tests/e2e/terminal/relayed-wsl-host-reconnect-wake.unit.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7a55e454dbd054e97cbdac631be12f5cf9280556
+--- /dev/null
++++ b/tests/e2e/terminal/relayed-wsl-host-reconnect-wake.unit.test.ts
+@@ -0,0 +1,264 @@
++// A pane on another computer's WSL host, through main's real idle gate: only the user starts a host
++// Orca stopped idle, and a Reconnect the host refuses says why instead of retrying.
++import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
++import { toRemoteRuntimePtyId } from '../../../src/shared/remote-runtime/remote-runtime-pty-id'
++import {
++  createRemoteRuntimeTransportMocks,
++  readyHostSessionInventoryResponse
++} from '../../../src/renderer/src/components/terminal-pane/pty-transport/remote/remote-runtime-pty-transport-test-harness'
++import type { MultiplexSubscriptionCallbacks } from '../../../src/renderer/src/components/terminal-pane/pty-transport/remote/remote-runtime-pty-transport-stream-fixtures'
++import type { PtyTransportRecoveryState } from '../../../src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types'
++
++type Machine = {
++  host: 'running' | 'idle' | 'stopped'
++  snapshot: object
++  requests: { idlePassive: boolean; personAsked: boolean }[]
++}
++const machine = vi.hoisted((): Machine => ({ host: 'running', snapshot: {}, requests: [] }))
++const answerAsHost = vi.hoisted(
++  (): { call: ((request: { method: string; params: unknown }) => unknown) | null } => ({
++    call: null
++  })
++)
++
++vi.mock('../../../src/renderer/src/store/index', () => ({
++  useAppStore: { getState: () => ({ tabsByWorktree: {} }) }
++}))
++vi.mock(
++  '../../../src/main/ipc/runtime-environments/connections/runtime-environment-request-connections',
++  () => ({
++    getRuntimeEnvironmentStatusSnapshot: () => machine.snapshot
++  })
++)
++vi.mock(
++  '../../../src/main/ipc/runtime-environments/connections/runtime-environment-relay-link',
++  () => ({ clearRelayDialHolds: () => {} })
++)
++vi.mock(
++  '../../../src/main/ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect',
++  () => ({ isRuntimeEnvironmentManuallyDisconnected: () => false })
++)
++vi.mock(
++  '../../../src/shared/remote-runtime/host-store/runtime-environment-store',
++  async (actual) => ({
++    ...(await actual<object>()),
++    resolveEnvironment: async (_path: string, id: string) => ({
++      id,
++      name: 'winpc',
++      pairingRevision: 7
++    })
++  })
++)
++vi.mock('../../../src/shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
++  ...(await actual<object>()),
++  getPreferredPairedRuntimeConnection: () => ({})
++}))
++vi.mock(
++  '../../../src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-connection',
++  () => ({
++    relayedWslHostConnection: () => ({
++      request: async (
++        method: string,
++        params: unknown,
++        _timeoutMs: number,
++        envelope: { personAsked?: boolean },
++        _signal: unknown,
++        { idlePassive }: { idlePassive: boolean }
++      ) => {
++        machine.requests.push({ idlePassive, personAsked: envelope.personAsked === true })
++        if (machine.host === 'idle' && !idlePassive) {
++          machine.host = 'running'
++        }
++        return machine.host === 'running'
++          ? answerAsHost.call!({ method, params })
++          : { ok: false, error: { code: 'remote_runtime_unavailable', message: 'unavailable' } }
++      }
++    })
++  })
++)
++
++const connected = {
++  verification: 'verified',
++  status: { capabilities: ['runtime.client-relay.v1'] }
++}
++const wsl = 'relayed-wsl:server:wsl%3AUbuntu'
++let callbacks: MultiplexSubscriptionCallbacks = null
++const bridge = createRemoteRuntimeTransportMocks({
++  getCallbacks: () => callbacks,
++  setCallbacks: (next) => {
++    callbacks = next
++  },
++  getResolvedPaneHandle: () => 'terminal-1',
++  setResolvedPaneHandle: () => {}
++})
++
++beforeEach(async () => {
++  bridge.resetRemoteRuntimeTransport()
++  machine.host = 'running'
++  machine.snapshot = connected
++  machine.requests = []
++  const answer = bridge.runtimeCall.getMockImplementation()!
++  answerAsHost.call = (request) =>
++    request.method === 'session.tabs.list'
++      ? readyHostSessionInventoryResponse('terminal-1')
++      : answer(request)
++  const { relayedWslHostCall } =
++    await import('../../../src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-calls')
++  bridge.runtimeCall.mockImplementation((call) => relayedWslHostCall('', call))
++})
++afterEach(() => vi.unstubAllGlobals())
++
++async function paneConnects(streams: number): Promise<void> {
++  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(streams), 5_000)
++  const { streamId } = bridge.latestSubscribePayload()
++  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
++  bridge.emitSnapshot(streamId, 'prompt$ ')
++}
++
++async function listHost(host: 'idle' | 'stopped'): Promise<void> {
++  const { noteRelayedWslHostsListed } =
++    await import('../../../src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-idle-marks')
++  noteRelayedWslHostsListed('server', [
++    {
++      environmentId: wsl,
++      pairedEnvironmentId: 'server',
++      pairedName: 'winpc',
++      label: 'Ubuntu',
++      distro: 'Ubuntu',
++      relay: 'unavailable',
++      ...(host === 'idle' ? { idle: true } : {})
++    }
++  ])
++}
++
++/** The host goes down and the pane's stream with it; its own retries run and are refused. */
++async function hostGoesDown(host: 'idle' | 'stopped'): Promise<void> {
++  await listHost(host)
++  machine.host = host
++  machine.requests = []
++  callbacks?.onClose?.()
++  await vi.waitFor(() => expect(machine.requests.length).toBeGreaterThan(2), 5_000)
++  expect(machine.requests.filter(({ idlePassive }) => !idlePassive)).toEqual([])
++  expect(machine.host).toBe(host)
++}
++
++async function createPane() {
++  const { replaceRuntimeEnvironmentRevisions } =
++    await import('../../../src/renderer/src/runtime/rpc/environment-revisions/runtime-environment-revision')
++  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1, pairingRevision: 7 }])
++  const { createRemoteRuntimePtyTransport } =
++    await import('../../../src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport')
++  const transport = createRemoteRuntimePtyTransport(wsl, {
++    worktreeId: 'wt-1',
++    tabId: 'web-terminal-host-tab-1',
++    leafId: 'pane:1'
++  })
++  onTestFinished(() => transport.destroy?.())
++  return transport
++}
++
++function attachPane(
++  transport: Awaited<ReturnType<typeof createPane>>,
++  onRecoveryStateChange?: (state: PtyTransportRecoveryState) => void
++): void {
++  transport.attach({
++    existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl),
++    callbacks: { onRecoveryStateChange }
++  })
++}
++
++async function openPane(onRecoveryStateChange?: (state: PtyTransportRecoveryState) => void) {
++  const transport = await createPane()
++  attachPane(transport, onRecoveryStateChange)
++  await paneConnects(1)
++  await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++  // What the pane's Reconnect button does.
++  const reconnect = (): void => {
++    transport.wakeForUse?.(true)
++    transport.retryRecovery?.(true)
++  }
++  return { transport, reconnect }
++}
++
++it.each(['Reconnect', 'reveal', 'key'] as const)(
++  'starts an idle-stopped host for the user (%s), never for the retries before or after',
++  async (act) => {
++    const { transport, reconnect } = await openPane()
++    await hostGoesDown('idle')
++    if (act === 'Reconnect') {
++      reconnect()
++    } else if (act === 'reveal') {
++      transport.wakeForUse?.()
++    } else {
++      transport.sendInput('a', 'driving')
++    }
++    await vi.waitFor(() => expect(machine.host).toBe('running'), 5_000)
++    await paneConnects(2)
++    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++    await hostGoesDown('idle')
++  }
++)
++
++it('asks once for a host that is down, then stops retrying and says why', async () => {
++  const states: PtyTransportRecoveryState[] = []
++  const { reconnect } = await openPane((state) => states.push(state))
++  await hostGoesDown('stopped')
++  machine.requests = []
++  reconnect()
++  await vi.waitFor(() => expect(states.at(-1)?.phase).toBe('disconnected'), 5_000)
++  expect(states.at(-1)?.failure).toContain('winpc can’t reach this WSL host right now.')
++  expect(machine.requests.filter(({ personAsked }) => personAsked)).toHaveLength(1)
++})
++
++it("does not start the host for the pane's own second open", async () => {
++  const { transport } = await openPane()
++  await hostGoesDown('idle')
++  machine.requests = []
++  void transport.connect({ url: '', callbacks: {} })
++  await vi.waitFor(() => expect(machine.requests.length).toBeGreaterThan(2), 5_000)
++  expect(machine.host).toBe('idle')
++})
++
++it('stops retrying and says how to pair again once the computer revoked access', async () => {
++  const states: PtyTransportRecoveryState[] = []
++  await openPane((state) => states.push(state))
++  bridge.runtimeCall.mockClear()
++  // Only its link dropped so far: an offline computer keeps the pane retrying.
++  machine.snapshot = { verification: 'unavailable' }
++  callbacks?.onClose?.()
++  await vi.waitFor(() => expect(bridge.runtimeCall.mock.calls.length).toBeGreaterThan(2), 5_000)
++  expect(states.at(-1)?.phase).toBe('recovering')
++  // Back, but its WSL host refuses it until it repairs that pairing: temporary too.
++  machine.requests = []
++  answerAsHost.call = () => ({ ok: false, error: { code: 'unauthorized', message: 'Invalid' } })
++  machine.snapshot = connected
++  await vi.waitFor(() => expect(machine.requests.length).toBeGreaterThan(2), 5_000)
++  expect(states.at(-1)?.phase).toBe('recovering')
++
++  machine.snapshot = { verification: 'blocked', blockedReason: 'access-revoked' }
++  await vi.waitFor(() => expect(states.at(-1)?.phase).toBe('disconnected'), 5_000)
++  expect(states.at(-1)?.failure).toBe(
++    'This server revoked access for this computer. Re-pair with a new pairing link from the server to reconnect.'
++  )
++})
++
++it('reopens a pane first opened while access was revoked, without starting its host', async () => {
++  const states: PtyTransportRecoveryState[] = []
++  machine.snapshot = { verification: 'blocked', blockedReason: 'access-revoked' }
++  const transport = await createPane()
++  attachPane(transport, (state) => states.push(state))
++  await vi.waitFor(() => expect(states.at(-1)?.phase).toBe('disconnected'), 5_000)
++  expect(states.at(-1)?.failure).toContain('This server revoked access for this computer.')
++
++  machine.snapshot = connected
++  await listHost('idle')
++  machine.host = 'idle'
++  // What the pane's own return does once the computer accepts this client again.
++  expect(transport.retryRecovery?.()).toBe(true)
++  await vi.waitFor(() => expect(machine.requests.length).toBeGreaterThan(2), 5_000)
++  expect(machine.host).toBe('idle')
++
++  machine.host = 'running'
++  await paneConnects(1)
++  await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++})
