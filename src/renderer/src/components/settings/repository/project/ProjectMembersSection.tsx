@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  normalizeRuntimePathForComparison,
+  normalizeRuntimePathForLocalPlatform
+} from '../../../../../../shared/file-access/cross-platform-path'
 import type {
   Project,
   ProjectMember,
@@ -12,6 +15,7 @@ import type {
 } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { getCatalogPlatform } from '@/lib/agent-catalog/agent-catalog-platform'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -106,6 +110,12 @@ export function ProjectMembersSection({
     [linkedPaths]
   )
 
+  // Why: async saves must not persist over a membership snapshot taken before their awaits.
+  const latestMembershipRef = useRef({ members, linkedPaths })
+  useEffect(() => {
+    latestMembershipRef.current = { members, linkedPaths }
+  }, [members, linkedPaths])
+
   const remoteHostName = useAppStoreKeyWhen(
     remoteEnvironmentId !== null,
     'runtimeEnvironments',
@@ -167,8 +177,8 @@ export function ProjectMembersSection({
     isLocalHost,
     remoteEnvironmentId,
     repos,
-    members,
     linkedPaths,
+    readLatestMembership: () => latestMembershipRef.current,
     persistMembers,
     setSaving,
     setErrorText
@@ -183,15 +193,21 @@ export function ProjectMembersSection({
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
-        if (!pickedPath || linkedPathKeys.has(normalizeRuntimePathForComparison(pickedPath))) {
+        if (!pickedPath) {
+          return
+        }
+        // Why: this route compares one picked path against local members and repos; platform-aware
+        // keys stay byte-exact on Linux instead of folding NFC variants into distinct paths.
+        const platform = getCatalogPlatform()
+        const pickKey = (value: string): string =>
+          normalizeRuntimePathForLocalPlatform(value, platform)
+        if ([...linkedPaths].some((entry) => pickKey(entry) === pickKey(pickedPath))) {
           return
         }
         const probed = await window.api.projects.probeMemberPath({ path: pickedPath })
-        const probedPathKey = normalizeRuntimePathForComparison(probed.path)
+        const probedPathKey = pickKey(probed.path)
         const matchingRepo = repos.find(
-          (r) =>
-            getRepoExecutionHostId(r) === repoHostId &&
-            normalizeRuntimePathForComparison(r.path) === probedPathKey
+          (r) => getRepoExecutionHostId(r) === repoHostId && pickKey(r.path) === probedPathKey
         )
         const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed.gitRemoteIdentity
         const nextMember: ProjectMember = {

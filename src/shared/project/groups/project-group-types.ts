@@ -33,6 +33,8 @@ export type NestedRepoScanOptions = {
   maxDepth?: number
   maxRepos?: number
   timeoutMs?: number | null
+  /** False skips origin enrichment so discovery-only callers (e.g. nested import) keep the whole budget. */
+  withRemoteIdentity?: boolean
 }
 
 export type NestedRepoCandidate = {

@@ -1,18 +1,22 @@
 import { constants as fsConstants } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import { resolveGitMetadataPath } from '../../shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../shared/git/metadata/gitdir-marker-payload'
 import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
 } from '../../shared/git/remotes/git-remote-identity'
-import type { NestedRepoCandidateInspection } from './nested-repo-scan-rules'
+import { parseOriginUrlFromGitConfig, sanitizeGitRemoteUrl } from './nested-repo-remote-url'
+import type {
+  NestedRepoCandidateInspectOptions,
+  NestedRepoCandidateInspection
+} from './nested-repo-scan-rules'
 
 const MAX_GIT_POINTER_BYTES = 8 * 1024
 const MAX_GIT_CONFIG_BYTES = 128 * 1024
-const SAFE_REMOTE_URL_SCHEMES = new Set(['http:', 'https:', 'ssh:', 'git:'])
 
 async function lstatWithSignal(
   targetPath: string,
@@ -100,115 +104,21 @@ async function hasValidCommonGitDirectory(gitDir: string, signal?: AbortSignal):
   )
 }
 
-function parseGitConfigStringValue(rawValue: string): string | null {
-  let inDoubleQuote = false
-  let escaped = false
-  let out = ''
-  let lastSignificantLength = 0
-
-  for (let i = 0; i < rawValue.length; i++) {
-    const char = rawValue[i]
-    if (escaped) {
-      escaped = false
-      switch (char) {
-        case '"':
-        case '\\':
-          out += char
-          break
-        case 't':
-          out += '\t'
-          break
-        case 'n':
-          out += '\n'
-          break
-        case 'b':
-          out += '\b'
-          break
-        default:
-          return null
-      }
-      lastSignificantLength = out.length
-      continue
-    }
-    if (char === '\\') {
-      escaped = true
-      continue
-    }
-    if (char === '"') {
-      inDoubleQuote = !inDoubleQuote
-      // Closing a double quote pins any whitespace that was inside the quoted span.
-      lastSignificantLength = out.length
-      continue
-    }
-    if (!inDoubleQuote && (char === '#' || char === ';')) {
-      break
-    }
-    if (!inDoubleQuote && (char === ' ' || char === '\t' || char === '\r')) {
-      if (out.length === 0) {
-        continue
-      }
-      out += char
-      continue
-    }
-    out += char
-    lastSignificantLength = out.length
+/**
+ * Byte-exact containment after dot resolution. Comparison keys fold NFC and case, which could
+ * place an NFC-sibling or differently-cased repository's metadata inside the root; an absolute
+ * pointer's `..` must not escape it either. Withholding on a mismatch is the safe direction.
+ */
+function isMetadataSourceInsideScanRoot(scanRoot: string, metadataSource: string): boolean {
+  const resolve = (value: string): string =>
+    (isWindowsAbsolutePathLike(value) ? win32 : posix).resolve('/', value)
+  const root = resolve(scanRoot)
+  const source = resolve(metadataSource)
+  if (source === root) {
+    return true
   }
-
-  if (inDoubleQuote || escaped) {
-    return null
-  }
-  const value = out.slice(0, lastSignificantLength)
-  return value.length > 0 ? value : null
-}
-
-export function parseOriginUrlFromGitConfig(config: string): string | null {
-  let inOriginRemote = false
-  for (const line of config.split(/\r?\n/)) {
-    const section = line.match(/^\s*\[([^\]]+)\]/)
-    if (section) {
-      const header = section[1].trim()
-      // Why: Git remote names are case-sensitive even though the section keyword is not.
-      const remoteSection = header.match(/^remote\s+"(.+)"$/i)
-      inOriginRemote = remoteSection !== null && remoteSection[1] === 'origin'
-      continue
-    }
-    if (!inOriginRemote) {
-      continue
-    }
-    const urlMatch = line.match(/^\s*url\s*=\s*(.*)$/i)
-    if (urlMatch) {
-      return parseGitConfigStringValue(urlMatch[1])
-    }
-  }
-  return null
-}
-
-/** Strip embedded credentials from remote URLs before returning discovery metadata across host boundaries. */
-export function sanitizeGitRemoteUrl(rawUrl: string): string | null {
-  const trimmed = rawUrl.trim()
-  if (!trimmed) {
-    return null
-  }
-  if (trimmed.includes('://')) {
-    try {
-      const parsed = new URL(trimmed)
-      if (!SAFE_REMOTE_URL_SCHEMES.has(parsed.protocol)) {
-        return null
-      }
-      parsed.password = ''
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        parsed.username = ''
-      }
-      return parsed.toString()
-    } catch {
-      return null
-    }
-  }
-  // SCP-style remote (`git@host:org/repo.git`) carries no password slot; reject malformed values.
-  if (/^([^@\s:]+@)?([^:\s]+):(.+)$/.test(trimmed)) {
-    return trimmed
-  }
-  return null
+  const boundary = root.endsWith('/') ? root : `${root}/`
+  return source.startsWith(boundary)
 }
 
 async function readOriginIdentityFromGitConfig(
@@ -233,7 +143,8 @@ async function readOriginIdentityFromGitConfig(
 
 export async function inspectLocalGitCandidate(
   dirPath: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: NestedRepoCandidateInspectOptions
 ): Promise<NestedRepoCandidateInspection> {
   if (signal?.aborted) {
     return {}
@@ -282,14 +193,23 @@ export async function inspectLocalGitCandidate(
     if (!gitdirVerified) {
       // Why: an unreadable gitdir pointer leaves the worktree state unverifiable.
       gitMetadataUnknown = true
+    } else if (commonDir === null) {
+      // Why: a verified gitdir whose common directory cannot be established (invalid commondir
+      // target, missing objects/refs, or cancellation) is neither a plain repo nor a worktree.
+      gitMetadataUnknown = true
     }
   } else if (!marker && (await hasValidCommonGitDirectory(dirPath, signal))) {
     commonDir = dirPath
   }
 
-  const gitRemoteIdentity = commonDir
-    ? await readOriginIdentityFromGitConfig(commonDir, signal)
-    : undefined
+  let gitRemoteIdentity: GitRemoteIdentity | undefined
+  if (commonDir && options?.withRemoteIdentity !== false) {
+    // Why: origin metadata sourced outside the selected root is a disclosure, not the candidate's.
+    const scanRoot = options?.scanRoot
+    if (scanRoot === undefined || isMetadataSourceInsideScanRoot(scanRoot, commonDir)) {
+      gitRemoteIdentity = await readOriginIdentityFromGitConfig(commonDir, signal)
+    }
+  }
   return {
     ...(isLinkedWorktree ? { isLinkedWorktree: true } : {}),
     ...(gitMetadataUnknown ? { gitMetadataUnknown: true } : {}),

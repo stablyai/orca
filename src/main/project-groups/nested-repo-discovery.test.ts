@@ -3,10 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  parseOriginUrlFromGitConfig,
-  sanitizeGitRemoteUrl
-} from './nested-repo-candidate-inspection'
+import { parseOriginUrlFromGitConfig, sanitizeGitRemoteUrl } from './nested-repo-remote-url'
 import { scanNestedRepos } from './nested-repo-discovery'
 
 function git(cwd: string, args: string[]): void {
@@ -81,12 +78,81 @@ describe('scanNestedRepos candidate classification', () => {
         remoteUrl: 'git@github.com:acme/api.git'
       }
     })
+    expect(byPath.get(linkedWorktreeDir)?.gitMetadataUnknown).toBeUndefined()
 
     expect(byPath.get(webDir)).toMatchObject({
       path: webDir,
       displayName: 'web'
     })
     expect(byPath.get(webDir)?.isLinkedWorktree).toBeUndefined()
+    expect(byPath.get(webDir)?.gitMetadataUnknown).toBeUndefined()
+  })
+
+  it('withholds origin metadata when a worktree common directory sits outside the scanned root', async () => {
+    const outsideDir = mkdtempSync(join(tmpdir(), 'orca-nested-outside-'))
+    try {
+      const mainRepoDir = join(outsideDir, 'main-repo')
+      mkdirSync(mainRepoDir, { recursive: true })
+      git(mainRepoDir, ['init', '-q'])
+      git(mainRepoDir, ['remote', 'add', 'origin', 'git@github.com:acme/main.git'])
+      writeFileSync(join(mainRepoDir, 'README.md'), 'main\n')
+      git(mainRepoDir, ['add', 'README.md'])
+      git(mainRepoDir, ['commit', '-q', '-m', 'init'])
+
+      const worktreeDir = join(rootDir, 'wt-outside')
+      git(mainRepoDir, ['worktree', 'add', '-q', '-b', 'outside-task', worktreeDir])
+
+      const scan = await scanNestedRepos({ path: rootDir })
+      const entry = scan.repos.find((repo) => repo.path === worktreeDir)
+      expect(entry?.isLinkedWorktree).toBe(true)
+      expect(entry?.gitMetadataUnknown).toBeUndefined()
+      // Why: the common directory lives in the outside repo; its origin is not this scan's to disclose.
+      expect(entry?.gitRemoteIdentity).toBeUndefined()
+    } finally {
+      rmSync(outsideDir, { recursive: true, force: true })
+    }
+  })
+
+  it('marks gitdir candidates whose common directory cannot be established as unknown', async () => {
+    const decoyCommonDir = join(rootDir, 'decoy-common')
+    mkdirSync(decoyCommonDir, { recursive: true })
+
+    const pointerGitDir = join(rootDir, 'pointer-gitdir')
+    mkdirSync(join(pointerGitDir, 'objects'), { recursive: true })
+    mkdirSync(join(pointerGitDir, 'refs'), { recursive: true })
+    writeFileSync(join(pointerGitDir, 'HEAD'), 'ref: refs/heads/main\n')
+    writeFileSync(join(pointerGitDir, 'commondir'), '../decoy-common\n')
+    const invalidCommonRepoDir = join(rootDir, 'invalid-common')
+    mkdirSync(invalidCommonRepoDir, { recursive: true })
+    writeFileSync(join(invalidCommonRepoDir, '.git'), `gitdir: ${pointerGitDir}\n`)
+
+    const headOnlyGitDir = join(rootDir, 'head-only-gitdir')
+    mkdirSync(headOnlyGitDir, { recursive: true })
+    writeFileSync(join(headOnlyGitDir, 'HEAD'), 'ref: refs/heads/main\n')
+    const incompleteRepoDir = join(rootDir, 'incomplete-gitdir')
+    mkdirSync(incompleteRepoDir, { recursive: true })
+    writeFileSync(join(incompleteRepoDir, '.git'), `gitdir: ${headOnlyGitDir}\n`)
+
+    const scan = await scanNestedRepos({ path: rootDir })
+    const byPath = new Map(scan.repos.map((entry) => [entry.path, entry]))
+
+    for (const dir of [invalidCommonRepoDir, incompleteRepoDir]) {
+      expect(byPath.get(dir)?.isLinkedWorktree).toBeUndefined()
+      expect(byPath.get(dir)?.gitMetadataUnknown).toBe(true)
+      expect(byPath.get(dir)?.gitRemoteIdentity).toBeUndefined()
+    }
+  })
+
+  it('skips origin enrichment when the scan asks for discovery only', async () => {
+    const repoDir = join(rootDir, 'plain-repo')
+    mkdirSync(repoDir, { recursive: true })
+    git(repoDir, ['init', '-q'])
+    git(repoDir, ['remote', 'add', 'origin', 'git@github.com:acme/plain.git'])
+
+    const scan = await scanNestedRepos({ path: rootDir, options: { withRemoteIdentity: false } })
+    const entry = scan.repos.find((repo) => repo.path === repoDir)
+    expect(entry).toBeDefined()
+    expect(entry?.gitRemoteIdentity).toBeUndefined()
   })
 
   it('strips embedded credentials from HTTPS origin URLs and refuses invalid or oversized git metadata', async () => {
@@ -97,7 +163,7 @@ describe('scanNestedRepos candidate classification', () => {
       'remote',
       'add',
       'origin',
-      'https://x-access-token:ghp_secret123@github.com/acme/private.git'
+      'https://x-access-token:ghp_secret123@github.com/acme/private.git?token=leak#frag'
     ])
 
     const decoyDir = join(rootDir, 'decoy-dir')
@@ -121,6 +187,7 @@ describe('scanNestedRepos candidate classification', () => {
     const scan = await scanNestedRepos({ path: rootDir })
     const byPath = new Map(scan.repos.map((entry) => [entry.path, entry]))
 
+    // Why: the stored URL also carries a query token and fragment; both must be stripped.
     expect(byPath.get(tokenRepoDir)?.gitRemoteIdentity).toEqual({
       canonicalKey: 'github.com/acme/private',
       remoteName: 'origin',
@@ -182,6 +249,19 @@ describe('scanNestedRepos candidate classification', () => {
     expect(sanitizeGitRemoteUrl('git@github.com:acme/repo.git')).toBe(
       'git@github.com:acme/repo.git'
     )
+    // Why: query/fragment can carry tokens; Git remotes never need them.
+    expect(sanitizeGitRemoteUrl('https://github.com/acme/repo.git?token=secret')).toBe(
+      'https://github.com/acme/repo.git'
+    )
+    expect(sanitizeGitRemoteUrl('https://github.com/acme/repo.git#frag')).toBe(
+      'https://github.com/acme/repo.git'
+    )
+    expect(sanitizeGitRemoteUrl('ssh://git@github.com/acme/repo.git?token=secret')).toBe(
+      'ssh://git@github.com/acme/repo.git'
+    )
+    // An SCP path has no query/fragment slot; `?`/`#` there means smuggled secrets, so reject.
+    expect(sanitizeGitRemoteUrl('git@github.com:acme/repo.git?token=secret')).toBeNull()
+    expect(sanitizeGitRemoteUrl('git@github.com:acme/repo.git#frag')).toBeNull()
 
     // Git remote names are case-sensitive: an ORIGIN section must not impersonate origin.
     expect(

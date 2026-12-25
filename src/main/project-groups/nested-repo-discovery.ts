@@ -266,7 +266,10 @@ export async function scanNestedRepos(args: {
         }
         if (childHasGitMarker) {
           const inspection = filesystem.inspectGitCandidate
-            ? await filesystem.inspectGitCandidate(childPath, scanSignal)
+            ? await filesystem.inspectGitCandidate(childPath, scanSignal, {
+                scanRoot: args.path,
+                withRemoteIdentity: options.withRemoteIdentity
+              })
             : undefined
           // Why: a marker-confirmed repo stays in the result even when inspection was cut short.
           repos.push({

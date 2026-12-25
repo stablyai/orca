@@ -35,8 +35,12 @@ export function useProjectMemberFolderScan(args: {
   isLocalHost: boolean
   remoteEnvironmentId: string | null
   repos: readonly Repo[]
-  members: readonly ProjectMember[]
   linkedPaths: ReadonlySet<string>
+  /** Latest committed membership; the probe awaits must not save over a stale snapshot. */
+  readLatestMembership: () => {
+    members: readonly ProjectMember[]
+    linkedPaths: ReadonlySet<string>
+  }
   persistMembers: (nextMembers: ProjectMember[]) => Promise<boolean>
   setSaving: Dispatch<SetStateAction<boolean>>
   setErrorText: Dispatch<SetStateAction<string | null>>
@@ -55,8 +59,8 @@ export function useProjectMemberFolderScan(args: {
     isLocalHost,
     remoteEnvironmentId,
     repos,
-    members,
     linkedPaths,
+    readLatestMembership,
     persistMembers,
     setSaving,
     setErrorText
@@ -214,12 +218,14 @@ export function useProjectMemberFolderScan(args: {
           }
         }
       }
+      // Why: re-read after the probe awaits so a concurrent membership edit is not overwritten.
+      const latest = readLatestMembership()
       const addedMembers = buildScannedProjectMembers({
         candidates: pendingScan.candidates,
         selectedPaths: selectedScanPaths,
         repos,
         repoHostId,
-        existingLinkedPaths: linkedPaths,
+        existingLinkedPaths: latest.linkedPaths,
         probedByPath
       })
       if (addedMembers.length === 0) {
@@ -230,7 +236,7 @@ export function useProjectMemberFolderScan(args: {
         )
         return
       }
-      const saved = await persistMembers([...members, ...addedMembers])
+      const saved = await persistMembers([...latest.members, ...addedMembers])
       if (saved) {
         closeScanDialog()
         toast.success(
