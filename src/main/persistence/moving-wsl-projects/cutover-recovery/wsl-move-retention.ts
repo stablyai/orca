@@ -1,12 +1,12 @@
 /**
- * Retain and reconcile for WSL moves (mover design, section 4.5), extending what
+ * Retain and reconcile for WSL moves, extending what
  * `reconcileManagedOrcadSshTargets` does for SSH hosts:
  * - Retain: a move whose desktop rewrite finished (`client-rewritten`) marks its source rows, makes
  *   the marks durable, and only then becomes `retained`. Nothing is deleted.
  * - Reconcile, on start and after every journal change: put back marks an older build stripped,
  *   flag rows whose identity it changed (a later move offers them; none runs on its own), and drop
  *   marks no committed move explains, such as after "Use on this computer again".
- * - Purge (slice 9e, rollout-gated): a retained row its host holds leaves after the grace.
+ * - Purge (rollout-gated): a retained row its host holds leaves after the grace.
  */
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import type { Store } from '../../loading-store/store'

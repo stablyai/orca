@@ -74,7 +74,7 @@ export async function postTelegramPrompt(
   externalId: string,
   prompt: ConnectorPrompt
 ): Promise<PendingTelegramPrompt | null> {
-  if (prompt.kind === 'unsupported' || prompt.options.length === 0) {
+  if (prompt.kind !== 'unsupported' && prompt.options.length === 0) {
     return null
   }
   const token = randomBytes(4).toString('hex')
@@ -87,15 +87,21 @@ export async function postTelegramPrompt(
       ? prompt.summary
         ? `${prompt.tool}\n\n${prompt.summary}`
         : `Approve ${prompt.tool}?`
-      : prompt.header
-        ? `${prompt.header}\n\n${prompt.question}`
-        : prompt.question
-  const options = prompt.options.map((o) => ({ id: o.id, label: o.label }))
+      : prompt.kind === 'unsupported'
+        ? (prompt.text ?? 'Needs attention in Orca.')
+        : prompt.header
+          ? `${prompt.header}\n\n${prompt.question}`
+          : prompt.question
+  const options = prompt.kind === 'unsupported' ? [] : prompt.options
+  const orcaOnly = !masked && options.length === 0
   const msg = await client.sendMessage({
     chatId: target.chatId,
-    text: sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
+    text: orcaOnly
+      ? promptWithStatus(text, 'Answer in Orca to continue.')
+      : sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
+    parseMode: orcaOnly ? 'HTML' : undefined,
     messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
-    replyMarkup: masked ? undefined : buildPromptKeyboard(token, options, isApproval)
+    replyMarkup: masked || orcaOnly ? undefined : buildPromptKeyboard(token, options, isApproval)
   })
   if (masked) {
     return null

@@ -11,7 +11,7 @@ import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isAutosavePausedForNonUtf8File, type PausedFile } from './editor-non-utf8-autosave-pause'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { isEditDroppedOnClose } from '../save/flush/edits-dropped-on-close'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 
 export const ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT = 'orca:editor-quiesce-file-saves'
 export const ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT = 'orca:editor-external-file-change'

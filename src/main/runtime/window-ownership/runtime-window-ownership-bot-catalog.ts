@@ -16,7 +16,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
-import { botsRootFolder, isBotsProjectGroup } from '../../bots/bot-home'
+import { botsRootFolder, isBotsProjectGroup } from '../../bots/workspaces/bot-home'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { savedWorkspaceMembershipState } from '../../persistence/profile-save-domains'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -118,7 +118,7 @@ export function hasCatalogBot(
         group.id === botId && folderWorkspaceKey(group.folderWorkspaceId) === homeWorkspaceKey
     )
   }
-  // Paired servers and shared bots live on runtime hosts whose catalog main does not own (§3.1 B3).
+  // Paired servers and shared bots live on runtime hosts whose catalog main does not own.
   return (
     parseExecutionHostId(hostId)?.kind === 'runtime' &&
     parseWorkspaceKey(homeWorkspaceKey)?.type === 'folder'

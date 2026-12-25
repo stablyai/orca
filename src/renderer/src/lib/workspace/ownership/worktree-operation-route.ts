@@ -7,7 +7,11 @@ import {
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { resolveExactWorktreeRoute } from './worktree-owner-route'
-import { teammateViewOperationRoute } from './fixed-workspace-operation-route'
+import {
+  teammateViewOperationRoute,
+  wslMovedOperationRoute,
+  type WslMovedOwnerState
+} from './fixed-workspace-operation-route'
 import {
   findIndexedDetectedWorktrees,
   findIndexedWorktrees,
@@ -50,7 +54,7 @@ export type WorktreeOperationRouteState = Omit<FolderWorkspaceRuntimeOwnerState,
   detectedWorktreesByRepo?: Record<string, { worktrees: readonly WorktreeOperationOwnerRecord[] }>
   runtimeEnvironmentCatalogHydrated?: boolean
   removedRuntimeEnvironmentIds?: ReadonlySet<string>
-}
+} & WslMovedOwnerState
 
 /** Active host selection proves identity, not transport. An SSH target can be proxied by a paired HUB; recover its runtime from matching owner rows (#11346). */
 function resolveActiveWorkspaceRouteResult(
@@ -256,9 +260,9 @@ function resolveOwnerRouteResult(
   state: WorktreeOperationRouteState,
   worktreeId: string
 ): WorktreeOperationRouteResolution {
-  const view = teammateViewOperationRoute(worktreeId)
-  if (view) {
-    return { kind: 'resolved', route: view }
+  const fixed = teammateViewOperationRoute(worktreeId) ?? wslMovedOperationRoute(worktreeId, state)
+  if (fixed) {
+    return { kind: 'resolved', route: fixed }
   }
   const activeResolution = resolveActiveWorkspaceRouteResult(state, worktreeId)
   if (activeResolution) {
