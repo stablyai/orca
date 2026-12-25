@@ -38,7 +38,7 @@ describe('saved agent status between batched saves', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
-  it('saves pane sleep immediately after a completed turn', () => {
+  it('saves sleep after a completed turn immediately and leaves unrelated progress batched', () => {
     server.setTerminalPaneLifecycle({
       ownsProcess: () => true,
       isStopping: () => false,
@@ -61,9 +61,11 @@ describe('saved agent status between batched saves', () => {
 
     send('UserPromptSubmit', 'working')
     vi.advanceTimersByTime(0)
+    report(GOOD_PANE, 'working', 'first')
     send('Stop', 'done')
     vi.advanceTimersByTime(1_000)
 
+    report(GOOD_PANE, 'working', 'pending')
     expect(server.settleTerminalPaneSleep(PANE, 'pty-1', 'inc-1')).toBe(true)
     server.reconcileEndedProcessForPaneKeys([PANE])
     vi.advanceTimersByTime(0)
@@ -71,6 +73,9 @@ describe('saved agent status between batched saves', () => {
     const { entries } = JSON.parse(readSavedStatus(lastStatusPath()))
     expect(entries[PANE].paneSleep).toEqual({ ptyId: 'pty-1', incarnationId: 'inc-1' })
     expect(entries[PANE].agentPresence?.ended).toBe(true)
+    expect(saved(GOOD_PANE).prompt).toBe('first')
+    vi.advanceTimersByTime(180_000)
+    expect(saved(GOOD_PANE).prompt).toBe('pending')
   })
 
   it('retries a failed batched save as a batch', () => {
