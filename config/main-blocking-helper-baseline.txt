@@ -19,9 +19,9 @@
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
-1 src/main/agent-hooks/server/server-runtime-env.ts
-1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
-4 src/main/agent-hooks/server/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
+4 src/main/agent-hooks/server/exits/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
+1 src/main/agent-hooks/server/transport/hook-server-runtime-env.ts
+1 src/main/agent-hooks/server/transport/status-hook-owner.ts
 2 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
 2 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
