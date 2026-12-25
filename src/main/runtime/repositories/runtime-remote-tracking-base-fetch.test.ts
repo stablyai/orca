@@ -30,7 +30,14 @@ it('stops waiting for a held fetch lock at its deadline, then fetches once it is
   await git('remote', 'add', 'origin', repoPath)
 
   await runWithGitFetchHeadLock(repoPath, undefined, () =>
-    expect(runRemoteTrackingBaseFetch(repoPath, base, {}, 100)).rejects.toThrow('aborted')
+    expect(
+      runRemoteTrackingBaseFetch(
+        repoPath,
+        base,
+        { admissionSignal: AbortSignal.timeout(100) },
+        30_000
+      )
+    ).rejects.toThrow('aborted')
   )
   await expect(git('rev-parse', '--verify', base.ref)).rejects.toThrow()
 

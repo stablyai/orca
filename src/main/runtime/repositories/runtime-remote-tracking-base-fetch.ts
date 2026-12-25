@@ -2,7 +2,6 @@ import { GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS } from '../../../shared/git
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
-import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
 /** Create warning when a failed refresh left the add on the tracking ref fetched earlier. */
@@ -40,14 +39,7 @@ export function runRemoteTrackingBaseFetch(
           base.remote,
           `+refs/heads/${base.branch}:${base.ref}`
         ],
-        {
-          cwd: repoPath,
-          ...gitOptions,
-          useConfiguredSshCommandForNetwork: true,
-          timeout,
-          // `timeout` starts at spawn; a stalled lock holder must not block the caller forever.
-          admissionSignal: abortSignalWithTimeout(gitOptions.signal, timeout)
-        }
+        { cwd: repoPath, ...gitOptions, useConfiguredSshCommandForNetwork: true, timeout }
       )
   )
 }
