@@ -15,7 +15,11 @@ import {
 } from './persistence-test-harness'
 import { Store } from './loading-store/store'
 import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
-import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
+import {
+  openProfileStateDatabase,
+  openProfileStateDatabaseReadOnly
+} from './profile-state/database/profile-state-database'
+import { readProfileStateSnapshot } from './profile-state/documents/profile-state-documents'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
 import {
   updateAgentHookSettingsFromProfileState,
@@ -151,14 +155,36 @@ describe('existing-profile default cohorts', () => {
   )
 
   it('migrates legacy All and Unread profiles to unread once, preserves later explicit All across reloads, and leaves unrelated status filter intact', async () => {
+    const readRevision = () => {
+      const { db } = openProfileStateDatabaseReadOnly(
+        profileStateDatabaseFile(testState.dir),
+        'persistence-test'
+      )
+      try {
+        return readProfileStateSnapshot(db).revision
+      } finally {
+        db.close()
+      }
+    }
+
     for (const initialFilter of ['all', 'unread'] as const) {
+      // Build a fully normalized profile first so only _agentsReadFilterDefaultedToUnread is absent.
+      const baseline = createStore()
+      baseline.updateUI({ activityInboxStatusFilter: 'attention' })
+      await baseline.flushAsync()
+      await closeTestStores()
+
+      const normalized = readPersistedState()
+      const { _agentsReadFilterDefaultedToUnread: _omitted, ...uiWithoutStamp } = normalized.ui
+      void _omitted
       writeDataFile({
-        ...legacyProfile({ theme: 'dark' }),
+        ...normalized,
         ui: {
-          agentsReadFilter: initialFilter,
-          activityInboxStatusFilter: 'attention'
+          ...uiWithoutStamp,
+          agentsReadFilter: initialFilter
         }
       })
+      const revisionBeforeMigration = readRevision()
 
       const firstLoad = createStore()
       expect(firstLoad.getUI().agentsReadFilter).toBe('unread')
@@ -167,28 +193,45 @@ describe('existing-profile default cohorts', () => {
       await firstLoad.flushAsync()
       await closeTestStores()
 
+      // Missing _agentsReadFilterDefaultedToUnread alone triggers one coalesced save even for initialFilter='unread'.
+      const revisionAfterMigration = readRevision()
+      expect(revisionAfterMigration).toBeGreaterThan(revisionBeforeMigration)
       expect(readPersistedState().ui).toMatchObject({
         agentsReadFilter: 'unread',
         _agentsReadFilterDefaultedToUnread: true,
         activityInboxStatusFilter: 'attention'
       })
 
+      // A clean reload after migration does not rewrite the profile again.
+      const steadyReload = createStore()
+      expect(steadyReload.getUI().agentsReadFilter).toBe('unread')
+      expect(steadyReload.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
+      await steadyReload.flushAsync()
+      await closeTestStores()
+      expect(readRevision()).toBe(revisionAfterMigration)
+
       const chooseAll = createStore()
       chooseAll.updateUI({ agentsReadFilter: 'all' })
       await chooseAll.flushAsync()
       await closeTestStores()
+      const revisionAfterExplicitAll = readRevision()
+      expect(revisionAfterExplicitAll).toBeGreaterThan(revisionAfterMigration)
 
       const reloadOne = createStore()
       expect(reloadOne.getUI().agentsReadFilter).toBe('all')
       expect(reloadOne.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
       expect(reloadOne.getUI().activityInboxStatusFilter).toBe('attention')
+      await reloadOne.flushAsync()
       await closeTestStores()
+      expect(readRevision()).toBe(revisionAfterExplicitAll)
 
       const reloadTwo = createStore()
       expect(reloadTwo.getUI().agentsReadFilter).toBe('all')
       expect(reloadTwo.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
       expect(reloadTwo.getUI().activityInboxStatusFilter).toBe('attention')
+      await reloadTwo.flushAsync()
       await closeTestStores()
+      expect(readRevision()).toBe(revisionAfterExplicitAll)
     }
   })
 

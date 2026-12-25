@@ -154,15 +154,24 @@ describe('agentsReadFilter startup hydration and sync behavior', () => {
 
   it('handles rapid flip-back, rejected persistence, recovery, and leaves unrelated status filter untouched', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const uiSet = vi.fn().mockRejectedValueOnce(new Error('disk full')).mockResolvedValue(undefined)
+    const uiSet = vi.fn().mockResolvedValue(undefined)
     const store = createUiTestStore(uiSet)
 
+    // Initialize unrelated status filter cleanly before arming the read-filter write rejection.
     store.getState().setActivityInboxStatusFilter('attention')
+    await Promise.resolve()
+    expect(consoleError).not.toHaveBeenCalled()
+
+    uiSet.mockRejectedValueOnce(new Error('disk full'))
     store.getState().setAgentsReadFilter('all')
+    expect(store.getState().agentsReadFilter).toBe('all')
     store.getState().setAgentsReadFilter('unread')
     await Promise.resolve()
 
-    expect(consoleError).toHaveBeenCalled()
+    expect(uiSet).toHaveBeenNthCalledWith(2, { agentsReadFilter: 'all' })
+    expect(uiSet).toHaveBeenNthCalledWith(3, { agentsReadFilter: 'unread' })
+    expect(consoleError).toHaveBeenCalledTimes(1)
+    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: 'disk full' }))
     expect(store.getState().agentsReadFilter).toBe('unread')
     expect(store.getState().activityInboxStatusFilter).toBe('attention')
 
