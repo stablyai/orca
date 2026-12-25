@@ -1556,7 +1556,8 @@
         "task": "Tâche envoyée par",
         "update": "Mise à jour envoyée par",
         "message": "Message envoyé par",
-        "notSentYet": "pas encore envoyé"
+        "notSentYet": "pas encore envoyé",
+        "workerWaiting": "En attente"
       },
       "kind": {
         "started": "Démarré",
