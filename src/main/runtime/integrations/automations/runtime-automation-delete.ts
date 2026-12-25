@@ -3,10 +3,7 @@
 // edited since is theirs and stays.
 import { groupedBy } from '../../../../shared/collections/grouped-by'
 import type { Automation } from '../../../../shared/automations/automation-definition'
-import {
-  isFinalAutomationRunStatus,
-  type ReadonlyAutomationRun
-} from '../../../../shared/automations/history/automation-run'
+import type { ReadonlyAutomationRun } from '../../../../shared/automations/history/automation-run'
 import type { AutomationOwnerPrecondition } from '../../../../shared/automations/ownership/automation-owner-precondition'
 import { automationRunOperationId } from '../../../automations/launch/automation-run-operation'
 import type {
@@ -63,9 +60,7 @@ function queuedPrompts(
   automation: Pick<Automation, 'id'> & { bot?: unknown },
   runs: readonly PromptRun[]
 ): AutomationQueuedPrompts | null {
-  const reuseSendIds = runs.flatMap((run) =>
-    isFinalAutomationRunStatus(run.status) ? [] : [automationRunOperationId(run, 'reuse-send')]
-  )
+  const reuseSendIds = runs.map((run) => automationRunOperationId(run, 'reuse-send'))
   return automation.bot || reuseSendIds.length > 0
     ? { automationId: automation.id, reuseSendIds }
     : null
