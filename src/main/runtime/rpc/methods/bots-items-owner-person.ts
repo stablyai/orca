@@ -1,13 +1,13 @@
 // Who acts from an Items panel, the owner or a teammate on a shared agent with the same powers, and
 // their own seen mark: one place for every bots.items.owner.* method.
-import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/bot-items'
+import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/items/bot-items'
 import type { BotChatPerson } from '../../../../shared/bots/bot-chat-tree'
 import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   sameBotItemActivityMarks,
   type BotItemActivityMark
-} from '../../../../shared/bots/bot-item-activity-marks'
+} from '../../../../shared/bots/items/bot-item-activity-marks'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
