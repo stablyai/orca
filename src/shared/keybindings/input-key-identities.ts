@@ -245,15 +245,11 @@ export function keyTokenFromInput(
   if (logicalKey) {
     return logicalKey
   }
-  const accentedLetter = macAccentedLetterForCapture(input, platform)
-  if (accentedLetter) {
-    return accentedLetter
-  }
   if (
     !canFallBackToPhysicalCode(input, platform) &&
     !shouldUseMacOptionComposedCaptureFallback(input, platform)
   ) {
-    return null
+    return macAccentedLetterForCapture(input, platform)
   }
   return physicalCodeKeyTokenFromInput(input)
 }
