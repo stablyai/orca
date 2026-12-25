@@ -1,3 +1,4 @@
+import { withoutTextsOfRemovedWorkspaces } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-pane-index'
@@ -123,6 +124,10 @@ export function applyRemoveWorktreeSuccessState(
       rightSidebarExplorerViewByWorktree: omitByWorktree(s.rightSidebarExplorerViewByWorktree),
       pendingReconnectTabByWorktree: omitByWorktree(s.pendingReconnectTabByWorktree),
       editorDrafts: omitByFileId(s.editorDrafts),
+      strandedEditorDrafts: withoutTextsOfRemovedWorkspaces(
+        s.strandedEditorDrafts,
+        (key) => key === worktreeId
+      ),
       markdownViewMode: omitByFileId(s.markdownViewMode),
       markdownRichModeSizeOverride: omitByFileId(s.markdownRichModeSizeOverride),
       editorViewMode: omitByFileId(s.editorViewMode),
