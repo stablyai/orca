@@ -251,6 +251,8 @@ export type RuntimePtyTitleTrackerEntry = {
 
 export type RuntimeHeadlessTerminal = {
   emulator: HeadlessEmulator
+  /** Whose screen this is once a prune removed its record; cleared when that process returns. */
+  prunedRemote?: Pick<RuntimePtyWorktreeRecord, 'connectionId' | 'incarnationId'>
   placeholderImages: KittyPlaceholderImages
   outputSequence: number
   writeChain: Promise<void>

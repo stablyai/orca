@@ -147,14 +147,7 @@ export class TerminalScreens {
     if (late && this.host.isCurrentGeneration(ptyId, generation)) {
       // Why: later reads must not re-await a slow capture; its frame lands in the cache instead.
       this.providerRetryAt.set(ptyId, Number.POSITIVE_INFINITY)
-      void late
-        .then((landed) => {
-          if (!this.host.isCurrentGeneration(ptyId, generation)) {
-            return
-          }
-          return this.adoptProviderFrame(ptyId, generation, landed)
-        })
-        .catch(() => {})
+      void late.then((landed) => this.adoptProviderFrame(ptyId, generation, landed)).catch(() => {})
       return null
     }
     return this.adoptProviderFrame(ptyId, generation, snapshot)
@@ -165,7 +158,10 @@ export class TerminalScreens {
     generation: number,
     snapshot: PtyProviderBufferSnapshot | null
   ): Promise<RuntimeVisibleTerminalState | null> {
-    if (!snapshot || this.host.getLifecycleGeneration(ptyId) !== generation) {
+    if (!this.host.isCurrentGeneration(ptyId, generation)) {
+      return null
+    }
+    if (!snapshot) {
       this.providerRetryAt.set(ptyId, Date.now() + VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS)
       return null
     }
@@ -181,7 +177,7 @@ export class TerminalScreens {
     const projection = snapshot.visibleProjection ?? (await projectAnsiSnapshot(snapshot))
     if (
       !projection ||
-      this.host.getLifecycleGeneration(ptyId) !== generation ||
+      !this.host.isCurrentGeneration(ptyId, generation) ||
       this.host.getOutputSequence(ptyId) > snapshot.seq
     ) {
       return null
@@ -203,10 +199,7 @@ export class TerminalScreens {
     }
     const generation = this.host.getLifecycleGeneration(ptyId)
     await state.writeChain
-    if (
-      this.host.getModel(ptyId) !== state ||
-      this.host.getLifecycleGeneration(ptyId) !== generation
-    ) {
+    if (this.host.getModel(ptyId) !== state || !this.host.isCurrentGeneration(ptyId, generation)) {
       return null
     }
     return {
@@ -225,7 +218,7 @@ export class TerminalScreens {
       TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
       null
     )
-    if (generation !== this.host.getLifecycleGeneration(ptyId)) {
+    if (!this.host.isCurrentGeneration(ptyId, generation)) {
       return undefined
     }
     return screen &&

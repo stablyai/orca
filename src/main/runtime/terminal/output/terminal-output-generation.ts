@@ -44,6 +44,22 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     return generation
   }
 
+  protected forgetRetiredPtyOutput(ptyId: string): void {
+    this.ptyOutputSequenceById.delete(ptyId)
+    this.providerSequenceInitializedPtys.delete(ptyId)
+    this.providerSequenceOffsetByPtyId.delete(ptyId)
+    this.providerSequenceEndpointLossesByPtyId.delete(ptyId)
+    this.reattachedProviderSequenceByPtyId.delete(ptyId)
+    this.providerSnapshotPreferredPtys.delete(ptyId)
+    this.providerModeTrackersByPtyId.delete(ptyId)
+    this.providerBuffers.forget(ptyId)
+    this.forgetProviderVisibleState(ptyId)
+    this.ptyLifecycleGenerationById.delete(ptyId)
+    this.agentStatusOscProcessorsByPtyId.delete(ptyId)
+    this.agentStatusPublisher.forgetLiveFacet(ptyId)
+    this.terminalSpawnCommandsByPtyId.delete(ptyId)
+  }
+
   protected advancePtyLifecycleGeneration(ptyId: string): void {
     this.ptyLifecycleGenerationById.set(ptyId, this.nextPtyLifecycleGeneration++)
     this.providerBuffers.dropModeScan(ptyId)

@@ -138,18 +138,20 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.setupCompletionTokenByPtyId.delete(ptyId)
     this.waitBlockedChecks.forget(ptyId)
     this.trustDialogStatus.forget(ptyId)
-    this.ptyOutputSequenceById.delete(ptyId)
-    this.providerSequenceInitializedPtys.delete(ptyId)
-    this.providerSequenceOffsetByPtyId.delete(ptyId)
-    this.providerSequenceEndpointLossesByPtyId.delete(ptyId)
-    this.reattachedProviderSequenceByPtyId.delete(ptyId)
-    this.providerSnapshotPreferredPtys.delete(ptyId)
-    this.providerModeTrackersByPtyId.delete(ptyId)
-    this.providerBuffers.forget(ptyId)
-    this.forgetProviderVisibleState(ptyId)
-    this.agentStatusOscProcessorsByPtyId.delete(ptyId)
-    this.agentStatusPublisher.forgetLiveFacet(ptyId)
-    this.terminalSpawnCommandsByPtyId.delete(ptyId)
+    if (!pty || processDeathCertified) {
+      this.agentPromptLifecycles.forgetExplicitStatusFloor(ptyId)
+      this.headlessRetention.disposeOnExit(ptyId)
+    } else {
+      // The process may still run, and its host may return without this screen.
+      const model = this.headlessTerminals.get(ptyId)
+      if (model) {
+        model.prunedRemote ??= {
+          connectionId: pty.connectionId,
+          incarnationId: pty.incarnationId
+        }
+      }
+    }
+    this.forgetRetiredPtyOutput(ptyId)
     this.terminalRunFacts.delete(ptyId)
     this.disposePtyTitleTracker(ptyId)
     this.invalidatePtyIncarnationHandle(ptyId)

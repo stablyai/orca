@@ -50,6 +50,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       getScrollbackRows: () => this.headlessTerminalScrollbackRows,
       getSize: (ptyId) => this.getTerminalSize(ptyId),
       getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      isCurrentGeneration: (ptyId, generation) => this.isCurrentGeneration(ptyId, generation),
       forwardsQueryReply: (ptyId, reply) => this.shouldForwardTerminalQueryReply(ptyId, reply),
       scanProviderModes: (ptyId, data) => this.scanProviderModeTrackers(ptyId, data)
     },
