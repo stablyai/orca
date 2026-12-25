@@ -1,6 +1,7 @@
 // The one notice a bot request's sender may get while the request is still open: its chat's agent
 // did not start, or its chat waits on its owner. Never an outcome; the request still ends as it would have.
 import type { OrchestrationDb } from '../orchestration-db'
+import { noteQuestionEdge } from '../messages/question-edges'
 
 /** Claims the notice only while the unread request is untaken and this attempt still holds it. */
 export function claimBotRequestPendingNotice(
@@ -28,12 +29,15 @@ export function claimBotRequestHeldNotice(
   db: Pick<OrchestrationDb, 'db'>,
   messageId: string
 ): boolean {
-  return (
+  const claimed =
     db.db
       .prepare(
         `INSERT OR IGNORE INTO bot_request_pending_notices (message_id)
          SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = ?1)`
       )
       .run(messageId).changes > 0
-  )
+  if (claimed) {
+    noteQuestionEdge({ kind: 'settled', id: messageId })
+  }
+  return claimed
 }

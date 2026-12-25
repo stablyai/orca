@@ -1,4 +1,4 @@
-import type { TerminalNoticeLifetime } from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+import type { TerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { captureWorktreeTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
 import type { TerminalTabRetirementState } from '../../../terminals/retirement/terminal-tab-retirement'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'

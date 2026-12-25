@@ -16,6 +16,7 @@ import { probeAgentProcessPresence } from '../../../shared/agent-status/process/
 import { readHostAgentProcess } from './windows-hook-agent-process'
 import { outlivesPaneCommand } from './pane-agent-identity'
 import { followPaneClaudeContinuation } from './server-claude-continuation'
+import { PaneHolds } from './pane-holds'
 import { AgentHookServerLifecycle } from './server-lifecycle'
 
 export class AgentHookServer extends AgentHookServerLifecycle {
@@ -52,26 +53,18 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     const sender = event.agentPresence?.process
     const owner = row.agentPresence
     if (sender && owner?.process && !owner.ended && !isSameAgentProcess(sender, owner.process)) {
-      const paneKey = this.resolvePaneKeyAlias(row.paneKey)
-      const challenges = this.ownerChallengesByLiveSender
-      challenges.set(paneKey, (challenges.get(paneKey) ?? 0) + 1)
-      void this.checkAgentPresence(paneKey).finally(() => {
-        const remaining = (challenges.get(paneKey) ?? 1) - 1
-        if (remaining > 0) {
-          challenges.set(paneKey, remaining)
-        } else {
-          challenges.delete(paneKey)
-        }
-      })
+      const paneKey = this.paneKeyAliases.resolve(row.paneKey)
+      const release = this.ownerChallengesByLiveSender.hold(paneKey)
+      void this.checkAgentPresence(paneKey).finally(release)
     }
   }
 
   // A live sender means the owner's exit cannot establish pane exit.
-  private readonly ownerChallengesByLiveSender = new Map<string, number>()
+  private readonly ownerChallengesByLiveSender = new PaneHolds()
 
   /** Pin inspection to this row so a replacement owner cannot become its subject. */
   readCliWriterObservation(expected: AgentStatusIpcPayload): CliWriterObservation | null {
-    const resolved = this.resolvePaneKeyAlias(expected.paneKey)
+    const resolved = this.paneKeyAliases.resolve(expected.paneKey)
     const row = this.state.lastStatusByPaneKey.get(resolved)
     if (
       !row ||
@@ -111,7 +104,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
   /** A sleep settles every pane's exit proofs together, so their fresh process-table reads
    *  coalesce into one; the capture's own presence reads then find them answered. */
   async settleExitProofForSleep(paneKey: string): Promise<null> {
-    const resolved = this.resolvePaneKeyAlias(paneKey)
+    const resolved = this.paneKeyAliases.resolve(paneKey)
     if (!this.forgetUnowedExitProof(resolved)) {
       await this.unprovenExits.settled(resolved, true)
     }
@@ -147,7 +140,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     exitedSince: number
   ): Promise<AgentProcessVerdict | null> {
     // A quit whose shell-alone proof is still running must be read as that proof decides.
-    await this.unprovenExits.settled(this.resolvePaneKeyAlias(paneKey))
+    await this.unprovenExits.settled(this.paneKeyAliases.resolve(paneKey))
     const verdict = await this.checkAgentPresence(paneKey)
     // A replaced owner's probe result counts only if its exit was retained.
     if (verdict !== null && verdict !== 'exited') {
@@ -155,11 +148,11 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     }
     // Why: a hook still deciding whether it succeeds the owner may yet occupy the pane; its
     // admission forgets the exit, its refusal leaves the exit to answer.
-    if (this.undecidedOwnerChallenges.has(this.resolvePaneKeyAlias(paneKey))) {
+    if (this.ownerChecks.undecided.has(this.paneKeyAliases.resolve(paneKey))) {
       return 'unverifiable'
     }
     const exit =
-      this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey)) ??
+      this.agentExitedAtByPaneKey.get(this.paneKeyAliases.resolve(paneKey)) ??
       this.agentExitedAtByPaneKey.get(paneKey)
     return exit !== undefined && exit.at >= exitedSince ? 'exited' : null
   }
@@ -182,7 +175,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
   }
 
   checkAgentPresence(paneKey: string): Promise<AgentProcessVerdict | null> {
-    const resolved = this.resolvePaneKeyAlias(paneKey)
+    const resolved = this.paneKeyAliases.resolve(paneKey)
     const row = this.state.lastStatusByPaneKey.get(resolved)
     if (!row) {
       return Promise.resolve(null)
@@ -293,7 +286,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     }
     const generation = this.statusHookGeneration
     await this.initializeStatusHookOwner()
-    const resolved = this.resolvePaneKeyAlias(paneKey)
+    const resolved = this.paneKeyAliases.resolve(paneKey)
     const row = this.state.lastStatusByPaneKey.get(resolved)
     // A terminal report after an exit keeps the retired record only as metadata, not as its author.
     const retired = row?.agentPresence?.ended === true
@@ -315,7 +308,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
   }
 
   getHydratedLaunchTokenHashForPaneKey(paneKey: string): string | undefined {
-    return this.hydratedLaunchTokenHashByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
+    return this.launchAuthority.tokenHashes.get(this.paneKeyAliases.resolve(paneKey))
   }
 }
 

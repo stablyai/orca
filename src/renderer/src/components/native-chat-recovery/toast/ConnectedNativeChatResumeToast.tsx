@@ -7,7 +7,7 @@ import { structuredChatShownName } from '@/runtime/native-chat/naming/structured
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
-import { workspaceMayHaveAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import { workspaceMayHaveAgent } from '../../../../../shared/bots/work/workspace-agent-resolution'
 import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from '../../settings/chat/native-chat-resume-setting-target'
 import {

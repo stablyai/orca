@@ -1,13 +1,13 @@
 import type { Repo } from '../../../../../src/shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import {
   matchProjectHostQuery,
   scoreProjectHostQuery
 } from '../../../../../src/shared/project-host-query'
-import type {
-  NewWorkspaceProjectOption,
-  NewWorkspaceRunTargetOption
+import {
+  getSelectedNewWorkspaceProjectOption,
+  type NewWorkspaceProjectOption,
+  type NewWorkspaceRunTargetOption
 } from './new-workspace-project-targets'
 
 /** Id of a project row narrowed to one host, unique across hosts. */
@@ -29,7 +29,7 @@ export function searchNewWorkspaceProjectOptions<TRepo extends SearchRepo>(
     return [...options]
   }
   const scored = options.flatMap((option) => {
-    const hostRepos = uniqueHostRepos(repos, option.id)
+    const hostRepos = uniqueHostRepos(options, repos, option.id)
     const hostLabels = hostRepos.map(hostLabelFor)
     const match = matchProjectHostQuery(query, {
       name: option.label,
@@ -76,14 +76,17 @@ export function searchNewWorkspaceRunTargetOptions<TRepo extends SearchRepo>(
   })
 }
 
+// A repo belongs to the row it picks, so a clone with its own checkout row is not offered twice.
 function uniqueHostRepos<TRepo extends SearchRepo>(
+  options: readonly NewWorkspaceProjectOption<TRepo>[],
   repos: readonly TRepo[],
-  projectId: string
+  optionId: string
 ): TRepo[] {
   const byHost = new Map<string, TRepo>()
   for (const repo of repos) {
     const hostId = getRepoExecutionHostId(repo)
-    if (getProjectIdentityKey(repo) === projectId && !byHost.has(hostId)) {
+    const ownOption = getSelectedNewWorkspaceProjectOption(options, repo)
+    if (ownOption?.id === optionId && !byHost.has(hostId)) {
       byHost.set(hostId, repo)
     }
   }
@@ -108,7 +111,7 @@ export function quickPickNewWorkspaceTargets<TRepo extends SearchRepo>(
 ): NewWorkspaceQuickPick<TRepo>[] {
   const picks: { row: NewWorkspaceQuickPick<TRepo>; score: number }[] = []
   for (const option of options) {
-    const hostRepos = uniqueHostRepos(repos, option.id)
+    const hostRepos = uniqueHostRepos(options, repos, option.id)
     const hostLabels = hostRepos.map(hostLabelFor)
     const match = matchProjectHostQuery(query, {
       name: option.label,

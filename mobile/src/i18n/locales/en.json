@@ -2056,8 +2056,7 @@
         "waitOver": "Wait over",
         "ranTimes": "Ran {{count}} times",
         "didNotFinish": "{{count}} didn't finish",
-        "messages": "{{count}} messages",
-        "since": "since {{time}}"
+        "messages": "{{count}} messages"
       },
       "botRequest": {
         "asked": "Asked",
@@ -4349,6 +4348,7 @@
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
       "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "forkedFrom": "Forked from",
+      "forkedFromSchedules": "Scheduled tasks stayed with the original chat.",
       "signIn": "Sign in",
       "signInHint": "Opens a terminal on the computer running this chat",
       "notSignedIn": "{{agent}} isn't signed in.",
@@ -4689,6 +4689,7 @@
         "update": "Update from",
         "message": "Message from",
         "notSentYet": "not sent yet",
+        "workerWaiting": "Waiting",
         "notTakenYet": "Not taken yet",
         "namesAndMore": "{{names}} and {{count}} more"
       },
@@ -4789,6 +4790,8 @@
       "outcomeUnknownReturned": "Orca couldn't confirm whether the conversation went back to this message. Your message is back in the composer, and Orca checks the conversation before your next message is sent.",
       "timeout": "The chat didn't update after going back to this message. Reopen it to see the latest.",
       "pending": "Wait for the conversation to go back to the earlier message.",
+      "folderUnverified": "Orca couldn't check where this drive leads. Nothing was changed. Try again. If this keeps happening, restart or update Orca.",
+      "folderChanged": "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in. Nothing was changed.",
       "checkpointUnavailable": "The file snapshot for this message is no longer available. Nothing was changed.",
       "workspaceBusy": "Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.",
       "gitIndexLocked": "Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.",
@@ -4797,6 +4800,8 @@
       "unavailableWorkspaceBusy": "Another chat is active in this workspace. Stop it first to rewind files.",
       "unavailableCaptureFailed": "The file snapshot for this message could not be saved.",
       "unavailableNoCheckpoint": "No file snapshot was saved for this message.",
+      "unavailableFolderUnverified": "Orca couldn't check where this drive leads. Try again. If this keeps happening, restart or update Orca.",
+      "unavailableFolderChanged": "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in.",
       "unavailableExpired": "The file snapshot for this message is no longer available.",
       "confirmationBase": "Discard this message and everything after it. The message returns to the composer so you can edit and resend it.",
       "confirmWithFiles": "Rewind chat & files",
@@ -4804,6 +4809,7 @@
       "restoreFilesDescription": "Undoes both agent and manual file edits made since this turn.",
       "checkingSnapshot": "Checking file snapshot...",
       "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
+      "filesPartlyRestored": "Chat was rewound, but the files in {{folder}} may be only partly restored. A backup of your previous files was kept in {{backupDir}}.",
       "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
     },
     "urlRequest": {
@@ -6151,7 +6157,7 @@
       "linearTeam": "Linear Team",
       "personalApiKey": "Personal API key",
       "linearSettingsLink": "Open Linear settings",
-      "keySecurityHint": "Your key is encrypted via the host OS keychain and stored locally.",
+      "tasksComputerKeyHint": "Your key is stored on the computer Orca uses for Tasks.",
       "connect": "Connect",
       "createWorkspaceIn": "Create Workspace In",
       "newIssue": "New issue",
@@ -6661,11 +6667,15 @@
       "checkNeutral": "Neutral"
     },
     "jiraConnect": {
+      "savedTitle": "Jira account saved",
+      "refreshFailed": "Couldn't refresh Jira yet.",
+      "refreshStillFailed": "Still couldn't refresh Jira.",
+      "savedTargetMoved": "Jira is saved, but Tasks now uses another computer.",
       "title": "Connect Jira",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian email",
       "apiToken": "API token",
-      "storageHint": "Your token is stored on this host, encrypted where its OS supports it.",
+      "tasksComputerStorageHint": "Your token is stored on the computer Orca uses for Tasks.",
       "createToken": "Create an API token",
       "failed": "Connection failed",
       "serverNeedsUpdate": "This server needs an Orca update first. Connect Jira in Orca desktop instead.",

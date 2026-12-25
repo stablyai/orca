@@ -1,12 +1,12 @@
 import { useCallback, useMemo } from 'react'
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import {
   buildNewWorkspaceProjectOptions,
   buildNewWorkspaceRunTargetOptions,
-  getNewWorkspaceRunTarget
+  getNewWorkspaceRunTarget,
+  getSelectedNewWorkspaceProjectOption
 } from '../../source-selection/presentation/new-workspace-project-targets'
 
 /** The form's projects and run targets, with each repo's host label for searching them. */
@@ -19,16 +19,24 @@ export function useNewWorktreeTargets(
 ) {
   const t = useMobileTranslation()
   const projectPickerItems = useMemo(
-    () => buildNewWorkspaceProjectOptions(repos, preferredProjectHostId, t),
-    [preferredProjectHostId, repos, t]
+    () => buildNewWorkspaceProjectOptions(repos, preferredProjectHostId, t, hostLabelById),
+    [hostLabelById, preferredProjectHostId, repos, t]
   )
-  const selectedProjectId = selectedRepo ? getProjectIdentityKey(selectedRepo) : null
-  const selectedProject =
-    projectPickerItems.find((project) => project.id === selectedProjectId) ?? null
+  const selectedProject = getSelectedNewWorkspaceProjectOption(
+    projectPickerItems,
+    selectedRepo ?? null
+  )
+  const selectedProjectId = selectedProject?.id ?? null
   const runTargetPickerItems = useMemo(
     () =>
-      buildNewWorkspaceRunTargetOptions(repos, selectedProjectId, t, hostPlatform, hostLabelById),
-    [hostLabelById, hostPlatform, repos, selectedProjectId, t]
+      buildNewWorkspaceRunTargetOptions(
+        repos,
+        selectedRepo ?? null,
+        t,
+        hostPlatform,
+        hostLabelById
+      ),
+    [hostLabelById, hostPlatform, repos, selectedRepo, t]
   )
   const hostLabelFor = useCallback(
     (repo: MobileWorkspaceRepo) =>
