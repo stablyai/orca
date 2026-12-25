@@ -41,19 +41,15 @@ export class ClaudeSessionContinuationTracker {
   }
 
   /** The daemon job a backgrounded session continues in, with the ids `claude attach` takes for it. */
-  resolveJob(
+  async resolveJob(
     session: AgentProviderSessionMetadata,
-    paneKey: string,
-    current: () => boolean
+    valid: () => boolean
   ): Promise<{ session: AgentProviderSessionMetadata; attachIds: string[] } | null> {
-    // Own key: the attached agent's own status reports cancel the pane's other reads.
-    return this.requests.run(`attach:${paneKey}`, current, async (valid) => {
-      const latest = (await this.resolveSession(session, valid)) ?? session
-      const jobSessionId = this.jobSessionBySession.get(latest.id) ?? latest.id
-      return latest.transcriptPath && (await readJobState(latest.transcriptPath, jobSessionId))
-        ? { session: latest, attachIds: [jobSessionId, jobSessionId.slice(0, 8)] }
-        : null
-    })
+    const latest = (await this.resolveSession(session, valid)) ?? session
+    const jobSessionId = this.jobSessionBySession.get(latest.id) ?? latest.id
+    return latest.transcriptPath && (await readJobState(latest.transcriptPath, jobSessionId))
+      ? { session: latest, attachIds: [jobSessionId, jobSessionId.slice(0, 8)] }
+      : null
   }
 
   private async resolveSession(

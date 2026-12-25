@@ -33,7 +33,7 @@ export async function followPaneClaudeContinuation(
 
 /** The session a pane shows again through `claude attach`, whose client fires no hooks (#24117):
  *  only the job that continues the pane's own previous session, named by its live command line. */
-export async function findAttachedClaudeSession(
+export function findAttachedClaudeSession(
   tracker: ClaudeSessionContinuationTracker,
   rows: ReadonlyMap<string, AgentHookEventPayload>,
   previous: AgentHookEventPayload,
@@ -41,17 +41,23 @@ export async function findAttachedClaudeSession(
   readForegroundCommandLine: (paneKey: string) => Promise<string | null>
 ): Promise<AgentProviderSessionMetadata | null> {
   const { paneKey, providerSession } = previous
-  // Disk first: a relaunch with no job behind it then costs no process-table read.
-  const job = providerSession && (await tracker.resolveJob(providerSession, paneKey, current))
-  if (!job) {
-    return null
-  }
-  const tokens = tokenizeCommandLine((await readForegroundCommandLine(paneKey)) ?? '')
-  const attachIndex = tokens.indexOf('attach')
-  return attachIndex > 0 &&
-    job.attachIds.includes(tokens[attachIndex + 1]) &&
-    current() &&
-    !heldByAnotherPane(rows, paneKey, job.session.id)
-    ? job.session
-    : null
+  return tracker.requests.run(claudeAttachRequest(paneKey), current, async (valid) => {
+    // Disk first: a relaunch with no job behind it then costs no process-table read.
+    const job = providerSession && (await tracker.resolveJob(providerSession, valid))
+    if (!job || !valid()) {
+      return null
+    }
+    const tokens = tokenizeCommandLine((await readForegroundCommandLine(paneKey)) ?? '')
+    const attachIndex = tokens.indexOf('attach')
+    return attachIndex > 0 &&
+      job.attachIds.includes(tokens[attachIndex + 1]) &&
+      !heldByAnotherPane(rows, paneKey, job.session.id)
+      ? job.session
+      : null
+  })
+}
+
+/** Its own key: the attached agent's status reports cancel the pane's other reads. */
+export function claudeAttachRequest(paneKey: string): string {
+  return `attach:${paneKey}`
 }

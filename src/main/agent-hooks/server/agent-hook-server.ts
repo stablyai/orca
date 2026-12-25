@@ -14,6 +14,7 @@ import {
 } from '../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence-probe'
 import { readHostAgentProcess } from './windows-hook-agent-process'
+import { outlivesPaneCommand } from './pane-agent-identity'
 import { followPaneClaudeContinuation } from './server-claude-continuation'
 import { AgentHookServerLifecycle } from './server-lifecycle'
 
@@ -97,9 +98,12 @@ export class AgentHookServer extends AgentHookServerLifecycle {
       presence: () =>
         presence?.ended
           ? Promise.resolve('exited')
-          : presence?.process
-            ? probeAgentProcessPresence(presence.process, readHostAgentProcess)
-            : Promise.resolve(null),
+          : row.attachedFrom
+            ? // The daemon runs the job for as long as a client shows it.
+              Promise.resolve('live')
+            : presence?.process
+              ? probeAgentProcessPresence(presence.process, readHostAgentProcess)
+              : Promise.resolve(null),
       topology: cliWriterTopology(row)
     }
   }
@@ -121,7 +125,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     const identity = this.paneAgentIdentity(resolved)
     return (
       identity?.ended === false &&
-      identity.executionHost !== 'shared' &&
+      !outlivesPaneCommand(identity) &&
       !(
         this.state.lastStatusByPaneKey.get(resolved)?.connectionId === null &&
         this.hasVerifiableAgentProcess(resolved)

@@ -2,7 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { assertCliConversationWritersExited } from '../../../../runtime/agent-session/lifecycle/structured-agent-cli-writers'
 import { AgentHookServer } from '../../agent-hook-server'
+import { refusesPaneResume } from '../../pane-agent-identity'
 import {
   GOOD_PANE,
   PANE,
@@ -24,12 +26,45 @@ const transcript = (id: string) => join(transcripts, `${id}.jsonl`)
 const boundSession = () => server.getStatusSnapshotForPane(PANE)[0]?.providerSession?.id
 const report = (body: string) => ingestProgramStatusOsc(server, `\x1b]7501;${body}\x07`)
 
+async function startServer() {
+  server = new AgentHookServer()
+  await server.start({ env: 'production', userDataPath: config })
+  server.setTerminalPaneLifecycle({
+    readForegroundCommandLine,
+    confirmShellAlone: async () => true,
+    ownsProcess: () => true,
+    isStopping: () => false,
+    isReversibleStop: () => false,
+    isPlaced: () => true
+  })
+}
+
 async function writeJobState(resumeSessionId: string) {
   await mkdir(join(config, 'jobs', JOB.slice(0, 8)), { recursive: true })
   await writeFile(
     join(config, 'jobs', JOB.slice(0, 8), 'state.json'),
     JSON.stringify({ sessionId: JOB, resumeSessionId, linkScanPath: transcript(resumeSessionId) })
   )
+}
+
+/** The attach client removes its own row (`state=clear`) as it leaves. */
+function detach() {
+  server.ingestTerminalStatus({
+    paneKey: PANE,
+    tabId: 'tab-1',
+    worktreeId: 'wt-1',
+    connectionId: null,
+    fromProgramStatus: true,
+    removesProgramStatusRow: true,
+    payload: { state: 'done', prompt: '', agentType: 'claude' }
+  })
+}
+
+/** The lookup a report started has read the command line and acted on it. */
+async function lookupSettled() {
+  await vi.waitFor(() => expect(readForegroundCommandLine).toHaveBeenCalled())
+  await readForegroundCommandLine.mock.results.at(-1)!.value
+  await new Promise((resolve) => setImmediate(resolve))
 }
 
 function leaveClaude() {
@@ -61,15 +96,7 @@ beforeEach(async () => {
   }
   await writeJobState(JOB)
   readForegroundCommandLine.mockReset().mockResolvedValue(`claude attach ${JOB.slice(0, 8)}`)
-  server = new AgentHookServer()
-  await server.start({ env: 'production' })
-  server.setTerminalPaneLifecycle({
-    readForegroundCommandLine,
-    ownsProcess: () => true,
-    isStopping: () => false,
-    isReversibleStop: () => false,
-    isPlaced: () => true
-  })
+  await startServer()
 })
 
 afterEach(async () => {
@@ -95,7 +122,19 @@ it.each([
       providerSession: { id: JOB, transcriptPath: transcript(JOB) }
     })
     leaveClaude()
+    const left = server.paneAgentIdentity(PANE)
+    expect(left?.status.providerSession?.id).toBe(OLD)
+    expect(refusesPaneResume(left)).toBe(true)
   }
+})
+
+it('ends with its command when the client leaves no report', async () => {
+  await backgroundSession()
+  report('state=working:app=claude-code')
+  await vi.waitFor(() => expect(boundSession()).toBe(JOB))
+  server.retireProcessAuthority(PANE, { launchRetired: true })
+  await vi.waitFor(() => expect(server.paneAgentIdentity(PANE)?.ended).toBe(true))
+  expect(boundSession()).not.toBe(JOB)
 })
 
 it('binds the session a /clear in the job moved on to', async () => {
@@ -120,9 +159,72 @@ it('leaves the session unknown for another job, a plain relaunch, or a session a
     await backgroundSession()
     readForegroundCommandLine.mockClear().mockResolvedValue(commandLine)
     report('state=working:app=claude-code')
-    await vi.waitFor(() => expect(readForegroundCommandLine).toHaveBeenCalledOnce())
-    await readForegroundCommandLine.mock.results[0]!.value
-    await Promise.resolve()
+    await lookupSettled()
     expect(boundSession()).toBeUndefined()
   }
+})
+
+const REPORTS = ['idle', 'working', 'done']
+
+it.each(REPORTS.flatMap((attach) => REPORTS.map((next) => [attach, next])))(
+  'names the job only while its client runs: attached %s, detached, then %s',
+  async (attach, next) => {
+    await backgroundSession()
+    report(`state=${attach}:app=claude-code`)
+    await vi.waitFor(() => expect(boundSession()).toBe(JOB))
+    detach()
+    expect(server.paneAgentIdentity(PANE)).toMatchObject({
+      ended: true,
+      status: { providerSession: { id: OLD } }
+    })
+
+    readForegroundCommandLine.mockClear().mockResolvedValue('claude agents')
+    for (const state of [next, 'working']) {
+      report(`state=${state}:app=claude-code`)
+      await lookupSettled()
+      expect(boundSession()).not.toBe(JOB)
+    }
+  }
+)
+
+it('ignores a lookup that began before the client left', async () => {
+  let answer: (commandLine: string) => void = () => {}
+  readForegroundCommandLine.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  await backgroundSession()
+  report('state=idle:app=claude-code')
+  await vi.waitFor(() => expect(readForegroundCommandLine).toHaveBeenCalledOnce())
+  detach()
+  readForegroundCommandLine.mockResolvedValue('claude agents')
+  report('state=working:app=claude-code')
+  answer(`claude attach ${JOB}`)
+  await lookupSettled()
+  expect(boundSession()).toBeUndefined()
+})
+
+it('proves the job again after a restart', async () => {
+  await backgroundSession()
+  report('state=idle:app=claude-code')
+  await vi.waitFor(() => expect(boundSession()).toBe(JOB))
+  server.stop()
+  await startServer()
+  expect(server.getStatusSnapshotForPane(PANE)).toMatchObject([{ state: 'done' }])
+  expect(boundSession()).toBeUndefined()
+
+  report('state=idle:app=claude-code')
+  await vi.waitFor(() => expect(boundSession()).toBe(JOB))
+})
+
+it('refuses a chat over the attached job even when the chat would close its pane', async () => {
+  await backgroundSession()
+  report('state=idle:app=claude-code')
+  await vi.waitFor(() => expect(boundSession()).toBe(JOB))
+  const host = {
+    rows: () => server.getStatusSnapshotForPane(PANE),
+    observation: server.readCliWriterObservation.bind(server)
+  }
+  await expect(
+    assertCliConversationWritersExited(host, 'claude', JOB, [PANE])
+  ).rejects.toMatchObject({
+    refusal: { details: { reason: 'conversationHeldElsewhere' } }
+  })
 })
