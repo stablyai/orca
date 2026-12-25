@@ -14759,7 +14759,7 @@
           "keywordMarkdown": "Markdown",
           "keywordUpload": "subir",
           "09f41ce46c": "Botón Mostrar artefactos",
-          "7b2b114099": "Artefactos abiertos"
+          "7b2b114099": "Abrir artefactos"
         },
         "orcaAccount": {
           "keywordLogin": "acceso",
@@ -14813,7 +14813,7 @@
           "keywordSchedule": "cronograma",
           "keywordRuns": "corre",
           "d92f253d2d": "Mostrar botón de Automatizaciones",
-          "9cb6e73d53": "Automatizaciones abiertas"
+          "9cb6e73d53": "Abrir automatizaciones"
         },
         "shareSkills": {
           "description": "Comparte tus skills con un enlace no listado. Cualquiera que lo tenga puede instalarlos.",
@@ -14859,7 +14859,7 @@
           "keywordRevoke": "revocar",
           "ca754fefa1": "Compartir skills",
           "57e360b791": "Gestionar en Habilidades",
-          "c07ba8ab0b": "Habilidades abiertas"
+          "c07ba8ab0b": "Abrir habilidades"
         },
         "bitbucket": {
           "credentials": {
