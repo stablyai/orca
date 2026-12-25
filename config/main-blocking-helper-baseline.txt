@@ -1042,7 +1042,7 @@
 1 src/main/runtime/agent-session/lifecycle/structured-agent-session-close.ts
 1 src/main/runtime/agent-session/model-catalog/structured-agent-model-catalog-discovery.ts
 1 src/main/runtime/agent-session/ownership/agent-session-claim-identity.ts
-4 src/main/runtime/agent-session/ownership/agent-session-process-identity-probe.ts
+3 src/main/runtime/agent-session/ownership/agent-session-process-identity-probe.ts
 1 src/main/runtime/agent-session/records/agent-session-record-store-slot.ts
 8 src/main/runtime/agent-session/records/agent-session-runtime-end-record.ts
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
