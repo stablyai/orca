@@ -100,7 +100,7 @@ export function useNativeChatTabFileLinkExistence(
   )
   const rawExistence = useMemo(
     () =>
-      worktreeId && worktreePath && cwd && wslMove?.hostRoot !== null
+      worktreeId && worktreePath && cwd && wslMove?.isProjectListed !== false
         ? createNativeChatFileLinkExistence({
             cwd,
             worktreeId,
