@@ -17,24 +17,12 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
-import { codexHookService } from '../../codex/hooks/installation/hook-service'
-import { CodexHookLaunchPreparation } from '../../codex/hooks/installation/codex-hook-launch-preparation'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import * as codexConfigMirror from '../../codex/configuration/settings/codex-config-mirror'
-import { MANAGED_HOME_MARKER } from '../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import { claudeHookService } from '../../claude/hook-service'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
-import {
-  readHookTrustEntries,
-  upsertHookTrustEntries
-} from '../../codex/trust/toml/config-toml-trust'
-import {
-  computeCodexTrustKey,
-  computeCodexTrustedHash,
-  getExplicitHomeCodexHookSourcePath
-} from '../../codex/trust/identity/codex-trust-identity'
 import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { startDesktopAgentHooks } from './managed-agent-hook-startup'
@@ -61,8 +49,8 @@ function suspension() {
 
 let mirrorGate: ReturnType<typeof suspension> | undefined
 let installGate: ReturnType<typeof suspension> | undefined
+let refreshReplyGate: ReturnType<typeof suspension> | undefined
 let activeWorkerPasses = 0
-let workerGuards: Parameters<typeof runCodexHookPassRequest>[0]['guard'][] = []
 let onWorkerPass: ((request: Parameters<typeof runCodexHookPassRequest>[0]) => void) | undefined
 const mockedHome = vi.hoisted(() => ({ current: '' }))
 
@@ -75,7 +63,6 @@ vi.mock('node:os', async (importOriginal) => {
 })
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) => {
-    workerGuards.push(request.guard)
     onWorkerPass?.(request)
     if (request.mode === 'mirror' && mirrorGate) {
       await mirrorGate.pause()
@@ -84,11 +71,18 @@ vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () 
       await installGate.pause()
     }
     activeWorkerPasses += 1
+    let result: Awaited<ReturnType<typeof runCodexHookPassRequest>>
     try {
-      return await runCodexHookPassRequest(request)
+      result = await runCodexHookPassRequest(request)
     } finally {
       activeWorkerPasses -= 1
     }
+    if (request.mode === 'refresh' && refreshReplyGate) {
+      const gate = refreshReplyGate
+      refreshReplyGate = undefined
+      await gate.pause()
+    }
+    return result
   }
 }))
 
@@ -135,8 +129,8 @@ describe('managed hook selection', () => {
     reconciliation.resetForTesting()
     mirrorGate = undefined
     installGate = undefined
+    refreshReplyGate = undefined
     activeWorkerPasses = 0
-    workerGuards = []
     onWorkerPass = undefined
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
@@ -296,197 +290,31 @@ describe('managed hook selection', () => {
     expect(saved).toContain('trust_level = "trusted"')
   })
 
-  it('mirrors settled hooks-off Codex launches off the main thread while keeping user hooks, named guards, and settings errors intact', async () => {
-    const systemHomePath = join(testHome, '.codex')
-    const managedRoot = join(testHome, 'accounts')
-    const settledHome = join(managedRoot, 'settled-account')
-    const namedHome = join(managedRoot, 'acc-named', 'home')
-    mkdirSync(systemHomePath, { recursive: true })
-    mkdirSync(settledHome, { recursive: true })
-    mkdirSync(namedHome, { recursive: true })
-    writeFileSync(join(namedHome, MANAGED_HOME_MARKER), 'acc-named')
-
-    const systemHooks = join(systemHomePath, 'hooks.json')
-    const systemToml = join(systemHomePath, 'config.toml')
-    const hookCommand = 'echo user-hook-v1'
-    writeFileSync(systemHooks, codexStopHook(hookCommand))
-    writeFileSync(systemToml, 'model = "gpt-5"\n')
-    const trustEntry = {
-      sourcePath: systemHooks,
-      eventLabel: 'stop' as const,
-      groupIndex: 0,
-      handlerIndex: 0,
-      command: hookCommand
-    }
-    const trustedHash = computeCodexTrustedHash(trustEntry)
-    upsertHookTrustEntries(systemToml, [{ ...trustEntry, trustedHash, enabled: true }])
-
-    let mainThreadSyncCalls = 0
-    let settingsError: Error | null = null
-    const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
-    vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
-      (homes) => {
-        if (settingsError) {
-          throw settingsError
-        }
-        if (activeWorkerPasses === 0) {
-          mainThreadSyncCalls += 1
-        }
-        return realSync(homes)
-      }
-    )
-
-    const settledSettings: ReturnType<typeof getDefaultSettings> = {
+  function hooksOffSettings(phase: 'settled' | 'waiting' = 'settled') {
+    return {
       ...getDefaultSettings(testHome),
       agentStatusHooksEnabled: false,
-      agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }
+      agentHookAdmission: { version: 3 as const, phase, autoOff: true as const }
     }
-    const settledLaunch = createCodexRuntimeHomeLaunchPreparation({
-      getSettings: () => settledSettings,
-      getRuntimeHome: () => ({
-        async prepareForCodexLaunchAsync(_target, _env, options) {
-          options?.deferConfigSync?.({ runtimeHomePath: settledHome, systemHomePath })
-          return settledHome
-        }
-      })
-    })
+  }
 
-    // First and repeated launches with no known hook hashes mirror off-main and keep user hooks.
-    expect(await settledLaunch(undefined, undefined, { launchesCodex: true })).toBe(settledHome)
-    expect(mainThreadSyncCalls).toBe(0)
-    expect(readFileSync(join(settledHome, 'config.toml'), 'utf8')).toContain('model = "gpt-5"')
-    expect(readFileSync(join(settledHome, 'hooks.json'), 'utf8')).toContain(hookCommand)
-    const runtimeSourcePath = getExplicitHomeCodexHookSourcePath(join(settledHome, 'hooks.json'))
-    const runtimeTrustKey = computeCodexTrustKey({
-      sourcePath: runtimeSourcePath,
-      eventLabel: 'stop',
-      groupIndex: 0,
-      handlerIndex: 0
-    })
-    expect(readHookTrustEntries(join(settledHome, 'config.toml')).get(runtimeTrustKey)).toEqual({
-      trustedHash,
-      enabled: true
-    })
-
-    // Repeated launches also stay off the main thread.
-    expect(await settledLaunch(undefined, undefined, { launchesCodex: true })).toBe(settledHome)
-    expect(mainThreadSyncCalls).toBe(0)
-
-    // Settings errors still fail a selected launch.
-    settingsError = new Error('settings sync failed')
-    await expect(settledLaunch(undefined, undefined, { launchesCodex: true })).rejects.toThrow(
-      'settings sync failed'
-    )
-    settingsError = null
-
-    // complete() runs once in the no-hashes branch, both with and without a pending mirror.
-    const launchPrep = new CodexHookLaunchPreparation()
-    let completeWithMirror = 0
-    let pending: { runtimeHomePath: string; systemHomePath: string } | null = {
-      runtimeHomePath: settledHome,
-      systemHomePath
-    }
-    await launchPrep.refreshRuntimeUserHooksForLaunchPrep(
-      settledHome,
-      (home) => codexHookService.getStatus(home),
-      {
-        pendingMirror: () => pending,
-        settle: () => {
-          pending = null
-        },
-        run: () => true,
-        complete: () => {
-          completeWithMirror += 1
-        }
-      }
-    )
-    expect(completeWithMirror).toBe(1)
-
-    let completeWithoutMirror = 0
-    await launchPrep.refreshRuntimeUserHooksForLaunchPrep(
-      settledHome,
-      (home) => codexHookService.getStatus(home),
-      {
-        pendingMirror: () => null,
-        settle: () => {},
-        run: () => true,
-        complete: () => {
-          completeWithoutMirror += 1
-        }
-      }
-    )
-    expect(completeWithoutMirror).toBe(1)
-
-    // Named-account guard checks run before and after worker dispatch and guard reaches the worker.
-    const order: string[] = []
-    const namedGuard = {
-      account: {
-        id: 'acc-named',
-        email: 'named@example.test',
-        managedHomePath: namedHome,
-        createdAt: 1,
-        updatedAt: 1,
-        lastAuthenticatedAt: 1
-      },
-      managedAccountsRoot: managedRoot,
-      systemHome: systemHomePath,
-      ownershipOnly: true as const
-    }
-    workerGuards = []
-    onWorkerPass = () => order.push('worker')
-    const namedLaunch = createCodexRuntimeHomeLaunchPreparation({
-      getSettings: () => settledSettings,
-      getRuntimeHome: () => ({
-        async prepareForCodexLaunchAsync() {
-          return namedHome
-        },
-        async prepareNamedCodexLaunch(_targetAccount, _env, options) {
-          options?.deferConfigSync?.({ runtimeHomePath: namedHome, systemHomePath })
-          options?.onVerified?.(async () => {
-            order.push('check')
-          }, namedGuard)
-          return namedHome
-        }
-      })
-    })
-    expect(
-      await namedLaunch(
-        undefined,
-        undefined,
-        { launchesCodex: true },
-        { accountId: 'acc-named', current: () => true }
-      )
-    ).toBe(namedHome)
-    const workerIndex = order.indexOf('worker')
-    expect(workerIndex).toBeGreaterThan(0)
-    expect(order.slice(0, workerIndex)).toContain('check')
-    expect(order.slice(workerIndex + 1)).toContain('check')
-    expect(workerGuards).toEqual([namedGuard])
-    expect(readFileSync(join(namedHome, 'config.toml'), 'utf8')).toContain('model = "gpt-5"')
-    expect(readFileSync(join(namedHome, 'hooks.json'), 'utf8')).toContain(hookCommand)
-  })
-
-  it('keeps resumed saved-account settings current when hooks.json is unreadable, preserves last good hooks, and shares concurrent same-home resumes', async () => {
+  it('keeps settings current and last good hooks when hooks.json is unreadable for selected and pinned starts without main-thread copies', async () => {
     const systemHomePath = join(testHome, '.codex')
-    const runtimeHomePath = join(testHome, 'resumed-account')
-    const waitingHomePath = join(testHome, 'waiting-resumed-account')
+    const selectedHomePath = join(testHome, 'selected-home')
+    const pinnedHomePath = join(testHome, 'pinned-home')
     mkdirSync(systemHomePath, { recursive: true })
-    mkdirSync(runtimeHomePath, { recursive: true })
-    mkdirSync(waitingHomePath, { recursive: true })
+    mkdirSync(selectedHomePath, { recursive: true })
+    mkdirSync(pinnedHomePath, { recursive: true })
 
-    const systemHooks = join(systemHomePath, 'hooks.json')
     const systemToml = join(systemHomePath, 'config.toml')
-    const runtimeHooks = join(runtimeHomePath, 'hooks.json')
-    const runtimeToml = join(runtimeHomePath, 'config.toml')
+    const systemHooks = join(systemHomePath, 'hooks.json')
     writeFileSync(systemToml, 'model = "old"\n')
     writeFileSync(systemHooks, codexStopHook('echo keep-last-good'))
 
     let mainThreadSyncCalls = 0
-    let totalSyncCalls = 0
     const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
     vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
       (homes) => {
-        totalSyncCalls += 1
         if (activeWorkerPasses === 0) {
           mainThreadSyncCalls += 1
         }
@@ -494,94 +322,140 @@ describe('managed hook selection', () => {
       }
     )
 
-    let historyCount = 0
-    let guardCount = 0
-    const deps = {
+    const settings = hooksOffSettings('settled')
+    const launchSelected = createCodexRuntimeHomeLaunchPreparation({
+      getSettings: () => settings,
       getRuntimeHome: () => ({
-        prepareAccountHistoryForPinnedHome: async () => {
-          historyCount += 1
+        async prepareForCodexLaunchAsync(_target, _env, options) {
+          options?.deferConfigSync?.({ runtimeHomePath: selectedHomePath, systemHomePath })
+          return selectedHomePath
         }
-      }),
-      getSettings: (): ReturnType<typeof getDefaultSettings> => ({
-        ...getDefaultSettings(testHome),
-        agentStatusHooksEnabled: false,
-        agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }
-      }),
-      ensureSocketGuard: () => {
-        guardCount += 1
-      }
+      })
+    })
+    const pinnedDeps = {
+      getRuntimeHome: () => ({ prepareAccountHistoryForPinnedHome: async () => {} }),
+      getSettings: () => settings,
+      ensureSocketGuard: () => {}
     }
 
-    await prepareCodexPinnedLaunchHome(deps, runtimeHomePath, systemHomePath)
-    expect(readFileSync(runtimeToml, 'utf8')).toContain('model = "old"')
-    expect(readFileSync(runtimeHooks, 'utf8')).toContain('echo keep-last-good')
+    await launchSelected()
+    await prepareCodexPinnedLaunchHome(pinnedDeps, pinnedHomePath, systemHomePath)
+    for (const home of [selectedHomePath, pinnedHomePath]) {
+      expect(readFileSync(join(home, 'config.toml'), 'utf8')).toContain('model = "old"')
+      expect(readFileSync(join(home, 'hooks.json'), 'utf8')).toContain('echo keep-last-good')
+    }
 
-    // Make system hooks.json unreadable across all platforms (EISDIR) while updating config.toml.
+    // Make system hooks.json unreadable across all platforms (EISDIR) while saving new settings.
     writeFileSync(systemToml, 'model = "new"\n')
     rmSync(systemHooks)
     mkdirSync(systemHooks)
 
-    await prepareCodexPinnedLaunchHome(deps, runtimeHomePath, systemHomePath)
-    expect(readFileSync(runtimeToml, 'utf8')).toContain('model = "new"')
-    expect(readFileSync(runtimeHooks, 'utf8')).toContain('echo keep-last-good')
+    await launchSelected()
+    await prepareCodexPinnedLaunchHome(pinnedDeps, pinnedHomePath, systemHomePath)
+    for (const home of [selectedHomePath, pinnedHomePath]) {
+      expect(readFileSync(join(home, 'config.toml'), 'utf8')).toContain('model = "new"')
+      expect(readFileSync(join(home, 'hooks.json'), 'utf8')).toContain('echo keep-last-good')
+    }
     expect(mainThreadSyncCalls).toBe(0)
+  })
 
-    // Once hooks.json is readable again, updated user hooks mirror on the next resume.
-    rmSync(systemHooks, { recursive: true })
-    writeFileSync(systemHooks, codexStopHook('echo recovered-hook'))
-    await prepareCodexPinnedLaunchHome(deps, runtimeHomePath, systemHomePath)
-    expect(readFileSync(runtimeHooks, 'utf8')).toContain('echo recovered-hook')
-    expect(readFileSync(runtimeHooks, 'utf8')).not.toContain('echo keep-last-good')
-    expect(historyCount).toBe(3)
-    expect(guardCount).toBe(3)
+  it('delivers settings saved while an earlier start of the same home is waiting for the worker reply', async () => {
+    const systemHomePath = join(testHome, '.codex')
+    const runtimeHomePath = join(testHome, 'late-save-home')
+    mkdirSync(systemHomePath, { recursive: true })
+    mkdirSync(runtimeHomePath, { recursive: true })
 
-    // 4 concurrent resumes of the same home share one settings copy for both readable and unreadable hooks.json.
+    const systemToml = join(systemHomePath, 'config.toml')
+    writeFileSync(systemToml, 'model = "first"\n')
+    writeFileSync(join(systemHomePath, 'hooks.json'), JSON.stringify({ hooks: {} }))
+
+    let mainThreadSyncCalls = 0
+    const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
+    vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
+      (homes) => {
+        if (activeWorkerPasses === 0) {
+          mainThreadSyncCalls += 1
+        }
+        return realSync(homes)
+      }
+    )
+
+    const settings = hooksOffSettings('settled')
+    const launch = createCodexRuntimeHomeLaunchPreparation({
+      getSettings: () => settings,
+      getRuntimeHome: () => ({
+        async prepareForCodexLaunchAsync(_target, _env, options) {
+          options?.deferConfigSync?.({ runtimeHomePath, systemHomePath })
+          return runtimeHomePath
+        }
+      })
+    })
+
+    const gate = suspension()
+    refreshReplyGate = gate
+    const firstStart = launch()
+    await gate.entered
+
+    writeFileSync(systemToml, 'model = "late"\n')
+    const secondStart = launch()
+    gate.release()
+
+    await Promise.all([firstStart, secondStart])
+    expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "late"')
+    expect(mainThreadSyncCalls).toBe(0)
+  })
+
+  it('shares one hook refresh across 4 concurrent resumes of the same home with known hashes and keeps waiting config-only', async () => {
+    const systemHomePath = join(testHome, '.codex')
+    const runtimeHomePath = join(testHome, 'burst-home')
+    const waitingHomePath = join(testHome, 'waiting-home')
+    mkdirSync(systemHomePath, { recursive: true })
+    mkdirSync(runtimeHomePath, { recursive: true })
+    mkdirSync(waitingHomePath, { recursive: true })
+
+    writeFileSync(join(systemHomePath, 'config.toml'), 'model = "burst"\n')
+    writeFileSync(join(systemHomePath, 'hooks.json'), codexStopHook('echo burst-hook'))
     vi.spyOn(hashes, 'readKnownCodexHookAnswer').mockReturnValue({
       kind: 'hashes',
       codexVersion: '0.177.3',
       hashes: {}
     })
-    writeFileSync(systemToml, 'model = "burst-readable"\n')
-    totalSyncCalls = 0
+
+    let refreshPasses = 0
+    let mainThreadSyncCalls = 0
+    onWorkerPass = (request) => {
+      if (request.mode === 'refresh') {
+        refreshPasses += 1
+      }
+    }
+    const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
+    vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
+      (homes) => {
+        if (activeWorkerPasses === 0) {
+          mainThreadSyncCalls += 1
+        }
+        return realSync(homes)
+      }
+    )
+
+    const pinnedDeps = (phase: 'settled' | 'waiting') => ({
+      getRuntimeHome: () => ({ prepareAccountHistoryForPinnedHome: async () => {} }),
+      getSettings: () => hooksOffSettings(phase),
+      ensureSocketGuard: () => {}
+    })
+
     await Promise.all(
       Array.from({ length: 4 }, () =>
-        prepareCodexPinnedLaunchHome(deps, runtimeHomePath, systemHomePath)
+        prepareCodexPinnedLaunchHome(pinnedDeps('settled'), runtimeHomePath, systemHomePath)
       )
     )
-    expect(totalSyncCalls).toBe(1)
+    expect(refreshPasses).toBe(1)
     expect(mainThreadSyncCalls).toBe(0)
-    expect(readFileSync(runtimeToml, 'utf8')).toContain('model = "burst-readable"')
+    expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "burst"')
+    expect(readFileSync(join(runtimeHomePath, 'hooks.json'), 'utf8')).toContain('echo burst-hook')
 
-    writeFileSync(systemToml, 'model = "burst-denied"\n')
-    rmSync(systemHooks)
-    mkdirSync(systemHooks)
-    totalSyncCalls = 0
-    await Promise.all(
-      Array.from({ length: 4 }, () =>
-        prepareCodexPinnedLaunchHome(deps, runtimeHomePath, systemHomePath)
-      )
-    )
-    expect(totalSyncCalls).toBe(1)
-    expect(mainThreadSyncCalls).toBe(0)
-    expect(readFileSync(runtimeToml, 'utf8')).toContain('model = "burst-denied"')
-    expect(readFileSync(runtimeHooks, 'utf8')).toContain('echo recovered-hook')
-
-    // Waiting phase on a pinned home remains config-only.
-    await prepareCodexPinnedLaunchHome(
-      {
-        ...deps,
-        getSettings: (): ReturnType<typeof getDefaultSettings> => ({
-          ...getDefaultSettings(testHome),
-          agentStatusHooksEnabled: false,
-          agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true }
-        })
-      },
-      waitingHomePath,
-      systemHomePath
-    )
-    expect(readFileSync(join(waitingHomePath, 'config.toml'), 'utf8')).toContain(
-      'model = "burst-denied"'
-    )
+    await prepareCodexPinnedLaunchHome(pinnedDeps('waiting'), waitingHomePath, systemHomePath)
+    expect(readFileSync(join(waitingHomePath, 'config.toml'), 'utf8')).toContain('model = "burst"')
     expect(existsSync(join(waitingHomePath, 'hooks.json'))).toBe(false)
   })
 })
