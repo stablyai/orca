@@ -7,6 +7,7 @@ import {
   FileUploadCommit
 } from '../../../../../shared/rpc-contract/filesystem/files-staged-save-params'
 import {
+  MOBILE_STAGED_FILE_SAVE_MAX_BYTES,
   STAGED_FILE_SAVE_METHODS,
   STAGED_FILE_UPLOAD_METHODS
 } from '../../../../../shared/file-write/staged-file-save'
@@ -20,8 +21,17 @@ export const FILE_STAGED_SAVE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FileSaveBegin,
-    handler: async (params, { runtime, connectionId }) =>
-      runtime.stagedFileSaves.begin(owner(connectionId), params)
+    handler: async (params, { runtime, connectionId, clientKind }) => {
+      if (clientKind === 'mobile') {
+        if (params.expectedExecutionHostId !== 'local') {
+          throw new Error('Mobile staged saves require a local worktree owner')
+        }
+        if (params.totalBytes > MOBILE_STAGED_FILE_SAVE_MAX_BYTES) {
+          throw new Error('staged_save_limit')
+        }
+      }
+      return runtime.stagedFileSaves.begin(owner(connectionId), params)
+    }
   }),
   defineMethod({
     name: STAGED_FILE_SAVE_METHODS.chunk,
@@ -43,8 +53,17 @@ export const FILE_STAGED_SAVE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FileSaveCommit,
-    handler: async (params, { runtime, connectionId }) =>
-      runtime.stagedFileSaves.commit(owner(connectionId), params.saveId, params.diskPrecondition)
+    handler: async (params, { runtime, connectionId, clientKind, callerScope }) => {
+      if (clientKind === 'mobile' && params.diskPrecondition?.requireLosslessUtf8 !== true) {
+        throw new Error('Mobile staged saves require a lossless UTF-8 disk precondition')
+      }
+      return runtime.stagedFileSaves.commit(
+        owner(connectionId),
+        params.saveId,
+        params.diskPrecondition,
+        callerScope?.kind === 'bot-share'
+      )
+    }
   }),
   defineMethod({
     name: STAGED_FILE_UPLOAD_METHODS.begin,

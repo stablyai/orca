@@ -1,5 +1,6 @@
 export const DICTATION_SESSION_LOST_MESSAGE =
   'Dictation lost its connection to the computer. Try again.'
+export const CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR = 'dictation_cloud_blocked_by_team'
 const HOST_DICTATION_ERROR_MESSAGES: ReadonlyMap<string, string> = new Map([
   // Only hosts older than per-device sessions refuse a second device this way.
   [
@@ -13,6 +14,10 @@ const HOST_DICTATION_ERROR_MESSAGES: ReadonlyMap<string, string> = new Map([
   [
     'dictation_model_busy',
     'Another device is dictating with a different speech model. Try again when it finishes.'
+  ],
+  [
+    CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR,
+    'Cloud speech models are turned off by your team. Choose a model that runs on the computer in Settings > Voice.'
   ],
   ['dictation_requires_mobile_client', 'Re-pair this phone with the computer to use dictation.'],
   ['dictation_owner_mismatch', DICTATION_SESSION_LOST_MESSAGE],

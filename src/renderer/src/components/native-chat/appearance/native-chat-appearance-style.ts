@@ -71,7 +71,6 @@ export type NativeChatAppearanceStyle = CSSProperties &
     '--chat-prose-line-height': string
     '--chat-code-font-size': string
     '--chat-content-max-width': string
-    '--chat-inline-code-ratio': string
     '--chat-estimated-line-height': number
     '--chat-estimated-chars-per-line': number
     '--chat-estimated-spacing-scale': number
@@ -220,6 +219,9 @@ function applyTerminalChatColors(
     '--chat-inline-code-mix': light ? '4%' : '6%',
     '--chat-inline-code-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-inline-code-border-mix': light ? '9%' : '8%',
+    '--chat-inline-code-fill-mix': light ? '6%' : '10%',
+    // The sentence is in the terminal font too, so code needs no size correction.
+    '--chat-inline-code-size': '1em',
     '--chat-composer-mix': light ? '0%' : '4%',
     '--chat-composer-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-composer-border-mix': light ? '11%' : '9%',
@@ -265,7 +267,6 @@ export function nativeChatAppearanceStyle(
     '--chat-prose-line-height': `${proseLineHeightPx}px`,
     '--chat-code-font-size': `${codeFontSize}px`,
     '--chat-content-max-width': width === 'full' ? '100%' : width === 'wide' ? '60rem' : '46rem',
-    '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`,
     '--chat-estimated-line-height':
       ((22 * fontSize) / DEFAULT_NATIVE_CHAT_FONT_SIZE) * (proseLineHeightPx / lineHeightPx),
     '--chat-estimated-chars-per-line': Math.max(
@@ -312,7 +313,7 @@ export function nativeChatAppearanceStyle(
   }
   const bodyMix = matching ? 100 : nativeChatContrastMix(appearance.contrast, light)
   style['--chat-foreground-mix'] = `${bodyMix}%`
-  // The lift hover, in-progress and the user bubble brighten to; chat bold text stays body-colored.
+  // Hover, in-progress text, user bubbles and bold assistant text share this contrast boost.
   style['--chat-strong-mix'] = `${Math.min(100, bodyMix + 10)}%`
   return style
 }

@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type QuotaLimit = {
   type?: unknown
@@ -12,10 +13,6 @@ type QuotaLimit = {
   remaining?: unknown
   percentage?: unknown
   nextResetTime?: unknown
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function asNumber(value: unknown): number | null {
@@ -80,7 +77,7 @@ export function mapZcodeQuotaLimits(
   credentialSource: string,
   authProvenance: string
 ): ProviderRateLimits | null {
-  const limits = reported.filter((value): value is QuotaLimit => isRecord(value))
+  const limits = reported.filter((value): value is QuotaLimit => isPlainRecord(value))
   const planLimits = limits
     .filter((limit) => limit.type === 'TOKENS_LIMIT' || limit.type === 'CREDIT_LIMIT')
     .map(asWindow)

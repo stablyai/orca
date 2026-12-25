@@ -1,7 +1,7 @@
 // Where a new bot runs: Computer and Agent side by side, in New bot and Import from another app.
 import React, { useEffect, useId, useRef } from 'react'
 import { Label } from '@/components/ui/label'
-import { botCreateDefaultUnavailableHint } from './bot-create-default-host'
+import { botCreateDefaultUnavailableHint } from './create/bot-create-default-host'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
@@ -9,7 +9,7 @@ import { UNRESOLVED_OWNER_HOST_ID } from '../../../../shared/execution-host/exec
 import { isBotAgent, type BotAgent } from '../../../../shared/bot-types'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
-import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { COMBOBOX_FIELD_SHELL } from '../new-workspace/type-ahead/type-ahead-combobox-styles'
 import {
   BotAgentLaunchPicker,
@@ -20,13 +20,13 @@ import {
   botCreateHostBlockedHint,
   type BotCreateHostBlock,
   type BotCreateHostChoice
-} from './bot-create-hosts'
-import { useServerUpdatable } from './bot-create-server-accounts'
-import { BotComputerPicker } from './BotComputerPicker'
+} from './create/bot-create-hosts'
+import { useServerUpdatable } from './create/bot-create-server-accounts'
+import { BotComputerPicker } from './create/BotComputerPicker'
 import type { BotPermissionIntent } from './use-bot-agent-setup'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import { BotWslSetupCard } from './BotWslSetupCard'
-import { BotWslNoAgentHint } from './BotWslNoAgentHint'
+import { BotWslNoAgentHint } from './create/BotWslNoAgentHint'
 
 function computerErrorLabel(blocked: BotCreateHostBlock, updatable: boolean, t: Translate): string {
   switch (blocked) {
