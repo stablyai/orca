@@ -22,6 +22,7 @@ type CodexConfiguredLaunchDefaults = {
   hostCredentials?: boolean
   authCredentialStore?: string
   usesLocalModelCatalog?: true
+  modelProviders?: ReadonlyMap<string, string>
 }
 
 const workloadMarkers = [
@@ -86,6 +87,26 @@ function configuredText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
+function configuredModelProviders(providers: unknown): Map<string, string> {
+  const names = new Map<string, string>()
+  if (typeof providers === 'object' && providers !== null && !Array.isArray(providers)) {
+    for (const [id, provider] of Object.entries(providers)) {
+      if (
+        id !== 'openai' &&
+        typeof provider === 'object' &&
+        provider !== null &&
+        'name' in provider
+      ) {
+        const name = configuredText(provider.name)
+        if (name) {
+          names.set(id, name)
+        }
+      }
+    }
+  }
+  return names
+}
+
 export async function readCodexConfiguredLaunchDefaults(
   connection: Pick<CodexAppServerConnection, 'request'>,
   timeoutMs: number | null = CONFIG_READ_TIMEOUT_MS,
@@ -131,7 +152,10 @@ export async function readCodexConfiguredLaunchDefaults(
       ...(modelCatalogJson ? { usesLocalModelCatalog: true as const } : {}),
       model: 'model' in config ? configuredText(config.model) : null,
       effort:
-        'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null
+        'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null,
+      ...('model_providers' in config
+        ? { modelProviders: configuredModelProviders(config.model_providers) }
+        : {})
     }
   } catch {
     // Refusal and transport failure leave configuration unknown.
