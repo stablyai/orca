@@ -32,7 +32,8 @@ import {
 } from './normalize-agent-status-event'
 import {
   applyProgramStatusOnlyUpdate,
-  applyProviderSessionOnlyUpdate
+  applyProviderSessionOnlyUpdate,
+  foldProgramStatusIntoPendingRows
 } from './agent-status-partial-updates'
 
 export function createAgentStatusEventApplicator(
@@ -41,7 +42,11 @@ export function createAgentStatusEventApplicator(
   data: AgentStatusIpcPayload,
   options?: AgentStatusBridge.AgentStatusApplyOptions
 ) => AgentStatusBridge.AgentStatusApplyResult {
-  const { transientClearWatermarkByConnectionId, onUnloadedPane, onStatePushApplied } = args
+  const {
+    pendingAgentStatusEvents,
+    transientClearWatermarkByConnectionId,
+    enqueuePendingAgentStatus
+  } = args
   const attributionDiagnostics = new AgentHookAttributionDiagnostics()
   return (
     data: AgentStatusIpcPayload,
@@ -52,8 +57,7 @@ export function createAgentStatusEventApplicator(
       return 'dropped'
     }
     const authorityRestartId =
-      options?.authorityRestartId ??
-      (options?.replay !== true && data.agentType === 'omp' ? data.authorityRestartId : undefined)
+      options?.replay !== true && data.agentType === 'omp' ? data.authorityRestartId : undefined
     if (isAgentStatusForRecentlyClosedTab(store, data.paneKey, authorityRestartId)) {
       return 'dropped'
     }
@@ -95,29 +99,41 @@ export function createAgentStatusEventApplicator(
       }
     }
     if (!exists) {
-      const isStatePush =
-        options?.replay !== true &&
-        data.programStatusOnly !== true &&
-        data.providerSessionOnly !== true
-      if (
-        isStatePush &&
-        attributionDiagnostics.shouldReport('unknown_tab_id', {
-          paneKey,
-          connectionId: data.connectionId,
-          worktreeId: data.worktreeId
-        })
-      ) {
-        track('agent_hook_unattributed', { reason: 'unknown_tab_id' })
+      if (data.programStatusOnly === true) {
+        // Why not pend: progress ticks would crowd real rows out of the bounded queue.
+        foldProgramStatusIntoPendingRows(pendingAgentStatusEvents, data.paneKey, programStatus)
+        return 'dropped'
       }
-      const isLiveStatePush = isStatePush && data.isReplay !== true && data.observeOnly !== true
-      onUnloadedPane(data, {
-        announce: isLiveStatePush,
-        sawWorking: isLiveStatePush && payload.state === 'working',
-        authorityRestartId,
-        runtimeWorktreeId:
-          data.worktreeId && hasRuntimeBackedWorktreeAttribution(data) ? data.worktreeId : undefined
-      })
+      if (options?.replay === true) {
+        if (data.worktreeId && hasRuntimeBackedWorktreeAttribution(data)) {
+          if (options?.retry !== true) {
+            enqueuePendingAgentStatus(data, { replay: true })
+          }
+          return 'pending'
+        }
+        return 'dropped'
+      }
+      if (options?.retry !== true) {
+        if (
+          attributionDiagnostics.shouldReport('unknown_tab_id', {
+            paneKey,
+            connectionId: data.connectionId,
+            worktreeId: data.worktreeId
+          })
+        ) {
+          track('agent_hook_unattributed', { reason: 'unknown_tab_id' })
+        }
+        enqueuePendingAgentStatus(data)
+      }
       return 'pending'
+    }
+    // A facet tick does not supersede a pending state row for the pane.
+    if (options?.replay !== true && options?.retry !== true && data.programStatusOnly !== true) {
+      for (let index = pendingAgentStatusEvents.length - 1; index >= 0; index -= 1) {
+        if (pendingAgentStatusEvents[index].data.paneKey === data.paneKey) {
+          pendingAgentStatusEvents.splice(index, 1)
+        }
+      }
     }
     const ownershipConnectionId = isWslHookRelayConnectionId(data.connectionId)
       ? null
@@ -224,52 +240,31 @@ export function createAgentStatusEventApplicator(
     const replayed =
       options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
     const applyPostCommitNotification = (): void => {
-      if (!statusWorktreeId) {
-        return
-      }
-      const target = {
-        paneKey,
-        worktreeId: statusWorktreeId,
-        ...(data.observeOnly === true ? { observeOnly: true } : {}),
-        ...(data.ownerWindowClosed === true ? { ownerWindowClosed: true } : {})
-      }
-      if (options?.sawWorking && !replayed && resolvedPayload.state !== 'working') {
-        const { prompt, agentType } = resolvedPayload
+      if (statusWorktreeId && (!replayed || resolvedPayload.state === 'working')) {
         observeAgentHookCompletionForNotification({
-          ...target,
-          payload: { state: 'working', prompt, agentType },
-          seedOnly: true
-        })
-      }
-      if (!replayed || resolvedPayload.state === 'working') {
-        observeAgentHookCompletionForNotification({
-          ...target,
+          paneKey,
+          worktreeId: statusWorktreeId,
           payload: {
             ...resolvedPayload,
             ...(programStatus ? { programStatus } : {}),
             stateStartedAt: data.stateStartedAt,
             ...pickHostTurnEnd(data)
           },
-          ...(replayed ? { seedOnly: true } : {})
+          ...(replayed ? { seedOnly: true } : {}),
+          ...(data.observeOnly === true ? { observeOnly: true } : {}),
+          ...(data.ownerWindowClosed === true ? { ownerWindowClosed: true } : {})
         })
-      }
-    }
-    const markApplied = (): void => {
-      if (options?.replay !== true) {
-        onStatePushApplied(data.paneKey)
       }
     }
     if (options?.batch) {
       if (!options.batch.transaction.apply(update)) {
         // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator.
         if (data.ownerWindowClosed === true && resolvedPayload.state === 'working') {
-          markApplied()
           options.batch.notificationEffects.push(applyPostCommitNotification)
           return 'applied'
         }
         return 'dropped'
       }
-      markApplied()
       options.batch.notificationEffects.push(applyPostCommitNotification)
       if (
         terminalTitle &&
@@ -296,7 +291,6 @@ export function createAgentStatusEventApplicator(
       )
       applyResolvedAgentTerminalTitleToTab(useAppStore.getState(), paneKey, tabTitle, terminalTitle)
       applyPostCommitNotification()
-      markApplied()
     }
     return 'applied'
   }

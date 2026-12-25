@@ -6,9 +6,27 @@ import type {
   AgentProgramStatusUpdate,
   AgentProviderSessionUpdate
 } from '@/store/slices/agent-status/contracts/agent-status-contract'
-import type { AgentStatusApplyResult, AgentStatusBatchContext } from './agent-status-bridge-types'
+import type {
+  AgentStatusApplyResult,
+  AgentStatusBatchContext,
+  PendingAgentStatusEvent
+} from './agent-status-bridge-types'
 
 // Events that patch one aspect of an already-routed row; they never create, re-time or notify one.
+
+/** Carry a facet tick for a not-yet-routable pane on its pending state rows. */
+export function foldProgramStatusIntoPendingRows(
+  pendingAgentStatusEvents: PendingAgentStatusEvent[],
+  paneKey: string,
+  programStatus: ProgramStatusFacet | null
+): void {
+  for (const pending of pendingAgentStatusEvents) {
+    if (pending.data.paneKey === paneKey && pending.data.programStatusOnly !== true) {
+      const { programStatus: _stale, ...rest } = pending.data
+      pending.data = programStatus ? { ...rest, programStatus } : rest
+    }
+  }
+}
 
 export function applyProgramStatusOnlyUpdate(
   store: AppState,

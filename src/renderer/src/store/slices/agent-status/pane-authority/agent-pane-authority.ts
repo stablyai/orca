@@ -6,16 +6,6 @@ type AgentPaneAuthorityAlias = {
 }
 
 const aliasesByPhysicalPaneKey = new Map<string, AgentPaneAuthorityAlias>()
-const aliasTransferListeners = new Set<(transfer: AgentPaneAuthorityTransfer) => void>()
-
-export function onAgentPaneAuthorityTransfer(
-  listener: (transfer: AgentPaneAuthorityTransfer) => void
-): () => void {
-  aliasTransferListeners.add(listener)
-  return () => {
-    aliasTransferListeners.delete(listener)
-  }
-}
 
 // Evict oldest aliases: PTY exit/purge can skip retirement and otherwise leak entries forever.
 const MAX_AGENT_PANE_AUTHORITY_ALIASES = 512
@@ -40,20 +30,6 @@ export type AgentPaneAuthorityTransfer = {
 
 export function resolveAgentPaneAuthorityKey(paneKey: string): string {
   return aliasesByPhysicalPaneKey.get(paneKey)?.ownerPaneKey ?? paneKey
-}
-
-export function sourceTabIdsForAgentPaneAuthorityOwnerTabs(
-  ownerTabIds: ReadonlySet<string>
-): string[] {
-  const sourceTabIds: string[] = []
-  for (const [physicalPaneKey, alias] of aliasesByPhysicalPaneKey) {
-    const ownerTabId = parsePaneKey(alias.ownerPaneKey)?.tabId
-    const physicalTabId = parsePaneKey(physicalPaneKey)?.tabId
-    if (ownerTabId && physicalTabId && ownerTabIds.has(ownerTabId)) {
-      sourceTabIds.push(physicalTabId)
-    }
-  }
-  return sourceTabIds
 }
 
 export function transferAgentPaneAuthorityAlias(args: {
@@ -97,18 +73,12 @@ export function transferAgentPaneAuthorityAlias(args: {
     })
   }
   evictOldestAgentPaneAuthorityAliases()
-  const transfer: AgentPaneAuthorityTransfer = {
+  return {
     physicalPaneKey,
     previousOwnerPaneKey,
     ownerPaneKey: args.toPaneKey,
     ptyId
   }
-  if (previousOwnerPaneKey !== args.toPaneKey) {
-    for (const listener of aliasTransferListeners) {
-      listener(transfer)
-    }
-  }
-  return transfer
 }
 
 export function retireAgentPaneAuthorityAliases(paneKey: string): string[] {

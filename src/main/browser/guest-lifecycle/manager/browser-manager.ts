@@ -3,6 +3,7 @@ import { BrowserCertificateTrustController } from '../../certificate-trust/brows
 import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import { setGuestFavicon } from './navigation/browser-guest-tab-favicon'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { BrowserPageInputListeners } from './browser-page-input-listeners'
 import { BrowserManagerGrab } from './grab/browser-manager-grab'
@@ -29,6 +30,24 @@ export class BrowserManager extends BrowserManagerGrab {
     recordViewportScrollDelta: (browserPageId, deltaX, deltaY) =>
       this.recordViewportScrollDelta(browserPageId, deltaX, deltaY)
   })
+
+  /** Null for a guest that shows no icon, undefined for one that has not said yet. */
+  readGuestTabFavicon(guestId: number): string | null | undefined {
+    return this.remoteTabFaviconUrlByGuestId.get(guestId)
+  }
+
+  /** Where someone sent a guest that is still loading; null for a navigation the page chose. */
+  readGuestDestination(guest: Electron.WebContents): string | null {
+    const pending = guest.isLoadingMainFrame()
+      ? this.pendingNavigationByGuestId.get(guest.id)
+      : undefined
+    return pending && !pending.startedByOwnPage ? pending.currentUrl : null
+  }
+
+  /** An icon on the page's own loopback, which only its guest could load for this desktop. */
+  setHostedPageReadFavicon(browserPageId: string, guestId: number, icon: string | null): void {
+    setGuestFavicon(this.remoteTabFaviconUrlByGuestId, guestId, browserPageId, icon)
+  }
 
   /** A server page's popup, or one a paired viewer's click opened, streams to viewers and stays hidden here. */
   protected isPopupShownToViewers(guestId: number, browserTabId: string | null): boolean {

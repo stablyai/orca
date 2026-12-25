@@ -31,8 +31,7 @@ it.each([true, false])(
       unsubs: [],
       enqueueLiveAgentStatus: () => {},
       drainQueuedLiveAgentStatusesForPane: () => {},
-      onClearChanged: () => {},
-      forgetUnloadedPane: () => {},
+      pendingAgentStatusEvents: [],
       liveAgentStatusBurstQueue: [],
       transientClearWatermarkByConnectionId: new Map()
     })

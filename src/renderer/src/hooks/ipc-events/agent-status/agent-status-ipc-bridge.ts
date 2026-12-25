@@ -7,9 +7,10 @@ import { createAgentStatusEventApplicator } from './agent-status-event-applicato
 import type {
   AgentStatusApplyResult,
   AgentStatusBatchContext,
-  AgentStatusBatchEvent
+  AgentStatusBatchEvent,
+  PendingAgentStatusEvent
 } from './agent-status-bridge-types'
-import { createAgentStatusOwnerReads } from './agent-status-owner-reads'
+import { shouldRetryPendingAgentStatusesAfterStoreUpdate } from './agent-status-pending-retry-gate'
 
 import {
   loadMigrationUnsupportedSnapshotIfCurrent,
@@ -17,6 +18,9 @@ import {
   registerAgentStatusStartupSnapshot
 } from './agent-status-startup-snapshot'
 
+const PENDING_AGENT_STATUS_RETRY_MS = 100
+const PENDING_AGENT_STATUS_TTL_MS = 15_000
+const MAX_PENDING_AGENT_STATUS_EVENTS = 100
 const LIVE_AGENT_STATUS_BURST_WINDOW_MS = 33
 
 export type AgentStatusIpcBridge = {
@@ -25,25 +29,89 @@ export type AgentStatusIpcBridge = {
 }
 
 export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatusIpcBridge {
+  const pendingAgentStatusEvents: PendingAgentStatusEvent[] = []
   const transientClearWatermarkByConnectionId = new Map<string, number>()
   let disposed = false
+  let pendingAgentStatusRetryTimer: ReturnType<typeof setTimeout> | null = null
+  let isFlushingAgentStatuses = false
   const liveAgentStatusBurstQueue: AgentStatusIpcPayload[] = []
   let liveAgentStatusBurstTimer: ReturnType<typeof setTimeout> | null = null
   let lastLiveAgentStatusApplyAt = 0
+  function schedulePendingAgentStatusFlush(): void {
+    if (pendingAgentStatusRetryTimer !== null || pendingAgentStatusEvents.length === 0) {
+      return
+    }
+    pendingAgentStatusRetryTimer = globalThis.setTimeout(() => {
+      pendingAgentStatusRetryTimer = null
+      flushPendingAgentStatuses()
+    }, PENDING_AGENT_STATUS_RETRY_MS)
+  }
 
-  const ownerReads = createAgentStatusOwnerReads({
-    applyAgentStatusBatch,
-    liveAgentStatusBurstQueue
-  })
+  function enqueuePendingAgentStatus(
+    data: AgentStatusIpcPayload,
+    options?: { replay?: boolean }
+  ): void {
+    pendingAgentStatusEvents.push({
+      data,
+      firstSeenAt: Date.now(),
+      replay: options?.replay === true
+    })
+    while (pendingAgentStatusEvents.length > MAX_PENDING_AGENT_STATUS_EVENTS) {
+      pendingAgentStatusEvents.shift()
+    }
+    schedulePendingAgentStatusFlush()
+  }
+
+  function flushPendingAgentStatuses(): void {
+    // Why: guard re-entrancy — a subscriber firing mid-loop must not reprocess queued events the outer flush already owns.
+    if (isFlushingAgentStatuses) {
+      return
+    }
+    if (pendingAgentStatusEvents.length === 0) {
+      return
+    }
+    isFlushingAgentStatuses = true
+    try {
+      const now = Date.now()
+      const candidates = pendingAgentStatusEvents
+        .splice(0)
+        .filter((event) => now - event.firstSeenAt <= PENDING_AGENT_STATUS_TTL_MS)
+      let results: AgentStatusApplyResult[]
+      try {
+        results = applyAgentStatusBatch(
+          candidates.map((event) => ({ data: event.data, replay: event.replay, retry: true }))
+        )
+      } catch (err) {
+        // A throwing fold must requeue the spliced burst ahead of newer arrivals or every pane in it loses status.
+        pendingAgentStatusEvents.unshift(...candidates)
+        throw err
+      }
+      for (let index = 0; index < candidates.length; index += 1) {
+        if (results[index] === 'pending') {
+          pendingAgentStatusEvents.push(candidates[index])
+        }
+      }
+      if (pendingAgentStatusEvents.length === 0 && pendingAgentStatusRetryTimer !== null) {
+        globalThis.clearTimeout(pendingAgentStatusRetryTimer)
+        pendingAgentStatusRetryTimer = null
+      }
+    } finally {
+      isFlushingAgentStatuses = false
+      schedulePendingAgentStatusFlush()
+    }
+  }
+
   const applyAgentStatus = createAgentStatusEventApplicator({
+    pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
-    onUnloadedPane: ownerReads.noteUnloaded,
-    onStatePushApplied: ownerReads.forgetPane
+    enqueuePendingAgentStatus
   })
   const startupSnapshot = registerAgentStatusStartupSnapshot()
   let snapshotRequestedForReadyWindow = false
+  let snapshotRequestId = 0
   let lastBackendIncarnation: string | null = null
   let pendingReconnectPrune = false
+  let livePaneKeysDuringReconnectPull: Set<string> | null = null
   const requestAgentStatusSnapshotIfReady = (): void => {
     const store = useAppStore.getState()
     if (!store.workspaceSessionReady) {
@@ -56,25 +124,53 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     if (snapshotRequestedForReadyWindow) {
       return
     }
-    const shouldPruneMissingLocal = pendingReconnectPrune
-    pendingReconnectPrune = false
-    const started = ownerReads.startFullRead({
-      onEntries: (entries, changed, requestId) => {
-        if (shouldPruneMissingLocal) {
-          pruneMissingLocalRowsAfterReconnect(entries, changed, liveAgentStatusBurstQueue)
-        }
-        startupSnapshot.settle()
-        loadMigrationUnsupportedSnapshotIfCurrent(() => ownerReads.isCurrent(requestId))
-      },
-      onError: () => {
-        startupSnapshot.settle()
-      }
-    })
-    if (!started) {
+    const getSnapshot = window.api.agentStatus.getSnapshot
+    if (typeof getSnapshot !== 'function') {
+      pendingReconnectPrune = false
       startupSnapshot.settle()
       return
     }
     snapshotRequestedForReadyWindow = true
+    const requestId = ++snapshotRequestId
+    const shouldPruneMissingLocal = pendingReconnectPrune
+    pendingReconnectPrune = false
+    const liveDuringPull = shouldPruneMissingLocal ? new Set<string>() : null
+    livePaneKeysDuringReconnectPull = liveDuringPull
+    void getSnapshot()
+      .then((entries) => {
+        if (disposed || requestId !== snapshotRequestId) {
+          return
+        }
+        if (livePaneKeysDuringReconnectPull === liveDuringPull) {
+          livePaneKeysDuringReconnectPull = null
+        }
+        const current = useAppStore.getState()
+        if (!current.workspaceSessionReady) {
+          return
+        }
+        applyAgentStatusBatch(entries.map((data) => ({ data, replay: true })))
+        if (shouldPruneMissingLocal && liveDuringPull) {
+          pruneMissingLocalRowsAfterReconnect(
+            entries,
+            liveDuringPull,
+            pendingAgentStatusEvents,
+            liveAgentStatusBurstQueue
+          )
+        }
+        startupSnapshot.settle()
+        loadMigrationUnsupportedSnapshotIfCurrent(
+          () => !disposed && requestId === snapshotRequestId
+        )
+      })
+      .catch((err) => {
+        if (livePaneKeysDuringReconnectPull === liveDuringPull) {
+          livePaneKeysDuringReconnectPull = null
+        }
+        if (!disposed && requestId === snapshotRequestId) {
+          startupSnapshot.settle()
+        }
+        console.warn('[agent-status] failed to load startup snapshot:', err)
+      })
   }
 
   function applyAgentStatusBatch(
@@ -91,8 +187,8 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
         tabTitlesByTabId: new Map(),
         notificationEffects: []
       }
-      const results = events.map(({ data, replay, authorityRestartId, sawWorking }) =>
-        applyAgentStatus(data, { batch, replay, authorityRestartId, sawWorking })
+      const results = events.map(({ data, replay, retry }) =>
+        applyAgentStatus(data, { batch, replay, retry })
       )
       if (batch.tabTitlesByTabId.size > 0) {
         transaction.afterCommit(() => {
@@ -142,7 +238,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
   }
 
   function enqueueLiveAgentStatus(data: AgentStatusIpcPayload): void {
-    ownerReads.noteChanged(data.paneKey, true)
+    livePaneKeysDuringReconnectPull?.add(data.paneKey)
     const now = Date.now()
     if (
       liveAgentStatusBurstTimer === null &&
@@ -168,8 +264,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     unsubs,
     enqueueLiveAgentStatus,
     drainQueuedLiveAgentStatusesForPane,
-    onClearChanged: (paneKey) => ownerReads.noteChanged(paneKey),
-    forgetUnloadedPane: ownerReads.forgetPane,
+    pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
     liveAgentStatusBurstQueue
   })
@@ -191,7 +286,13 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
   requestAgentStatusSnapshotIfReady()
   const unsubscribeAgentStatusStore = useAppStore.subscribe((state, previousState) => {
     requestAgentStatusSnapshotIfReady()
-    ownerReads.onStoreUpdate(state, previousState)
+    // Why: the timer covers module-owned rekeys; unrelated store writes cannot change attribution and must not rebuild its routing index.
+    if (
+      pendingAgentStatusEvents.length > 0 &&
+      shouldRetryPendingAgentStatusesAfterStoreUpdate(state, previousState)
+    ) {
+      flushPendingAgentStatuses()
+    }
     syncAgentHookCompletionNotificationsForStoreUpdate(state, previousState)
   })
 
@@ -199,8 +300,13 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     disposeAsyncState: () => {
       disposed = true
       startupSnapshot.dispose()
-      ownerReads.dispose()
+      snapshotRequestId += 1
+      livePaneKeysDuringReconnectPull = null
       pendingReconnectPrune = false
+      if (pendingAgentStatusRetryTimer !== null) {
+        globalThis.clearTimeout(pendingAgentStatusRetryTimer)
+      }
+      pendingAgentStatusEvents.length = 0
       if (liveAgentStatusBurstTimer !== null) {
         globalThis.clearTimeout(liveAgentStatusBurstTimer)
         liveAgentStatusBurstTimer = null

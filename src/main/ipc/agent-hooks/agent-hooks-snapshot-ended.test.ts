@@ -108,19 +108,5 @@ describe('agentStatus:getSnapshot after cold restart', () => {
 
     expect(snapshot.map((row) => row.paneKey)).toEqual([GOOD_PANE])
     expect(snapshot.find((row) => row.paneKey === PANE)).toBeUndefined()
-
-    const filtered = z
-      .array(z.looseObject({ paneKey: z.string() }))
-      .parse(handlers.get('agentStatus:getSnapshot')?.({}, { tabIds: ['tab-good'] }))
-    expect(filtered.map((row) => row.paneKey)).toEqual([GOOD_PANE])
-    expect(handlers.get('agentStatus:getSnapshot')?.({}, { tabIds: [] })).toEqual([])
-    expect(handlers.get('agentStatus:getSnapshot')?.({}, { tabIds: 'bad' })).toEqual([])
-
-    const movedPane = 'tab-moved:22222222-2222-4222-8222-222222222222'
-    agentHookServer.transferPaneAuthority(GOOD_PANE, movedPane, 'pty-good')
-    const movedByOldTab = z
-      .array(z.looseObject({ paneKey: z.string() }))
-      .parse(handlers.get('agentStatus:getSnapshot')?.({}, { tabIds: ['tab-good'] }))
-    expect(movedByOldTab.map((row) => row.paneKey)).toEqual([movedPane])
   })
 })

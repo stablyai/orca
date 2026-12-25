@@ -2,11 +2,10 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { AgentStatusPaneRoutingIndex } from './agent-status-pane-routing-index'
 
-export type UnloadedAgentStatusRecord = {
-  announce: boolean
-  sawWorking?: boolean
-  authorityRestartId?: string
-  runtimeWorktreeId?: string
+export type PendingAgentStatusEvent = {
+  data: AgentStatusIpcPayload
+  firstSeenAt: number
+  replay: boolean
 }
 
 export type AgentStatusApplyResult = 'applied' | 'pending' | 'dropped'
@@ -27,19 +26,17 @@ export type AgentStatusBatchContext = {
 export type AgentStatusBatchEvent = {
   data: AgentStatusIpcPayload
   replay?: boolean
-  authorityRestartId?: string
-  sawWorking?: boolean
+  retry?: boolean
 }
 
 export type AgentStatusApplyOptions = {
   replay?: boolean
-  authorityRestartId?: string
-  sawWorking?: boolean
+  retry?: boolean
   batch?: AgentStatusBatchContext
 }
 
 export type AgentStatusEventApplicatorArgs = {
+  pendingAgentStatusEvents: PendingAgentStatusEvent[]
   transientClearWatermarkByConnectionId: Map<string, number>
-  onUnloadedPane: (data: AgentStatusIpcPayload, record: UnloadedAgentStatusRecord) => void
-  onStatePushApplied: (paneKey: string) => void
+  enqueuePendingAgentStatus: (data: AgentStatusIpcPayload, options?: { replay?: boolean }) => void
 }

@@ -6825,8 +6825,6 @@
             "8c17d6786d": "Bereich schließen",
             "copyTerminalId": "Terminal-ID kopieren",
             "2cf85a6a55": "Bereichs-ID kopieren",
-            "39809d152f": "Titel festlegen…",
-            "clearPaneTitle": "Bereichstitel leeren",
             "06c2b0f043": "Bereichsgrößen angleichen",
             "98bccf4fa2": "Terminal nach unten teilen",
             "20e565d865": "Terminal nach rechts teilen",
@@ -7885,7 +7883,6 @@
             "earlierReading": "Früherer Stand vom {{time}}",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
             "resetsIn": "Zurücksetzung in {{duration}}",
-            "resetsNow": "Zurücksetzung jetzt",
             "refreshProvider": "{{provider}}-Nutzung aktualisieren",
             "refreshing": "Wird aktualisiert…",
             "apiSpendTokens": "{{tokens}} Tok.",
@@ -8055,8 +8052,6 @@
             "accounts": "Konten"
           },
           "InlineUsageBars": {
-            "now": "jetzt",
-            "resetsNow": "Zurücksetzung jetzt",
             "resetsIn": "Zurücksetzung in {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -16803,8 +16798,10 @@
           "searchLanguages": "Sprachen suchen…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex-Anmeldung wurde nicht abgeschlossen",
           "codexSignInTimedOut": "Die Codex-Anmeldung hat zu lange gedauert. Bitte versuche es erneut.",
           "codexSignInUnavailable": "Die Codex-Anmeldung ist vorübergehend nicht verfügbar. Bitte versuche es in einer Minute erneut.",
+          "claudeSignInClosedEarly": "Claude-Anmeldung wurde nicht abgeschlossen",
           "claudeSignInFailed": "Claude-Anmeldung fehlgeschlagen. Bitte versuche es erneut.",
           "claudeCliNotFound": "Claude-Code-CLI nicht gefunden. Installiere Claude Code, stelle sicher, dass `{{command}}` in deinem {{pathVariable}} liegt (starte Orca neu, falls du es gerade installiert hast), und versuche es erneut."
         },
@@ -25243,7 +25240,7 @@
         "statusCanContinueNow": "{{agent}} kann jetzt fortfahren.",
         "titleCanContinueNow": "{{agent}} kann jetzt fortfahren",
         "turnOnAutoContinue": "Beim Zurücksetzen automatisch fortsetzen",
-        "titleLimitHit": "{{agent}} hat das Limit erreicht",
+        "titleLimitHit": "Kontolimit erreicht",
         "titleModelLimitHit": "Limit für {{model}} erreicht",
         "titleUnnamedModelLimitHit": "Modell-Limit erreicht",
         "titleIsBack": "{{agent}} ist wieder verfügbar",
@@ -30169,7 +30166,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} wurde zu {{distro}} hinzugefügt",
+    "addedNext": "Starten Sie Agenten und Terminals über den neuen Eintrag. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag.",
+    "back": "Zurück",
     "choice": "Auf {{drive}} lassen, Agenten in {{distro}} ausführen",
+    "confirm": "Bestätigen",
+    "done": "Fertig",
     "updateHost": "Orca in {{distro}} aktualisieren, um dort Agenten in einem Ordner auf einem Windows-Laufwerk auszuführen.",
     "warning": "Nur für Agenten und Terminals. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag. Änderungen aus Windows erscheinen beim Aktualisieren. Suche und Schnellöffnen können bei großen Ordnern langsam sein oder abbrechen. Git, das Agenten dort selbst ausführen, kann falsche Zeilenende-Änderungen melden und langsam sein."
   },
@@ -30836,7 +30838,7 @@
       "serveSimUnavailable": "serve-sim ist nicht verfügbar.",
       "serveSimNoEndpoints": "serve-sim hat keine Stream-Endpunkte zurückgegeben.",
       "serveSimEndpointUnreachable": "serve-sim wurde gestartet, aber der Stream-Endpunkt ist nicht erreichbar.",
-      "deviceHubInputBlocked": "Device Hub von Xcode hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe nicht an. Beende Device Hub und verbinde den Simulator erneut.",
+      "deviceHubInputBlocked": "Device Hub von Xcode oder ein anderes Automatisierungstool hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe möglicherweise nicht an. Beende das Tool und verbinde den Simulator erneut, oder nutze „Eingabe reparieren“ im Emulatorbereich.",
       "androidSdkMissing": "Android SDK nicht gefunden. Android Studio installieren und ANDROID_HOME setzen.",
       "adbUnavailable": "adb ist nicht verfügbar.",
       "noAndroidDevices": "Keine Android-Geräte oder AVDs gefunden. Eines in Android Studio erstellen.",
@@ -30907,6 +30909,22 @@
       "keywordCopy": "Kopieren",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android-Grafik",
+      "androidGpuDescription": "Renderer für virtuelle Android-Geräte, die Orca startet. „AVD-Einstellung“ folgt immer dem Grafikmodus des jeweiligen Geräts. „Automatisch“ ebenso, außer unter macOS: Dort wird die Host-GPU für Geräte verwendet, deren Modus automatisch oder nicht festgelegt ist.",
+      "gpuAuto": "Automatisch",
+      "gpuHost": "Host-GPU",
+      "gpuAvd": "AVD-Einstellung",
+      "androidGpuSearch": "Festlegen, ob virtuelle Android-Geräte auf der Host-GPU gerendert werden.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderer"
+    },
+    "iosClipboard": {
+      "label": "Vom iOS Simulator auf diesen Computer kopieren",
+      "description": "Kopierten Simulatortext bei neu geöffneten Simulatoren mit diesem Computer synchronisieren.",
+      "searchDescription": "Auf einem iOS-Simulator kopierten Text in die Zwischenablage dieses Computers übernehmen.",
+      "keywordIos": "ios-simulator"
+    },
     "control": {
       "updateServer": "Aktualisiere Orca auf {{host}}, um dies zu verwenden.",
       "updateOrca": "Starte Orca neu, um dies zu verwenden."
@@ -30949,6 +30967,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Kein Rahmen"
+    },
+    "repair": {
+      "title": "Eingabe auf {{device}} reparieren?",
+      "description": "Dadurch wird die Systemoberfläche des Simulators neu gestartet und laufende Apps werden geschlossen. Nicht gespeicherte App-Daten können verloren gehen. Der Simulator bleibt eingeschaltet.",
+      "action": "Eingabe reparieren",
+      "shared": "Dieser Simulator wird auch in anderen Arbeitsbereichen verwendet. Deren Verbindung wird getrennt.",
+      "restarted": "Die Eingabedienste des Simulators wurden neu gestartet. Tippe zum Testen auf den Bildschirm.",
+      "failed": "Die Eingabe des Simulators konnte nicht repariert werden.",
+      "working": "Eingabe wird repariert und neu verbunden…",
+      "open": "Eingabe reparieren…"
     }
   },
   "ephemeralVm": {
@@ -36274,5 +36302,13 @@
     "noticeSettingsLink": "Einstellungen › Agenten",
     "turnOff": "Deaktivieren",
     "gotIt": "Verstanden"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "Das Klonen läuft nicht interaktiv (BatchMode=yes) auf dem Rechner, auf dem das Repository gespeichert wird. Dabei werden die SSH-Schlüssel und der SSH-Agent des Zielrechners verwendet, nicht die dieses Computers.",
+      "sshPassphrase": "Ein durch eine Passphrase geschützter Schlüssel kann dort keine Eingabe anfordern. Lade ihn daher auf dem Zielrechner in einen SSH-Agenten (ssh-add) und versuche es erneut.",
+      "untrustedHostKey": "Diesem Hostschlüssel wird dort noch nicht vertraut — stelle einmal über eine Shell auf dem Zielrechner eine Verbindung her, um ihn in dessen known_hosts zu speichern.",
+      "httpsSignIn": "Dieser Klonvorgang kann dich nicht zur Anmeldung auffordern. Git benötigt daher gespeicherte Zugangsdaten für diesen Host auf dem Rechner, der das Klonen ausführt (melde dich für GitHub mit gh auth login an und führe dann gh auth setup-git aus). Wenn mehrere Konten gespeichert sind, gib das gewünschte Konto in der URL an: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

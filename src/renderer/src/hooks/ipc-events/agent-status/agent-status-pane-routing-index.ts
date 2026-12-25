@@ -175,13 +175,8 @@ export function createAgentStatusPaneRoutingIndex(store: AppState): AgentStatusP
   return index
 }
 
-export type AgentStatusWorktreeCatalogIndex = Pick<
-  AgentStatusPaneRoutingIndex,
-  'worktreesById' | 'reposById' | 'folderCatalog'
->
-
 export function resolveWorktreeConnectionFromRoutingIndex(
-  index: AgentStatusWorktreeCatalogIndex,
+  index: AgentStatusPaneRoutingIndex,
   worktreeId: string
 ): AgentStatusWorktreeConnectionResolution {
   const scope = parseWorkspaceKey(worktreeId)

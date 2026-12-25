@@ -133,7 +133,7 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
       if (options.refuseComposerDraft && !this.composerHoldsOwnMailNotice(ptyId)) {
         assertAgentComposerEmpty(
           handle,
-          this.readWholeScreenModel(ptyId),
+          this.terminalScreens.wholeModel(ptyId),
           this.getPtyOutputSequence(ptyId),
           this.getMailRecipientAgent(ptyId)
         )
@@ -277,7 +277,7 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
       }
       return isAntigravityProviderComposerEmpty(caughtUpScreen) ? 'empty' : 'ready'
     }
-    const state = this.readWholeScreenModel(ptyId)
+    const state = this.terminalScreens.wholeModel(ptyId)
     return Boolean(state) &&
       state!.unrepaintedReflowGrid === undefined &&
       state!.outputSequence >= this.getPtyOutputSequence(ptyId) &&
@@ -300,7 +300,7 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     if (typedAt !== null && typedAt >= pastedAt) {
       return 'terminal-input'
     }
-    const state = this.readWholeScreenModel(ptyId)
+    const state = this.terminalScreens.wholeModel(ptyId)
     return (
       (state
         ? readSubmitHoldOnScreen(projectTerminalVisibleLines(state.emulator), briefDrafts)
