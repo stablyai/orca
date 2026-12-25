@@ -4,6 +4,7 @@ import {
   isManagedAgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { refreshPolytokenProfile } from './agent-home-login-shell'
@@ -47,7 +48,7 @@ export async function reconcileManagedAgentHooksForLaunch(
   getSettings: () => LaunchHookSettings,
   agent: TuiAgent,
   runsInWsl: () => boolean,
-  prepared?: Pick<LaunchHookSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>
+  prepared?: SleepingAgentLaunchConfig
 ): Promise<void> {
   const live = getSettings()
   if (
@@ -70,8 +71,8 @@ export async function reconcileManagedAgentHooksForLaunch(
     prepared && agent === 'polytoken'
       ? {
           ...live,
-          agentCmdOverrides: prepared.agentCmdOverrides,
-          agentDefaultEnv: prepared.agentDefaultEnv
+          agentCmdOverrides: { polytoken: prepared.agentCommand },
+          agentDefaultEnv: { polytoken: prepared.agentEnv }
         }
       : live
   let key: string = agent
