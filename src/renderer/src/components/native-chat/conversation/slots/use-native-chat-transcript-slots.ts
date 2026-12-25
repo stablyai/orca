@@ -9,6 +9,7 @@ import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/age
 import { nativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import { liveTurnRowsForReasoning } from './native-chat-live-reasoning-rows'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
@@ -290,24 +291,4 @@ export function useNativeChatTranscriptSlots(
     setLeaving: setLeavingTurnKeys
   })
   return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind }
-}
-
-function liveTurnRowsForReasoning(
-  structureRows: readonly NativeChatMessage[],
-  turnKeys: NativeChatTranscriptSlotsInput['turnKeys'],
-  liveTurnKey: string | undefined,
-  working: boolean,
-  unresolvedRowIds: ReadonlySet<string> | undefined
-): readonly NativeChatMessage[] {
-  return working &&
-    structureRows.some((message, index) =>
-      isNativeChatRowInLiveWorkingTurn(
-        turnKeys[index],
-        liveTurnKey,
-        working,
-        unresolvedRowIds?.has(message.id)
-      )
-    )
-    ? structureRows
-    : NO_ROWS
 }
