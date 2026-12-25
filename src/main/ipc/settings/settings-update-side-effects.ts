@@ -15,6 +15,7 @@ import {
 import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { applyBrowserSessionProxies } from '../../browser/sessions/proxy/browser-session-proxy'
 import { applyProxyToElectronUpdaterSession } from '../../updater/lifecycle/electron-updater-proxy-session'
+import { applyProxyToPdfExportSessions } from '../../lib/html-to-pdf'
 import { getLoadedBrowserSessionRegistry } from '../../browser/loaded-browser-singletons'
 import {
   refreshWorktreeRootsAfterUpdate,
@@ -75,16 +76,21 @@ export async function applySettingsUpdateSideEffects(args: {
     // Restored sessions can already be active while hub startup is still pending.
     const activeBrowserProfiles =
       getLoadedBrowserSessionRegistry()?.listMaterializedProfiles() ?? []
-    const [defaultSessionResult, browserSessionsResult] = await Promise.allSettled([
-      applyElectronProxySettings(result),
-      applyBrowserSessionProxies(activeBrowserProfiles, result),
-      applyProxyToElectronUpdaterSession(result)
-    ])
+    const [defaultSessionResult, browserSessionsResult, pdfExportSessionsResult] =
+      await Promise.allSettled([
+        applyElectronProxySettings(result),
+        applyBrowserSessionProxies(activeBrowserProfiles, result),
+        applyProxyToPdfExportSessions(result),
+        applyProxyToElectronUpdaterSession(result)
+      ])
     if (defaultSessionResult.status === 'rejected') {
       console.warn('[settings] failed to apply network proxy settings')
     }
     if (browserSessionsResult.status === 'rejected') {
       console.warn('[settings] failed to apply network proxy settings to browser sessions')
+    }
+    if (pdfExportSessionsResult.status === 'rejected') {
+      console.warn('[settings] failed to apply network proxy settings to PDF export sessions')
     }
   }
   const hookSettingChanged = needsFullHookReconcile(before, result, sanitizedArgs)
