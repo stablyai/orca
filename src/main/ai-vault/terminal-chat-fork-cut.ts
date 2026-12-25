@@ -38,7 +38,8 @@ export async function copyTerminalChatForkCut(
     sourcePath: args.filePath,
     sourceSessionId: args.sessionId,
     throughEntryId: args.forkThroughEntryId,
-    destinationDirectory
+    destinationDirectory,
+    ...(args.destinationCwd !== undefined ? { rewriteCwd: args.destinationCwd } : {})
   })
   if (!copy) {
     throw new Error(

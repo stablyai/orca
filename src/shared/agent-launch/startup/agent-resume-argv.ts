@@ -139,7 +139,8 @@ export function getAgentSessionNameArgv(
   agent: ResumableTuiAgent,
   name: string | null | undefined
 ): string[] {
-  const trimmed = name?.trim()
+  // A typed cmd startup line would submit at a line break, splitting the name.
+  const trimmed = name?.replace(/\p{Cc}+/gu, ' ').trim()
   return trimmed && agent === 'claude' ? ['--name', trimmed] : []
 }
 

@@ -51,6 +51,9 @@ it('copies a terminal chat up to one reply into the other worktree’s Claude pr
   )
   const copied = (await readFile(forked!.filePath!, 'utf8')).trim().split('\n')
   expect(copied.some((line) => line.includes(String(reply.uuid)))).toBe(true)
+  // Listings place a chat by its rows' cwd, so the copy works in the worktree it was placed for.
+  const cwds = new Set(copied.map((line) => JSON.parse(line).cwd).filter(Boolean))
+  expect([...cwds]).toEqual(['/repo/feature-fork'])
 })
 
 it('leaves a fork without a cut to the ordinary path', async () => {

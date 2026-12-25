@@ -117,6 +117,7 @@ export async function copyClaudeConversation(
         'projects',
         destinationBucket ?? basename(dirname(source.sourcePath))
       ),
+      ...(input.destinationCwd !== undefined ? { rewriteCwd: input.destinationCwd } : {}),
       title: input.title,
       signal
     })) ?? Promise.reject(unavailable())
