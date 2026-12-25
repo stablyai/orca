@@ -4,7 +4,10 @@ import type { ReviewedSwitch } from '#shared/agent-status/child-work/agent-child
 import { switchCommandRoster } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { agentChildWorkFencesEqual } from '#shared/agent-status/child-work/agent-status-child-work'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { queuedByPersonInOrca } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  queuedByPersonInOrca,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -26,6 +29,41 @@ import {
 } from './structured-agent-session-queued-target-resolution'
 
 type Context = StructuredAgentSessionMutationContext
+
+function authorizedRequest(
+  caller: StructuredAgentSessionCaller,
+  surface: ChatStopSurface,
+  params: StructuredAgentSessionCancelRequest,
+  review: ReviewedSwitch
+): boolean {
+  return (
+    surface.canEndForSwitch === true &&
+    caller.userClient === 'desktop' &&
+    caller.readsAgent?.(review.targetAgent) !== false &&
+    params.turnId === 'queued-switch' &&
+    params.scope === 'background-tasks' &&
+    params.taskId === undefined &&
+    params.prompt === undefined &&
+    !!review.sourceGeneration &&
+    review.runtimeFence === params.envelope.expectedRuntimeFence
+  )
+}
+
+function reviewedTarget(row: QueuedMessageRow | null, review: ReviewedSwitch) {
+  if (
+    !row?.targetSelection ||
+    row.targetSelection.agent !== review.targetAgent ||
+    row.messageId !== review.messageId ||
+    row.fingerprint !== review.bodyFingerprint ||
+    row.state !== 'waiting' ||
+    row.holdReason ||
+    row.body.command ||
+    !queuedByPersonInOrca(row)
+  ) {
+    return null
+  }
+  return row.targetSelection
+}
 
 function reviewedRoster(context: Context, id: string, review: ReviewedSwitch) {
   const ids = review.commands.map((command) => command.providerId)
@@ -80,16 +118,8 @@ export function endRuntimeForQueuedSwitch(
           !child ||
           child.phase === 'starting' ||
           child.close ||
-          params.turnId !== 'queued-switch' ||
-          params.scope !== 'background-tasks' ||
-          params.taskId ||
-          !review.sourceGeneration ||
+          !authorizedRequest(caller, surface, params, review) ||
           child.generation !== review.sourceGeneration ||
-          params.prompt ||
-          !surface.canEndForSwitch ||
-          caller.userClient !== 'desktop' ||
-          caller.readsAgent?.(review.targetAgent) === false ||
-          review.runtimeFence !== envelope.expectedRuntimeFence ||
           ctx.fence !== review.runtimeFence ||
           child.fence !== ctx.fence
         ) {
@@ -98,23 +128,9 @@ export function endRuntimeForQueuedSwitch(
         const rosterMatches = reviewedRoster(context, id, review)
         const queue = session.journal.queuedMessages
         const snapshot = unchangedStructuredAgentSessionChild(session, child)
-        const row = await queue.nextInputCard()
-        const target = row?.targetSelection
+        const target = reviewedTarget(await queue.nextInputCard(), review)
         const record = store.getRecord(id)
-        if (
-          !row ||
-          !target ||
-          !record ||
-          target.agent === record.provider ||
-          target.agent !== review.targetAgent ||
-          row.messageId !== review.messageId ||
-          row.fingerprint !== review.bodyFingerprint ||
-          !queuedByPersonInOrca(row) ||
-          row.body.command ||
-          row.holdReason ||
-          row.state !== 'waiting' ||
-          !snapshot()
-        ) {
+        if (!target || !record || target.agent === record.provider || !snapshot()) {
           return declined
         }
         const available = () => {
@@ -172,13 +188,7 @@ export function endRuntimeForQueuedSwitch(
           work.newestTurnCompletedAt
         )
         if (
-          head?.messageId !== review.messageId ||
-          head.fingerprint !== review.bodyFingerprint ||
-          head.targetSelection?.agent !== review.targetAgent ||
-          head.state !== 'waiting' ||
-          head.holdReason ||
-          !queuedByPersonInOrca(head) ||
-          head.body.command ||
+          !reviewedTarget(head, review) ||
           state.activeTurn !== null ||
           state.owedEnteredSubmissions.length ||
           state.commandAdmission.promptPending ||

@@ -1,8 +1,6 @@
 import { isConsentDesktop } from './agent-cli-consent-desktop'
 import { SHARE_SCOPED } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { defineMethod, type RpcContext } from '../../core'
-import { canEndAgentForSwitch } from '../structured-sessions/structured-agent-session-policy'
-import { AGENT_SESSION_SWITCH_RECOVERY_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
@@ -16,19 +14,6 @@ import {
 } from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
-
-function statusForCaller(context: RpcContext) {
-  const status = context.runtime.getStatus()
-  if (!status.capabilities || canEndAgentForSwitch(context)) {
-    return status
-  }
-  return {
-    ...status,
-    capabilities: status.capabilities.filter(
-      (entry) => entry !== AGENT_SESSION_SWITCH_RECOVERY_RUNTIME_CAPABILITY
-    )
-  }
-}
 
 export function receiptStatus(context: RpcContext) {
   const token = isConsentDesktop(context) && context.runtime.agentCliAutoUpdate().loaded?.token()
@@ -55,7 +40,7 @@ export const STATUS_METHODS = [
       if (share) {
         const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
         await ensureBundledMobileWebBundleCheckedAsync()
-        return share({ ...statusForCaller(context), appVersion })
+        return share({ ...runtime.getStatus(), appVersion })
       }
       // Bound friendly-name waiting below the CLI status timeout; slow lookup falls back to hostname, never host-down.
       // Hardware shares that bound; a slow first probe omits hostMachine until a later read.
@@ -69,7 +54,7 @@ export const STATUS_METHODS = [
       await ensureBundledMobileWebBundleCheckedAsync()
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
       return {
-        ...statusForCaller(context),
+        ...runtime.getStatus(),
         ...receiptStatus(context),
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(hostMachine ? { hostMachine } : {}),

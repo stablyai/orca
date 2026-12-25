@@ -140,39 +140,11 @@ export function NativeChatQueuedSwitchCommands({
           })
         }}
       >
-        <DialogHeader>
-          <DialogTitle>
-            {force
-              ? t(
-                  'components.native-chat.queuedMessages.endAgentTitle',
-                  'End the current agent and switch to {{agent}}?',
-                  { agent: target }
-                )
-              : t(
-                  'components.native-chat.queuedMessages.switchBlocked',
-                  'Waiting for background commands'
-                )}
-          </DialogTitle>
-          <DialogDescription>
-            {force
-              ? t(
-                  'components.native-chat.queuedMessages.endAgentWarning',
-                  'This ends the current agent for this chat, including any work it starts before shutdown. Servers may stop and unsaved work may be lost. Chat history is kept. The queued message may still fail to send.'
-                )
-              : t(
-                  'components.native-chat.queuedMessages.switchBlockedHint',
-                  'This message is waiting for background commands. You can keep waiting or cancel the send without interrupting them.'
-                )}
-            {tasks.hasLiveSchedule && (
-              <span className="mt-2 block text-foreground">
-                {t(
-                  'components.native-chat.queuedMessages.scheduleWarning',
-                  'This agent has scheduled work. Switching agents may cancel it. To keep it, cancel the queued message. You cannot end the agent here while a schedule is active.'
-                )}
-              </span>
-            )}
-          </DialogDescription>
-        </DialogHeader>
+        <SwitchDialogHeader
+          force={force}
+          target={target}
+          hasLiveSchedule={!!tasks.hasLiveSchedule}
+        />
         <ul className="scrollbar-sleek max-h-48 space-y-1 overflow-y-auto rounded-md bg-muted p-2 font-mono text-xs text-foreground">
           {commands.map(({ providerId, label }) => (
             <li key={providerId} className="whitespace-pre-wrap wrap-anywhere">
@@ -267,5 +239,52 @@ export function NativeChatQueuedSwitchCommands({
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function SwitchDialogHeader({
+  force,
+  target,
+  hasLiveSchedule
+}: {
+  force: boolean
+  target: string
+  hasLiveSchedule: boolean
+}) {
+  const t = useTranslate()
+  return (
+    <DialogHeader>
+      <DialogTitle>
+        {force
+          ? t(
+              'components.native-chat.queuedMessages.endAgentTitle',
+              'End the current agent and switch to {{agent}}?',
+              { agent: target }
+            )
+          : t(
+              'components.native-chat.queuedMessages.switchBlocked',
+              'Waiting for background commands'
+            )}
+      </DialogTitle>
+      <DialogDescription>
+        {force
+          ? t(
+              'components.native-chat.queuedMessages.endAgentWarning',
+              'This ends the current agent for this chat, including any work it starts before shutdown. Servers may stop and unsaved work may be lost. Chat history is kept. The queued message may still fail to send.'
+            )
+          : t(
+              'components.native-chat.queuedMessages.switchBlockedHint',
+              'This message is waiting for background commands. You can keep waiting or cancel the send without interrupting them.'
+            )}
+        {hasLiveSchedule && (
+          <span className="mt-2 block text-foreground">
+            {t(
+              'components.native-chat.queuedMessages.scheduleWarning',
+              'This agent has scheduled work. Switching agents may cancel it. To keep it, cancel the queued message. You cannot end the agent here while a schedule is active.'
+            )}
+          </span>
+        )}
+      </DialogDescription>
+    </DialogHeader>
   )
 }

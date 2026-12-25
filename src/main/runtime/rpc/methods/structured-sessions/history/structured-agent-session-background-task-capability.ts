@@ -16,6 +16,7 @@ import {
 import type { AgentChildWorkView } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { WORKFLOW_RUN_PHASE_AGENT_LIMIT } from '../../../../../../shared/agent-status/presentation/workflow-run-view'
 import type { RpcContext } from '../../../core'
+import { canEndAgentForSwitch } from '../structured-agent-session-policy'
 
 type BackgroundTaskReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
 
@@ -104,17 +105,35 @@ function readsCommandDetails(ctx: BackgroundTaskReader): boolean {
   return ctx.clientKind !== 'mobile' && readsChildViews(ctx)
 }
 
+// Local history and stream reads use the implicit owner scope. Cancel separately requires explicit consent.
+function readsSwitchGeneration(ctx: RpcContext): boolean {
+  return canEndAgentForSwitch(
+    ctx.caller?.kind === 'desktop' && ctx.callerScope === undefined
+      ? { ...ctx, callerScope: { kind: 'owner' } }
+      : ctx
+  )
+}
+
+function visibleRoster(state: AgentSessionBackgroundTaskState, ctx: RpcContext) {
+  if (state.switchGeneration === undefined || readsSwitchGeneration(ctx)) {
+    return state
+  }
+  const { switchGeneration: _generation, ...visible } = state
+  return visible
+}
+
 /** The early per-subscriber audience projection: before fitting, fingerprint and comparison, so a
  *  change to availability alone never reaches a phone or legacy reader. */
 export function backgroundTaskSubscriberProjection(
-  ctx: BackgroundTaskReader
+  ctx: RpcContext
 ):
   | ((state: AgentSessionBackgroundTaskState | null) => AgentSessionBackgroundTaskState | null)
   | undefined {
-  return readsCommandDetails(ctx) && readsFinishedRuns(ctx)
+  return readsCommandDetails(ctx) && readsFinishedRuns(ctx) && readsSwitchGeneration(ctx)
     ? undefined
     : (state) => {
-        const runs = state && !readsFinishedRuns(ctx) ? withoutRunData(state) : state
+        const visible = state && visibleRoster(state, ctx)
+        const runs = visible && !readsFinishedRuns(ctx) ? withoutRunData(visible) : visible
         if (!runs || readsCommandDetails(ctx)) {
           return runs
         }
@@ -136,9 +155,10 @@ function withoutUnstoppableRows(
 
 function projectState(
   state: AgentSessionBackgroundTaskState | null | undefined,
-  ctx: BackgroundTaskReader
+  ctx: RpcContext
 ): AgentSessionBackgroundTaskState | null | undefined {
-  const runs = state && !readsFinishedRuns(ctx) ? withoutRunData(state) : state
+  const visible = state && visibleRoster(state, ctx)
+  const runs = visible && !readsFinishedRuns(ctx) ? withoutRunData(visible) : visible
   const views = !runs
     ? runs
     : !readsChildViews(ctx)
@@ -155,7 +175,7 @@ function projectState(
 
 export function projectBackgroundTaskHistory(
   result: AgentSessionHistoryResult,
-  ctx: BackgroundTaskReader
+  ctx: RpcContext
 ): AgentSessionHistoryResult {
   const state = projectState(result.page.backgroundTasks, ctx)
   return state === result.page.backgroundTasks
@@ -165,7 +185,7 @@ export function projectBackgroundTaskHistory(
 
 export function projectBackgroundTaskEvent(
   event: AgentSessionSubscribeEvent,
-  ctx: BackgroundTaskReader
+  ctx: RpcContext
 ): AgentSessionSubscribeEvent {
   if (!('backgroundTasks' in event)) {
     return event

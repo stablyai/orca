@@ -8,6 +8,7 @@ import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '#shared/orches
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { CancelParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import { desktopRuntimeDispatchOptions } from '../../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
+import { backgroundTaskSubscriberProjection } from './structured-sessions/history/structured-agent-session-background-task-capability'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD as cancel } from './structured-agent-session-cancel-method'
 
 const envelope = {
@@ -54,6 +55,15 @@ it('requires desktop consent to end the agent without restricting ordinary Stop'
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no host is installed and the sample is not a bot group.
     return input as RpcContext
   }
+  const roster = {
+    state: 'monitoring',
+    supportsTaskStop: true,
+    switchGeneration: 'source'
+  } as const
+  const visible = (ctx: RpcContext) => {
+    const project = backgroundTaskSubscriberProjection(ctx)
+    return project ? project(roster) : roster
+  }
   for (const caller of [
     agent,
     {
@@ -75,10 +85,15 @@ it('requires desktop consent to end the agent without restricting ordinary Stop'
     { ...desktop, caller: { kind: 'local-cli' } },
     { ...desktop, plugin: { key: 'plugin', name: 'Plugin' } }
   ] satisfies Omit<RpcContext, 'runtime'>[]) {
+    expect(visible(context(caller))).toEqual({ state: 'monitoring', supportsTaskStop: true })
     await expect(cancel.handler(reviewed, context(caller))).rejects.toThrow(InvalidArgumentError)
   }
   // Authorized calls reach normal host lookup, including ordinary Stop from the same paired agent.
+  expect(
+    visible(context(desktopRuntimeDispatchOptions('window', new AbortController().signal)))
+  ).toEqual(roster)
   for (const caller of [desktop, paired]) {
+    expect(visible(context(caller))).toEqual(roster)
     await expect(cancel.handler(reviewed, context(caller))).rejects.toThrow(
       'structured_agent_session_unsupported'
     )
