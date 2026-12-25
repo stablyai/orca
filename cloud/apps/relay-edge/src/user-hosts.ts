@@ -1,7 +1,7 @@
-// Erasure index (docs/relay-edge/research/director-removal.md §3.4, decision 2026-11-17): one
+// Erasure index: one
 // Durable Object per user (idFromName(userId)) listing the relay hosts whose objects hold that
 // user's data, so account erasure can find hosts that have no relay_assignments row (placed by the
-// edge-native director). Host objects add and remove themselves (host-relay-director.ts, dark);
+// edge-native director). Host objects add and remove themselves (host-relay/user-index-queue.ts, dark);
 // the erasure job and the backfill reach it through signed admin ops (index.ts).
 // The index holds host ids and timestamps only, never credentials.
 import { DurableObject } from 'cloudflare:workers'
@@ -75,7 +75,7 @@ export class UserHosts extends DurableObject<Env> {
     return { outcome: 'listed', relayHostIds: hosts.map((h) => h.relayHostId) }
   }
 
-  // The backfill (§4 step 4): one relay_assignments row at a time.
+  // The backfill: one relay_assignments row at a time.
   async adminIndex(relayHostId: string, replay?: AdminReplayGuard | null): Promise<ReplayRefusal | { outcome: 'indexed' }> {
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }

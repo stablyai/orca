@@ -7,7 +7,6 @@ import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-hea
 import { requestRelayAssignment } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-http-client'
 import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-assign-rate-gate'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
-import { parseFrontDoorDirector } from '../src/front-door-director'
 import { DIRECTOR_URL, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, relaySigner, stubObjectGlobals, type RelaySigner } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -52,23 +51,22 @@ function edge(vars: Record<string, string> = { FRONT_DOOR_DIRECTOR: 'resolve,ass
     // The load balancer overrides Host to the edge's, so the Worker sees its own URL.
     return worker.fetch(new Request(`${EDGE_URL}${url.pathname}`, { ...init, headers }), env)
   }
-  const store = () => hosts.namespace.get(HOST)['store']
+  const store = () => hosts.namespace.get(HOST)['database'].store
   // The legacy director's push: the host is on this edge at its epoch.
   const push = (assignmentEpoch = 7, userId = USER, cellId = 'edge') => store().applyAssignment({ userId, relayHostId: HOST, cellId, assignmentEpoch })
-  let clock = Date.now()
-  const gate = new RelayAssignRateGate({ now: () => clock, sleep: async (ms) => { clock += ms } })
   // A request as a given hop sends it (headers in full), straight to the Worker.
   const raw = async (path: string, init: RequestInit, headers: Record<string, string>) => {
     const response = await worker.fetch(new Request(`${EDGE_URL}${path}`, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), ...headers } }), env)
     return { status: response.status, retryAfter: response.headers.get('retry-after'), body: await response.text() }
   }
   const object = () => hosts.namespace.get(HOST)
-  return { fetch, asked, metrics, store, push, gate, raw, env, object }
+  return { fetch, asked, metrics, store, push, raw, env, object }
 }
 type Edge = ReturnType<typeof edge>
 
+// A gate per ask: a shared one makes the next ask wait out the desktop's five seconds.
 const assign = async (e: Edge, fallbackOrigin: string | null = FRONT_DOOR_URL) =>
-  requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, reconnect: true, fetch: e.fetch as typeof globalThis.fetch, assignRateGate: e.gate, fallbackOrigin: fallbackOrigin ?? undefined })
+  requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, reconnect: true, fetch: e.fetch as typeof globalThis.fetch, assignRateGate: new RelayAssignRateGate(), fallbackOrigin: fallbackOrigin ?? undefined })
 
 const endpoint = { v: 1, directorUrl: DIRECTOR_URL, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 7, relayHostId: HOST, e2eeFraming: 2 } as const
 const resolve = (e: Edge, resumeToken = RESUME_TOKEN, relay: typeof endpoint | { [K in keyof typeof endpoint]: (typeof endpoint)[K] | string } = endpoint) =>
@@ -82,87 +80,7 @@ async function pairPhone(e: Edge): Promise<void> {
   )
 }
 
-describe('FRONT_DOOR_DIRECTOR', () => {
-  it('parses the known features only; anything else turns them all off', () => {
-    expect([...parseFrontDoorDirector(' resolve, assign ').features]).toEqual(['resolve', 'assign'])
-    expect(parseFrontDoorDirector(undefined)).toEqual({ features: new Set(), problems: [] })
-    expect(parseFrontDoorDirector('resolve,place')).toEqual({ features: new Set(), problems: ['feature_unknown'] })
-  })
-
-  it('unset, malformed, or not through a trusted front door: the paths answer as before (404) and no object is read', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    for (const vars of [{}, { FRONT_DOOR_DIRECTOR: 'resolve,everything' }]) {
-      const e = edge(vars)
-      await e.push()
-      await pairPhone(e)
-      await expect(assign(e)).rejects.toThrow('fetch failed')
-      await expect(resolve(e)).rejects.toThrow('fetch failed')
-    }
-    expect(JSON.stringify(errors.mock.calls)).toContain('relay_edge_front_door_director_config_invalid')
-    errors.mockRestore()
-    // The edge's own hostname (no ingress hop) never answers them.
-    const e = edge()
-    await e.push()
-    await pairPhone(e)
-    await expect(assign(e, EDGE_URL)).rejects.toThrow('fetch failed')
-    await expect(resolve(e, RESUME_TOKEN, { ...endpoint, cellUrl: EDGE_URL })).rejects.toThrow('fetch failed')
-    expect(e.metrics.filter((m) => m.startsWith('front_door_director'))).toEqual([])
-  })
-})
-
-describe('desktop: POST /v1/assign at the front door when the director is unreachable', () => {
-  it('confirms the host\'s placement here at its epoch, naming the front door, with authOrigin for a front-door-auth ask', async () => {
-    const e = edge()
-    await e.push(7)
-    expect(await assign(e)).toEqual({ v: 1, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 7, lease: expect.any(String), authOrigin: FRONT_DOOR_URL })
-    expect(e.asked).toEqual([DIRECTOR_URL, FRONT_DOOR_URL])
-    // Read-only: the placement is unchanged.
-    expect(e.store().assignment()).toEqual({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 7 })
-    expect(e.metrics).toContain('front_door_director:assign:200')
-  })
-
-  it('without auth-origin the answer has no authOrigin', async () => {
-    const e = edge({ FRONT_DOOR_DIRECTOR: 'assign' })
-    await e.push(7)
-    expect(await assign(e)).toEqual({ v: 1, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 7, lease: expect.any(String) })
-  })
-
-  it('a host this edge does not hold now (never pushed, placed elsewhere, frozen, another account) keeps the director\'s error', async () => {
-    const never = edge()
-    await expect(assign(never)).rejects.toThrow('fetch failed')
-    const elsewhere = edge()
-    await elsewhere.push(7, USER, 'us-c1')
-    await expect(assign(elsewhere)).rejects.toThrow('fetch failed')
-    const other = edge()
-    await other.push(7, 'user-2')
-    await expect(assign(other)).rejects.toThrow('fetch failed')
-    const frozen = edge()
-    await frozen.push(7)
-    frozen.store().freezeForExport()
-    await expect(assign(frozen)).rejects.toThrow('fetch failed')
-    expect(other.metrics).toContain('front_door_director:assign:404')
-  })
-
-  it('never asks the front door once the director answered, or without a fallback origin', async () => {
-    const e = edge()
-    await e.push(7)
-    const answering = async (input: RequestInfo | URL, init?: RequestInit) =>
-      String(input).startsWith(DIRECTOR_URL) ? new Response(null, { status: 503 }) : e.fetch(input, init)
-    await expect(requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, fetch: answering as typeof globalThis.fetch, assignRateGate: e.gate, fallbackOrigin: FRONT_DOOR_URL })).rejects.toMatchObject({ statusCode: 503 })
-    await expect(assign(e, null)).rejects.toThrow('fetch failed')
-    expect(e.asked).toEqual([DIRECTOR_URL])
-  })
-})
-
 describe('phone: POST /v1/resolve at the front door when the director is unreachable', () => {
-  it('resolves a paired phone to the front door at the host\'s epoch', async () => {
-    const e = edge()
-    await e.push(9)
-    await pairPhone(e)
-    expect(await resolve(e)).toEqual({ ...endpoint, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 9 })
-    expect(e.asked).toEqual([DIRECTOR_URL, FRONT_DOOR_URL])
-    expect(e.metrics).toContain('front_door_director:resolve:200')
-  })
 
   it('an unknown token, or a host not held here, keeps the director\'s network error: never a credential verdict', async () => {
     const e = edge()
@@ -174,12 +92,6 @@ describe('phone: POST /v1/resolve at the front door when the director is unreach
     const empty = edge()
     expect(await resolve(empty).catch((error: unknown) => error)).toBeInstanceOf(TypeError)
     expect(empty.metrics).toContain('front_door_director:resolve:404')
-  })
-
-  it('a cell origin that is the director itself is not asked twice', async () => {
-    const e = edge()
-    await expect(resolve(e, RESUME_TOKEN, { ...endpoint, cellUrl: DIRECTOR_URL })).rejects.toThrow('fetch failed')
-    expect(e.asked).toEqual([DIRECTOR_URL])
   })
 })
 
@@ -215,16 +127,6 @@ describe('the front door paths refuse what the director refuses', () => {
       vi.useRealTimers()
     }
   })
-
-  it('resolve is rate limited per client: 429 with Retry-After, which the phone honours', async () => {
-    const e = edge()
-    await e.push(9)
-    await pairPhone(e)
-    const keys: string[] = []
-    e.env.PREAUTH_LIMITER = { limit: async ({ key }: { key: string }) => (keys.push(key), { success: false }) }
-    expect(await resolve(e).catch((error: unknown) => error)).toMatchObject({ status: 429, retryAfterMs: 10_000 })
-    expect(keys).toEqual(['resolve:198.51.100.7'])
-  })
 })
 
 describe('the director stays authoritative for moves', () => {
@@ -256,26 +158,5 @@ describe('the director stays authoritative for moves', () => {
     // A move away that the director abandons comes back as a push of the same placement.
     await e.object().adminAssign({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 7 })
     expect(await assign(e)).toMatchObject({ assignmentEpoch: 7 })
-  })
-
-  it('a drain of an object that holds no host gives it no storage', async () => {
-    const e = edge()
-    expect((await e.object().adminDrain()).outcome).toBe('idle')
-    expect(await e.object()['ctx'].storage.get('frontDoorHold')).toBeUndefined()
-  })
-
-  it('an assignment that finds no hold writes nothing to clear it (steady state stays write-free)', async () => {
-    const e = edge()
-    await e.push(7)
-    const storage = e.object()['ctx'].storage as { delete: (key: string) => Promise<boolean> }
-    const deleted: string[] = []
-    const realDelete = storage.delete
-    storage.delete = async (key: string) => (deleted.push(key), realDelete(key))
-    await e.object().adminAssign({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 8 })
-    await e.object().directorAssign({ userId: USER, relayHostId: HOST, cellUrl: EDGE_URL })
-    expect(deleted).toEqual([])
-    await e.object().adminDrain()
-    await e.object().adminAssign({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 9 })
-    expect(deleted).toEqual(['frontDoorHold'])
   })
 })

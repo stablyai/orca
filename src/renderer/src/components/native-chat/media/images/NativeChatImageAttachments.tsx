@@ -30,11 +30,9 @@ import {
 } from '../../drafts/native-chat-draft-attachment-staging'
 import { useNativeChatImagePreviews } from './native-chat-image-original'
 import { NativeChatImageTile } from './NativeChatImageTile'
-import { NativeChatMarkdownImageOwnerContext } from './native-chat-markdown-image-owner'
-import { nativeChatMovedImage, nativeChatMovedImageContext } from './native-chat-moved-image'
-import { runtimeTargetEnvironmentId } from '../../../../runtime/rpc/targets/runtime-client-target'
-import { useWslHostHold } from '../../../../runtime/hosts/wsl/use-wsl-host-hold'
+import { useMovedChatImageFiles } from './use-moved-chat-image-files'
 import { NativeChatStartHostToLoad } from '../../host-access/NativeChatStartHostToLoad'
+import { useReadableTranscriptImages, useOtherImageVersion } from './transcript-image-saved-copy'
 import {
   ImageLabelChip,
   isStagedTranscriptImage,
@@ -43,6 +41,7 @@ import {
   TRANSCRIPT_IMAGE_ACCESS,
   transcriptImageTiles,
   transcriptImageLocalRawSrc,
+  transcriptImageOriginalCacheKey,
   useTranscriptImageSrc,
   type ImageRef
 } from './transcript-image-source'
@@ -74,6 +73,7 @@ export function NativeChatImageViewer({
   validatedSrc,
   onImageRejected,
   onIndexChange,
+  swapVersion,
   runtimeContext,
   stagedScope,
   opener,
@@ -86,6 +86,7 @@ export function NativeChatImageViewer({
   validatedSrc?: string
   onImageRejected?: () => void
   onIndexChange: (index: number | null) => void
+  swapVersion?: (block: ImageRef) => void
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   /** An element inside the chat, used to find its message box for notes; without one, view only. */
@@ -119,12 +120,10 @@ export function NativeChatImageViewer({
     : stagedExpired
       ? null
       : runtimeContext
-  const read = useTranscriptImageSrc(
-    block,
-    effectiveContext,
-    block !== undefined && !stagedExpired,
-    validatedSrc
-  )
+  const active = block !== undefined && !stagedExpired
+  const read = useTranscriptImageSrc(block, effectiveContext, active, validatedSrc)
+  const failed =
+    !useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion) && read.failed
   const label = block ? nativeChatImageLabel(block) : ''
   const step = (by: number) => {
     if (index === null || blocks.length < 2) {
@@ -142,11 +141,17 @@ export function NativeChatImageViewer({
       refreshingSrc={read.originalSrc ? undefined : read.displaySrc}
       validatedPreviewSrc={read.displaySrc === validatedSrc ? validatedSrc : undefined}
       imageKey={
-        read.cacheKey ? JSON.stringify([sessionId, stagedScope, read.cacheKey]) : read.source
+        read.cacheKey
+          ? JSON.stringify([
+              sessionId,
+              stagedScope,
+              transcriptImageOriginalCacheKey(block, effectiveContext) ?? read.cacheKey
+            ])
+          : read.source
       }
-      imageFailed={read.failed}
+      imageFailed={failed}
       onRetryImage={read.retry}
-      onImageRejected={read.failed && read.retry ? undefined : onImageRejected}
+      onImageRejected={failed && read.retry ? undefined : onImageRejected}
       title={label}
       source={notesSource(block, effectiveContext)}
       opener={opener ?? NO_OPENER}
@@ -286,28 +291,13 @@ export function NativeChatImageAttachments({
       mounted.current = false
     }
   }, [])
-  const owner = useContext(NativeChatMarkdownImageOwnerContext)
-  const movedFiles = enablePreview && runtimeContext === null ? owner?.movedFiles : undefined
-  const hold = useWslHostHold(
-    movedFiles ? runtimeTargetEnvironmentId(movedFiles.runtimeContext.target) : null
-  )
-  const images = blocks.flatMap((block) =>
-    block.type === 'image-ref' ? [nativeChatMovedImage(block, movedFiles)] : []
-  )
+  const readable = useReadableTranscriptImages(blocks, runtimeContext)
+  const { swapVersion } = readable
+  const moved = useMovedChatImageFiles(readable.images, enablePreview && !stagedScope)
+  const { images } = moved
   const storedContextOf = useStoredImageContexts(images, runtimeContext, stagedScope)
-  const onHeldHost = (block: ImageRef): boolean =>
-    hold !== null &&
-    movedFiles !== undefined &&
-    nativeChatMovedImageContext(block, movedFiles) === movedFiles.runtimeContext &&
-    !renderableImageSource(block.url?.trim() || block.path)
-  const contextOf = (block: ImageRef | undefined): RuntimeFileOperationArgs | null | undefined => {
-    const stored = storedContextOf(block)
-    return !block || !movedFiles || stored
-      ? stored
-      : onHeldHost(block)
-        ? null
-        : nativeChatMovedImageContext(block, movedFiles)
-  }
+  const contextOf = (block: ImageRef | undefined): RuntimeFileOperationArgs | null | undefined =>
+    block ? moved.contextOf(block, storedContextOf(block)) : storedContextOf(block)
   const tiles = transcriptImageTiles(images, contextOf, loadedRemoteUrls)
   const { candidates, previews, register, selected, setViewing, viewer } =
     useNativeChatImagePreviews(enablePreview ? tiles : [])
@@ -394,6 +384,7 @@ export function NativeChatImageAttachments({
           runtimeContext={contextOf(image)}
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
+          swapVersion={swapVersion}
           onOpen={() => {
             if (!(group.current && gallery?.tryOpen(group.current, image))) {
               setViewing(index)
@@ -401,9 +392,12 @@ export function NativeChatImageAttachments({
           }}
         />
       ))}
-      {hold && images.some(onHeldHost) ? <NativeChatStartHostToLoad hold={hold} /> : null}
+      {moved.hold && images.some(moved.waits) ? (
+        <NativeChatStartHostToLoad hold={moved.hold} />
+      ) : null}
       <NativeChatImageViewer
         {...viewer}
+        swapVersion={swapVersion}
         runtimeContext={contextOf(selected?.block)}
         stagedScope={stagedScope}
         opener={group}

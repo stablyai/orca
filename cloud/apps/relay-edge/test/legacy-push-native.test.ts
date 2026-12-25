@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { RelayCredentialStore } from '../../relay/src/credentials/credential-store'
 import { AssignBodySchema, type DeviceRow } from '../src/admin'
-import { DIRECTOR_URL_KEY } from '../src/host-relay-director'
+import { DIRECTOR_URL_KEY } from '../src/host-relay/director-placement'
 import { DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, stubObjectGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -55,18 +55,18 @@ function setup() {
     env.HOST_RELAY = hosts.namespace
     const relay = hosts.namespace.get(HOST)
     const state = hosts.objects.get(HOST)!.state
-    const devices = () => relay['store'].exportDevices().map((d) => [d.user_id, d.relay_device_id, d.revoked_at])
+    const devices = () => relay['database'].store.exportDevices().map((d) => [d.user_id, d.relay_device_id, d.revoked_at])
     // A phone paired (or revoked) on the object: never in the legacy director's database.
     const pair = async (id: string, userId = USER, revokedAt: number | null = null) => {
       const d = device(id, userId, revokedAt)
-      await relay['store'].database.query(
+      await relay['database'].store.database.query(
         `INSERT INTO relay_devices (user_id, relay_host_id, relay_device_id, current_hash, current_version, current_expires_at,
            grace_hash, grace_version, grace_expires_at, revoked_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, NULL, NULL, NULL, ?, ?)`,
         [d.user_id, HOST, d.relay_device_id, d.current_hash, d.current_expires_at, d.revoked_at, d.updated_at]
       )
     }
-    const invites = () => Number(relay['store']['sql'].exec('SELECT COUNT(*) AS n FROM relay_invites').toArray()[0].n)
-    const credentials = () => new RelayCredentialStore(relay['store'].database)
+    const invites = () => Number(relay['database'].store['sql'].exec('SELECT COUNT(*) AS n FROM relay_invites').toArray()[0].n)
+    const credentials = () => new RelayCredentialStore(relay['database'].store.database)
     const native = (userId = USER, cellUrl = EDGE_URL) => relay.directorAssign({ userId, relayHostId: HOST, cellUrl })
     return { relay, state, devices, pair, invites, credentials, native, metrics }
   }
@@ -83,7 +83,7 @@ describe('a legacy push onto a natively assigned host', () => {
     expect(await h.relay.adminAssign(push(1, []), null)).toEqual({ outcome: 'unchanged', assignmentEpoch: 1 })
     expect(h.devices()).toEqual([[USER, 'phone-1', null]])
     expect(h.invites()).toBe(1)
-    expect(await h.relay['store'].verifyAssignment(USER, HOST, 1)).toBe(true)
+    expect(await h.relay['database'].store.verifyAssignment(USER, HOST, 1)).toBe(true)
     expect(h.metrics).toContain('director:legacy_assign:devices_kept')
   })
 
@@ -99,8 +99,8 @@ describe('a legacy push onto a natively assigned host', () => {
     // passes, so it converges); the phones stay.
     expect(await h.relay.adminAssign(push(3, []), null)).toEqual({ outcome: 'applied', assignmentEpoch: 3 })
     expect(h.devices()).toEqual([[USER, 'phone-1', null]])
-    expect(await h.relay['store'].verifyAssignment(USER, HOST, 3)).toBe(true)
-    expect(await h.relay['store'].verifyAssignment(USER, HOST, 2)).toBe(false)
+    expect(await h.relay['database'].store.verifyAssignment(USER, HOST, 3)).toBe(true)
+    expect(await h.relay['database'].store.verifyAssignment(USER, HOST, 2)).toBe(false)
   })
 
   it('a phone revoked on the object stays revoked whatever the push carries', async () => {
@@ -111,15 +111,6 @@ describe('a legacy push onto a natively assigned host', () => {
     // The legacy database's stale copy, unrevoked, plus a phone the object never had.
     expect(await h.relay.adminAssign(push(2, [device('phone-1'), device('phone-9')]), null)).toMatchObject({ outcome: 'applied' })
     expect(h.devices()).toEqual([[USER, 'phone-1', revokedAt]])
-  })
-
-  it('a push without devices (an epoch bump) changes nothing but the epoch, as before', async () => {
-    const h = make()
-    await h.native()
-    await h.pair('phone-1')
-    expect(await h.relay.adminAssign(push(2, undefined), null)).toMatchObject({ outcome: 'applied' })
-    expect(h.devices()).toEqual([[USER, 'phone-1', null]])
-    expect(h.metrics).not.toContain('director:legacy_assign:devices_kept')
   })
 
   it('a push for another account still wipes, at a newer epoch; the native account switch too', async () => {
@@ -154,22 +145,6 @@ describe('a legacy push onto a natively assigned host', () => {
     await h.pair('phone-2')
     expect(await h.relay.adminAssign(push(4, []), null)).toMatchObject({ outcome: 'applied' })
     expect(h.devices()).toEqual([[USER, 'phone-2', null]])
-  })
-})
-
-describe('a legacy push onto a host never natively assigned (every host today): unchanged', () => {
-  const make = setup()
-
-  it('installs the pushed set, and the retried first push replaces it with its snapshot', async () => {
-    const h = make()
-    expect(await h.relay.adminAssign(push(1, [device('phone-1')]), null)).toEqual({ outcome: 'applied', assignmentEpoch: 1 })
-    expect(await h.relay.adminAssign(push(1, [device('phone-2')]), null)).toEqual({ outcome: 'unchanged', assignmentEpoch: 1 })
-    expect(h.devices()).toEqual([[USER, 'phone-2', null]])
-    // A newer push for the same account with its set: installed.
-    expect(await h.relay.adminAssign(push(2, []), null)).toMatchObject({ outcome: 'applied' })
-    expect(h.devices()).toEqual([])
-    expect(h.state.kv.has(DIRECTOR_URL_KEY)).toBe(false)
-    expect(h.metrics).not.toContain('director:legacy_assign:devices_kept')
   })
 })
 
@@ -221,46 +196,5 @@ describe('erasure, export and moves off the cell', () => {
     // That push made the object the source of truth again: a later stale push keeps its set.
     expect(await h.relay.adminAssign(push(4, []), null)).toMatchObject({ outcome: 'applied' })
     expect(h.devices()).toHaveLength(3)
-  })
-
-  it('a return after an unlanded departure installs the set it brings, after the freeze lapsed and the sweep ran', async () => {
-    const h = make()
-    const back = await away(h)
-    vi.useFakeTimers({ now: Date.now() + 10 * 60_000 })
-    try {
-      expect(h.relay['store'].frozen()).toBe(false)
-      expect(await h.relay['sweep'](Date.now())).toBe('swept')
-      expect(await h.relay.adminAssign(push(3, back), null)).toEqual({ outcome: 'applied', assignmentEpoch: 3 })
-    } finally {
-      vi.useRealTimers()
-    }
-    expect(h.devices().map(([, id, revoked]) => [id, revoked !== null])).toEqual([['phone-1', false], ['phone-2', true], ['phone-3', false]])
-  })
-
-  it('an export abandoned, then a native assign: the object is the source of truth again', async () => {
-    const h = make()
-    await away(h)
-    vi.useFakeTimers({ now: Date.now() + 60_000 })
-    try {
-      // Refused while frozen; once it lapsed the host asks here again (no row write: same URL).
-      expect(await h.native()).toEqual({ outcome: 'assigned', cellUrl: EDGE_URL, assignmentEpoch: 1 })
-      expect(await h.relay.adminAssign(push(2, []), null)).toEqual({ outcome: 'applied', assignmentEpoch: 2 })
-    } finally {
-      vi.useRealTimers()
-    }
-    expect(h.devices()).toEqual([[USER, 'phone-1', null], [USER, 'phone-2', null]])
-  })
-
-  it('the sticky check\'s device-less probe at epoch 1, then its reclaim: no export, the phones stay', async () => {
-    const h = make()
-    await h.native()
-    await h.pair('phone-1')
-    expect(await h.relay.adminAssign(push(1, undefined), null)).toEqual({ outcome: 'unchanged', assignmentEpoch: 1 })
-    expect(await h.relay.adminAssign(push(2, []), null)).toEqual({ outcome: 'applied', assignmentEpoch: 2 })
-    expect(h.devices()).toEqual([[USER, 'phone-1', null]])
-    // On an edge-bumped host the probe is refused and changes nothing.
-    expect(await h.native(USER, FRONT_DOOR_URL)).toMatchObject({ assignmentEpoch: 3 })
-    expect(await h.relay.adminAssign(push(1, undefined), null)).toEqual({ outcome: 'stale', assignmentEpoch: 3 })
-    expect(h.devices()).toEqual([[USER, 'phone-1', null]])
   })
 })

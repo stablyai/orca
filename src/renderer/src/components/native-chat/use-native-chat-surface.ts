@@ -17,7 +17,6 @@ import {
   type NativeChatContextMenuActions,
   type UseNativeChatContextMenuArgs
 } from './pane/actions/use-native-chat-context-menu'
-import { useNativeChatMovedFileRefusal } from './links/actions/use-native-chat-moved-file-refusal'
 import { useNativeChatLinkActions } from './links/actions/use-native-chat-link-actions'
 import { useNativeChatPasteBridge } from './paste/use-native-chat-paste-bridge'
 import { useNativeChatRootInputRouting } from './composer/focus/use-native-chat-root-input-routing'
@@ -101,7 +100,6 @@ export function useNativeChatSurface({
   useNativeChatFontSize(conversationShown && active, rootRef)
   const findKey = JSON.stringify([tabId, sessionId])
   const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
-  const refuseMovedFile = useNativeChatMovedFileRefusal(tabId)
   const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =
     useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
   const rootInput = useNativeChatRootInputRouting({
@@ -162,7 +160,7 @@ export function useNativeChatSurface({
     appearance,
     find,
     findKey,
-    onLinkClick: onLinkClick ?? refuseMovedFile,
+    onLinkClick,
     openFile,
     requestLinkActions,
     linkActionRequest,

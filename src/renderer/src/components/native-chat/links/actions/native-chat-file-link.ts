@@ -8,7 +8,7 @@ import {
   resolveExplicitFileLinkTargetPath
 } from '../../../../../../shared/file-links/explicit-file-link-target'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
-import { wslMovedPathOnHost } from '../../../../store/repos/wsl-moved-chat-host-workspace'
+import { isWslMovedChatPathKnown, wslMovedChatPathText } from './wsl-moved-chat-folder'
 
 export type NativeChatResolvedFileLink = {
   absolutePath: string
@@ -49,45 +49,53 @@ function resolvePathText(
 function routeNativeChatFileHref(
   href: string | undefined,
   base: string,
-  worktreePath: string
+  { worktreePath, wslMove }: NativeChatFileLinkContext
 ): NativeChatHrefRoute {
   const route = routeNativeChatHref(href)
-  return route.kind === 'file'
-    ? { ...route, pathText: toWindowsHostDrivePath(route.pathText, base, worktreePath) }
-    : route
+  if (route.kind !== 'file') {
+    return route
+  }
+  return {
+    ...route,
+    pathText: wslMove
+      ? wslMovedChatPathText(route.pathText, wslMove)
+      : toWindowsHostDrivePath(route.pathText, base, worktreePath)
+  }
 }
 
 export function resolveNativeChatFileLink(
   href: string | undefined,
   context: NativeChatFileLinkContext | null
 ): NativeChatResolvedFileLink | null {
-  if (!context) {
+  const link = resolveInChatFolder(href, context)
+  return link && isWslMovedChatPathKnown(link.absolutePath, context?.wslMove) ? link : null
+}
+
+function resolveInChatFolder(
+  href: string | undefined,
+  context: NativeChatFileLinkContext | null
+): NativeChatResolvedFileLink | null {
+  if (!context || context.wslMove?.isProjectListed === false) {
     return null
   }
   const base = normalizeWindowsHostMsysCwd(
     context.pathBase ?? context.worktreePath,
     context.worktreePath
   )
-  const route = routeNativeChatFileHref(href, base, context.worktreePath)
+  const route = routeNativeChatFileHref(href, base, context)
   if (route.kind !== 'file') {
     return null
   }
-  const pathText = context.movedProject
-    ? wslMovedPathOnHost(context.movedProject, route.pathText)
-    : route.pathText
-  if (pathText === null) {
-    return null
-  }
   if (route.pathKind === 'literal') {
-    const absolutePath = resolveExplicitFileLinkTargetPath(pathText, base)
+    const absolutePath = resolveExplicitFileLinkTargetPath(route.pathText, base)
     return absolutePath
       ? {
           absolutePath,
           line: null,
           column: null,
-          ...(hasDirectorySeparator(pathText) ? { isDirectoryHint: true as const } : {})
+          ...(hasDirectorySeparator(route.pathText) ? { isDirectoryHint: true as const } : {})
         }
       : null
   }
-  return resolvePathText(pathText, route.line, route.column, base)
+  return resolvePathText(route.pathText, route.line, route.column, base)
 }

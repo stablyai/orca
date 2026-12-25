@@ -4,21 +4,21 @@
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChangeKind, BotChangeScope } from '../../../../../shared/bots/bot-change-scope'
-import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-items'
-import { mergeNamedBotItems } from '../../../../../shared/bots/bot-item-merge'
+import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import { mergeNamedBotItems } from '../../../../../shared/bots/items/bot-item-merge'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
+import { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-notice-parts'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 import {
   createBotHostRead,
   useBotHostRead,
   type BotHostRead,
   type BotHostReadState
-} from '@/components/bots/use-bot-host-read'
+} from '@/components/bots/hosts/use-bot-host-read'
 import {
   useBotHostReadPending,
   useBotHostReadState
-} from '@/components/bots/use-bot-host-read-state'
+} from '@/components/bots/hosts/use-bot-host-read-state'
 import { KEPT_COMPACT_ITEM_LISTS } from '@/components/bots/items/bot-items-kept-cache'
 
 export type BotNeedsYouItemsRead = BotItemsListRead

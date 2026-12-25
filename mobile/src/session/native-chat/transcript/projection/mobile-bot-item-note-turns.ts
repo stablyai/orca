@@ -1,6 +1,6 @@
 // A bot turn's item notes draw as one Items card where its first note sat, each item once as it ended:
 // In progress then Done reads Done. The later notes draw nothing.
-import { foldBotItemNotes } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { foldBotItemNotes } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 
 const hiddenRows = new WeakMap<NativeChatMessage, NativeChatMessage>()

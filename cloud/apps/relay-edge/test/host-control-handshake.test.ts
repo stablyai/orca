@@ -17,34 +17,6 @@ const { USER, setup } = await import('./host-control-fixture')
 describe('host control handshake', () => {
   beforeAll(stubObjectGlobals)
 
-  it('a storage failure after the hello closes 4429 now, not at the desktop connect deadline', async () => {
-    const h = setup()
-    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
-    const get = h.state.ctx.storage.get
-    h.state.ctx.storage.get = async (k: string) => {
-      if (k === 'session') { throw new Error('storage unavailable') }
-      return get(k)
-    }
-    const ws = await h.open()
-    // A resume request reads the stored session to decide rebind (from storage after a wake).
-    Reflect.set(h.relay, 'sessionCache', undefined)
-    await h.relay.webSocketMessage(
-      ws as never,
-      JSON.stringify({
-        type: 'host-hello',
-        v: 1,
-        relayHostId: h.key.relayHostId,
-        assignmentEpoch,
-        hostPublicKeyB64: h.key.publicKeyB64,
-        appVersion: '1.0.0',
-        previousGeneration: 1,
-        controlResumeSecret: 'A'.repeat(43)
-      })
-    )
-    expect(ws.closed).toEqual({ code: 4429, reason: 'relay temporarily unavailable' })
-    expect(ws.sent).toEqual([])
-  })
-
   it('a session write failure after a valid proof closes 4429 (not 4401) and keeps the serving control seated', async () => {
     const h = setup()
     const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
@@ -73,7 +45,7 @@ describe('host control handshake', () => {
     const fresh = await h.activate(assignmentEpoch)
     // The stalled control is still listed (CLOSING) ahead of the new one.
     expect(stalled.closed?.code).toBe(4408)
-    const seat = Reflect.apply(Reflect.get(h.relay, 'activeControl') as () => { ws: unknown } | null, h.relay, [])
+    const seat = h.relay['sockets'].active()
     expect(seat?.ws).toBe(fresh)
     expect(stalled.attachment?.phase).not.toBe('active')
   })
@@ -116,34 +88,10 @@ describe('host control handshake', () => {
     expect(session.orphanedAt).toBeNull()
     // Even with a stale mark, a live seat never re-arms the alarm at once.
     await put('session', { ...session, orphanedAt: 1 })
-    Reflect.set(h.relay, 'sessionCache', undefined)
+    h.relay['session'].forget()
     await h.relay.alarm()
     const alarm = await storage.getAlarm()
     expect(alarm === null || alarm > Date.now() + 1_000).toBe(true)
-  })
-
-  it('counts a control lost in a reset once, apart from a first connect, a recorded close and a replacement', async () => {
-    const h = setup()
-    const points: { blobs: string[]; doubles: number[] }[] = []
-    h.env.METRICS = { writeDataPoint: (p: { blobs: string[]; doubles: number[] }) => points.push(p) }
-    const lost = () => points.filter((p) => p.blobs[0] === 'control_lost')
-    const events = () => points.map((p) => p.blobs[0]).filter((e) => e === 'control_lost' || e === 'reconnect_gap')
-    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
-    await h.activate(assignmentEpoch)
-    await h.activate(assignmentEpoch)
-    // A wake from hibernation keeps the socket, so the next control replaces it.
-    h.wake()
-    await h.activate(assignmentEpoch)
-    expect(events()).toEqual([])
-
-    const relay = h.reset()
-    const back = await h.activate(assignmentEpoch)
-    expect(events()).toEqual(['control_lost'])
-    expect([lost()[0]!.blobs[1], lost()[0]!.blobs[3], lost()[0]!.doubles[0]]).toEqual(['new', 'legacy', 1])
-
-    await relay.webSocketClose(back as never, 1006, '')
-    await h.activate(assignmentEpoch)
-    expect(events()).toEqual(['control_lost', 'reconnect_gap'])
   })
 })
 

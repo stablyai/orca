@@ -1,43 +1,35 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { basename } from '@/lib/path'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
-import { NativeChatMovedImageGate } from './NativeChatMovedImageGate'
+import { NativeChatImageSpacer } from './NativeChatImageSpacer'
 import { NativeChatMarkdownImage } from './NativeChatMarkdownImage'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import {
   NativeChatMarkdownImageOwnerContext,
-  nativeChatImageFileLinkContext,
-  nativeChatWorkspaceFilesContext
+  nativeChatTranscriptFileLinkContext,
+  nativeChatTranscriptFilesContext
 } from './native-chat-markdown-image-owner'
 import {
-  imageReservationStyle,
   nativeChatImageReservable,
   nativeChatImageReservationKey,
   readImageReservation
 } from './native-chat-image-reservation'
-
-type DeferredImageProps = { src?: string; alt?: string }
-
-export function NativeChatDeferredMarkdownImage(props: DeferredImageProps): React.JSX.Element {
-  return (
-    <NativeChatMovedImageGate src={props.src} alt={props.alt}>
-      <DeferredImage {...props} />
-    </NativeChatMovedImageGate>
-  )
-}
 
 /**
  * A reply can name hundreds of images. Each preview is a full component (lightbox, actions, lease),
  * so mounting them all at once stalls the row; mount each one the first time it nears the viewport.
  * It then stays mounted, so an open preview never loses its trigger while the transcript moves.
  */
-function DeferredImage(props: DeferredImageProps): React.JSX.Element {
+export function NativeChatDeferredMarkdownImage(props: {
+  src?: string
+  alt?: string
+}): React.JSX.Element {
   const placeholderRef = useRef<HTMLSpanElement>(null)
   const [near, setNear] = useState(false)
   const owner = useContext(NativeChatMarkdownImageOwnerContext)
   const sessionId = owner?.sessionId ?? null
-  const runtimeContext = nativeChatWorkspaceFilesContext(owner)
-  const pathBase = nativeChatImageFileLinkContext(owner)?.pathBase ?? ''
+  const runtimeContext = nativeChatTranscriptFilesContext(owner)
+  const pathBase = nativeChatTranscriptFileLinkContext(owner)?.pathBase ?? ''
   const key = useMemo(
     () => nativeChatImageReservationKey({ rawSrc: props.src, sessionId, runtimeContext, pathBase }),
     [props.src, sessionId, runtimeContext, pathBase]
@@ -75,8 +67,9 @@ function DeferredImage(props: DeferredImageProps): React.JSX.Element {
       role={label ? 'img' : undefined}
       aria-label={label || undefined}
       aria-hidden={label ? undefined : true}
-      className={snapshot?.dims ? 'my-3 block max-w-full' : 'my-3 block h-24'}
-      style={snapshot?.dims ? imageReservationStyle(snapshot.dims) : undefined}
-    />
+      className={snapshot?.dims ? 'my-3 block w-fit max-w-full' : 'my-3 block h-24'}
+    >
+      {snapshot?.dims ? <NativeChatImageSpacer {...snapshot.dims} /> : null}
+    </span>
   )
 }

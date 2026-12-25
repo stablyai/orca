@@ -3,10 +3,7 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { WorktreeOperationRouteResolution } from '@/lib/workspace/ownership/worktree-operation-route'
-import {
-  createNativeChatTabOwnerSelector,
-  findNativeChatTabOwnerWorktreeId
-} from '../../pane/ownership/native-chat-tab-owner'
+import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
 import { captureDirectSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import {
   parseExecutionHostId,
@@ -25,7 +22,6 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { wslMovedChatHostWorkspace } from '@/store/repos/wsl-moved-chat-host-workspace'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** The transcript must not read until ownership and its path are both known. */
@@ -62,17 +58,6 @@ function selectNativeChatImageRouteState(state: OwnerState) {
   }
 }
 
-export function selectNativeChatImageOwnerState(state: AppState): OwnerState {
-  return {
-    ...selectNativeChatImageRouteState(state),
-    sshConnectionStates: state.sshConnectionStates,
-    sshStateByEnvironment: state.sshStateByEnvironment,
-    structuredSessionLaunchDirectoryByTabId: state.structuredSessionLaunchDirectoryByTabId,
-    tabsByWorktree: state.tabsByWorktree,
-    unifiedTabsByWorktree: state.unifiedTabsByWorktree
-  }
-}
-
 // Why: floating has no catalog row for the route resolver to find, and it always runs locally.
 const FLOATING_WORKSPACE_ROUTE: WorktreeOperationRouteResolution = {
   kind: 'resolved',
@@ -95,36 +80,14 @@ function stableTargetForRoute(runtimeEnvironmentId: string | null): RuntimeClien
   return target
 }
 
-export function resolveNativeChatImageRuntimeContext(
-  state: OwnerState,
-  tabId: string
-): NativeChatImageRuntimeContext {
-  return resolveNativeChatImageRuntimeContextForOwner(
-    state,
-    tabId,
-    findNativeChatTabOwnerWorktreeId(state, tabId)
-  )
-}
-
-export function resolveNativeChatImageRuntimeContextForOwner(
-  state: RouteState & Pick<OwnerState, 'unifiedTabsByWorktree'>,
-  tabId: string,
-  owner: string | null
-): NativeChatImageRuntimeContext {
-  return withSshExpectation(state, resolveNativeChatImageRouteContext(state, tabId, owner))
-}
-
 function resolveNativeChatImageRouteContext(
   state: Omit<RouteState, 'sshConnectionStates' | 'sshStateByEnvironment'> &
     Pick<OwnerState, 'unifiedTabsByWorktree'>,
   tabId: string,
   owner: string | null
 ): NativeChatImageRuntimeContext {
-  if (!owner) {
+  if (!owner || !resolveNativeChatTabDirectory(state, tabId, owner)) {
     return null
-  }
-  if (!resolveNativeChatTabDirectory(state, tabId, owner)) {
-    return movedImageRouteContext(state, owner)
   }
   const routeResolution = isFloatingWorkspaceId(owner)
     ? FLOATING_WORKSPACE_ROUTE
@@ -176,24 +139,6 @@ function resolveNativeChatImageRouteContext(
   return context
 }
 
-/** A moved project's old workspace has no row; its files are the WSL host's. */
-function movedImageRouteContext(
-  state: Pick<RouteState, 'wslMovedProjects' | 'runtimeEnvironments'>,
-  owner: string
-): NativeChatImageRuntimeContext {
-  const onHost = wslMovedChatHostWorkspace(state, owner)
-  return (
-    onHost && {
-      target: stableTargetForRoute(onHost.environment.id),
-      worktreeId: onHost.worktreeId,
-      worktreePath: onHost.worktreePath,
-      expectedExecutionHostId: 'local',
-      expectedEnvironmentPairingRevision:
-        onHost.environment.pairingRevision ?? onHost.environment.createdAt
-    }
-  )
-}
-
 function withSshExpectation(
   state: Pick<OwnerState, 'sshConnectionStates' | 'sshStateByEnvironment'>,
   context: NativeChatImageRuntimeContext
@@ -215,7 +160,7 @@ function withSshExpectation(
 }
 
 /** Floating pins are addressed by both tab and session identity. */
-export function createNativeChatImageOwnerSelector(tabId: string) {
+function createNativeChatImageOwnerSelector(tabId: string) {
   const selectOwner = createNativeChatTabOwnerSelector(tabId)
   return (state: OwnerState) => {
     const owner = selectOwner(state)
@@ -233,7 +178,7 @@ export function createNativeChatImageOwnerSelector(tabId: string) {
 }
 
 /** Keep equal resolved contexts stable without re-deriving routes for unrelated owner inputs. */
-export function createNativeChatImageRuntimeContextSelector(tabId: string) {
+function createNativeChatImageRuntimeContextSelector(tabId: string) {
   const selectOwner = createNativeChatImageOwnerSelector(tabId)
   let previousInputs: ReturnType<typeof selectOwner> | undefined
   let baseRoute: NativeChatImageRuntimeContext = null

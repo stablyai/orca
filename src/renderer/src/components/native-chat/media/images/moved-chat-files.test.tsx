@@ -10,6 +10,7 @@ import type { WslHostStatus } from '../../../../../../shared/remote-runtime/wsl-
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useNativeChatMentionFiles } from '../../composer/pickers/use-native-chat-mention-files'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { NativeChatImageAttachments } from './NativeChatImageAttachments'
 import { NativeChatTabTranscriptScope } from '../../native-chat-transcript-scope'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
@@ -63,7 +64,14 @@ beforeEach(() => {
       }
     ],
     wslMovedProjects: [
-      { kind: 'repo', id: 'repo-1', displayName: 'repo', path: OLD_PATH, distro: 'Ubuntu' }
+      {
+        kind: 'repo',
+        id: 'repo-1',
+        displayName: 'repo',
+        path: OLD_PATH,
+        distro: 'Ubuntu',
+        localChatIds: ['s1']
+      }
     ],
     worktreesByRepo: { 'repo-1': [hostRow] },
     unifiedTabsByWorktree: {
@@ -139,4 +147,35 @@ it('lists the files on the host for @ in a moved chat, once its distro runs', as
   })
   act(() => setHost('ready'))
   await waitFor(() => expect(result.current.files).toContain('src/a.ts'))
+})
+
+it('reads an image sent in a moved chat from this computer, and one its agent viewed from the host', async () => {
+  setHost('ready')
+  const sent = 'C:/Orca/agent-session-attachments/2f0e6a0c-6a0b-4a55-9b37-0f1f6d0c1a11/sent.png'
+  render(
+    <NativeChatTabTranscriptScope
+      tabId="chat-tab"
+      sessionId="s1"
+      target={{ kind: 'local' }}
+      isVisible
+    >
+      <NativeChatImageAttachments
+        runtimeContext={null}
+        blocks={[
+          { type: 'image-ref', path: sent },
+          { type: 'image-ref', path: `${OLD_PATH}\\docs\\viewed.png` }
+        ]}
+      />
+    </NativeChatTabTranscriptScope>
+  )
+  await waitFor(() =>
+    expect(callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'environment', environmentId: HOST },
+      expect.stringMatching(/^files\./),
+      expect.objectContaining({ relativePath: 'docs/viewed.png' }),
+      expect.anything()
+    )
+  )
+  await waitFor(() => expect(readLocalFile).toHaveBeenCalledOnce())
+  expect(readLocalFile.mock.calls[0]?.[0]).toMatchObject({ filePath: sent })
 })

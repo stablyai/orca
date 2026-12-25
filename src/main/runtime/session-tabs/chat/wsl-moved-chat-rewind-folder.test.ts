@@ -15,8 +15,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/journal-domain-schema'
-import { readJournalSqlDatabase } from '../../../native-chat/agent-session-journal/journal-sql-database-read'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '../../../../shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
+import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/database/journal-domain-schema'
+import { readJournalSqlDatabase } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-database-read'
 import { applyJournalWriterEffect } from '../../../native-chat/agent-session-journal/journal-writer-effects'
 import { createStructuredAgentSessionRewindCheckpoints } from '../../../native-chat/checkpoints/rewind-checkpoint-host'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
@@ -28,11 +33,37 @@ import {
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { wslMovedChatCheckpointFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import type * as CleanDiscovery from '../../../native-chat/checkpoints/git-checkpoint-clean-discovery'
+import type * as FolderTarget from '../../../native-chat/checkpoints/rewind-checkpoint-folder-target'
 import * as driveKinds from '../../../wsl/filesystem/drive-letter-kinds'
 import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session/launch/agent-session-launch-directory'
 
 installRealWorkerThreadChildProcesses()
+
+// Runs right before the search for new files, when tracked files are already back.
+const search = vi.hoisted(() => ({ before: async (): Promise<void> => {} }))
+vi.mock(
+  '../../../native-chat/checkpoints/git-checkpoint-clean-discovery',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof CleanDiscovery>()
+    const discoverCleanTargetsPreservingLfs: typeof actual.discoverCleanTargetsPreservingLfs =
+      async (input) => {
+        await search.before()
+        return actual.discoverCleanTargetsPreservingLfs(input)
+      }
+    return { ...actual, discoverCleanTargetsPreservingLfs }
+  }
+)
+// As on Windows: only a folder on a letter is asked about.
+vi.mock(
+  '../../../native-chat/checkpoints/rewind-checkpoint-folder-target',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof FolderTarget>()),
+    readRewindCheckpointFolderTarget: async (cwd: string) =>
+      path.basename(cwd) === 'letter' ? connected.Z || null : undefined
+  })
+)
 
 const powershell = vi.hoisted(() => ({ run: async (): Promise<string | null> => null }))
 vi.mock('../../../wsl/filesystem/drive-letter-kinds', async (importOriginal) => {
@@ -45,19 +76,28 @@ vi.mock('../../../wsl/filesystem/drive-letter-kinds', async (importOriginal) => 
 const UBUNTU = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
 const ON_LETTER = 'Z:\\repo-1'
 const ON_SHARE = `${UBUNTU}\\repo-1`
-const SAME_SHARE = async () => `Z||${UBUNTU}`
-const OTHER_DISTRO = async () => 'Z||\\\\wsl.localhost\\Debian\\home\\dev'
+/** What this logon has at each letter: a share, '' for nothing, null when Windows can't name it. */
+let connected: Record<string, string | null> = {}
+const powershellFails = async () => null
 const ITEM = agentJournalSubmissionKey('message-1')
 
 const cleanups: (() => unknown)[] = []
 beforeEach(() => {
   driveKinds.clearDriveLetterKindsForTest()
+  connected = {}
+  search.before = async () => {}
+  setWindowsSecurityForTests({
+    ...createFakeWindowsSecurity(),
+    driveConnectionsAsync: async (letters) =>
+      [...letters].map((letter) => connected[letter] ?? null)
+  })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) {
     await cleanup()
   }
+  resetWindowsSecurityLoadForTests()
   vi.restoreAllMocks()
 })
 
@@ -143,6 +183,8 @@ async function movedChat() {
       await symlink(other, letter, 'junction')
     },
     agentEdits: () => writeFile(path.join(own, 'file.txt'), 'agent edit\n'),
+    agentAddsFile: () => writeFile(path.join(own, 'added.txt'), 'agent file\n'),
+    ownNames: async () => (await readdir(own)).toSorted(),
     ownFile: () => readFile(path.join(own, 'file.txt'), 'utf8'),
     otherFiles: async () => ({
       file: await readFile(path.join(other, 'file.txt'), 'utf8'),
@@ -154,46 +196,81 @@ async function movedChat() {
 const OTHER_UNTOUCHED = { file: 'other work\n', names: ['.git', 'file.txt', 'new.txt'] }
 
 it.each([
-  ['the same share', SAME_SHARE, ON_LETTER],
-  ['another distro', OTHER_DISTRO, ON_SHARE],
-  ['a local disk', async () => 'Z|Fixed|', ON_SHARE],
-  ['a drive Windows cannot name', async () => 'Z|Network|', ON_SHARE],
-  ['no drive', async () => 'Z|NoRootDirectory|', ON_SHARE],
-  ['nothing: the lookup errors', () => Promise.reject(new Error('powershell')), ON_SHARE],
-  ['nothing: the lookup times out', async () => null, ON_SHARE]
-])('checkpoints and rewinds where the chat runs when Z: names %s', async (_state, says, runsIn) => {
-  const chat = await movedChat()
-  powershell.run = says
-  if (says !== SAME_SHARE) {
-    await chat.remapLetter()
-  }
-  await expect(chat.resume()).resolves.toBe(runsIn)
-  await expect(chat.folder()).resolves.toBe(runsIn)
+  ['the same share', UBUNTU, powershellFails, ON_LETTER],
+  ['another distro', '\\\\wsl.localhost\\Debian\\home\\dev', powershellFails, ON_SHARE],
+  ['a local disk', 'D:\\', powershellFails, ON_SHARE],
+  ['a drive Windows cannot name', null, async () => 'Z|Network|', ON_SHARE],
+  ['no drive', '', async () => 'Z|NoRootDirectory|', ON_SHARE],
+  ['no drive, only its saved share', '', async () => `Z||${UBUNTU}`, ON_SHARE],
+  ['nothing: PowerShell errors', null, () => Promise.reject(new Error('powershell')), ON_SHARE],
+  ['nothing: PowerShell times out', null, powershellFails, ON_SHARE]
+])(
+  'checkpoints and rewinds where the chat runs when Z: names %s',
+  async (_state, z, run, runsIn) => {
+    const chat = await movedChat()
+    connected = { Z: z }
+    powershell.run = run
+    if (z !== UBUNTU) {
+      await chat.remapLetter()
+    }
+    await expect(chat.resume()).resolves.toBe(runsIn)
+    await expect(chat.folder()).resolves.toBe(runsIn)
 
+    await chat.checkpoints.captureTurnBaseline('chat', 'message-1')
+    await chat.agentEdits()
+    if (z === UBUNTU) {
+      await chat.remapLetter()
+    }
+    await expect(chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1')).resolves.toEqual({
+      ok: true
+    })
+    await expect(chat.ownFile()).resolves.toBe('before\n')
+    await expect(chat.otherFiles()).resolves.toEqual(OTHER_UNTOUCHED)
+  }
+)
+
+it('restores the whole chat folder when its letter moves during the restore', async () => {
+  const chat = await movedChat()
+  connected = { Z: UBUNTU }
+  await expect(chat.resume()).resolves.toBe(ON_LETTER)
   await chat.checkpoints.captureTurnBaseline('chat', 'message-1')
   await chat.agentEdits()
-  if (says === SAME_SHARE) {
+  await chat.agentAddsFile()
+  search.before = async () => {
+    search.before = async () => {}
+    connected = { Z: '\\\\wsl.localhost\\Debian\\home\\dev' }
     await chat.remapLetter()
   }
   await expect(chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1')).resolves.toEqual({
     ok: true
   })
   await expect(chat.ownFile()).resolves.toBe('before\n')
-  await expect(chat.otherFiles()).resolves.toEqual(OTHER_UNTOUCHED)
+  await expect(chat.ownNames()).resolves.toEqual(['.git', 'file.txt'])
+  // Copied before the clean-up, so the added file is in it, and must stay.
+  await expect(chat.otherFiles()).resolves.toEqual({
+    file: 'other work\n',
+    names: ['.git', 'added.txt', 'file.txt', 'new.txt']
+  })
 })
 
-it("stops reading through the letter once a lookup fails after one that named the chat's share", async () => {
+it('reads through the letter only while Windows names it, whatever PowerShell fails for', async () => {
   const chat = await movedChat()
-  powershell.run = SAME_SHARE
+  connected = { Z: UBUNTU, Y: null }
+  powershell.run = powershellFails
+  await driveKinds.classifyDriveLetters(['Y'])
   await expect(chat.resume()).resolves.toBe(ON_LETTER)
-  powershell.run = async () => null
+  await driveKinds.classifyDriveLetters(['Y'], undefined, 0)
+  await expect(chat.folder()).resolves.toBe(ON_LETTER)
+
+  // PowerShell is backing off, so nothing else can name Z:.
+  connected = { Z: null }
   await expect(chat.resume()).resolves.toBe(ON_SHARE)
   await expect(chat.folder()).resolves.toBe(ON_SHARE)
 })
 
 it('refuses to restore a checkpoint taken through the letter before the move', async () => {
   const chat = await movedChat()
-  powershell.run = SAME_SHARE
+  connected = { Z: UBUNTU }
   await chat.resume()
   const { checkpointFolder } = chat.deps
   chat.deps.checkpointFolder = (_location, folder) => folder
@@ -201,6 +278,8 @@ it('refuses to restore a checkpoint taken through the letter before the move', a
   await expect(chat.checkpoints.preflightRestoreForRewind('chat', ITEM)).resolves.toBeNull()
   chat.deps.checkpointFolder = checkpointFolder
   await chat.remapLetter()
+  // Refused for good, not "try again", even while Windows can't say where Z: leads.
+  connected = { Z: null }
 
   await expect(chat.checkpoints.preflightRestoreForRewind('chat', ITEM)).resolves.toBe(
     'checkpoint-unavailable'

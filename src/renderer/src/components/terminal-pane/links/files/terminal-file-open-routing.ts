@@ -26,7 +26,7 @@ import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
-import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
+import { refuseOpenInGroupRequest } from '@/lib/files/open/terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -117,10 +117,13 @@ export function openDetectedFilePath(
       }
     }
 
-    // Every route below asks the link's host; a distro last seen stopped is not asked (E9). Only a
+    // Every route below asks the link's host; a distro last seen stopped is not asked. Only a
     // click that reports failures says so: a bare dotted word (`console.log`) claims no file.
     if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
       return
+    }
+    if (deps.wakeHost) {
+      await deps.wakeHost()
     }
     if (deps.confineTo) {
       statResult = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)

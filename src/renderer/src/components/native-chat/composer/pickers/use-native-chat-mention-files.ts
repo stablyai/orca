@@ -1,9 +1,8 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useMemo } from 'react'
-import { useShallow } from '@/store/shallow'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { wslMovedChatHostWorkspace } from '@/store/repos/wsl-moved-chat-host-workspace'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslHostHold, type WslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
+import { useWslMovedChatFileLinkContext } from '../../links/actions/wsl-moved-chat-file-link-context'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { rankQuickOpenFilesWithHistory } from '@/components/file-actions/quick-open/quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
@@ -38,16 +37,12 @@ export function useNativeChatMentionFiles(args: {
       ? (structuredWorktreeId ?? findTerminalTabWorktreeId(tabsByWorktree, terminalTabId))
       : null
   )
-  // A moved project's old workspace lists nothing; its files are the WSL host's.
-  const [movedWorktreeId, movedEnvironmentId] = useAppStoreFields(
-    ['wslMovedProjects', 'runtimeEnvironments'],
-    useShallow((state) => {
-      const onHost = chatWorktreeId ? wslMovedChatHostWorkspace(state, chatWorktreeId) : null
-      return [onHost?.worktreeId ?? null, onHost?.environment.id ?? null]
-    })
-  )
-  const worktreeId = movedWorktreeId ?? chatWorktreeId
-  const hostHold = useWslHostHold(movedEnvironmentId)
+  const moved = useWslMovedChatFileLinkContext(terminalTabId)
+  const hostHold = useWslHostHold(enabled ? (moved?.runtimeEnvironmentId ?? null) : null)
+  // The agent reads a picked path from its own folder, so only that same folder's files fit.
+  const movedWorktreeId =
+    moved && moved.worktreePath === moved.wslMove?.hostRoot ? moved.worktreeId : null
+  const worktreeId = moved ? (enabled ? movedWorktreeId : null) : chatWorktreeId
   const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const list = useRuntimeFileListForWorktree({

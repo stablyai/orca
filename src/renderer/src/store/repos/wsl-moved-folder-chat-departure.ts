@@ -1,5 +1,4 @@
 import type { AppState } from '../types'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import {
   isWorkspaceKey,
   worktreeWorkspaceKey
@@ -11,7 +10,11 @@ import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { holdsWslMovedFolderChat, isWslMovedFolderChat } from './wsl-moved-folder-chats'
+import {
+  drawnTabsSession,
+  holdsWslMovedFolderChat,
+  isWslMovedFolderChat
+} from './wsl-moved-folder-chats'
 
 /** Drops a moved folder's kept chats here once another window has the folder: that window draws them. */
 export function dropDepartedWslMovedFolderChats(getState: () => AppState): () => void {
@@ -25,15 +28,9 @@ export function dropDepartedWslMovedFolderChats(getState: () => AppState): () =>
       if (!holdsWslMovedFolderChat(state, key)) {
         continue
       }
-      const layout = state.layoutByWorktree[key]
       state.hydrateTabsSession(
         filterWorkspaceSessionTabs(
-          {
-            ...getDefaultWorkspaceSession(),
-            unifiedTabs: { [key]: state.unifiedTabsByWorktree[key] ?? [] },
-            tabGroups: { [key]: state.groupsByWorktree[key] ?? [] },
-            ...(layout ? { tabGroupLayouts: { [key]: layout } } : {})
-          },
+          drawnTabsSession(state, key),
           (owner, tab) => !isWslMovedFolderChat(state.wslMovedProjects, owner, tab)
         ),
         {

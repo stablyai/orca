@@ -1,7 +1,7 @@
 import { memo, useContext, useEffect, useRef, useState } from 'react'
-import { NativeChatStartHostToLoad } from '../../host-access/NativeChatStartHostToLoad'
 import { ChevronRight, Package, RotateCcw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatStartHostToLoad } from '../../host-access/NativeChatStartHostToLoad'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   NativeChatMentionOption,
