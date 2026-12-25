@@ -19,7 +19,12 @@ import {
 } from './avatars/bot-avatar-status-badge'
 import { BotBatchContextMenuContent } from './sidebar/ordering/BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
-import { BOT_ROW_END_CLASS_NAME, BotRowText, type BotRowFold } from './sidebar/rows/BotRowText'
+import {
+  BOT_CURRENT_RAIL_CLASS_NAME,
+  BOT_ROW_END_CLASS_NAME,
+  BotRowText,
+  type BotRowFold
+} from './sidebar/rows/BotRowText'
 import type {
   BotSidebarRowSelection,
   BotSidebarSelectionEntry
@@ -196,7 +201,8 @@ export function BotSidebarRow({
             BOT_ROW_END_CLASS_NAME.card,
             // Two lines' height, so a bot with no activity yet doesn't grow on its first.
             'min-h-12',
-            hasCurrentChat && 'border-foreground/50',
+            hasCurrentChat && BOT_CURRENT_RAIL_CLASS_NAME,
+            hasCurrentChat && 'border-worktree-sidebar-foreground/50 before:left-0',
             isWindowMarker
               ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
               : !isActive && 'worktree-sidebar-card-hover',
@@ -281,7 +287,12 @@ export function BotSidebarRow({
                     displayName={name}
                     showUnreadEmphasis={isUnread}
                     dimReadTitle={!isWindowMarker}
-                    className="text-[13px] leading-5"
+                    className={cn(
+                      'text-[13px] leading-5',
+                      isUnread || isWindowMarker
+                        ? 'text-worktree-sidebar-foreground'
+                        : 'text-worktree-sidebar-foreground/80'
+                    )}
                     editingClassName="flex-1"
                     editingPresentation="field"
                     inputClassName="h-5 focus-visible:ring-inset"

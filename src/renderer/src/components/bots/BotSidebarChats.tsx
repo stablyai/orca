@@ -23,7 +23,11 @@ import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import { useBotChatAsks } from './chats/use-bot-chat-asks'
 import { BotNeedsYouBadge } from './needs-you/BotNeedsYouBadge'
-import { BOT_ROW_END_CLASS_NAME, BotRowText } from './sidebar/rows/BotRowText'
+import {
+  BOT_CURRENT_RAIL_CLASS_NAME,
+  BOT_ROW_END_CLASS_NAME,
+  BotRowText
+} from './sidebar/rows/BotRowText'
 import type { BotChatTree } from './chat-tree/use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
@@ -360,8 +364,8 @@ function BotSidebarChat({
           className={cn(
             'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
-            active &&
-              'relative bg-sidebar-accent before:absolute before:inset-y-1 before:-left-0.5 before:w-0.75 before:rounded-full before:bg-foreground'
+            active && BOT_CURRENT_RAIL_CLASS_NAME,
+            active && 'relative bg-sidebar-accent before:-left-0.5'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {
@@ -390,7 +394,7 @@ function BotSidebarChat({
           >
             <span
               className={cn(
-                'min-w-0 truncate text-foreground',
+                'min-w-0 truncate text-worktree-sidebar-foreground',
                 (chat.unread || active) && 'font-semibold'
               )}
             >
