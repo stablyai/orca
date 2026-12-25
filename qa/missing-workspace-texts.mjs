@@ -1,17 +1,14 @@
-// #82739: unsaved text of a WSL host's workspace whose folder goes away and comes back, and of a workspace the user removes. V: is a small virtual disk of its own. No agent involved
+// #82739: unsaved text of a WSL host's workspace whose folder goes away and comes back, and of a workspace the user removes. The drive is a small virtual disk mounted inside the distro. No agent involved
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
 import { folder } from './kept-folder-chats.mjs'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 const { step, log, js, guest, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 1800) => JSON.stringify(x)?.slice(0, n)
 const root = (s) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'root', '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: 60000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
-const VHD = join(q.tmp, 'v.vhdx'), part = (...l) => { const f = join(q.tmp, 'disk.txt'); writeFileSync(f, l.join('\r\n') + '\r\n'); return q.sh('diskpart', ['/s', f], 90000).split(/\r?\n/).filter((l) => /success|error|fail|no /i.test(l)).join(' ; ') + ` | V: there ${existsSync('V:\\')}` }
-const disk = () => existsSync('V:\\') ? 'V: is there' : existsSync(VHD) ? part(`select vdisk file="${VHD}"`, 'select partition 1', 'assign letter=V') : part(`create vdisk file="${VHD}" maximum=200 type=expandable`, 'attach vdisk', 'create partition primary', 'format fs=ntfs quick label=qa', 'assign letter=V')
-const mount = () => disk() + ' ' + root('mkdir -p /mnt/v; mountpoint -q /mnt/v || mount -t drvfs V: /mnt/v -o metadata,uid=1000,gid=1000; mountpoint /mnt/v; ls /mnt/v')
-const unmount = () => root('umount /mnt/v || umount -l /mnt/v; mountpoint /mnt/v; ls -A /mnt/v | wc -l') + ' ; Windows: ' + part(`select vdisk file="${VHD}"`, 'select partition 1', 'remove letter=V')
+const mount = () => root('[ -f /root/v.img ] || { truncate -s 200M /root/v.img; mkfs.ext4 -q /root/v.img; }; mkdir -p /mnt/qav; mountpoint -q /mnt/qav || mount -o loop /root/v.img /mnt/qav; chown u:u /mnt/qav; mountpoint /mnt/qav; ls /mnt/qav')
+const unmount = () => root('umount /mnt/qav || umount -l /mnt/qav; mountpoint /mnt/qav; ls -A /mnt/qav | wc -l')
 const listed = (w) => js(`return [...Object.values(g().worktreesByRepo).flat().map(x=>x.path),...(g().folderWorkspaces||[]).map(f=>f.folderPath)].filter(p=>p.includes(A.w))`, { w }).catch((e) => [String(e)])
 const cards = () => js(`return [...document.querySelectorAll('[data-worktree-id]')].filter(e=>e.getClientRects().length&&e.innerText.trim()).map(e=>e.dataset.worktreeId.replace(/^.*?::/,'')).slice(0,20)`).catch(String)
 const refetch = (w) => js(`for(const r of g().repos)if(r.path.includes(A.w))await g().fetchWorktrees(r.id);return 1`, { w }).catch(String)
@@ -33,11 +30,11 @@ async function menu(id, item) { // the workspace's own menu in the sidebar, then
   return o
 }
 async function setup(tag, w, fw) {
-  q.hold('qarun'); log('drive ' + mount()); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); log(root(`su - u -c 'mkdir -p /mnt/v/${w}; cd ~/${w}/cw && git worktree add -q -b wt /mnt/v/${w}/wt; git worktree add -q -b in ~/${w}/inside; git worktree list'`)); const U = `\\\\wsl.localhost\\qarun\\home\\u\\${w}`
+  q.hold('qarun'); log('drive ' + mount()); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); log(root(`su - u -c 'mkdir -p /mnt/qav/${w}; cd ~/${w}/cw && git worktree add -q -b wt /mnt/qav/${w}/wt; git worktree add -q -b in ~/${w}/inside; git worktree list'`)); const U = `\\\\wsl.localhost\\qarun\\home\\u\\${w}`
   await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics)
   await step('project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(2500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await zz(1000);await g().fetchWorktrees(r.id);await zz(3000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: U + '\\cw' }))
   if (fw) await step('folder workspace', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(3000);await g().createProjectGroup('grp','local');await zz(1500);const grp=g().projectGroups.find(x=>x.name==='grp');await g().moveProjectToGroup(g().repos.find(x=>x.id===r.id),grp.id);await zz(1000);const f=await window.api.folderWorkspaces.create({projectGroupId:grp.id,name:'fwx',folderPath:A.f}).catch(e=>String(e.message));await zz(3000);return g().folderWorkspaces.map(f=>[f.name,f.folderPath])`, { p: U + '\\grp\\in', f: U + '\\grp' }))
-  await step('add host', () => q.addHost('qarun'), 300); await step('move', () => q.moveAll('qarun'), 900); await q.leaveSettings(); await sleep(8000); const l = await listed(w); log('listed on the host ' + short(l)); return l.includes(`/mnt/v/${w}/wt`) && l.includes(`/home/u/${w}/cw`)
+  await step('add host', () => q.addHost('qarun'), 300); await step('move', () => q.moveAll('qarun'), 900); await q.leaveSettings(); await sleep(8000); const l = await listed(w); log('listed on the host ' + short(l)); return l.includes(`/mnt/qav/${w}/wt`) && l.includes(`/home/u/${w}/cw`)
 }
 async function text(tag, P, word, name = 'a.txt') { const o = await step('open ' + P, () => openIt(P)); if (!o?.id) return null; await step('unsaved text', () => edit(`${P}/${name}`, o.id, name, word)); log(`text on this computer's disk ${await saved(tag, word)}`); await sleep(4000); return o.id }
 async function away(w, P) { log('drive away ' + unmount()); const at = await wait(w, P, false); log(`LEFT THE SIDEBAR ${at !== null} after ${at} ms; listed ${short(await listed(w))}; cards ${short(await cards())}`); return at !== null }
@@ -45,11 +42,11 @@ async function back(w, P) { log('drive back ' + mount()); const at = await wait(
 const closeTab = async () => { const W = await q.win(), at = await W.ev(`const e=[...document.querySelectorAll('[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));if(!e)return null;const r=e.getBoundingClientRect();return [r.x+Math.min(30,r.width/3),r.y+r.height/2]`); if (!Array.isArray(at)) { W.close(); return 'NO TAB' } for (const type of ['mousePressed', 'mouseReleased']) await W.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'right', clickCount: 1 }); W.close(); await sleep(1200); const c = await q.click(q.rect(`[...document.querySelectorAll('[role=menuitem]')].find(e=>e.offsetParent&&/^Close(\\s|$)/.test(e.innerText.trim()))`)); await sleep(1500); return [c, await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^(Don.t save|Discard)/i.test(b.innerText.trim()))`))] }
 const cases = {
   async drive(w, tag, P, how) {
-    const word = 'TEXT' + w, id = await text(tag, P, word); if (!id) return log('SETUP: the worktree on V: does not open, case not run')
+    const word = 'TEXT' + w, id = await text(tag, P, word); if (!id) return log('SETUP: the worktree on the drive does not open, case not run')
     if (how === 'discard') { log('tab closed, text discarded ' + short(await closeTab())); await sleep(5000); const s = await look('discarded, before the drive goes', tag, word); if (s.drafts?.length) return log('SETUP: the text was not discarded, case not run') }
     if (!await away(w, P)) return log('SETUP: the workspace never left the sidebar, case not run'); await sleep(5000); await look('drive away', tag, word)
     if (how === 'reopen') { log('Reopen pressed ' + short(await q.click(q.rect(`[...document.querySelectorAll('[data-sonner-toast] button')].find(b=>/^Reopen/.test(b.innerText.trim()))`)))); await sleep(8000); await look('after Reopen, drive away', tag, word) }
-    if (how === 'host') { for (let i = 0; i < 4; i++) { await step('stop the distro', () => q.stopDistro('qarun')); if (!q.running().includes('qarun')) break; await sleep(2000) } log('distro ' + (q.running() || 'stopped')); await look('host down', tag, word); q.hold('qarun'); log('mounted after the restart ' + root('mountpoint /mnt/v; ls -A /mnt/v 2>/dev/null | wc -l')); await sleep(10000); let h = await ready(); if (!/ready/.test(short(h))) { log('hosts ' + short(h) + ', connect asked by hand'); await q.addHost('qarun'); h = await ready() } log('hosts ' + short(h)); await sleep(10000); log('listed ' + short(await listed(w))); await look('host up again, drive away', tag, word) }
+    if (how === 'host') { for (let i = 0; i < 4; i++) { await step('stop the distro', () => q.stopDistro('qarun')); if (!q.running().includes('qarun')) break; await sleep(2000) } log('distro ' + (q.running() || 'stopped')); await look('host down', tag, word); q.hold('qarun'); log('mounted after the restart ' + root('mountpoint /mnt/qav; ls -A /mnt/qav 2>/dev/null | wc -l')); await sleep(10000); let h = await ready(); if (!/ready/.test(short(h))) { log('hosts ' + short(h) + ', connect asked by hand'); await q.addHost('qarun'); h = await ready() } log('hosts ' + short(h)); await sleep(10000); log('listed ' + short(await listed(w))); await look('host up again, drive away', tag, word) }
     if (how === 'quit') { await restart(tag, 'drive still away'); log('listed ' + short(await listed(w))); await look('Orca started again, drive away', tag, word) }
     if (!await back(w, P)) return log('SETUP: the workspace did not come back, case not run'); await look('drive back', tag, word); await openIt(P); await sleep(5000); await look('drive back, workspace opened', tag, word); log('file on disk ' + root(`cat ${P}/a.txt`))
     await restart(tag, 'at the end'); await openIt(P); await sleep(6000); await look('after an Orca restart', tag, word)
@@ -65,5 +62,5 @@ const cases = {
 }
 export async function run(...names) {
   app(); let i = 0; for (const n of names) { const [kind, how] = n.split(':'), w = `m${++i}${Date.now().toString(36).slice(-4)}`, tag = 'mt' + w; log(`##### ${n}`)
-    try { if (!await setup(tag, w, how === 'folder')) log('SETUP: the project or its worktree on V: is not listed on the host, case not run'); else await cases[kind](w, tag, `/mnt/v/${w}/wt`, how) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot('threw-' + w).catch(() => '') } try { await q.killApp() } catch {} log('drive ' + mount()) } process.exit(0)
+    try { if (!await setup(tag, w, how === 'folder')) log('SETUP: the project or its worktree on the drive is not listed on the host, case not run'); else await cases[kind](w, tag, `/mnt/qav/${w}/wt`, how) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot('threw-' + w).catch(() => '') } try { await q.killApp() } catch {} log('drive ' + mount()) } process.exit(0)
 }
