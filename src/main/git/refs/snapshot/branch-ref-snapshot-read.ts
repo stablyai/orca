@@ -53,8 +53,7 @@ export async function readBranchRefSnapshot(
             ref.searchName.length)
       estimatedBytes += bytes
       if (estimatedBytes > maxRetainedBytes || (retention && !retention.reserve(bytes))) {
-        // Owner metadata consumes part of the budget, so the lease can fill before the raw cap.
-        oversized = maxRetainedBytes > 0
+        oversized = estimatedBytes > maxRetainedBytes && maxRetainedBytes > 0
         refs = null
         retention?.release()
       } else {
@@ -126,36 +125,4 @@ async function readRefLines(
   if (carry) {
     onLine(carry)
   }
-}
-
-// Force glob matching (literal Git patterns also match descendants) without changing sort order.
-export function exactBranchPatterns(query: string, remotes: string[]): string[] | null {
-  const name = query.trim().toLowerCase()
-  if (!name || /[*?[\\]/.test(name)) {
-    return []
-  }
-  // Git globs operate on bytes. Unicode folding includes Kelvin sign -> k.
-  if (name.length > 1024 || /[^ -~]|k/.test(name)) {
-    return null
-  }
-  const pattern = name.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`)
-  const remote = remotes.some((name) => name.includes('/')) ? '**' : '*'
-  return [
-    `refs/[h]eads/${pattern}`,
-    `refs/[r]emotes/${pattern}`,
-    `refs/remotes/${remote}/${pattern}`
-  ]
-}
-
-export async function readExactBranchRefs(
-  path: string,
-  git: LocalGitExecOptions,
-  patterns: string[],
-  collect: (ref: BranchRef) => boolean
-): Promise<void> {
-  const args = [...BRANCH_REF_SNAPSHOT_ARGS.slice(0, -2), ...patterns]
-  await readRefLines(args, path, git, (line) => {
-    const ref = parseBranchRef(line)
-    return ref ? collect(ref) : false
-  })
 }

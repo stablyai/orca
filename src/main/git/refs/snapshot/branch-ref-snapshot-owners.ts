@@ -3,7 +3,7 @@ import {
   resolveBranchSnapshotIdentity,
   type BranchSnapshotIdentity
 } from './branch-ref-snapshot-identity'
-import type { BranchRef, ExactBranchIndex } from './branch-ref-snapshot-data'
+import type { BranchRef } from './branch-ref-snapshot-data'
 import {
   BRANCH_SNAPSHOT_MAX_BYTES,
   type BranchRefSnapshot,
@@ -16,7 +16,6 @@ export class BranchSnapshotIdentityChanged extends Error {}
 
 export type Lease = BranchSnapshotRetention & { bytes: number }
 export type Context = {
-  index?: ExactBranchIndex | null
   remotes: Promise<string[]>
   leases: Set<Lease>
 }
@@ -88,7 +87,6 @@ export class BranchSnapshotOwners {
       lease.release()
     }
     context.leases.clear()
-    context.index = undefined
   }
 
   private invalidate(owner: Owner): void {
