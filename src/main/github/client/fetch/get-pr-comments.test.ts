@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { keepKnownReviewThreads } from '../../../../shared/github/comments/keep-known-review-threads'
-import { getPRComments } from './get-pr-comments'
+import { getPRComments, PartialPRCommentsError } from './get-pr-comments'
 
 vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -47,6 +47,7 @@ const pullRequest = {
   reviews: { nodes: [], pageInfo },
   reviewThreads: { nodes: [reviewThread], pageInfo }
 }
+const badGateway = Object.assign(new Error('gh: HTTP 502'), { stdout: '', stderr: 'HTTP 502' })
 
 it('never reports a review comment as gone when GitHub does not answer', async () => {
   const gh = vi.mocked(ghExecFileAsync)
@@ -58,7 +59,6 @@ it('never reports a review comment as gone when GitHub does not answer', async (
   const thread = { id: 1, threadId: 'thread-1', isResolved: true, path: 'src/a.ts', line: 7 }
   expect(loaded).toMatchObject([thread])
 
-  const badGateway = Object.assign(new Error('gh: HTTP 502'), { stdout: '', stderr: 'HTTP 502' })
   gh.mockImplementation(async (args) => {
     if (args.includes('graphql')) {
       throw badGateway
@@ -83,4 +83,33 @@ it('never reports a review comment as gone when GitHub does not answer', async (
 
   gh.mockRejectedValue(badGateway)
   await expect(getPRComments('/repo', 3)).rejects.toThrow('GitHub conversation could not be read')
+})
+
+it('carries the comments it read only when a whole source is missing', async () => {
+  const issueRows = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: index + 1,
+      user: null,
+      body: 'Looks good',
+      created_at: createdAt,
+      html_url: url
+    }))
+  const answerIssueComments = (rows: ReturnType<typeof issueRows>) =>
+    vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
+      const endpoint = args.find((arg) => arg.startsWith('repos/')) ?? ''
+      if (!endpoint.includes('issues/3/comments') || endpoint.includes('&page=')) {
+        throw badGateway
+      }
+      return { stdout: JSON.stringify(rows), stderr: '' }
+    })
+
+  answerIssueComments(issueRows(2))
+  const missingSource = await getPRComments('/repo', 3).catch((error: unknown) => error)
+  expect(missingSource).toBeInstanceOf(PartialPRCommentsError)
+  expect(missingSource).toMatchObject({ comments: [{ id: 1 }, { id: 2 }] })
+
+  answerIssueComments(issueRows(100))
+  const missingPage = await getPRComments('/repo', 3).catch((error: unknown) => error)
+  expect(missingPage).toBeInstanceOf(Error)
+  expect(missingPage).not.toBeInstanceOf(PartialPRCommentsError)
 })

@@ -35,7 +35,7 @@ function keepLoadedPRComments(
   details: GitHubWorkItemDetails,
   loaded: GitHubWorkItemDetails
 ): GitHubWorkItemDetails {
-  return details.commentsLoaded === false
+  return details.commentsLoaded === false && loaded.commentsLoaded !== false
     ? { ...details, comments: loaded.comments, commentsLoaded: loaded.commentsLoaded }
     : { ...details, comments: keepKnownReviewThreads(details.comments, loaded.comments) }
 }
