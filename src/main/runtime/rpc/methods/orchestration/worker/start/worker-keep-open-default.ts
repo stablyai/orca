@@ -45,13 +45,15 @@ export function startedForBot(
   let id: string | null = dispatchId
   while (id && !seen.has(id) && seen.size < 100) {
     seen.add(id)
-    const context = db.getDispatchContextById(id)
+    const context = db.dispatches.getDispatchContextById(id)
     if (!context) {
       return false
     }
     const session =
       context.creator_orca_session_id ??
-      (context.creator_dispatch_id ? null : db.getRun(context.run_id)?.coordinator_orca_session_id)
+      (context.creator_dispatch_id
+        ? null
+        : db.runs.getRun(context.run_id)?.coordinator_orca_session_id)
     if (session && isBotChat(session)) {
       return true
     }

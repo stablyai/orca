@@ -10,11 +10,14 @@ export function partyReadsRoleMailbox(
   party: OrchestrationPartyIdentity
 ): boolean {
   if (mailbox.startsWith('run:')) {
-    const run = db.getRun(mailbox.slice('run:'.length))
+    const run = db.runs.getRun(mailbox.slice('run:'.length))
     return !!run && runBoundToCoordinator(run, party)
   }
   if (mailbox.startsWith('dispatch:')) {
-    const dispatch = db.getActiveDispatchForIdentity(party.address, party.paneKey ?? undefined)
+    const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+      party.address,
+      party.paneKey ?? undefined
+    )
     return dispatch?.id === mailbox.slice('dispatch:'.length)
   }
   return false
