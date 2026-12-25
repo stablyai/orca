@@ -17,10 +17,7 @@ const sources = new Map<string, WebRuntimeCredentialSource>()
 /** Share credentials across primary/helper sockets; key by pairing revision so re-pair starts fresh. */
 export function webRuntimeCredentialFor(
   environment: StoredWebRuntimeEnvironment,
-  callbacks: {
-    forgetStoredToken: (deviceId: string) => void
-    forgetPairing: () => void
-  }
+  callbacks: { forgetStoredToken: (deviceId: string) => void }
 ): WebRuntimeCredentialSource {
   const endpoint =
     environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??

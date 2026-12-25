@@ -26,8 +26,7 @@ function sourceFor(args: {
     support: 'persistent',
     store: args.store,
     subtle,
-    forgetStoredToken: vi.fn(),
-    forgetPairing: vi.fn()
+    forgetStoredToken: vi.fn()
   })
 }
 

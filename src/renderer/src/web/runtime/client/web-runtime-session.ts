@@ -139,13 +139,6 @@ function credentialFor(environment: StoredWebRuntimeEnvironment) {
           deviceId
         )
       }
-    },
-    // Why not close clients here: the transport is mid-verdict and moves itself to auth-failed.
-    forgetPairing: () => {
-      if (isActivePairing(environment)) {
-        clearStoredWebRuntimeEnvironment()
-        webRuntimeState.activeEnvironment = null
-      }
     }
   })
 }
