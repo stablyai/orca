@@ -118,7 +118,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     codexHistorySizeChanged: () =>
       void hostSend(null, 'workspaceCleanup:codexHistorySizeChanged', [])
   })
-  setWorktreeCatalogRemoteClientNotifier(runtime.workspaceChanges)
+  setWorktreeCatalogRemoteClientNotifier(runtime)
   const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)
   registerWorktreeIpc(
     {
