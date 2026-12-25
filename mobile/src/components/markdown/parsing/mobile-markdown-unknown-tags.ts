@@ -58,32 +58,29 @@ const AUTOLINK = /^<(?:[a-z][a-z0-9+.-]+:[^\s<>]*|[\w.+-]+@[\w.-]+)>$/i
 /** HTML whose text is code, never Markdown. */
 const CODE_BLOCK = /^\s*<(?:\?|!\[CDATA\[|(?:script|style|textarea)[\s>])/i
 
-const isPaired = (text: string, mark: string): boolean => text.split(mark).length % 2 === 1
+type OpenMarks = { '`': boolean; $: boolean }
 
-/** Whether an offset is inside code or math opened on its line; asked in order, so it reads once. */
-function openMarkReader(html: string): (offset: number) => boolean {
+/** Whether code or math opened on an offset's line is still open there; asked in order, so it reads once. */
+function openMarkReader(html: string): (offset: number) => OpenMarks {
   let at = 0
-  let inCode = false
-  let inMath = false
+  const open: OpenMarks = { '`': false, $: false }
   return (offset) => {
     for (; at < offset; at += 1) {
       const char = html[at]
-      inCode = char !== '\n' && (char === '`') !== inCode
-      inMath = char !== '\n' && (char === '$') !== inMath
+      if (char === '\n') {
+        open['`'] = open.$ = false
+      } else if (char === '`' || char === '$') {
+        open[char] = !open[char]
+      }
     }
-    return inCode || inMath
+    return open
   }
 }
 
 /** Whether tag-shaped text is a tag and not an inequality (`i<len) … =>`) that runs over code, math or
  *  Markdown to a later `>`. */
-function isTag(
-  tag: string,
-  html: string,
-  offset: number,
-  isInMark: (offset: number) => boolean
-): boolean {
-  const afterWord = /[\w<]/.test(html[offset - 1] ?? '')
+function isTag(tag: string, before: string, openMarks: () => OpenMarks): boolean {
+  const afterWord = /[\w<]/.test(before)
   if (HTML_TAG.test(tag)) {
     // `Map<string>` is one; `n<max then stop\n>` only reads like one.
     return !afterWord || /=|\/>$/.test(tag) || !/\s/.test(tag)
@@ -91,11 +88,10 @@ function isTag(
   if (afterWord || (tag.includes('\n') && /[`$]|\]\(/.test(tag))) {
     return false
   }
-  if (!/[`$]/.test(tag)) {
-    return true
-  }
   // The `$` of a template's `${` is no math.
-  return !isInMark(offset) && isPaired(tag, '`') && isPaired(tag.replaceAll('${', ''), '$')
+  const text = tag.replace(/\$+\{/g, '')
+  const marks = (['`', '$'] as const).filter((mark) => text.includes(mark))
+  return marks.every((mark) => !openMarks()[mark] && text.split(mark).length % 2 === 1)
 }
 
 /** The text with its tokens as the tags they stand for. */
@@ -122,12 +118,12 @@ function hideTypedTags(block: string, env: MathEnv): string {
   const drawn = htmlRendersAsText(html, mobileMarkdownAllowedTagNames)
     ? NO_TAGS
     : mobileMarkdownAllowedTagNames
-  const isInMark = openMarkReader(html)
+  const openMarks = openMarkReader(html)
   return html.replace(TAG_SHAPED, (tag, name: string | undefined, offset: number) =>
     name === undefined ||
     drawn.has(name.toLowerCase()) ||
     AUTOLINK.test(tag) ||
-    !isTag(tag, html, offset, isInMark)
+    !isTag(tag, html[offset - 1] ?? '', () => openMarks(offset))
       ? tag
       : hide(tag)
   )
@@ -142,12 +138,21 @@ export function splitTagLines(markdown: string): string {
   const text = markdown.replace(TAG_INDENT, (match, code?: string) => (code ? match : '   '))
   const lead = LEADING_TAGS.exec(text)![0].length
   return text
-    .replace(AFTER_TAG_LINE, (match, ...groups: unknown[]) => {
-      const [code, line, indent, openLine, openIndent, offset] = groups
-      return code
-        ? match
-        : `${line ?? openLine}\n${Number(offset) < lead ? '' : (indent ?? openIndent)}`
-    })
+    .replace(
+      AFTER_TAG_LINE,
+      (
+        match,
+        code: string | undefined,
+        line: string | undefined,
+        indent: string | undefined,
+        openLine: string | undefined,
+        openIndent: string | undefined,
+        offset: number
+      ) =>
+        code
+          ? match
+          : `${line ?? openLine ?? ''}\n${offset < lead ? '' : (indent ?? openIndent ?? '')}`
+    )
     .replace(BEFORE_TAG_LINE, (match, code?: string) => (code ? match : `${match}\n`))
 }
 
