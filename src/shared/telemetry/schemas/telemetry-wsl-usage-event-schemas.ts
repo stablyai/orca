@@ -69,8 +69,21 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
        */
       bridge_projects: countBucketSchema.optional(),
       bridge_projects_moved: countBucketSchema.optional(),
-      /** Unmoved projects on a drive whose target isn't known: `bridge_projects` can't count them. */
+      /**
+       * Unmoved projects on a drive whose target isn't known, so `bridge_projects` can't count them.
+       * From builds that send `bridge_projects_missing_drive`, also those with only a worktree, or
+       * the place for new ones, on such a drive.
+       */
       bridge_projects_unknown_drive: countBucketSchema.optional(),
+      /**
+       * Also on the bridge, but no move takes them and `bridge_projects` leaves them out: Windows
+       * drives opened through a distro (`\\wsl.localhost\<d>\mnt\c`), and repos outside every
+       * distro with worktrees, or the place for new ones, reached through one.
+       */
+      bridge_projects_windows_drive: countBucketSchema.optional(),
+      bridge_projects_distro_worktrees: countBucketSchema.optional(),
+      /** As the unknown drives, for a letter that had no drive when Orca last looked. */
+      bridge_projects_missing_drive: countBucketSchema.optional(),
       bridge_projects_wsl1: countBucketSchema.optional(),
       bridge_projects_wsl2: countBucketSchema.optional(),
       bridge_projects_move_none: countBucketSchema.optional(),
