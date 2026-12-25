@@ -411,6 +411,14 @@
       "bothUpdated": "Seele und Gedächtnis aktualisiert",
       "memoryUpdated": "Gedächtnis aktualisiert"
     },
+    "sessionDivider": {
+      "newAgentSession": "Neue {{agent}}-Sitzung",
+      "newSession": "Neue Agentensitzung",
+      "historyNotCarried": "Ältere Nachrichten wurden nicht übernommen",
+      "earlierMessages": "Ältere Nachrichten",
+      "notCarriedOver": "Nicht übernommen",
+      "carriedOver": "Übernommen"
+    },
     "tidyUp": {
       "tidiedMemory": "Gedächtnis aufgeräumt",
       "changes_one": "{{count}} Änderung",
@@ -611,6 +619,7 @@
       "signIn": "Anmelden",
       "signInHint": "Öffnet ein Terminal auf dem Computer, auf dem dieser Chat läuft",
       "forkedFrom": "Abgezweigt von",
+      "forkedFromSchedules": "Geplante Aufgaben sind beim ursprünglichen Chat geblieben.",
       "notSignedIn": "{{agent}} ist nicht angemeldet.",
       "signInAccountHint": "Meldet dieses Konto auf dem Computer, auf dem dieser Chat läuft, erneut an",
       "signedInSendAgain": "Angemeldet. Erneut senden.",
@@ -1101,6 +1110,22 @@
       "checks_other": "{{count}} Prüfungen",
       "last-check": "Letzte Zielprüfung"
     },
+    "piGoal": {
+      "label": "Ziel",
+      "statusLabel": "Status",
+      "objectiveLabel": "Ziel",
+      "usageLabel": "Nutzung",
+      "tokenUsage": "{{used}} / {{budget}} Tokens",
+      "status": {
+        "active": "aktiv",
+        "continuation": "läuft weiter",
+        "paused": "pausiert",
+        "resumed": "fortgesetzt",
+        "cleared": "entfernt",
+        "budgetLimited": "Budget erreicht",
+        "complete": "erreicht"
+      }
+    },
     "rewind": {
       "title": "Bis hierher zurücksetzen?",
       "confirmation": "Diese Nachricht und alle folgenden verwerfen? Die Nachricht steht danach wieder im Eingabefeld und kann bearbeitet und erneut gesendet werden. Dateiänderungen auf dem Datenträger bleiben erhalten.",
@@ -1473,7 +1498,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgang ist fehlgeschlagen. {{error}}",
-      "turnedOff_other": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgänge in Folge sind fehlgeschlagen. {{error}}"
+      "turnedOff_other": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgänge in Folge sind fehlgeschlagen. {{error}}",
+      "title": "Aufräumen ist ausgeschaltet",
+      "meta_one": "Das letzte Aufräumen ist fehlgeschlagen",
+      "meta_other": "Die letzten {{count}} Aufräumvorgänge sind fehlgeschlagen"
     },
     "mcp": {
       "status": {
@@ -1535,7 +1563,10 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "Umschauen deaktiviert: Der letzte {{count}} Versuch ist fehlgeschlagen. Aktiviere es in den Einstellungen wieder.",
-      "turnedOff_other": "Umschauen deaktiviert: Die letzten {{count}} Versuche sind fehlgeschlagen. Aktiviere es in den Einstellungen wieder."
+      "turnedOff_other": "Umschauen deaktiviert: Die letzten {{count}} Versuche sind fehlgeschlagen. Aktiviere es in den Einstellungen wieder.",
+      "title": "Umsehen ist ausgeschaltet",
+      "meta_one": "Der letzte Versuch ist fehlgeschlagen",
+      "meta_other": "Die letzten {{count}} Versuche sind fehlgeschlagen"
     },
     "sharedHeld": {
       "waiting": "Warten auf den Computer von {{owner}}",
@@ -1701,6 +1732,9 @@
       "waitingOnCommands_other": "Warten auf {{count}} Befehle",
       "waitingOnTasks_one": "Warten auf {{count}} Hintergrundaufgabe",
       "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
+    },
+    "botNotice": {
+      "settings": "Einstellungen"
     },
     "question": {
       "fromChat": "Aus dem Chat „{{chat}}“",
@@ -2276,7 +2310,6 @@
         "ranTimes": "{{count}} Ausführungen",
         "didNotFinish": "{{count}} unvollständig",
         "messages": "{{count}} Nachrichten",
-        "since": "seit {{time}}",
         "count": "{{count}} Updates",
         "memoryUpdated": "Speicher aktualisiert",
         "toolAdded": "Tool hinzugefügt",
@@ -7223,6 +7256,11 @@
           "copilotNoWslSignIn": "In WSL ({{distro}}) wurde keine Anmeldung für die GitHub Copilot CLI gefunden — führe dort `copilot login` aus.",
           "copilotUnexpectedUsageResponse": "Unerwartete Antwort von der GitHub Copilot-Nutzungs-API.",
           "copilotCreditsNotReadYet": "Copilot CLI-Anmeldung gefunden, aber AI-Credits konnten noch nicht gelesen werden. Führe einen Copilot CLI-Befehl aus oder melde dich mit `gh auth login` beim selben Konto an.",
+          "copilotCachedGhSignedOut": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Melde dich mit `gh auth login` an, um sie zu aktualisieren.",
+          "copilotCachedGhMissing": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Installiere die GitHub CLI und melde dich an, um sie zu aktualisieren.",
+          "copilotCachedGhMismatch": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI für @{{copilotLogin}}. Die GitHub CLI ist als @{{ghLogin}} angemeldet.",
+          "copilotCachedRefreshFailed": "Die GitHub CLI konnte die zwischengespeicherte Nutzung der Copilot CLI nicht aktualisieren.",
+          "copilotCachedWslGhSetup": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI aus WSL ({{distro}}). Melde die Windows-GitHub-CLI als @{{login}} an, um sie zu aktualisieren.",
           "grokRefreshCancelled": "Aktualisierung der Grok-Nutzung wurde abgebrochen.",
           "grokCapabilityCheckFailed": "Fähigkeitsprüfung der Grok CLI fehlgeschlagen",
           "grokUsageTimedOut": "Zeitüberschreitung bei der Grok-Nutzungsanfrage",
@@ -7460,7 +7498,8 @@
       "backToAgent": "Zurück zu „Agent und Modell“",
       "useChatDefaults": "Chat-Standardeinstellungen verwenden",
       "tidyEveryDayLine": "Jeden Tag nach {{time}}",
-      "tidyEveryWeekLine": "Alle 7 Tage nach {{time}}"
+      "tidyEveryWeekLine": "Alle 7 Tage nach {{time}}",
+      "backToChat": "Zurück zum Chat"
     },
     "newHomeChat": {
       "action": "Neuer Home-Chat",
@@ -7507,7 +7546,19 @@
     },
     "connectorOffer": {
       "paused": "Pausiert, bis {{host}} bei Orca angemeldet ist.",
-      "connect": "{{service}} verbinden"
+      "connect": "{{service}} verbinden",
+      "slackWhy": "Schreib {{bot}} über Slack.",
+      "googleWhy": "Damit {{bot}} deine E-Mails, deinen Kalender und deine Dateien nutzen kann.",
+      "linearWhy": "Gib {{bot}} Issues aus Linear.",
+      "githubWhy": "Erwähne {{bot}} in Issues und Pull Requests.",
+      "ghSignedOut": "GitHub ist auf {{host}} abgemeldet",
+      "ghRunLogin": "Führe dort gh auth login aus.",
+      "copyCommand": "Befehl kopieren",
+      "addAccess": "Zugang hinzufügen",
+      "addMore": "{{bot}} mehr Zugriff auf {{service}} geben",
+      "moreGitHub": "Weitere Repositorys oder Organisationen",
+      "moreWorkspaces": "Weiterer Workspace",
+      "connectedCapsule": "{{service}} verbunden"
     },
     "groups": {
       "manageMembers": "Mitglieder verwalten",
@@ -10438,5 +10489,17 @@
       "app": "App zum Absturz bringen"
     },
     "dontSend": "Nicht senden"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Kommentar von {{author}} als missbräuchlich markiert",
+      "duplicate": "Kommentar von {{author}} als Duplikat markiert",
+      "lowQuality": "Kommentar von {{author}} als minderwertig markiert",
+      "offTopic": "Kommentar von {{author}} als themenfremd markiert",
+      "outdated": "Kommentar von {{author}} als veraltet markiert",
+      "resolved": "Kommentar von {{author}} als gelöst markiert",
+      "spam": "Kommentar von {{author}} als Spam markiert",
+      "hidden": "Ausgeblendeter Kommentar von {{author}}"
+    }
   }
 }

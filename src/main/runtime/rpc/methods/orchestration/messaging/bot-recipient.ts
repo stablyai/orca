@@ -4,7 +4,7 @@
 
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
 import type {
   BotActingTurn,
@@ -14,7 +14,7 @@ import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
+} from '../../../../../../shared/bots/access/bot-acts-for'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,

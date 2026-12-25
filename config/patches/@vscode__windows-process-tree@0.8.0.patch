@@ -257,7 +257,7 @@ index ad63727..23c5044 100644
 +                  offsetof(SYSTEM_PROCESS_INFORMATION, UniqueProcessId),
 +              "SystemProcessEntry must match SYSTEM_PROCESS_INFORMATION");
 +static_assert(offsetof(SystemProcessEntry, InheritedFromUniqueProcessId) ==
-+                  offsetof(SYSTEM_PROCESS_INFORMATION, Reserved2),
++                  offsetof(SYSTEM_PROCESS_INFORMATION, UniqueProcessId) + sizeof(HANDLE),
 +              "SystemProcessEntry must match SYSTEM_PROCESS_INFORMATION");
 +
 +typedef NTSTATUS(NTAPI* NtQuerySystemInformationFn)(ULONG, PVOID, ULONG, PULONG);

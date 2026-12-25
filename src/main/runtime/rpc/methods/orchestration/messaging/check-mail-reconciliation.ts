@@ -100,7 +100,7 @@ export class CheckMailReconciliation {
     const selectedById = new Map(args.selected.map((message) => [message.id, message]))
     for (;;) {
       this.assertCurrent(args.revalidate)
-      const attempts = this.db.getStructuredMailSendsForMessages(ids)
+      const attempts = this.db.structuredMailSends.getStructuredMailSendsForMessages(ids)
       const observedSet = reservationSet(attempts)
       let hold: StructuredMailSourceHold | undefined
       const observations: JournalMailObservation[] = []
@@ -146,7 +146,7 @@ export class CheckMailReconciliation {
         const take = () =>
           runLifecycleWriteTransaction(this.db.db, 'check_reconciled_mail', () => {
             this.assertCurrent(args.revalidate)
-            const current = this.db.getStructuredMailSendsForMessages(ids)
+            const current = this.db.structuredMailSends.getStructuredMailSendsForMessages(ids)
             const sameReservations = reservationSet(current) === observedSet
             if (!sameReservations && !this.deadline.signal.aborted) {
               throw new ChangedMailReservation()

@@ -37,7 +37,7 @@ export async function replyOverPeerMail(args: {
 }): Promise<unknown> {
   const { runtime, original, route, params } = args
   const db = runtime.getOrchestrationDb()
-  const conversation = db.getPeerMailConversation(route.conversation_id)
+  const conversation = db.peerMail.getPeerMailConversation(route.conversation_id)
   if (!conversation) {
     throw new OrchestrationError(
       'request_mismatch',
@@ -120,7 +120,7 @@ export async function replyOverPeerMail(args: {
   }
   const server = await requirePeerMailServer(runtime, environmentId)
   // After a re-pair the server no longer knows the old conversation; continue it under the new pairing.
-  const current = db.openHomePeerMailConversation({
+  const current = db.peerMail.openHomePeerMailConversation({
     environmentId,
     peerFingerprint: peerMailPairing(server),
     localParty: conversation.local_party ?? '',

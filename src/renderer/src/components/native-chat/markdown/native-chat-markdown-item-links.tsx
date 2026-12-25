@@ -14,7 +14,7 @@ import {
   runBotItemLinkOpen,
   type BotItemLinkHome
 } from '@/components/bots/items/bot-item-open'
-import { useBotForChat } from '@/components/bots/bot-workspace'
+import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
@@ -22,8 +22,8 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
-import { botItemReferenceNumber } from '../../../../../shared/bots/bot-item-references'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
+import { botItemReferenceNumber } from '../../../../../shared/bots/items/bot-item-references'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'

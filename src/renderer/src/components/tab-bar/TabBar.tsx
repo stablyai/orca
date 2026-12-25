@@ -16,8 +16,8 @@ import {
   useBotGroupForWorkspace,
   useHostlessChatsAreLocal,
   useWorkspaceAgents
-} from '../bots/bot-workspace'
-import { homeBotLookupFor } from '../bots/bot-home-tab-order'
+} from '../bots/workspaces/bot-workspace'
+import { homeBotLookupFor } from '../bots/home-chat/bot-home-tab-order'
 import {
   useSharedBotHostShells,
   useSharedBotOwnerAgents

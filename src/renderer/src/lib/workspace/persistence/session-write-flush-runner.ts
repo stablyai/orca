@@ -40,6 +40,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
   let timer: ReturnType<typeof setTimeout> | null = null
   let disposed = false
   let writing = false
+  let lastWriteFailed = false
   let inFlightWrite: Promise<void> = Promise.resolve()
   const pendingChangedFields = new Map<SessionRelevantField, SessionFieldChangeScope | 'whole'>()
   const deferredFields = new Set<SessionRelevantField>()
@@ -120,6 +121,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
       pendingFields: readonly SessionRelevantField[] = []
     ): void => {
       writing = false
+      lastWriteFailed = failed
       if (disposed) {
         return
       }
@@ -156,6 +158,39 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     }
   }
 
+  /** False when the changes did not reach main; they stay pending. */
+  const flush = async (): Promise<boolean> => {
+    if (disposed) {
+      return false
+    }
+    if (deps.waitForWriteHold) {
+      await deps.waitForWriteHold()
+    }
+    if (disposed) {
+      return false
+    }
+    deps.evaluateState(deps.store.getState())
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    if (writing) {
+      await inFlightWrite
+    }
+    if (disposed) {
+      return false
+    }
+    if (pendingChangedFields.size === 0) {
+      return true
+    }
+    flushPendingWrite()
+    if (writing) {
+      await inFlightWrite
+      return !lastWriteFailed
+    }
+    return pendingChangedFields.size === 0
+  }
+
   return {
     isDisposed: () => disposed,
     hasPending: () => pendingChangedFields.size > 0,
@@ -174,28 +209,11 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
       }
     },
     flushNow: async () => {
-      if (disposed) {
-        return
-      }
-      if (deps.waitForWriteHold) {
-        await deps.waitForWriteHold()
-      }
-      if (disposed) {
-        return
-      }
-      deps.evaluateState(deps.store.getState())
-      if (timer !== null) {
-        clearTimeout(timer)
-        timer = null
-      }
-      if (writing) {
-        await inFlightWrite
-      }
-      if (!disposed && pendingChangedFields.size > 0) {
-        flushPendingWrite()
-        if (writing) {
-          await inFlightWrite
-        }
+      await flush()
+    },
+    flushNowOrThrow: async () => {
+      if (!(await flush())) {
+        throw new Error('The session was not saved')
       }
     },
     dispose: () => {

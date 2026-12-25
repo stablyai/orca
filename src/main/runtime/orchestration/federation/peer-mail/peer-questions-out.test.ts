@@ -22,7 +22,7 @@ describe('questions asked of an agent on a paired computer', () => {
   afterEach(() => db.close())
 
   function asked(id: string, pairing = 'fp-1', threadId?: string): void {
-    const conversation = db.openHomePeerMailConversation({
+    const conversation = db.peerMail.openHomePeerMailConversation({
       environmentId: 'env_box',
       peerFingerprint: pairing,
       localParty: 'term_asker',
@@ -41,7 +41,7 @@ describe('questions asked of an agent on a paired computer', () => {
   const told = () => db.getAllMessagesForHandle('term_asker').map((m) => [m.thread_id, m.body])
 
   const conversationId = () =>
-    db.openHomePeerMailConversation({
+    db.peerMail.openHomePeerMailConversation({
       environmentId: 'env_box',
       peerFingerprint: 'fp-1',
       localParty: 'term_asker',
@@ -49,7 +49,7 @@ describe('questions asked of an agent on a paired computer', () => {
     }).conversation_id
   it('a late paired answer retires the notice without consuming another status reply', () => {
     asked('msg_q')
-    const conversation = db.getPeerMailConversation(conversationId())!
+    const conversation = db.peerMail.getPeerMailConversation(conversationId())!
     const reply = {
       senderLabel: 'worker',
       fromAddress: 'term_b',
@@ -98,7 +98,7 @@ describe('questions asked of an agent on a paired computer', () => {
       body: 'Yes.',
       threadId: 'thread_1'
     }
-    const conversation = db.getPeerMailConversation(conversationId())!
+    const conversation = db.peerMail.getPeerMailConversation(conversationId())!
     storePeerReply(runtime, db, conversation, 'msg_r1', reply)
     // Pulled again after a crash before its acknowledgment.
     storePeerReply(runtime, db, conversation, 'msg_r1', reply)

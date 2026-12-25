@@ -1,24 +1,20 @@
 import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import { RuntimeReplacedPaneStop } from './replaced-pane-stop'
-
+import type { RuntimeOrcadMigrationImport } from '../../hosts/migration/runtime-orcad-migration-import'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-
+import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
-  type TerminalExitCause,
   OPERATOR_CLOSE_EXIT_CAUSE,
   isUnobservedTerminalExit,
   resolveUnreportedExitCause
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { SSH_EXIT_UNCONFIRMED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { RetiredTerminalSurface } from '../surface/mobile-session-terminal-retirement'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
-
 import { isReplacedIntentionalStop } from '../stop/terminal-intentional-stops'
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
-
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { isOwnerPty } from '../records/pty-audience'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
@@ -30,12 +26,26 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
 
   protected abstract resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void
 
-  protected abstract rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void
-
   /** Its process ended on its own: no close, kill, sleep or restart, nor a lost host or replayed exit. */
-  protected notePtyEndedOnItsOwn(_pty: RuntimePtyWorktreeRecord): void {}
+  protected abstract notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void
 
-  async onPtyExit(
+  protected abstract readonly orcadMigration: RuntimeOrcadMigrationImport
+
+  /** Ends the terminal; the later steps run in the same tick, before the returned promise settles. */
+  onPtyExit(...args: Parameters<typeof this.endPty>): ReturnType<typeof this.endPty> {
+    const activity = this.sidebarFacts?.workspaceActivity
+    // Read first: the exit may prune the PTY's record.
+    const shownIn = activity?.workspacesOfPty(args[0])
+    const worktreeId = this.ptysById.get(args[0])?.worktreeId
+    const ended = this.endPty(...args)
+    if (worktreeId) {
+      this.orcadMigration.installDeferredShellHistory(worktreeId)
+    }
+    activity?.refreshWorkspaces(shownIn ?? [])
+    return ended
+  }
+
+  private async endPty(
     ptyId: string,
     exitCode: number,
     exitIncarnationId?: PtyIncarnationId,
@@ -54,7 +64,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
   ): Promise<void> {
     const facts = this.ptyExitFacts
     const pty = this.ptysById.get(ptyId)
-    const pending = this.pendingPtyRegistrationIncarnations.get(ptyId)
+    const pending = this.ptyRegistrationClaims.get(ptyId)
     const candidateIncarnation = pending ? pending.incarnationId : pty?.incarnationId
     if (exitIncarnationId && candidateIncarnation && exitIncarnationId !== candidateIncarnation) {
       return
@@ -88,8 +98,8 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       exitPaneKeys.add(closedPane.paneKey)
     }
     if (preservesAbnormalSshSurface) {
-      const prior = this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict
-      this.rememberPtyLivenessVerdict(ptyId, {
+      const prior = this.getPtyLivenessVerdict(ptyId)
+      this.ptyLiveness.remember(ptyId, {
         status: 'unverifiable',
         reason: prior?.status === 'unverifiable' ? prior.reason : SSH_EXIT_UNCONFIRMED_REASON
       })
@@ -130,7 +140,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
     const incarnationId =
       exitIncarnationId ??
       pty?.incarnationId ??
-      `runtime:${this.runtimeId}:${this.getPtyLifecycleGeneration(ptyId)}`
+      `runtime:${this.runtimeId}:${this.ptyGenerations.of(ptyId)}`
     this.advancePtyLifecycleGeneration(ptyId)
     let retirement: Promise<void> | undefined
     // Why all kinds: a sleep keeps its wake hint, and a restart's replacement takes the pane.
@@ -178,23 +188,19 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       this.launchComposerReadyByPtyId.delete(ptyId)
       this.setupCompletionTokenByPtyId.delete(ptyId)
       this.waitBlockedChecks.forget(ptyId)
-      this.ptyOutputSequenceById.delete(ptyId)
-      this.providerSequenceInitializedPtys.delete(ptyId)
-      this.providerSequenceOffsetByPtyId.delete(ptyId)
-      this.providerSequenceEndpointLossesByPtyId.delete(ptyId)
-      this.reattachedProviderSequenceByPtyId.delete(ptyId)
+      this.outputSequences.forget(ptyId)
       this.providerSnapshotPreferredPtys.delete(ptyId)
       this.providerModeTrackersByPtyId.delete(ptyId)
       this.providerBuffers.forget(ptyId)
       this.forgetProviderVisibleState(ptyId)
       this.agentPromptLifecycles.forgetExplicitStatusFloor(ptyId)
-      this.ptyLifecycleGenerationById.delete(ptyId)
+      this.ptyGenerations.forget(ptyId)
       this.agentStatusOscProcessorsByPtyId.delete(ptyId)
       this.agentStatusPublisher.forgetLiveFacet(ptyId)
       this.terminalSpawnCommandsByPtyId.delete(ptyId)
       this.disposePtyTitleTracker(ptyId)
       this.oscTitleScanTailByPtyId.delete(ptyId)
-      this.clearPtyEscapeTail(ptyId)
+      this.escapeTails.clear(ptyId)
       this.terminalCwds.forget(ptyId)
       this.wslDistroByPtyId.delete(ptyId)
       // Natural exits must release Claude leader teams too; explicit-close-only cleanup leaked teams for the runtime lifetime.
@@ -239,11 +245,10 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       this.headlessRetention.disposeOnExit(ptyId)
       this.trustDialogStatus.forget(ptyId)
       const newlyExited =
-        processDeathCertified &&
-        this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status !== 'exited'
+        processDeathCertified && this.getPtyLivenessVerdict(ptyId)?.status !== 'exited'
       if (processDeathCertified) {
         // The bounded verdict register also fences late graphs after the PTY record was pruned.
-        this.rememberPtyLivenessVerdict(ptyId, {
+        this.ptyLiveness.remember(ptyId, {
           status: 'exited',
           incarnationId: exitIncarnationId ?? candidateIncarnation ?? undefined,
           cause: exitCause

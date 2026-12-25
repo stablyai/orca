@@ -1,6 +1,6 @@
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import {
   clearedInto,
   type AgentSessionRecordReader
@@ -9,7 +9,7 @@ import {
   sessionTabPlaceCheck,
   type SessionTabPlace
 } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import type { BotHomeRecords, RecordWorkspaceChange } from '../bot-home-records'
+import type { BotHomeRecords, RecordWorkspaceChange } from '../workspaces/bot-home-records'
 import { changedChatOrigins, setBotBaseChat } from '../automations/bot-chat-automation-origin'
 import { botChatBaseChat, type BotChatBaseContext } from './bot-chat-tree-base'
 import {

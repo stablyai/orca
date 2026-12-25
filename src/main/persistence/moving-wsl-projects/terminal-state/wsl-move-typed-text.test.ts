@@ -34,10 +34,8 @@ import type { Store } from '../../loading-store/store'
 import { closeTestStores, createStore, testState } from '../../persistence-test-harness'
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import { releaseWslMovesForNewHost } from '../cutover-recovery/wsl-move-new-host-release'
-import {
-  runWslMoveDesktopRewritePass,
-  setWslMoveSavedTextKeeper
-} from '../desktop-state/wsl-move-desktop-rewrite'
+import { runWslMoveDesktopRewritePass } from '../desktop-state/wsl-move-desktop-rewrite'
+import { setWslMoveSavedTextKeeper } from '../desktop-state/wsl-move-rewrite-step'
 import {
   keepWslMoveUnsavedEdits,
   readKeptWslMoveUnsavedEdits
@@ -126,6 +124,7 @@ beforeEach(async () => {
       unsavedFiles: async () => [],
       unlock: () => {},
       allowUnload: () => () => {},
+      onPageLeft: () => () => {},
       onLoadedOrGone: (listener) => {
         queueMicrotask(listener)
         return () => {}
@@ -136,11 +135,11 @@ beforeEach(async () => {
     session(file(MOVING, 'a.md', 'old'), file(MOVING, 'b.md'), file(STAYING, 'c.md', 'old'))
   )
 })
-afterEach(() => {
+afterEach(async () => {
   settleWslMoveWindowWriteHoldForCommit('m1', false)
   resetWslMoveDesktopRewriteStoresForTests()
   loadWslMoveFence(join(root, 'none'))
-  closeTestStores()
+  await closeTestStores()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -257,7 +256,7 @@ it('takes the last text of a page from before the commit, ahead of a late rewrit
   registerWslMoveDesktopRewriteStore({
     id: 'host-session-seed',
     side: 'main',
-    windowState: true,
+    windowState: () => store.getWorkspaceSession(),
     run: () => {
       seeded = draftsOf(MOVING)
     },
@@ -289,7 +288,7 @@ it('carries text typed after the commit request to the host in place of what the
   registerWslMoveDesktopRewriteStore({
     id: 'host-session-seed',
     side: 'main',
-    windowState: true,
+    windowState: () => store.getWorkspaceSession(),
     run: () => {
       staged = onDisk()
     },

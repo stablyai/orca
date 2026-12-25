@@ -24,8 +24,8 @@ import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-at
 import {
   batchDispatchReports,
   readPrints
-} from '../../../../bots/bot-items-linked-worker-print-reads'
-import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
+} from '../../../../bots/items/bot-items-linked-worker-print-reads'
+import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'

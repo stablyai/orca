@@ -142,7 +142,7 @@ export async function checkRunMailbox(
       return {
         ...result,
         formatted: messages
-          .map((message) => formatMessageBanner(message, { peerMail: db }))
+          .map((message) => formatMessageBanner(message, { senderRecords: db }))
           .join('\n\n'),
         runId: run.id
       }
@@ -158,7 +158,7 @@ export async function checkRunMailbox(
     ...(params.format || params.inject
       ? {
           formatted: messages
-            .map((message) => formatMessageBanner(message, { peerMail: db }))
+            .map((message) => formatMessageBanner(message, { senderRecords: db }))
             .join('\n\n')
         }
       : {})

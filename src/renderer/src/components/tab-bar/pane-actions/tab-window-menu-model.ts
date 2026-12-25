@@ -1,4 +1,4 @@
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isDesktopCreatedTabInFrameDrawnServerWorkspace } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'

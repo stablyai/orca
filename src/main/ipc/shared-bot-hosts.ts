@@ -4,7 +4,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { BotShareIdSchema } from '../../shared/bots/bot-team-shares'
-import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostsState } from '../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { InviteWake, InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'

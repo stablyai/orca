@@ -294,6 +294,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/ssh/system-transport/system-ssh-termination',
   'src/main/windows/',
   'src/shared/agent-launch/startup/setup-agent-sequencing',
+  'src/shared/agent-launch/startup/windows-powershell-prompt-quotes',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands',
   'src/shared/file-watch/windows-',
   'src/shared/file-write/windows-',

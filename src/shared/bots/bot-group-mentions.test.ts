@@ -5,7 +5,7 @@ import {
   botGroupDraftAudience,
   botGroupReplyMentions
 } from './bot-group-mentions'
-import { botGroupPostReach } from './bot-group-post-reach'
+import { botGroupPostReach } from './groups/bot-group-post-reach'
 import { BotFailureError } from './bot-failure-copy'
 import type { BotGroup } from './bot-group-schema'
 

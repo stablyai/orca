@@ -177,7 +177,7 @@ describe('orchestration.check audience isolation on bound external conversations
           .run(`op-prior-whole-${index}`, message.id)
       }
       if (opts?.reserveOpId) {
-        db.reserveStructuredMailSend(
+        db.structuredMailSends.reserveStructuredMailSend(
           {
             mailbox_handle: mailbox,
             message_id: message.id,
@@ -235,9 +235,11 @@ describe('orchestration.check audience isolation on bound external conversations
     expect(db.getMessageById(connectorMsg.id)?.read).toBe(1)
     expect(db.getMessageById(orcaMsg.id)?.read).toBe(0)
     expect(withdrawn.map((w) => w.operationId)).toEqual(['op-card-connector'])
-    expect(db.getStructuredMailSends(mailbox).some((row) => row.message_id === orcaMsg.id)).toBe(
-      true
-    )
+    expect(
+      db.structuredMailSends
+        .getStructuredMailSends(mailbox)
+        .some((row) => row.message_id === orcaMsg.id)
+    ).toBe(true)
 
     const second = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(second.count).toBe(0)

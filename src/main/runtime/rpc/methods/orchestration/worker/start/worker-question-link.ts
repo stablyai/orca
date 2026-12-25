@@ -106,7 +106,7 @@ export function linkWorkerToQuestion(
   const message = db.getMessageById(question)
   const asked =
     message?.type === 'question' &&
-    (db.getBotRequest(question)?.purpose === 'question' ||
+    (db.botRequests.getBotRequest(question)?.purpose === 'question' ||
       db.getQuestionRaw(question) !== undefined ||
       getRemoteOwnedQuestion(db, question) !== undefined)
   if (!message || !asked) {

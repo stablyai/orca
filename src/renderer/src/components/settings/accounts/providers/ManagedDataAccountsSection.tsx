@@ -28,8 +28,6 @@ import { AccountCard } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 
-type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
-
 function accountSearchText(account: ManagedDataAccountSummary): string {
   return [account.label, ...account.integrations].join(' ')
 }
@@ -66,7 +64,7 @@ export function ManagedDataAccountsSection({
     const requestTarget: RuntimeClientTarget = environmentId
       ? { kind: 'environment', environmentId }
       : { kind: 'local' }
-    void callRuntimeRpc<Snapshot>(requestTarget, 'accounts.listData', undefined, {
+    void callRuntimeRpc(requestTarget, 'accounts.listData', undefined, {
       signal: controller.signal
     })
       .then((snapshot) => {
@@ -86,7 +84,7 @@ export function ManagedDataAccountsSection({
     setPending('refresh')
     setError(null)
     try {
-      const snapshot = await callRuntimeRpc<Snapshot>(target, 'accounts.listData')
+      const snapshot = await callRuntimeRpc(target, 'accounts.listData')
       setState(snapshot[provider] ?? null)
     } catch (cause) {
       setError(errorMessage(cause))
@@ -100,7 +98,7 @@ export function ManagedDataAccountsSection({
     setError(null)
     try {
       setState(
-        await callRuntimeRpc<ManagedDataAccountsState>(target, `accounts.${action}Data`, {
+        await callRuntimeRpc(target, `accounts.${action}Data`, {
           provider,
           accountId
         })

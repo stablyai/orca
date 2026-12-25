@@ -139,7 +139,7 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     // Watched first, so a handover during the probe still redrives the mailbox.
     this.parking.park(mailboxHandle, sessionId, reservedTypes)
     const ordinary = new Set<string>()
-    for (const row of db.getStructuredMailSends(mailboxHandle)) {
+    for (const row of db.structuredMailSends.getStructuredMailSends(mailboxHandle)) {
       if (
         row.session_id === sessionId &&
         db.getMessageById(row.message_id)?.type !== 'escalation'

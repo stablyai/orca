@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
   }
 }))
 // A group room run's one turn, the member session the automation names.
-vi.mock('../bots/bot-group-turn-reservation', () => ({
+vi.mock('../bots/groups/bot-group-turn-reservation', () => ({
   reserveGroupTurns: async (
     ...[, , , , botIds]: [unknown, unknown, unknown, unknown, string[]]
   ) => ({

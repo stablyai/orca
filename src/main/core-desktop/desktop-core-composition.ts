@@ -25,7 +25,7 @@ import {
   initializeMainProcessRuntime,
   configureRuntimeServices
 } from '../startup/runtime-startup/main-process-runtime-service'
-import { loadStoredBotGroups } from '../bots/bot-group-runtime-registry'
+import { loadStoredBotGroups } from '../bots/groups/bot-group-runtime-registry'
 import { desktopAutomationService, loadBotSubsystemsForProfile } from './bot-subsystems-demand'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { setupMainProcessPlugins } from '../startup/plugin-startup/lazy-main-process-plugins'

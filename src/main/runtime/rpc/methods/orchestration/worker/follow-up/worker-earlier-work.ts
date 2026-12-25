@@ -4,7 +4,7 @@ import { ellipsizeCodeUnits } from '../../../../../../../shared/text/surrogate-s
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
-import { parseRecordedWorkerLaunchOptions } from '../start/launch/worker-launch-preferences'
+import { parseRecordedWorkerLaunchOptions } from '../start/launch/recorded-worker-launch-options'
 
 const EARLIER_WORK_CLIP = 2_000
 

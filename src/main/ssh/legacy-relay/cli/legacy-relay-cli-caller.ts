@@ -75,7 +75,9 @@ export function resolveLegacyRelayCliCaller(
     row?.assignee_handle === handle && samePane(row.assignee_pane_key, paneKey) ? row : undefined
   const active = own(db.getActiveDispatchForIdentity(handle, paneKey))
   const replayed =
-    replay && db.getMutationReceipt(replay.fingerprint, replay.requestId)?.state === 'completed'
+    replay &&
+    db.mutationReceipts.getMutationReceipt(replay.fingerprint, replay.requestId)?.state ===
+      'completed'
   const dispatch = active ?? (replayed ? own(db.getLatestDispatchForTerminal(handle)) : undefined)
   const replayDispatch = replay
     ? own(settledLegacyDispatch(db, handle, paneKey, replay.requestId))

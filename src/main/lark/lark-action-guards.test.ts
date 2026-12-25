@@ -115,6 +115,28 @@ describe('lark action review guards', () => {
     }
   })
 
+  it('protects a waking quote and its replies after the local record is evicted', async () => {
+    const { client, context } = makeRig({
+      wakingTarget: {
+        key: { source: 'lark', externalId: `${APP_ID}:om_evicted` },
+        place: 'Ops',
+        turnId: null,
+        worktreeId: 'ws-1'
+      }
+    })
+    client.authedGet.mockResolvedValueOnce({
+      data: { items: [{ message_id: 'om_child', chat_id: CHAT_ID, root_id: 'om_evicted' }] }
+    })
+    for (const id of ['om_child', 'om_evicted']) {
+      expect(
+        await larkChatActions.act(
+          { verb: 'post', ref: `lark:${APP_ID}:oc_other::${id}`, args: { text: 'duplicate' } },
+          context
+        )
+      ).toMatchObject({ ok: false, refusal: 'use_reply' })
+    }
+  })
+
   it('verifies actual message chat/thread before excluding waking target, even with a spoofed chatId or unindexed omt_ thread', async () => {
     const waking = {
       key: { source: 'lark' as const, externalId: `${APP_ID}:omt_woke` },

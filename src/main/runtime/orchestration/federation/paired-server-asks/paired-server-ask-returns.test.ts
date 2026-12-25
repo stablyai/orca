@@ -37,7 +37,7 @@ describe('flushPairedServerReturns', () => {
     peerFingerprint: string,
     messageId: string
   ): void {
-    db.linkPeerMailMessage({
+    db.peerMail.linkPeerMailMessage({
       conversationId,
       peerFingerprint,
       environmentId,

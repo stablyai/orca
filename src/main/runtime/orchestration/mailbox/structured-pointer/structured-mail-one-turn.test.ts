@@ -18,7 +18,7 @@ import type {
   StructuredMailboxPointerHost,
   StructuredMailReportItem
 } from './structured-mailbox-pointer-host-contract'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
@@ -250,7 +250,7 @@ describe('structured mail: one turn per wake', () => {
       // Never admitted: each goes again alone. Admitted: the card answers for every message.
       expect(chat.handed()).toEqual(when === 'before' ? ids.map((id) => [id]) : [ids])
       expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-      expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+      expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
 
@@ -273,7 +273,7 @@ describe('structured mail: one turn per wake', () => {
     await drain()
     expect(chat.handed()).toEqual([ids])
     expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+    expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
   })
 
   it.each([1, 3])(
@@ -315,7 +315,7 @@ describe('structured mail: one turn per wake', () => {
       // The content went once; every later card only points at it, and the mail waits for `check`.
       expect(texts().map((text) => pointer.test(text))).toEqual([false, true, true])
       expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual(ids.map(() => 0))
-      expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+      expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
 
@@ -341,7 +341,7 @@ describe('structured mail: one turn per wake', () => {
     delivery.withdrawStale([MAILBOX])
     await drain()
     expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+    expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
   })
 
   describe('a working chat holds later mail behind its waiting card', () => {

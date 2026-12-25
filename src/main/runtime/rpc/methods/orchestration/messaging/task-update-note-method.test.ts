@@ -291,7 +291,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         'session progress'
       )
 
-      const peerRun = state.db.admitPeerRun({
+      const peerRun = state.db.peerRuns.admitPeerRun({
         peerFingerprint: 'peer_fp',
         peerRun: {
           conversationId: 'peer_conv_1',

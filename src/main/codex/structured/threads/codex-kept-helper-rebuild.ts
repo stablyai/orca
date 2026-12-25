@@ -124,7 +124,7 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   /** Each thread's turns as its history lists them (a child spawned with its context repeats them). */
   const turnIdsOf = new Map<string, ReadonlySet<string>>(
-    input.primaryTurnIds ? [[primary, new Set(input.primaryTurnIds)]] : []
+    input.primaryTurnIds?.length ? [[primary, new Set(input.primaryTurnIds)]] : []
   )
   const relay = input.connection.relay
   const inheritedBy = (id: string) => turnIdsOf.get(parentOf.get(id) ?? primary)
@@ -132,6 +132,7 @@ export async function rebuildKeptCodexHelpers(input: {
   const rebuilt: string[] = []
   /** Claimed but not caught up (past the budget, or its catch-up failed or was skipped). */
   const unrebuilt = new Set<string>()
+  const retry = new Set<string>()
   const rebuild = async (threadId: string) => {
     if (input.signal?.aborted) {
       return
@@ -149,7 +150,6 @@ export async function rebuildKeptCodexHelpers(input: {
       return
     }
     const inherited = inheritedBy(threadId)
-    // Without its parent's turns, copied context would import as its own: the snapshot settles it.
     if (!inherited) {
       unrebuilt.add(threadId)
       return
@@ -169,7 +169,8 @@ export async function rebuildKeptCodexHelpers(input: {
         return false
       })
     if (!caughtUp) {
-      unrebuilt.add(threadId)
+      const fallback = helper.partial === 'snapshot' ? retry : unrebuilt
+      fallback.add(threadId)
     }
   }
   const helperLinkage = (threadId: string, turnId: string): AgentJournalProducerLinkage => {
@@ -270,7 +271,8 @@ export async function rebuildKeptCodexHelpers(input: {
         labels.get(child) ?? input.executions?.label(child) ?? null
       )
   )
-  return { helpers: rebuilt, spawns: parentsFirst(registered, primary), unrebuilt, inheritedBy }
+  const ordered = parentsFirst(registered, primary)
+  return { helpers: rebuilt, spawns: ordered, unrebuilt, inheritedBy, retry }
 }
 
 /** Loaded spawned threads no chat here owns and the tree doesn't hold, by their metadata; each

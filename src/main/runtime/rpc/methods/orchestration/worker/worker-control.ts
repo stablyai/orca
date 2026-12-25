@@ -89,7 +89,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),
         autoReleaseAt: liveWorkerTerminalAutoReleaseAt(resource),
-        coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label ?? null
+        coordinatedFrom: db.peerRuns.getPeerRun(dispatch.run_id)?.home_label ?? null
       }
     }
   }),

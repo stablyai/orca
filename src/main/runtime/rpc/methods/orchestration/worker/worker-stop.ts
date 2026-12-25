@@ -36,8 +36,12 @@ export function stopWorkerAndHelpers(
 ): Promise<WorkerStopReceipt> {
   return dedupeWorkerStop(runtime, dispatchId, async () => {
     const stopped = await stopSingleWorker(runtime, dispatchId, mutation)
-    if (stopped.state === 'stopped' && !stopped.alreadySettled) {
-      await closeStoppedWorkerTerminals(runtime, runtime.getOrchestrationDb(), dispatchId)
+    const db = runtime.getOrchestrationDb()
+    // An unproven stop whose process is gone ends its worker as abandoned.
+    const ended =
+      stopped.state === 'stopped' || db.getWorkerDispatch(dispatchId)?.state === 'abandoned'
+    if (ended && !stopped.alreadySettled) {
+      await closeStoppedWorkerTerminals(runtime, db, dispatchId)
     }
     return withStoppedHelpers(runtime, dispatchId, mutation, stopped)
   })

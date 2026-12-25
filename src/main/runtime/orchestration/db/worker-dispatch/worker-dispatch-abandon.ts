@@ -8,7 +8,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
-import { isStopStrandedByAnotherRuntime } from './worker-dispatch-stop'
+import { isStopStrandedByAnotherRuntime } from './worker-awaiting-agent-stage'
 import { retainTerminalResourceInTransaction } from '../worker-terminal/worker-terminal-retain'
 
 export function abandonWorkerDispatch(

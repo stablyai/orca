@@ -3,7 +3,12 @@ import type { ConnectorActionResponse } from '../../shared/connector-action-cont
 import { USE_REPLY_REFUSAL, type LocalActionContext } from '../local-connectors/chat-actions'
 import { parseLarkConversationExternalId, parseLarkOwnerOpenIdContainer } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
-import { getLarkMessage, matchesParsedWaking, type LarkActionHost } from './lark-action-context'
+import {
+  getLarkMessage,
+  isLarkThreadContainer,
+  matchesParsedWaking,
+  type LarkActionHost
+} from './lark-action-context'
 import type { ParsedLarkRef } from './lark-action-refs'
 
 const WAKING_VERIFY_REFUSAL =
@@ -32,7 +37,7 @@ export async function checkNotLarkWaking(
     return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
   }
   const wakingThread = host.stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
-  const wakingIsThread = Boolean(wakingThread) || parsed.containerId.startsWith('omt_')
+  const wakingIsThread = Boolean(wakingThread) || isLarkThreadContainer(parsed.containerId)
   // Waking 1:1 DM (non-thread chat_id): compare against the DM sender open_id recorded by LarkRouter; fail closed if unknown.
   if (
     dest.kind === 'user' &&

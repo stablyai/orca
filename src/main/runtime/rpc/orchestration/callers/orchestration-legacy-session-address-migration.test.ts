@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import { migrate } from '../../../orchestration/db/schema/migrate'
 import {
   ADDRESS_X,
   ADDRESS_Y,
@@ -79,7 +80,7 @@ describe('a database an earlier build wrote session:<id> addresses into', () => 
       sessionIds: [SESSION_X, SESSION_Y]
     }))
     seedEarlierBuildRows(h.db)
-    h.db.migrate()
+    migrate(h.db)
   })
 
   afterEach(() => {

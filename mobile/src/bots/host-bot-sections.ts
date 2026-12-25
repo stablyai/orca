@@ -1,7 +1,7 @@
 import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW
-} from '../../../src/shared/bots/bot-sidebar-view'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
 import {
   LOCAL_EXECUTION_HOST_ID,

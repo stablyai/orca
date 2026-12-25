@@ -157,7 +157,7 @@ export function TerminalPaneLazyOverlays({
                         // Why the held pane's own retry: the card keeps "Retrying…" until it is known.
                         return (
                           transport?.retryPaneOwner?.() ??
-                          Promise.resolve(transport?.retryRecovery?.() ?? false)
+                          Promise.resolve(transport?.retryRecovery?.(true) ?? false)
                         )
                       }
                     : undefined

@@ -56,7 +56,7 @@
 1 src/main/runtime/browser/client-pages/client-hosted-browser-page-persistence.ts
 1 src/main/runtime/client/runtime-client-state.ts
 4 src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence.ts
-2 src/main/runtime/session-graph/session-graph-promotion.ts
+2 src/main/runtime/session-graph/windowless-terminal-handoff.ts
 2 src/main/runtime/session-lifecycle/projection/build-headless-mobile-session-browser-tabs.ts
 1 src/main/runtime/session-tabs/chat/structured-session-tab-close.ts
 6 src/main/runtime/session-tabs/layout/headless-tab-properties.ts

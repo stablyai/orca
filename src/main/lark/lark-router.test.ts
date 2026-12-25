@@ -66,10 +66,14 @@ describe('LarkRouter', () => {
     const answers: { promptId: string; optionId: string; actorOpenId: string }[] = []
     let nowMs = 1_700_000_000_000
 
+    const isMessageGone = vi.fn(
+      async (ev: { messageId: string }) => ev.messageId === 'om_grp_recalled'
+    )
     const router = new LarkRouter({
       stateStore,
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
+      isMessageGone,
       onAuthorizedMessage: async (msg) => void routed.push(msg),
       sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
@@ -89,6 +93,7 @@ describe('LarkRouter', () => {
     })
     return {
       router,
+      isMessageGone,
       stateStore,
       routed,
       notices,
@@ -340,13 +345,19 @@ describe('LarkRouter', () => {
     vi.restoreAllMocks()
   })
 
-  it.each(['admission', 'save'])(
+  it.each(['admission', 'recall check', 'save'])(
     'does not confirm a command after reinstall during %s',
     async (phase) => {
       const apps = [makeApp({ installationId: 'original' })]
-      const { router, stateStore, notices } = setup(apps)
+      const { router, stateStore, notices, isMessageGone } = setup(apps)
       const replaceApp = () => {
         apps[0] = makeApp({ installationId: 'replacement' })
+      }
+      if (phase === 'recall check') {
+        isMessageGone.mockImplementationOnce(async () => {
+          replaceApp()
+          return false
+        })
       }
       if (phase === 'save') {
         const save = stateStore.setGroupReplyMode.bind(stateStore)
@@ -498,7 +509,7 @@ describe('LarkRouter', () => {
     })
     expect(routed).toHaveLength(1)
 
-    await router.handleMessage({
+    const followup = {
       appId: APP_A,
       messageId: 'om_grp_followup',
       chatId: 'oc_grp_allowed',
@@ -510,7 +521,11 @@ describe('LarkRouter', () => {
       senderOpenId: 'ou_group_only_nora',
       senderType: 'user',
       mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
-    })
+    }
+    // A recalled @mention wakes nobody and leaves the buffered line for the next one.
+    await router.handleMessage({ ...followup, messageId: 'om_grp_recalled' })
+    expect(routed).toHaveLength(1)
+    await router.handleMessage(followup)
     expect(routed).toHaveLength(2)
     expect(routed[1]).toMatchObject({
       role: 'member',

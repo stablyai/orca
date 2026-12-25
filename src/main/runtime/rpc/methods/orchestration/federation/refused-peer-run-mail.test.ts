@@ -31,7 +31,7 @@ it('sends the coordinator on another Orca the refusal, never the mail that was r
       coordinatorPaneKey: null
     })
     const link = openRemoteRunLink(home, homeRun.id, paired)
-    const peer = server.db.admitPeerRun({
+    const peer = server.db.peerRuns.admitPeerRun({
       peerFingerprint: paired.homePeerFingerprint,
       peerRun: { runId: homeRun.id, conversationId: link.conversation_id, label: 'Home' }
     })

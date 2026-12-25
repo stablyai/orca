@@ -8,7 +8,7 @@ import type {
 } from './runtime-construction-dependencies'
 import type { OrcaRuntimeWithRuntimeId as IdentityState } from './runtime-identity-state'
 import type { OrcaRuntimeWithStopRequestedPtyIds as ServiceState } from './runtime-service-state'
-import type { OrcaRuntimeWithPreservedBranchCleanup as HostServices } from './runtime-host-services'
+import type { RuntimeHostServices as HostServices } from './runtime-host-services'
 import type { RuntimeEdgeCommandSurface } from './runtime-edge-command-controller'
 import type { OrcaRuntimeWithListManagedWorktrees as ListManagedWorktrees } from '../workspaces/managed-workspace-operations'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
@@ -131,43 +131,18 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.machineName.start()
     this.getSetupTerminalTitle = deps?.getSetupTerminalTitle ?? (() => 'Setup')
     this.prepareClaudeAuth = deps?.prepareClaudeAuth
-    installRuntimeFileCommandSurface(
-      this,
-      this.fileSearch,
-      this.terminalArtifacts,
-      this.fileAccess,
-      this.fileReads,
-      this.fileMutations,
-      this.stagedFileSaveCommands,
-      this.fileWatches,
-      this.terminalPaths
-    )
+    installRuntimeFileCommandSurface(this, this.files)
     // Host start: drop what a crashed run's staged saves left in the staging folder.
-    this.stagedFileSaveCommands.sweepOrphans()
+    this.files.stagedSaves.sweepOrphans()
     installRuntimeGitCommandSurface(this, this.gitCommands)
     installRuntimeRepositoryCommandSurface(this, {
-      projectHostSetups: this.projectHostSetups,
+      repositories: this.repositories,
       projectGroups: this.projectGroups,
-      nestedRepoImport: this.nestedRepoImport,
-      serverEnvironment: this.serverEnvironment,
-      repositorySparsePresets: this.repositorySparsePresets,
-      repositoryRegistrations: this.repositoryRegistrations,
-      repositoryClones: this.repositoryClones,
-      repositorySettings: this.repositorySettings,
-      repositoryRefQueries: this.repositoryRefQueries,
-      hostedReviews: this.hostedReviews,
-      gitHubRepositoryQueries: this.gitHubRepositoryQueries,
+      reviews: this.reviews,
       repositoryHooks: this.repositoryHooks,
       repositoryIssueCommand: this.repositoryIssueCommand
     })
-    installRuntimeReviewCommandSurface(this, {
-      gitLabQueries: this.gitLabQueryCommands,
-      gitLabMutations: this.gitLabMutationCommands,
-      gitHubReviewQueries: this.gitHubReviewQueries,
-      gitHubReviewMutations: this.gitHubReviewMutations,
-      gitHubIssueComments: this.gitHubIssueComments,
-      gitHubProjects: this.gitHubProjectCommands
-    })
+    installRuntimeReviewCommandSurface(this, this.reviews)
     installRuntimeServiceCommandSurface(this, {
       aiVault: this.aiVault,
       sessionSearchSettings: new RuntimeSessionSearchSettingsController(

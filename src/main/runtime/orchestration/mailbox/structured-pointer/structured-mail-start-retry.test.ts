@@ -178,7 +178,7 @@ describe('structured mail bounded start-failure retries', () => {
     const restored = enqueue(db, SESSION_B, 'restored after restart')
     offerRestoredMailOnlyToRunningAgent(restored.mailbox)
     restoredHandles.add(restored.mailbox)
-    db.reserveStructuredMailSend({
+    db.structuredMailSends.reserveStructuredMailSend({
       mailbox_handle: restored.mailbox,
       message_id: restored.message.id,
       session_id: SESSION_B,
@@ -429,8 +429,8 @@ describe('structured mail bounded start-failure retries', () => {
         operation_id: index === 0 ? operationId : structuredMailCardMemberId(operationId, index),
         minted_at_ms: Date.now()
       }))
-      rows.forEach((row) => db.reserveStructuredMailSend(row))
-      db.moveStructuredMailSends(rows, operationId)
+      rows.forEach((row) => db.structuredMailSends.reserveStructuredMailSend(row))
+      db.structuredMailSends.moveStructuredMailSends(rows, operationId)
       admitToJournal(operationId, {
         kind: 'message',
         role: 'user',
@@ -479,7 +479,7 @@ describe('structured mail bounded start-failure retries', () => {
     expect(h.startAttempts()).toBe(1)
     expect(h.dispatches).toEqual([])
     expect(h.db.getMessageById(h.message.id)!.read).toBe(0)
-    const firstRow = h.db.getStructuredMailSend(h.mailbox, h.message.id)
+    const firstRow = h.db.structuredMailSends.getStructuredMailSend(h.mailbox, h.message.id)
     expect(firstRow).toBeDefined()
     const afterFirst = h.readHistory()
     expect(afterFirst.submissions).toHaveLength(1)
@@ -498,7 +498,7 @@ describe('structured mail bounded start-failure retries', () => {
     expect(h.dispatches).toHaveLength(1)
     expect(h.dispatches[0]).not.toBe(firstRow!.operation_id)
     expect(h.db.getMessageById(h.message.id)!.read).toBe(1)
-    expect(h.db.getStructuredMailSend(h.mailbox, h.message.id)).toBeUndefined()
+    expect(h.db.structuredMailSends.getStructuredMailSend(h.mailbox, h.message.id)).toBeUndefined()
     const afterSecond = h.readHistory()
     expect(afterSecond.submissions.map((submission) => submission.dispatchState)).toEqual([
       'rejected',
@@ -553,11 +553,11 @@ describe('structured mail bounded start-failure retries', () => {
     // The oldest card goes whole, under one new id.
     const probe = h.sends[0]!.operationId
     expect(probe).not.toBe(oldest)
-    expect(folded.map((id) => h.db.getStructuredMailSend(h.mailbox, id)?.operation_id)).toEqual([
-      probe,
-      probe,
-      probe
-    ])
+    expect(
+      folded.map(
+        (id) => h.db.structuredMailSends.getStructuredMailSend(h.mailbox, id)?.operation_id
+      )
+    ).toEqual([probe, probe, probe])
 
     await vi.advanceTimersByTimeAsync(DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS[1]!)
     await h.waitSettled()

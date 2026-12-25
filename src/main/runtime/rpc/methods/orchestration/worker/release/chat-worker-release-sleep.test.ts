@@ -46,7 +46,7 @@ vi.mock(
     stopStructuredWorker: mocks.close
   })
 )
-vi.mock('../../../../../../bots/bot-session-tabs', () => ({
+vi.mock('../../../../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) => (sessionId === BOT_CHAT ? {} : null)
 }))
 vi.mock(

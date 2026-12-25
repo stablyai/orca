@@ -128,13 +128,13 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const deliverPeer = (id: string, keep?: true) =>
       storePeerMailForAgent(
         s.runtime,
-        { ...peer, messageId: id, ...(keep ? { keepLegacyAttachedRouting: true } : {}) },
+        { ...peer, messageId: id, ...(keep ? { noSenderToRefuse: true } : {}) },
         () => null
       )
     await expectRefused(deliverPeer('msg_peer_direct'), 'recipient_unreachable')
-    expect(s.db.getPeerMailMessage('msg_peer_direct')).toBeUndefined()
+    expect(s.db.peerMail.getPeerMailMessage('msg_peer_direct')).toBeUndefined()
     await deliverPeer('msg_peer_relayed', true)
-    expect(s.db.getPeerMailMessage('msg_peer_relayed')).toBeDefined()
+    expect(s.db.peerMail.getPeerMailMessage('msg_peer_relayed')).toBeDefined()
     holdSpy.mockImplementation((_m, o) => (o?.ownershipOnly ? null : { kind: 'prompt' }))
     const queued = await send(s, 'term_remote', 'Normal queued mail')
     expect(queued).toMatchObject({

@@ -1,5 +1,5 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
-import type { handedAgentRows } from '../../../shared/bots/bot-activity-handed-agents'
+import type { handedAgentRows } from '../../../shared/bots/work/bot-activity-handed-agents'
 import type { BotChatTreeWorker } from '../../../shared/bots/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -7,8 +7,8 @@ import {
   type BotChatFacts,
   type BotChatHostTree,
   type BotChatTreeExtra
-} from '../../../shared/bots/bot-chat-tree-model'
-import { botWorkspaceTasks } from '../../../shared/bots/bot-worker-title'
+} from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+import { botWorkspaceTasks } from '../../../shared/bots/work/bot-worker-title'
 import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
@@ -20,9 +20,9 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
 import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-chat-tree-base'
-import { workerRecordDispatchIds } from '../bot-chat-dispatches'
+import { workerRecordDispatchIds } from '../work/bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
-import { withFoldableRuns } from '../bot-chat-foldable-runs'
+import { withFoldableRuns } from '../chats/bot-chat-foldable-runs'
 import { overlayBotChats } from './bot-chat-tree-overlay'
 import { botChatUnreadForTree, type BotChatUnread } from './bot-chat-tree-rows'
 import { workerStatusEvidence, type BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
@@ -32,20 +32,20 @@ import {
   readBotHandedAgents,
   runtimeBotActivityHost,
   type BotActivityHost
-} from '../bot-activity-host'
+} from '../work/bot-activity-host'
 import {
   createVisibleOriginChatResolver,
   handedAgentsToExtras,
   partitionWorkerChats,
   resolveVisibleWorkspaceOriginChats
-} from '../bot-workspace-origin-chats'
+} from '../workspaces/bot-workspace-origin-chats'
 import type { BotChatTreeParams } from '../../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../../shared/bot-types'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { botNewChatOptions, findReusableEmptyBotChat } from '../bot-start-options'
-import type { BotNewChatOptions } from '../bot-start-options'
+import { botNewChatOptions, findReusableEmptyBotChat } from '../chats/bot-start-options'
+import type { BotNewChatOptions } from '../chats/bot-start-options'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */

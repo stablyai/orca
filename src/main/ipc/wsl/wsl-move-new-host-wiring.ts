@@ -3,7 +3,6 @@ import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveJournalKey
 } from '../../../shared/wsl-move/wsl-move-cutover'
-import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslMovedProjectKey,
@@ -40,6 +39,7 @@ import {
   reloadWslMoveWindowsNow,
   unlockWslMoveWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { unsavedFilesReloadLoses } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
@@ -201,26 +201,13 @@ export function releaseWslMovesForNewHostNow(
       ]),
     lockWindow: async () => {
       const { saved, unsavedFiles } = await lockWslMoveWindows('give-back')
-      if (!saved || isWslMoveWindowWriteHeld()) {
+      // A later window save can remove an earlier draft, so the store has the last word.
+      if (
+        !saved ||
+        isWslMoveWindowWriteHeld() ||
+        unsavedFilesReloadLoses(unsavedFiles, store.getWorkspaceSession()).length > 0
+      ) {
         throw new Error('window_not_saved')
-      }
-      // A later window save can remove an earlier draft. Each surviving slot covers one claim.
-      const stored = store.getWorkspaceSession().openFilesByWorktree
-      const drafts = new Map<string, Set<string>>()
-      for (const { worktreeId, fileKey, inSession } of unsavedFiles) {
-        let keys = drafts.get(worktreeId)
-        if (!keys) {
-          keys = new Set()
-          for (const row of stored?.[worktreeId] ?? []) {
-            if (row.dirtyDraftContent !== undefined) {
-              keys.add(editorFileKey(row))
-            }
-          }
-          drafts.set(worktreeId, keys)
-        }
-        if (!inSession || !keys.delete(fileKey)) {
-          throw new Error('window_not_saved')
-        }
       }
     },
     unlockWindow: unlockWslMoveWindows,
