@@ -299,6 +299,29 @@ it("keeps the host's own view of a file, and names a terminal only the tab bar h
   ).toContainEqual({ kind: 'terminal', id: 'shell', reason: 'has-own-tabs' })
 })
 
+it('takes the tabs it held back on a repeat, once the workspace has none, and nothing closed since', () => {
+  host = open({ tabsByWorktree: { [ID]: [{ ...terminalTab, id: 'own', ptyId: 'p' }] } })
+  const closeAll = (): void => {
+    host = open({}, { worktreeMeta: { ...host.getAllWorktreeMeta() } })
+  }
+  const send = () => host.parts.orcadStayedTabs.importStayedTabs(request)
+  const heldBack = send().notTaken
+  expect(heldBack?.map(({ id }) => id)).toEqual(['shell', 'web'])
+  expect(send()).toEqual({ state: 'already-imported', notTaken: heldBack })
+
+  closeAll()
+  expect(send()).toEqual(TAKEN)
+  const session = host.getWorkspaceSession()
+  expect(tabIds()).toEqual(['shell'])
+  expect(session.tabGroups?.[ID]).toMatchObject([{ id: 'g1', tabOrder: ['shell'] }])
+  expect(session.browserTabsByWorktree?.[ID]?.map(({ id }) => id)).toEqual(['web'])
+  expect(session.openFilesByWorktree?.[ID] ?? []).toEqual([])
+
+  closeAll()
+  expect(send()).toEqual({ state: 'already-imported', notTaken: [] })
+  expect(tabIds()).toEqual([])
+})
+
 it('refuses a move or a project this host does not hold', () => {
   const refuse = (sent: Partial<typeof request>): void =>
     expect(() => host.parts.orcadStayedTabs.importStayedTabs({ ...request, ...sent })).toThrow(

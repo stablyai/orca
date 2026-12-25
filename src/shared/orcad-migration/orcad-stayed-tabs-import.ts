@@ -21,7 +21,10 @@ export type OrcadStayedTabNotTaken = {
 }
 
 export type OrcadStayedTabsImportResult = {
-  /** `already-imported`: a repeat after a lost answer, so tabs closed since stay closed. */
+  /**
+   * `already-imported`: a repeat, so tabs closed since stay closed. One that finds the workspace
+   * without tabs takes the ones left out as `has-own-tabs`, and reads `imported`.
+   */
   state: 'imported' | 'already-imported'
   /** Everything sent that the host left out, the same on a repeat. Absent when it can't say. */
   notTaken?: OrcadStayedTabNotTaken[]
