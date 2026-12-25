@@ -244,6 +244,60 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
     expect(store.getState().activeTabType).toBe('terminal')
   })
 
+  it.each([
+    ['before', true],
+    ['after', false]
+  ])('shows a page listed %s a server frame without groups', async (_when, isPageFirst) => {
+    const { store, send, rows } = open()
+    store.setState({
+      activeWorktreeId: WT,
+      activeTabType: 'terminal',
+      activeTabTypeByWorktree: {},
+      tabsByWorktree: {},
+      unifiedTabsByWorktree: {},
+      groupsByWorktree: {},
+      layoutByWorktree: {},
+      activeGroupIdByWorktree: {}
+    })
+    const sendPage = () => mirrorSnapshot(store, DESKTOP, desktopFrame(['page'], 1))
+    const sendEmpty = () => send({ [WT]: layoutWithDesktopTab([], 'page') })
+    const view = () => {
+      const state = store.getState()
+      return {
+        groups: state.groupsByWorktree[WT]?.map((group) => [group.tabOrder, group.activeTabId]),
+        rowGroupId: state.unifiedTabsByWorktree[WT]?.[0]?.groupId,
+        layout: state.layoutByWorktree[WT],
+        activeGroupId: state.activeGroupIdByWorktree[WT],
+        selection: [state.activeTabType, state.activeBrowserTabId],
+        count: state.reconcileWorktreeTabModel(WT).renderableTabCount
+      }
+    }
+    if (isPageFirst) {
+      sendPage()
+      expect(view().count).toBe(0)
+      await sendEmpty()
+    } else {
+      await sendEmpty()
+      sendPage()
+    }
+    const groupId = store.getState().groupsByWorktree[WT]?.[0]?.id
+    expect(groupId).toEqual(expect.any(String))
+    const shown = {
+      groups: [[['row-page'], 'row-page']],
+      rowGroupId: groupId,
+      layout: { type: 'leaf', groupId },
+      activeGroupId: groupId,
+      selection: ['browser', 'tab-page'],
+      count: 1
+    }
+    expect(view()).toEqual(shown)
+    await sendEmpty()
+    expect(view()).toEqual(shown)
+
+    await send({ [WT]: layoutWithDesktopTab(['host-tab-1'], 'page') })
+    expect(rows().groups).toEqual([[HOST_GROUP, ['web-terminal-host-tab-1', 'row-page']]])
+  })
+
   it('drops the tab once its desktop is unpaired or the server removes the workspace', async () => {
     const { store, send, rows } = open()
     await send({ [WT]: serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty')]) })
@@ -683,7 +737,11 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
       receive(store, DESKTOP, desktopFrame(['page'], 2))
       expect(drawnIds(store).rows).toEqual(['row-page'])
       expect(drawnGroups(store)).toEqual([])
+      const renderableTabCount = () =>
+        store.getState().reconcileWorktreeTabModel(WT).renderableTabCount
+      expect(renderableTabCount()).toBe(0)
       receive(store, ENV, splitFrame())
+      expect(renderableTabCount()).toBe(3)
       expect(drawnGroups(store)).toEqual(PAGE_AND_SPLIT)
     })
 
@@ -713,6 +771,8 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
         receive(store, sender, sender === ENV ? emptyFrame() : desktopFrame(['page'], 1))
       }
       expect(drawnGroups(store)).toEqual([[expect.any(String), ['row-page'], 'row-page']])
+      const { activeTabType, activeBrowserTabId } = store.getState()
+      expect([activeTabType, activeBrowserTabId]).toEqual(['browser', 'tab-page'])
     })
 
     it('draws a moved-in split as saved when the other desktop’s frame came first', () => {

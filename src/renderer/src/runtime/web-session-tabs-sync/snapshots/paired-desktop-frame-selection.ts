@@ -14,9 +14,24 @@ export function pairedDesktopFrameKeepsActiveGroup(context: WorktreeRecordsConte
   )
 }
 
+function drawsFirstTab({ currentGroups, nextGroups }: WorktreeRecordsContext): boolean {
+  return (
+    currentGroups.every((group) => group.tabOrder.length === 0) &&
+    nextGroups?.some((group) => group.tabOrder.length > 0) === true
+  )
+}
+
+/** The host answers with no tab to select, so a page that waited for it is the first one drawn. */
+export function drawsWaitingTabFirst(context: WorktreeRecordsContext): boolean {
+  return (
+    context.placesWaitingTabs && context.nextActiveUnifiedTabId === null && drawsFirstTab(context)
+  )
+}
+
 /** The workspace's own and, when it is on screen, the window's selection after a paired desktop's
  *  frame. They can differ, so each is decided separately: as it was, unless the frame took its
- *  active browser tab away. Then the group's active tab follows it. */
+ *  active browser tab away or brought the workspace's first tab. Then the group's active tab
+ *  follows it. */
 export function selectionAfterPairedDesktopFrame(
   context: WorktreeRecordsContext,
   activeGroupId: string | null
@@ -41,7 +56,8 @@ export function selectionAfterPairedDesktopFrame(
   const windowLosesTab = isActiveWorktree && isTakenAway(shown.browser)
   const workspaceLosesTab =
     isTakenAway(workspace.browser) || (workspace.browser === null && windowLosesTab)
-  if (!windowLosesTab && !workspaceLosesTab) {
+  const isFirstTab = drawsFirstTab(context)
+  if (!windowLosesTab && !workspaceLosesTab && !isFirstTab) {
     return { workspace, shown }
   }
   const {
@@ -60,6 +76,9 @@ export function selectionAfterPairedDesktopFrame(
     browser,
     file: surface.activeFileId,
     type: surface.activeTabType
+  }
+  if (isFirstTab) {
+    return { workspace: successor, shown: isActiveWorktree ? successor : shown }
   }
   const workspaceType = workspace.type ?? (isActiveWorktree ? shown.type : null)
   const workspaceAfterLoss = workspaceType === 'browser' ? successor : { ...workspace, browser }

@@ -218,7 +218,7 @@ export function withHeldTabsAsDrawn(
     const layout = overFrame
       ? overFrame.tree
       : layoutHeld || regrouped
-        ? state.layoutByWorktree[key]
+        ? (placement?.tree ?? state.layoutByWorktree[key])
         : next.layoutByWorktree[key]
     const terminals = entityIds(heldTabs, (tab) => tab.contentType === 'terminal')
     const browsers = entityIds(heldTabs, (tab) => tab.contentType === 'browser')
@@ -241,9 +241,10 @@ export function withHeldTabsAsDrawn(
     const drawnFiles = new Set(
       state.openFiles.filter((file) => file.worktreeId === key).map((file) => file.id)
     )
-    const activeGroupIdByWorktree = heldGroupIds.size
-      ? withKey(next.activeGroupIdByWorktree, key, heldFocus(state, next, key, groups))
-      : next.activeGroupIdByWorktree
+    const activeGroupIdByWorktree =
+      heldGroupIds.size || !next.activeGroupIdByWorktree[key]
+        ? withKey(next.activeGroupIdByWorktree, key, heldFocus(state, next, key, groups))
+        : next.activeGroupIdByWorktree
     next = {
       ...next,
       unifiedTabsByWorktree: withKey(
@@ -287,7 +288,7 @@ export function withHeldTabsAsDrawn(
 
 const idOf = (record: { id: string }): string => record.id
 
-/** While a group's create or close is held, focus stays where the window put it. */
+/** While a group's create or close is held, or main names no focus, it stays as the window has it. */
 function heldFocus(
   state: LayoutFrameStoreState,
   built: LayoutFrameSlices,
