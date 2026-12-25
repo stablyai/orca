@@ -199,6 +199,12 @@ export function planWslMove(
     const project = ref.kind === 'repo' ? driveWorkspaces.get(ref.id) : undefined
     return project && 'refusal' in project ? project.refusal : undefined
   }
+  const hostPathOf = (repoId: string): string | null => {
+    const row = rows.get(wslMoveRowKey({ kind: 'repo', id: repoId }))
+    return row && 'path' in row
+      ? wslMoveSourcePathToLinux(row.path, distro, drives.mappedDrives)
+      : null
+  }
   const movable = fresh.filter((ref) => !driveRefusalOf(ref))
   const conflicts = wslMoveHostPathConflicts(
     movable.flatMap((ref) => {
@@ -214,14 +220,14 @@ export function planWslMove(
     ...scope.refused,
     ...fresh.flatMap((ref) => {
       const why = driveRefusalOf(ref)
-      return why ? [{ kind: 'repo' as const, id: ref.id, ...why }] : []
+      // The host reads the folder whatever its tabs do, so it can hold a project of its own there.
+      const hostPath = why?.reason === 'outside-workspace-tabs' && hostPathOf(ref.id)
+      return why
+        ? [{ kind: 'repo' as const, id: ref.id, ...why, ...(hostPath ? { hostPath } : {}) }]
+        : []
     }),
     ...[...conflicts].map(([id, reason]) => {
-      const row = rows.get(wslMoveRowKey({ kind: 'repo', id }))
-      const hostPath =
-        reason === 'host-path-conflict' && row && 'path' in row
-          ? wslMoveSourcePathToLinux(row.path, distro, drives.mappedDrives)
-          : null
+      const hostPath = reason === 'host-path-conflict' && hostPathOf(id)
       return { kind: 'repo' as const, id, reason, ...(hostPath ? { hostPath } : {}) }
     })
   ]

@@ -74,7 +74,7 @@ function botTurnReplied(
           return
         }
         if (retry) {
-          const room = groups.db.readBotGroupRecord(group.id)
+          const room = groups.db.botGroups.records.readBotGroupRecord(group.id)
           if (room === 'unreadable') {
             throw new Error('Group ownership is unavailable.')
           }
