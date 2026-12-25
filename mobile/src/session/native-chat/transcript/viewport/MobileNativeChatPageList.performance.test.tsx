@@ -14,6 +14,7 @@ import {
   type RowHeightsState
 } from './mobile-native-chat-row-heights'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
+import { stepMobileNativeChatWindow } from './mobile-native-chat-windowing'
 import {
   createFakePageListScroller,
   extractPageListLayout,
@@ -82,6 +83,7 @@ afterEach(() => {
     forgetMobileNativeChatPlace(scope)
   }
   scopes.clear()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -242,4 +244,33 @@ it('invalidates cached suffix sums across re-measurements, disclosure toggles, p
   const switched = syncRowHeights(ref, 'inv', '1.2:default:normal')
   expect(switched).not.toBe(state)
   expect(sumBottomSpacerHeight(baseKeys, baseRows, 8, switched, fold6)).toBe(176)
+})
+
+it('draws 4 never-measured rows per frame on a moving iPhone until their spacer shows, then 12', () => {
+  vi.stubGlobal('navigator', {
+    userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Safari/604.1'
+  })
+  const rows = Array.from({ length: 100 }, (_, i) => makeChatTestMessage(`m${i}`))
+  const keys = rows.map((row) => row.id)
+  const scroller = createFakePageListScroller({
+    viewHeight: VIEW,
+    initialKeys: keys.slice(0, 24),
+    initialHeights: Array(24).fill(100)
+  })
+  const cur = {
+    first: 0,
+    last: 24,
+    opening: 76,
+    rows,
+    keys,
+    indexOf: new Map(keys.map((key, at) => [key, at])),
+    rowHeights: createRowHeightsState('step', '')
+  }
+  scroller.scrollTop = -200
+  const step = (resting: boolean) =>
+    stepMobileNativeChatWindow(scroller, cur, false, 'down', resting)
+  expect(step(false)).toMatchObject({ nextLast: 28, canYield: true })
+  expect(step(true)).toMatchObject({ nextLast: 36, canYield: false })
+  scroller.scrollTop = 0
+  expect(step(false)).toMatchObject({ nextLast: 36, canYield: false })
 })
