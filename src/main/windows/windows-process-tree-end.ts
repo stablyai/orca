@@ -9,7 +9,7 @@ import {
   type WindowsProcessIdentityRow
 } from './windows-process-table'
 
-const MAX_PASSES = 5
+const MAX_PASSES = 3
 /** A read takes a few milliseconds; past this, taskkill takes over what still runs. */
 const HANDOVER_MS = 250
 /** A confirming read has nothing left to hand over, but callers wait for it. */
@@ -19,10 +19,12 @@ const RECHECK_MS = 10
 // Date.now() can trail kernel creation times by one 15.6 ms clock tick.
 const CLOCK_LAG_MS = 16
 
-const readTable = (signal: AbortSignal): Promise<WindowsProcessIdentityRow[] | null> =>
-  signal.aborted
-    ? Promise.resolve(null)
-    : waitForPromiseWithSignal(readWindowsProcessIdentityTableFresh(), signal).catch(() => null)
+type TableRead = Promise<WindowsProcessIdentityRow[] | null>
+
+const startRead = (): TableRead => readWindowsProcessIdentityTableFresh().catch(() => null)
+
+const settleBy = (read: TableRead, signal: AbortSignal): TableRead =>
+  waitForPromiseWithSignal(read, signal).catch(() => null)
 
 /**
  * Ends a tree without starting a process, which would block this thread while security software scans it.
@@ -43,10 +45,11 @@ export async function endWindowsProcessTree(
 
   const handover = AbortSignal.timeout(HANDOVER_MS)
   const confirmBy = AbortSignal.timeout(CONFIRM_MS)
-  let rows = await readTable(handover)
+  const firstRead = startRead()
+  let rows = await settleBy(firstRead, handover)
   if (!rows && !rootIsItself()) {
     // Only a table still leads to what the root left behind.
-    rows = await readTable(confirmBy)
+    rows = await settleBy(firstRead, confirmBy)
   }
   // Once the root is gone, only children started before the request are surely its own.
   const rootListed = rows?.some(({ pid }) => pid === rootPid)
@@ -55,9 +58,9 @@ export async function endWindowsProcessTree(
   if (!rows || !members) {
     return rootIsItself() ? taskkill() : false
   }
-  /** Ended here, so the pid was theirs until `untilMs`. */
+  /** Ended here, so the pid was surely theirs until `untilMs`. */
   const ended = new Map<number, WindowsProcessIdentity & { untilMs: number }>()
-  let left: WindowsProcessIdentity[] = [root, ...members]
+  let left: WindowsProcessIdentity[] = rootListed ? [root, ...members] : members
   let proven = true
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const parentOf = new Map(rows.map(({ pid, ppid }) => [pid, ppid]))
@@ -66,8 +69,9 @@ export async function endWindowsProcessTree(
     const refused: WindowsProcessIdentity[] = []
     left = left.toReversed().filter((target) => {
       if (!kept.has(target.pid)) {
+        const untilMs = Date.now()
         if (terminate(target.pid, target.born)) {
-          ended.set(target.pid, { ...target, untilMs: Date.now() + CLOCK_LAG_MS })
+          ended.set(target.pid, { ...target, untilMs })
           return false
         }
         refused.push(target)
@@ -76,24 +80,27 @@ export async function endWindowsProcessTree(
       return true
     })
     left.reverse()
-    rows = await readTable(left.length === 0 || ended.has(rootPid) ? confirmBy : handover)
+    const rootEnded = !rootListed || ended.has(rootPid)
+    rows = await settleBy(startRead(), rootEnded ? confirmBy : handover)
     if (!rows) {
       // Without this read, a child started meanwhile could still run.
-      proven &&= left.length > 0
+      proven = false
       break
     }
     const listed = new Map(rows.map((row) => [row.pid, row.creationTimeMs]))
     const isListed = ({ pid, born }: WindowsProcessIdentity): boolean => listed.get(pid) === born
-    const parents = new Map<number, WindowsProcessIdentity & { untilMs: number | null }>([
-      ...ended,
-      // One that exited by itself is no safe parent: its pid may have been reused since.
-      ...left.map((p) => [p.pid, { ...p, untilMs: isListed(p) ? Infinity : null }] as const)
+    // `doubtMs`: until then a child may be the parent's, or that of a later holder of its pid.
+    const parents = new Map([
+      ...[...ended].map(([pid, p]) => [pid, { ...p, doubtMs: p.untilMs + CLOCK_LAG_MS }] as const),
+      ...left.map(
+        (p) => [p.pid, { ...p, untilMs: isListed(p) ? Infinity : 0, doubtMs: Infinity }] as const
+      )
     ])
     left = left.filter(isListed)
     // Children started meanwhile.
     for (const { pid, ppid, creationTimeMs: born } of rows) {
       const parent = parents.get(ppid)
-      if (!parent || left.some((known) => known.pid === pid)) {
+      if (!parent) {
         continue
       }
       if (born === undefined) {
@@ -106,11 +113,13 @@ export async function endWindowsProcessTree(
       if (born < parent.born || ofLaterHolder || ended.get(pid)?.born === born) {
         continue
       }
-      if (parent.untilMs === null) {
+      if (born <= parent.untilMs) {
+        if (!left.some((known) => known.pid === pid)) {
+          const late = { pid, born }
+          left.push(late, ...(windowsProcessDescendants(rows, late, false) ?? []))
+        }
+      } else if (born <= parent.doubtMs) {
         proven = false
-      } else if (born <= parent.untilMs) {
-        const late = { pid, born }
-        left.push(late, ...(windowsProcessDescendants(rows, late, false) ?? []))
       }
     }
     if ([...refused, ...ended.values()].some(isListed)) {
@@ -120,7 +129,7 @@ export async function endWindowsProcessTree(
     }
   }
   if (left.length > 0) {
-    return rootIsItself() && (await taskkill()) && proven
+    return !ended.has(rootPid) && rootIsItself() && (await taskkill()) && proven
   }
   // As with taskkill, a root that exited by itself proves nothing about its children.
   return proven && ended.get(rootPid)?.born === rootBorn

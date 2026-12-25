@@ -74,12 +74,12 @@ it('does not follow a pid that was reused and freed again', async () => {
   host.onEnd = (pid) => {
     if (pid === 13) {
       host.rows = host.rows.filter((entry) => entry.pid !== 12)
-      host.rows.push(row(21, 12, NOW - 4))
+      host.rows.push(row(21, 12, NOW - 4), row(22, 13, NOW + 6))
     }
   }
 
   await expect(endWindowsProcessTree(10, taskkill)).resolves.toBe(false)
-  expect(running()).toEqual([21])
+  expect(running()).toEqual([21, 22])
 })
 
 it('ends only what an exited root surely started, and does not call the tree ended', async () => {
