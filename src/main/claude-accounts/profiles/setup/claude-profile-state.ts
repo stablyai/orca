@@ -114,6 +114,28 @@ export function selectSharedClaudeProfileState(
   return shared
 }
 
+function pruneCopiedProjectServers(
+  own: Record<string, unknown>,
+  copied: unknown
+): Record<string, unknown> {
+  if (!isPlainRecord(own.mcpServers) || !isPlainRecord(copied)) {
+    return own
+  }
+  const remaining = {
+    ...withoutCopiedServers(own.mcpServers, copied),
+    ...mergeSharedServers(own.mcpServers, {})
+  }
+  if (Object.keys(remaining).length === Object.keys(own.mcpServers).length) {
+    return own
+  }
+  if (Object.keys(remaining).length > 0) {
+    return { ...own, mcpServers: remaining }
+  }
+  const rest = { ...own }
+  delete rest.mcpServers
+  return rest
+}
+
 function mergeProjects(
   current: unknown,
   source: Record<string, unknown>,
@@ -126,8 +148,12 @@ function mergeProjects(
   for (const [path, entry] of Object.entries(source)) {
     const own = projects[path]
     if (isPlainRecord(entry) && (own === undefined || isPlainRecord(own))) {
+      const baseOwn =
+        own && !isPlainRecord(entry.mcpServers)
+          ? pruneCopiedProjectServers(own, copiedServers[path])
+          : own
       projects[path] = {
-        ...own,
+        ...baseOwn,
         ...entry,
         ...(isPlainRecord(entry.mcpServers)
           ? {
@@ -138,6 +164,23 @@ function mergeProjects(
             }
           : {}),
         ...(own?.hasTrustDialogAccepted === true ? { hasTrustDialogAccepted: true } : {})
+      }
+    }
+  }
+  for (const [path, copied] of Object.entries(copiedServers)) {
+    if (Object.hasOwn(source, path)) {
+      continue
+    }
+    const own = projects[path]
+    if (!isPlainRecord(own)) {
+      continue
+    }
+    const pruned = pruneCopiedProjectServers(own, copied)
+    if (pruned !== own) {
+      if (Object.keys(pruned).length > 0) {
+        projects[path] = pruned
+      } else {
+        delete projects[path]
       }
     }
   }
@@ -184,6 +227,20 @@ export function mergeClaudeProfileState(
       config[key] = { ...current[key], ...mergeSharedServers(current[key], value) }
     } else {
       config[key] = value
+    }
+  }
+  if (
+    !Object.hasOwn(shared, 'projects') &&
+    Object.keys(copiedServers).length > 0 &&
+    isPlainRecord(current.projects)
+  ) {
+    const projects = mergeProjects(current.projects, {}, copiedServers)
+    if (isPlainRecord(projects)) {
+      if (Object.keys(projects).length > 0 || Object.keys(current.projects).length === 0) {
+        config.projects = projects
+      } else {
+        delete config.projects
+      }
     }
   }
   return config

@@ -20,15 +20,16 @@ export async function saveCopiedServers(
   last: Record<string, unknown>,
   shared: Record<string, unknown>
 ): Promise<void> {
-  const next = { ...last }
+  const next: Record<string, unknown> = {}
   for (const [path, entry] of Object.entries(
     isPlainRecord(shared.projects) ? shared.projects : {}
   )) {
-    if (isPlainRecord(entry) && isPlainRecord(entry.mcpServers)) {
+    if (
+      isPlainRecord(entry) &&
+      isPlainRecord(entry.mcpServers) &&
+      Object.keys(entry.mcpServers).length > 0
+    ) {
       next[path] = digestSettings(entry.mcpServers)
-      if (Object.keys(entry.mcpServers).length === 0) {
-        delete next[path]
-      }
     }
   }
   const serialized = JSON.stringify(next)
