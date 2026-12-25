@@ -81,6 +81,31 @@ export const SSH_HOST_SERVER_FAILURE_VALUES = [
   'update_terminals_running',
   'windows_launch_refused',
   'windows_command_line_unsafe',
+  'ssh_session_start',
+  'ssh_exec_timeout',
+  'ssh_session_limit',
+  'contact_lost',
+  'node_download_blocked',
+  'windows_launch_failed',
+  'disk_full',
+  'install_lock_failed',
+  'readiness_failed',
+  'launch_blocked',
+  'tunnel_failed',
+  'pairing_failed',
+  'cancelled',
+  'permission_denied',
+  'file_missing',
+  'timeout',
+  'windows_script_write',
+  'windows_script_exec',
+  'windows_script_marker',
+  'windows_node_prepare',
+  'windows_script_probe',
+  'remote_command_failed',
+  'deploy_unclassified',
+  'conversion_unclassified',
+  'deferral_unclassified',
   'other'
 ] as const
 
@@ -99,6 +124,11 @@ export const SSH_HOST_SERVER_TRANSPORT_VALUES = [
   'unknown'
 ] as const
 
+const WINDOWS_SHELL_EVIDENCE_VALUES = ['mingw_msys', 'powershell_fallback', 'unknown'] as const
+const createWinShell = () => ({
+  windows_shell_evidence: z.enum(WINDOWS_SHELL_EVIDENCE_VALUES).optional()
+})
+
 export const sshHostServerDecidedSchema = lazyZodSchema(() =>
   z
     .object({
@@ -109,6 +139,7 @@ export const sshHostServerDecidedSchema = lazyZodSchema(() =>
       // True when a recorded "orcad can't run here" sent the host to the relay without a try.
       recorded: z.boolean(),
       ...createHostFields(),
+      ...createWinShell(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
     })
     .strict()
@@ -122,6 +153,7 @@ export const sshHostServerConversionSchema = lazyZodSchema(() =>
       refusal: z.enum(SSH_HOST_SERVER_REFUSAL_VALUES),
       failure_code: z.enum(['none', ...SSH_HOST_SERVER_FAILURE_VALUES]),
       ...createHostFields(),
+      ...createWinShell(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
     })
     .strict()
@@ -135,6 +167,7 @@ export const sshHostServerDeployFailedSchema = lazyZodSchema(() =>
       failure: z.enum(['deferred', 'error']),
       failure_code: z.enum(SSH_HOST_SERVER_FAILURE_VALUES),
       ...createHostFields(),
+      ...createWinShell(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
     })
     .strict()
