@@ -14,10 +14,8 @@ import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
 import type { Store } from '../../persistence/loading-store/store'
 import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export'
-import {
-  setWslMoveSavedTextKeeper,
-  runGatedWslMoveDesktopRewritePass
-} from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import { setWslMoveSavedTextKeeper } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-rewrite-step'
 import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
 import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { ensureWslMoveStartupRegisteredInMain } from '../../persistence/moving-wsl-projects/startup/wsl-move-main-registration'
@@ -55,11 +53,13 @@ import {
 import { buildWslMoveShellHistoryBlobs } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-shell-history-blobs'
 import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/process-inspection'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { getWorktreeMirrorDistro } from '../../workspaces/execution-host/project-runtime-git-options'
 import { fullAppWindows, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
+import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -96,6 +96,8 @@ const unsavedEditsKeeper =
       cutover
     )
 
+const isMainWindow = (senderId: number): boolean => mainWindowWebContents()?.id === senderId
+
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
 export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
   setWslMoveReloadableWindows(() =>
@@ -109,14 +111,12 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveHandlers(
     () => app.getPath('userData'),
-    (senderId) => mainWindowWebContents()?.id === senderId,
+    isMainWindow,
     () => createWslMoveDriverDeps(store, runtime, 'user', 'move'),
     () => store.getSettings()
   )
-  registerWslMoveWorktreeRepairHandler(
-    store,
-    (senderId) => mainWindowWebContents()?.id === senderId
-  )
+  registerWslMoveWorktreeRepairHandler(store, isMainWindow)
+  registerWslMoveKeptEditsHandler(store, runtime, () => app.getPath('userData'), isMainWindow)
   registerWslMoveOrchestrator(store, (hostConnect) =>
     createWslMoveDriverDeps(store, runtime, hostConnect, 'move')
   )
@@ -204,7 +204,8 @@ export function createWslMoveDriverDeps(
       repos: store.getRepos(),
       folderWorkspaces: store.getFolderWorkspaces(),
       projectGroups: store.getProjectGroups(),
-      savedTabs: wslMoveOpenableTabs(store)
+      savedTabs: wslMoveOpenableTabs(store),
+      gitDistroOf: (repo) => getWorktreeMirrorDistro(store, repo)
     }),
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),

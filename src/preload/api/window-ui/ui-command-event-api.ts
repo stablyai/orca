@@ -126,6 +126,8 @@ export type UiCommandEventApi = {
   /** `openOnly` comes from the View menu item, which opens but never closes the palette. */
   onToggleWorktreePalette: (callback: (options?: { openOnly?: boolean }) => void) => () => void
   onToggleFloatingTerminal: (callback: () => void) => () => void
+  /** A shortcut press main handled, so the page got no keydown for it. */
+  onWindowShortcutConsumed: (callback: () => void) => () => void
   onTerminalShortcutCaptured: (
     callback: (data: { actionId: KeybindingActionId }) => void
   ) => () => void

@@ -25,6 +25,7 @@ import { lookupPRByNumber } from './pr-number-lookup'
 import { derivePRRefreshData } from './branch-lookup-derived-data'
 import { assemblePRRefreshFoundOutcome } from './pr-refresh-outcome-assembly'
 import { branchHeadKey, getConfiguredPushHead, getTrackedUpstreamHead } from './branch-review-heads'
+import { lookupCheckedOutPR, readCheckedOutPR } from './checked-out-pull-request'
 import {
   createImplicitDefaultBranchPRPolicy,
   shouldHideSettledBranchPR,
@@ -134,7 +135,9 @@ export async function resolvePRForBranchOutcome(input: {
     candidate: PullRequestLookupData | null,
     candidateRepo: OwnerRepo | null
   ) => {
-    if (!candidate || !isMergedImplicitPR(candidate, linkedPRNumber)) {
+    // A checked-out branch already accepts a merged PR only at its exact head.
+    const settled = defaultBranchPRContext.checkedOut != null
+    if (!candidate || settled || !isMergedImplicitPR(candidate, linkedPRNumber)) {
       return false
     }
     // Prefer the actual worktree head; main-repo HEAD can differ for secondary worktrees.
@@ -153,14 +156,13 @@ export async function resolvePRForBranchOutcome(input: {
 
   if (typeof linkedPRNumber === 'number') {
     usedExactNumberLookup = true
-    const exactLookup = await lookupPRByNumber({
+    ;({ data, dataRepo } = await lookupPRByNumber({
       ...lookupOptions,
       number: linkedPRNumber,
       reads: { ...reads, batchSidebar: true }
-    })
-    data = exactLookup.data
-    dataRepo = exactLookup.dataRepo
+    }))
   } else if (branchName) {
+    defaultBranchPRContext.checkedOut = await readCheckedOutPR(defaultBranchPRContext, options)
     // During a rebase (detached HEAD) branch is empty; an empty --head filter makes gh return an arbitrary PR.
     const branchLookup = await lookupPRByBranchName({
       ...implicitLookupOptions,
@@ -208,6 +210,12 @@ export async function resolvePRForBranchOutcome(input: {
         dataHeadRepo = head.headRepo
       }
     }
+    const recorded = await lookupCheckedOutPR(defaultBranchPRContext, data, implicitLookupOptions)
+    if (recorded) {
+      ;({ data, dataRepo } = recorded)
+      dataHeadRepo = headRepo
+      usedExactNumberLookup = true
+    }
   }
   let mergedBranchLookupNumber: number | null = null
   // PR numbers are per repository, so a remembered number is re-read only where it was just hidden.
@@ -223,6 +231,8 @@ export async function resolvePRForBranchOutcome(input: {
     !data &&
     typeof linkedPRNumber !== 'number' &&
     typeof fallbackPRNumber === 'number' &&
+    // The recorded number was already tried in its own repository and refused.
+    fallbackPRNumber !== defaultBranchPRContext.checkedOut?.number &&
     (!trackedRepositoryUnresolved || hiddenFallbackRepo)
   ) {
     usedExactNumberLookup = true

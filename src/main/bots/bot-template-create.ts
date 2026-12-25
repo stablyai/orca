@@ -11,7 +11,7 @@ import {
   type BotPackageApply,
   type BotPackageApplyDeps
 } from './sharing/bot-package-apply'
-import { BOT_TEMPLATE_SKILL_TEXT } from './bot-template-skill-text'
+import { BOT_TEMPLATE_SKILL_TEXT } from './bot-template-skills/bot-template-skill-text'
 
 export type BotTemplateCreateParams = BotCreateParams & {
   fromTemplate: NonNullable<BotCreateParams['fromTemplate']>

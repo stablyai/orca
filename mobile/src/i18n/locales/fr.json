@@ -419,6 +419,14 @@
       "bothUpdated": "Âme et mémoire mises à jour",
       "memoryUpdated": "Mémoire mise à jour"
     },
+    "sessionDivider": {
+      "newAgentSession": "Nouvelle session {{agent}}",
+      "newSession": "Nouvelle session d'agent",
+      "historyNotCarried": "Les messages précédents n'ont pas été repris",
+      "earlierMessages": "Messages précédents",
+      "notCarriedOver": "Non repris",
+      "carriedOver": "Repris"
+    },
     "tidyUp": {
       "tidiedMemory": "Mémoire rangée",
       "changes_one": "{{count}} modification",
@@ -620,6 +628,7 @@
       "signIn": "Se connecter",
       "signInHint": "Ouvre un terminal sur l’ordinateur qui exécute ce chat",
       "forkedFrom": "Branche créée à partir de",
+      "forkedFromSchedules": "Les tâches planifiées sont restées dans la conversation d’origine.",
       "notSignedIn": "{{agent}} n’est pas connecté.",
       "signInAccountHint": "Reconnecte ce compte sur l’ordinateur qui exécute ce chat",
       "signedInSendAgain": "Connecté. Renvoyez votre message.",
@@ -1108,6 +1117,22 @@
       "checks_other": "{{count}} vérifications",
       "last-check": "Dernière vérification de l'objectif"
     },
+    "piGoal": {
+      "label": "Objectif",
+      "statusLabel": "Statut",
+      "objectiveLabel": "Objectif",
+      "usageLabel": "Utilisation",
+      "tokenUsage": "{{used}} / {{budget}} tokens",
+      "status": {
+        "active": "actif",
+        "continuation": "se poursuit",
+        "paused": "suspendu",
+        "resumed": "repris",
+        "cleared": "effacé",
+        "budgetLimited": "budget atteint",
+        "complete": "atteint"
+      }
+    },
     "rewind": {
       "title": "Revenir ici ?",
       "confirmation": "Abandonner ce message et tout ce qui suit ? Le message revient dans le composer pour que vous puissiez le modifier et le renvoyer. Les modifications de fichiers sur le disque sont conservées.",
@@ -1481,7 +1506,11 @@
     "tidyUpOff": {
       "turnedOff_one": "Rangement désactivé : {{count}} rangement a échoué. {{error}}",
       "turnedOff_many": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
-      "turnedOff_other": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}"
+      "turnedOff_other": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
+      "title": "Le rangement est désactivé",
+      "meta_one": "Le dernier rangement a échoué",
+      "meta_other": "Les {{count}} derniers rangements ont échoué",
+      "meta_many": "Les {{count}} derniers rangements ont échoué"
     },
     "mcp": {
       "status": {
@@ -1582,6 +1611,10 @@
     "lookAroundOff": {
       "turnedOff_one": "Exploration désactivée : la dernière tentative ({{count}}) a échoué. Réactivez-la dans les Paramètres.",
       "turnedOff_other": "Exploration désactivée : les {{count}} dernières tentatives ont échoué. Réactivez-la dans les Paramètres.",
+      "title": "Le tour d’horizon est désactivé",
+      "meta_one": "La dernière tentative a échoué",
+      "meta_other": "Les {{count}} dernières tentatives ont échoué",
+      "meta_many": "Les {{count}} dernières tentatives ont échoué",
       "turnedOff_many": "Exploration désactivée : les {{count}} dernières tentatives ont échoué. Réactivez-la dans les Paramètres."
     },
     "sharedHeld": {
@@ -1754,6 +1787,9 @@
       "waitingOnTasks_one": "En attente de la fin de {{count}} tâche en arrière-plan",
       "waitingOnTasks_other": "En attente de la fin de {{count}} tâches en arrière-plan",
       "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan"
+    },
+    "botNotice": {
+      "settings": "Paramètres"
     },
     "question": {
       "fromChat": "Du chat « {{chat}} »",
@@ -2339,7 +2375,6 @@
       "botFold": {
         "ranTimes": "{{count}} exécutions",
         "didNotFinish": "Inachevées : {{count}}",
-        "since": "depuis {{time}}",
         "count": "{{count}} mises à jour",
         "memoryUpdated": "Mémoire mise à jour",
         "toolAdded": "Outil ajouté",
@@ -7384,6 +7419,11 @@
           "copilotNoWslSignIn": "Aucune connexion GitHub Copilot CLI trouvée dans WSL ({{distro}}) — exécutez-y `copilot login`.",
           "copilotUnexpectedUsageResponse": "Réponse inattendue de l’API d’utilisation de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Connexion Copilot CLI trouvée, mais les crédits IA n’ont pas encore pu être lus. Exécutez une commande Copilot CLI ou connectez-vous au même compte avec `gh auth login`.",
+          "copilotCachedGhSignedOut": "Affichage de l’utilisation en cache de Copilot CLI. Connectez-vous avec `gh auth login` pour l’actualiser.",
+          "copilotCachedGhMissing": "Affichage de l’utilisation en cache de Copilot CLI. Installez GitHub CLI et connectez-vous pour l’actualiser.",
+          "copilotCachedGhMismatch": "Affichage de l’utilisation en cache de Copilot CLI pour @{{copilotLogin}}. GitHub CLI est connecté en tant que @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI n’a pas pu actualiser l’utilisation en cache de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Affichage de l’utilisation en cache de Copilot CLI depuis WSL ({{distro}}). Connectez GitHub CLI de Windows en tant que @{{login}} pour l’actualiser.",
           "grokRefreshCancelled": "L’actualisation de l’utilisation de Grok a été annulée.",
           "grokCapabilityCheckFailed": "Échec de la vérification des capacités de Grok CLI",
           "grokUsageTimedOut": "La demande d’utilisation de Grok a expiré",
@@ -7629,7 +7669,8 @@
       "useChatDefaults": "Utiliser les réglages par défaut du chat",
       "requests_many": "{{count}} demandes",
       "tidyEveryDayLine": "Tous les jours après {{time}}",
-      "tidyEveryWeekLine": "Tous les 7 jours après {{time}}"
+      "tidyEveryWeekLine": "Tous les 7 jours après {{time}}",
+      "backToChat": "Retour au chat"
     },
     "newHomeChat": {
       "action": "Nouveau chat principal",
@@ -7676,7 +7717,19 @@
     },
     "connectorOffer": {
       "paused": "En pause jusqu’à ce que {{host}} se connecte à Orca.",
-      "connect": "Connecter {{service}}"
+      "connect": "Connecter {{service}}",
+      "slackWhy": "Écrivez à {{bot}} depuis Slack.",
+      "googleWhy": "Pour que {{bot}} puisse utiliser vos e-mails, votre agenda et vos fichiers.",
+      "linearWhy": "Confiez à {{bot}} des issues Linear.",
+      "githubWhy": "Mentionnez {{bot}} dans les issues et les pull requests.",
+      "ghSignedOut": "GitHub est déconnecté sur {{host}}",
+      "ghRunLogin": "Exécutez-y gh auth login.",
+      "copyCommand": "Copier la commande",
+      "addAccess": "Ajouter l'accès",
+      "addMore": "Donner à {{bot}} plus d'accès à {{service}}",
+      "moreGitHub": "Plus de dépôts ou d'organisations",
+      "moreWorkspaces": "Un autre espace de travail",
+      "connectedCapsule": "{{service}} connecté"
     },
     "groups": {
       "manageMembers": "Gérer les membres",
@@ -10643,5 +10696,17 @@
       "app": "Faire planter l’application"
     },
     "dontSend": "Ne pas envoyer"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Commentaire de {{author}} marqué comme abusif",
+      "duplicate": "Commentaire de {{author}} marqué comme doublon",
+      "lowQuality": "Commentaire de {{author}} marqué comme de faible qualité",
+      "offTopic": "Commentaire de {{author}} marqué comme hors sujet",
+      "outdated": "Commentaire de {{author}} marqué comme obsolète",
+      "resolved": "Commentaire de {{author}} marqué comme résolu",
+      "spam": "Commentaire de {{author}} marqué comme spam",
+      "hidden": "Commentaire masqué de {{author}}"
+    }
   }
 }

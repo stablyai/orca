@@ -9,8 +9,8 @@ import {
   requireBotStore,
   requireStoredBot
 } from './bot-controller-store'
-import { assertBotOwnsHome, botHomeFolder } from './bot-home'
-import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
+import { assertBotOwnsHome, botHomeFolder } from './workspaces/bot-home'
+import { suspendBotOwnSkillsSync } from './skills/bot-own-skills-suspend'
 import { assertBotNotProtected } from './bot-protection'
 
 /** Cleanup a caller needs once the delete's checks pass and before the bot goes. It runs outside

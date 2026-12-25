@@ -114,7 +114,7 @@ export function createReattachPayloadHandlers(
         writeEscapeTail(ctx.connectResult.pendingEscapeTailAnsi)
       }
       // The initial attach backlog can contain bytes already painted by this snapshot.
-      session.setRestoredSnapshotBaseline(
+      session.restoredSnapshot.set(
         ctx.ptyId,
         { seq: ctx.connectResult.snapshotSeq },
         restoredSnapshotPaintsPrintableContent({ data: daemonSnapshotReplay })
@@ -182,7 +182,7 @@ export function createReattachPayloadHandlers(
           writeEscapeTail(modelSnapshot.pendingEscapeTailAnsi)
         }
         // Why: main sampled its delivery backlog with the snapshot; the baseline drops/slices deferred and live chunks the snapshot already covers.
-        session.setRestoredSnapshotBaseline(
+        session.restoredSnapshot.set(
           ctx.ptyId,
           modelSnapshot,
           restoredSnapshotPaintsPrintableContent(modelSnapshot)
