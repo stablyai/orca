@@ -25898,7 +25898,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Impossible de coller le fichier copié. Essayez de le faire glisser dans le terminal."
-      }
+      },
+      "draftRestored": "Brouillon non envoyé restauré dans le chat",
+      "draftChanged": "Le volet ou le brouillon a changé. Rouvrez le menu pour réessayer.",
+      "restoreDraft": "Restaurer le brouillon de chat précédent",
+      "draftCopied": "Texte du brouillon et références de fichiers copiés",
+      "draftCopyFailed": "Impossible de copier le brouillon",
+      "copyPreviousDraft": "Copier le brouillon de chat précédent"
     },
     "settings": {
       "TerminalInteraction": {
@@ -34838,6 +34844,10 @@
         "failedFor": "Impossible de générer une image pour {{name}}.",
         "cancel": "Annuler",
         "cancelRunning": "Annuler la génération",
+        "tryAgain": "Réessayer",
+        "discard": "Abandonner",
+        "unsaved": "Nouvelle image, pas encore enregistrée : {{description}}",
+        "readyFor": "Nouvelle image prête pour {{name}}",
         "signedOut": "{{agent}} n’est pas connecté. Connectez-vous, puis réessayez.",
         "signIn": "Se connecter",
         "signInAgent": "Se connecter à {{agent}}",
@@ -34849,7 +34859,8 @@
         "face": "Générer une image",
         "agent": "Générer avec {{agent}}",
         "setupAgents": "Configurez Codex, Grok ou Antigravity pour générer des images.",
-        "signInForPicture": "Connectez-vous pour générer une image"
+        "signInForPicture": "Connectez-vous pour générer une image",
+        "checking": "Vérification…"
       }
     },
     "linear": {
