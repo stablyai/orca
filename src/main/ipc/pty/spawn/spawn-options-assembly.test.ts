@@ -396,6 +396,49 @@ describe('Claude resume without a transcript (#81800)', () => {
     expect(result.resumeArgvDropped).toBe(true)
   })
 
+  it('strips a never-prompted sequenced resume hidden behind the setup wrapper', async () => {
+    const result = await assemble({
+      launchCommand: `bash -c 'eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'`,
+      env: { ORCA_SEQUENCED_STARTUP_COMMAND: "claude '--resume' 'empty-1'" },
+      args: emptyLaunch
+    })
+
+    expect(result.spawnOptions.command).toBe(`bash -c 'eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'`)
+    expect(result.env?.ORCA_SEQUENCED_STARTUP_COMMAND).toBe('claude')
+    expect(result.resumeArgvDropped).toBe(true)
+  })
+
+  it('keeps a sequenced wrapper resume when the session transcript is present', async () => {
+    const transcript = join(claudeHome, 'projects', '-tmp-repo', 'empty-1.jsonl')
+    mkdirSync(join(claudeHome, 'projects', '-tmp-repo'), { recursive: true })
+    writeFileSync(transcript, '{}\n')
+
+    const result = await assemble({
+      launchCommand: `bash -c 'eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'`,
+      env: { ORCA_SEQUENCED_STARTUP_COMMAND: "claude '--resume' 'empty-1'" },
+      args: {
+        ...emptyLaunch,
+        resumeProviderSession: { key: 'session_id', id: 'empty-1', transcriptPath: transcript }
+      }
+    })
+
+    expect(result.env?.ORCA_SEQUENCED_STARTUP_COMMAND).toBe("claude '--resume' 'empty-1'")
+    expect(result.resumeArgvDropped).toBe(false)
+  })
+
+  it('drops --resume when the command effort differs from the recorded session effort', async () => {
+    const result = await assemble({
+      launchCommand: "claude '--effort' 'low' '--resume' 'empty-1'",
+      args: {
+        ...emptyLaunch,
+        resumeProviderSession: { key: 'session_id', id: 'empty-1', effort: 'high' }
+      }
+    })
+
+    expect(result.spawnOptions.command).toBe("claude '--effort' 'low'")
+    expect(result.resumeArgvDropped).toBe(true)
+  })
+
   it('keeps --resume when the session transcript is present', async () => {
     const transcript = join(claudeHome, 'projects', '-tmp-repo', 'empty-1.jsonl')
     mkdirSync(join(claudeHome, 'projects', '-tmp-repo'), { recursive: true })

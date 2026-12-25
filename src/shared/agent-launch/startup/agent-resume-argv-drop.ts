@@ -50,5 +50,14 @@ export function dropAgentResumeArgvFromCommand(args: {
       return { status: 'dropped', command: base }
     }
   }
+  // Why: Claude may apply a different --effort than resume metadata still records.
+  if (args.agent === 'claude') {
+    for (const suffix of resumeArgvSuffixCandidates(['--resume', locator])) {
+      const base = stripSuffix(command, suffix)
+      if (base !== null && !base.includes(locator)) {
+        return { status: 'dropped', command: base }
+      }
+    }
+  }
   return { status: 'unrecognized' }
 }

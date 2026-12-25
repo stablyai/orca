@@ -146,17 +146,30 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     launchAgent,
     shell
   )
-  const resumeArgvDropped = claudeResume.resumeArgvDropped
-  // Sequenced startup is evaluated by the wrapper, so strip the same missing resume there.
+  let resumeArgvDropped = claudeResume.resumeArgvDropped
+  // Sequenced startup is evaluated by the wrapper, so rewrite the same missing resume there.
   const sequenced = env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-  if (resumeArgvDropped && sequenced && input.args.resumeProviderSession) {
-    const droppedSequenced = dropAgentResumeArgvFromCommand({
-      command: sequenced,
-      agent: 'claude',
-      providerSession: input.args.resumeProviderSession
-    })
-    if (droppedSequenced.status === 'dropped') {
-      env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = droppedSequenced.command
+  if (sequenced && input.args.resumeProviderSession) {
+    if (resumeArgvDropped) {
+      const droppedSequenced = dropAgentResumeArgvFromCommand({
+        command: sequenced,
+        agent: 'claude',
+        providerSession: input.args.resumeProviderSession
+      })
+      if (droppedSequenced.status === 'dropped') {
+        env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = droppedSequenced.command
+      }
+    } else {
+      const sequencedResume = await withClaudeForkResumeFallback(
+        input,
+        sequenced,
+        launchAgent,
+        shell
+      )
+      if (sequencedResume.command && sequencedResume.command !== sequenced) {
+        env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = sequencedResume.command
+      }
+      resumeArgvDropped = sequencedResume.resumeArgvDropped
     }
   }
   const mcp = await withSpawnTerminalMcpServers(input, {
