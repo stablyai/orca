@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { createBotGroup, createBotGroupThread } from './bot-group-membership'
-import { readBotGroup } from '../bot-group-delivery'
+import { readBotGroup } from './bot-group-delivery'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { setup, room as recoveryRoom } from './bot-group-recovery.test-fixture'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -14,7 +14,7 @@ const startedSessions = vi.hoisted(() => ({
   byId: new Map<string, string>()
 }))
 
-vi.mock('../bot-chat-session', async (load) => ({
+vi.mock('../chats/bot-chat-session', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   startBotSession: async (_runtime: unknown, bot: Bot, opts?: { sessionId?: string }) => {
     const id = opts?.sessionId ?? `bot-group-member-test-${++startedSessions.count}`

@@ -32,7 +32,7 @@ import {
   LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import type { RpcContext } from '../../core'
-import type { BotNeedsYouCounts } from '../../../../../shared/bots/bot-change-scope'
+import type { BotNeedsYouCounts } from '../../../../../shared/bots/core/bot-change-scope'
 import { needsLegacyBotCounts } from '../bots-list-facts'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {

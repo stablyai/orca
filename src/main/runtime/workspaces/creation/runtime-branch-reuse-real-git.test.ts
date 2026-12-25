@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 
 import { tmpdir } from 'node:os'
 
@@ -7,11 +7,15 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
+import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
-import { exactNameLateCollision } from '../../../workspaces/creation/worktree-create-exact-name'
+import {
+  exactNameLateCollision,
+  isRefusedWorktreeAdd
+} from '../../../workspaces/creation/worktree-create-exact-name'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 import { WorktreeCreate } from '../../../../shared/rpc-contract/workspaces/worktree-create-params'
 import { buildManagedWorktreeCreateArgs } from '../../rpc/methods/workspaces/worktree-create-args'
@@ -188,6 +192,16 @@ describe('explicit branch reuse with real Git', () => {
       expect(await git(f.repoPath, 'config', `branch.${f.branch}.merge`)).toBe('refs/heads/main')
     }
   )
+
+  it('keeps a branch reused from a second remote publishing to origin', async () => {
+    const f = await fixture('upstream')
+    await git(f.repoPath, 'remote', 'add', 'origin', f.repoPath)
+    await git(f.repoPath, 'branch', f.branch)
+    const { worktreePath, checkoutExistingBranch } = await f.create()
+    expect(checkoutExistingBranch).toBe(true)
+    const runGit = (args: string[]) => gitExecFileAsync(args, { cwd: worktreePath })
+    expect(await resolveConfiguredGitPushTarget(runGit)).toEqual({ kind: 'first-publish' })
+  })
 })
 
 describe('exact-name create with real Git', () => {
@@ -231,6 +245,34 @@ describe('exact-name create with real Git', () => {
     expect(
       (await git(f.repoPath, 'worktree', 'list', '--porcelain')).match(/^worktree /gm)
     ).toHaveLength(1)
+  })
+})
+
+describe('refused worktree add with real Git', () => {
+  const failedAdd = (repoPath: string, worktreePath: string, branch: string) =>
+    addWorktree(repoPath, worktreePath, branch, 'main').then(
+      () => expect.unreachable('the add should fail'),
+      (error: unknown) => error
+    )
+
+  it('separates an add refused by an existing folder or branch from a failed own checkout', async () => {
+    const f = await fixture()
+    const foreign = join(f.root, 'foreign')
+    await mkdir(foreign)
+    await writeFile(join(foreign, 'notes.txt'), 'theirs')
+    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, foreign, 'fresh'))).toBe(true)
+
+    await git(f.repoPath, 'branch', 'taken')
+    const free = join(f.root, 'free')
+    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, free, 'taken'))).toBe(true)
+
+    const hooks = join(f.root, 'hooks')
+    await mkdir(hooks)
+    await writeFile(join(hooks, 'post-checkout'), '#!/bin/sh\nexit 255\n', { mode: 0o755 })
+    await git(f.repoPath, 'config', 'core.hooksPath', hooks)
+    const own = join(f.root, 'own')
+    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, own, 'hooked'))).toBe(false)
+    await expect(runtimePathExists(own)).resolves.toBe(true)
   })
 })
 

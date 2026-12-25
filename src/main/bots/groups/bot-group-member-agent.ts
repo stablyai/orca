@@ -1,5 +1,5 @@
 import { isBotAgent, type BotAgent } from '../../../shared/bot-types'
-import type { BotGroup, BotGroupMember } from '../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupMember } from '../../../shared/bots/groups/bot-group'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botSessionAgent } from '../turns/bot-preamble'
 

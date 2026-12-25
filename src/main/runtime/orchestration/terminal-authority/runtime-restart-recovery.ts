@@ -191,7 +191,8 @@ export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabas
   }
 
   protected failLostRestartWorker(dispatchId: string): void {
-    const dispatch = this.getExistingOrchestrationDb()?.getDispatchContextById(dispatchId)
+    const dispatch =
+      this.getExistingOrchestrationDb()?.dispatches.getDispatchContextById(dispatchId)
     const incarnation = dispatch?.process_incarnation ?? ''
     const worker = {
       dispatchId,

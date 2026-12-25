@@ -43,7 +43,8 @@ import {
   wslMoveIsWaiting
 } from './wsl-move-orchestrator-transitions'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
-import { settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
+import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
+import { userPresent } from './wsl-move-orchestrator-away'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
 export type WslMoveOrchestratorStepContext = {
@@ -241,6 +242,11 @@ export async function runWslMoveOrchestratorStep(
   if (!mayStartWslMove(record, trigger, now(), ports.appVersion)) {
     return
   }
+  const own = trigger !== 'user' && !record.userAsked
+  const here = { ports, record, changedUnder, commit, apply }
+  if (own && (await endsWithNothingToMove(here, distro))) {
+    return
+  }
   // Only an explicit user action may wake a distro; every other step needs it running.
   // A timer step never connects either (connecting can hold a running distro up), except the
   // re-check of a move that waits (for the user, busy work or a retry): its host may be down or idle.
@@ -252,7 +258,6 @@ export async function runWslMoveOrchestratorStep(
   }
   // Orca's own move sleeps the user's terminals: never while they are at the computer. Before the
   // host is touched or an attempt is spent; the caller checks again later.
-  const own = trigger !== 'user' && !record.userAsked
   const present = own ? userPresent(ports) : undefined
   if (present) {
     return present
@@ -338,14 +343,6 @@ export async function runWslMoveOrchestratorStep(
     commit(prepared ? settled : next, result, prepared)
   }
   return undefined
-}
-
-/** Why Orca's own move waits, or nothing when the user is away and it may go ahead. */
-function userPresent(
-  ports: Pick<WslMoveOrchestratorPorts, 'presence'>
-): WslMoveOrchestratorStepEnd {
-  const presence = ports.presence()
-  return presence === 'away' ? undefined : { away: presence }
 }
 
 const FAILURES: Record<string, WslMoveNewHostFailure> = {

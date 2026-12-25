@@ -149,7 +149,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
 
   /** A Restart's Codex replacement waits (bounded) for the stopped Codex's exit, then resumes on the
    *  selected account, as a window's replacing spawn does after its awaited stop. */
-  protected override async startRestoredPaneTerminal(
+  protected async startRestoredPaneTerminal(
     target: RestoredPane,
     plan: RestoredPaneStartPlan,
     { replacesPtyId, ...trigger }: RestoredPaneTrigger
@@ -166,7 +166,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       : undefined
     try {
       return await startPaneBehindLaunch(this, target, trigger, () =>
-        super.startRestoredPaneTerminal(target, plan, trigger)
+        this.materializeRestoredPane(target, plan, trigger)
       )
     } finally {
       releaseAccountRestart?.()
@@ -263,7 +263,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       return undefined
     }
     try {
-      return this._orchestrationDb.getActiveDispatchForPane(paneKey)?.id ?? null
+      return this._orchestrationDb.dispatchLookup.getActiveDispatchForPane(paneKey)?.id ?? null
     } catch {
       // A dispatch visible at restart still vetoes the move.
       return null

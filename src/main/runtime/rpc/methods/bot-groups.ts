@@ -9,7 +9,7 @@ import {
   BotGroupNewThread,
   BotGroupRenameThread,
   BotGroupReorder
-} from '../../../../shared/bots/bot-group'
+} from '../../../../shared/bots/groups/bot-group'
 import { discoverStoredBotGroups } from '../../../bots/groups/bot-group-runtime-registry'
 import { withGroupMemberAgents } from '../../../bots/groups/bot-group-member-agent'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'

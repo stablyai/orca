@@ -90,17 +90,21 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
     })
   })
   const executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
-  const hostFor = (id: string, path: string) => ({
-    getRuntimeId: () => 'local',
-    requireStore: () => store,
-    resolveRuntimeFileTarget: async () => ({
+  const hostFor = (id: string, path: string) => {
+    const resolveTarget = async () => ({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests use only id and path.
       worktree: { id, path } as ResolvedRuntimeFileWorktree,
       executionHostId
-    }),
-    openFile: async () => undefined,
-    openDiff: async () => undefined
-  })
+    })
+    return {
+      getRuntimeId: () => 'local',
+      requireStore: () => store,
+      resolveRuntimeFileTarget: resolveTarget,
+      resolveRuntimeGitTarget: resolveTarget,
+      openFile: async () => undefined,
+      openDiff: async () => undefined
+    }
+  }
 
   const botHost = hostFor('folder:bot', botHome)
   const watches = new RuntimeFileWatches(botHost)

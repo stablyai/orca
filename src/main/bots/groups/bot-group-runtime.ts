@@ -9,13 +9,13 @@ import type {
   BotGroupRenameThread,
   BotGroupSend,
   BotGroupUpdate
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import type {
   StructuredMailboxPointerHost,
   StructuredMailOwner
 } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { botGroupRoomMembers, isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
@@ -40,7 +40,7 @@ import {
   deliverTurn,
   sendBotGroupMessage,
   type SendBotGroupMessageOptions
-} from '../bot-group-delivery'
+} from './bot-group-delivery'
 import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../../shared/bots/groups/bot-group-transcript'
@@ -56,7 +56,7 @@ import {
   recordGroupWorker,
   reserveGroupMailTurn,
   type GroupPeerScope
-} from '../bot-group-peer-requests'
+} from './bot-group-peer-requests'
 import { groupAnswerTurn, saveGroupPeerAnswer } from './bot-group-peer-answer'
 import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import { botGroupRoomChat } from './bot-group-automation-run'

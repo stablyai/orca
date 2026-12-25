@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   runtimeEnvironment,
@@ -6,6 +7,7 @@ import {
 } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
 import { useAppStore } from '@/store/index'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
@@ -18,7 +20,7 @@ import {
   withHostCatalogIdentity
 } from '@/store/host-catalog/host-catalog-fence'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
-import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
+import { reopenClosedUnsavedFiles, showClosedUnsavedFilesToast } from './closed-unsaved-files-toast'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
@@ -83,9 +85,10 @@ beforeEach(() => {
   created.length = 0
   files.clear()
   main.refusals = null
+  registerSessionWriteFlush(async () => {})
   vi.stubGlobal('window', {
     api: {
-      session: {},
+      session: { flush: async () => {} },
       fs: {
         stat: async ({ filePath }: { filePath: string }) => ({ size: files.get(filePath) }),
         deletePath: async ({ targetPath }: { targetPath: string }) => void files.delete(targetPath)
@@ -96,6 +99,8 @@ beforeEach(() => {
     dispatchEvent: () => true
   })
   useAppStore.setState({
+    hydrationSucceeded: true,
+    workspaceSessionReady: true,
     repos: [repo('here', 'local'), repo('there', SERVER)],
     worktreesByRepo: {
       here: ['/main', '/other'].map((path) =>
@@ -238,14 +243,21 @@ const besideItsFile = {
   strandedDrafts: [draft('waiting')]
 }
 it.each([
-  ['beside its file while nothing runs', [], besideItsFile],
-  ['beside its file while a terminal runs', ['pty'], besideItsFile],
-  ['alone while a terminal runs', ['pty'], draft('waiting')]
+  ['a waiting text once, saved beside its file while nothing runs', [], besideItsFile, true],
+  [
+    'a waiting text once, saved beside its file while a terminal runs',
+    ['pty'],
+    besideItsFile,
+    true
+  ],
+  ['a waiting text once, saved alone while a terminal runs', ['pty'], draft('waiting'), true],
+  ['no copy of a text its own tab holds', ['pty'], draft('typed in a tab'), false]
 ])(
-  'opens a waiting text once in a second window that reads its workspace again at startup, saved %s',
-  async (_, ptyIds, savedFile) => {
+  'opens in a second window that reads its workspace again at startup %s',
+  async (_, ptyIds, savedFile, isWaiting) => {
     const ws = 'here::/other'
     useAppStore.setState({
+      workspaceSessionReady: false,
       tabsByWorktree: { [ws]: [makeTab({ id: 'term', worktreeId: ws })] },
       ptyIdsByTabId: { term: ptyIds }
     })
@@ -270,7 +282,7 @@ it.each([
     )
     // Without an active workspace an earlier test's subscription does not open it first.
     useAppStore.setState({ activeWorktreeId: null })
-    useAppStore.setState({ strandedEditorDrafts: { [ws]: [draft('waiting')] } })
+    useAppStore.setState({ strandedEditorDrafts: isWaiting ? { [ws]: [draft('waiting')] } : {} })
     recoverStrandedEditorDrafts()
     useAppStore.setState({ activeWorktreeId: 'here::/main' })
     await settle()
@@ -279,8 +291,8 @@ it.each([
     await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
     await settle()
     rehydrator.dispose()
-    expect(created).toEqual(['/other'])
-    expect(recovered()).toMatchObject({ waiting: ws })
+    expect(created).toEqual(isWaiting ? ['/other'] : [])
+    expect(recovered()).toMatchObject(isWaiting ? { waiting: ws } : {})
   }
 )
 
@@ -316,6 +328,30 @@ it('counts a file whose tab was refused as not reopened', async () => {
   const failed = reopenClosedUnsavedFiles([file])
   await nextRefusal(refusals)
   expect(await failed).toEqual([file])
+})
+
+it('tells main which text the notice of a missing workspace reopened', async () => {
+  const save = vi.fn(async () => {})
+  Object.assign(window.api.session, { savePureClientDesktopOverlay: save })
+  const warning = vi.spyOn(toast, 'warning').mockReturnValue('notice')
+  const dismiss = vi.spyOn(toast, 'dismiss').mockReturnValue('notice')
+  const file = { fileId: 'gone', filePath: '/old/a.ts', content: 'text' }
+  showClosedUnsavedFilesToast([{ ...file, draft: draft('text', 'server') }], 'gone', 0)
+  const action = warning.mock.calls[0]?.[1]?.action
+  if (!action || typeof action !== 'object' || !('onClick' in action)) {
+    throw new Error('The notice has no Reopen')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the action only calls preventDefault
+  action.onClick({ preventDefault: () => {} } as Parameters<typeof action.onClick>[0])
+  await vi.waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'server',
+      expect.objectContaining({ draftsRecovered: { 'unused\0/old/a.ts': ['text'] } })
+    )
+  )
+  await vi.waitFor(() => expect(dismiss).toHaveBeenCalled())
+  warning.mockRestore()
+  dismiss.mockRestore()
 })
 
 it('leaves a refused try its file once something else wrote to it', async () => {
@@ -365,4 +401,14 @@ it('leaves the text to the window that took the workspace, and once it is back o
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
   expect(recovered()).toMatchObject({ 'still saved': ws })
   expect(created).toEqual(['/srv'])
+})
+
+it('opens a text once when its list is read again while it opens', async () => {
+  const text = draft('typed')
+  useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [text] } })
+  recoverStrandedEditorDrafts()
+  useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [{ ...text }] } })
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  await vi.dynamicImportSettled()
+  expect(created).toEqual(['/other'])
 })

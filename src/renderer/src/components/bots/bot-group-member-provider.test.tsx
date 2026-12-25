@@ -2,8 +2,8 @@
 import { renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroupMessage } from '../../../../shared/bots/bot-group'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import type { BotGroupMessage } from '../../../../shared/bots/groups/bot-group'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import { useBotGroupReaders } from './groups/use-bot-group-readers'
 
 it('prefers member.agent over bot.agent and mis-stamped turns, and falls back to turn.agent on older hosts', () => {
