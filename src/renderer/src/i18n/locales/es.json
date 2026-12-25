@@ -23096,7 +23096,8 @@
         "unverifiable": "No se pudo comprobar {{value0}}: {{value1}}",
         "unresolved": "No se pudo resolver {{value0}} en este espacio de trabajo",
         "folderUnavailable": "Este equipo no puede abrir la carpeta {{value0}}",
-        "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca"
+        "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca",
+        "movedProjectUnavailable": "{{project}} se movió a {{distro}}, pero Orca no lo encuentra allí."
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}} % usados",
