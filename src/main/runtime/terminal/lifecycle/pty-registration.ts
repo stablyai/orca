@@ -99,6 +99,7 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithInvalida
         )
       }
     }
+    this.resetStateLeftByExitedProcess(ptyId)
     if (this.ptyLivenessVerdictByPtyId.delete(ptyId)) {
       this.terminalIdentity.handleTouches.touchPty(ptyId)
     }

@@ -36,6 +36,7 @@ const READY_TITLE = {
 }
 /** Orca's own title at the end of a turn, which the tab keeps after the agent exits. */
 const SAVED_READY_TITLE = { codex: 'Codex ready', antigravity: 'Antigravity ready' }
+const CODEX_HEADER = '>_ OpenAI Codex (v0.150.0)\r\nmodel: gpt-5\r\ndirectory: ~/repo\r\n'
 const SIBLING_LEAF_ID = '33333333-3333-4333-8333-333333333333'
 
 /** With the switch on, main owns the pane, so main starts every slept-pane wake itself. */
@@ -135,17 +136,19 @@ describe('main wakes a slept pane it owns', () => {
   })
 
   it.each([
-    ['codex', false],
-    ['antigravity', false],
-    ['codex', true]
+    ['codex', 'nothing more', {}],
+    ['antigravity', 'nothing more', {}],
+    ['codex', 'a reset sequence', { resetsSequence: true }],
+    ['codex', 'output before it', { printsFirst: true }],
+    ['codex', "the old agent's ready screen", { oldScreen: CODEX_HEADER }]
   ] as const)(
-    'holds a %s wake under its old terminal id until the resumed agent itself is ready (printed before the spawn reply: %s)',
-    async (agent, printsFirst) => {
+    'holds a %s wake under its old terminal id until the resumed agent itself is ready (spawn reply with %s)',
+    async (agent, _reply, { oldScreen, ...resumed }: ResumedStart & { oldScreen?: string }) => {
       const slept = await agentSleptPane(
         { agent },
-        { launchAgent: agent, tabTitle: SAVED_READY_TITLE[agent] }
+        { launchAgent: agent, tabTitle: SAVED_READY_TITLE[agent], oldScreen }
       )
-      resumeUnderOldTerminalId(slept.runtime, agent, printsFirst)
+      resumeUnderOldTerminalId(slept.runtime, agent, resumed)
       let settled = 0
       const wake = Promise.resolve(
         slept.runtime.wakeSleptAgentHandle(slept.handle, { timeoutMs: 5_000 })
@@ -230,8 +233,14 @@ async function agentSleptPane(
   {
     keepSleepRow = false,
     launchAgent,
-    tabTitle
-  }: { keepSleepRow?: boolean; launchAgent?: TuiAgent; tabTitle?: string } = {}
+    tabTitle,
+    oldScreen
+  }: {
+    keepSleepRow?: boolean
+    launchAgent?: TuiAgent
+    tabTitle?: string
+    oldScreen?: string
+  } = {}
 ) {
   const db = createDatabase('orca-slept-main-wake-')
   const rows: AgentStatusIpcPayload[] = []
@@ -240,6 +249,9 @@ async function agentSleptPane(
     launchAgent
   })
   await driveToLiveIdle(runtime)
+  if (oldScreen) {
+    runtime.onPtyData(PTY_ID, oldScreen, 1)
+  }
   const handle = runtime.getTerminalHandleForPaneKey(PANE_KEY)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slept-pane paths read only paneKey, receivedAt and paneSleep.
   rows.push({
@@ -323,18 +335,23 @@ function recordStarts(runtime: Awaited<ReturnType<typeof createRuntime>>['runtim
   return starts
 }
 
-/** Main's resume as the daemon answers it: the pane's own terminal id again, under a new process. */
+type ResumedStart = { printsFirst?: boolean; resetsSequence?: boolean }
+
+/** Main's resume after Agent Sleep: the pane's own terminal id again, under a new process. The
+ *  daemon answers from its cold-restore cache, with no `providerSequence`; other starts send a reset. */
 function resumeUnderOldTerminalId(
   runtime: Awaited<ReturnType<typeof createRuntime>>['runtime'],
   agent: TuiAgent,
-  printsFirst = false
+  { printsFirst = false, resetsSequence = false }: ResumedStart = {}
 ): void {
   runtime.startRestoredPane = async (pane) => {
     const name = runtime.sleptAgents.handleForSpawn(`${pane.tabId}:${pane.leafId}`)!
     if (printsFirst) {
       runtime.onPtyData(PTY_ID, '\r\n', 2)
     }
-    runtime.synchronizePtyOutputSequenceFromProvider(PTY_ID, { value: 0, generation: 'reset' }, 0)
+    if (resetsSequence) {
+      runtime.synchronizePtyOutputSequenceFromProvider(PTY_ID, { value: 0, generation: 'reset' }, 0)
+    }
     registerBoundPty(runtime, PTY_ID, WORKTREE_ID, null, {
       tabId: TAB_ID,
       leafId: LEAF_ID,
