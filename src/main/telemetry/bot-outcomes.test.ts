@@ -149,17 +149,17 @@ async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean
   const s = { ...getDefaultSettings('/home'), workspaceCleanupPolicy: mkPol(botRule) }
   const [bots, getRepos] = [hasBot ? [makeTestBot({ id: 'b1' })] : [], vi.fn(() => [repo])]
   const st = O({ getRepos, getProjects: () => [] }, { getBots: () => bots, getSettings: () => s })
-  let onEv: ((e: unknown) => void) | undefined
+  const onEvs = new Set<(e: unknown) => void>()
   const onScan = () => {
     if (flip) {
       s.workspaceCleanupPolicy = mkPol(!botRule)
-      onEv?.({ type: 'settingsChanged', keys: ['workspaceCleanupPolicy'] })
+      onEvs.forEach((fn) => fn({ type: 'settingsChanged', keys: ['workspaceCleanupPolicy'] }))
     }
     getRepos.mockClear()
     return rej('scan broke')()
   }
   const rt = O(
-    { onClientEvent: (fn: (e: unknown) => void) => ((onEv = fn), () => {}) },
+    { onClientEvent: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn)) },
     { notifyWorkspaceCleanupRunFinished: () => {}, getWorktreePs: onScan }
   )
   const rnr = new WorkspaceCleanupRunner({
