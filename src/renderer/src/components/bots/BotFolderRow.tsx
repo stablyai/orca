@@ -25,7 +25,7 @@ import {
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useFolderAttention, type FolderReview } from './bot-folder-attention'
+import { useFolderAttention, type BotAskPanes, type FolderReview } from './bot-folder-attention'
 import { saveFolders, toggleBotFolder } from './bot-folder-storage'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
 import { cn } from '@/lib/class-names'
@@ -37,6 +37,7 @@ import { saveBotPins } from './bot-pins'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
 import { SectionHeaderCollapseAffordance } from '@/components/sidebar/worktree-list/rows/SectionHeaderCollapseAffordance'
 import type { useBotSidebarList } from './use-bot-sidebar-list'
+import { BotFolderNeedsYou } from './BotFolderNeedsYou'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
@@ -115,40 +116,24 @@ function FolderSize({ members }: { members: Entry[] }) {
   return <span className="truncate">{botFolderSizeLabel(members, t)}</span>
 }
 
-/** A folded folder's second line: what waits on the owner, as a bot's line says it, else its size. */
-function FoldedLine({
+function PinnedNeedsYou({
   members,
-  asking = members,
   permissions,
-  onReview,
-  pinned = false
+  onReview
 }: {
   members: Entry[]
-  /** Those whose decisions no separate pinned row shows. */
-  asking?: Entry[]
-  permissions: ReadonlySet<string>
+  permissions: BotAskPanes
   onReview: (review: FolderReview, pinned?: boolean) => void
-  pinned?: boolean
 }) {
   const t = useTranslate()
-  const { count, waiting } = useFolderAttention(asking, permissions, pinned)
-  if (!count) {
-    return pinned ? null : <FolderSize members={members} />
-  }
-  return (
-    <button
-      type="button"
-      className="min-w-0 cursor-pointer truncate rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      onClick={(event) => {
-        event.stopPropagation()
-        onReview(waiting(), pinned)
-      }}
-    >
-      {count === 1
-        ? t('bots.folders.one', '1 needs you')
-        : t('bots.folders.many', '{{count}} need you', { count })}
-    </button>
-  )
+  const { count, waiting } = useFolderAttention(members, permissions, true)
+  return count ? (
+    <BotFolderNeedsYou
+      name={t('auto.components.sidebar.worktree.list.groups.4aeefc5996', 'Pinned')}
+      count={count}
+      onPress={() => onReview(waiting(), true)}
+    />
+  ) : null
 }
 
 /** Heads the pinned rows. Folded, it says how many pins it holds and what waits on the owner. */
@@ -178,9 +163,7 @@ export function BotPinnedHeader({
         {folded && <span className="tabular-nums">{listed.length}</span>}
         <SectionHeaderCollapseAffordance collapsed={folded} highlightOnRowHover onToggle={toggle} />
       </button>
-      {folded && (
-        <FoldedLine members={reached} permissions={permissions} onReview={onReview} pinned />
-      )}
+      {folded && <PinnedNeedsYou members={reached} permissions={permissions} onReview={onReview} />}
     </div>
   )
 }
@@ -195,7 +178,7 @@ export function BotFolderRow({
   showFilterHint = true
 }: {
   row: FolderRow<Entry>
-  permissions: ReadonlySet<string>
+  permissions: BotAskPanes
   onReview: (review: FolderReview) => void
   onPointerDown?: PointerEventHandler<HTMLElement>
   dragging: boolean
@@ -208,6 +191,15 @@ export function BotFolderRow({
   const own = menu?.pins?.own
   const separate = own ? members.filter(({ id }) => own.has(id)) : []
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
+  // Open or folded, so its controls keep their place as it folds.
+  const attention = useFolderAttention(asking, permissions)
+  const needsYou = attention.count ? (
+    <BotFolderNeedsYou
+      name={folder.name}
+      count={attention.count}
+      onPress={() => onReview(attention.waiting())}
+    />
+  ) : null
   const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
   const dragMembers =
     elsewhere.size > 0 ? members.filter(({ id }) => !elsewhere.has(id)) : undefined
@@ -267,9 +259,8 @@ export function BotFolderRow({
                 row={row}
                 tree={tree}
                 unread={unread}
-                permissions={permissions}
                 asking={asking}
-                onReview={onReview}
+                needsYou={needsYou}
                 onKeyDown={(event) => movePinByKey(event, menu?.pins ?? null, row.id)}
                 menu={options}
                 dragMemberCount={dragMembers?.length}
@@ -311,19 +302,11 @@ export function BotFolderRow({
                           dragMembers && 'in-data-[worktree-sidebar-drag-preview]:hidden'
                         )}
                       >
-                        {folder.folded ? (
-                          <FoldedLine
-                            members={members}
-                            asking={asking}
-                            permissions={permissions}
-                            onReview={onReview}
-                          />
-                        ) : (
-                          <FolderSize members={members} />
-                        )}
+                        <FolderSize members={members} />
                       </div>
                     </>
                   }
+                  badge={needsYou}
                   menu={options}
                 >
                   <button

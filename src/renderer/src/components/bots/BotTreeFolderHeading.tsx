@@ -1,11 +1,8 @@
 import { useId, type CSSProperties, type KeyboardEventHandler, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, CircleAlert, Folder } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ChevronDown, ChevronRight, Folder } from 'lucide-react'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { FolderGlyph } from './BotFolderMenu'
-import { useFolderAttention, type FolderReview } from './bot-folder-attention'
 import { botFolderSizeLabel } from './bot-folder-size-label'
 import { BotTreeFolderFaces } from './BotTreeFolderFaces'
 import type { FolderRow } from './bot-sidebar-folders'
@@ -16,9 +13,8 @@ export function BotTreeFolderHeading({
   row,
   tree,
   unread,
-  permissions,
   asking,
-  onReview,
+  needsYou,
   onKeyDown,
   menu,
   dragMemberCount
@@ -26,9 +22,8 @@ export function BotTreeFolderHeading({
   row: FolderRow<Entry>
   tree: BotSidebarTree
   unread: boolean
-  permissions: ReadonlySet<string>
   asking: readonly Entry[]
-  onReview: (review: FolderReview) => void
+  needsYou: ReactNode
   onKeyDown: KeyboardEventHandler<HTMLButtonElement>
   menu: ReactNode
   dragMemberCount?: number
@@ -79,12 +74,10 @@ export function BotTreeFolderHeading({
           </span>
         )}
       </button>
-      {folder.folded && (
-        <div className={cn('contents', hideInDragPreview)}>
-          <TreeFolderAttention members={asking} permissions={permissions} onReview={onReview} />
-          <BotTreeFolderFaces folderId={folder.id} members={asking} tree={tree} />
-        </div>
-      )}
+      <div className={cn('contents', hideInDragPreview)}>
+        {needsYou}
+        {folder.folded && <BotTreeFolderFaces folderId={folder.id} members={asking} tree={tree} />}
+      </div>
       <div className="shrink-0 can-hover:w-0 can-hover:overflow-hidden can-hover:group-hover/bot-tree-folder:w-auto can-hover:focus-within:w-auto can-hover:has-[[data-state=open]]:w-auto">
         {menu}
       </div>
@@ -106,44 +99,5 @@ export function BotTreeFolderHeading({
         </span>
       </span>
     </>
-  )
-}
-
-function TreeFolderAttention({
-  members,
-  permissions,
-  onReview
-}: {
-  members: readonly Entry[]
-  permissions: ReadonlySet<string>
-  onReview: (review: FolderReview) => void
-}) {
-  const t = useTranslate()
-  const { count, waiting } = useFolderAttention(members, permissions)
-  if (!count) {
-    return null
-  }
-  const label =
-    count === 1
-      ? t('bots.folders.one', '1 needs you')
-      : t('bots.folders.many', '{{count}} need you', { count })
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost-muted"
-          size="icon-xs"
-          aria-label={label}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation()
-            onReview(waiting())
-          }}
-        >
-          <CircleAlert className="text-status-warning-text" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   )
 }
