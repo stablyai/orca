@@ -57,7 +57,7 @@ export function resolveAcpTurnOwnership(
   // Host command IDs cannot join provider-keyed turns, even when their late frames outlive `last`.
   const settledCommand =
     owner.turn?.startsWith('compact:') === true && prompts.current?.turn !== owner.turn
-  const compacting = prompts.compacting(owner.turn) !== undefined
+  const compacting = prompts.compacting(owner.turn)
   const turn = compacting || settledCommand ? undefined : owner.turn
   const drop = ownership.messages.rejection(update, owner, sessionId, turn)
   if (drop) {
@@ -73,7 +73,7 @@ export function finishAcpRootNotification(input: {
   params: unknown
   at: number
   turn: string | undefined
-  ownerTurn: string | undefined
+  compacting: ReturnType<AcpPromptTurns['compacting']>
   settledCommand: boolean
   standard: SessionNotification | undefined
   update: SessionUpdate | undefined
@@ -87,17 +87,25 @@ export function finishAcpRootNotification(input: {
   ) => ProviderTimelineEvent[]
   endTurn: (turn: string, ending: AcpTurnEnding) => ProviderTimelineEvent[]
 }): ProviderTimelineEvent[] {
-  const { method, params, at, turn, ownerTurn, settledCommand, standard, update, extension, join } =
-    input
+  const {
+    method,
+    params,
+    at,
+    turn,
+    compacting,
+    settledCommand,
+    standard,
+    update,
+    extension,
+    join
+  } = input
   const { events, prompts, failures, emitStandardUpdate, endTurn } = input
-  const absorbed = settledCommand ? [] : prompts.absorb(ownerTurn, extension, update, join)
+  const frame = { turn, at, standard, update, extension, join }
+  const absorbed = settledCommand ? [] : prompts.absorb(compacting, frame)
   if (absorbed) {
     return [...events, ...absorbed]
   }
-  const failure = failures.resolveNotification(
-    { turn, at, standard, update, extension, join },
-    emitStandardUpdate
-  )
+  const failure = failures.resolveNotification(frame, emitStandardUpdate)
   events.push(...failure.events)
   if (failure.handled) {
     return events

@@ -1,4 +1,4 @@
-// The epoch rules of the edge-native director's assign (director-removal.md §3). The host's object
+// The epoch rules of the edge-native director's assign. The host's object
 // is its placement: it keeps its assignment epoch across asks and bumps it only when the URL it
 // hands out changes (front door <-> edge), so a desktop holding the old epoch gets WRONG_CELL at
 // hello and re-asks, and a phone's invite move (which needs a strictly newer epoch) can follow.

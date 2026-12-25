@@ -92,6 +92,7 @@ export class AcpTimelineTranslator {
 
   dispose(): void {
     this.failures.provisional.dispose()
+    this.prompts.dispose()
     this.ownership.dispose()
     this.children.dispose()
     this.backgroundTasks.clear()
@@ -238,7 +239,7 @@ export class AcpTimelineTranslator {
     const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
     this.agentTurns.commitWake(turn, events.length > 0)
     this.ownership.messages.observe(owner.turn, update)
-    events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, compacting))
+    events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, !!compacting))
     if (extension?.backgroundTasks || extension?.subagents) {
       events.push(...this.backgroundWait.sync(this.activeTurn))
     }
@@ -247,7 +248,7 @@ export class AcpTimelineTranslator {
       params,
       at,
       turn,
-      ownerTurn: owner.turn,
+      compacting,
       settledCommand,
       standard,
       update,

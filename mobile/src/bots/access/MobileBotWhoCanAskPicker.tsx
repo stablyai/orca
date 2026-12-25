@@ -105,6 +105,7 @@ export function MobileBotWhoCanAskPicker(props: {
         key={member.id}
         leading={<MobileWhoCanAskMemberFace member={member} />}
         title={whoCanAskName(member)}
+        wrapTitle={member.kind === 'group'}
         subtitle={handleLine(member.name, handle)}
         selected={on}
         accessibilityRole="checkbox"

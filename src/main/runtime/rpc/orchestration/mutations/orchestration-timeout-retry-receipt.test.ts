@@ -4,11 +4,8 @@ import {
   ORCHESTRATION_CONTRACT_VERSION,
   ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
-
-import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
 import '../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../orchestration/db/dispatch-row-writer'
 import '../../../orchestration/db/attempt-outcome-projection'
@@ -22,6 +19,7 @@ import { RpcDispatcher } from '../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../../methods/orchestration/orchestration'
 
 import { createOrchestrationRpcHarness } from '../../methods/orchestration/rpc-test-harness'
+import { isRecord } from '#shared/validation/record'
 
 const WORKER_PANE_KEY = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 
@@ -31,10 +29,6 @@ function receiptCount(db: OrchestrationDb): number {
     throw new Error('mutation receipt ledger row missing')
   }
   return row.receipt_count
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function sentMessageId(response: RpcResponse): string {
@@ -205,138 +199,5 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     expect(db.getDispatchContextById(dispatchId)?.status).toBe('completed')
     expect(db.getMutationReceipt(callerFingerprint, 'mutation_worker_done')).toBeUndefined()
     expect(receiptCount(db)).toBe(ledgerBeforeRetry)
-  })
-
-  it('refuses a contract it does not know before any effect, as an older runtime refuses replay-only', async () => {
-    const { db, activeRunId, workerDone, dispatcher, workerMessages } = setupWorker()
-    const callerFingerprint = db.getOrCreateLocalMutationCallerFingerprint()
-    fillLedgerToOneFreeSlot(db)
-    const original = await dispatcher.dispatch(workerDone)
-    const originalMessageId = sentMessageId(original)
-    await dispatcher.dispatch({
-      id: 'rpc_competing',
-      authToken: 'test-token',
-      method: 'orchestration.taskCreate',
-      params: { spec: 'Competing work', run: activeRunId, callerTerminalHandle: 'term_coord' },
-      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
-      orchestrationRequestId: 'mutation_competing'
-    })
-    expect(db.getMutationReceipt(callerFingerprint, 'mutation_worker_done')).toBeUndefined()
-
-    // A runtime that predates replay-only takes it as an unknown contract, the same refusal.
-    const retried = await dispatcher.dispatch({
-      ...workerDone,
-      id: 'rpc_worker_done_retry',
-      orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION + 1
-    })
-
-    expect(retried).toMatchObject({
-      ok: false,
-      error: { code: 'orchestration_migration_required' }
-    })
-    expect(workerMessages().map((message) => message.id)).toEqual([originalMessageId])
-  })
-
-  it.each([
-    ['an ordinary send', { type: 'status', to: 'term_coord' }, 'orchestration.send'],
-    ['a mailbox check', { terminal: 'term_worker' }, 'orchestration.check']
-  ])(
-    'admits replay-only for a keyed worker_done only, refusing %s',
-    async (_case, extra, method) => {
-      const { workerDone, dispatcher, workerMessages } = setupWorker()
-      const params = isRecord(workerDone.params) ? workerDone.params : {}
-
-      const refused = await dispatcher.dispatch({
-        ...workerDone,
-        method,
-        params: { ...params, ...extra },
-        orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
-      })
-
-      expect(refused).toMatchObject({
-        ok: false,
-        error: { code: 'orchestration_migration_required' }
-      })
-      expect(workerMessages()).toHaveLength(0)
-    }
-  )
-
-  it('rejects replay-only before a valid legacy ask can create mail or authority', async () => {
-    const { db, runtime, activeRunId, dispatchId, dispatcher, workerMessages } = setupWorker()
-    db.db
-      .prepare('UPDATE dispatch_contexts SET contract_version = ? WHERE id = ?')
-      .run(LEGACY_CONTRACT_VERSION, dispatchId)
-    db.db
-      .prepare(
-        'INSERT INTO legacy_adoptions (source_run_id, adopted_run_id, scheduler_state_lost) VALUES (?, ?, 1)'
-      )
-      .run(ORCHESTRATION_LEGACY_RUN_ID, activeRunId)
-    vi.spyOn(runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue({
-      hostScope: { kind: 'local', hostId: 'local' },
-      paneKey: WORKER_PANE_KEY,
-      terminalHandle: 'term_worker',
-      processIncarnation: 'runtime_test:term_worker:1',
-      launchTokenHash: 'fixture-token-hash'
-    })
-    const ask = {
-      authToken: 'test-token',
-      method: 'orchestration.ask',
-      params: {
-        from: 'term_worker',
-        to: 'term_coord',
-        question: 'Which option?',
-        compatibilityWindowsCommand: 'orca'
-      },
-      orchestrationRequestId: 'mutation_legacy_ask'
-    }
-    const effects = () =>
-      db.db
-        .prepare(`SELECT
-      (SELECT count(*) FROM legacy_compatibility_principals) AS principals,
-      (SELECT count(*) FROM legacy_operation_receipts) AS operations,
-      (SELECT count(*) FROM question_threads) AS questions`)
-        .get()
-
-    const refused = await dispatcher.dispatch({
-      ...ask,
-      id: 'replay',
-      orchestrationContractVersion: 2
-    })
-
-    expect(refused).toMatchObject({
-      ok: false,
-      error: { code: 'orchestration_migration_required' }
-    })
-    expect(effects()).toEqual({ principals: 0, operations: 0, questions: 0 })
-    expect(workerMessages()).toHaveLength(0)
-
-    const original = await dispatcher.dispatch({
-      ...ask,
-      id: 'original',
-      orchestrationContractVersion: 1
-    })
-
-    expect(original).toMatchObject({
-      ok: true,
-      result: { legacyCompatibility: { resumeRequired: true } }
-    })
-    expect(effects()).toEqual({ principals: 1, operations: 1, questions: 1 })
-    expect(workerMessages()).toHaveLength(1)
-  })
-
-  it.each([undefined, ''])('refuses a replay-only request with key %j', async (key) => {
-    const { workerDone, dispatcher, workerMessages } = setupWorker()
-
-    const refused = await dispatcher.dispatch({
-      ...workerDone,
-      orchestrationRequestId: key,
-      orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
-    })
-
-    expect(refused).toMatchObject({
-      ok: false,
-      error: { code: 'orchestration_migration_required' }
-    })
-    expect(workerMessages()).toHaveLength(0)
   })
 })

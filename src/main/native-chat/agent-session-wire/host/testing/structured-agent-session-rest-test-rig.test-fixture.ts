@@ -179,6 +179,7 @@ export async function createRestTestRig(
   const hostFor = (overrides: Partial<StructuredAgentSessionHostDeps>) =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexAgents(),
+      checkpointFolder: (_location, folder) => folder,
       logger: createStructuredAgentSessionLogger(),
       store,
       adapter: starts.wrap({

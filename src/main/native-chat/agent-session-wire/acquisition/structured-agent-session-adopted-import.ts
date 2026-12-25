@@ -1,4 +1,4 @@
-import type { JournalForkInstall } from '../../agent-session-journal/journal-fork-stages'
+import type { JournalForkInstall } from '../../agent-session-journal/forks/journal-fork-stages'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import {
   agentSessionRefusalError,

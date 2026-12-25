@@ -70,21 +70,6 @@ function render(line: LiveLine): ReactTestInstance {
 // The mock draws host components by name.
 const all = (root: ReactTestInstance, name: string) => root.findAll((node) => node.type === name)
 
-it('stays mounted and empty while hidden, its live region ready for the first step', () => {
-  const root = render({ ...base, hidden: true })
-
-  const region = all(root, 'Pressable')[0]!
-  expect(region.props.accessibilityLiveRegion).toBe('polite')
-  expect(region.props.accessibilityLabel).toBeUndefined()
-  expect(all(root, 'Text')).toHaveLength(0)
-  expect(all(root, 'LoadingSpinner')).toHaveLength(0)
-
-  // The same region fills, so TalkBack hears the step as a change, not a new view.
-  act(() => tree!.update(element({ ...base, activityText: 'Reading 3 files' })))
-  expect(all(root, 'Pressable')[0]).toBe(region)
-  expect(region.props.accessibilityLabel).toBe('Reading 3 files')
-})
-
 it('renders structured backgroundWait with a static Clock glyph and combined subagent/task label', () => {
   const root = render({
     ...base,

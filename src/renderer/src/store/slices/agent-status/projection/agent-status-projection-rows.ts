@@ -21,7 +21,7 @@ import {
   classifyPaneKeyLiveness
 } from '../live-status/agent-status-capacity-eviction'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { legacyStatusTitleRowKey } from '@/components/sidebar/workspace-card/activity/legacy-status-title-row-key'
+import { legacyStatusTitleRowKey } from '@/store/slices/agent-status/projection/legacy-status-title-row-key'
 import {
   FLAGS,
   emptySummary,

@@ -3,6 +3,7 @@
 
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
+import { withoutWslMovedChatCopies } from '@/store/repos/wsl-moved-host-chat-copies'
 import { createServerHandleWaits } from './server-handle-wait'
 import {
   filterUnknownServerTabKinds,
@@ -46,7 +47,9 @@ export type ServerLayoutFrameTranslator = {
 /** Retain server workspace copies and re-diff under desktop IDs; group/tab references depend on records a single delta may omit. */
 export function createServerLayoutFrameTranslator(
   environmentId: string,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  /** Chats this computer keeps for projects it moved to the server, whose tabs there are dead. */
+  localChatIds: () => ReadonlySet<string> = () => new Set()
 ): ServerLayoutFrameTranslator {
   const server = new Map<string, PublishedWorkspaceLayout>()
   const handleWaits = createServerHandleWaits(now)
@@ -60,7 +63,9 @@ export function createServerLayoutFrameTranslator(
   const warnedUnknownKinds = new Set<string>()
   const show = (key: string, layout: PublishedWorkspaceLayout): Translated => {
     const ownTabs = withoutOtherDesktopsOwnTabs(layout, readBrowserClientHostId())
-    const { layout: drawn, droppedKinds } = filterUnknownServerTabKinds(ownTabs)
+    const { layout: drawn, droppedKinds } = filterUnknownServerTabKinds(
+      withoutWslMovedChatCopies(ownTabs, localChatIds())
+    )
     for (const kind of droppedKinds) {
       const warnKey = `${key}\0${kind}`
       if (!warnedUnknownKinds.has(warnKey)) {
