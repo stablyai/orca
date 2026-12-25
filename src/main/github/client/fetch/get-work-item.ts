@@ -3,6 +3,10 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
+import {
+  GITHUB_PREVIEW_REFUSED,
+  type GitHubPreviewRefused
+} from '../../../../shared/github/work-items/work-item-preview-refusal'
 import { acquire, release, hasSpareSlot } from '../../execution/github-operation-slots'
 import { classifyGhError } from '../../api/gh-error-classification'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
@@ -48,6 +52,7 @@ export type WorkItemRepositoryLookup = {
   item: MainWorkItem | null
   repository: GitHubApiRepository | null
   issueDetails?: CollapsedIssueDetails | null
+  refused?: boolean
 }
 
 export async function getWorkItemWithRepository(
@@ -175,8 +180,8 @@ export async function getWorkItemByOwnerRepo(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
   options: { preview?: boolean; speculative?: boolean } = {}
-): Promise<MainWorkItem | null> {
-  const { item } = await getWorkItemWithExactRepository(
+): Promise<MainWorkItem | GitHubPreviewRefused | null> {
+  const { item, refused } = await getWorkItemWithExactRepository(
     repoPath,
     ownerRepo,
     number,
@@ -185,7 +190,7 @@ export async function getWorkItemByOwnerRepo(
     localGitOptions,
     { ...options, rejectOnFailure: !options.preview }
   )
-  return item
+  return refused ? GITHUB_PREVIEW_REFUSED : item
 }
 
 export async function getWorkItemWithExactRepository(
@@ -206,7 +211,7 @@ export async function getWorkItemWithExactRepository(
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const speculative = options.preview && options.speculative
     if (speculative && !hasSpareSlot()) {
-      return { item: null, repository: null }
+      return { item: null, repository: null, refused: true }
     }
     const matchedRepository = await resolveGitHubWorkItemLinkRepository(
       repoPath,
@@ -215,8 +220,11 @@ export async function getWorkItemWithExactRepository(
       connectionId,
       localGitOptions
     )
-    if (!matchedRepository || (speculative && !hasSpareSlot())) {
+    if (!matchedRepository) {
       return { item: null, repository: null }
+    }
+    if (speculative && !hasSpareSlot()) {
+      return { item: null, repository: null, refused: true }
     }
     await acquire()
     try {
