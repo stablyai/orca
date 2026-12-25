@@ -58,6 +58,7 @@ export function usePhoneDockExpansion({
   const { activeHandle } = controller.tabState
   const { activeSessionTab } = controller.selection
   const { hostId, worktreeId } = controller.route
+  const { terminalKeyboardMetrics, selectModeActive } = controller.terminalState
   const scope = JSON.stringify([
     hostId,
     executionHost,
@@ -71,7 +72,7 @@ export function usePhoneDockExpansion({
     activeHandle !== null &&
     activeSessionTab?.type === 'terminal' &&
     sessionCommandDockShown(controller) &&
-    !controller.terminalState.selectModeActive &&
+    !selectModeActive &&
     !controller.keyPreferences.showCustomKeyModal &&
     controller.keyPreferences.deleteKeyTarget === null
   const heightAbove = (lift: number) =>
@@ -80,9 +81,7 @@ export function usePhoneDockExpansion({
       : phoneDockHeight({
           terminalHeight,
           keyboardLift: lift,
-          metrics: activeHandle
-            ? controller.terminalState.terminalKeyboardMetrics.get(activeHandle)
-            : undefined
+          metrics: activeHandle ? terminalKeyboardMetrics.get(activeHandle) : undefined
         })
   const fitted = heightAbove(keyboardLift)
   const current = eligible && request?.scope === scope ? request : null

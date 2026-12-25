@@ -51,6 +51,7 @@ export function MobileSessionBotItemsHost({
   const { routeBot, itemsOnPhone } = controller.bot
   const { client, connState } = controller.connection
   const { showToast } = controller.feedback
+  const { hostName: controllerHostName } = controller.hostDetails
   const { nativeChatController } = controller.nativeChat
   const { hostId, worktreeId } = controller.route
   const { worktreePath } = controller.workspace
@@ -302,8 +303,7 @@ export function MobileSessionBotItemsHost({
   )
   const online = connState === 'connected'
   const hostName =
-    (server ? server.name : controller.hostDetails.hostName) ||
-    t('bots.items.thisComputer', 'The computer')
+    (server ? server.name : controllerHostName) || t('bots.items.thisComputer', 'The computer')
   const hostKey = hostId ? hostBotsKey(hostId, executionHost) : ''
   // Drawn by the page, inside this session's dictation and Connect trips; memoized so unrelated session renders do not republish.
   const page = useMemo<BotItemsPageHost | null>(() => {

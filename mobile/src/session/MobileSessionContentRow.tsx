@@ -64,6 +64,9 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   const { createWarning } = controller.feedback
   const { dictation, cancelDictation } = controller.dictationControls
   const { handleSessionContentRowLayout } = controller.panelRoutes
+  // Read before the JSX so the docked panel re-renders for these two values, not for their whole groups.
+  const { botPanel } = controller.bot
+  const { botItemsPageSlot } = controller.sheets
   const dictationLive = useMobileDictationLive(dictation, cancelDictation, hostId)
   // The phone dock's open keys cover the terminal's bottom; its output lifts by that much.
   const [dockOverlap, setDockOverlap] = useState(0)
@@ -139,8 +142,8 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
           hostId={hostId}
           worktreeId={worktreeId}
           name={worktreeName || ''}
-          itemsOpen={controller.bot.botPanel}
-          itemsSlot={controller.sheets.botItemsPageSlot}
+          itemsOpen={botPanel}
+          itemsSlot={botItemsPageSlot}
           availableWidth={sessionContentRowWidth}
           onRequestClose={() => setActivePanel(null)}
         />
