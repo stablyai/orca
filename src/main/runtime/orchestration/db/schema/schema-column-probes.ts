@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { OUTSTANDING_MAILBOX_INDEX_SQL } from './migrate-v41'
+import { URGENT_MAIL_SQL } from '../messages/undelivered-inbox-query'
 import {
   DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL,
   REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
@@ -99,7 +100,11 @@ export function createMailboxDeliveryIndexesIfPossible(this: OrchestrationDb): v
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_mail_wake_candidate
       ON messages(to_handle)
       WHERE read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
-        AND delivery_contract = 'current_delivery'`)
+        AND delivery_contract = 'current_delivery';
+      CREATE INDEX IF NOT EXISTS idx_messages_undelivered_urgent
+        ON messages(to_handle, sequence)
+        WHERE read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
+          AND delivery_contract = 'current_delivery' AND ${URGENT_MAIL_SQL}`)
   }
   this.db.exec(`
     CREATE INDEX IF NOT EXISTS idx_messages_undelivered_direct_run

@@ -5,12 +5,16 @@ import { buildUpdateCardErrorModel } from './update-card-error-model'
 
 const t: Translate = (_key, fallback) => fallback
 
-function buildModel(status: UpdateStatus, onRecheck = vi.fn()) {
+function buildModel(
+  status: UpdateStatus,
+  onRecheck = vi.fn(),
+  cachedVersion: string | null = null
+) {
   return buildUpdateCardErrorModel(
     {
       status,
       isLocalBuild: false,
-      cachedVersion: null,
+      cachedVersion,
       installError: null,
       compatibilityRelaunching: false,
       compatibilitySetupError: null,
@@ -38,6 +42,27 @@ describe('buildUpdateCardErrorModel', () => {
     expect(model?.primaryAction?.label).toBe('Re-check')
     model?.primaryAction?.onClick()
     expect(onRecheck).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['a check', undefined, null],
+    ['a known release', undefined, '1.4.320'],
+    ['a local build', 'local' as const, null]
+  ])('gives the reason and no way around a team policy rejection of %s', (_, source, version) => {
+    const model = buildModel(
+      {
+        state: 'error',
+        message: 'Your team manages Orca updates.',
+        messageCode: 'teamUpdatePolicy',
+        source
+      },
+      vi.fn(),
+      version
+    )
+    expect(model).toEqual({
+      title: 'Install blocked',
+      summary: 'Your team manages Orca updates.'
+    })
   })
 
   it('still shows a plain check failure as an error', () => {

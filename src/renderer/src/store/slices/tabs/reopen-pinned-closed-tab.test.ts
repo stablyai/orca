@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type * as RuntimeRpcCallModule from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { CreateTerminalTabCommand } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-terminal-tab-params'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -16,7 +17,7 @@ vi.mock('../../../runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
   })
   async function callRuntimeRpc<TResult>(
     target: Parameters<typeof actual.callRuntimeRpc>[0],
-    method: string,
+    method: RpcMethodName,
     params?: unknown,
     options?: Parameters<typeof actual.callRuntimeRpc>[3]
   ): Promise<TResult> {

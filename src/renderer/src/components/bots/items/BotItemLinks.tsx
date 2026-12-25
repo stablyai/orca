@@ -34,6 +34,7 @@ import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
 import {
   BOT_ITEM_LINK_ROWS,
+  botItemGitHubRef,
   botItemLinkPage,
   botItemWorkerRow,
   type BotItemGitHubRow,
@@ -197,7 +198,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
   const openWeb = useOpenWeb()
   // Under the item page's chips, "+N" rows show the chips' GitHub card instead of the tooltip.
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
-  const where = `${row.showRepo ? row.repo : ''}#${row.number}`
   const tip = [
     row.state
       ? getTaskPageGitHubWorkItemStateLabel({ type: row.type, state: row.state }, t)
@@ -224,7 +224,7 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
       title={
         <TitleWithLabel
           title={name}
-          label={row.title ? where : row.showRepo ? row.repo : null}
+          label={row.title ? botItemGitHubRef(row) : row.showRepo ? row.repo : null}
           muted={!row.title}
         />
       }

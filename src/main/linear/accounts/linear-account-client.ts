@@ -1,11 +1,7 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
 import { createLinearClient, loadLinearSdk, type LinearClient } from '../requests/linear-sdk'
 import { LEGACY_WORKSPACE_ID } from './linear-credential-paths'
-import {
-  clearLegacyViewerOnDisk,
-  forgetLegacyViewer,
-  getLegacyViewer
-} from './linear-legacy-viewer-store'
+import { clearLegacyViewerOnDisk, forgetLegacyViewer } from './linear-legacy-viewer-store'
 import { workspaceFromLinearData } from './linear-workspace-record'
 import {
   getCredentialError,
@@ -235,10 +231,4 @@ export async function testConnection(
     const message = error instanceof Error ? error.message : 'Test failed'
     return { ok: false, error: message }
   }
-}
-
-// Warm metadata at startup without decrypting credentials or triggering keychain prompts.
-export async function initLinearToken(): Promise<void> {
-  await getWorkspaceFile()
-  getLegacyViewer()
 }

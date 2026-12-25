@@ -16,10 +16,22 @@ export function parseRecord(record: unknown): unknown {
 
 export function readRecords(
   conn: OrchestrationDbConnection,
-  strict = false
+  strict = false,
+  possibleSessionId?: string
 ): (BotGroup | LegacyBotGroup)[] {
+  // Only Unicode escapes can encode a letter, digit, underscore or hyphen in a JSON string.
+  const simpleId = possibleSessionId !== undefined && /^[\w-]+$/.test(possibleSessionId)
   const groups: (BotGroup | LegacyBotGroup)[] = []
   for (const row of conn.db.prepare('SELECT id, record FROM bot_groups ORDER BY rowid').all()) {
+    if (
+      !strict &&
+      possibleSessionId !== undefined &&
+      typeof row.record === 'string' &&
+      !row.record.includes(possibleSessionId) &&
+      (!row.record.includes('\\') || (simpleId && !row.record.includes('\\u')))
+    ) {
+      continue
+    }
     const record = parseRecord(row.record)
     const group =
       BotGroupSchema.safeParse(record).data ?? LegacyBotGroupSchema.safeParse(record).data

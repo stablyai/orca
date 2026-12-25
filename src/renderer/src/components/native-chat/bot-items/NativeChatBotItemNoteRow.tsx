@@ -19,8 +19,8 @@ import { findBotForChat, useBotForChat } from '@/components/bots/bot-workspace'
 import { openBotSession } from '@/components/bots/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
-import type { BotItemNoteItem, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
-import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import type { BotItemNoteItem, BotItemNoteView } from '#shared/bots/bot-item-note'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
 import {
   NATIVE_CHAT_INLINE_CHIP,
@@ -35,8 +35,8 @@ import {
   type BotItemNoteLine,
   type BotItemNoteLineChat,
   type BotItemNoteLineLink
-} from '../../../../../shared/bots/bot-item-note-lines'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/bots/bot-item-note-lines'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSenders'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../native-chat-workers-context'

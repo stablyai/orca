@@ -9,7 +9,7 @@ import { mergeCapturedLeafState } from '../../snapshots/merge-captured-leaf-stat
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
-} from '../ownership/terminal-layout-active-leaf'
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 
 import type { TerminalPaneStartupController } from '../../controller/use-terminal-pane-startup-actions'
@@ -147,8 +147,16 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
   ])
 
   useEffect(() => {
+    // During a tab drop the previous DOM tree can still omit the incoming chat.
+    if (
+      isChatViewMode &&
+      chatLeafId &&
+      managerRef.current?.getNumericIdForLeaf(chatLeafId) === null
+    ) {
+      return
+    }
     persistLayoutSnapshot()
-  }, [chatLeafId, isChatViewMode, persistLayoutSnapshot])
+  }, [chatLeafId, isChatViewMode, managerRef, persistLayoutSnapshot])
 
   const { clearPaneScrollback } = usePaneScrollbackClear({
     initialLayoutRef,

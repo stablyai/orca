@@ -44,12 +44,47 @@ it('keeps the final newline of the note in every edit it reports', () => {
   expect(changes).toEqual(['# Title\n\nFirst line, edited\n', source])
 })
 
+it('saves an edited CRLF note with CRLF line endings only', () => {
+  const source =
+    '---\r\ntitle: Plan\r\n---\r\n\r\n# Plan\r\n\r\nFirst line\r\n\r\n- a\r\n- b\r\n\r\n```sh\r\nnpm i\r\n```\r\n'
+  const { changes, type } = open(source)
+
+  type('First line, edited')
+  type('First line')
+
+  expect(changes).toEqual([source.replace('First line', 'First line, edited'), source])
+})
+
+it('keeps an LF body under CRLF front matter in LF', () => {
+  const source = '---\r\ntitle: Plan\r\ntags: a\r\n---\r\n\r\n# Plan\n\nFirst line\n'
+  const { changes, type } = open(source)
+
+  type('First line, edited')
+  type('First line')
+
+  expect(changes).toEqual([source.replace('First line', 'First line, edited'), source])
+})
+
 it('adds no final newline to a note that had none', () => {
   const { changes, type } = open('# Title\n\nFirst line')
 
   type('First line, edited')
 
   expect(changes).toEqual(['# Title\n\nFirst line, edited'])
+})
+
+it('keeps a UTF-8 BOM out of the heading and in the saved note', () => {
+  const { changes } = open('\uFEFF# Release notes\n\nFirst line\n')
+  const editor = document.getElementById('editor')!
+  const heading = editor.querySelector('h1')?.textContent
+
+  editor.lastElementChild!.textContent = 'First line, edited'
+  editor.dispatchEvent(new Event('input'))
+
+  expect({ heading, changes }).toEqual({
+    heading: 'Release notes',
+    changes: ['\uFEFF# Release notes\n\nFirst line, edited\n']
+  })
 })
 
 it('emits empty string when clearing an LF-terminated note, and preserves LF on re-typing', () => {

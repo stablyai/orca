@@ -339,3 +339,28 @@ it('plans in time linear in the folders a change touches', async () => {
   expect(restore10 / restore).toBeLessThan(12)
   expect(swap10 / swap).toBeLessThan(12)
 })
+
+it('answers whether a tab folder sits behind a link, and stops once it closes', async () => {
+  const onLinked = vi.fn()
+  const folders = new SymlinkedTabFolderWatches(() => {}, onLinked)
+  const held: HeldWatchRoots = new Map()
+  const [linked, wt] = [`${OUTER}/pkg-0/src`, target.worktreeId]
+  watchResults.set(linked, 'deferred')
+  folders.sync(tabsIn([linked, `${ROOT}/plain`], filesIn([linked], linkedRoot)), TARGETS, held)
+  await settle()
+  expect([folders.watchesFolder(wt, linked), onLinked.mock.calls.length]).toEqual([false, 0])
+  watchResults.set(linked, 'watching')
+  await refreshDeferredWatchRoot(held, { worktreePath: linked, connectionId: undefined }, () => {})
+  folders.noteSettled(linked, held)
+  await settle()
+  expect([
+    folders.watchesFolder(wt, linked),
+    folders.watchesFolder(linkedRoot.worktreeId, linked),
+    folders.watchesFolder('other-ws', linked),
+    onLinked.mock.calls.length
+  ]).toEqual([true, false, false, 1])
+  expect(folders.watchesFolder(wt, `${ROOT}/plain`)).toBe(false)
+  folders.sync(tabsIn([`${ROOT}/plain`]), TARGETS, held)
+  await settle()
+  expect(folders.watchesFolder(wt, linked)).toBe(false)
+})

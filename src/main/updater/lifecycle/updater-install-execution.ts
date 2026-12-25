@@ -17,6 +17,7 @@ import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { requestServeUpdateHandoff, failServeUpdateHandoff } from '../serve-update-handoff'
 import { UpdaterMacInstallPreflight } from '../mac-install/updater-mac-install-preflight'
 import { MAC_DEFERRED_STAGING_TIMEOUT_MS, type UpdateInstallTrigger } from './updater-state'
+import { getPreCommitInstallFailure, withInstallFailureCause } from './install-failure-message'
 import { requiresTeamRelease } from '../releases/updater-release-policy'
 
 export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight {
@@ -81,7 +82,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
     if (!canProceed()) {
       return
     }
-    this.finishActiveUpdateCheckAttempt()
+    this.checkAttempts.finish()
     this.clearBackgroundCheckLaunchPending()
     this.quitAndInstallInProgress = true
 
@@ -230,7 +231,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
           version: pendingVersion,
           ...(this.canInstallOnNormalQuit(pendingVersion) ? { installOnQuit: true } : {}),
           retryAction: 'install',
-          message: this.withInstallFailureCause('Could not prepare the session for restart.', error)
+          message: withInstallFailureCause('Could not prepare the session for restart.', error)
         })
         return
       }
@@ -238,7 +239,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         state: 'error',
         // A synchronous throw carries the same installer text the 'error' event would have.
         ...(quitAndInstallNativeInvokedBeforeReset
-          ? this.getPreCommitInstallFailure(error)
+          ? getPreCommitInstallFailure(error)
           : updaterCodedMessage('restartToInstallFailedMac'))
       })
     }
@@ -325,7 +326,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         message: 'Update install could not start; recovered app state'
       }
     )
-    this.sendInstallFailureStatus({ state: 'error', ...this.getPreCommitInstallFailure(error) })
+    this.sendInstallFailureStatus({ state: 'error', ...getPreCommitInstallFailure(error) })
     return true
   }
 }

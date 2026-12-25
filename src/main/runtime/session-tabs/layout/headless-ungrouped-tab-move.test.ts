@@ -17,6 +17,7 @@ async function createRuntime(
   const repo: Repo = { id: 'repo-1', path: '/wt', displayName: 'wt', badgeColor: '', addedAt: 0 }
   const runtime = new OrcaRuntimeService(
     partialRuntimeStore({
+      getProjects: () => [],
       getRepo: (id) => (id === repo.id ? repo : undefined),
       getRepos: () => [repo]
     })

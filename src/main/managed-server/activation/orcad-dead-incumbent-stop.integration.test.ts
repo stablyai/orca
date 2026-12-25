@@ -18,7 +18,12 @@ import {
   restoreAfterRejectedCandidate,
   stopTransactionIncumbent
 } from './orcad-transaction-incumbent'
-import { slotProvenStopped, stopOrcadSlot, type OrcadSlotOptions } from './orcad-recovery-slot'
+import {
+  quiesceInterruptedOrcadSlot,
+  slotProvenStopped,
+  stopOrcadSlot,
+  type OrcadSlotOptions
+} from './orcad-recovery-slot'
 import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -87,6 +92,22 @@ describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness',
     expect(await stopTransactionIncumbent(options(), oldSlot(), lockControl())).toMatchObject({
       stopMayBeUnderway: false
     })
+  })
+
+  it('refuses matching stale PID and readiness while another process owns the data root', async () => {
+    const pid = Number(deadPid())
+    writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), String(pid))
+    writeFileSync(
+      join(remoteDir, ORCAD_READINESS_FILENAME),
+      JSON.stringify({ type: 'orca_server_ready', health: { pid } })
+    )
+    writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+    expect(await stopOrcadSlot(options(), remoteDir, false)).toBe('already-exited')
+    expect(await stopTransactionIncumbent(options(), oldSlot(), lockControl())).toMatchObject({
+      stopMayBeUnderway: false
+    })
+    unlinkSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME))
+    expect(await stopTransactionIncumbent(options(), oldSlot(), lockControl())).toBeNull()
   })
 
   it('cannot prove exit from the stop alone', async () => {
@@ -242,5 +263,16 @@ describeOnPosix('proving a stop when the incumbent runtime cannot start', () => 
     // A live owner read through the candidate still refuses.
     writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
     expect(await slotProvenStopped(options(), remoteDir, [candidateDir])).toBe(false)
+  })
+
+  it('reads them through the incumbent when a crashed standalone candidate cannot answer', async () => {
+    const candidateDir = join(root, '.orca-remote', 'orcad-0.2.0+new')
+    mkdirSync(candidateDir, { recursive: true })
+    writeFileSync(join(candidateDir, '.aot'), '1')
+    writeFileSync(join(candidateDir, 'orcad'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const quiesce = () => quiesceInterruptedOrcadSlot(options(), '0.2.0+new', oldSlot())
+    await expect(quiesce()).resolves.toBe('exited')
+    writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+    await expect(quiesce()).rejects.toThrow(/could not be confirmed stopped/)
   })
 })

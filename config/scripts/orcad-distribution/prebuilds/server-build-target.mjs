@@ -1,4 +1,4 @@
-/** The build host's own server target (src/shared/node-runtime-pin.ts SERVER_TARGETS). */
+/** The build host's own server target (src/shared/node-runtime/node-runtime-pin.ts SERVER_TARGETS). */
 export function currentTarget() {
   if (process.platform === 'darwin') {
     return `darwin-${process.arch}`

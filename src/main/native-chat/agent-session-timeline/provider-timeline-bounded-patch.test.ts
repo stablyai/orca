@@ -45,6 +45,15 @@ describe('boundedPatch', () => {
     }
   })
 
+  it('diffs distant edits whose span is wider than a small edit span', () => {
+    const before = numbered(4000)
+    const after = [500, 1500, 2500, 3500].reduce(
+      (text, line) => text.replace(`line ${line}\t`, `line ${line} edited\t`),
+      before
+    )
+    expect(boundedPatch('notes.txt', before, after)).toBe(fullPatch(before, after))
+  })
+
   it('falls back to a replacement of only the changed lines when the span is too large to diff', () => {
     const before = numbered(8000)
     const cases: [string, string][] = [

@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
-import { isAbsolute, relative } from 'node:path'
+import { isAbsolute, relative, sep } from 'node:path'
 import { expandWindowsEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
 import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 
@@ -43,7 +43,10 @@ export function samePathEntry(
 
 export function isPathInsideOrEqual(parentPath: string, childPath: string): boolean {
   const childRelative = relative(parentPath, childPath)
-  return childRelative === '' || (!childRelative.startsWith('..') && !isAbsolute(childRelative))
+  return (
+    childRelative === '' ||
+    (childRelative !== '..' && !childRelative.startsWith(`..${sep}`) && !isAbsolute(childRelative))
+  )
 }
 
 export async function isExecutableFile(commandPath: string): Promise<boolean> {

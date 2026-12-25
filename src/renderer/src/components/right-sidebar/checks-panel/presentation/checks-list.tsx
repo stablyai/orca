@@ -61,7 +61,7 @@ export function ChecksList(
     pendingCount,
     neutralCount,
     toggleCheckExpanded,
-    requestCheckDetails
+    retryCheckDetails
   } = useChecksListState(props)
   const emptyLoading = checks.length === 0 && !checksError && (loadingSkeleton ?? checksLoading)
   return (
@@ -169,7 +169,20 @@ export function ChecksList(
                       'group/check-row @container flex min-w-0 cursor-pointer items-center gap-2 px-3 py-1.5 transition-colors hover:bg-accent/40',
                       expanded && 'bg-accent/25'
                     )}
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={expanded}
                     onClick={() => toggleCheckExpanded(row)}
+                    onKeyDown={(event) => {
+                      // Only the row's own keys: its link button keeps Enter and Space.
+                      if (
+                        event.target === event.currentTarget &&
+                        (event.key === 'Enter' || event.key === ' ')
+                      ) {
+                        event.preventDefault()
+                        toggleCheckExpanded(row)
+                      }
+                    }}
                   >
                     <CheckStatusIcon check={check} />
                     <span className="flex-1 truncate @[19rem]:min-w-9 text-[12px] text-foreground">
@@ -222,7 +235,7 @@ export function ChecksList(
                       detailsStickySurface={detailsStickySurface}
                       getGitLabProjectRef={getGitLabProjectRef}
                       githubRepository={githubRepository}
-                      onRetry={() => requestCheckDetails(row)}
+                      onRetry={() => retryCheckDetails(row)}
                     />
                   )}
                 </div>

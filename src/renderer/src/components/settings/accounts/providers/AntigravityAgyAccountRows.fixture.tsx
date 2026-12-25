@@ -1,6 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
+import { AntigravityAccountSignIn } from './AntigravityAccountSignIn'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
   AntigravityAgyAccountRows,
@@ -59,6 +60,7 @@ function rows(
   return (
     <div className="bg-background p-6">
       <SettingsGroup title="Antigravity">
+        {options.signIn && <AntigravityAccountSignIn signIn={options.signIn} busy={false} />}
         <AntigravityAgyAccountRows
           state={state}
           error={

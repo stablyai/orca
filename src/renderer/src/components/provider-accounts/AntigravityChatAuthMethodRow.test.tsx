@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AntigravityChatAuthConfig } from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { AntigravityAddAccountMenu } from '../settings/accounts/providers/AntigravityAddAccountMenu'
 import { AntigravityChatAuthMethodRow } from './AntigravityChatAuthMethodRow'
 import { AntigravityAgyAccountRows } from '../settings/accounts/providers/AntigravityAgyAccountRows'
 import {
@@ -49,21 +48,6 @@ function renderRow(chat: AntigravityChatAuth) {
   const { rerender } = render(row(chat), { wrapper: TooltipProvider })
   return { show: (next: AntigravityChatAuth) => rerender(row(next)) }
 }
-
-it('lists only the methods the host supports, Google first, and opens the picked one', async () => {
-  const onPick = vi.fn()
-  const menu = { provider: 'Antigravity', googleBlocked: undefined, onGoogle: () => {}, onPick }
-  render(<AntigravityAddAccountMenu {...menu} gateway otherMethods={['oauth-business']} />, {
-    wrapper: TooltipProvider
-  })
-  open('Add Antigravity account')
-  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-    'Configured gatewayYour configured Antigravity gateway',
-    "Gemini EnterpriseYour organization's license"
-  ])
-  fireEvent.click(screen.getByText('Gemini Enterprise'))
-  expect(onPick).toHaveBeenCalledWith('oauth-business')
-})
 
 it('shows a key method as a row with no Switch or Active tag, and switches back to Google', async () => {
   const chat = auth({ method: 'gemini-api-key' })

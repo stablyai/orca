@@ -42,3 +42,26 @@ it('keeps a command typed while the saved one loads, and fills an untouched box'
     wakeWslDistro: true
   })
 })
+
+it('drops Electron IPC wrapper text from issue command save errors', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const load = loadSavedCommand('Saved command')
+    const view = render(<IssueCommand />)
+    await load()
+    runtime.writeRuntimeIssueCommand.mockRejectedValueOnce(
+      new Error(
+        "Error invoking remote method 'hooks:writeIssueCommand': Error: EACCES: permission denied"
+      )
+    )
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'Updated command' } })
+    await act(async () => {
+      fireEvent.blur(box)
+    })
+    expect(screen.getByText('EACCES: permission denied')).toBeTruthy()
+    view.unmount()
+  } finally {
+    consoleError.mockRestore()
+  }
+})

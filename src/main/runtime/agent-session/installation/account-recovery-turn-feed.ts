@@ -47,19 +47,19 @@ export function createHostAccountRecovery(
     }
   }
   return {
-    hasRecoveredAfter: (p: MP, key: string, since: number) => {
+    hasRecoveredAfter: (p: MP, key: string, since: number, now: number) => {
       const keys = recoveryTrackerLookupKeys(p, key)
       if (keys.some((k) => (recoveredAt.get(`${p}:${k}`) ?? -Infinity) > since)) {
         return true
       }
-      const at = roomReadingAt(obs(p), p, key, since)
+      const at = roomReadingAt(obs(p), p, key, since, now)
       return at !== undefined && (noteRecovered(p, keys[0], at), true)
     },
     activeCooldownKeys: (p: AutomaticAccountSwitchProvider, now: number) =>
       activeCooldownKeys(settings(), p, obs, now),
-    readCooldowns: (p: string) =>
+    readCooldowns: (p: string, now: number) =>
       p === 'claude' || p === 'codex'
-        ? effectiveProviderCooldowns(settings(), p, obs, Date.now())
+        ? effectiveProviderCooldowns(settings(), p, obs, now)
         : p === 'antigravity' || p === 'devin' || p === 'opencode'
           ? settings().accountCooldowns?.[p]
           : undefined,
@@ -83,11 +83,12 @@ export function createAccountRecoveryDeps(
   options?: AccountRecoveryOptions
 ) {
   const sweep = (s: UsageReader) => {
+    const now = Date.now()
     for (const p of ['claude', 'codex'] as const) {
       const st = settings()
       const patch =
-        hasActiveFallbackCooldown(st, p, Date.now()) &&
-        clearFallbackCooldownsAfterReadings(st, p, s.cachedAccountUsage(p, true), (k, at) =>
+        hasActiveFallbackCooldown(st, p, now) &&
+        clearFallbackCooldownsAfterReadings(st, p, s.cachedAccountUsage(p, true), now, (k, at) =>
           options?.noteRecovered?.(p, k, at)
         )
       if (patch) {

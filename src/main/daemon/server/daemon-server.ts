@@ -40,6 +40,7 @@ import {
   createDaemonServerRequestRouter,
   disposeDaemonServerResources
 } from './daemon-server-disposal'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 import { announceInventoryExit } from './inventory-exit-watch'
 
@@ -170,7 +171,7 @@ export class DaemonServer {
         // Unhandled request rejections are fatal to the daemon.
         this.handleRequest(socket, clientId, request).catch((error: unknown) => {
           this.log.log('client-request-failed', {
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           })
         })
       },

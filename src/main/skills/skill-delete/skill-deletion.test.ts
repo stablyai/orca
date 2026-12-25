@@ -1,4 +1,5 @@
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -10,7 +11,7 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SkillDeleteRequest } from '../../../shared/skills/deletion/skill-delete-contract'
 import { deleteSkills } from './skill-deletion'
@@ -23,7 +24,7 @@ import {
   readSkillInstallReceipt,
   writeSkillInstallReceipt
 } from '../transaction-state/skill-install-provenance'
-import { skillDeleteJournalPath } from './skill-delete-recovery'
+import { skillDeleteJournalPath, writeSkillDeleteJournal } from './skill-delete-recovery'
 
 const roots: string[] = []
 
@@ -103,6 +104,84 @@ describe('deleteSkills', () => {
     expect(await readdir(join(home, '.agents', 'skills'))).toEqual([])
     expect(await exists(skillDeleteJournalPath(stateDirectory, canonicalDirectory))).toBe(false)
   })
+
+  it('finishes a delete journal startup kept before reusing its slot', async () => {
+    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
+    const skillsRoot = join(home, '.agents', 'skills')
+    const keptStaging = join(skillsRoot, '.demo.orca-skill-delete-kept')
+    await mkdir(keptStaging)
+    await writeSkillDeleteJournal(stateDirectory, {
+      schemaVersion: 1,
+      operation: 'delete',
+      phase: 'staged',
+      canonicalPath: canonicalDirectory,
+      wslDistro: null,
+      allowedRoots: [skillsRoot],
+      movedCount: 1,
+      moves: [{ sourcePath: canonicalDirectory, stagedPath: keptStaging, kind: 'canonical' }]
+    })
+
+    const result = await run(home, stateDirectory, await request(file))
+    expect(result.skills[0].status).toBe('deleted')
+    expect(await readdir(skillsRoot)).toEqual([])
+  })
+
+  it('sets an unparsable kept delete journal aside instead of failing every delete', async () => {
+    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
+    const journalPath = skillDeleteJournalPath(stateDirectory, canonicalDirectory)
+    await mkdir(join(journalPath, '..'), { recursive: true })
+    await writeFile(journalPath, '{"schemaVersion":')
+
+    const result = await run(home, stateDirectory, await request(file))
+    expect(result.skills[0].status).toBe('deleted')
+    expect(await exists(canonicalDirectory)).toBe(false)
+  })
+
+  it("keeps another spelling's valid kept journal in the same slot and fails the delete", async () => {
+    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
+    const skillsRoot = join(home, '.agents', 'skills')
+    const otherSpelling = join(skillsRoot, 'Demo')
+    const otherStaging = join(skillsRoot, '.Demo.orca-skill-delete-kept')
+    await mkdir(otherStaging)
+    const journalPath = skillDeleteJournalPath(stateDirectory, canonicalDirectory)
+    await mkdir(join(journalPath, '..'), { recursive: true })
+    // Windows keys the slot by the lowercased path, so `Demo`'s journal sits in `demo`'s slot.
+    await writeFile(
+      journalPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        operation: 'delete',
+        phase: 'staged',
+        canonicalPath: otherSpelling,
+        wslDistro: null,
+        allowedRoots: [skillsRoot],
+        movedCount: 1,
+        moves: [{ sourcePath: otherSpelling, stagedPath: otherStaging, kind: 'canonical' }]
+      })
+    )
+
+    const result = await run(home, stateDirectory, await request(file))
+    expect(result.skills[0].status).toBe('failed')
+    expect(await exists(journalPath)).toBe(true)
+    expect(await exists(otherStaging)).toBe(true)
+  })
+
+  // POSIX file modes; Windows has no chmod-denied read, and root reads past them.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'never sets aside a kept journal it could not read',
+    async () => {
+      const { home, stateDirectory, canonicalDirectory, file } = await fixture()
+      const journalPath = skillDeleteJournalPath(stateDirectory, canonicalDirectory)
+      await mkdir(join(journalPath, '..'), { recursive: true })
+      await writeFile(journalPath, '{}')
+      await chmod(journalPath, 0o000)
+
+      const result = await run(home, stateDirectory, await request(file))
+      await chmod(journalPath, 0o600)
+      expect(result.skills[0].status).toBe('failed')
+      expect(await readdir(join(journalPath, '..'))).toEqual([basename(journalPath)])
+    }
+  )
 
   // File links need the Windows symlink privilege, which stock hosts lack.
   it.skipIf(process.platform === 'win32')(
@@ -241,6 +320,44 @@ describe('deleteSkills', () => {
     const result = await run(home, stateDirectory, await request(join(link, 'SKILL.md')))
     expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
     expect(await exists(link)).toBe(true)
+  })
+
+  it('blocks a home alias of an enabled Antigravity plugin skill', async () => {
+    const { home, stateDirectory } = await fixture()
+    const pluginRoot = join(home, '.gemini', 'config', 'plugins', 'acme')
+    const pluginSkill = join(pluginRoot, 'skills', 'helper')
+    await mkdir(pluginSkill, { recursive: true })
+    await writeFile(join(pluginRoot, 'plugin.json'), JSON.stringify({ name: 'acme' }))
+    await writeFile(join(pluginSkill, 'SKILL.md'), '---\nname: helper\ndescription: H\n---\n')
+    const link = join(home, '.agents', 'skills', 'helper')
+    await symlink(pluginSkill, link, 'junction')
+
+    const result = await run(home, stateDirectory, await request(join(link, 'SKILL.md')))
+    expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
+    expect(await exists(link)).toBe(true)
+  })
+
+  it('never deletes plugin files through a linked skills folder and a linked plugin', async () => {
+    const { home, stateDirectory } = await fixture()
+    const pluginSource = join(home, 'src', 'acme')
+    const pluginSkillFile = join(pluginSource, 'skills', 'helper', 'SKILL.md')
+    await mkdir(join(pluginSkillFile, '..'), { recursive: true })
+    await writeFile(join(pluginSource, 'plugin.json'), JSON.stringify({ name: 'acme' }))
+    await writeFile(pluginSkillFile, '---\nname: helper\ndescription: H\n---\n')
+    const plugins = join(home, '.gemini', 'config', 'plugins')
+    await mkdir(plugins, { recursive: true })
+    await symlink(pluginSource, join(plugins, 'acme'), 'junction')
+    await mkdir(join(home, '.claude'), { recursive: true })
+    const linkedRoot = join(home, '.claude', 'skills')
+    await symlink(join(pluginSource, 'skills'), linkedRoot, 'junction')
+
+    const result = await run(
+      home,
+      stateDirectory,
+      await request(join(linkedRoot, 'helper', 'SKILL.md'))
+    )
+    expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
+    expect(await exists(pluginSkillFile)).toBe(true)
   })
 
   it('skips a blocked skill without touching disk', async () => {

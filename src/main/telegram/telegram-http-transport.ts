@@ -7,6 +7,7 @@ import {
   type TelegramApiResponse,
   type TelegramChatType
 } from './telegram-api-types'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const DEFAULT_TELEGRAM_API_BASE_URL = 'https://api.telegram.org'
 export const TELEGRAM_API_BASE_URL_ENV = 'ORCA_TELEGRAM_API_BASE_URL'
@@ -18,17 +19,21 @@ export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promi
 
 export type TelegramReplyParameters = {
   message_id: number
-  allow_sending_without_reply: true
+  allow_sending_without_reply?: true
 }
 
-/** Private chats omit quote-replies; groups and supergroups keep the reply target. */
+/** Private chats omit quote-replies unless `explicitReply` is set (refused when that message is gone). */
 export function buildTelegramReplyParameters(params: {
   chatId: number | string
   chatType?: TelegramChatType
   replyToMessageId?: number
+  explicitReply?: boolean
 }): TelegramReplyParameters | undefined {
   if (params.replyToMessageId === undefined) {
     return undefined
+  }
+  if (params.explicitReply) {
+    return { message_id: params.replyToMessageId }
   }
   const isPrivate =
     params.chatType !== undefined
@@ -52,7 +57,7 @@ function combinedSignal(callerSignal: AbortSignal | undefined, timeoutMs: number
 }
 
 function networkError(method: string, error: unknown): TelegramApiError {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return new TelegramApiError({
     method,
     httpStatus: 0,

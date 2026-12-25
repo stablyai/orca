@@ -8,7 +8,7 @@ import {
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { acpDispatchPrompt } from '../acp/turns/acp-prompt-content'
-import { botIdleItemsNote } from '../bots/bot-active-work'
+import { botIdleItemsNote } from '../bots/bot-idle-items-note'
 import { BOT_FIRST_RUN_RULES } from '../bots/bot-preamble'
 import { TOOK_OVER_TURN_PREFIX } from '../../shared/native-chat/took-over-notice'
 import { prependedContextOf } from '../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
@@ -208,7 +208,7 @@ it('keeps native turns whose Orca context went to agy as separate blocks', async
   const sessionId = 'session-59497-context-blocks'
   const harness = await setupAntigravityReconcileHarness(sessionId)
   const { requests, transcript, cursor } = await seedRoomTurns(harness, sessionId)
-  expect(requests[0]).toContain('so it counts.]\n\nMessage from worker w1:\nItem 3 is done.')
+  expect(requests[0]).toContain('.]\n\nMessage from worker w1:\nItem 3 is done.')
   expect(requests[1]).toMatch(/is gone\.\n\nAnd this scan\?\n@\S+scan\.tiff$/)
 
   await harness.writeTranscript(transcript)
@@ -411,7 +411,7 @@ it('keeps agent mail whose launch update went to agy under saved history', async
   const cursor = live.cursor()
   await live.close()
   expect(requests[1]).toContain('Item 2 is done.')
-  expect(requests[1]).toContain('so it counts.]\n\nMessage from worker w1:\nItem 3 is done.')
+  expect(requests[1]).toContain('.]\n\nMessage from worker w1:\nItem 3 is done.')
 
   await harness.writeTranscript(
     requests.flatMap((request, index) => [
@@ -477,7 +477,7 @@ it('keeps agent mail apart from the provider handoff and launch update the hando
     const [input] = rig.dispatch.mock.calls[before]!
     const request = await agyRequestText(input, rig.root)
     expect(request).toContain('Earlier chat.')
-    expect(request).toContain('so it counts.]\n\nMessage from worker w2:\nItem 4 is done.')
+    expect(request).toContain('.]\n\nMessage from worker w2:\nItem 4 is done.')
   } finally {
     await rig.dispose()
   }

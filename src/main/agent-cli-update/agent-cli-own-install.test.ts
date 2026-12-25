@@ -611,6 +611,38 @@ describe('the folder holding an installed CLI', () => {
       }
     }
   )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'checks versions and bundles folders for a native macOS Claude .app bundle',
+    async () => {
+      const dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-claude-app-')))
+      const versions = join(dir, 'claude/versions')
+      const bundles = join(versions, 'bundles')
+      const macOsDir = join(bundles, '2.1.352@ab4ef419b2ae.54654170/claude.app/Contents/MacOS')
+      const binary = join(macOsDir, 'claude')
+      const otherMacOsDir = join(dir, 'Applications/claude.app/Contents/MacOS')
+      const otherBinary = join(otherMacOsDir, 'claude')
+      await mkdir(macOsDir, { recursive: true })
+      await mkdir(otherMacOsDir, { recursive: true })
+      try {
+        await chmod(macOsDir, 0o555)
+        await chmod(otherMacOsDir, 0o555)
+        expect(await unwritableInstallDirectory(binary, 'darwin')).toBeUndefined()
+        expect(await unwritableInstallDirectory(binary, 'linux')).toBe(macOsDir)
+        expect(await unwritableInstallDirectory(otherBinary, 'darwin')).toBe(otherMacOsDir)
+        await chmod(bundles, 0o555)
+        expect(await unwritableInstallDirectory(binary, 'darwin')).toBe(bundles)
+        await chmod(versions, 0o555)
+        expect(await unwritableInstallDirectory(binary, 'darwin')).toBe(versions)
+      } finally {
+        await chmod(versions, 0o755)
+        await chmod(bundles, 0o755)
+        await chmod(macOsDir, 0o755)
+        await chmod(otherMacOsDir, 0o755)
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
+  )
 })
 
 // Each layout as its installer writes it, found through a real PATH.

@@ -28,7 +28,7 @@ describe('removeOrcaCreatedAntigravityTrust', () => {
       (projectPath) => resolve(projectPath)
     ).record(settingsPath, workspace, workspace)
 
-    removeOrcaCreatedAntigravityTrust(ledgerPath, workspace)
+    removeOrcaCreatedAntigravityTrust(ledgerPath, workspace, settingsPath)
 
     expect(parseJsonWithoutByteOrderMark(readFileSync(settingsPath, 'utf-8'))).toEqual({
       trustedWorkspaces: ['/user/kept'],

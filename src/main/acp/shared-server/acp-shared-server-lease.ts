@@ -285,7 +285,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       events: this.events,
       isClosed: () => this.leaseClosed,
       onOverflow: this.handleServerLost,
-      onAuthAnswered: this.options.onAuthAnswered,
+      connectionOptions: this.options,
       beginCreate: this.beginCreate,
       onCreatedSessionId: (id) => this.sessions.add(id),
       closeOrphanSession: (id) => void this.sessions.closeOne(this.host, id, this.closeTimeoutMs),

@@ -302,7 +302,7 @@ describe('teammate shared-agent desktop attention', () => {
       }
     }
 
-    // 1. Open Home chat finishes -> banner + sound + tray + unread + Dock badge, no mobile push, no host RPC.
+    // 1. Open Home chat finishes -> banner + sound + tray + unread + Dock badge, forwarded to mobile, no host RPC.
     await act(async () => {
       emit({
         type: 'completion',
@@ -325,7 +325,9 @@ describe('teammate shared-agent desktop attention', () => {
     expect(dispatchedRequests).toHaveLength(1)
     expect(dispatchedRequests[0].worktreeLabel).toBe(SHARED_BOT.name)
     expect(dispatchedRequests[0].agentState).toBe('done')
-    expect(dispatchedRequests[0].mobileDeliveredByHost).toBe(true)
+    expect(dispatchedRequests[0].executionHost).toBe(SHARE_HOST)
+    expect(dispatchedRequests[0].paneKey).toBe(chatPaneKey(OPEN_SESSION))
+    expect(dispatchedRequests[0].mobileDeliveredByHost).toBeUndefined()
     expect(mocks.playedSounds).toEqual([{ soundId: 'ding', volume: 0.7 }])
     expect(useAppStore.getState().unreadAgentCompletionPanes[chatPaneKey(OPEN_SESSION)]).toBe(
       'agent-completion'
@@ -427,7 +429,9 @@ describe('teammate shared-agent desktop attention', () => {
 
     expect(dispatchedRequests).toHaveLength(2)
     expect(dispatchedRequests[1].agentState).toBe('blocked')
-    expect(dispatchedRequests[1].mobileDeliveredByHost).toBe(true)
+    expect(dispatchedRequests[1].executionHost).toBe(SHARE_HOST)
+    expect(dispatchedRequests[1].paneKey).toBe(chatPaneKey(TABLESS_SESSION))
+    expect(dispatchedRequests[1].mobileDeliveredByHost).toBeUndefined()
     expect(useAppStore.getState().unreadAgentCompletionPanes[chatPaneKey(TABLESS_SESSION)]).toBe(
       'agent-completion'
     )

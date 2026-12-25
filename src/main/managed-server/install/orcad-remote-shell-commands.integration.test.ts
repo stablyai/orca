@@ -32,7 +32,7 @@ import {
 } from './remote-install-gc-listing-command'
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
-import { ORCAD_MACHINE_BOOT_COMMAND } from '../lifecycle/orcad-managed-crash-loop'
+import { ORCAD_MACHINE_BOOT_COMMAND } from '../lifecycle/orcad-machine-boot'
 import { remoteOrcadBuildHashCommand } from './orcad-remote-build-hash'
 import { ORCAD_LAUNCHER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_BUILD_HASH_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-build-identity'
@@ -512,6 +512,28 @@ describeOnPosix('liveness and stop commands, run for real', () => {
       expect(unrelated.exitCode).toBeNull()
       expect(() => process.kill(unrelated.pid!, 0)).not.toThrow()
       expect(existsSync(join(versionDir, ORCAD_STOP_REQUEST_FILENAME))).toBe(true)
+    } finally {
+      unrelated.kill('SIGKILL')
+    }
+  })
+
+  it('never signals an unrelated process that reused the recorded PID', async () => {
+    const unrelated = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+      stdio: 'ignore'
+    })
+    try {
+      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), String(unrelated.pid))
+      writeFileSync(
+        join(versionDir, ORCAD_READINESS_FILENAME),
+        JSON.stringify({ type: 'orca_server_ready', health: { pid: unrelated.pid } })
+      )
+      // A killed process would answer `stopped`.
+      expect(
+        parseOrcadStopOutcome(
+          sh(stopOrcadCommand(host, versionDir, { waitSeconds: 2, nodePath: process.execPath }))
+        )
+      ).toBe('already-exited')
+      expect(() => process.kill(unrelated.pid!, 0)).not.toThrow()
     } finally {
       unrelated.kill('SIGKILL')
     }
