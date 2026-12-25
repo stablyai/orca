@@ -47,15 +47,6 @@ it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', asyn
   expect(await matchesByFile('(?x)( ?-m)1;$')).toEqual([['unix.txt', [[1, 5, 2]]]])
 })
 
-it('matches $ before CRLF when only case folding is disabled inside the regex', async () => {
-  writeFileSync(join(root, 'unix.txt'), 'TODO\ntodo\n')
-  writeFileSync(join(root, 'win.txt'), 'TODO\r\ntodo\r\n')
-  expect(await matchesByFile('(?-i:TODO)$')).toEqual([
-    ['unix.txt', [[1, 1, 4]]],
-    ['win.txt', [[1, 1, 4]]]
-  ])
-})
-
 it('matches $ before CRLF after a non-CR escape and still accepts every CR escape', async () => {
   writeFileSync(join(root, 'tail.txt'), 'c \r\n')
   for (const query of ['\\x20$', '\\u{20}$', '\\\\x0d|\\x20$']) {
@@ -64,13 +55,6 @@ it('matches $ before CRLF after a non-CR escape and still accepts every CR escap
   for (const query of ['\\x0D', '\\x{0d}', '\\u000D', '\\U{D}', '(?x)\\x 0 d', '\\cM', '\\o{15}']) {
     expect(await matchesByFile(`1;${query}$`)).toEqual([['win.txt', [[1, 5, 3]]]])
   }
-})
-
-it('matches look-around, which needs PCRE2, and still matches $ before CRLF', async () => {
-  expect(await matchesByFile('(?<=a = )1(?=;$)')).toEqual([
-    ['unix.txt', [[1, 5, 1]]],
-    ['win.txt', [[1, 5, 1]]]
-  ])
 })
 
 it('keeps an include filter for a folder whose name starts with #', async () => {

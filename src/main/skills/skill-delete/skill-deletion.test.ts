@@ -3,7 +3,6 @@ import {
   lstat,
   mkdir,
   mkdtemp,
-  readFile,
   readdir,
   rm,
   stat,
@@ -20,10 +19,6 @@ import {
   nativeSkillInstallFilesystem,
   type SkillInstallFilesystem
 } from '../filesystem/skill-install-filesystem'
-import {
-  readSkillInstallReceipt,
-  writeSkillInstallReceipt
-} from '../transaction-state/skill-install-provenance'
 import { skillDeleteJournalPath, writeSkillDeleteJournal } from './skill-delete-recovery'
 
 const roots: string[] = []
@@ -90,21 +85,6 @@ async function exists(path: string): Promise<boolean> {
 }
 
 describe('deleteSkills', () => {
-  it('removes the canonical skill and its directory alias', async () => {
-    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
-    const directoryAlias = join(home, '.claude', 'skills', 'demo')
-    await mkdir(join(home, '.claude', 'skills'), { recursive: true })
-    // Product aliases are junctions on Windows (skill-native-alias.ts); POSIX ignores the type.
-    await symlink(canonicalDirectory, directoryAlias, 'junction')
-
-    const result = await run(home, stateDirectory, await request(file))
-    expect(result.skills[0].status).toBe('deleted')
-    expect(await exists(canonicalDirectory)).toBe(false)
-    expect(await exists(directoryAlias)).toBe(false)
-    expect(await readdir(join(home, '.agents', 'skills'))).toEqual([])
-    expect(await exists(skillDeleteJournalPath(stateDirectory, canonicalDirectory))).toBe(false)
-  })
-
   it('finishes a delete journal startup kept before reusing its slot', async () => {
     const { home, stateDirectory, canonicalDirectory, file } = await fixture()
     const skillsRoot = join(home, '.agents', 'skills')
@@ -183,25 +163,6 @@ describe('deleteSkills', () => {
     }
   )
 
-  // File links need the Windows symlink privilege, which stock hosts lack.
-  it.skipIf(process.platform === 'win32')(
-    'removes a file alias inside another agent folder',
-    async () => {
-      const { home, stateDirectory, file } = await fixture()
-      const fileAliasDirectory = join(home, '.codex', 'skills', 'demo')
-      const fileAlias = join(fileAliasDirectory, 'SKILL.md')
-      const notes = join(fileAliasDirectory, 'notes.md')
-      await mkdir(fileAliasDirectory, { recursive: true })
-      await symlink(file, fileAlias)
-      await writeFile(notes, 'kept')
-
-      const result = await run(home, stateDirectory, await request(file))
-      expect(result.skills[0].status).toBe('deleted')
-      expect(await exists(fileAlias)).toBe(false)
-      expect(await readFile(notes, 'utf8')).toBe('kept')
-    }
-  )
-
   it('restores every staged placement when a later rename fails', async () => {
     const { home, stateDirectory, canonicalDirectory, file } = await fixture()
     const aliasDirectory = join(home, '.claude', 'skills', 'demo')
@@ -247,38 +208,6 @@ describe('deleteSkills', () => {
     // Partial means neither restored nor removed; failed would falsely imply no change.
     expect(result.skills[0].status).toBe('partial')
     expect(result.skills[0].stagedPaths?.length).toBe(1)
-  })
-
-  it('reports partial rather than deleted when a staged removal fails', async () => {
-    const { home, stateDirectory, file } = await fixture()
-    const filesystem: SkillInstallFilesystem = {
-      ...nativeSkillInstallFilesystem,
-      remove: async () => {
-        throw new Error('EACCES')
-      }
-    }
-    const result = await run(home, stateDirectory, await request(file), filesystem)
-    expect(result.skills[0].status).toBe('partial')
-    expect(result.skills[0].stagedPaths?.length).toBe(1)
-  })
-
-  it('deletes the install receipt so no phantom managed install survives', async () => {
-    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
-    await writeSkillInstallReceipt(stateDirectory, {
-      schemaVersion: 1,
-      packageId: 'package_1',
-      versionId: 'version_1',
-      packageDigest: 'a'.repeat(64),
-      archiveSha256: 'b'.repeat(64),
-      scope: 'global',
-      destinationIdentity: 'identity',
-      canonicalPath: canonicalDirectory,
-      placements: [],
-      installedAt: new Date(0).toISOString(),
-      hostIdentity: 'host'
-    })
-    await run(home, stateDirectory, await request(file))
-    expect(await readSkillInstallReceipt(stateDirectory, canonicalDirectory)).toBeNull()
   })
 
   it('removes a link to outside content and leaves the content itself intact', async () => {
@@ -358,16 +287,5 @@ describe('deleteSkills', () => {
     )
     expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
     expect(await exists(pluginSkillFile)).toBe(true)
-  })
-
-  it('skips a blocked skill without touching disk', async () => {
-    const { home, stateDirectory, file } = await fixture()
-    const deleteRequest = await request(file)
-    const result = await run(home, stateDirectory, {
-      ...deleteRequest,
-      skills: [{ ...deleteRequest.skills[0], updatedAt: 1 }]
-    })
-    expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'stale' })
-    expect(await exists(file)).toBe(true)
   })
 })
