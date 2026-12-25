@@ -1,7 +1,7 @@
 import type { OrchestrationMutationRequestShowResult } from '../../../shared/orchestration/orchestration-mutation-request'
 import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../../runtime/client'
-import { isRequestUnsent } from '../../runtime/connection/client-error-recovery'
+import { isReplyLost, isRequestUnsent } from '../../runtime/connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
 import {
   isLocalEnvironmentSelector,
@@ -21,11 +21,7 @@ export async function reconcileWorkerStartTimeout(
   flags: ReadonlyMap<string, string | boolean>,
   error: unknown
 ): Promise<RuntimeRpcSuccess<WorkerStartAgentReceipt> | undefined> {
-  if (
-    !(error instanceof RuntimeClientError) ||
-    error.code !== 'runtime_timeout' ||
-    isRequestUnsent(error)
-  ) {
+  if (!isReplyLost(error) || isRequestUnsent(error)) {
     return undefined
   }
   const data = error.data

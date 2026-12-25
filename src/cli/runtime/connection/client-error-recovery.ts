@@ -1,4 +1,12 @@
-import { RuntimeClientError, RuntimeRpcFailureError } from './types'
+import { RuntimeClientError, RuntimeConnectionLostError, RuntimeRpcFailureError } from './types'
+
+/** True when the wait ended without a reply, so the host may still be running the request. */
+export function isReplyLost(error: unknown): error is RuntimeClientError {
+  return (
+    error instanceof RuntimeConnectionLostError ||
+    (error instanceof RuntimeClientError && error.code === 'runtime_timeout')
+  )
+}
 
 export function attachMutationRecovery(
   error: unknown,
@@ -29,7 +37,9 @@ export function attachMutationRecovery(
       }
     })
   }
-  return new RuntimeClientError(
+  const KeyedError =
+    error instanceof RuntimeConnectionLostError ? RuntimeConnectionLostError : RuntimeClientError
+  return new KeyedError(
     error.code,
     `${error.message} Orchestration mutation request ID: ${requestId}.`,
     data
