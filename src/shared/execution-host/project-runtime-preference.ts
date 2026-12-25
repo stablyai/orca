@@ -77,7 +77,11 @@ export function isKnownMissingDistro(
   distro: string,
   availableWslDistros: readonly string[] | null | undefined
 ): boolean {
-  return Array.isArray(availableWslDistros) && !availableWslDistros.includes(distro)
+  if (!Array.isArray(availableWslDistros)) {
+    return false
+  }
+  const target = distro.toLowerCase()
+  return !availableWslDistros.some((entry) => entry.toLowerCase() === target)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

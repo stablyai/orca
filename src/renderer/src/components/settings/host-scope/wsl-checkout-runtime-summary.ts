@@ -86,30 +86,33 @@ export function resolveWslCheckoutRuntimeSummary(
     (entry) => entry.toLowerCase() === distro.toLowerCase()
   )
   const preference = getWorkspaceRuntimePreference(
-    savedPreference.kind === 'inherit-global' ? undefined : savedPreference,
+    args.project.localWindowsRuntimePreference !== undefined ? savedPreference : undefined,
     args.checkoutPath
   )
   const resolution = resolveProjectExecutionRuntime({
     appPlatform: 'win32',
     projectId: args.project.id,
-    projectRuntimePreference:
-      preference.kind === 'wsl' && matchedDistro
-        ? { ...preference, distro: matchedDistro }
-        : preference,
+    projectRuntimePreference: preference,
     globalWindowsRuntimeDefault: args.settings.localWindowsRuntimeDefault,
     wslAvailable: capabilities.wslAvailable,
     availableWslDistros: capabilities.wslDistros
   })
 
-  if (resolution.status === 'resolved' && resolution.runtime.kind === 'wsl') {
-    return {
-      distro,
-      runtime: {
-        kind: 'wsl',
-        distro: resolution.runtime.distro,
-        ...(resolution.runtime.git ? { git: resolution.runtime.git } : {})
+  if (resolution.status === 'resolved') {
+    if (
+      resolution.runtime.kind === 'wsl' &&
+      resolution.runtime.distro.toLowerCase() === distro.toLowerCase()
+    ) {
+      return {
+        distro,
+        runtime: {
+          kind: 'wsl',
+          distro: matchedDistro ?? resolution.runtime.distro,
+          ...(resolution.runtime.git ? { git: resolution.runtime.git } : {})
+        }
       }
     }
+    return { distro, runtime: { kind: 'undetermined', reason: 'conflict' } }
   }
 
   return {
@@ -117,7 +120,7 @@ export function resolveWslCheckoutRuntimeSummary(
     runtime: {
       kind: 'undetermined',
       reason: 'unavailable',
-      ...(resolution.status === 'repair-required' ? { repair: resolution.repair } : {})
+      repair: resolution.repair
     }
   }
 }

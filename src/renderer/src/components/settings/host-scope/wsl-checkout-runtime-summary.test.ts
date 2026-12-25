@@ -203,4 +203,40 @@ describe('resolveWslCheckoutRuntimeSummary', () => {
       runtime: { kind: 'undetermined', reason: 'conflict' }
     })
   })
+
+  it('passes an explicit saved inherit-global preference through global-default resolution', () => {
+    expect(
+      resolveWslCheckoutRuntimeSummary({
+        isLocalWindowsHost: true,
+        hostId: 'local',
+        checkoutPath: '\\\\wsl.localhost\\kali-linux\\home\\user\\repo',
+        project: {
+          id: 'proj-1',
+          localWindowsRuntimePreference: { kind: 'inherit-global' }
+        },
+        settings: DEFAULT_SETTINGS,
+        capabilities: READY_CAPABILITIES
+      })
+    ).toEqual({
+      distro: 'kali-linux',
+      runtime: { kind: 'undetermined', reason: 'conflict' }
+    })
+
+    expect(
+      resolveWslCheckoutRuntimeSummary({
+        isLocalWindowsHost: true,
+        hostId: 'local',
+        checkoutPath: '\\\\wsl.localhost\\kali-linux\\home\\user\\repo',
+        project: {
+          id: 'proj-1',
+          localWindowsRuntimePreference: { kind: 'inherit-global' }
+        },
+        settings: { localWindowsRuntimeDefault: { kind: 'wsl', distro: 'kali-linux' } },
+        capabilities: READY_CAPABILITIES
+      })
+    ).toEqual({
+      distro: 'kali-linux',
+      runtime: { kind: 'wsl', distro: 'kali-linux' }
+    })
+  })
 })
