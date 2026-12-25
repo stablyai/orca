@@ -99,7 +99,7 @@ export function reportedCodexThreadOptions(
   }
 }
 
-/** A turn's options: an unoffered tier or effort runs as the default; the chat's saved pick is kept. */
+/** A turn's options: an unoffered tier or effort runs as one the model has; the chat's saved pick is kept. */
 export function codexTurnRequestOptions(
   session: Parameters<typeof codexSessionCapabilities>[0],
   supplied: Readonly<Record<string, string>> = Object.fromEntries(session.options)

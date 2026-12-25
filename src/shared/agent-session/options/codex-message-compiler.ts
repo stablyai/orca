@@ -4,6 +4,7 @@ import {
   effectiveServiceTier,
   STANDARD_SERVICE_TIER
 } from './reconciliation/structured-agent-session-effective-tier'
+import { KNOWN_EFFORT_LEVELS, strongestEffortLevelUpTo } from './view/effort-level-order'
 
 export const CODEX_MESSAGE_CONTROL_KEYS = [
   'model',
@@ -53,6 +54,29 @@ export function codexServiceTierForFastMode(
   return fastMode ? (fastServiceTier ?? 'fast') : STANDARD_SERVICE_TIER
 }
 
+/** Codex's own replacement rule, plus the default where Codex would send a level below every listed one. */
+function codexEffortToRun(
+  effort: string,
+  levels: readonly string[],
+  defaultEffort: string | undefined
+): string | undefined {
+  // Models accept 'none' (reasoning off) without listing it.
+  if (effort === 'none' || levels.includes(effort)) {
+    return effort
+  }
+  const runsAsDefault = effort === 'ultra' || effort === 'persistent'
+  if (!runsAsDefault && levels.length > 0) {
+    if (!KNOWN_EFFORT_LEVELS.includes(effort)) {
+      return effort
+    }
+    const weaker = strongestEffortLevelUpTo(levels, effort)
+    if (weaker) {
+      return weaker
+    }
+  }
+  return defaultEffort && levels.includes(defaultEffort) ? defaultEffort : undefined
+}
+
 export function normalizeCodexMessageOptions(
   input: CodexMessageCompilerInputs,
   supplied: Readonly<Record<string, string>>
@@ -68,11 +92,11 @@ export function normalizeCodexMessageOptions(
       reported: tier === input.reportedServiceTier
     })
   }
-  if (options.effort && model?.efforts && !model.efforts.includes(options.effort)) {
-    // Codex sends an unsupported effort as is, and its API refuses the turn.
+  if (options.effort && model?.efforts) {
+    const effort = codexEffortToRun(options.effort, model.efforts, model.defaultEffort)
     delete options.effort
-    if (model.defaultEffort && model.efforts.includes(model.defaultEffort)) {
-      options.effort = model.defaultEffort
+    if (effort) {
+      options.effort = effort
     }
   }
   return options

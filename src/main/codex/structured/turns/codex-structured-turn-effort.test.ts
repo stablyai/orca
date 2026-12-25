@@ -1,6 +1,9 @@
-// Codex sends an effort its model lacks as is, and the API refuses the turn with HTTP 400 (#82734).
+// Codex sends an effort below every level of its model as is, and the API refuses the turn with HTTP 400 (#82734).
 import { expect, it } from 'vitest'
 import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { recordAgentSessionRanOptions } from '../../../runtime/agent-session/records/agent-session-record-options'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
   compileCodexMessageOptions,
   structuredMessageSteeringOptionsDiffer
@@ -10,14 +13,19 @@ import { installCodexRequestedSettings } from '../catalog/codex-structured-reque
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
-import { startCodexTurn } from './codex-structured-turn-start'
+import { dispatchCodexTurn, startCodexTurn } from './codex-structured-turn-start'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 
 const MODEL = 'gpt-6.3-astra'
-const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
+const LEVELS_TO_XHIGH = ['low', 'medium', 'high', 'xhigh']
+const LEVELS = [...LEVELS_TO_XHIGH, 'max']
 
-async function codexHost(row: Record<string, unknown> | null, saved: Record<string, string>) {
+async function codexHost(
+  row: Record<string, unknown> | null,
+  saved: Record<string, string>,
+  openedEffort = 'minimal'
+) {
   const store = new AgentModelCatalogStore()
   const { models } = await listCodexModelPages(async () => ({
     data: row ? [{ model: MODEL, ...row }] : [],
@@ -32,8 +40,8 @@ async function codexHost(row: Record<string, unknown> | null, saved: Record<stri
   const host = {
     threadId: 'thread',
     options: new Map(Object.entries(saved)),
-    reportedOptions: { model: MODEL, effort: 'minimal' },
-    appliedTurnOptions: { model: MODEL, effort: 'minimal' },
+    reportedOptions: { model: MODEL, effort: openedEffort },
+    appliedTurnOptions: { model: MODEL, effort: openedEffort },
     appliedTurnInputOptions: { ...saved },
     catalogAccess: { store, fingerprint: 'account', accountHomePath: '/codex' },
     dispatchEchoes: createCodexDispatchEchoes(),
@@ -52,6 +60,10 @@ function row(levels: string[], defaultReasoningEffort?: string) {
 
 it.each([
   ['an unsupported effort runs as the model default', row(LEVELS, 'medium'), 'minimal', 'medium'],
+  ['a level above the model runs as its highest', row(LEVELS_TO_XHIGH, 'medium'), 'max', 'xhigh'],
+  ['reasoning off is kept', row(LEVELS, 'medium'), 'none', 'none'],
+  ['an unsupported ultra runs as the model default', row(LEVELS, 'medium'), 'ultra', 'medium'],
+  ['a level Orca does not know is kept', row(LEVELS, 'medium'), 'turbo', 'turbo'],
   ['a supported effort is kept', row(LEVELS, 'medium'), 'high', 'high'],
   ['unknown levels keep the pick', { defaultReasoningEffort: 'medium' }, 'minimal', 'minimal'],
   ['an unlisted model keeps the pick', null, 'minimal', 'minimal'],
@@ -80,6 +92,43 @@ it.each([
   expect(structuredMessageSteeringOptionsDiffer(steering, saved)).toBe(false)
   expect(structuredMessageSteeringOptionsDiffer(steering, undefined)).toBe(false)
   expect(structuredMessageSteeringOptionsDiffer(steering, { ...saved, effort: 'low' })).toBe(true)
+})
+
+it('keeps reasoning off on every message of a chat whose thread opened with it', async () => {
+  let record: AgentSessionRecord = {
+    ...agentSessionRecordFixture(),
+    options: { model: MODEL }
+  }
+  const modes: unknown[] = []
+  for (const clientMessageId of ['first', 'second']) {
+    const saved = record.options ?? {}
+    const { host, sent } = await codexHost(row(LEVELS, 'medium'), saved, 'none')
+    const outcome = await dispatchCodexTurn(
+      host,
+      {
+        sessionId: record.sessionId,
+        clientMessageId,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
+        turnOptions: compileCodexMessageOptions(captureCodexMessageCompilerInputs(host), saved)
+      },
+      1000
+    )
+    modes.push(sent[0].params?.collaborationMode)
+    record = recordAgentSessionRanOptions(record, {
+      sessionId: record.sessionId,
+      fence: record.lease.runtimeFence,
+      model: MODEL,
+      options: 'ranOptions' in outcome ? { ...outcome.ranOptions } : {},
+      models: undefined,
+      now: 3_000
+    })
+  }
+
+  expect(record.options).toMatchObject({ effort: 'none' })
+  expect(modes).toMatchObject([
+    { settings: { reasoning_effort: 'none' } },
+    { settings: { reasoning_effort: 'none' } }
+  ])
 })
 
 it('installs the model default for work that starts without a turn, and remembers the pick', async () => {
