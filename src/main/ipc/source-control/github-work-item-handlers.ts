@@ -21,7 +21,7 @@ import {
   getGitHubRepoConnectionId,
   readGitHubRepoUnlessWslStopped,
   type GitHubRepoScopedArgs
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
 // A sidebar card's issue retry is a background read too, so the refusal can't promise one.

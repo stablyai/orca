@@ -1,4 +1,4 @@
-import { notifyWorktreeActivity } from '../../ipc/worktrees/git/worktree-activity-signal'
+import { notifyWorktreeActivity } from '../../workspaces/catalog/worktree-activity-signal'
 import { agentHookServer } from '../server/agent-hook-server'
 
 /** Agent work (tool calls, finished turns) may run git in its worktree; that repo's backstop re-checks, at most every 30 s. */

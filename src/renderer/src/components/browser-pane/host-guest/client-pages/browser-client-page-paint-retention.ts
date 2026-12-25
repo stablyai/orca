@@ -1,4 +1,4 @@
-import { notifyBrowserAgentPageRevealed } from '../../agent-cursor/browser-agent-activity-state'
+import { notifyBrowserAgentPageRevealed } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { hideRetainedHostWhileGuestIsBlank } from './browser-client-page-retained-elements'
 import { isWebviewDragPassthroughActive } from '../drag/webview-drag-passthrough'
 import {
