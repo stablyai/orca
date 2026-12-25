@@ -26,6 +26,8 @@ export type StructuredChatNamingDeps = {
   workerTaskTitle: (record: AgentSessionRecord) => { title: string } | null
   isWorkerChat?: (record: AgentSessionRecord) => boolean
   isBotHomeChat?: (record: AgentSessionRecord) => boolean
+  /** A Home name Orca gave in this chat's bot home, which a replaced Home's provider still reports. */
+  isBotHomeName?: (record: AgentSessionRecord, name: string) => boolean
   generate: (
     record: AgentSessionRecord,
     firstPrompt: string,

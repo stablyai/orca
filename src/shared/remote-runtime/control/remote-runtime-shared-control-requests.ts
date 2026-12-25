@@ -120,13 +120,19 @@ export class SharedControlRequests {
             sendBinary: (subscription, bytes) => binaryChannels.sendData(subscription, bytes),
             // A call on an ended stream would open its channel anew on the host; refuse it as the
             // stream's own socket did once closed.
-            sendRequest: (subscription, method, params, timeoutMs) => {
+            sendRequest: (subscription, method, params, timeoutMs, idlePassive) => {
               const ended = (): boolean => subscription.closed || !subscription.sent
               if (ended()) {
                 return Promise.reject(remoteRuntimeUnavailableError('The stream has ended.'))
               }
               const { executionHost } = subscription
-              const envelope = executionHost ? { executionHost } : undefined
+              const envelope =
+                executionHost || idlePassive
+                  ? {
+                      ...(executionHost ? { executionHost } : {}),
+                      ...(idlePassive ? { idlePassive: true as const } : {})
+                    }
+                  : undefined
               return this.request(method, params, timeoutMs, envelope, undefined, {
                 binaryChannel: subscription.binaryChannel,
                 beforeSend: () => {

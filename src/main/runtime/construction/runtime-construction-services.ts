@@ -63,6 +63,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract servesWithoutWindow: () => boolean
   protected abstract isPtyKnownExited(ptyId: string): boolean
   protected abstract onPtyStopSettled(ptyId: string, stopped: boolean): void
+  protected abstract onAgentStatusRowChanged(paneKey: string): void
 
   abstract getPtyLivenessVerdict(
     ...args: Calls.GetPtyLivenessVerdictArgs
@@ -109,6 +110,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   protected abstract releaseScreenIdle(ptyId: string, inFront: TerminalAgent | null): void
   protected abstract repointPendingMessagesForHandle(handle: string): void
+
+  protected abstract repointRestoredMessagesForHandle(handle: string): void
   protected abstract getPtyWriteHostPlatform(ptyId: string): NodeJS.Platform
   protected abstract getPtyAgent(ptyId: string): TerminalAgent | null
   protected abstract getAdoptedPtyExplicitIdleStatus(
