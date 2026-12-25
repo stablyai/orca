@@ -20,6 +20,20 @@ export type FrameEditorDraftStoreState = Pick<AppState, 'openFiles'> &
     >
   >
 
+/** The files a frame brings a tab of that this window does not draw yet. */
+export function arrivingEditorFiles(
+  drawn: AppState['unifiedTabsByWorktree'],
+  built: AppState['unifiedTabsByWorktree'],
+  keys: readonly string[]
+): ReadonlySet<string> {
+  return new Set(
+    keys.flatMap((key) => {
+      const drawnTabIds = new Set(drawn[key]?.map((tab) => tab.id))
+      return (built[key] ?? []).flatMap((tab) => (drawnTabIds.has(tab.id) ? [] : [tab.entityId]))
+    })
+  )
+}
+
 export type FrameEditorDraftPatch = Partial<
   Pick<AppState, 'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId'>
 >
@@ -83,10 +97,10 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
   readonly droppedFileIds: readonly string[]
-  /** The frames bring a text only with the file's tab: one without it clears nothing here. */
-  readonly draftsOnArrivalOnly?: boolean
+  /** Set when frames bring a text only with the file's tab: for any other file they change nothing. */
+  readonly arrivingFileIds?: ReadonlySet<string> | null
 }): FrameEditorDraftResult {
-  const { state, built, keptFiles, addedFiles, droppedFileIds } = params
+  const { state, built, keptFiles, addedFiles, droppedFileIds, arrivingFileIds } = params
   let openFiles: OpenFile[] = [...keptFiles, ...addedFiles]
   let editorDrafts = state.editorDrafts
   let editorBuffers = state.editorBuffers
@@ -163,12 +177,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     setBaseline(file.id, nextBaseline, false)
   }
 
-  if (
-    !params.draftsOnArrivalOnly &&
-    keptFiles.length > 0 &&
-    built.openFiles.length > 0 &&
-    editorDrafts !== undefined
-  ) {
+  if (keptFiles.length > 0 && built.openFiles.length > 0 && editorDrafts !== undefined) {
     const builtFileById = new Map(built.openFiles.map((file) => [file.id, file]))
     for (const file of keptFiles) {
       const builtFile = builtFileById.get(file.id)
@@ -176,7 +185,12 @@ export function buildLayoutFrameEditorDraftPatch(params: {
         continue
       }
       const nextBaseline = frameDraftBaselineOf(builtFile, built.editorDrafts)
-      const prevBaseline = baselines?.[file.id]
+      const takesArrivingText =
+        nextBaseline !== null && !file.isDirty && editorDrafts[file.id] === undefined
+      if (arrivingFileIds && !(takesArrivingText && arrivingFileIds.has(file.id))) {
+        continue
+      }
+      const prevBaseline = arrivingFileIds ? undefined : baselines?.[file.id]
       const localBaseline = localDraftBaselineOf(file, editorDrafts)
       // No baseline yet: opened here while another window held the file and its draft.
       const untouchedHere = prevBaseline

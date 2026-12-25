@@ -33,6 +33,7 @@ import {
 import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import {
+  arrivingEditorFiles,
   buildLayoutFrameEditorDraftPatch,
   type FrameEditorDraftStoreState
 } from './frame-editor-draft-patch'
@@ -219,7 +220,9 @@ export function buildLayoutFrameStorePatch(
     keptFiles,
     addedFiles,
     droppedFileIds,
-    draftsOnArrivalOnly
+    arrivingFileIds: draftsOnArrivalOnly
+      ? arrivingEditorFiles(state.unifiedTabsByWorktree, built.unifiedTabsByWorktree, keys)
+      : null
   })
   const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
