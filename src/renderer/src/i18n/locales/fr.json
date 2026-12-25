@@ -24453,7 +24453,9 @@
         "comments": "{{count}} commentaires",
         "unavailable": "Aperçu indisponible.",
         "retry": "Réessayer",
-        "retryKeyHint": "Aperçu indisponible. Appuyez sur {{key}} pour réessayer."
+        "retryKeyHint": "Aperçu indisponible. Appuyez sur {{key}} pour réessayer.",
+        "bareReferencesStopped": "Orca ne liera plus les numéros comme #123",
+        "stopLinkingBareReferences": "Ne plus afficher cet aperçu pour les numéros comme #123"
       },
       "webPeek": {
         "unavailable": "Aucun aperçu pour cette page."
@@ -26044,7 +26046,12 @@
         "backgroundCompactionCopy": "Prépare des résumés du contexte pendant que l’agent travaille dans Codex, Claude, Pi et OpenCode 2.3.1 ou version ultérieure. Ces résumés sont décomptés de votre quota même si le chat se termine avant la compaction du contexte.",
         "backgroundCompactionSearchCompact": "compacter",
         "backgroundCompactionSearchBackground": "arrière-plan",
-        "backgroundCompactionSearchContext": "contexte"
+        "backgroundCompactionSearchContext": "contexte",
+        "bareGitHubReferencesTitle": "Lier #123 à GitHub dans le chat",
+        "bareGitHubReferencesCopy": "Ouvrez les issues et pull requests du projet. owner/repo#123 et les URL complètes restent toujours liés.",
+        "bareGitHubReferencesSearchNumber": "numéro d'issue",
+        "bareGitHubReferencesSearchAutolink": "lien automatique",
+        "bareGitHubReferencesSearchPreview": "aperçu"
       },
       "voice": {
         "dictationLanguage": {

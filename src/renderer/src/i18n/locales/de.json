@@ -24650,7 +24650,9 @@
         "comments": "{{count}} Kommentare",
         "unavailable": "Vorschau nicht verfügbar.",
         "retry": "Erneut versuchen",
-        "retryKeyHint": "Vorschau nicht verfügbar. Zum erneuten Versuch {{key}} drücken."
+        "retryKeyHint": "Vorschau nicht verfügbar. Zum erneuten Versuch {{key}} drücken.",
+        "bareReferencesStopped": "Orca verlinkt Nummern wie #123 nicht mehr",
+        "stopLinkingBareReferences": "Diese Vorschau für Nummern wie #123 nicht mehr anzeigen"
       },
       "webPeek": {
         "unavailable": "Keine Vorschau für diese Seite."
@@ -26077,7 +26079,12 @@
         "backgroundCompactionCopy": "Während der Agent in Codex, Claude, Pi oder OpenCode ab Version 2.3.1 arbeitet, werden Kontextzusammenfassungen vorbereitet. Sie zählen auch dann zur Nutzung, wenn der Chat vor der Komprimierung endet.",
         "backgroundCompactionSearchCompact": "komprimieren",
         "backgroundCompactionSearchBackground": "Hintergrund",
-        "backgroundCompactionSearchContext": "Kontext"
+        "backgroundCompactionSearchContext": "Kontext",
+        "bareGitHubReferencesTitle": "#123 im Chat mit GitHub verlinken",
+        "bareGitHubReferencesCopy": "Issues und Pull Requests des Projekts öffnen. owner/repo#123 und vollständige URLs bleiben immer verlinkt.",
+        "bareGitHubReferencesSearchNumber": "Issue-Nummer",
+        "bareGitHubReferencesSearchAutolink": "Autolink",
+        "bareGitHubReferencesSearchPreview": "Vorschau"
       },
       "voice": {
         "dictationLanguage": {
