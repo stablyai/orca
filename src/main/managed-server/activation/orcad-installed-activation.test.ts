@@ -34,11 +34,11 @@ import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { NODE_RUNTIME_PIN } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_LAUNCHER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_LAUNCHER_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   ORCAD_COMPLETE_MANAGED_STOP_FLAG,
   type OrcadManagedStopRequest
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 // The preflight artifactVersion schema demands 12 hex digits, unlike the harness's short versions.
 const INCUMBENT = '0.1.0+aa0100000000'

@@ -1,17 +1,21 @@
 import {
   assertManagedOrcadConnected,
-  assertManagedOrcadOffer
+  assertManagedOrcadOffer,
+  managedOrcadDisconnectRevision
 } from './orcad-managed-update-disconnect'
-import { getRuntimeEnvironmentTransportGeneration } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
 import {
   currentOrcadUpdateTransportRepair,
+  finishOrcadUpdateTransportRepair,
   recordOrcadUpdateTransportRepair
 } from './orcad-update-transport-repair'
 import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
 import { OrcadStopDispatchRefusedError } from './orcad-managed-remote-stop'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { redactRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getOrcadSshDeployment,
+  redactRuntimeEnvironment
+} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type {
   OrcadManagedDeployResult,
   OrcadManagedPastLiveTerminals,
@@ -66,6 +70,7 @@ export async function updateManagedOrcadEnvironment(
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
     offer?: OrcadManagedUpdateOffer
+    invalidateTransport?: (id: string) => Promise<void> | void
   }
 ): Promise<OrcadManagedDeployResult> {
   const { pastLiveTerminals, offer } = args
@@ -100,7 +105,7 @@ export async function updateManagedOrcadEnvironment(
         force,
         admitRecord,
         checkConnection,
-        trackTransportRepair: true,
+        invalidateTransport: args.invalidateTransport,
         assessChatRestart: !args.endInProcessTerminals || !!pastLiveTerminals
       }
     )
@@ -121,7 +126,7 @@ export async function runManagedOrcadUpdate(
   context: OrcadRemoteContext,
   args: {
     checkConnection?: () => void
-    trackTransportRepair?: boolean
+    invalidateTransport?: (id: string) => Promise<void> | void
     assessChatRestart?: boolean
     force?: OrcadUpdateForce
     signal?: AbortSignal
@@ -130,6 +135,7 @@ export async function runManagedOrcadUpdate(
   }
 ): Promise<OrcadManagedDeployResult> {
   const { signal } = args
+  const disconnectRevision = managedOrcadDisconnectRevision(environment.id, deployment.sshTargetId)
   // Windows can idle out a loopback WSL distro mid-upload; keep it running for this update.
   const hold = await holdWslForSshUpgrade(context, signal)
   try {
@@ -146,10 +152,14 @@ export async function runManagedOrcadUpdate(
       args.localOrcadDir ?? (await materializeOrcadArtifact(context.serverTarget, { signal }))
     args.checkConnection?.()
     const slot = managedOrcadSlot(context, deployment.remotePort, signal)
-    let generation = getRuntimeEnvironmentTransportGeneration(environment.id)
     const recordRepair = (version: string): void => {
-      if (args.trackTransportRepair) {
-        recordOrcadUpdateTransportRepair(userDataPath, environment.id, { version, generation })
+      if (args.invalidateTransport) {
+        recordOrcadUpdateTransportRepair(userDataPath, environment.id, {
+          sshTargetId: deployment.sshTargetId,
+          sshTargetGeneration: deployment.sshTargetGeneration,
+          disconnectRevision,
+          version
+        })
       }
     }
     const { result, localOrcadDir: deployedDir } = await deployOrcadForHost({
@@ -164,7 +174,6 @@ export async function runManagedOrcadUpdate(
         } catch (error) {
           throw new OrcadStopDispatchRefusedError(errorMessage(error))
         }
-        generation = getRuntimeEnvironmentTransportGeneration(environment.id)
       },
       beforeCandidateLaunch: args.checkConnection,
       beforeActivationPublish: recordRepair,
@@ -205,7 +214,6 @@ export async function runManagedOrcadUpdate(
           ...slot,
           beforeLaunchDispatch: () => {
             args.checkConnection?.()
-            generation = getRuntimeEnvironmentTransportGeneration(environment.id)
             recordRepair(result.fullVersion)
           }
         },
@@ -225,15 +233,29 @@ export async function runManagedOrcadUpdate(
     })
     const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
     args.checkConnection?.()
+    const repairDeployment = getOrcadSshDeployment(updated)
     const pendingRepair = () =>
-      currentOrcadUpdateTransportRepair(userDataPath, environment.id, result.fullVersion)
+      repairDeployment &&
+      currentOrcadUpdateTransportRepair(
+        userDataPath,
+        environment.id,
+        repairDeployment,
+        result.fullVersion
+      )
     const repair = pendingRepair()
-    if (repair) {
-      await rebuildOrcadManagedTunnel(userDataPath, environment.id, () => {
-        args.checkConnection?.()
-        return pendingRepair() === repair
-      })
-    } else if (!args.trackTransportRepair && (started || !alreadyActive)) {
+    if (args.invalidateTransport && repair) {
+      try {
+        await rebuildOrcadManagedTunnel(userDataPath, environment.id, () => {
+          args.checkConnection?.()
+          return pendingRepair() === repair
+        })
+      } finally {
+        if (pendingRepair() === repair) {
+          await args.invalidateTransport(environment.id)
+        }
+      }
+      finishOrcadUpdateTransportRepair(userDataPath, environment.id, repair)
+    } else if (!args.invalidateTransport && (started || !alreadyActive)) {
       await followLaunchedServerPort(userDataPath, environment.id)
     }
     return {

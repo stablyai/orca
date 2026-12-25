@@ -12,6 +12,7 @@ import {
   finishOrcadUpdateTransportRepair
 } from './orcad-update-transport-repair'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
+import { advanceRuntimeEnvironmentTransportGeneration } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
 
 const mocks = vi.hoisted(() => ({
   deployOrcad: vi.fn(),
@@ -38,9 +39,13 @@ vi.mock('../install/orcad-remote-deploy', () => ({ deployOrcad: mocks.deployOrca
 vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.0.0' })
 }))
-vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', () => ({
-  redactRuntimeEnvironment: (environment: unknown) => environment
-}))
+vi.mock(
+  '../../../shared/remote-runtime/host-catalog/runtime-environments',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    redactRuntimeEnvironment: (environment: unknown) => environment
+  })
+)
 vi.mock('../../orcad/artifact-slots/orcad-artifact-materializer', () => ({
   materializeOrcadArtifact: vi.fn()
 }))
@@ -67,7 +72,7 @@ vi.mock('../activation/orcad-fenced-stop', () => ({
   updateTerminalCounts: () => ({ countFirst: async () => ({}) })
 }))
 vi.mock('./orcad-maintenance-pairing-refresh', () => ({
-  refreshMaintainedOrcadPairing: async () => ({ id: 'env-1' })
+  refreshMaintainedOrcadPairing: async () => ({ id: 'env-1', orcadDeployment: sshDeployment })
 }))
 vi.mock('./orcad-managed-lifecycle', () => ({
   withManagedOrcadLifecycle: mocks.withManagedOrcadLifecycle,
@@ -115,19 +120,21 @@ function contextFor(host: string, overrides: TargetOverrides): OrcadRemoteContex
   } as unknown as OrcadRemoteContext
 }
 
+const sshDeployment = { sshTargetId: 't1', sshTargetGeneration: 1, remotePort: 1 }
+
 function runUpdate(
   host: string,
   overrides: TargetOverrides = {},
   signal?: AbortSignal,
-  trackTransportRepair?: boolean
+  invalidateTransport?: (id: string) => void
 ) {
-  const managed = { environment: { id: 'env-1' }, deployment: { remotePort: 1 } }
+  const managed = { environment: { id: 'env-1' }, deployment: sshDeployment }
   return runManagedOrcadUpdate(
     '/tmp/user-data',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only environment.id and deployment.remotePort are read.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this lifecycle fixture supplies the stable SSH binding and remote port.
     managed as unknown as Parameters<typeof runManagedOrcadUpdate>[1],
     contextFor(host, overrides),
-    { localOrcadDir: '/tmp/orcad', signal, trackTransportRepair }
+    { localOrcadDir: '/tmp/orcad', signal, invalidateTransport }
   )
 }
 
@@ -180,19 +187,35 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
     }
   )
 
-  it('retries forwarding for a committed update whose first attempt lost contact', async () => {
+  it('retires stale transport and retries a committed repair across local transport changes', async () => {
     mocks.deployOrcad.mockImplementationOnce(async (options: OrcadDeployOptions) => {
       options.beforeActivationPublish?.('v2')
       throw new Error('Lost the active record write reply.')
     })
-    mocks.deployOrcad.mockResolvedValueOnce({ outcome: 'already-active', fullVersion: 'v2' })
-    const update = () => runUpdate('build-box.example.com', {}, undefined, true)
+    const alreadyActive = { outcome: 'already-active', fullVersion: 'v2' }
+    mocks.deployOrcad.mockResolvedValueOnce(alreadyActive).mockResolvedValueOnce(alreadyActive)
+    mocks.rebuildOrcadManagedTunnel.mockImplementationOnce(async (_path, _id, mayRebuild) => {
+      advanceRuntimeEnvironmentTransportGeneration('env-1')
+      expect(mayRebuild()).toBe(true)
+      throw new Error('Could not rebuild forwarding.')
+    })
+    const invalidateTransport = vi.fn(() => {
+      advanceRuntimeEnvironmentTransportGeneration('env-1')
+    })
+    const update = () => runUpdate('build-box.example.com', {}, undefined, invalidateTransport)
     try {
       await expect(update()).rejects.toThrow('Lost the active record write reply.')
+      await expect(update()).rejects.toThrow('Could not rebuild forwarding.')
+      expect(invalidateTransport).toHaveBeenCalledOnce()
       await expect(update()).resolves.toMatchObject({ outcome: 'already-current' })
-      expect(mocks.rebuildOrcadManagedTunnel).toHaveBeenCalledOnce()
+      expect(mocks.rebuildOrcadManagedTunnel).toHaveBeenCalledTimes(2)
     } finally {
-      const repair = currentOrcadUpdateTransportRepair('/tmp/user-data', 'env-1', 'v2')
+      const repair = currentOrcadUpdateTransportRepair(
+        '/tmp/user-data',
+        'env-1',
+        sshDeployment,
+        'v2'
+      )
       if (repair) {
         finishOrcadUpdateTransportRepair('/tmp/user-data', 'env-1', repair)
       }

@@ -1,8 +1,4 @@
 import {
-  currentOrcadUpdateTransportRepair,
-  finishOrcadUpdateTransportRepair
-} from '../../../managed-server/lifecycle/orcad-update-transport-repair'
-import {
   cancelManagedOrcadStop,
   forgetManagedOrcadEnvironment,
   forgetRedundantManagedOrcadEnvironment,
@@ -170,14 +166,12 @@ export async function applyManagedOrcadUpdate(
   args: Parameters<typeof updateManagedOrcadEnvironment>[1]
 ) {
   const userDataPath = options.getUserDataPath()
-  const result = await updateManagedOrcadEnvironment(userDataPath, args)
+  const result = await updateManagedOrcadEnvironment(userDataPath, {
+    ...args,
+    invalidateTransport: options.invalidateTransport
+  })
   if (result.outcome !== 'deferred') {
     const id = result.environment.id
-    const repair = currentOrcadUpdateTransportRepair(userDataPath, id, result.activeVersion)
-    if (repair) {
-      await options.invalidateTransport(id)
-      finishOrcadUpdateTransportRepair(userDataPath, id, repair)
-    }
     const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
     if (targetId) {
       options.clearHostServerNotes(targetId, id)

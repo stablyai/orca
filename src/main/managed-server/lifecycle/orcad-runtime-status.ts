@@ -70,7 +70,12 @@ export async function getManagedOrcadRuntimeStatus(
     .catch(() => null)
   return {
     ...status,
-    availableUpdate: currentOrcadUpdateTransportRepair(userDataPath, environment.id, record.active)
+    availableUpdate: currentOrcadUpdateTransportRepair(
+      userDataPath,
+      environment.id,
+      deployment,
+      record.active
+    )
       ? record.active
       : availableManagedOrcadUpdate({
           record,

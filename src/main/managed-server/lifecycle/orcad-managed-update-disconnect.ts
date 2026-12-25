@@ -9,6 +9,12 @@ import {
   runtimeEnvironmentManualDisconnectCount
 } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
 
+export class OrcadUpdateDisconnectedError extends Error {
+  constructor() {
+    super('This server was disconnected. Connect and check for updates again.')
+  }
+}
+
 export function managedOrcadDisconnectRevision(environmentId: string, targetId: string): string {
   return JSON.stringify([
     sshUserDisconnectCount(targetId),
@@ -26,7 +32,7 @@ export function assertManagedOrcadConnected(
     isRuntimeEnvironmentManuallyDisconnected(environmentId) ||
     (revision !== undefined && revision !== managedOrcadDisconnectRevision(environmentId, targetId))
   ) {
-    throw new Error('This server was disconnected. Connect and check for updates again.')
+    throw new OrcadUpdateDisconnectedError()
   }
 }
 
