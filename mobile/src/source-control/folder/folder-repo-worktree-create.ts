@@ -5,6 +5,7 @@ import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity
 import { readNewWorktreeRuntimeCapabilities } from '../../new-workspace/creation/worktree-create-capability'
 import { createWorktreeWithNameRetry } from '../../new-workspace/creation/worktree-create-retry'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 // The host's refusal before creating, when the repo asks to run or skip setup; desktop matches the same text.
 const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'
@@ -249,7 +250,7 @@ export async function createFolderRepoWorktree(args: {
       return settleUnresolved({ kind: 'maybe-created' })
     }
     release(operation)
-    return { kind: 'failed', message: error instanceof Error ? error.message : String(error) }
+    return { kind: 'failed', message: errorMessage(error) }
   }
 }
 

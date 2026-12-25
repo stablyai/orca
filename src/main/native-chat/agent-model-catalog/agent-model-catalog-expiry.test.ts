@@ -61,3 +61,43 @@ it.each([
   expect(await read(true)).toEqual(['model-a*', 'model-c'])
   expect(run).toHaveBeenCalledTimes(2)
 })
+
+it.each(['codex', 'claude'] as const)(
+  'relist on a warm %s catalog re-resolves via recover instead of reusing snapshot',
+  async (agent) => {
+    const lookups: string[] = []
+    let activeModels = ['model-old']
+    let resolvedCommand = `/old/${agent}`
+    const run = vi.fn(async () => listing(activeModels, activeModels[0]))
+    const resolve = vi.fn(async (_home: unknown, _cwd?: string, lookup = 'recover') => {
+      lookups.push(lookup)
+      if (lookup === 'recover' && lookups.length > 2) {
+        resolvedCommand = `/new/${agent}`
+        activeModels = ['model-old', 'model-new']
+      }
+      const next = activeModels
+      return {
+        identity: { command: resolvedCommand },
+        inputStamp: resolvedCommand,
+        run: async () => listing(next, next[0])
+      }
+    })
+    const { service } = harness(agent, {
+      store: new AgentModelCatalogStore(),
+      probes: { [agent]: Object.assign(run, { resolve }) }
+    })
+
+    const initial = await service.read({ agent, waitForListing: true })
+    expect(initial.origin === 'unknown' ? [] : initial.models.map((m) => m.id)).toEqual([
+      'model-old'
+    ])
+
+    const beforeRelist = lookups.length
+    const refreshed = await service.read({ agent, relist: true, waitForListing: true })
+    expect(lookups.slice(beforeRelist)).toContain('recover')
+    expect(refreshed.origin === 'unknown' ? [] : refreshed.models.map((m) => m.id)).toEqual([
+      'model-old',
+      'model-new'
+    ])
+  }
+)

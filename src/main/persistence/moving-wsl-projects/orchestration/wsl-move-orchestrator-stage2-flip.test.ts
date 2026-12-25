@@ -198,7 +198,7 @@ describe('the Stage 2 flip', () => {
     expect(h.ports.start).not.toHaveBeenCalled()
   })
 
-  it('never boots or connects a stopped distro (E9), and moves only once the user starts it', async () => {
+  it('never boots or connects a stopped distro, and moves only once the user starts it', async () => {
     h.running = []
     for (const wake of WAKES) {
       await h.orchestrator().trigger('Ubuntu', wake)

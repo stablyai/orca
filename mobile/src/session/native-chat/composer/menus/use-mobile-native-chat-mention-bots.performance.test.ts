@@ -18,16 +18,16 @@ import {
   countIo,
   expectIoAtScale
 } from '../../../../../../src/shared/testing/operation-count.test-support'
-import * as hStore from '../../../../bots/host-bot-store'
+import * as hStore from '../../../../bots/core/host-bot-store'
 const { publishHostBots } = hStore
-import * as hRead from '../../../../bots/host-bots-read'
-import type { PhoneBot } from '../../../../bots/host-bots-operations'
+import * as hRead from '../../../../bots/core/host-bots-read'
+import type { PhoneBot } from '../../../../bots/core/host-bots-operations'
 import * as roomMentions from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
 import * as tgt from '../../../../../../src/shared/bots/bot-mention-targets'
 import * as avatarFacts from '../../../../bots/host-bot-row-facts'
-import { remotePurposesCacheSizeForTests } from '../../../../bots/mobile-cross-host-purposes'
-import { mobilePairedServerHostStore } from '../../../../bots/paired-server-host-query'
-import { botPurposesQuery, useBotPurposes } from '../../../../bots/use-bot-purposes'
+import { remotePurposesCacheSizeForTests } from '../../../../bots/hosts/mobile-cross-host-purposes'
+import { mobilePairedServerHostStore } from '../../../../bots/hosts/paired-server-host-query'
+import { botPurposesQuery, useBotPurposes } from '../../../../bots/create/use-bot-purposes'
 import { HostStatusGatesContext } from '../../../../components/host-connection/host-protocol-gates-context'
 import type { HostCatalogEntry } from '../../../../host-catalog/host-profile'
 import {

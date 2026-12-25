@@ -1,4 +1,4 @@
-// A stopped WSL distro refuses status polls (E9). Only the user opening this screen, pull-to-refresh
+// A stopped WSL distro refuses status polls. Only the user opening this screen, pull-to-refresh
 // or Retry may start it: never a poll, a refocus, a shell remount, a relaunch restore or a list of
 // many workspaces.
 import { describe, expect, it, vi } from 'vitest'

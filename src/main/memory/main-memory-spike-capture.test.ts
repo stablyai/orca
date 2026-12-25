@@ -147,6 +147,40 @@ it('does not re-capture an unchanged plateau after a short-window spike or miss 
   })
 })
 
+it('captures slow growth after a recovered spike once, without re-firing on later cycles', async () => {
+  const MINUTE = 60_000
+  let nowMs = 0
+  let footprintMB = 600
+  const moveTo = (targetMB: number, durationMs: number): void => {
+    const startMB = footprintMB
+    const steps = durationMs / PRE_GONE_SYSTEM_MEMORY_SAMPLE_INTERVAL_MS
+    for (let step = 1; step <= steps; step += 1) {
+      nowMs += PRE_GONE_SYSTEM_MEMORY_SAMPLE_INTERVAL_MS
+      footprintMB = Math.round(startMB + ((targetMB - startMB) * step) / steps)
+      observeMainMemorySample(footprintMB, nowMs)
+    }
+  }
+  moveTo(600, 10 * MINUTE)
+  moveTo(1600, MINUTE)
+  moveTo(600, MINUTE)
+  moveTo(600, 90 * MINUTE)
+  // Two slow climbs, both well below the transient peak.
+  for (let cycle = 0; cycle < 2; cycle += 1) {
+    moveTo(1000, 5 * 60 * MINUTE)
+    moveTo(600, 5 * 60 * MINUTE)
+  }
+  await new Promise((resolve) => setImmediate(resolve))
+  await new Promise((resolve) => setImmediate(resolve))
+
+  const spikes = records.filter((record) => record.name === 'memory.main-spike')
+  expect(
+    spikes.map(({ attributes }) => [attributes?.trigger, attributes?.mainFootprintMB])
+  ).toEqual([
+    ['short-window', 933],
+    ['retained-growth', 900]
+  ])
+})
+
 it('coalesces heartbeat async drains while disk I/O is stalled', async () => {
   const MINUTE = 60_000
   const resolvers: (() => void)[] = []

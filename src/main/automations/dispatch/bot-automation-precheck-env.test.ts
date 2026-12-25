@@ -3,7 +3,7 @@ import type { AutomationBotTarget } from '../../../shared/automations/automation
 import type { Bot } from '../../../shared/bot-types'
 import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { recordedAutomationHome } from '../../bots/bot-conversation-acts-for'
+import { recordedAutomationHome } from '../../bots/access/bot-conversation-acts-for'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'

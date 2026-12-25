@@ -20,6 +20,8 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { createSessionWorktreeLookup } from './session-worktree-ids-for-repo'
 import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 
 type AdoptStore = HostQualifiedWorktreeMetaStore & {
@@ -154,14 +156,14 @@ export function adoptWindowsSeparatorWorktreeMeta(
   return adopted
 }
 
-/** Before any window hydrates sessions: a session the renderer opened under the `C:/` id first
- *  would make the listing-time move refuse and strand the old tabs (#57602 upgrade QA). Re-keys
- *  each stored local `repo::C:\…` id to the `C:/…` id every listing now uses; an upgraded
- *  folder's main checkout keeps repo.path's spelling, as its listing does. */
+/** Before any window hydrates: a session opened under the listed id first would make the listing-time
+ *  move refuse and strand the old tabs (#57602). Re-keys each stored local drive id to its listed
+ *  spelling: `C:/…`, `C:\…` for a repo in a distro (translateWslOutputPath), repo.path's if upgraded. */
 export function rekeyStoredWindowsSeparatorWorktreeIds(
   store: AdoptStore & { getRepos: () => Repo[] }
 ): Map<string, string> {
   const moved = new Map<string, string>()
+  const sessionIdsForRepo = createSessionWorktreeLookup(store)
   for (const repo of store.getRepos()) {
     // Only ids a local Git listing mints; folder projects and remote hosts key their own way.
     if (
@@ -172,15 +174,16 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
       continue
     }
     const keptPathId = repo.folderUpgradeGitRootPath ? composeWorktreeId(repo.id, repo.path) : null
-    const sessionIds = sessionWorktreeIdsForRepo(store, repo.id)
+    const sessionIds = sessionIdsForRepo(repo.id, moved.size)
     const stored = new Set([...Object.keys(readAllWorktreeMetaForRepo(store, repo)), ...sessionIds])
     const listed = [...stored].flatMap((id) => {
-      const path = splitWorktreeId(id)?.worktreePath ?? ''
+      const saved = splitWorktreeId(id)?.worktreePath ?? ''
+      const path = saved.replace(/[\\/]/g, isWslUncPath(repo.path) ? '\\' : '/')
       return id !== keptPathId &&
         !id.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR) &&
-        WINDOWS_DRIVE_PATH.test(path) &&
-        path.includes('\\')
-        ? [{ path: path.replace(/\\/g, '/') }]
+        WINDOWS_DRIVE_PATH.test(saved) &&
+        path !== saved
+        ? [{ path }]
         : []
     })
     if (listed.length > 0) {
@@ -188,26 +191,11 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
       adoptListedSpellings(store, repo, listed, moved, sessionIds)
       // One line per repo with old ids, so a support log shows whether the re-key ran at all.
       console.info(
-        `[worktrees] startup re-key for repo ${repo.id}: moved ${moved.size - before} of ${listed.length} C:\\ id(s)`
+        `[worktrees] startup re-key for repo ${repo.id}: moved ${moved.size - before} of ${listed.length} id(s)`
       )
     }
   }
   return moved
-}
-
-/** Ids the saved session holds tabs under, which can exist without a metadata row. */
-function sessionWorktreeIdsForRepo(store: AdoptStore, repoId: string): string[] {
-  const session = store.getWorkspaceSession?.()
-  const prefix = composeWorktreeId(repoId, '')
-  const ids = new Set<string>()
-  for (const record of [session?.tabsByWorktree, session?.unifiedTabs, session?.tabGroups]) {
-    for (const id of Object.keys(record ?? {})) {
-      if (id.startsWith(prefix)) {
-        ids.add(id)
-      }
-    }
-  }
-  return [...ids]
 }
 
 function adoptListedSpellings(

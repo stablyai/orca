@@ -99,6 +99,8 @@ async function runtimeWithAgyTerminal(
   const workspace = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: folder })
   const store = withDurableRuntimeStore(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,

@@ -1,6 +1,7 @@
 import React, { createContext, useContext } from 'react'
 import { cn } from '@/lib/class-names'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
+import { FolderMenuContext, movePinByKey } from './BotFolderMenu'
 import type { useBotSidebarReorder } from './use-bot-sidebar-reorder'
 
 type ListDrag = Pick<
@@ -26,6 +27,9 @@ export function BotSidebarDragFrame({
   children: React.ReactNode
 }): React.JSX.Element {
   const reorder = useContext(BotSidebarDragContext)
+  const pins = useContext(FolderMenuContext)?.pins ?? null
+  // A pin is no drop place for the loose rows, which measure this group.
+  const bucket = pins?.own?.has(id) ? 'bot-pins' : ROOT_PROJECT_GROUP_HEADER_BUCKET
   const drag = dragIndex === undefined ? null : reorder
   const draggingId = drag?.state.draggingGroupId ?? null
   const offset = drag?.offsets?.get(id)
@@ -38,9 +42,11 @@ export function BotSidebarDragFrame({
         draggingId === id && !drag?.listDrag?.grabbedStays && 'pointer-events-none opacity-0'
       )}
       data-bot-sidebar-entry={id}
+      data-bot-filed-in={pins?.own?.has(id) ? pins.filedIn(id) : undefined}
       data-project-group-header-id={drag ? id : undefined}
       data-project-group-header-index={dragIndex}
-      data-project-group-header-bucket={drag ? ROOT_PROJECT_GROUP_HEADER_BUCKET : undefined}
+      data-project-group-header-bucket={drag ? bucket : undefined}
+      onKeyDown={(event) => movePinByKey(event, pins, id)}
       onPointerDown={drag && !offline ? (event) => drag.onHandlePointerDown(event, id) : undefined}
     >
       {/* Only the content slides, so the drag keeps measuring the frame where it stands. */}

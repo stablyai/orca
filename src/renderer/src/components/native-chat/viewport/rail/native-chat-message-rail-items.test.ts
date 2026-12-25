@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import {
+  buildNativeChatRailItems,
   nativeChatRailTickCapacity,
   selectNativeChatRailTicks,
   type NativeChatRailItem
@@ -13,6 +16,43 @@ const itemsOf = (count: number): NativeChatRailItem[] =>
     hasImages: false,
     timestamp: null
   }))
+
+it("lists a person's messages at their own slots and no automation's run", () => {
+  const message = (id: string, fields: Partial<NativeChatMessage> = {}): NativeChatMessage => ({
+    id,
+    role: 'user',
+    source: 'transcript',
+    timestamp: null,
+    blocks: [{ type: 'text', text: id }],
+    ...fields
+  })
+  const automationRun: NativeChatMessage['automationRun'] = {
+    runId: 'r1',
+    automation: {
+      id: 'a1',
+      name: 'Morning check',
+      enabled: true,
+      nextRunAt: 0,
+      updatedAt: 0,
+      dtstart: 0,
+      rrule: 'FREQ=DAILY',
+      workspaceId: null
+    },
+    trigger: 'manual',
+    instructionsLength: 3
+  }
+  const rows = [message('typed'), message('run', { automationRun }), message('joined-the-run')]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rail reads only these slot fields.
+  const slots = rows.map((row) => ({
+    kind: 'message',
+    message: row
+  })) as unknown as NativeChatTranscriptSlot[]
+
+  expect(buildNativeChatRailItems(slots).map((item) => [item.id, item.slotIndex])).toEqual([
+    ['typed', 0],
+    ['joined-the-run', 2]
+  ])
+})
 
 describe('nativeChatRailTickCapacity', () => {
   it('keeps the drawn rail within 70% of the list pane above the 3-tick minimum', () => {

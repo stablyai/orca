@@ -95,7 +95,10 @@ import { runtimeTerminalErrorMessage } from '../../../../runtime/hosted-terminal
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relistRelayedWslHostAfterWake } from '../../../../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
-import { getRemoteRuntimeTerminalMultiplexer } from '../../../../runtime/hosted-terminals/streams/registry/remote-runtime-terminal-multiplexer-registry'
+import {
+  getRemoteRuntimeTerminalMultiplexer,
+  prewarmRemoteRuntimeTerminalMultiplexer
+} from '../../../../runtime/hosted-terminals/streams/registry/remote-runtime-terminal-multiplexer-registry'
 import { REMOTE_TERMINAL_SNAPSHOT_TOO_LARGE } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-policy'
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import {
@@ -1807,7 +1810,8 @@ export function createRemoteRuntimePtyTransport(
     options: { cols?: number; rows?: number; existingPtyId?: string },
     notifySpawn = true,
     expectedAttachGeneration?: number,
-    expectedRecoveryEpoch?: number
+    expectedRecoveryEpoch?: number,
+    takeMultiplexer = getRemoteRuntimeTerminalMultiplexer
   ): Promise<PtyConnectResult | undefined> {
     if (
       destroyed ||
@@ -1843,7 +1847,7 @@ export function createRemoteRuntimePtyTransport(
     }
     emitRecoveryState()
     try {
-      await subscribeToHandle(expectedRecoveryEpoch)
+      await subscribeToHandle(expectedRecoveryEpoch, false, takeMultiplexer)
     } catch (error) {
       if (recovery.hasOwnerRefresh) {
         throw error
@@ -3391,7 +3395,8 @@ export function createRemoteRuntimePtyTransport(
 
   async function subscribeToHandle(
     expectedRecoveryEpoch?: number,
-    sameHandleEndRecovery = false
+    sameHandleEndRecovery = false,
+    takeMultiplexer = getRemoteRuntimeTerminalMultiplexer
   ): Promise<void> {
     if (!handle) {
       return
@@ -3422,9 +3427,7 @@ export function createRemoteRuntimePtyTransport(
         (subscriptionAttached && recovery.ownsEpoch(recoveryEpoch))) &&
       isCurrentRemoteTerminal(subscribedHandle, subscribedPtyId)
     pairing.requireCurrentRevision()
-    const nextStream = await getRemoteRuntimeTerminalMultiplexer(
-      currentRuntimeEnvironmentId
-    ).subscribeTerminal({
+    const nextStream = await takeMultiplexer(currentRuntimeEnvironmentId).subscribeTerminal({
       terminal: subscribedHandle,
       beforeSubscribe: pairing.requireCurrentRevision,
       client: { id: clientId, type: 'desktop' },
@@ -3993,7 +3996,7 @@ export function createRemoteRuntimePtyTransport(
       return
     }
 
-    let releasePrewarmedStream: (() => void) | null = null
+    let prewarmed: ReturnType<typeof prewarmRemoteRuntimeTerminalMultiplexer> | undefined
     try {
       pairing.requireCurrentRevision()
       if (isWebTerminalSurfaceTabId(tabId ?? '')) {
@@ -4015,13 +4018,20 @@ export function createRemoteRuntimePtyTransport(
       }
 
       // Why: every path below subscribes after its host RPCs; opening the stream alongside saves a round trip.
-      releasePrewarmedStream = getRemoteRuntimeTerminalMultiplexer(createEnvironmentId).prewarm()
+      prewarmed = prewarmRemoteRuntimeTerminalMultiplexer(createEnvironmentId)
 
       if (options.sessionId && !getRemoteRuntimeTerminalHandle(options.sessionId)) {
         // Why: a HUB session persists host-native PTY ids; resolve its pane handle without exposing that SSH identity as a client transport id.
         const resolution = await resolvePersistedHostPane()
         if (resolution.kind === 'resolved') {
-          return await adoptResolvedHostPane(resolution.terminal, options)
+          return await adoptResolvedHostPane(
+            resolution.terminal,
+            options,
+            true,
+            undefined,
+            undefined,
+            prewarmed.take
+          )
         }
       }
 
@@ -4378,7 +4388,7 @@ export function createRemoteRuntimePtyTransport(
       emitRecoveryState()
 
       try {
-        await subscribeToHandle()
+        await subscribeToHandle(undefined, false, prewarmed.take)
       } catch (error) {
         if (!recoverAfterSubscribeFailure(error, handle, remotePtyId)) {
           throw error
@@ -4433,7 +4443,7 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     } finally {
       // A subscribed stream keeps the connection; only an abandoned warm-up closes it.
-      releasePrewarmedStream?.()
+      prewarmed?.release()
     }
   }
 

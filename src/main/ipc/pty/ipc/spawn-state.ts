@@ -18,7 +18,7 @@ import { noCodexResumeLaunch, type CodexResumeLaunch } from '../host-env/codex-r
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { localProvider } from '../provider/registry'
+import { localProvider } from '../../../providers/pty/registry'
 import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'

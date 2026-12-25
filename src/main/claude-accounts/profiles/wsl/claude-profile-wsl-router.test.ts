@@ -242,3 +242,36 @@ it('launches again without waiting for a retry, which still waits for refresh', 
     vi.useRealTimers()
   }
 })
+
+it('starts no guest check while the defaults hold a key, and checks once it is removed', async () => {
+  savedRouter()
+  let defaults: Record<string, string> = { ANTHROPIC_API_KEY: 'fixture' }
+  let checks = 0
+  guest.helper.mockImplementation(async ({ input }) => {
+    checks += input ? 1 : 0
+    return input ? 'done' : ''
+  })
+  const router = () =>
+    new ClaudeWslProfileRouter({
+      getSettings: () => ({
+        claudeManagedAccounts: [SAVED_ACCOUNT],
+        activeClaudeManagedAccountId: null,
+        activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } },
+        agentDefaultEnv: { claude: defaults },
+        agentStatusHooksEnabled: false,
+        disabledTuiAgents: []
+      }),
+      dataRoot: '/tmp/orca-data'
+    })
+  const running = router()
+  await running.prepareLaunch('Ubuntu')
+  await running.prepareLaunch('Ubuntu')
+  expect(checks).toBe(0)
+  defaults = {}
+  await running.prepareLaunch('Ubuntu')
+  expect(checks).toBe(1)
+  // Saved accounts ignore the OAuth token, and Linux ignores a differently cased name.
+  defaults = { CLAUDE_CODE_OAUTH_TOKEN: 'fixture', anthropic_api_key: 'fixture' }
+  await router().prepareLaunch('Ubuntu')
+  expect(checks).toBe(2)
+})

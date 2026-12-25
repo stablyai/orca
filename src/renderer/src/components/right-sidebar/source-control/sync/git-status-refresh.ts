@@ -6,7 +6,7 @@ import {
   getCachedAutomaticPushTargetUpstreamStatus,
   invalidateAutomaticPushTargetUpstreamStatusCache,
   storeCachedAutomaticPushTargetUpstreamStatus
-} from './push-target-upstream-refresh-cache'
+} from '@/store/slices/editor/git/push-target-upstream-refresh-cache'
 import type {
   GitStatusResult,
   GitUpstreamStatus

@@ -539,6 +539,16 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
     })
 
     client.trackAppOpenedOnce()
+    const { AutomaticSwitchLimitReachedDeduper } =
+      await import('./automatic-account-switch-limit-telemetry')
+    const limits = new AutomaticSwitchLimitReachedDeduper()
+    limits.emitOnce('chat:a:b', {
+      provider: 'codex',
+      surface: 'chat',
+      runtime: 'local',
+      switchingOn: () => true
+    })
+    limits.attempt('a', { turnItemId: 'b', chain: 0 }, 1000, 'timeout')
     helper.trackAutomaticAccountSwitchAttemptResult({
       provider: 'codex',
       surface: 'chat',
@@ -560,7 +570,7 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
     await client.shutdownTelemetry()
   })
 
-  it('emits automatic_account_switch_limit_reached once per run when enabled or disabled', async () => {
+  it('counts enabled chat limits once and preserves terminal reporting', async () => {
     const client = await import('./client')
     const { TerminalUsageLimit } = await import('../runtime/terminal/recovery/terminal-usage-limit')
     const { StructuredAgentSessionUsageLimitContinue } =
@@ -726,7 +736,7 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
       return new StructuredAgentSessionUsageLimitContinue(deps)
     }
 
-    // Pre-restart chat cut (even with missing resetsAt) does not emit; fresh cut with past resetsAt does.
+    // Ignore restored and expired chat limits.
     const staleCut: HostUsageLimitCut = {
       turnItemId: 'turn-stale-1',
       turnEndedAt: NOW - 1_000,
@@ -771,12 +781,6 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
         surface: 'terminal',
         runtime: 'remote',
         automatic_switching_enabled: true
-      }),
-      expect.objectContaining({
-        provider: 'claude',
-        surface: 'chat',
-        runtime: 'local',
-        automatic_switching_enabled: false
       }),
       expect.objectContaining({
         provider: 'codex',
