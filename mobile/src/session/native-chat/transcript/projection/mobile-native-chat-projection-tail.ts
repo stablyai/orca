@@ -1,7 +1,6 @@
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import { noteRevisedInPlace } from '../../../../../../src/shared/agent-session/view/revised-in-place-lists'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { noteMobileNativeChatSetupRowsTail } from '../bot-cards/mobile-native-chat-setup-run'
+import { noteMobileNativeChatRowTail } from './mobile-native-chat-row-tail'
 import { isOrphanRowId } from '../../../../../../src/shared/native-chat/tools/native-chat-folded-tool-results'
 import { subagentItemBlock } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import {
@@ -133,16 +132,7 @@ export function projectMobileNativeChatTail(
         rebuilt.flatMap((unit) => unit.rows)
       )
   if (rows !== previous.rows) {
-    noteMobileNativeChatSetupRowsTail(rows, previous.rows, keptRows)
-    if (rows.length === previous.rows.length) {
-      const at: number[] = []
-      for (let index = keptRows; index < rows.length; index++) {
-        if (rows[index] !== previous.rows[index]) {
-          at.push(index)
-        }
-      }
-      noteRevisedInPlace(rows, previous.rows, at)
-    }
+    noteMobileNativeChatRowTail(rows, previous.rows, keptRows, 'all')
   }
   return {
     input,

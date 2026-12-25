@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { positionsRevisedFrom } from '../../../../../../src/shared/agent-session/view/revised-in-place-lists'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { rowsBesideStreamedText } from '../../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
@@ -7,6 +6,7 @@ import {
   type NativeChatTurnJournal,
   type NativeChatTurnMembership
 } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { mobileNativeChatRowTail } from '../projection/mobile-native-chat-row-tail'
 
 type TurnLookup = (rows: readonly NativeChatMessage[]) => NativeChatTurnMembership
 
@@ -32,11 +32,9 @@ function sameTurnRows(
   if (before.length !== after.length) {
     return false
   }
-  const revised = positionsRevisedFrom(after, before)
-  if (revised) {
-    return revised.every((index) => sameTurnRow(before[index]!, after[index]!))
-  }
-  for (let index = 0; index < before.length; index++) {
+  const tail = mobileNativeChatRowTail(after)
+  const start = tail?.scope === 'all' && tail.from.deref() === before ? tail.kept : 0
+  for (let index = start; index < before.length; index++) {
     if (!sameTurnRow(before[index]!, after[index]!)) {
       return false
     }
