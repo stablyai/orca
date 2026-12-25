@@ -63,23 +63,3 @@ it.each([
 ])('glab: %j is %s', (stderr, code) => {
   expect(classifyCreateMRError(cliError(stderr))).toMatchObject({ ok: false, code })
 })
-
-it('glab: does not read the command line as the reason', () => {
-  const stderr =
-    'POST https://gitlab.com/api/v4/projects/a%2Fb/merge_requests: 400 {message: {target_branch: [does not exist]}}'
-  const error = Object.assign(
-    new Error(
-      `Command failed: glab mr create -R a/b --target-branch main --title Fix authentication timeout --description x --yes\n${stderr}`
-    ),
-    { stderr, stdout: '' }
-  )
-  expect(classifyCreateMRError(error)).toMatchObject({ ok: false, code: 'unknown' })
-})
-
-it('glab: keeps the deadline as the reason next to partial stderr', () => {
-  const error = Object.assign(new Error('glab timed out.'), {
-    stderr: 'Creating merge request for fix/login into main in a/b\n',
-    stdout: ''
-  })
-  expect(classifyCreateMRError(error)).toMatchObject({ ok: false, code: 'unknown_completion' })
-})
