@@ -23,7 +23,7 @@ import {
   getWorktreeRemovalInFlightKey,
   getWorktreeRemovalOptionsKey
 } from './worktree-removal-coordinator'
-import { resolveRepoForExecutionHost } from '../repo-host-ownership'
+import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import { withNestedPreservedBranches } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import {
   finishAcceptedWorktreeRemoval,

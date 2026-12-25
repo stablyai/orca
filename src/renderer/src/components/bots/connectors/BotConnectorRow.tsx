@@ -5,8 +5,8 @@ import { BotConnectorSection } from './bot-connector-people'
 import { BotHowToAsk } from './BotHowToAsk'
 import { BotWhoCanAskList, type BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { useWhoCanAskRequests } from '../access/use-bot-who-can-ask'
-import { AttentionDot } from '../AttentionDot'
-import { BotFoldChevron } from '../BotFoldChevron'
+import { AttentionDot } from '../needs-you/AttentionDot'
+import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 import {
   BotConnectorPageSections,
   BotConnectorPageShown,

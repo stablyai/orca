@@ -301,4 +301,4 @@ export function partitionPersistedBots(
   return { bots, shareRecords, unreadable }
 }
 
-export { botFolderName } from './bots/bot-folder-name'
+export { botFolderName } from './bots/folders/bot-folder-name'

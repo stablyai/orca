@@ -21,7 +21,7 @@ import {
   countCustomEditorMergingView,
   useCustomEditorOutsideMerge
 } from './use-custom-editor-outside-merge'
-import { registerEditorFrameFlush } from '../save/flush/editor-pending-flush'
+import { registerEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useCustomEditorReloadFlush } from './use-custom-editor-reload-flush'
 import { PluginEditorNeedsDesktopNotice } from './PluginEditorNeedsDesktopNotice'
 import {
@@ -33,11 +33,20 @@ import type {
   CustomEditorBinaryDocument,
   CustomEditorEditRefusal
 } from './plugin-custom-editor-host-types'
+import {
+  pluginEditorViewStateCache,
+  setWithLRU,
+  type EditorTabViewStateOwner
+} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 
 type PluginCustomEditorFrameProps = {
   editor: ActivePluginCustomEditor
   /** The tab's file id; every save of it first flushes this frame. */
   fileId?: string
+  /** Pane-scoped key for the view the editor posts, so it reopens where the person left it. */
+  viewStateKey: string
+  /** Pins the view while this tab stays open, as Monaco's view state is. */
+  viewStateOwner: EditorTabViewStateOwner
   content: string
   readOnly: boolean
   onContentChange: (content: string) => void
@@ -61,6 +70,8 @@ function FrameMessage({ children }: { children: React.ReactNode }): React.JSX.El
 export default function PluginCustomEditorFrame({
   editor,
   fileId,
+  viewStateKey,
+  viewStateOwner,
   content,
   readOnly,
   onContentChange,
@@ -81,6 +92,8 @@ export default function PluginCustomEditorFrame({
   const latestRef = useRef({
     content,
     readOnly,
+    viewStateKey,
+    viewStateOwner,
     onContentChange,
     onSave,
     onDirtyHint,
@@ -91,6 +104,8 @@ export default function PluginCustomEditorFrame({
     latestRef.current = {
       content,
       readOnly,
+      viewStateKey,
+      viewStateOwner,
       onContentChange,
       onSave,
       onDirtyHint,
@@ -138,6 +153,15 @@ export default function PluginCustomEditorFrame({
       },
       onFrameProgress: (step) => progressRef.current(step),
       onMergesOutside: () => mergingRef.current(true),
+      getViewState: () => pluginEditorViewStateCache.get(latestRef.current.viewStateKey) ?? null,
+      onViewState: (json) => {
+        const { viewStateKey: key, viewStateOwner: owner } = latestRef.current
+        if (json === null) {
+          pluginEditorViewStateCache.delete(key)
+        } else {
+          setWithLRU(pluginEditorViewStateCache, key, json, undefined, owner)
+        }
+      },
       onKeyChord: (chord, context) => {
         const event = new KeyboardEvent('keydown', chord)
         // Why: chords are posted by frame code, so only one riding real user input may save.

@@ -2,9 +2,9 @@
 // its chat acts for, read without opening a conversation, and never the owner when Orca can't tell.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
-import { BotItemsStore } from '../../../bots/bot-items-store'
-import { journalCloseLabel } from '../../../bots/bot-memory-journal'
+import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
+import { BotItemsStore } from '../../../bots/items/bot-items-store'
+import { journalCloseLabel } from '../../../bots/soul-memory/bot-memory-journal'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { closingChatActsFor } from './bots-items-close-acts-for'
@@ -78,8 +78,10 @@ let store: BotItemsStore
 let records: Record<string, BotRequestAsker[]>
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add and close read only these of the DB's methods.
 const db = {
-  getBotConversationActsFor: (id: string) => (records[id] ? { actsFor: records[id] } : undefined),
-  getBotRequest: () => undefined,
+  botConversationActsFor: {
+    getBotConversationActsFor: (id: string) => (records[id] ? { actsFor: records[id] } : undefined)
+  },
+  botRequests: { getBotRequest: () => undefined },
   // No mail here is a handover notice.
   db: { prepare: () => ({ get: () => undefined }) }
 } as unknown as OrchestrationDb

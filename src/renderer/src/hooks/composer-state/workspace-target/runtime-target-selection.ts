@@ -1,3 +1,4 @@
+import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-host-visibility'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   useComposerProjectHostSetupOptions,
@@ -23,11 +24,13 @@ import { repoIsRemote } from '../../../../../shared/agent-launch/startup/agent-l
 import { getRuntimeEnvironmentIdForRepo } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { useEphemeralVmRecipeOptions } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
 import { selectProjectFirstReason } from './runtime-target-selection-copy'
-import type { ComposerRuntimeTargetSelectionInput } from '../composer-target-input-contracts'
+import type { ComposerGroups } from '../composer-groups'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 
-export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSelectionInput) {
+export function useComposerRuntimeTargetSelection(
+  groups: Pick<ComposerGroups, 'composerTargetStore' | 'initialTargetState'>
+) {
   const {
     actionableHostIds,
     activeRepoId,
@@ -35,20 +38,22 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     eligibleRepos,
     hostOptions,
     initialEphemeralVmRecipeId,
-    pendingInitialWorkspaceTarget,
     projectGroups,
     projectHostSetups,
     projects,
-    repoId: requestedRepoId,
     repos,
-    selectedProjectGroup,
-    selectedProjectHostSetupOverrideId,
-    selectedProjectHostSetupOverrideHostId,
     settings,
     sshConnectionStates,
     workspaceHostScope,
     worktreesByRepo
-  } = input
+  } = groups.composerTargetStore
+  const {
+    pendingInitialWorkspaceTarget,
+    requestedRepoId,
+    selectedProjectGroup,
+    selectedProjectHostSetupOverrideId,
+    selectedProjectHostSetupOverrideHostId
+  } = groups.initialTargetState
 
   const isProjectGroupTarget = selectedProjectGroup !== null
 
@@ -275,9 +280,6 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
       )
     : null
   const selectedRepoConnectionId = selectedRepoSshGateInput?.connectionId ?? null
-  const selectedRepoSshState = selectedRepoConnectionId
-    ? (sshConnectionStates.get(selectedRepoConnectionId) ?? null)
-    : null
 
   const { selectedRepoSshStatus, selectedRepoRequiresConnection, selectedRepoConnectInProgress } =
     getSelectedRepoSshGate({
@@ -291,24 +293,26 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     repoIdRef.current = resolvedRepoId
   }, [resolvedRepoId])
 
+  // Keep the active project selected; Create waits for a visible host (#38669).
+  const selectedTargetNeedsVisibleHost =
+    !isProjectGroupTarget &&
+    needsVisibleRunTargetHost(selectedWorkspaceTarget, hostOptions, selectedEphemeralVmRecipeId)
+
   return {
     isProjectGroupTarget,
     folderSourceRepos,
-    parsedFolderTargetHost,
     folderTargetRuntimeEnvironmentId,
     folderTargetConnectionId,
     folderTargetIsRemote,
     folderTargetAgentDetectionTarget,
-    folderTargetSshState,
     folderTargetSshStatus,
     folderTargetRequiresConnection,
     folderTargetConnectInProgress,
     folderPathStatusBlocksCreate,
     pathStatusProjectError,
-    folderDetectedIds,
     folderDetectedAgentIds,
     selectedWorkspaceTarget,
-    resolvedRepoId,
+    repoId: resolvedRepoId,
     selectedRepo,
     selectedRepoIsGit,
     selectedRepoExecutionHostId,
@@ -322,17 +326,15 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     projectOptions,
     selectedRepoRuntimeEnvironmentId,
     selectedRepoTarget,
-    selectedRecipeRepoId,
-    selectedRecipeRepoConnectionId,
     ephemeralVmsEnabled,
     ephemeralVmRecipes,
     selectedEphemeralVmRecipeId,
     setSelectedEphemeralVmRecipeId,
     ephemeralVmRecipeError,
     selectedRepoConnectionId,
-    selectedRepoSshState,
     selectedRepoSshStatus,
     selectedRepoRequiresConnection,
+    selectedTargetNeedsVisibleHost,
     selectedRepoConnectInProgress,
     repoIdRef
   }

@@ -6,7 +6,7 @@ import {
   nativeChatComposerSelection,
   waitForNativeChatComposerHandoff
 } from '@/components/native-chat/composer/focus/native-chat-composer-mount'
-import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { draftHost } from './native-chat-draft-owner'
 import * as scopes from './native-chat-draft-scope'
 import * as recovery from './native-chat-launch-draft-recovery'

@@ -3,7 +3,10 @@ import {
   holdsUnsavedText,
   unsavedDraftFiles
 } from '../../../../../shared/workspace-session/repeated-editor-files'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  PersistedOpenFile,
+  WorkspaceSessionState
+} from '../../../../../shared/workspace-session/workspace-session-state-types'
 
 /** Saved drafts no tab restored (workspace gone while Orca was closed, or another text for an open file), by owner key; saves carry them until recovered. */
 export type StrandedEditorDrafts = Record<string, PersistedOpenFile[]>
@@ -37,6 +40,40 @@ export function restorableEditorFiles(
   }
 }
 
+export function withoutDraftsOfWorkspaces(
+  stranded: StrandedEditorDrafts,
+  workspaceKeys: ReadonlySet<string>
+): StrandedEditorDrafts {
+  return Object.fromEntries(Object.entries(stranded).filter(([key]) => !workspaceKeys.has(key)))
+}
+
+/** `stranded` with these workspaces' drafts as saved now: another window may have recovered some. */
+export function withSavedStrandedDrafts(
+  stranded: StrandedEditorDrafts,
+  workspaceKeys: readonly string[],
+  session: Pick<WorkspaceSessionState, 'openFilesByWorktree' | 'unifiedTabs'>
+): StrandedEditorDrafts {
+  const next = withoutDraftsOfWorkspaces(stranded, new Set(workspaceKeys))
+  for (const key of workspaceKeys) {
+    const files = session.openFilesByWorktree?.[key] ?? []
+    const { restoredFiles, drafts } = restorableEditorFiles(files, session.unifiedTabs?.[key])
+    // A waiting text with no other record of its file is saved as that file's own text.
+    const isWaiting = ({ filePath, dirtyDraftContent }: PersistedOpenFile): boolean =>
+      stranded[key]?.some(
+        (held) => held.filePath === filePath && held.dirtyDraftContent === dirtyDraftContent
+      ) ?? false
+    for (const { strandedDrafts: _listed, ...file } of restoredFiles) {
+      if (file.dirtyDraftContent !== undefined && isWaiting(file)) {
+        drafts.push(file)
+      }
+    }
+    if (drafts.length > 0) {
+      next[key] = drafts
+    }
+  }
+  return next
+}
+
 /** A live tab's own draft wins; a clean live tab yields to the stranded draft the user never saw. */
 export function withStrandedEditorDrafts(
   byWorktree: Record<string, PersistedOpenFile[]>,
@@ -48,7 +85,26 @@ export function withStrandedEditorDrafts(
   return byWorktree
 }
 
-/** Drops drafts whose text a recovered tab now holds. */
+export function isSameUnsavedText(a: PersistedOpenFile, b: PersistedOpenFile): boolean {
+  return (
+    a.worktreeId === b.worktreeId &&
+    a.filePath === b.filePath &&
+    a.dirtyDraftContent === b.dirtyDraftContent
+  )
+}
+
+function holdsText(texts: ReadonlySet<PersistedOpenFile>, file: PersistedOpenFile): boolean {
+  return (
+    texts.has(file) ||
+    [...texts].some(
+      (text) =>
+        (text.runtimeEnvironmentId ?? undefined) === (file.runtimeEnvironmentId ?? undefined) &&
+        isSameUnsavedText(text, file)
+    )
+  )
+}
+
+/** Drops drafts whose text a recovered tab now holds, also one read anew meanwhile. */
 export function withoutRecoveredStrandedDrafts(
   stranded: StrandedEditorDrafts,
   recovered: ReadonlySet<PersistedOpenFile>
@@ -58,7 +114,7 @@ export function withoutRecoveredStrandedDrafts(
   }
   const next: StrandedEditorDrafts = {}
   for (const [ownerKey, drafts] of Object.entries(stranded)) {
-    const kept = drafts.filter((file) => !recovered.has(file))
+    const kept = drafts.filter((file) => !holdsText(recovered, file))
     if (kept.length > 0) {
       next[ownerKey] = kept.length === drafts.length ? drafts : kept
     }

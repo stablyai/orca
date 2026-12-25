@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
-import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
+import { setFolderRepoGitUpgradeWakeListener } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
 import type * as FolderRepoGitUpgradeModule from './folder-repo-git-upgrade'
 import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 

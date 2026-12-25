@@ -135,3 +135,11 @@ export class WslMoveOrchestratorAwayWaits {
     this.timers.clear()
   }
 }
+
+/** Why Orca's own move waits, or nothing when the user is away and it may go ahead. */
+export function userPresent(
+  ports: Pick<WslMoveOrchestratorPorts, 'presence'>
+): WslMoveOrchestratorStepEnd {
+  const presence = ports.presence()
+  return presence === 'away' ? undefined : { away: presence }
+}

@@ -8,7 +8,7 @@ import {
   botToolProblemText,
   type BotToolProblem
 } from '../../../../src/shared/bot-tools'
-import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
+import { botToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
 import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
@@ -29,7 +29,7 @@ import {
   type ToolsBot
 } from './bot-tool-words'
 import { useBotToolPhoneSignIn } from './use-bot-tool-phone-sign-in'
-import { botMcpAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../src/shared/bots/connectors/bot-app-lines'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 

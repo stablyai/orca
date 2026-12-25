@@ -79,6 +79,8 @@ export type AgentLaunchSetupPanelProps = {
   browsing?: boolean
   /** Rail tabs and search agent rows only browse; empty settled catalogs offer a default row. */
   browseOnTab?: boolean
+  /** Lists older models with the rest instead of folding them. */
+  flatModelList?: boolean
 }
 
 const unframed = (pane: ReactNode) => pane
@@ -145,7 +147,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     searching: Boolean(modelQuery.trim()),
     list: modelList
   })
-  const flatModelList = isSwitcher && Boolean(props.browseOnTab)
+  const flatModelList = Boolean(props.flatModelList)
   const modelRows = agentLaunchSetupModelRows(
     entry.agent,
     searching ? [] : models,
