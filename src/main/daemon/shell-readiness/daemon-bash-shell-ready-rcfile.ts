@@ -8,7 +8,7 @@ import { BASH_PROMPT_COMMAND_COMPOSITION_BLOCK } from '../../pty/shell-startup/b
 import {
   BASH_FEATURE_CHANNEL_BLOCK,
   BASH_LOGIN_PROFILE_ZSH_HANDOFF_CLOSE_BLOCK,
-  BASH_LOGIN_PROFILE_ZSH_HANDOFF_OPEN_BLOCK,
+  getBashLoginProfileZshHandoffOpenBlock,
   SHELL_STARTUP_IDENTITY_MARKER_BLOCK
 } from '../../pty/shell-startup/shell-templates'
 
@@ -23,7 +23,7 @@ __orca_has_feature ready && __orca_ready_marker=1
 __orca_has_feature markers && __orca_want_markers=1
 unset _orca_shell_features
 unset -f __orca_has_feature
-${BASH_LOGIN_PROFILE_ZSH_HANDOFF_OPEN_BLOCK}
+${getBashLoginProfileZshHandoffOpenBlock('overlay${__orca_want_markers:+,markers}')}
 # A system bashrc may already run ble.sh; it never exports this state, so exported copies are inherited.
 for __orca_ble_var in _ble_attached _ble_decode_bind_state; do
   [[ -n "\${!__orca_ble_var+set}" ]] || continue

@@ -11,7 +11,7 @@ import { getBashStartupCommandPromptBlock } from '../../pty/shell-startup/posix-
 import {
   BASH_FEATURE_CHANNEL_BLOCK,
   BASH_LOGIN_PROFILE_ZSH_HANDOFF_CLOSE_BLOCK,
-  BASH_LOGIN_PROFILE_ZSH_HANDOFF_OPEN_BLOCK,
+  getBashLoginProfileZshHandoffOpenBlock,
   SHELL_STARTUP_IDENTITY_MARKER_BLOCK
 } from '../../pty/shell-startup/shell-templates'
 import { SHELL_READY_MARKER_ESCAPED } from './local-pty-shell-ready-marker'
@@ -26,7 +26,7 @@ __orca_ready_marker=""
 __orca_has_feature ready && __orca_ready_marker=1
 unset _orca_shell_features
 unset -f __orca_has_feature
-${BASH_LOGIN_PROFILE_ZSH_HANDOFF_OPEN_BLOCK}
+${getBashLoginProfileZshHandoffOpenBlock('overlay,markers')}
 # WSL: a startup file that execs another shell (often zsh or fish) never reaches this wrapper's prompt
 # marker, so a held startup command would wait for the host's timeout. Mark readiness just before such
 # an exec, as the guest login script does for a shell without a wrapper. Redirection-only execs keep bash.
@@ -56,6 +56,8 @@ __orca_exec_ready_guard() {
         case "\${__orca_word#"$__orca_digits"}" in '<'*|'>'*) return 0 ;; esac
       fi
       __orca_ready_marker=""
+      # A zsh that takes the handoff below must not mark readiness again.
+      [[ -z "\${ORCA_SHELL_FEATURES:-}" ]] || ORCA_SHELL_FEATURES="\${ORCA_SHELL_FEATURES%,ready}"
       printf "${SHELL_READY_MARKER_ESCAPED}"
       ;;
     set)
