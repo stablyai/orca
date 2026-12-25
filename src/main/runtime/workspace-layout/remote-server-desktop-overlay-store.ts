@@ -33,6 +33,7 @@ import {
   withoutRecoveredTexts,
   type RecoveredTextsByPage
 } from './remote-server-recovered-texts'
+import { keepTextOfClosedWindow } from './remote-server-draft-origins'
 import type { PureClientPartitionsHooks } from './remote-server-layout-types'
 import { PerServerJsonFile } from './per-server-json-file'
 import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-store'
@@ -153,12 +154,16 @@ export class RemoteServerDesktopOverlayStore {
     const isWindowLive = (key: string): boolean => live.includes(key)
     for (const [environmentId, { byWindow }] of this.entries) {
       const draftsRemove = Object.keys(byWindow[windowKey]?.drafts ?? {})
+      for (const tabKey of draftsRemove) {
+        keepTextOfClosedWindow(byWindow, windowKey, tabKey, isWindowLive)
+      }
       if (draftsRemove.length > 0) {
         this.applyPatch(environmentId, windowKey, { draftsRemove }, isWindowLive, {
           draft: () => true
         })
       }
     }
+    this.recoveredTexts.forEach((pages) => pages.delete(windowKey))
   }
 
   private applyContentPatch(

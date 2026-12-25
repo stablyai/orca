@@ -86,7 +86,16 @@ export function withoutRecoveredTexts<T extends PureClientDesktopOverlayPatch>(
   patch: T
 ): T {
   const files = heldByPages.get(windowKey)
-  if (!files || !patch.draftsSet) {
+  if (!files) {
+    return patch
+  }
+  // The page let go of the file: the same text sent later was typed anew.
+  for (const tabKey of patch.draftsRemove ?? []) {
+    if (!patch.draftsSet?.[tabKey]) {
+      files.delete(tabKey)
+    }
+  }
+  if (!patch.draftsSet) {
     return patch
   }
   const draftsSet = { ...patch.draftsSet }
