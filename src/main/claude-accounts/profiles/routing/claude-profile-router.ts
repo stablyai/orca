@@ -16,7 +16,7 @@ import {
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { ClaudeProfileRouterSettings } from './claude-profile-router-settings'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
@@ -53,21 +53,14 @@ import {
 } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 
-export type ClaudeProfileRouterSettings = Pick<
-  GlobalSettings,
-  | 'claudeManagedAccounts'
-  | 'activeClaudeManagedAccountId'
-  | 'activeClaudeManagedAccountIdsByRuntime'
-  | 'agentStatusHooksEnabled'
-  | 'disabledTuiAgents'
->
-
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
   private readonly strictPrepares = profileLifecycle.createStrictPrepareLock()
-  private readonly removalLock = profileLifecycle.createAccountRemovalLock()
+  private readonly removalLock = profileLifecycle.createAccountRemovalLock((accountId) =>
+    Boolean(this.savedAccount(accountId))
+  )
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
@@ -216,14 +209,26 @@ export class ClaudeProfileRouter {
   }
 
   /** strict first drops the earlier setup's marker, so no launch trusts it while this one runs. */
-  prepareAccount(accountId: string, strict = false): Promise<string> {
+  async prepareAccount(accountId: string, strict = false): Promise<string> {
     const profile = this.describe(accountId)
-    return this.strictPrepares.prepare(profile, strict, this.setups, (value) => this.setUp(value))
+    const home = await this.strictPrepares.prepare(profile, strict, this.setups, (value) =>
+      this.setUp(value)
+    )
+    // A removal that waited for this setup is deleting the folder it prepared.
+    await this.removalLock.settle(accountId)
+    return home
   }
 
-  /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking. */
-  removeAccount(accountId: string): Promise<void> {
-    return this.removalLock.remove(this.args.dataRoot, accountId, this.setups, this.homesCache)
+  /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking.
+   *  `onDeleted` drops the saved account before any setup waiting on the removal resumes. */
+  removeAccount(accountId: string, onDeleted?: () => void): Promise<void> {
+    return this.removalLock.remove(
+      this.args.dataRoot,
+      accountId,
+      this.setups,
+      this.homesCache,
+      onDeleted
+    )
   }
 
   /** A legacy snapshot records copy-based account switching. */
@@ -262,7 +267,7 @@ export class ClaudeProfileRouter {
   }
 
   private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
-    await this.removalLock.wait(profile.accountId)?.catch(() => {})
+    await this.removalLock.settle(profile.accountId)
     await this.envReady
     const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
     const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null

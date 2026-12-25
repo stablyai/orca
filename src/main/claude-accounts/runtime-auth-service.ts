@@ -115,13 +115,15 @@ export class ClaudeRuntimeAuthService {
     return { configDir: home, readPath: toWindowsWslPath(home, wsl.distro) }
   }
 
+  /** `onDeleted` forgets the saved account once its folder is gone. */
   async removeAccountFolder(
     accountId: string,
-    target: ClaudeAccountSelectionTarget
+    target: ClaudeAccountSelectionTarget,
+    onDeleted?: () => void
   ): Promise<void> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.router.removeAccount(accountId)
+      await this.router.removeAccount(accountId, onDeleted)
       return
     }
     // Deleted distros must not block account removal.
@@ -131,6 +133,7 @@ export class ClaudeRuntimeAuthService {
         error
       )
     })
+    onDeleted?.()
   }
 
   /** Install skills and plugins in System default so accounts can share them. */

@@ -10,7 +10,10 @@ import {
   type ClaudeProfileDescriptor
 } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
-import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
+import {
+  claudeAccountBindingUnavailable,
+  claudeProfileSetupFailed
+} from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
 import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 
@@ -109,15 +112,26 @@ export function createStrictPrepareLock() {
 }
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
-export function createAccountRemovalLock() {
+export function createAccountRemovalLock(isSaved: (accountId: string) => boolean) {
   const removals = new Map<string, Promise<void>>()
   return {
-    wait: (accountId: string): Promise<void> | undefined => removals.get(accountId),
+    /** Waits for a pending removal and throws if it removed the account; a failed one keeps it. */
+    async settle(accountId: string): Promise<void> {
+      const removal = removals.get(accountId)
+      if (!removal) {
+        return
+      }
+      await removal.catch(() => {})
+      if (!isSaved(accountId)) {
+        throw claudeAccountBindingUnavailable()
+      }
+    },
     async remove(
       dataRoot: string,
       accountId: string,
       setups: ReadonlyMap<string, Promise<unknown>>,
-      homesCache: { invalidateAccountHomes: () => void }
+      homesCache: { invalidateAccountHomes: () => void },
+      onDeleted?: () => void
     ): Promise<void> {
       const previous = removals.get(accountId)
       const pendingSetup = setups.get(accountId)
@@ -131,6 +145,8 @@ export function createAccountRemovalLock() {
           if (existsSync(bound)) {
             writeFileAtomically(bound, CLAUDE_BOUND_POINTER_REFUSED, { mode: 0o600 })
           }
+          // Inside the lock, so a waiting setup sees the account gone and never recreates its folder.
+          onDeleted?.()
         } finally {
           homesCache.invalidateAccountHomes()
         }

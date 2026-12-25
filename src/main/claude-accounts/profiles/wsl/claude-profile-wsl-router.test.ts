@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaudeAccountFolder from '../../sign-in/claude-account-folder'
-import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
+import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router-settings'
 import { ClaudeWslProfileRouter } from './claude-profile-wsl-router'
 
 const { getWslHomeAsync, readClaudeFolderLoginAsync, lstat } = vi.hoisted(() => ({
