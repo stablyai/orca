@@ -151,7 +151,7 @@ export class OrcadTerminalRestoreHintStore {
     try {
       return this.load()
     } catch (error) {
-      console.warn('[orcad-migration] terminal restore hint store transiently unreadable:', error)
+      console.warn('[orcad-migration] terminal restore hint store could not be read:', error)
       return null
     }
   }
