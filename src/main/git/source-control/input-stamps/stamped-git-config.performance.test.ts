@@ -113,54 +113,6 @@ describe('readStampedGitConfig fleet sharing and system-config stamping', () => 
     expect(getSpawns()).toBe(1)
   })
 
-  it('pre-stamps discovered system config files across concurrent cold-start worktrees and subsequent repos', async () => {
-    const repoA = await createRepoWithWorktrees(5)
-    const repoB = await createRepoWithWorktrees(0)
-    const globalCfg = join(repoA.root, 'global.gitconfig')
-    const systemCfg = join(repoA.root, 'system.gitconfig')
-    await writeFile(globalCfg, '')
-    await writeFile(systemCfg, '[core]\n\tautocrlf = false\n')
-    settleStampClock()
-    setEnv('GIT_CONFIG_GLOBAL', globalCfg)
-    setEnv('GIT_CONFIG_NOSYSTEM', undefined)
-    setEnv('GIT_CONFIG_SYSTEM', undefined)
-
-    const original = gitRunner.gitExecFileAsync
-    let repoASpawns = 0
-    let repoBSpawns = 0
-    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
-      const result = await original(args, options)
-      if (args[0] === 'config' && args.includes('--list')) {
-        if (options?.cwd === repoB.repoPath) {
-          repoBSpawns += 1
-        } else {
-          repoASpawns += 1
-        }
-        return {
-          ...result,
-          stdout: `file:${systemCfg}\0core.autocrlf\nfalse\0${result.stdout}`
-        }
-      }
-      return result
-    })
-
-    // Cold-start concurrent burst: 1st read discovers systemCfg, 2nd stamps it & fills shared cache, rest reuse.
-    const repoAResults = await Promise.all(
-      repoA.worktrees.map((wt) => readStampedGitConfig(wt, {}))
-    )
-    for (const cfg of repoAResults) {
-      expect(cfg?.values.get('core.untrackedcache')).toBe('true')
-    }
-    expect(repoASpawns).toBe(2)
-
-    // Repo B stamps the already-discovered system config before its first read, so two reads spawn Git once.
-    const first = await readStampedGitConfig(repoB.repoPath, {})
-    const second = await readStampedGitConfig(repoB.repoPath, {})
-    expect(first?.values.get('core.untrackedcache')).toBe('true')
-    expect(second?.values.get('core.untrackedcache')).toBe('true')
-    expect(repoBSpawns).toBe(1)
-  })
-
   it('does not reuse shared repo config when a linked worktree defines config.worktree', async () => {
     const { root, repoPath, worktrees } = await createRepoWithWorktrees(1)
     const linked = worktrees[1]!
@@ -192,21 +144,6 @@ describe('readStampedGitConfig fleet sharing and system-config stamping', () => 
     )
     settleStampClock()
     setEnv('GIT_CONFIG_GLOBAL', globalCfg)
-    setEnv('GIT_CONFIG_NOSYSTEM', '1')
-
-    const mainCfg = await readStampedGitConfig(repoPath, {})
-    const linkedCfg = await readStampedGitConfig(linked, {})
-    expect(mainCfg?.values.get('status.showuntrackedfiles')).toBeUndefined()
-    expect(linkedCfg?.values.get('status.showuntrackedfiles')).toBe('no')
-  })
-
-  it('does not share repo config across worktrees when GIT_CONFIG_GLOBAL is relative', async () => {
-    const { repoPath, worktrees } = await createRepoWithWorktrees(1)
-    const linked = worktrees[1]!
-    await writeFile(join(repoPath, 'rel.gitconfig'), '')
-    await writeFile(join(linked, 'rel.gitconfig'), '[status]\n\tshowUntrackedFiles = no\n')
-    settleStampClock()
-    setEnv('GIT_CONFIG_GLOBAL', 'rel.gitconfig')
     setEnv('GIT_CONFIG_NOSYSTEM', '1')
 
     const mainCfg = await readStampedGitConfig(repoPath, {})

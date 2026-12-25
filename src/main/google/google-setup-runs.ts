@@ -72,7 +72,8 @@ export class GoogleSetupRuns {
   private readonly file = new GoogleSetupRunFile(
     () => this.path(),
     () => readFileSync(this.path(), 'utf-8'),
-    (run) => this.listeners.forEach((listener) => listener(run))
+    (run) => this.listeners.forEach((listener) => listener(run)),
+    () => this.now()
   )
   private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
   private readonly forgetListeners = new Set<(botId: string) => void>()
@@ -80,12 +81,14 @@ export class GoogleSetupRuns {
   constructor(
     private readonly path: () => string = () =>
       join(dirname(getDataFile()), 'orca-google-setup-runs.json'),
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = () => Date.now()
   ) {}
 
   readonly isLoaded = this.file.isLoaded.bind(this.file)
   readonly load = this.file.load.bind(this.file)
+  readonly tryLoad = this.file.tryLoad.bind(this.file)
   readonly list = this.file.list.bind(this.file)
+  readonly listActive = this.file.listActive.bind(this.file)
   readonly requireSaved = this.file.requireSaved.bind(this.file)
   readonly trackDelivery = this.file.trackDelivery.bind(this.file)
   readonly settled = this.file.settled.bind(this.file)

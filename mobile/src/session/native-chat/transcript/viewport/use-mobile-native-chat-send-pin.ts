@@ -19,7 +19,7 @@ import type { MobileNativeChatDrawn } from './use-mobile-native-chat-place-keepe
 import { AT_TAIL_SLOP } from './use-mobile-native-chat-tail-follow'
 
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
-type Committed = {
+export type MobileNativeChatCommittedWindow = {
   rows: readonly NativeChatMessage[]
   keys: readonly string[]
   first: number
@@ -35,10 +35,11 @@ export function useMobileNativeChatSendPin(
   list: {
     rowBox: () => unknown
     scroller: () => Scroller | null
-    latest: RefObject<Committed>
+    latest: RefObject<MobileNativeChatCommittedWindow>
     write: (s: MobileNativeChatScrollNode, to: number) => void
     resting: () => boolean
     notePlace: (s: Scroller) => void
+    forgetPlace: () => void
     setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
   },
   tail: {
@@ -63,7 +64,11 @@ export function useMobileNativeChatSendPin(
       write: (s, to) => deps.current.write(s, to),
       resting: () => deps.current.resting(),
       turnLive: () => deps.current.pinnedTurn?.() ?? false,
-      onPinned: () => deps.current.onSendPinned?.(),
+      onPinned: () => {
+        // Pinning takes ownership of this chat's position so a deferred initial restore cannot jump to the end.
+        deps.current.forgetPlace()
+        deps.current.onSendPinned?.()
+      },
       onSettled: (s) => deps.current.notePlace(s),
       anchorWindow: () => {
         const { rowKeys, keys, first, n } = deps.current.latest.current

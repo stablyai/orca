@@ -11,8 +11,10 @@ import type {
 } from './external-chromium-browser-session'
 import {
   externalChromiumTabInfo,
+  projectExternalChromiumPageTab,
   type ExternalChromiumPageRecord
 } from './external-chromium-tab-projection'
+import { ExternalChromiumOfflineTracker } from './external-chromium-offline-state'
 
 const AgentBrowserCreatedTab = lazyZodSchema(() => z.object({ tabId: z.string().min(1) }))
 
@@ -20,16 +22,14 @@ export class ExternalChromiumTabRegistry {
   private readonly pagesByPublicId = new Map<string, ExternalChromiumPageRecord>()
   private readonly pagesByAgentId = new Map<string, ExternalChromiumPageRecord>()
   private readonly activePageIdByWorktree = new Map<string, string>()
+  private readonly offline = new ExternalChromiumOfflineTracker()
   private initialAgentPageId: string | null = null
-  private offlinePages = new WeakMap<ExternalChromiumPageRecord, OfflineState>()
-  private firstTarget?: { tabId: string; targetId: string }
-  private initialOffline: OfflineState = 'unknown'
-  private newTabOffline: OfflineState = 'unknown'
 
   constructor(
     private readonly session: ExternalChromiumBrowserSession,
     private readonly onPageDeleted?: (agentPageId: string) => void,
-    private readonly onTabSwitched?: () => void
+    private readonly onTabSwitched?: () => void,
+    private readonly onTabsChanged?: () => void
   ) {}
 
   initialize(agentPageId: string): void {
@@ -37,28 +37,19 @@ export class ExternalChromiumTabRegistry {
   }
 
   resetOffline(keepDefault = false): void {
-    this.offlinePages = new WeakMap()
-    this.firstTarget = undefined
-    this.newTabOffline = keepDefault && this.newTabOffline
-    this.initialOffline = this.newTabOffline
+    this.offline.reset(keepDefault)
   }
 
   async selectPage(agentPageId: string): Promise<{ switched: boolean; tab?: AgentBrowserTab }> {
     let selected: AgentBrowserTab | undefined
-    for (const tab of await this.session.readTabs()) {
+    const tabs = await this.session.readTabs()
+    for (const tab of tabs) {
       if (tab.tabId === agentPageId) {
         selected = tab
       }
-      if (tab.targetId) {
-        // The helper reuses its first tab ID on restart, even if the original tab has closed.
-        if (this.firstTarget?.tabId === tab.tabId && this.firstTarget.targetId !== tab.targetId) {
-          // Lost launch metadata leaves a fresh browser and a settings relaunch indistinguishable.
-          this.newTabOffline &&= 'unknown'
-          this.resetOffline(true)
-        }
-        this.firstTarget ??= { tabId: tab.tabId, targetId: tab.targetId }
-      }
+      this.offline.observeTab(tab)
     }
+    this.pruneMissingPages(tabs)
     // Selecting even the active tab discards the last snapshot's refs.
     if (!selected?.active) {
       await this.session.run(['tab', agentPageId])
@@ -67,29 +58,23 @@ export class ExternalChromiumTabRegistry {
   }
 
   offlineMode(page: ExternalChromiumPageRecord): OfflineState {
-    return this.offlinePages.get(page) ?? this.initialOffline
+    return this.offline.mode(page)
   }
 
   recordOfflineChange(page: ExternalChromiumPageRecord, mode: OfflineState, toggled = false): void {
-    const previous = this.offlineMode(page)
-    this.offlinePages.set(page, mode)
-    // agent-browser applies the last explicit setting to newly created tabs too.
-    this.newTabOffline = mode
-    if (toggled && mode !== 'unknown' && (previous === 'unknown' || previous === mode)) {
-      throw new BrowserError(
-        'browser_error',
-        `The browser restarted during the toggle. Offline mode is now ${mode ? 'on' : 'off'}. ` +
-          'Use orca set offline --state on or --state off to set it explicitly.'
-      )
-    }
+    this.offline.recordChange(page, mode, toggled)
   }
 
   clear(): void {
+    const hadPages = this.pagesByPublicId.size > 0
     this.resetOffline()
     this.pagesByPublicId.clear()
     this.pagesByAgentId.clear()
     this.activePageIdByWorktree.clear()
     this.initialAgentPageId = null
+    if (hadPages) {
+      this.onTabsChanged?.()
+    }
   }
 
   getWorktreeIdForTab(browserPageId: string): string | undefined {
@@ -140,10 +125,11 @@ export class ExternalChromiumTabRegistry {
     }
     const publicPageId = requestedPageId ?? randomUUID()
     const page = { agentPageId, publicPageId, worktreeId }
-    this.recordOfflineChange(page, this.newTabOffline)
+    this.offline.inheritForNewPage(page)
     this.pagesByPublicId.set(publicPageId, page)
     this.pagesByAgentId.set(agentPageId, page)
     this.setActivePage(page)
+    this.onTabsChanged?.()
     await host.markHeadlessBrowserSessionTabActive?.(worktreeId, publicPageId, {
       ...(typeof params.targetGroupId === 'string' ? { targetGroupId: params.targetGroupId } : {}),
       // External creates have no paired-device caller; preserve host-wide focus behavior.
@@ -161,12 +147,7 @@ export class ExternalChromiumTabRegistry {
   ): Promise<unknown> {
     const requestedWorktreeId = await this.resolveWorktreeId(host, params.worktree)
     const tabs = await this.session.readTabs()
-    const liveAgentPageIds = new Set(tabs.map((tab) => tab.tabId))
-    for (const page of this.pagesByPublicId.values()) {
-      if (!liveAgentPageIds.has(page.agentPageId)) {
-        this.deletePage(page)
-      }
-    }
+    this.pruneMissingPages(tabs)
     const visibleTabs = tabs.flatMap((tab) => {
       const page = this.pagesByAgentId.get(tab.tabId)
       if (!page || (requestedWorktreeId && page.worktreeId !== requestedWorktreeId)) {
@@ -230,14 +211,13 @@ export class ExternalChromiumTabRegistry {
     params: Record<string, unknown>
   ): Promise<unknown> {
     const worktreeId = await this.resolveWorktreeId(host, params.worktree)
-    const pages = [...this.pagesByPublicId.values()].filter(
-      (page) => !worktreeId || page.worktreeId === worktreeId
-    )
     const page =
       typeof params.page === 'string'
         ? this.pagesByPublicId.get(params.page)
         : typeof params.index === 'number'
-          ? pages[params.index]
+          ? [...this.pagesByPublicId.values()].filter(
+              (candidate) => !worktreeId || candidate.worktreeId === worktreeId
+            )[params.index]
           : this.findActivePage(worktreeId)
     if (!page || (worktreeId && page.worktreeId !== worktreeId)) {
       if (typeof params.page === 'string') {
@@ -281,15 +261,12 @@ export class ExternalChromiumTabRegistry {
     page: ExternalChromiumPageRecord,
     tabs: readonly AgentBrowserTab[]
   ): Record<string, unknown> {
-    const scopedTabs = tabs.filter(
-      (tab) => this.pagesByAgentId.get(tab.tabId)?.worktreeId === page.worktreeId
-    )
-    const index = scopedTabs.findIndex((tab) => tab.tabId === page.agentPageId)
-    if (index === -1) {
+    const info = projectExternalChromiumPageTab(page, tabs, this.pagesByAgentId)
+    if (!info) {
       this.deletePage(page)
       throw new BrowserError('browser_tab_closed', 'Browser tab is no longer available.')
     }
-    return externalChromiumTabInfo(page, scopedTabs[index], index)
+    return info
   }
 
   private findActivePage(worktreeId?: string): ExternalChromiumPageRecord | undefined {
@@ -308,14 +285,27 @@ export class ExternalChromiumTabRegistry {
     this.activePageIdByWorktree.set(page.worktreeId ?? '', page.publicPageId)
   }
 
+  private pruneMissingPages(tabs: readonly AgentBrowserTab[]): void {
+    const liveAgentPageIds = new Set(tabs.map((tab) => tab.tabId))
+    for (const page of this.pagesByPublicId.values()) {
+      if (!liveAgentPageIds.has(page.agentPageId)) {
+        this.deletePage(page)
+      }
+    }
+  }
+
   private deletePage(page: ExternalChromiumPageRecord): void {
+    if (this.pagesByPublicId.get(page.publicPageId) !== page) {
+      return
+    }
     this.pagesByPublicId.delete(page.publicPageId)
     this.pagesByAgentId.delete(page.agentPageId)
-    this.onPageDeleted?.(page.agentPageId)
     const key = page.worktreeId ?? ''
     if (this.activePageIdByWorktree.get(key) === page.publicPageId) {
       this.activePageIdByWorktree.delete(key)
     }
+    this.onPageDeleted?.(page.agentPageId)
+    this.onTabsChanged?.()
   }
 
   private async resolveWorktreeId(
