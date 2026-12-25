@@ -2,6 +2,7 @@
 import type { Repo } from '../repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
 import { resolveWslRepoWorktreeBasePath } from '../file-access/wsl-paths'
+import { ignoresWindowsWorktreeLocation } from './wsl-move-worktree-location'
 import {
   toWslDistroUncPath,
   wslMoveSourcePathToLinux,
@@ -73,7 +74,9 @@ export type WslMoveOutsideFolders = {
 export function wslMoveOutsideFolders(
   repo: WslMoveRepoFolderFields,
   distro: string,
-  mappedDrives: readonly WslMappedDrive[]
+  mappedDrives: readonly WslMappedDrive[],
+  /** The distro whose Git makes its worktrees; undefined for Git for Windows, or where not known. */
+  gitDistro?: string
 ): WslMoveOutsideFolders | null {
   const isOutside = (path: string): boolean =>
     wslMoveSourcePathToLinux(path, distro, mappedDrives) === null
@@ -83,7 +86,12 @@ export function wslMoveOutsideFolders(
       .filter(isOutside)
       .map((path) => [normalizeRuntimePathForComparison(path), path] as const)
   )
-  const worktreeLocation = base && isOutside(base) ? base : null
+  const worktreeLocation =
+    base &&
+    isOutside(base) &&
+    !ignoresWindowsWorktreeLocation(repo, distro, mappedDrives, gitDistro)
+      ? base
+      : null
   return worktreeLocation || folders.size > 0
     ? { ...(worktreeLocation ? { worktreeLocation } : {}), folders: [...folders.values()] }
     : null
