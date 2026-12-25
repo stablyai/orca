@@ -12,6 +12,7 @@ export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   // A resumed conversation reuses the prompt it recorded until it compacts.
   instructionsEachStart: false,
   wakesOnBackgroundExit: 'guaranteed',
+  silentCommandStops: true,
   capabilities: {
     rewind: true,
     fork: 'checkpoint',

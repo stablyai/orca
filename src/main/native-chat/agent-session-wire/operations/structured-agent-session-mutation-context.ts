@@ -36,7 +36,10 @@ export type StructuredAgentSessionMutationContext = {
   /** For callers outside session serialization. */
   conversation: (sessionId: string) => Promise<StructuredAgentSessionHostSession>
   /** Display-admitted child records used by command admission. */
-  readChildWork: (sessionId: string) => AgentChildWorkView[] | undefined
+  readChildWork: (
+    sessionId: string,
+    filter?: 'omit-confirmed-stops'
+  ) => AgentChildWorkView[] | undefined
   publishChildWork: (sessionId: string, evidence: AgentChildWorkEvidence[]) => void
   /** Republish held-work changes without journal rows. */
   publishWorkChanged: (sessionId: string) => void

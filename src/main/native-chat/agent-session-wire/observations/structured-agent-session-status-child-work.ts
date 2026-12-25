@@ -1,5 +1,9 @@
 // Broadcast only child facts and minute-scale freshness; per-tick usage/clocks stay on the chat’s background channel.
 
+import {
+  agentChildWorkFencesEqual,
+  type AgentChildWorkRecord
+} from '#shared/agent-status/child-work/agent-status-child-work'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionBackgroundTask } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -52,4 +56,32 @@ export function structuredStatusChildrenEqual(
   b: readonly AgentChildWorkView[] | undefined
 ): boolean {
   return agentChildWorkViewsEqual(a, b, SUMMARY_CHILD_CLOCK_TOLERANCE_MS)
+}
+
+/** A provisional Stop can still be superseded by an exit that wakes the agent. */
+export function omitConfirmedCommandStops(
+  views: AgentChildWorkView[] | undefined,
+  readRecords: () => AgentChildWorkRecord[] | undefined
+): AgentChildWorkView[] | undefined {
+  if (!views?.some((row) => row.kind === 'command' && row.outcome === 'cancelled')) {
+    return views
+  }
+  const records = readRecords()
+  if (!records) {
+    return views
+  }
+  const confirmed = new Map(
+    records
+      .filter((row) => row.kind === 'command' && row.outcome === 'cancelled' && !row.outcomeBasis)
+      .map((row) => [row.childWorkId, row.invocation])
+  )
+  return views.filter((row) => {
+    const stopped = confirmed.get(row.id)
+    return (
+      !stopped ||
+      row.kind !== 'command' ||
+      row.outcome !== 'cancelled' ||
+      !agentChildWorkFencesEqual(stopped, row.invocation)
+    )
+  })
 }

@@ -19,13 +19,17 @@ export function wakeUpChildWork(
   sessionId: string,
   session: StructuredAgentSessionHostSession
 ): AgentChildWorkView[] | undefined {
-  if (context.deps.agents.definition(session.params.provider)?.wakesOnBackgroundExit === 'none') {
+  const agent = context.deps.agents.definition(session.params.provider)
+  if (agent?.wakesOnBackgroundExit === 'none') {
     return undefined
   }
   const record = session.child === null ? context.deps.store.getRecord(sessionId) : null
   return record && agentSessionLeaseOwnerVerdict(record.lease) === 'exited'
     ? undefined
-    : context.readChildWork(sessionId)
+    : context.readChildWork(
+        sessionId,
+        agent?.silentCommandStops ? 'omit-confirmed-stops' : undefined
+      )
 }
 
 /** A live child that hit a usage limit or signed out cannot finish in-process subagents or run wake-ups. */

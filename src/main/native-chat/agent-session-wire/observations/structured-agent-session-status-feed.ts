@@ -2,7 +2,6 @@ import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
@@ -24,7 +23,7 @@ import {
   heldStatusSummaries,
   withoutUsageLimitSwitch
 } from './structured-agent-session-status-summary'
-import { structuredStatusChildWorkFields } from './structured-agent-session-status-child-work'
+import * as childWork from './structured-agent-session-status-child-work'
 import type { StructuredAgentSessionJournalProjection } from './structured-agent-session-status-journal-projection'
 import {
   permissionReportOnly,
@@ -277,7 +276,7 @@ export class StructuredAgentSessionStatusFeed {
     sessionId: string,
     provider: StatusFeedSession['params']['provider']
   ): Pick<AgentSessionStatusSummary, 'children' | 'backgroundTasks'> =>
-    structuredStatusChildWorkFields(this.readChildWork(sessionId), provider)
+    childWork.structuredStatusChildWorkFields(this.readChildWork(sessionId), provider)
 
   publishChildWork(
     sessionId: string,
@@ -309,8 +308,11 @@ export class StructuredAgentSessionStatusFeed {
       return fallback
     }
   }
-  readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
-    this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
+  readChildWork = (id: string, filter?: 'omit-confirmed-stops') => {
+    const views = this.readChildSafe(id, () => this.ownership.readChildWork(id), undefined)
+    const records = () => this.readChildSafe(id, () => this.readChildWorkRecords(id), undefined)
+    return filter ? childWork.omitConfirmedCommandStops(views, records) : views
+  }
   childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
     this.ownership.childWorkOpen(sessionId, filter)
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>

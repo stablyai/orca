@@ -177,7 +177,10 @@ export class StructuredAgentSessionStatusOwnership {
     // Capture the transition now. Later evidence can arrive before these writes land.
     const wasOpen = this.open.hasOpen(sessionId)
     const bind = this.open.observe(sessionId, evidence)
-    const drained = wasOpen && !this.open.hasOpen(sessionId)
+    // A late cancellation can clear the wake-up owed after an earlier Stop acknowledgement.
+    const drained =
+      !this.open.hasOpen(sessionId) &&
+      (wasOpen || evidence.some((edge) => edge.type === 'ended' && edge.outcome === 'cancelled'))
     const apply = (boundFence?: number) => {
       if (deps.sessions.get(sessionId) === session && !deps.rowRetired?.(sessionId)) {
         try {

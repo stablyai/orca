@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { CancelParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
@@ -130,6 +132,101 @@ describe('send-bound in-chat switching edge invariants', () => {
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   })
+
+  it.each(['cancelled', 'failed'] as const)(
+    'holds through the stop acknowledgement and respects Claude’s final %s outcome',
+    async (outcome) => {
+      const server = new AgentHookServer()
+      let now = HOST_TEST_NOW
+      const current = await createRig({
+        now: () => now,
+        hostDeps: {
+          statusSink: {
+            publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
+            forget: (subject) => server.dropStructuredStatus(subject),
+            publishChildWork: (subject, evidence, provider) =>
+              server.structuredChildWork.ingest(subject, evidence, provider),
+            readChildWork: (subject) => server.structuredChildWork.views(subject),
+            readChildWorkRecords: (subject) => server.structuredChildWork.records(subject)
+          }
+        },
+        wrapAdapter: (adapter) => ({
+          ...adapter,
+          stopBackgroundTasks: async ({ acknowledge }) => {
+            acknowledge?.({ taskId: 'watch' })
+            return { cancelled: true }
+          }
+        })
+      })
+      await current.settleAccepted(await current.workingSend(), 'first')
+      const handle = { idKind: 'task_id', id: 'watch' } as const
+      now += 1000
+      current.host.publishChildWorkEvidence(SESSION, [
+        {
+          type: 'live',
+          observedAt: now,
+          child: {
+            handle,
+            kind: 'command',
+            name: 'watch',
+            residency: 'background',
+            state: 'working',
+            stoppable: true
+          }
+        }
+      ])
+      const picked = await current.send('Switch after stop', undefined, {
+        targetSelection: { agent: 'codex' }
+      }).result
+      if (!picked.ok || !('queued' in picked.value)) {
+        throw new Error('expected the live command to hold the switch')
+      }
+      const { messageId } = picked.value.queued
+      const { clientDelivery } = current.host.collaboratorsForTests()
+      const [command] = clientDelivery.readChildWork(SESSION)!
+      const fields = {
+        turnId: 'background-tasks',
+        scope: 'background-tasks',
+        taskId: handle.id,
+        reviewedCommand: {
+          runtimeFence: 1,
+          childWorkId: command.id,
+          invocation: command.invocation
+        }
+      }
+      now += 1000
+      const envelope = current.envelope(fields, 'agentSession.cancel', hostTestOperationId())
+      expect(
+        await current.host.cancel(QUEUED_RIG_CALLER, CancelParams.parse({ envelope, ...fields }))
+      ).toMatchObject({ ok: true, value: { cancelled: true } })
+      expect(clientDelivery.readChildWork(SESSION)).toMatchObject([{ outcome: 'cancelled' }])
+      expect(await current.sendNow(messageId)).toMatchObject({
+        ok: false,
+        refusal: { details: { reason: 'backgroundTasksRunning' } }
+      })
+
+      now += 1000
+      current.host.publishChildWorkEvidence(SESSION, [
+        { type: 'ended', handle, observedAt: now, outcome }
+      ])
+      expect(clientDelivery.readChildWork(SESSION)).toMatchObject([{ outcome }])
+      if (outcome === 'failed') {
+        // A failed watcher can wake Claude and start more work.
+        expect(await current.sendNow(messageId)).toMatchObject({
+          ok: false,
+          refusal: { details: { reason: 'backgroundTasksRunning' } }
+        })
+        expect(await current.handoff(messageId)).toBeUndefined()
+        return
+      }
+      // A confirmed stop leaves Claude idle. No new turn will release the card.
+      await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(current.dispatch.mock.calls[1]![0].clientMessageId).toBe(
+        await current.handoffId(messageId)
+      )
+    }
+  )
 
   it('refuses cross-agent sendNow during a running worker turn and queues/refuses while child work owes a wake-up', async () => {
     let owed = true
