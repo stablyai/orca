@@ -24175,7 +24175,10 @@
         "ran_one": "已執行 {{count}} 個子代理程式",
         "role": {
           "generalPurpose": "一般用途"
-        }
+        },
+        "loadingSteps": "正在載入步驟…",
+        "earlierSteps": "未顯示較早的步驟",
+        "stepsUnread": "無法讀取其步驟"
       },
       "rewind": {
         "unsupported": "此聊天無法返回到更早的訊息。",
@@ -25268,7 +25271,13 @@
         "elsewhereRow_one": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
         "elsewhereRowStatic_one": "{{chat}}，{{count}} 個工作者正在執行",
         "elsewhereSpoken_one": "其他聊天中有 {{count}} 個工作者正在執行",
-        "unknownAgent": "代理程式"
+        "unknownAgent": "代理程式",
+        "workflowCount_other": "{{count}} 個工作流程",
+        "workflowCount_one": "{{count}} 個工作流程",
+        "workflowsRegion": "工作流程",
+        "tasksRegion": "背景任務",
+        "doneCount": "{{count}} 個已完成",
+        "workflowAgentCount": "{{done}}/{{total}} 個代理程式"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",
@@ -25635,6 +25644,23 @@
         "seconds": "{{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
+      },
+      "workflowRun": {
+        "failed": "失敗",
+        "running": "執行中",
+        "queued": "排隊中",
+        "stopped": "已停止",
+        "unknown": "狀態未知",
+        "notRun": "未執行",
+        "done": "已完成",
+        "failedCount": "{{count}} 個失敗",
+        "runFailed": "執行失敗",
+        "progress": "已派發的 {{total}} 個代理程式中 {{done}} 個已完成",
+        "unphased": "代理程式",
+        "more": "另有 {{count}} 個",
+        "phaseTitle": "階段 {{index}}",
+        "phasePosition": "階段 {{position}}/{{phases}}",
+        "notListed": "另有 {{count}} 個未列出"
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
@@ -30408,7 +30434,9 @@
       "cancelled": "移動已取消。未移動任何內容。",
       "finishedEarlierMove": "Orca 先完成了先前一次移至 {{distro}} 的操作。請重新載入視窗，然後重新開始此次移動。",
       "mappedDriveUnverifiable": "Orca 無法檢查部分專案所在的磁碟機代號。請確認該磁碟機已連線，然後再試一次。",
-      "nothingMovable": "這些專案目前都還無法移至 {{distro}} 主機。每個專案都會說明原因。"
+      "nothingMovable": "這些專案目前都還無法移至 {{distro}} 主機。每個專案都會說明原因。",
+      "unsavedTextNotKept": "未移動任何內容，因為移動無法保留這些檔案中未儲存的變更。請儲存或關閉它們後再試一次：",
+      "windowNotSaved": "未移動任何內容，因為有 Orca 視窗未能及時儲存其未儲存的文字。請再試一次。"
     },
     "step": {
       "preparing": "準備中",
@@ -30573,6 +30601,11 @@
       "openSettings": "開啟 WSL 主機設定",
       "driveNoPathWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的專案，而此專案沒有 Orca 可以開啟的 Windows 磁碟機路徑。你可以將其從 Orca 中移除。你的檔案會保留在原處。",
       "folderDriveNoPathWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的資料夾，而這些資料夾沒有 Orca 可以開啟的 Windows 磁碟機路徑。你可以從 Orca 中移除這些資料夾工作區。你的檔案會保留在原處。"
+    },
+    "typingLock": {
+      "title": "正在完成專案移動…",
+      "giveBackTitle": "正在準備再次移動專案…",
+      "description": "未儲存的文字會保留。稍後即可繼續輸入。終端機和聊天會繼續執行。"
     }
   },
   "automations": {
