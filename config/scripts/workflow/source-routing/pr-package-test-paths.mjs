@@ -35,7 +35,7 @@ const NATIVE_RUNTIME_PREFIXES = [
 
 const SHARED_PACKAGE_PREFIXES = [
   '.npmrc',
-  'rust-toolchain.toml',
+  'native/rust-toolchain.toml',
   'pnpm-workspace.yaml',
   'config/pnpmfile.cjs',
   '.github/actions/install-mobile-dependencies/',

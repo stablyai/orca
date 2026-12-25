@@ -129,6 +129,9 @@ jobs:
           set -euo pipefail
           report_dir="$GITHUB_WORKSPACE/tmp/dependency-security"
           mkdir -p "$report_dir"
+          # The candidate has no toolchain file, so use this checkout's pin.
+          RUSTUP_TOOLCHAIN="$(cd "$GITHUB_WORKSPACE/native" && rustup toolchain install >&2 && rustup show active-toolchain | cut -d' ' -f1)"
+          export RUSTUP_TOOLCHAIN
           status=0
           for manifest in native/*/Cargo.toml; do
             name="$(basename "$(dirname "$manifest")")"

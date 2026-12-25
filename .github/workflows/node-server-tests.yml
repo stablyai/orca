@@ -27,7 +27,6 @@ on:
       - 'config/patches/**'
       - 'config/tsconfig*'
       - 'config/vitest.config.ts'
-      - 'rust-toolchain.toml'
       - 'native/**'
       - 'resources/licenses/ripgrep/**'
       - 'package.json'
@@ -735,7 +734,7 @@ jobs:
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
-          rustup target add "$(uname -m)-unknown-linux-musl" || true
+          (cd native && rustup target add "$(uname -m)-unknown-linux-musl") || true
       - name: Build and smoke this runner's node-pty prebuild slot under the pinned Node
         run: |
           pnpm build:orcad-prebuilds
@@ -918,7 +917,7 @@ jobs:
           rustup-init -y --no-modify-path --profile minimal --default-toolchain none
           export PATH="$HOME/.cargo/bin:$PATH"
           # Older release refs have no pin.
-          if [ -f rust-toolchain.toml ]; then rustup toolchain install; else rustup default stable; fi
+          if [ -f native/rust-toolchain.toml ]; then (cd native && rustup toolchain install); else rustup default stable; fi
           node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
           arch="$(node -p "process.arch")"

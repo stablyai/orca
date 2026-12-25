@@ -12,7 +12,7 @@ on:
       - '.github/workflows/ci-cache-warmup-platform-jobs.yml'
       - '.github/workflows/ci-cache-warmup-platforms.yml'
       - '.github/actions/desktop-rust-cache/**'
-      - 'rust-toolchain.toml'
+      - 'native/rust-toolchain.toml'
       - 'native/orca-sidecar/**'
       - 'config/scripts/native-build/build-orca-sidecar.mjs'
       - 'config/scripts/native-build/rust-binary-build.mjs'

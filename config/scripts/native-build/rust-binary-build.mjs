@@ -33,7 +33,7 @@ const LINUX_MUSL_TARGETS = {
 }
 
 const SHARED_FINGERPRINT_FILES = [
-  'rust-toolchain.toml',
+  'native/rust-toolchain.toml',
   'config/scripts/native-build/rust-binary-build.mjs',
   'config/scripts/native-build/rustup-target.mjs',
   'config/scripts/native-build/native-binary-format.mjs',
@@ -57,12 +57,15 @@ function collectRustSourceFiles(dir, prefix = '') {
   return files
 }
 
-function resolveLinuxMuslTarget(arch, { allowInstall = true } = {}) {
+function resolveLinuxMuslTarget(arch, { cwd, allowInstall = true }) {
   const muslTarget = LINUX_MUSL_TARGETS[arch]
   if (!muslTarget) {
     return null
   }
-  const installed = spawnSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' })
+  const installed = spawnSync('rustup', ['target', 'list', '--installed'], {
+    cwd,
+    encoding: 'utf8'
+  })
   if (installed.status !== 0) {
     return null
   }
@@ -77,7 +80,7 @@ function resolveLinuxMuslTarget(arch, { allowInstall = true } = {}) {
   if (!allowInstall) {
     return null
   }
-  const add = spawnSync('rustup', ['target', 'add', muslTarget], { stdio: 'inherit' })
+  const add = spawnSync('rustup', ['target', 'add', muslTarget], { cwd, stdio: 'inherit' })
   return add.status === 0 ? muslTarget : null
 }
 
@@ -310,7 +313,7 @@ export function buildRustBinary(
     platform === 'linux' && isHostBuild && hostLibc === 'host-gnu' && tryCacheHit(['host-gnu'])
   const muslTarget =
     platform === 'linux' && isHostBuild
-      ? resolveLinuxMuslTarget(arch, { allowInstall: !hasValidHostFallback })
+      ? resolveLinuxMuslTarget(arch, { cwd: crateRoot, allowInstall: !hasValidHostFallback })
       : null
   const target = muslTarget ?? defaultTarget
   const resolvedTargetLabel = target ?? hostLibc
