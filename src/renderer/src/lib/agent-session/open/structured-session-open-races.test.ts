@@ -35,6 +35,7 @@ import {
   listedChat,
   deferredFixtureReveal
 } from './structured-session-open-races.test-fixture'
+import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as RuntimeCapabilityProof from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type * as WorktreeActivation from '@/lib/workspace/activation/worktree-activation'

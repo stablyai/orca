@@ -22,7 +22,7 @@ export function useAiVaultTerminalLaunch(
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
       prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup>,
-      describeFailure: (message: string) => string = (message) => message
+      describeFailure: (message: string) => string
     ): void => {
       if (current?.() === false) {
         return
