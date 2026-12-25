@@ -118,10 +118,17 @@ export async function lockWslMoveWindows(
     return { saved: true, unsavedFiles: [] }
   }
   startLockLimit()
+  const limit = lockLimit
   const saves = await Promise.all(windows.map((window) => window.lockAndSave(reason)))
   typing = lockLimit === null
+  // A replacement must still own the lock on every page it will reload.
+  const locked =
+    reason !== 'give-back' ||
+    (limit === lockLimit &&
+      !windows.some((window) => window.isDestroyed()) &&
+      openWindows().length === windows.length)
   return {
-    saved: saves.every(({ saved }) => saved),
+    saved: locked && saves.every(({ saved }) => saved),
     unsavedFiles: saves.flatMap(({ unsavedFiles }) => unsavedFiles)
   }
 }
