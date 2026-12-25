@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION,
+  ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY,
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -234,6 +236,77 @@ describe('remote-owned orchestration.send --interrupt', () => {
     expect(result).toMatchObject({ ok: true, result: { message: { id: 'msg_rechecked' } } })
     expect(verify).toHaveBeenCalledTimes(2)
     expect(send).toHaveBeenNthCalledWith(2, 'rt_2', expect.objectContaining({ interrupt: true }))
+  })
+
+  it('pins receipt recovery to a peer that enforces the replay-only version', async () => {
+    const capabilities: string[] = [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY]
+    const call = vi.fn(async () => ({
+      id: 'response',
+      ok: true as const,
+      result: { capabilities },
+      _meta: { runtimeId: 'rt_peer' }
+    }))
+    const federation = new RuntimeOrchestrationFederation(runtime, { resolve: () => SERVER, call })
+    const envelope = {
+      orchestrationRequestId: 'req_start',
+      orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+    }
+    const recover = () =>
+      federation.callWorkerServer('env_peer', 'orchestration.workerStart', {}, 1000, envelope)
+    try {
+      await expect(recover()).rejects.toMatchObject({ code: 'orchestration_migration_required' })
+      expect(call).toHaveBeenCalledOnce()
+      capabilities.push(ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY)
+      await recover()
+      expect(call).toHaveBeenLastCalledWith(
+        'env_peer',
+        'orchestration.workerStart',
+        {},
+        1000,
+        envelope,
+        undefined,
+        { expectedRuntimeId: 'rt_peer' }
+      )
+    } finally {
+      federation.stopRelay()
+    }
+  })
+
+  it('rechecks replay support if the worker server restarts before the send', async () => {
+    let incarnation = 0
+    const call: OrchestrationEnvironmentTransport['call'] = async (_id, method) => {
+      if (method === 'status.get') {
+        incarnation++
+        return {
+          id: 'probe',
+          ok: true,
+          result: {
+            capabilities: [
+              ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+              ...(incarnation === 1 ? [ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY] : [])
+            ]
+          },
+          _meta: { runtimeId: `rt_${incarnation}` }
+        }
+      }
+      return {
+        id: 'start',
+        ok: false,
+        error: { code: 'runtime_environment_changed', message: 'restarted' },
+        _meta: { runtimeId: 'rt_2' }
+      }
+    }
+    const federation = new RuntimeOrchestrationFederation(runtime, { resolve: () => SERVER, call })
+    try {
+      await expect(
+        federation.callWorkerServer('env_peer', 'orchestration.workerStart', {}, 1000, {
+          orchestrationRequestId: 'req_start',
+          orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+        })
+      ).rejects.toMatchObject({ code: 'orchestration_migration_required' })
+    } finally {
+      federation.stopRelay()
+    }
   })
 
   it('clears cached host verification and interrupt support immediately on host removal without waiting for a failed relay', async () => {

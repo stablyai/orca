@@ -45,7 +45,7 @@ import {
 
 export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
   const { params, runtime, db, task, orchestrationMutation } = args
-  const recordStart = await prepareWorkerStartCard(runtime, args.callerSession)
+  const { recordStart } = await prepareWorkerStartCard(runtime, args.callerSession)
   if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -155,9 +155,10 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   // An unknown outcome may yet be a running worker: a bot records it, with no card.
   const recordStarted = (ready: boolean) => {
     const agent = workerLaunchAgent(launch) ?? workerLaunchAgent(requestedLaunch)
-    if (!params.terminal) {
-      recordStart(dispatchWorkerStarted(ready, started.dispatch.id, taskForRemote, agent))
-    }
+    recordStart({
+      ...dispatchWorkerStarted(ready, started.dispatch.id, taskForRemote, agent),
+      reusedTerminal: Boolean(params.terminal)
+    })
   }
 
   db.recordWorkerStage({ dispatchId: started.dispatch.id, stage: 'remote_attach_requested' })

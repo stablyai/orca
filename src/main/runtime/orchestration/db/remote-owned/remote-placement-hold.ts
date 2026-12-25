@@ -17,6 +17,9 @@ export type RemotePlacementRow = {
   conversation_id: string
   state: 'reserved' | 'accepted'
   request_key: string
+  room_operation_id: string | null
+  room_request_key: string | null
+  bot_work_json: string | null
   prior_task_status: TaskStatus
   dispatch_id: string | null
   created_at: string
@@ -40,6 +43,9 @@ const REMOTE_PLACEMENT_COLUMNS = everyColumnOf<RemotePlacementRow>()([
   'conversation_id',
   'state',
   'request_key',
+  'room_operation_id',
+  'room_request_key',
+  'bot_work_json',
   'prior_task_status',
   'dispatch_id',
   'created_at',
@@ -60,6 +66,11 @@ export function getRemotePlacement(
   return db.db
     .prepare(`SELECT ${REMOTE_PLACEMENT_COLUMNS} FROM remote_placements WHERE task_id = ?`)
     .get(taskId) as RemotePlacementRow | undefined
+}
+
+// Older writers can replace a reservation in place without clearing columns they do not know.
+export function placementRoom(placement: RemotePlacementRow): string | null {
+  return placement.room_request_key === placement.request_key ? placement.room_operation_id : null
 }
 
 export function noteRemoteRunLinkPeerRun(
@@ -132,8 +143,19 @@ export function resendRemoteReservation(
   db: OrchestrationDb,
   existing: RemotePlacementRow,
   creator: DispatchCreator,
-  retry?: { retryOf?: string; retriesAttemptHere?: boolean }
-): void {
+  retry: {
+    retryOf?: string
+    retriesAttemptHere?: boolean
+    roomOperationId?: string | null
+    botWorkJson?: string | null
+  }
+): RemotePlacementRow {
+  if (existing.never_sent_at === null && placementRoom(existing)) {
+    throw new OrchestrationError(
+      'operation_unknown',
+      'This room start is already in flight. Retry with the same request ID to recover its receipt.'
+    )
+  }
   const asker = resolveRemotePlacementCreator(db, existing.run_id, {
     creator,
     retryOf: retry?.retryOf,
@@ -148,9 +170,20 @@ export function resendRemoteReservation(
       .prepare('UPDATE remote_placements SET asker_unproven = 1 WHERE task_id = ?')
       .run(existing.task_id)
   }
+  // Only a proven unsent attempt may change rooms on the next send.
+  const room =
+    existing.never_sent_at === null ? placementRoom(existing) : (retry.roomOperationId ?? null)
   db.db
-    .prepare('UPDATE remote_placements SET never_sent_at = NULL WHERE task_id = ?')
-    .run(existing.task_id)
+    .prepare(`UPDATE remote_placements SET never_sent_at = CASE WHEN ? IS NULL THEN NULL ELSE never_sent_at END,
+      send_attempt = send_attempt + 1, room_operation_id = ?, room_request_key = ?, bot_work_json = ? WHERE task_id = ?`)
+    .run(
+      room,
+      room,
+      room ? existing.request_key : null,
+      existing.never_sent_at === null ? existing.bot_work_json : (retry.botWorkJson ?? null),
+      existing.task_id
+    )
+  return getRemotePlacement(db, existing.task_id)!
 }
 
 /**
@@ -233,5 +266,42 @@ export function refuseTaskOfClosedPairing(
       `Task ${taskId} was placed through a pairing with ${server.name} that was re-made or removed; create a new task to run it there. No effects were applied.`,
       { taskId, effectsApplied: false }
     )
+  }
+}
+
+// Only the current owner may hand a room launch to the socket. A crash before this point leaves it cancellable.
+export function beginRoomSend(
+  db: OrchestrationDb,
+  taskId: string,
+  key: string,
+  attempt: number
+): void {
+  const result = db.db
+    .prepare(`UPDATE remote_placements SET never_sent_at = NULL
+    WHERE task_id = ? AND request_key = ? AND send_attempt = ? AND state = 'reserved'`)
+    .run(taskId, key, attempt)
+  if (!result.changes) {
+    throw new OrchestrationError(
+      'operation_unknown',
+      'The room start was superseded or cancelled. Check the original request before retrying.'
+    )
+  }
+}
+
+export function acceptRemotePlacement(
+  db: OrchestrationDb,
+  placement: RemotePlacementRow,
+  dispatchId: string
+): void {
+  db.db
+    .prepare(
+      `UPDATE remote_placements SET state = 'accepted', dispatch_id = ?, never_sent_at = NULL WHERE task_id = ?`
+    )
+    .run(dispatchId, placement.task_id)
+  // The relay can be our only answer. Bind the first Dispatch in the same transaction,
+  // before its mail is routed. Later attempts must not inherit this room turn.
+  const room = placementRoom(placement)
+  if (placement.state === 'reserved' && room) {
+    db.bindBotGroupWorker(dispatchId, room)
   }
 }

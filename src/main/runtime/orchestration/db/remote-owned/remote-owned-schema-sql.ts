@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS remote_placements (
   creator_handle     TEXT,
   -- 'connector' when a connector conversation woke the turn that placed it.
   creator_turn_source TEXT,
+  -- Local room turn to bind when either the receipt or relay first identifies this worker.
+  room_operation_id TEXT,
+  room_request_key TEXT,
+  bot_work_json TEXT,
   -- 1 after a same-key resend once the server had answered: its next answer proves no asker.
   asker_unproven     INTEGER NOT NULL DEFAULT 0
 );
@@ -121,3 +125,18 @@ CREATE TABLE IF NOT EXISTS remote_owned_questions (
 );
 CREATE INDEX IF NOT EXISTS idx_remote_owned_questions_run ON remote_owned_questions(run_id);
 `
+
+export const RESERVE_REMOTE_PLACEMENT_SQL = `INSERT INTO remote_placements (
+  task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
+  dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
+  creator_turn_source, room_operation_id, room_request_key, bot_work_json, never_sent_at
+) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NOT NULL THEN datetime('now') END)
+ON CONFLICT(task_id) DO UPDATE SET
+  run_id = excluded.run_id, environment_id = excluded.environment_id,
+  conversation_id = excluded.conversation_id, state = 'reserved', asker_unproven = 0,
+  request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
+  dispatch_id = excluded.dispatch_id, never_sent_at = excluded.never_sent_at, send_attempt = 1,
+  creator_orca_session_id = excluded.creator_orca_session_id,
+  creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
+  creator_turn_source = excluded.creator_turn_source, room_operation_id = excluded.room_operation_id,
+  room_request_key = excluded.room_request_key, bot_work_json = excluded.bot_work_json`

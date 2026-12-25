@@ -60,6 +60,7 @@ export type BotWorkBind = {
   dispatchId: string
   host: BotWorkHost
   askedInApp?: boolean
+  recoveredAtStart?: number
 }
 
 const BOT_WORK_COLUMNS =
@@ -171,14 +172,14 @@ export class BotWorkStore {
   }
 
   /** A new generation for this address as its current row, unless one is: storage refuses a second. */
-  bind(input: BotWorkBind, now = Date.now()): BotWorkRow | null {
+  bind(input: BotWorkBind, now = Date.now(), current = true): BotWorkRow | null {
     const { botId, address } = input
     const id = randomUUID()
     const [row] = this.db
       .prepare(
         `INSERT INTO bot_work (id, bot_id, source, external_id, generation, task_id, dispatch_id, host,
            asked_in_app, current, created_at)
-         SELECT ?, ?, ?, ?, COALESCE(MAX(generation), 0) + 1, ?, ?, ?, ?, 1, ?
+         SELECT ?, ?, ?, ?, COALESCE(MAX(generation), 0) + 1, ?, ?, ?, ?, ?, ?
            FROM bot_work WHERE bot_id = ? AND source = ? AND external_id = ?
          ON CONFLICT DO NOTHING
          RETURNING ${BOT_WORK_COLUMNS}`
@@ -192,6 +193,7 @@ export class BotWorkStore {
         input.dispatchId,
         input.host,
         input.askedInApp ? 1 : 0,
+        current ? 1 : 0,
         now,
         botId,
         address.source,
@@ -249,6 +251,19 @@ export class BotWorkStore {
       if (current?.dispatchId === input.dispatchId) {
         this.db.exec('COMMIT')
         return current
+      }
+      if (input.recoveredAtStart !== undefined) {
+        // A late receipt cannot reopen closed work or take a newer worker's follow-ups.
+        if (this.db.prepare('SELECT 1 FROM bot_work WHERE dispatch_id = ?').get(input.dispatchId)) {
+          this.db.exec('COMMIT')
+          return null
+        }
+        now = input.recoveredAtStart
+        if (current && current.createdAt >= now) {
+          const row = this.bind(input, now, false)
+          this.db.exec('COMMIT')
+          return row
+        }
       }
       if (current) {
         this.db

@@ -86,11 +86,25 @@ export function dispatchWorkerStarted(
   return { ready, dispatchId, taskId: task.id, workerAddress, task: task.spec, agent }
 }
 
+function prepareWorkerBotWork(
+  runtime: OrcaRuntimeService,
+  caller: OrchestrationEntryCaller | undefined
+) {
+  return prepareBotWorkerStart(
+    {
+      bots: runtime.bots,
+      botWork: runtime.botWork,
+      hostOf: (dispatchId) => botWorkHostOf(runtime.getOrchestrationDb(), dispatchId)
+    },
+    sessionCallerOf(caller)
+  )
+}
+
 /** A started worker's card in its caller's chat, and a bot caller's work record. */
 export async function prepareWorkerStartCard(
   runtime: OrcaRuntimeService,
   caller: OrchestrationEntryCaller | undefined
-): Promise<(args: WorkerStarted) => void> {
+) {
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
   const sessionId = callerSession?.sessionId
@@ -104,14 +118,7 @@ export async function prepareWorkerStartCard(
     )
   }
   const publish = prepareAgentCreationCard(sessionId)
-  const botWork = prepareBotWorkerStart(
-    {
-      bots: runtime.bots,
-      botWork: runtime.botWork,
-      hostOf: (dispatchId) => botWorkHostOf(runtime.getOrchestrationDb(), dispatchId)
-    },
-    callerSession
-  )
+  const botWork = prepareWorkerBotWork(runtime, caller)
   let operationId: string | null = null
   if (groups && sessionId) {
     try {
@@ -125,7 +132,14 @@ export async function prepareWorkerStartCard(
       )
     }
   }
-  return (args) => {
+  if (groups && !operationId) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'This group member has no active room request to receive worker mail. Start the worker from a room request or a separate bot chat.',
+      { effectsApplied: false }
+    )
+  }
+  const recordStart = (args: WorkerStarted) => {
     if (args.ready && !args.reusedTerminal && publish) {
       publish(() => ({
         kind: 'agent-start',
@@ -147,6 +161,7 @@ export async function prepareWorkerStartCard(
       void botWork(args)
     }
   }
+  return { recordStart, roomOperationId: operationId, botTurn: botWork.turn }
 }
 
 function logStartCardFailure(error: unknown): void {

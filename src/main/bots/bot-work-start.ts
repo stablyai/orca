@@ -1,4 +1,7 @@
 // Records a worker a bot started, under the conversation or chat its turn came from.
+import { z } from 'zod'
+import { CONNECTOR_SOURCES } from '../../shared/connectors/external-conversation-link'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHome } from './bot-home-membership'
 import type { BotTurnAddress, BotWorkRecord } from './bot-work-record'
@@ -17,7 +20,7 @@ export function prepareBotWorkerStart(
     hostOf: (dispatchId: string) => BotWorkHost
   },
   callerSession: { sessionId: string; workspaceId: string } | undefined
-): (start: { taskId: string; dispatchId: string }) => Promise<void> {
+) {
   const turn = Promise.resolve()
     .then(async (): Promise<BotTurnAddress | null> => {
       const bot = botOfHome(runtime.bots, callerSession)
@@ -33,7 +36,7 @@ export function prepareBotWorkerStart(
       )
     })
     .catch(warnUnrecorded)
-  return ({ taskId, dispatchId }) =>
+  const record = ({ taskId, dispatchId }: { taskId: string; dispatchId: string }) =>
     turn
       .then(async (address) => {
         if (address) {
@@ -44,6 +47,38 @@ export function prepareBotWorkerStart(
       .catch((error: unknown) => {
         warnUnrecorded(error)
       })
+  return Object.assign(record, { turn })
+}
+
+const savedBotTurn = lazyZodSchema(() =>
+  z.object({
+    requestKey: z.string(),
+    startedAt: z.number(),
+    turn: z.object({
+      botId: z.string(),
+      askedInApp: z.boolean().optional(),
+      address: z.object({ source: z.enum([...CONNECTOR_SOURCES, 'chat']), externalId: z.string() })
+    })
+  })
+)
+
+export async function recoverBotWorkerStart(
+  botWork: Pick<BotWorkRecord, 'started'>,
+  saved: string | null,
+  requestKey: string,
+  start: { taskId: string; dispatchId: string; host: BotWorkHost }
+): Promise<void> {
+  if (!saved) {
+    return
+  }
+  try {
+    const { turn, startedAt, requestKey: originalKey } = savedBotTurn.parse(JSON.parse(saved))
+    if (originalKey === requestKey) {
+      await botWork.started(turn, { ...start, recoveredAtStart: startedAt })
+    }
+  } catch (error) {
+    warnUnrecorded(error)
+  }
 }
 
 function warnUnrecorded(error: unknown): null {

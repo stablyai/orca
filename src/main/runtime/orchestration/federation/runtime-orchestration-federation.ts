@@ -1,22 +1,20 @@
 import {
-  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
+  ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { sendResult, sendOnVerifiedFederationRuntime } from './federation-send-interrupt-capability'
-import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
-  isOrchestrationMutation,
-  orchestrationMigrationData
-} from '../../../../shared/orchestration/orchestration-rpc-contract'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+  verifiedFederationCapabilities,
+  sendResult,
+  sendOnVerifiedFederationRuntime
+} from './federation-send-interrupt-capability'
+import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { isOrchestrationMutation } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import type {
   OrchestrationEnvironmentCallOptions,
   OrchestrationEnvironmentTransport,
   OrchestrationWorkerServer
 } from './environment-transport'
 import { OrchestrationError } from '../orchestration-error'
-import { UnsentRequestError } from './unsent-request-error'
 import {
   clearFederationAckCheckpoints,
   releaseFederationAckCheckpoint
@@ -94,6 +92,8 @@ export class RuntimeOrchestrationFederation {
       )
     }
     const { expectedEnvironmentPairingRevision, contractVerified, ...sendOptions } = internal ?? {}
+    const replayOnly =
+      envelope?.orchestrationContractVersion === ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
     const send = (expectedRuntimeId?: string, selectedParams: unknown = params) =>
       transport.call(
         selector,
@@ -101,21 +101,28 @@ export class RuntimeOrchestrationFederation {
         selectedParams,
         timeoutMs,
         method.startsWith('orchestration.')
-          ? { ...envelope, orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION }
+          ? {
+              ...envelope,
+              orchestrationContractVersion: replayOnly
+                ? ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+                : ORCHESTRATION_CONTRACT_VERSION
+            }
           : envelope,
         expectedEnvironmentPairingRevision,
         { ...sendOptions, expectedRuntimeId }
       )
     const response =
-      isOrchestrationMutation(method, params) && !contractVerified
+      replayOnly || (isOrchestrationMutation(method, params) && !contractVerified)
         ? await sendOnVerifiedFederationRuntime({
             selector,
             method,
             params,
             verifiedRuntimeIds: this.contractVerifiedRuntimeIds,
+            requireFreshVerification: replayOnly,
             verifiedInterruptSupport: this.verifiedInterruptSupport,
             send,
-            verify: () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
+            verify: () =>
+              this.verifyWorkerServerContract(transport, selector, timeoutMs, internal, replayOnly)
           })
         : await send()
     return sendResult(response)
@@ -126,7 +133,8 @@ export class RuntimeOrchestrationFederation {
     transport: OrchestrationEnvironmentTransport,
     selector: string,
     timeoutMs: number | undefined,
-    internal: OrchestrationEnvironmentCallOptions | undefined
+    internal: OrchestrationEnvironmentCallOptions | undefined,
+    replayOnly = false
   ): Promise<{ runtimeId: string; supportsSendInterrupt: boolean }> {
     this.stopRemovedWatch ??=
       transport.onEnvironmentRemoved?.((id) => this.forgetEnvironment(id)) ?? null
@@ -139,25 +147,10 @@ export class RuntimeOrchestrationFederation {
       undefined,
       internal?.expectedEnvironmentPairingRevision
     )
-    if (statusResponse.ok === false) {
-      throw new UnsentRequestError(
-        statusResponse.error.code,
-        statusResponse.error.message,
-        statusResponse.error.data
-      )
-    }
-    const status = statusResponse.result as RuntimeStatus
-    if (!status.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
-      throw new OrchestrationError(
-        'orchestration_migration_required',
-        'The connected worker server does not support the current orchestration contract. No effects were applied.',
-        orchestrationMigrationData('runtime_capability_missing')
-      )
-    }
-    const runtimeId = statusResponse._meta.runtimeId
-    const supportsSendInterrupt =
-      status.capabilities?.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY) ===
-      true
+    const { runtimeId, supportsSendInterrupt } = verifiedFederationCapabilities(
+      statusResponse,
+      replayOnly
+    )
     if (isCurrent()) {
       this.contractVerifiedRuntimeIds.set(selector, runtimeId)
       this.verifiedInterruptSupport.set(selector, supportsSendInterrupt)

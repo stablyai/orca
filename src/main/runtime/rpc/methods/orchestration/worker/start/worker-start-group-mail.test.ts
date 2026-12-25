@@ -1,3 +1,9 @@
+import { pairedOrchestrationPeers } from '../../../../../orchestration/federation/environment-transport'
+import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
+import { getRemotePlacement } from '../../../../../orchestration/db/remote-owned/remote-placement-hold'
+import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { afterEach, expect, it, vi } from 'vitest'
 import { deliver } from '../../../../../../bots/bot-chat-delivery'
 import { sendRunAgain } from '../../../bots-run-send-again'
@@ -194,7 +200,7 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
       ordinal: 0
     }
   })
-  const result = await h.call(
+  const start = h.call(
     'orchestration.workerStart',
     {
       run: run.id,
@@ -205,7 +211,72 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
     },
     { ...ctx, orchestrationCaller: coordinator }
   )
-  expect(result).toMatchObject({ state: 'ready' })
+  if (directSend) {
+    await expect(start).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(db.getDispatchContext(task.id)).toBeUndefined()
+    const connection = {
+      endpoint: 'ws://localhost',
+      hostPublicKeyB64: 'cGVlcg==',
+      credential: { kind: 'token', deviceToken: 'test-token' }
+    } as const
+    vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
+      environmentId: 'env_server',
+      name: 'server',
+      ...pairedOrchestrationPeers(connection.hostPublicKeyB64, connection.credential.deviceToken),
+      pairingRevision: 1
+    })
+    vi.spyOn(runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
+    const remote = vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockResolvedValue({
+      runtimeId: 'rt_server',
+      capabilities: []
+    })
+    const startRemote = () =>
+      startRemoteOwnedWorker(
+        runtime,
+        WorkerStartParams.parse({
+          from: coordinator.address,
+          on: 'server',
+          run: run.id,
+          task: task.id,
+          agent: 'codex',
+          worktree: 'id:repo::worktree'
+        }),
+        { runtime, orchestrationCaller: coordinator },
+        'req_group'
+      )
+    await expect(startRemote()).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('no active room request')
+    })
+    expect(getRemotePlacement(db, task.id)).toBeUndefined()
+    expect(db.getTask(task.id)?.status).toBe(task.status)
+    const capture = vi.spyOn(groups, 'captureLiveOperation').mockResolvedValueOnce(operationId)
+    remote.mockImplementationOnce(async (...args) => {
+      expect(getRemotePlacement(db, task.id)?.never_sent_at).toBeTruthy()
+      const guard = await args[5]?.prepareGuard?.(connection)
+      expect(guard?.()).toBe(true)
+      expect(getRemotePlacement(db, task.id)?.never_sent_at).toBeNull()
+      throw new OrchestrationError('operation_unknown', 'lost reply')
+    })
+    await expect(startRemote()).rejects.toMatchObject({ code: 'operation_unknown' })
+    expect(getRemotePlacement(db, task.id)?.state).toBe('reserved')
+    const receipt = { state: 'ready', dispatchId: 'ctx_123456abcdef', taskId: task.id }
+    remote.mockResolvedValue(receipt)
+    await expect(startRemote()).resolves.toMatchObject(receipt)
+    expect(getRemotePlacement(db, task.id)?.state).toBe('accepted')
+    expect(db.getBotGroupWorkerOperation(receipt.dispatchId)).toBe(operationId)
+    remote.mockRejectedValueOnce(new OrchestrationError('retry_not_replayable', 'receipt expired'))
+    await expect(startRemote()).rejects.toMatchObject({ code: 'retry_not_replayable' })
+    expect(capture).toHaveBeenCalledOnce()
+    expect(
+      remote.mock.calls.slice(-2).map((call) => call[4]?.orchestrationContractVersion)
+    ).toEqual([
+      ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION,
+      ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+    ])
+    return { current, groups, questions, operationId }
+  }
+  expect(await start).toMatchObject({ state: 'ready' })
   // The worker is bound to its room request after the start RPC returns.
   expect(recordWorker).toHaveBeenCalledOnce()
   await recordWorker.mock.results[0]?.value
@@ -264,10 +335,10 @@ it.each([2, 10])(
   }
 )
 
-it('binds no room request when a send the room never made opened the newest turn', async () => {
+it('refuses a worker before dispatch when the newest turn has no room request', async () => {
   const { groups, questions } = await askFromRoomWorker(1, { directSend: true })
   expect(await groups.captureLiveOperation(COORD)).toBeNull()
-  expect(narrowGroupMailBatch(groups, COORD, questions()).messages).toEqual([])
+  expect(questions()).toEqual([])
 })
 
 const MAIL: AgentMessageSource = {

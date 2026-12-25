@@ -42,6 +42,17 @@ describe('BotWorkStore', () => {
     }
   })
 
+  it('recovers a lost receipt without stealing a newer worker’s follow-ups or reopening closed work', () => {
+    const store = openStore(':memory:')
+    store.makeCurrent(bind({ dispatchId: 'newer' }), 200)
+    const restored = store.makeCurrent(bind({ recoveredAtStart: 100 }), 300)
+    expect(restored).toMatchObject({ current: false, createdAt: 100 })
+    expect(store.live('bot-1', THREAD)?.dispatchId).toBe('newer')
+    expect(restored && store.close(restored, 'stopped')).toBe(true)
+    expect(store.makeCurrent(bind({ recoveredAtStart: 100 }), 400)).toBeNull()
+    expect(store.addressRows('bot-1', THREAD)).toHaveLength(1)
+  })
+
   it('keeps one live row per address and numbers each new one', () => {
     const store = BotWorkStore.open(':memory:')
     const first = store.bind(bind())
