@@ -9,7 +9,7 @@ import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degrad
 import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
 import { localProvider } from '../../providers/pty/registry'
 import { finishPtyShutdown } from './provider/liveness'
-import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from './host-env/types'
+import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from '../../pty/host-env/types'
 import { installPtyInspectIpcHandlers } from './ipc/inspect'
 import { clearPtyIpcChannels } from './ipc/clear-pty-ipc-channels'
 import { installPtyCodexSharedServerIpcHandler } from './ipc/codex-shared-server'

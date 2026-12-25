@@ -27,7 +27,7 @@ import {
   createOrcaSessionId,
   formatOrcaSessionAddress
 } from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude-permission-hook-hold'
+import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import { subscribeOrchestrationWorkerApprovals } from '../../crew/runtime-crew-read-model'
 import {
   approvalReportId,
@@ -233,7 +233,7 @@ async function createPairedApprovalRig() {
   })
   const server = await localRuntime.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
   const link = openRemoteRunLink(localDb, localRun.id, server)
-  const peerRun = remoteDb.admitPeerRun({
+  const peerRun = remoteDb.peerRuns.admitPeerRun({
     peerFingerprint: peers.homePeerFingerprint,
     peerRun: {
       runId: localRun.id,
