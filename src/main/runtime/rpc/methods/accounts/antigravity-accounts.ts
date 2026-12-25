@@ -194,11 +194,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       const host = agySignInHost(ctx.runtime, intent)
       if (intent !== 'changeAccount') {
-        const saved = await getAntigravityAccountService({ runtime: 'host' })
-          .then((s) => s.readSelection())
-          .catch(() => null)
-        const repeat = Boolean(signInAgain || saved?.accountIds.length)
-        return chatSignIn.startAntigravityChatSignIn(host, owner, intent, repeat)
+        return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
       }
       const accounts = await getAntigravityAccountService({ runtime: 'host' })
       let held = await accounts.listAccounts()

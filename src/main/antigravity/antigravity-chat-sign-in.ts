@@ -146,6 +146,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
       } else {
         signedIn = true
         publish(current, { phase: 'signedIn' }, host.profile ? undefined : 'signedIn')
+        clearTimeout(deadline)
         await host.signedIn(current.intent)
         current.attempt.finish('ok')
       }

@@ -393,23 +393,31 @@ describe('account_sign_in_result telemetry', () => {
       await antigravitySignInReleased()
     }
 
-    // 1. ok only after signedIn resolves, and signInAgain -> sign_in_again
+    // 1. ok only after signedIn resolves (even past the 5m deadline), and signInAgain -> sign_in_again
+    const saveStarted = Promise.withResolvers<void>()
     const saveGate = Promise.withResolvers<void>()
+    vi.useFakeTimers()
     await runAgy(
-      { agy: async () => ({ command: 'agy', env: {} }), signedIn: () => saveGate.promise },
+      {
+        agy: async () => ({ command: 'agy', env: {} }),
+        signedIn: () => {
+          saveStarted.resolve()
+          return saveGate.promise
+        }
+      },
       async (child) => {
-        await vi.waitFor(() =>
-          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('starting')
-        )
+        await Promise.resolve()
+        await Promise.resolve()
         child.emit('close', 0, null)
-        await vi.waitFor(() =>
-          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('signedIn')
-        )
+        await saveStarted.promise
+        expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('signedIn')
+        await vi.advanceTimersByTimeAsync(305_000)
         expect(signInEvents()).toHaveLength(0)
         saveGate.resolve()
       },
       true
     )
+    vi.useRealTimers()
 
     // 2. failed save (throws) -> screen stays signedIn, telemetry emits error
     await runAgy(
