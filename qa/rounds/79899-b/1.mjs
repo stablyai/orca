@@ -1,2 +1,2 @@
 import { run } from '../../paired.mjs'
-await run('lostterm','idlelost')
+await run('idlelost')
