@@ -17,7 +17,7 @@ export type DictationImportPreview = {
 type ImportRow = { fields: string[]; isCorrection: boolean }
 
 // Wispr Flow's Dictionary page shows a correction as "misspelling → correction".
-const CORRECTION_ARROW_RE = /\s(?:→|->)\s/u
+const CORRECTION_ARROW_RE = /[^\S\r\n](?:→|->)[^\S\r\n]/u
 const LETTER_OR_DIGIT_RE = /[\p{L}\p{N}]/u
 // Four or more words ending in a lowercase one: "Pick up where you left off.", but not "Acme Foods and Sons Inc." or "Acme s. r. o."
 const SENTENCE_RE = /^(?:\S+\s+){3,}\p{Ll}[\p{Ll}\p{M}'’]+[.!?]$/u
@@ -39,7 +39,7 @@ export function previewDictationImport(
   let duplicates = 0
   let invalid = 0
   for (const { fields, isCorrection } of parseRows(text)) {
-    const values = fields.map((field) => field.trim()).filter(Boolean)
+    const values = fields.map((field) => field.trim().replace(/\s*[\r\n]\s*/g, ' ')).filter(Boolean)
     const candidates: DictationTerm[] =
       isCorrection && values.length === 2
         ? [{ term: values[1]!, heardAs: values[0]! }]
@@ -114,26 +114,25 @@ function readQuotedField(text: string, start: number): { value: string; end: num
 }
 
 function parseRows(text: string): ImportRow[] {
-  const lines = text.split(/\r\n|\r|\n/)
   // A copied Dictionary page has one entry per line, so commas there belong to the entry ("Acme, Inc.").
-  return lines.some((line) => CORRECTION_ARROW_RE.test(withoutQuotedFields(line)))
-    ? lines.map(parseCopiedLine)
+  return CORRECTION_ARROW_RE.test(withoutQuotedFields(text))
+    ? text.split(/\r\n|\r|\n/).map(parseCopiedLine)
     : parseDelimitedRows(text)
 }
 
-/** A line without its quoted CSV fields, whose arrows are plain text. */
-function withoutQuotedFields(line: string): string {
+/** The text without its quoted CSV fields, which can span lines and whose arrows are plain text. */
+function withoutQuotedFields(text: string): string {
   let kept = ''
   let atFieldStart = true
-  for (let index = 0; index < line.length; index += 1) {
-    const character = line[index]!
-    const quotedField = character === '"' && atFieldStart ? readQuotedField(line, index) : null
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index]!
+    const quotedField = character === '"' && atFieldStart ? readQuotedField(text, index) : null
     if (quotedField) {
       index = quotedField.end - 1
       continue
     }
     kept += character
-    atFieldStart = ',;\t'.includes(character) || (atFieldStart && character === ' ')
+    atFieldStart = ',;\t\r\n'.includes(character) || (atFieldStart && character === ' ')
   }
   return kept
 }

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { DictationTerm } from '../../../../../shared/speech/dictation/dictation-dictionary'
 import { useAppStore } from '@/store/index'
 import { savePersonalDictationTerms } from './save-personal-dictation-terms'
 
@@ -14,12 +15,43 @@ it('reports a failed settings write, and keeps the other voice settings on a goo
   useAppStore.setState({ settings: { ...settings, voice } })
 
   write.mockRejectedValueOnce(new Error('disk full'))
-  expect(await savePersonalDictationTerms([{ term: 'Orca' }, { term: 'Expo' }])).toBe(false)
+  const addExpo = (current: readonly DictationTerm[]) => [...current, { term: 'Expo' }]
+  expect(await savePersonalDictationTerms(addExpo)).toBe(false)
   expect(useAppStore.getState().settings?.voice?.dictationTerms).toEqual([{ term: 'Orca' }])
 
-  expect(await savePersonalDictationTerms([{ term: 'Orca' }, { term: 'Expo' }])).toBe(true)
+  expect(await savePersonalDictationTerms(addExpo)).toBe(true)
   expect(useAppStore.getState().settings?.voice).toMatchObject({
     removeFillerWords: true,
     dictationTerms: [{ term: 'Orca' }, { term: 'Expo' }]
   })
+})
+
+it('keeps a word whose save is still running when a list is imported', async () => {
+  const settings = getDefaultSettings('/Users/test')
+  let stored: GlobalSettings = {
+    ...settings,
+    voice: { ...settings.voice!, dictationTerms: [{ term: 'Orca' }] }
+  }
+  let finishFirst = (): void => {}
+  const firstWrite = new Promise<void>((resolve) => {
+    finishFirst = resolve
+  })
+  const write = vi.fn(async (updates: Partial<GlobalSettings>) => {
+    await firstWrite
+    stored = { ...stored, ...updates }
+    return stored
+  })
+  vi.stubGlobal('window', { api: { settings: { set: write } } })
+  useAppStore.setState({ settings: stored })
+
+  const add = savePersonalDictationTerms((current) => [...current, { term: 'Expo' }])
+  const imported = savePersonalDictationTerms((current) => [...current, { term: 'Terraform' }])
+  finishFirst()
+
+  expect(await Promise.all([add, imported])).toEqual([true, true])
+  expect(stored.voice?.dictationTerms).toEqual([
+    { term: 'Orca' },
+    { term: 'Expo' },
+    { term: 'Terraform' }
+  ])
 })

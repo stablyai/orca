@@ -52,6 +52,9 @@ describe('previewDictationImport', () => {
       { term: 'C', heardAs: 'a → b' },
       { term: 'Acme, Inc.' }
     ])
+    expect(previewDictationImport('"a\nx → y","C"').terms).toEqual([
+      { term: 'C', heardAs: 'a x → y' }
+    ])
     // A quoted word beside a real arrow is still a copied page, where commas belong to the entry.
     expect(previewDictationImport('"acmy" → Acme, Inc.\nJane Doe, Ltd.').terms).toEqual([
       { term: 'Acme, Inc.', heardAs: '"acmy"' },

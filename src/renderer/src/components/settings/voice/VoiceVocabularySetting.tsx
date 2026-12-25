@@ -75,11 +75,13 @@ export function VoiceVocabularySetting({
     return saved
   }
 
-  const saveTerms = async (next: DictationTerm[]): Promise<boolean> => {
+  const saveTerms = async (
+    edit: (current: readonly DictationTerm[]) => DictationTerm[]
+  ): Promise<boolean> => {
     if (scope === 'repo' && repo) {
-      return saveRepoTerms(repo.id, getRepoExecutionHostId(repo), next)
+      return saveRepoTerms(repo.id, getRepoExecutionHostId(repo), edit(repoTerms))
     }
-    const saved = await savePersonalDictationTerms(next)
+    const saved = await savePersonalDictationTerms(edit)
     if (!saved) {
       toast.error(
         t(
@@ -140,7 +142,9 @@ export function VoiceVocabularySetting({
             <VocabularyChip
               key={chip.term}
               chip={chip}
-              onRemove={() => saveTerms(terms.filter((entry) => entry.term !== chip.term))}
+              onRemove={() =>
+                saveTerms((current) => current.filter((entry) => entry.term !== chip.term))
+              }
             />
           ))}
         </ul>
@@ -148,16 +152,16 @@ export function VoiceVocabularySetting({
       <div className="space-y-2">
         <VocabularyAddRow
           full={terms.length >= MAX_DICTATION_TERMS}
-          onAdd={(entry) => {
-            // A term already keys its own spelling, so a bare one needs no second entry.
-            const exists = terms.some(
-              (other) =>
-                other.term === entry.term && (!entry.heardAs || other.heardAs === entry.heardAs)
-            )
-            if (!exists) {
-              saveTerms([...terms, entry])
-            }
-          }}
+          onAdd={(entry) =>
+            saveTerms((current) => {
+              // A term already keys its own spelling, so a bare one needs no second entry.
+              const exists = current.some(
+                (other) =>
+                  other.term === entry.term && (!entry.heardAs || other.heardAs === entry.heardAs)
+              )
+              return exists ? [...current] : [...current, entry]
+            })
+          }
         />
         <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
           <Upload className="size-3.5" />
@@ -168,7 +172,7 @@ export function VoiceVocabularySetting({
         open={importOpen}
         existing={terms}
         onOpenChange={setImportOpen}
-        onImport={(incoming) => saveTerms([...terms, ...incoming])}
+        onImport={(incoming) => saveTerms((current) => [...current, ...incoming])}
       />
     </div>
   )
