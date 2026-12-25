@@ -2,8 +2,6 @@ import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installatio
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveLocalWindowsAgentStartupShell
@@ -28,7 +26,7 @@ import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
-import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import { applyClaudeResumeLaunchRewrite } from './claude-fork-resume-fallback'
 import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
@@ -140,38 +138,14 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
-  const claudeResume = await withClaudeForkResumeFallback(
+  const claudeResume = await applyClaudeResumeLaunchRewrite(
     input,
     openCodeLaunch.command,
     launchAgent,
-    shell
+    shell,
+    env
   )
-  let resumeArgvDropped = claudeResume.resumeArgvDropped
-  // Sequenced startup is evaluated by the wrapper, so rewrite the same missing resume there.
-  const sequenced = env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-  if (sequenced && input.args.resumeProviderSession) {
-    if (resumeArgvDropped) {
-      const droppedSequenced = dropAgentResumeArgvFromCommand({
-        command: sequenced,
-        agent: 'claude',
-        providerSession: input.args.resumeProviderSession
-      })
-      if (droppedSequenced.status === 'dropped') {
-        env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = droppedSequenced.command
-      }
-    } else {
-      const sequencedResume = await withClaudeForkResumeFallback(
-        input,
-        sequenced,
-        launchAgent,
-        shell
-      )
-      if (sequencedResume.command && sequencedResume.command !== sequenced) {
-        env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = sequencedResume.command
-      }
-      resumeArgvDropped = sequencedResume.resumeArgvDropped
-    }
-  }
+  const resumeArgvDropped = claudeResume.resumeArgvDropped
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
     command: claudeResume.command,

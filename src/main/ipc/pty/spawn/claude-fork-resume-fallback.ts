@@ -4,6 +4,7 @@ import {
 } from '../../../../shared/agent-launch/startup/agent-resume-launch-command'
 import { getAgentForkArgv } from '../../../../shared/agent-launch/startup/agent-resume-argv'
 import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
@@ -82,6 +83,39 @@ export async function withClaudeForkResumeFallback(
   return dropped.status === 'dropped'
     ? { command: dropped.command, resumeArgvDropped: true }
     : keepClaudeResume(command)
+}
+
+/** Sequenced startup is evaluated by the wrapper, so rewrite the same missing resume in env. */
+export async function applyClaudeResumeLaunchRewrite(
+  input: ForkResumeInput,
+  command: string | undefined,
+  agent: string | undefined,
+  shell: AgentStartupShell,
+  env: Record<string, string>
+): Promise<ClaudeForkResumeFallback> {
+  const claudeResume = await withClaudeForkResumeFallback(input, command, agent, shell)
+  let resumeArgvDropped = claudeResume.resumeArgvDropped
+  const sequenced = env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  const session = input.args.resumeProviderSession
+  if (sequenced && session) {
+    if (resumeArgvDropped) {
+      const droppedSequenced = dropAgentResumeArgvFromCommand({
+        command: sequenced,
+        agent: 'claude',
+        providerSession: session
+      })
+      if (droppedSequenced.status === 'dropped') {
+        env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = droppedSequenced.command
+      }
+    } else {
+      const sequencedResume = await withClaudeForkResumeFallback(input, sequenced, agent, shell)
+      if (sequencedResume.command && sequencedResume.command !== sequenced) {
+        env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = sequencedResume.command
+      }
+      resumeArgvDropped = sequencedResume.resumeArgvDropped
+    }
+  }
+  return { command: claudeResume.command, resumeArgvDropped }
 }
 
 async function claudeTranscriptAbsent(
