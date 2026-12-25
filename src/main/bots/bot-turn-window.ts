@@ -10,11 +10,15 @@ import {
   type BotRequestAsker
 } from '../../shared/bots/bot-acts-for'
 import { runActsFor } from '../../shared/bots/bot-home-of'
-import type { BotActingTurn, BotActingTurnLookups, BotWakingPlace } from './bot-request-asker'
-import { requestTurnAskedBy } from './bot-request-askers-of'
-import { originOf, requestsOriginPlace } from './bot-request-origin-place'
-import { requestTextOf } from './bot-request-text'
-import { carriedAskersOf, stampedPerson } from './bot-stamped-askers'
+import type {
+  BotActingTurn,
+  BotActingTurnLookups,
+  BotWakingPlace
+} from './access/bot-request-asker'
+import { requestTurnAskedBy } from './access/bot-request-askers-of'
+import { originOf, requestsOriginPlace } from './requests/bot-request-origin-place'
+import { requestTextOf } from './requests/bot-request-text'
+import { carriedAskersOf, stampedPerson } from './access/bot-stamped-askers'
 import {
   botMessageTypist,
   typedInOrcaByOwner,
@@ -37,23 +41,24 @@ type ItemReading =
   | { kind: 'request'; messageIds: string[] }
   | { kind: 'agent' }
 
-/** The bot requests a message delivered, by their mail ids; none for any other message. */
-export function botRequestIdsOf(
-  body: AgentJournalItemBody,
-  isBotRequest: (messageId: string) => boolean
-): string[] {
+/** The mail a message delivered, by id; none for any other message. */
+export function mailIdsOf(body: AgentJournalItemBody): string[] {
   const mail = body.kind === 'message' ? body.from?.orchestration : undefined
-  return mail?.message === 'mail-notice'
-    ? mail.messages.map((message) => message.messageId).filter(isBotRequest)
-    : []
+  return mail?.message === 'mail-notice' ? mail.messages.map((message) => message.messageId) : []
 }
+
+/** The bot requests a message's mail stands for. */
+export const botRequestIdsOf = (
+  body: AgentJournalItemBody,
+  requestIdsOf: BotActingTurnLookups['requestIdsOf']
+): string[] => mailIdsOf(body).flatMap((messageId) => requestIdsOf(messageId))
 
 function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): ItemReading {
   if (body.kind !== 'message') {
     return { kind: 'agent' }
   }
   if (body.from) {
-    const messageIds = botRequestIdsOf(body, lookups.isBotRequest)
+    const messageIds = botRequestIdsOf(body, lookups.requestIdsOf)
     return messageIds.length > 0 ? { kind: 'request', messageIds } : { kind: 'agent' }
   }
   if (body.asker) {
@@ -86,6 +91,13 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
   }
 }
 
+/** The typist `readItem` found among the people the agent is shared with; a connector's is no typist. */
+function isSharedTeammate(reading: ItemReading): boolean {
+  return (
+    reading.kind === 'asker' && reading.asker.kind === 'person' && reading.asker.source === 'orca'
+  )
+}
+
 function stampedAsker(
   asker: NonNullable<Extract<AgentJournalItemBody, { kind: 'message' }>['asker']>,
   workspaceId: string | null
@@ -113,7 +125,9 @@ export function readTurnWindow(
   const carried = window.flatMap((item) =>
     carriedAskersOf(item.body, lookups.conversationWorkspaceId)
   )
-  const typedByAnother = window.some(typedOnAnotherDevice)
+  const fromOtherDevices = readings.filter(({ item }) => typedOnAnotherDevice(item))
+  const typedByAnother = fromOtherDevices.length > 0
+  const typedByUnnamed = fromOtherDevices.some(({ reading }) => !isSharedTeammate(reading))
   const requestIds = readings.flatMap((entry) =>
     entry.reading.kind === 'request' ? entry.reading.messageIds : []
   )
@@ -157,6 +171,7 @@ export function readTurnWindow(
       requestIds,
       wokenAt: null,
       ...(typedByAnother ? { typedByAnother: true as const } : {}),
+      ...(typedByUnnamed ? { typedByUnnamed: true as const } : {}),
       ...(index > 0 ? { readBack: true as const } : {}),
       ...(origin ? { origin } : {}),
       ...(originPlace ? { originPlace } : {})
@@ -223,6 +238,7 @@ export function readTurnWindow(
       ...(index === 0 ? originOf(openers.map((entry) => entry.reading.wokenAt ?? undefined)) : {}),
       ...(typedByOwner ? { typedByOwner: true as const } : {}),
       ...(typedByAnother ? { typedByAnother: true as const } : {}),
+      ...(typedByUnnamed ? { typedByUnnamed: true as const } : {}),
       ...(sentByAgentCli ? { sentByAgentCli: true as const } : {}),
       ...(ran ? { automationRun: true as const } : {}),
       ...(index > 0 ? { readBack: true as const } : {}),

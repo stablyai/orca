@@ -1,5 +1,5 @@
 // A call that answers from a host its machine stopped idle woke it. Only a person's call may set the
-// host's streams and catalog reads to follow it awake; an automatic one must not keep it up (E9).
+// host's streams and catalog reads to follow it awake; an automatic one must not keep it up.
 import { afterEach, expect, it, vi } from 'vitest'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { provideFocusedHostEnvironmentId } from './runtime-rpc-background-read'

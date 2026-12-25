@@ -18,7 +18,7 @@ import {
   projectTerminalVisibleLines
 } from '../../../daemon/emulation/terminal-screen-projection'
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
-import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
+import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
 
 const HANDLE = 'term_worker'
 const PANE = 'tab_worker:22222222-2222-4222-8222-222222222222'
@@ -77,21 +77,19 @@ afterEach(() => {
 /** The real observer and reporter; only the pane lookups and the screen read are stubbed. */
 function observer(
   store: OrchestrationDb,
-  screen: readonly string[]
-): RuntimeTerminalWorkerModelWait {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer reads only the fields set here.
-  return Object.assign(Object.create(RuntimeTerminalWorkerModelWait.prototype), {
-    _orchestrationDb: store,
-    workerTurnStopReportDeps: {
+  readLogicalScreenLines: () => readonly string[]
+): TerminalWorkerModelWait {
+  return new TerminalWorkerModelWait({
+    getDb: () => store,
+    reportDeps: {
       getDb: () => store,
       isWaitingForMail: () => false,
       notify: () => {}
     },
-    getTerminalHandleForPaneKey: (paneKey: string) => (paneKey === PANE ? HANDLE : null),
-    resolveLeafForHandle: (handle: string) => (handle === HANDLE ? { ptyId: 'pty-1' } : null),
-    // The same frame on every look: nothing is streaming.
-    readLiveTerminalLogicalScreenLines: () => [...screen]
-  }) as RuntimeTerminalWorkerModelWait
+    getTerminalHandleForPaneKey: (paneKey) => (paneKey === PANE ? HANDLE : null),
+    resolvePtyId: (handle) => (handle === HANDLE ? 'pty-1' : null),
+    readLogicalScreenLines
+  })
 }
 
 // The observer looks three times, 20 s apart, before it reports.
@@ -111,10 +109,10 @@ function stalledStretch(): TerminalModelWait {
 }
 
 async function observeStalledStretch(
-  watcher: RuntimeTerminalWorkerModelWait,
+  watcher: TerminalWorkerModelWait,
   wait: TerminalModelWait
 ): Promise<void> {
-  const observed = watcher.observeWorkerModelWait(PANE, wait)
+  const observed = watcher.observe(PANE, wait)
   await vi.advanceTimersByTimeAsync(LOOKS_MS)
   expect(await observed).toBe(true)
 }
@@ -178,7 +176,7 @@ describe('a terminal Claude worker waiting on its model', () => {
       db = new OrchestrationDb(':memory:')
       const { runId, taskId, dispatchId } = localRoute(db)
       expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(0)
-      const watcher = observer(db, frame.screen)
+      const watcher = observer(db, () => [...frame.screen])
       const wait = stalledStretch()
       const id = stopReportId(dispatchId, `model-waiting:${wait.turnKey}:${wait.since}`)
 
@@ -213,7 +211,7 @@ describe('a terminal Claude worker waiting on its model', () => {
       const { dispatchId, taskId } = pairedRoute(db)
       expect(db.listPendingFederationRelay(dispatchId, 'to_home')).toHaveLength(0)
       expect(localMailCount(db)).toBe(0)
-      const watcher = observer(db, frame.screen)
+      const watcher = observer(db, () => [...frame.screen])
       const wait = stalledStretch()
       const id = stopReportId(dispatchId, `model-waiting:${wait.turnKey}:${wait.since}`)
 
@@ -276,11 +274,9 @@ it('keeps a stalled pane recorded across narrow/wide resizes and repeated status
   let activeScreen: readonly string[] = wideScreen
   let screenReads = 0
   let toolSeenCalls = 0
-  const watcher = Object.assign(observer(db, wideScreen), {
-    readLiveTerminalLogicalScreenLines: () => {
-      screenReads += 1
-      return [...activeScreen]
-    }
+  const watcher = observer(db, () => {
+    screenReads += 1
+    return [...activeScreen]
   })
   const wait = {
     ...stalledStretch(),
@@ -322,9 +318,7 @@ it('clears a terminal Claude stall only on owner teardown or event-side observer
   let screen = ['⏺ Reading the config', '✻ Zigzagging… (12m 0s)', '❯', FOOTER]
   let clearOwner: (() => void) | undefined
   let resetCount = 0
-  const watcher = Object.assign(observer(db, screen), {
-    readLiveTerminalLogicalScreenLines: () => [...screen]
-  })
+  const watcher = observer(db, () => [...screen])
   const wait = {
     ...stalledStretch(),
     toolSeenRunning: () => {
@@ -347,18 +341,16 @@ it('clears a terminal Claude stall only on owner teardown or event-side observer
   await observeStalledStretch(watcher, wait)
   expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
   let look = 0
-  const streamingWatcher = Object.assign(observer(db, screen), {
-    readLiveTerminalLogicalScreenLines: () => {
-      look += 1
-      return [
-        '⏺ Reading the config',
-        ...(look >= 2 ? ['⏺ First streamed line'] : []),
-        ...(look >= 3 ? ['⏺ Second streamed line'] : []),
-        '✻ Zigzagging… (12m 30s)',
-        '❯',
-        FOOTER
-      ]
-    }
+  const streamingWatcher = observer(db, () => {
+    look += 1
+    return [
+      '⏺ Reading the config',
+      ...(look >= 2 ? ['⏺ First streamed line'] : []),
+      ...(look >= 3 ? ['⏺ Second streamed line'] : []),
+      '✻ Zigzagging… (12m 30s)',
+      '❯',
+      FOOTER
+    ]
   })
   await observeStalledStretch(streamingWatcher, wait)
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
@@ -385,14 +377,12 @@ it('keeps one escalation key across an 80 -> 32 -> 80 resize inside one observer
     let lookIndex = 0
     let resetCount = 0
     let currentSince = Date.now() - 12 * MINUTE + LOOKS_MS
-    const watcher = Object.assign(observer(db, []), {
-      readLiveTerminalLogicalScreenLines: () => {
-        const cols = widths[lookIndex] ?? 80
-        lookIndex += 1
-        emulator.resize(cols, 20)
-        const proj = projectTerminalVisibleLines(emulator)
-        return unwrapTerminalLines(proj.lines, proj.tailRows)
-      }
+    const watcher = observer(db, () => {
+      const cols = widths[lookIndex] ?? 80
+      lookIndex += 1
+      emulator.resize(cols, 20)
+      const proj = projectTerminalVisibleLines(emulator)
+      return unwrapTerminalLines(proj.lines, proj.tailRows)
     })
     const wait: TerminalModelWait = {
       get since() {
@@ -428,9 +418,7 @@ it('keeps one escalation key across an 80 -> 32 -> 80 resize inside one observer
       try {
         await doneEmu.write(`⏺ Reading the config\r\n${doneLine}\r\n❯\r\n${FOOTER}\r\n`)
         const proj = projectTerminalVisibleLines(doneEmu)
-        const doneWatcher = Object.assign(observer(db, []), {
-          readLiveTerminalLogicalScreenLines: () => unwrapTerminalLines(proj.lines, proj.tailRows)
-        })
+        const doneWatcher = observer(db, () => unwrapTerminalLines(proj.lines, proj.tailRows))
         await observeStalledStretch(doneWatcher, wait)
         expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
       } finally {
@@ -453,9 +441,7 @@ it('clears a recorded stall when a partial reply freezes again between observer 
   let currentSince = Date.now() - 12 * MINUTE + LOOKS_MS
   let clearOwner: (() => void) | undefined
   let resetCount = 0
-  const watcher = Object.assign(observer(db, screen), {
-    readLiveTerminalLogicalScreenLines: () => [...screen]
-  })
+  const watcher = observer(db, () => [...screen])
   const wait: TerminalModelWait = {
     get since() {
       return currentSince
@@ -524,18 +510,16 @@ it('keeps one stall across 80 -> 32 -> 80 resize even when earlier reply lines s
     const widths = [80, 32, 80]
     let lookIndex = 0
     let resetCount = 0
-    const watcher = Object.assign(observer(db, []), {
-      readLiveTerminalLogicalScreenLines: () => {
-        const cols = widths[lookIndex] ?? 80
-        lookIndex += 1
-        emulator.resize(cols, 20)
-        // Exercise both tail projection and viewport clipping (visible-only at 32 cols clips top lines).
-        const proj =
-          cols === 32
-            ? projectTerminalVisibleLines(emulator)
-            : projectTerminalTailLines(emulator, 200)
-        return unwrapTerminalLines(proj.lines, proj.tailRows)
-      }
+    const watcher = observer(db, () => {
+      const cols = widths[lookIndex] ?? 80
+      lookIndex += 1
+      emulator.resize(cols, 20)
+      // Exercise both tail projection and viewport clipping (visible-only at 32 cols clips top lines).
+      const proj =
+        cols === 32
+          ? projectTerminalVisibleLines(emulator)
+          : projectTerminalTailLines(emulator, 200)
+      return unwrapTerminalLines(proj.lines, proj.tailRows)
     })
     const wait: TerminalModelWait = {
       ...stalledStretch(),

@@ -52,12 +52,12 @@ export function RepositoryWindowsRuntimeSection({
   searchEntries
 }: RepositoryWindowsRuntimeSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  // Owner decision: for a WSL project with a host, the runtime toggle becomes "Move project".
+  // For a WSL project with a host, the runtime toggle becomes "Move project".
   // A mapped-drive project keeps its runtime toggle; its move is on the project menu. Swapping the
   // toggle out once the drive lookup answers would make the setting jump.
   const resolvedMoveTarget = useWslMoveTargetForRepo(repo)
   const wslMoveDistro = resolvedMoveTarget?.viaMappedDrive ? null : resolvedMoveTarget?.distro
-  // D1c ships with WSL hosts; serve-only, a live block or the setting off hide its offers, as main
+  // The drive-path conversion ships with WSL hosts; serve-only, a live block or the setting off hide its offers, as main
   // refuses them. A project already on Git for Windows still shows that state.
   const d1cAvailable = useWslHostsAcceptNewWork()
   if (!settings || !project || !updateProject || !isLocalWindowsProject) {
@@ -74,22 +74,13 @@ export function RepositoryWindowsRuntimeSection({
       keywords={searchKeywords(
         [
           repoDisplayName,
-          { key: 'auto.components.settings.repository.search.runtime', fallback: 'runtime' },
-          { key: 'auto.components.settings.repository.search.execution', fallback: 'execution' },
-          {
-            key: 'auto.components.settings.repository.search.windowsHost',
-            fallback: 'windows host'
-          },
-          { key: 'auto.components.settings.repository.search.wsl', fallback: 'wsl' },
-          { key: 'auto.components.settings.repository.search.distro', fallback: 'distro' },
-          {
-            key: 'auto.components.settings.repository.search.agentRuntime',
-            fallback: 'agent runtime'
-          },
-          {
-            key: 'auto.components.settings.repository.search.skillRuntime',
-            fallback: 'skill runtime'
-          }
+          ['auto.components.settings.repository.search.runtime', 'runtime'],
+          ['auto.components.settings.repository.search.execution', 'execution'],
+          ['auto.components.settings.repository.search.windowsHost', 'windows host'],
+          ['auto.components.settings.repository.search.wsl', 'wsl'],
+          ['auto.components.settings.repository.search.distro', 'distro'],
+          ['auto.components.settings.repository.search.agentRuntime', 'agent runtime'],
+          ['auto.components.settings.repository.search.skillRuntime', 'skill runtime']
         ],
         t
       )}

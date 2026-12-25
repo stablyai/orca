@@ -99,7 +99,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       const botClaims = secondarySidebar ? currentWindowBotClaims() : []
       const workspaceClaims = secondarySidebar ? currentWindowWorkspaceClaims() : []
       if (botClaims.length > 0) {
-        // R5: remote/shared bots cannot be verified by main at restore; release only the missing claim once its host read lands.
+        // Remote/shared bots cannot be verified by main at restore; release only the missing claim once its host read lands.
         let closingOnLastBot = false
         for (const claim of botClaims) {
           if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {

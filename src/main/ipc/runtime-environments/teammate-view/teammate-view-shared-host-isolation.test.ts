@@ -28,7 +28,7 @@ import {
   RELAY_TEST_INVITE,
   startHostOverRelay
 } from '../../../runtime/rpc/testing/relay-runtime-host.test-fixtures'
-import { ALL_RPC_METHODS } from '../../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../../runtime/rpc/methods/rpc-method-registry'
 import {
   closeRemoteRuntimeRequestConnection,
   getRuntimeEnvironmentStatusSnapshots
@@ -40,6 +40,8 @@ import {
 } from '../requests/runtime-environment-transport-routing'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 withTeamSharingOn()
 

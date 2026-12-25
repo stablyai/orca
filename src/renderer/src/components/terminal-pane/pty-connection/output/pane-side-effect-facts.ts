@@ -3,6 +3,12 @@ import { useAppStore } from '@/store'
 import { registerTerminalSideEffectFactConsumer } from '../../pty-transport/output/terminal-side-effect-facts-handler'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type PaneSideEffectFacts = {
+  unregisterSideEffectFactConsumer: ((unregisterOptions?: { deferFlush?: boolean }) => void) | null
+  registerSideEffectFactConsumerForPty: (ptyId: string, remoteOutputPaused?: boolean) => void
+  dropSideEffectFactConsumer: () => void
+}
+
 export function bindPaneSideEffectFacts(session: ConnectPanePtySession): void {
   // Main-authority facts replace byte parsers as the single policy consumer; title snapshots restore metadata without attention replay.
   session.unregisterSideEffectFactConsumer = null
