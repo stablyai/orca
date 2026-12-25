@@ -29,6 +29,11 @@ const TASK_SCOPE_QUALIFIERS = new Map<string, 'issue' | 'pr'>([
 const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
   !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
 
+const QUOTED_VALUE_LIST = /^-?[a-z-]+:(?:(?:"(?:\\.|[^"\\])*"|[^\s",]+)(?:,|$)){2,}$/i
+
+/** `label:"help wanted",bug` matches either label; quoting the whole list would name one that doesn't exist. */
+const isQuotedValueList = (raw: string): boolean => raw.includes('"') && QUOTED_VALUE_LIST.test(raw)
+
 export function hasExplicitTaskScope(rawQuery: string): boolean {
   return tokenizeTaskSearchQuery(rawQuery).some(isTaskScopeToken)
 }
@@ -56,7 +61,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   let sawIssueScope = false
   let sawPRScope = false
   for (const { value: token, raw, grouped } of tokenizeTaskSearchQuery(rawQuery.trim())) {
-    if (grouped || raw.startsWith('"') || raw.startsWith("'")) {
+    if (grouped || raw.startsWith('"') || raw.startsWith("'") || isQuotedValueList(raw)) {
       freeTextTokens.push(raw)
       continue
     }
@@ -267,7 +272,7 @@ export function stripRepoQualifiers(rawQuery: string): string {
     if (!quoted && /^repo:[^\s]+$/i.test(token)) {
       continue
     }
-    if (token.includes('"')) {
+    if (token.includes('"') || isQuotedValueList(raw)) {
       kept.push(raw)
     } else if (quoted) {
       kept.push(quoteSearchValue(token))
