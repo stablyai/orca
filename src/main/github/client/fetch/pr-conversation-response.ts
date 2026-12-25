@@ -9,6 +9,7 @@ import {
   tailDiffHunk,
   tailOriginalDiffHunk
 } from '../../../../shared/github/comments/pr-comment-diff-hunk'
+import { restReviewCommentLocation } from './rest-review-comment-location'
 import { viewerAuthorship } from '../../../source-control/comment-viewer-authorship'
 
 const commentSchema = lazyZodSchema(() =>
@@ -194,18 +195,11 @@ export function parsePRReviewThreadResponse(stdout: string): PRReviewThread {
   return threadSchema.parse(envelope.data.node)
 }
 
-export async function parsePRConversationResponse(stdout: string): Promise<{
-  issueComments?: PRComment[]
-  reviewSummaries?: PRComment[]
-  reviewComments: PRComment[]
-}> {
-  return await mapPRConversationSources(parsePRConversationSources(stdout))
-}
-
 export async function mapPRConversationSources(sources: PRConversationSources): Promise<{
   issueComments?: PRComment[]
   reviewSummaries?: PRComment[]
   reviewComments: PRComment[]
+  threadsRead?: boolean
 }> {
   const { comments, reviews, reviewThreads: threads } = sources
   const issueComments = comments
@@ -241,7 +235,7 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
       }
     }
   }
-  return { issueComments, reviewSummaries, reviewComments }
+  return { issueComments, reviewSummaries, reviewComments, threadsRead: threads !== undefined }
 }
 
 function rootDiffHunk(thread: PRReviewThread): Pick<PRComment, 'diffHunk' | 'originalDiffHunk'> {
@@ -271,7 +265,7 @@ function rootDiffHunk(thread: PRReviewThread): Pick<PRComment, 'diffHunk' | 'ori
 }
 
 const restCommentSchema = lazyZodSchema(() =>
-  z.object({
+  z.looseObject({
     id: z.number(),
     user: z
       .object({ login: z.string(), avatar_url: z.string(), type: z.string().optional() })
@@ -304,6 +298,7 @@ export async function parseRestPRCommentPage(
       createdAt: (reviews ? c.submitted_at : c.created_at) ?? '',
       url: c.html_url,
       isBot: c.user?.type === 'Bot',
+      ...restReviewCommentLocation(c),
       ...viewerAuthorship(c.user?.login, viewerLogin)
     })
   }

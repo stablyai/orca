@@ -62,6 +62,7 @@ export function ConversationTab({
   bodyUnavailable = false,
   bodyImageUrls,
   comments,
+  commentsUnavailable = false,
   files,
   headSha,
   baseSha,
@@ -84,6 +85,7 @@ export function ConversationTab({
   bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
+  commentsUnavailable?: boolean
   files: GitHubPRFile[]
   headSha: string | undefined
   baseSha: string | undefined
@@ -333,6 +335,7 @@ export function ConversationTab({
           <ConversationCommentsList
             itemType={item.type}
             comments={comments}
+            commentsUnavailable={commentsUnavailable}
             loadingSkeleton={detailsPending}
             visibleComments={visibleComments}
             visibleCommentGroups={visibleCommentGroups}

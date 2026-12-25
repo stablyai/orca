@@ -251,7 +251,7 @@ export async function getWorkItemDetails(
               { prRepo: resolvedRepository, noCache: canonical },
               connectionId,
               ...localGitOptionArgs(localGitOptions)
-            )
+            ).catch(() => null)
           : Promise.resolve([])
       ])
       const { viewedStates, participants, standingVerdicts, viewerReview } = context
@@ -262,7 +262,7 @@ export async function getWorkItemDetails(
           getMentionParticipants(
             repoPath,
             item,
-            comments,
+            comments ?? [],
             participants,
             resolvedRepository,
             connectionId,
@@ -298,7 +298,8 @@ export async function getWorkItemDetails(
         body: metadata.body,
         bodyUnavailable: metadata.bodyUnavailable,
         bodyImageUrls: metadata.bodyImageUrls,
-        comments,
+        comments: comments ?? [],
+        ...(comments ? {} : { commentsLoaded: false }),
         headSha: metadata.headSha,
         baseSha: metadata.baseSha,
         pullRequestId: viewedStates?.pullRequestId,

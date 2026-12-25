@@ -136,6 +136,7 @@ export function GitHubItemDialogPRTabs({
             bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={details?.bodyImageUrls}
             comments={comments}
+            commentsUnavailable={details?.commentsLoaded === false}
             timelineItems={timelineItems}
             files={files}
             headSha={details?.headSha}

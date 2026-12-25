@@ -168,6 +168,7 @@ export function PullRequestPageTabs({
             bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={bodyImageUrls}
             comments={comments}
+            commentsUnavailable={details?.commentsLoaded === false}
             files={files}
             headSha={details?.headSha}
             baseSha={details?.baseSha}
