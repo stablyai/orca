@@ -339,3 +339,41 @@ it('copies the link and the key while the replacement card waits for a sample', 
     false
   )
 })
+
+const tooOld = {
+  id: 'rpc-old',
+  ok: false as const,
+  error: { code: 'method_not_found', message: '' }
+}
+
+/** A sample call and a key copy both waiting for the host, from one card. */
+async function sendThenCopyKey(hookId: string) {
+  const client = mount(hookId)
+  client.requests[0]?.resolve(card('live', hookId))
+  await flush()
+  act(() => pill(WORDS)!.props.onPress())
+  act(() => sendRow().props.onPress())
+  await flush()
+  act(() => tree!.root.findAll((node) => node.props?.title === 'Header key')[0]!.props.onPress())
+  await flush()
+  return { sample: client.requests[1]!, key: client.requests[2]! }
+}
+
+it('keeps a refused sample said when the key copy lands after it', async () => {
+  const { sample, key } = await sendThenCopyKey('wh_PhoneCardTest010')
+  sample.resolve(tooOld)
+  await flush()
+  key.resolve(revealed)
+  await flush()
+  expect(written).toEqual(['secret-key'])
+  expect(text()).toContain('Needs a newer Orca on Mac')
+})
+
+it('keeps a refused copy said when the sample is answered after it', async () => {
+  const { sample, key } = await sendThenCopyKey('wh_PhoneCardTest011')
+  key.resolve(tooOld)
+  await flush()
+  sample.resolve({ id: 'rpc-sample', ok: true, result: { callId: 'call-1' } })
+  await flush()
+  expect(text()).toContain('Needs a newer Orca on Mac')
+})

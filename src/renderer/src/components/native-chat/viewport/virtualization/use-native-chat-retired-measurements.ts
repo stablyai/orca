@@ -1,3 +1,4 @@
+import { nativeChatSavedAutomationDrawsWebhookCard } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useCallback, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -94,4 +95,36 @@ export function useNativeChatRetiredMeasurements(
     retainMeasuredRowSizes(virtualizer, currentKeys)
     retiredMeasurementCountRef.current = 0
   }, [itemKeys, transcriptKey, virtualizer])
+}
+
+/** A later save closes an earlier webhook card to one line under the same key, so its kept height,
+ *  measured or estimated, is wrong until the row mounts again: give it the new estimate. */
+export function useNativeChatClosedCardMeasurements(
+  slots: readonly NativeChatTranscriptSlot[],
+  itemKeys: readonly string[],
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  transcriptKey?: string
+): void {
+  const openRef = useRef<{ transcriptKey: string | undefined; keys: ReadonlySet<string> }>(null)
+  useLayoutEffect(() => {
+    const previous =
+      openRef.current?.transcriptKey === transcriptKey ? openRef.current?.keys : undefined
+    const open = new Set<string>()
+    slots.forEach((slot, index) => {
+      if (slot.kind !== 'message') {
+        return
+      }
+      const key = itemKeys[index]!
+      if (
+        !slot.updates &&
+        nativeChatSavedAutomationDrawsWebhookCard(slot.message.automationSaved)
+      ) {
+        open.add(key)
+      } else if (previous?.has(key)) {
+        // Also shifts the scroll position when the row is above the reader.
+        virtualizer.resizeItem(index, slot.estimatedHeight)
+      }
+    })
+    openRef.current = { transcriptKey, keys: open }
+  }, [slots, itemKeys, transcriptKey, virtualizer])
 }

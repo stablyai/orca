@@ -16,6 +16,7 @@ import type { NativeChatTranscriptWindow } from './native-chat-transcript-window
 import { hasUnseenScrollWrite, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
 import {
   useNativeChatItemLayout,
+  useNativeChatClosedCardMeasurements,
   useNativeChatRetiredMeasurements
 } from './use-native-chat-retired-measurements'
 import {
@@ -146,6 +147,7 @@ export function useNativeChatTranscriptWindow({
   useEffect(() => finishReaderTakeover, [finishReaderTakeover])
 
   useNativeChatRetiredMeasurements(itemKeys, virtualizer, transcriptKey)
+  useNativeChatClosedCardMeasurements(keySlots, itemKeys, virtualizer, transcriptKey)
 
   const {
     alignToViewportTop,

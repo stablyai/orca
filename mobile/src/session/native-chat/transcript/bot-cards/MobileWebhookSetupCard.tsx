@@ -47,6 +47,19 @@ const copiedHooks = new Set<string>()
 
 type CardNote = { text: string; failed: boolean; hostUpdate?: true }
 
+/** A copy and a sample can be waiting at once, so each keeps its own outcome. */
+type CardNotes = { copy: CardNote | null; sample: CardNote | null; last: 'copy' | 'sample' }
+
+const NO_NOTES: CardNotes = { copy: null, sample: null, last: 'copy' }
+
+// The one line under the card: a failure stays in view, else what was answered last.
+function shownNote({ copy, sample, last }: CardNotes): CardNote | null {
+  if (copy?.failed || sample?.failed) {
+    return copy?.failed ? copy : sample
+  }
+  return last === 'copy' ? (copy ?? sample) : (sample ?? copy)
+}
+
 // Unanswered sample calls, kept once for every card of a hook: none can start a second run, and
 // each says the outcome. The promise never rejects.
 const sendingSamples = new Map<string, Promise<CardNote>>()
@@ -86,8 +99,11 @@ export function MobileWebhookSetupCard({
   const [copied, setCopied] = useState(() => copiedHooks.has(hookId))
   // A copy is under way. A sample is followed apart from it: it holds Send only.
   const [busy, setBusy] = useState(false)
-  // The last action's outcome, said under the card: a refusal, or that a sample went out.
-  const [note, setNote] = useState<CardNote | null>(null)
+  // What the host said under the card: a refusal, or that a sample went out.
+  const [notes, setNotes] = useState(NO_NOTES)
+  const note = shownNote(notes)
+  const say = (from: CardNotes['last'], outcome: CardNote | null): void =>
+    setNotes((previous) => ({ ...previous, [from]: outcome, last: from }))
   // Only a refused link asks for its copy again; the key and the sample say so in the sheet.
   const [linkFailed, setLinkFailed] = useState(false)
   const sheet = useMobileNativeChatDetailsSheet()
@@ -169,16 +185,11 @@ export function MobileWebhookSetupCard({
   const settle = (work: () => Promise<CardNote | null>): void => {
     running.current = true
     setBusy(true)
-    setNote(null)
+    setNotes(NO_NOTES)
     void work()
       .then(
-        // A copy with nothing to say leaves a sample's outcome that arrived meanwhile.
-        (outcome) => outcome && setNote(outcome),
-        () =>
-          setNote({
-            text: webhookErrorMessage('failed', botName, t, ''),
-            failed: true
-          })
+        (outcome) => say('copy', outcome),
+        () => say('copy', { text: webhookErrorMessage('failed', botName, t, ''), failed: true })
       )
       .finally(() => {
         running.current = false
@@ -193,10 +204,10 @@ export function MobileWebhookSetupCard({
     if (!sending) {
       return
     }
-    setNote(null)
+    say('sample', null)
     void sending.then((outcome) => {
       if (shownHook.current === hookId) {
-        setNote(outcome)
+        say('sample', outcome)
       }
     })
   }, [hookId, sending])
@@ -233,6 +244,7 @@ export function MobileWebhookSetupCard({
     if (!client || running.current || sendingSamples.has(hookId)) {
       return
     }
+    setNotes(NO_NOTES)
     trackSample(
       hookId,
       webhookSample
