@@ -83,6 +83,70 @@ it('a shorter probe drops a remembered row only once it lists that model under i
   expect(ids()).toEqual(after.map((model) => model.id))
 })
 
+it('a short probe drops a remembered bare row once its label lists as one effort-bearing selector', () => {
+  const { write, ids } = catalog()
+  const builtIn = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].flatMap((id) =>
+    levels(id, id.toUpperCase())
+  )
+  write(listing([...builtIn, 'gw/model-x\tModel X', 'legacy-9\tLegacy Nine']), 'discovery')
+  expect(ids()).toHaveLength(11)
+
+  const grouped = [
+    {
+      id: 'model-x-slug',
+      label: 'Model X',
+      isDefault: false,
+      efforts: [
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High' }
+      ]
+    }
+  ]
+  // The bare family became a grouped selector; a genuinely omitted row stays remembered.
+  write([...listing(builtIn), ...grouped], 'discovery')
+  expect(ids()).toEqual(expect.arrayContaining(['model-x-slug', 'legacy-9']))
+  expect(ids()).not.toContain('gw/model-x')
+})
+
+it('a short probe keeps a bare row whose label only lists without efforts, or under two selectors', () => {
+  const { write, ids } = catalog()
+  const builtIn = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].flatMap((id) =>
+    levels(id, id.toUpperCase())
+  )
+  write(listing([...builtIn, 'gw/model-x\tModel X', 'legacy-9\tLegacy Nine']), 'discovery')
+  expect(ids()).toHaveLength(11)
+
+  // The family is genuinely omitted: an effort-less same-label row is unknown, not absence.
+  write(
+    [
+      ...listing(builtIn),
+      { id: 'model-x-slug', label: 'Model X', isDefault: false, efforts: [], effortsKnown: false }
+    ],
+    'discovery'
+  )
+  expect(ids()).toEqual(expect.arrayContaining(['gw/model-x', 'model-x-slug', 'legacy-9']))
+
+  write(
+    [
+      ...listing(builtIn),
+      {
+        id: 'a-slug',
+        label: 'Model X',
+        isDefault: false,
+        efforts: [{ value: 'high', label: 'High' }]
+      },
+      {
+        id: 'b-slug',
+        label: 'Model X',
+        isDefault: false,
+        efforts: [{ value: 'low', label: 'Low' }]
+      }
+    ],
+    'discovery'
+  )
+  expect(ids()).toEqual(expect.arrayContaining(['gw/model-x', 'a-slug', 'b-slug', 'legacy-9']))
+})
+
 it('a short probe lists again 5 minutes later by the clock, also after the clock stepped back', () => {
   const { clock, write, store } = catalog()
   write(FULL, 'discovery')
