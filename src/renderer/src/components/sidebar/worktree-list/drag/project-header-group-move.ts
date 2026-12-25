@@ -20,6 +20,7 @@ import { measureRootProjectHeaderDragRects } from './root-project-header-drop'
 export type ProjectHeaderGroupMove = {
   rows: readonly RenderRow[]
   ancestorsByRowIndex: readonly (readonly string[])[]
+  hostIdByRowIndex: readonly (string | undefined)[]
   sidebarRepoHeaderIdsByBucket: ReadonlyMap<string, readonly string[]>
   canDropInto: (repo: Repo, groupId: string) => boolean
   onCommitUngroup: (
@@ -112,7 +113,9 @@ export function computeProjectHeaderDrop(args: {
     hit: findSidebarRowAtContentY(container, localY),
     rows: groupMove.rows,
     ancestorsByRowIndex: groupMove.ancestorsByRowIndex,
+    hostIdByRowIndex: groupMove.hostIdByRowIndex,
     sourceGroupId: session.sourceGroupId,
+    sourceHostId: session.sourceHostId,
     reorderSiblingGroupIds,
     canDropInto: (groupId) => groupMove.canDropInto(session.repo, groupId)
   })

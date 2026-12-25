@@ -65,7 +65,11 @@ export function createProjectHeaderDragSession(args: {
   )
   const source =
     args.groupMove && Number.isFinite(rowIndex)
-      ? getProjectGroupDragSource(args.groupMove.rows, args.groupMove.ancestorsByRowIndex, rowIndex)
+      ? getProjectGroupDragSource(
+          args.groupMove.ancestorsByRowIndex,
+          args.groupMove.hostIdByRowIndex,
+          rowIndex
+        )
       : { sourceGroupId: args.repo.projectGroupId ?? null }
   // Delay pointer capture until promotion so ordinary clicks can still toggle collapse.
   return {

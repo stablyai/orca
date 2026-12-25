@@ -7,7 +7,10 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RenderRow } from '../listing/render-row'
-import { getProjectGroupAncestorsByRowIndex } from './project-group-drop-target'
+import {
+  getHostSectionIdByRowIndex,
+  getProjectGroupAncestorsByRowIndex
+} from './project-group-drop-target'
 import type { ProjectHeaderGroupMove } from './project-header-group-move'
 
 /** The same rule the store's moveProjectToGroup applies, so a drop is offered only where it saves. */
@@ -35,17 +38,23 @@ export function useProjectHeaderGroupMove(
 ): ProjectHeaderGroupMove | undefined {
   const { renderRows, sidebarRepoHeaderIdsByBucket, onCommitRootProjectOrder, onScrollIntent } =
     args
-  const ancestorsByRowIndex = useMemo(
-    () => (enabled ? getProjectGroupAncestorsByRowIndex(renderRows) : []),
+  const rowIndexes = useMemo(
+    () =>
+      enabled
+        ? {
+            ancestorsByRowIndex: getProjectGroupAncestorsByRowIndex(renderRows),
+            hostIdByRowIndex: getHostSectionIdByRowIndex(renderRows)
+          }
+        : undefined,
     [enabled, renderRows]
   )
   return useMemo(() => {
-    if (!enabled) {
+    if (!rowIndexes) {
       return undefined
     }
     return {
       rows: renderRows,
-      ancestorsByRowIndex,
+      ...rowIndexes,
       sidebarRepoHeaderIdsByBucket,
       canDropInto: (repo, groupId) =>
         canProjectJoinGroup(useAppStore.getState().projectGroups, repo, groupId),
@@ -59,11 +68,10 @@ export function useProjectHeaderGroupMove(
       }
     }
   }, [
-    ancestorsByRowIndex,
-    enabled,
     onCommitRootProjectOrder,
     onScrollIntent,
     renderRows,
+    rowIndexes,
     sidebarRepoHeaderIdsByBucket
   ])
 }

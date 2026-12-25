@@ -57,21 +57,27 @@ export function getProjectGroupAncestorsByRowIndex(rows: readonly RenderRow[]): 
   })
 }
 
+/** For each render row, the host section it sits in; undefined when the list has no host sections. */
+export function getHostSectionIdByRowIndex(rows: readonly RenderRow[]): (string | undefined)[] {
+  let hostId: string | undefined
+  return rows.map((row) => {
+    if (row.type === 'host-header') {
+      hostId = row.hostId
+    }
+    return hostId
+  })
+}
+
 /** Where a dragged header starts: its innermost group and, in a host-split list, its host section. */
 export function getProjectGroupDragSource(
-  rows: readonly RenderRow[],
   ancestorsByRowIndex: readonly (readonly string[])[],
+  hostIdByRowIndex: readonly (string | undefined)[],
   rowIndex: number
 ): { sourceGroupId: string | null; sourceHostId?: string } {
-  let sourceHostId: string | undefined
-  for (let index = rowIndex; index >= 0; index -= 1) {
-    const row = rows[index]
-    if (row?.type === 'host-header') {
-      sourceHostId = row.hostId
-      break
-    }
+  return {
+    sourceGroupId: ancestorsByRowIndex[rowIndex]?.at(-1) ?? null,
+    sourceHostId: hostIdByRowIndex[rowIndex]
   }
-  return { sourceGroupId: ancestorsByRowIndex[rowIndex]?.at(-1) ?? null, sourceHostId }
 }
 
 /** The mounted row under a scroll-content Y; the row under the pointer is always rendered. */
@@ -112,8 +118,10 @@ export function resolveProjectGroupDrop(args: {
   hit: SidebarRowHit | null
   rows: readonly RenderRow[]
   ancestorsByRowIndex: readonly (readonly string[])[]
+  hostIdByRowIndex: readonly (string | undefined)[]
   /** Group the dragged item sits in now; null at the top level. */
   sourceGroupId: string | null
+  sourceHostId: string | undefined
   /** Groups listed beside the dragged item in its reorder list. */
   reorderSiblingGroupIds: ReadonlySet<string>
   canDropInto: (groupId: string) => boolean
@@ -123,7 +131,13 @@ export function resolveProjectGroupDrop(args: {
   }
   const groupId = args.ancestorsByRowIndex[args.hit.index]?.at(-1)
   if (!groupId) {
-    return args.sourceGroupId === null ? { kind: 'reorder' } : { kind: 'to-root' }
+    if (args.sourceGroupId === null) {
+      return { kind: 'reorder' }
+    }
+    // Why: ungrouping keeps the project in its own host section, so another section is no target.
+    return args.hostIdByRowIndex[args.hit.index] === args.sourceHostId
+      ? { kind: 'to-root' }
+      : { kind: 'none' }
   }
   if (groupId === args.sourceGroupId) {
     return { kind: 'reorder' }
