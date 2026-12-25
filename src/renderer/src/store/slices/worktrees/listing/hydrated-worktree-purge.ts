@@ -58,6 +58,33 @@ function hasUncoveredContestedOwner(
   return !coveredOwners.has(worktreeCatalogVersionKey(getRepoIdFromWorktreeId(worktreeId), hostId))
 }
 
+/** Null while a restored project's host has not listed live, so its absence means nothing yet. */
+function repoIdsTheirHostsStoppedListing(
+  get: AppStoreGet,
+  coveredOwners: ReadonlySet<string>
+): ReadonlySet<string> | null {
+  const unlistedRepoIds = new Set<string>()
+  for (const [key, hostId] of Object.entries(
+    get().restoredRuntimeHostIdByWorkspaceSessionKey ?? {}
+  )) {
+    const scope = parseWorkspaceKey(key)
+    if (scope?.type === 'folder') {
+      continue
+    }
+    const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    if (coveredOwners.has(worktreeCatalogVersionKey(repoId, hostId))) {
+      continue
+    }
+    if (!hasLiveRepoCatalogApplied(get, hostId)) {
+      return null
+    }
+    // Why skip, not abort: no listing will ever cover a project its host stopped listing. Its state stays; the list may be a teammate's.
+    unlistedRepoIds.add(repoId)
+  }
+  return unlistedRepoIds
+}
+
 export function purgeHydratedWorktrees(
   set: AppStoreSet,
   get: AppStoreGet,
@@ -91,24 +118,9 @@ export function purgeHydratedWorktrees(
   ) {
     return
   }
-  const unlistedRepoIds = new Set<string>()
-  for (const [key, hostId] of Object.entries(
-    state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}
-  )) {
-    const scope = parseWorkspaceKey(key)
-    if (scope?.type === 'folder') {
-      continue
-    }
-    const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
-    const repoId = getRepoIdFromWorktreeId(worktreeId)
-    if (coveredOwners.has(worktreeCatalogVersionKey(repoId, hostId))) {
-      continue
-    }
-    if (!hasLiveRepoCatalogApplied(get, hostId)) {
-      return
-    }
-    // Why skip, not abort: no listing will ever cover a project its host stopped listing. Its state stays; the list may be a teammate's.
-    unlistedRepoIds.add(repoId)
+  const unlistedRepoIds = repoIdsTheirHostsStoppedListing(get, coveredOwners)
+  if (!unlistedRepoIds) {
+    return
   }
   const validIds = new Set<string>([FLOATING_TERMINAL_WORKTREE_ID])
   for (const workspace of selectFolderWorkspaces(state) ?? []) {
