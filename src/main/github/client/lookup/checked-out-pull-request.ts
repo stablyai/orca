@@ -81,7 +81,10 @@ async function refsContaining(
       stdout
         .split(/\r?\n/)
         .filter(Boolean)
-        .map((row) => row.split('\0') as [string, string])
+        .map((row): [string, string] => {
+          const [ref, oid = ''] = row.split('\0')
+          return [ref, oid]
+        })
     )
   } catch (error) {
     // Git exits 129 when the commit is not in this repository; anything else proves nothing.
