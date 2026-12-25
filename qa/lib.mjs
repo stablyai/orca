@@ -155,6 +155,12 @@ export async function ctrl(key, vk) { const s = await page(); for (const type of
 export const dataDir = (tag) => join(tmp, `home-${tag}`, 'AppData', 'Roaming')
 export function stateFiles(tag) { const o = []; const walk = (d) => { let l; try { l = readdirSync(d, { withFileTypes: true }) } catch { return } for (const e of l) { const f = join(d, e.name); if (e.isDirectory()) { if (!/cache|gpu|blob|indexeddb|^logs$|crashpad/i.test(e.name)) walk(f) } else if (/\.(json|jsonl|sqlite|db)$|-wal$|history/i.test(e.name)) o.push(f) } }; walk(dataDir(tag)); return o }
 
+/** runs a page body in every Orca window */
+export async function eachWindow(body) {
+  const list = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(8000) })).json(), o = []
+  for (const t of list.filter((x) => x.type === 'page' && /index\.html/.test(x.url))) { const s = await session(CDP, (l) => l.find((x) => x.id === t.id)); o.push(await evalIn(s, PRE.replace('ARGS', () => JSON.stringify('{}')), `return [window.api?.ownership?.windowKey, await (async()=>{${body}})()]`)) }
+  return o
+}
 /** one CDP connection to the window with this ownership key; `ev` runs a page expression, `key` types one character */
 export async function win(key = 'main') {
   const list = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(8000) })).json()
