@@ -115,8 +115,7 @@ async function gmailAttachmentData(
   return answer.data
 }
 
-/** The message's text: its plain parts, else its HTML as text, either of which Gmail may store
- * behind an attachment id. */
+/** The message's text from its body parts, any of which Gmail may store behind an attachment id. */
 export async function gmailBodyText(
   api: GoogleApi,
   message: Message,

@@ -57,7 +57,7 @@ function isDamagedConversationRecord(record: Record<string, unknown>): boolean {
   if (typeof step !== 'string' || !/^\d+$/.test(step)) {
     return true
   }
-  // Tool-only and thinking-only PLANNER_RESPONSE steps omit `content`, which decodeAntigravityTranscriptLine skips.
+  // Tool-only and thinking-only PLANNER_RESPONSE steps omit `content`.
   if (isPlannerResponse && record.content === undefined) {
     return false
   }

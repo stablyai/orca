@@ -39,7 +39,11 @@ export type PureClientPartitionsHooks = {
   readonly readMovedDrafts?: ReadMovedDrafts
   /** The main window still shows its page from before a move's commit. */
   readonly isMoveReloadPending?: () => boolean
+  /** Windows save this server's unsaved texts to its saved session again, as an older Orca runs there. */
+  readonly savesToSession?: (environmentId: string) => boolean
 }
+
+export type OverlayHooks = Omit<PureClientPartitionsHooks, 'onHandBackToStore' | 'onFreezeChanged'>
 
 export type RemoteLayoutUpstreamCallbacks = {
   readonly onResponse: (response: RuntimeRpcResponse<unknown>) => void
