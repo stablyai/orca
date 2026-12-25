@@ -7,19 +7,30 @@ import {
   closeTestStores,
   createStore,
   dataFile,
+  makeRepo,
   readPersistedState,
   testState,
   writeDataFile,
   writePersistedStateJson
 } from './persistence-test-harness'
+import { Store } from './loading-store/store'
 import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
 import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
+import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
 import {
   updateAgentHookSettingsFromProfileState,
   updateAgentHookSettingsInProfileState
 } from './profile-state/offline-access/profile-state-offline-settings'
 import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-profile-state'
-import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
+import {
+  getOrcaProfileDataFile,
+  getOrcaProfileStateDatabaseFile
+} from '../orca-profiles/profile-storage-paths'
+import {
+  createLocalOrcaProfile,
+  ensureActiveOrcaProfile
+} from '../orca-profiles/profile-index-store'
+import { transferOrcaProfileProject } from '../orca-profiles/project-transfer/profile-project-transfer'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -138,4 +149,167 @@ describe('existing-profile default cohorts', () => {
       expect(settings).not.toHaveProperty('telemetry')
     }
   )
+
+  it('migrates legacy All and Unread profiles to unread once, preserves later explicit All across reloads, and leaves unrelated status filter intact', async () => {
+    for (const initialFilter of ['all', 'unread'] as const) {
+      writeDataFile({
+        ...legacyProfile({ theme: 'dark' }),
+        ui: {
+          agentsReadFilter: initialFilter,
+          activityInboxStatusFilter: 'attention'
+        }
+      })
+
+      const firstLoad = createStore()
+      expect(firstLoad.getUI().agentsReadFilter).toBe('unread')
+      expect(firstLoad.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
+      expect(firstLoad.getUI().activityInboxStatusFilter).toBe('attention')
+      await firstLoad.flushAsync()
+      await closeTestStores()
+
+      expect(readPersistedState().ui).toMatchObject({
+        agentsReadFilter: 'unread',
+        _agentsReadFilterDefaultedToUnread: true,
+        activityInboxStatusFilter: 'attention'
+      })
+
+      const chooseAll = createStore()
+      chooseAll.updateUI({ agentsReadFilter: 'all' })
+      await chooseAll.flushAsync()
+      await closeTestStores()
+
+      const reloadOne = createStore()
+      expect(reloadOne.getUI().agentsReadFilter).toBe('all')
+      expect(reloadOne.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
+      expect(reloadOne.getUI().activityInboxStatusFilter).toBe('attention')
+      await closeTestStores()
+
+      const reloadTwo = createStore()
+      expect(reloadTwo.getUI().agentsReadFilter).toBe('all')
+      expect(reloadTwo.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
+      expect(reloadTwo.getUI().activityInboxStatusFilter).toBe('attention')
+      await closeTestStores()
+    }
+  })
+
+  it('defaults fresh, telemetry-only, and invalid agentsReadFilter controls to unread and persists explicit All', async () => {
+    const fresh = createStore()
+    expect(fresh.getUI().agentsReadFilter).toBe('unread')
+    expect(fresh.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
+    fresh.updateUI({ agentsReadFilter: 'all' })
+    await fresh.flushAsync()
+    await closeTestStores()
+    expect(createStore().getUI().agentsReadFilter).toBe('all')
+    await closeTestStores()
+
+    await initializeNewOrcaProfileState('created', undefined, testState.dir)
+    expect(
+      readPersistedState(getOrcaProfileDataFile('created', testState.dir), 'created').ui
+    ).toMatchObject({
+      agentsReadFilter: 'unread',
+      _agentsReadFilterDefaultedToUnread: true
+    })
+
+    writeDataFile({ settings: { telemetry: { enabled: false } } })
+    const telemetryOnly = createStore()
+    expect(telemetryOnly.getUI().agentsReadFilter).toBe('unread')
+    expect(telemetryOnly.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
+    telemetryOnly.updateUI({ agentsReadFilter: 'all' })
+    await telemetryOnly.flushAsync()
+    await closeTestStores()
+    expect(createStore().getUI().agentsReadFilter).toBe('all')
+    await closeTestStores()
+
+    writeDataFile({
+      ...legacyProfile({ theme: 'dark' }),
+      ui: {
+        agentsReadFilter: 'bogus',
+        _agentsReadFilterDefaultedToUnread: true
+      }
+    })
+    expect(createStore().getUI().agentsReadFilter).toBe('unread')
+  })
+
+  it('does not stamp an inactive legacy SQLite target during full project transfer and isolates profiles on relaunch', async () => {
+    const { profile: sourceProfile } = ensureActiveOrcaProfile(testState.dir)
+    const target = await createLocalOrcaProfile({ name: 'Legacy Target' }, testState.dir)
+    const sourceRepo = makeRepo({ id: 'repo-1', path: '/tmp/orca-transfer-source' })
+
+    const seedProfileSqlite = (profileId: string, state: unknown) => {
+      const authority = new ProfileStateSqliteAuthority(
+        getOrcaProfileStateDatabaseFile(profileId, testState.dir),
+        profileId
+      )
+      try {
+        authority.writeSerializedState(Buffer.from(JSON.stringify(state)))
+      } finally {
+        authority.close()
+      }
+    }
+
+    seedProfileSqlite(sourceProfile.id, {
+      ...legacyProfile({ theme: 'dark' }),
+      repos: [sourceRepo],
+      ui: {
+        agentsReadFilter: 'all',
+        _agentsReadFilterDefaultedToUnread: true
+      }
+    })
+    seedProfileSqlite(target.profile.id, {
+      ...legacyProfile({ theme: 'dark' }),
+      ui: {
+        agentsReadFilter: 'all',
+        activityInboxStatusFilter: 'attention'
+      }
+    })
+
+    const transferResult = transferOrcaProfileProject(
+      {
+        mode: 'copy',
+        sourceProfileId: sourceProfile.id,
+        targetProfileId: target.profile.id,
+        repoId: sourceRepo.id
+      },
+      testState.dir
+    )
+    expect(transferResult.status).toBe('transferred')
+
+    const targetDataFile = getOrcaProfileDataFile(target.profile.id, testState.dir)
+    const rawTargetAfterTransfer = readPersistedState(targetDataFile, target.profile.id)
+    expect(rawTargetAfterTransfer.ui._agentsReadFilterDefaultedToUnread).not.toBe(true)
+    expect(rawTargetAfterTransfer.ui.agentsReadFilter).toBe('all')
+
+    class TestProfileAuthority extends ProfileStateSqliteAuthority {
+      override scheduleBackup(): void {}
+    }
+
+    const openProfileStore = (profileId: string) =>
+      new Store({
+        dataFile: getOrcaProfileDataFile(profileId, testState.dir),
+        profileStateAuthority: new TestProfileAuthority(
+          getOrcaProfileStateDatabaseFile(profileId, testState.dir),
+          profileId
+        )
+      })
+
+    // First real load of the transferred target still runs its one-time migration to unread.
+    const targetStore = openProfileStore(target.profile.id)
+    try {
+      expect(targetStore.getUI().agentsReadFilter).toBe('unread')
+      expect(targetStore.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
+      expect(targetStore.getUI().activityInboxStatusFilter).toBe('attention')
+      await targetStore.flushAsync()
+    } finally {
+      await targetStore.freezeWritesAsync()
+    }
+
+    // Source profile keeps its own explicit All choice independently.
+    const sourceStore = openProfileStore(sourceProfile.id)
+    try {
+      expect(sourceStore.getUI().agentsReadFilter).toBe('all')
+      expect(sourceStore.getUI()._agentsReadFilterDefaultedToUnread).toBe(true)
+    } finally {
+      await sourceStore.freezeWritesAsync()
+    }
+  })
 })
