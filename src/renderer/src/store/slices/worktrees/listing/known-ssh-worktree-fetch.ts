@@ -20,6 +20,7 @@ import { getAuthoritativelyRemovedWorktreeIds } from './authoritative-worktree-r
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
+import { MAX_KNOWN_WORKTREE_BATCH_REQUESTS } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 
 export function appendMissingWorktreesForHost<
   T extends { id: string; hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }
@@ -107,7 +108,7 @@ export async function runKnownSshWorktreeFetch(
 
 // Why: one IPC lets main build the persisted-metadata index once instead of once per connecting repo.
 export async function prefetchKnownSshWorktreesForRepos(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   requests: readonly { repoId: string; executionHostId: SshExecutionHostId }[]
 ): Promise<Set<string>> {
   const covered = new Set<string>()
@@ -125,18 +126,21 @@ export async function prefetchKnownSshWorktreesForRepos(
     )
     return covered
   }
-  const results = await listKnownBatch({ requests: [...requests] })
-  requests.forEach(({ repoId, executionHostId }, index) => {
-    const result = results?.[index]
-    if (result && admitKnownSshWorktreeResult(set, repoId, executionHostId, result)) {
-      covered.add(`${repoId}\0${executionHostId}`)
-    }
-  })
+  for (let offset = 0; offset < requests.length; offset += MAX_KNOWN_WORKTREE_BATCH_REQUESTS) {
+    const batch = requests.slice(offset, offset + MAX_KNOWN_WORKTREE_BATCH_REQUESTS)
+    const results = await listKnownBatch({ requests: [...batch] })
+    batch.forEach(({ repoId, executionHostId }, index) => {
+      const result = results?.[index]
+      if (result && admitKnownSshWorktreeResult(set, repoId, executionHostId, result)) {
+        covered.add(`${repoId}\0${executionHostId}`)
+      }
+    })
+  }
   return covered
 }
 
 function admitKnownSshWorktreeResult(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   repoId: string,
   executionHostId: SshExecutionHostId,
   result: HostQualifiedKnownWorktreeResult

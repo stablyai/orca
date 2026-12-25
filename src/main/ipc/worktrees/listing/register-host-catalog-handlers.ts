@@ -11,6 +11,7 @@ import type {
   ForgetRemovedWorktreesForExecutionHostArgs,
   ForgetRemovedWorktreesForExecutionHostResult
 } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import { MAX_KNOWN_WORKTREE_BATCH_REQUESTS } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DetectedWorktree } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -148,10 +149,6 @@ export function registerHostCatalogHandlers(
     listKnownLocalWorktrees(store, args.repoIds)
   )
 
-  ipc.handle('worktrees:listKnownLocal', (_event, args: { repoIds: string[] }) =>
-    listKnownLocalWorktrees(store, args.repoIds)
-  )
-
   ipc.handle(
     'worktrees:listKnownForExecutionHost',
     (_event, args: ListKnownWorktreesForExecutionHostArgs): HostQualifiedKnownWorktreeResult =>
@@ -179,19 +176,29 @@ export function registerHostCatalogHandlers(
         },
         allMeta: () => (allMeta ??= store.getAllWorktreeMeta())
       }
-      return requests.map((request) => {
-        try {
-          return listKnownWorktrees(store, request, sources)
-        } catch (err) {
-          // One request with an ambiguous owner must not reject the whole batch.
-          console.error('Failed to list known worktrees for request:', err)
-          return {
-            status: 'rejected',
-            repoId: request?.repoId ?? '',
-            executionHostId: request?.executionHostId ?? 'ssh:'
+      const results: HostQualifiedKnownWorktreeResult[] = requests
+        .slice(0, MAX_KNOWN_WORKTREE_BATCH_REQUESTS)
+        .map((request) => {
+          try {
+            return listKnownWorktrees(store, request, sources)
+          } catch (err) {
+            // One request with an ambiguous owner must not reject the whole batch.
+            console.error('Failed to list known worktrees for request:', err)
+            return {
+              status: 'rejected',
+              repoId: request?.repoId ?? '',
+              executionHostId: request?.executionHostId ?? 'ssh:'
+            }
           }
-        }
-      })
+        })
+      for (const request of requests.slice(MAX_KNOWN_WORKTREE_BATCH_REQUESTS)) {
+        results.push({
+          status: 'rejected',
+          repoId: request?.repoId ?? '',
+          executionHostId: request?.executionHostId ?? 'ssh:'
+        })
+      }
+      return results
     }
   )
 

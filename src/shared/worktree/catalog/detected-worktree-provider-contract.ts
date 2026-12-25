@@ -29,6 +29,7 @@ export type ListKnownWorktreesForExecutionHostArgs = {
 }
 
 /** Batched form for all-worktree refreshes; results align by index with requests. */
+export const MAX_KNOWN_WORKTREE_BATCH_REQUESTS = 64
 export type ListKnownWorktreesForExecutionHostsArgs = {
   requests: ListKnownWorktreesForExecutionHostArgs[]
 }

@@ -92,11 +92,16 @@ describe('batched known SSH worktree listing', () => {
       executionHostId: box
     }))
 
-    const batch = call<HostQualifiedKnownWorktreeResult[]>('worktrees:listKnownForExecutionHosts', {
-      requests
-    })
+    const batch: HostQualifiedKnownWorktreeResult[] = []
+    for (let offset = 0; offset < requests.length; offset += 64) {
+      batch.push(
+        ...call<HostQualifiedKnownWorktreeResult[]>('worktrees:listKnownForExecutionHosts', {
+          requests: requests.slice(offset, offset + 64)
+        })
+      )
+    }
 
-    expect(hostReads).toEqual(['ssh:box'])
+    expect(hostReads).toEqual(['ssh:box', 'ssh:box', 'ssh:box'])
     expect(batch).toHaveLength(REPO_COUNT)
     for (const [index, result] of batch.entries()) {
       expect(paths(result)).toHaveLength(WORKTREES_PER_REPO)
@@ -109,6 +114,25 @@ describe('batched known SSH worktree listing', () => {
         )
       )
     }
+  })
+
+  it('rejects requests over the per-invocation budget without reading metadata', () => {
+    const repos = Array.from({ length: 65 }, (_, index) => sshRepo(`repo-${index}`, 'box'))
+    const { call, hostReads } = setup(repos, {})
+    const results = call<HostQualifiedKnownWorktreeResult[]>(
+      'worktrees:listKnownForExecutionHosts',
+      {
+        requests: repos.map((repo) => ({ repoId: repo.id, executionHostId: 'ssh:box' }))
+      }
+    )
+
+    expect(results).toHaveLength(65)
+    expect(results[64]).toEqual({
+      status: 'rejected',
+      repoId: 'repo-64',
+      executionHostId: 'ssh:box'
+    })
+    expect(hostReads).toEqual(['ssh:box'])
   })
 
   it('keeps duplicate repo ids on different hosts isolated and rejects the rest', () => {
