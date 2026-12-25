@@ -30,7 +30,11 @@ import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
 import type { BotTurnNotes } from './bot-turn-notes'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders } from './bot-own-skills'
-import { botTurnChatApps, createBotSessionInstructionsResolver } from './bot-session-instructions'
+import {
+  botTurnChatApps,
+  createBotSessionInstructionsResolver,
+  isWorkerSession
+} from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -163,12 +167,12 @@ export function botStructuredSessionWiring(
       launchScanned: (sessionId) => launchScans.get(sessionId)?.ids ?? null,
       disabledSkills: (id) => disabledOf(botById(id)),
       launchDisabledSkills: (sessionId) => launchScans.get(sessionId)?.disabled,
-      listed: async (botId, projects, sessionId) => {
+      listed: async (botId, projects, sessionId, forWorker) => {
         const store = deps.store()
         const disabled = disabledOf(botById(botId), store)
         if (!liveSkills.has(sessionId)) {
           const linked = await linkedSkillListing(projects, store.getRepos(), disabled)
-          return linkedSkillsSection(linked, linked)
+          return linkedSkillsSection({ projects: linked, forWorker }, linked)
         }
         // The running agent rereads the folder, so it is brought up to date before the names go.
         const linked = await linkedSkillProjects(
@@ -177,7 +181,7 @@ export function botStructuredSessionWiring(
           botLinkedSkillsFolder(botId),
           disabled
         )
-        return linkedSkillsSection(linked.projects, [], true)
+        return linkedSkillsSection({ ...linked, forWorker }, [], true)
       }
     },
     deps.recentChats,
@@ -289,7 +293,7 @@ export function botStructuredSessionWiring(
         } else {
           liveSkills.delete(record.sessionId)
         }
-        return linked
+        return { ...linked, forWorker: isWorkerSession(record.sessionId, deps.orchestrationDb) }
       } catch (error) {
         // The chat starts without the folder; its turns list the skills instead.
         console.warn('[bots] linked project skills could not be prepared', bot.id, error)

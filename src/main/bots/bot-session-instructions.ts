@@ -51,8 +51,17 @@ type BotSessionLaunch = Pick<
   imessageBotId?: string | null
 }
 
+/** Whether the agent needs no linked-skills update: its prompt had `section`, or none was ever linked. */
+function linkedSkillsDelivered(
+  record: BotSessionLaunch,
+  neverLinked: boolean,
+  section: string | null
+): boolean {
+  return startsFresh(record) || (neverLinked && section === null)
+}
+
 /** A failed lookup proves no worker, so that session still launches as a bot chat. */
-function isWorkerSession(
+export function isWorkerSession(
   sessionId: string,
   orchestrationDb?: () => SessionPartyReader | null
 ): boolean {
@@ -67,7 +76,7 @@ function isWorkerSession(
 /** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
  *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing. */
 export function createBotSessionInstructionsResolver(
-  context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
+  context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
   deps: {
     store: () => BotProjectRuntimeEnvStore
     imessageBotId?: () => string | null
@@ -86,6 +95,16 @@ export function createBotSessionInstructionsResolver(
     instructionsEachStart = false
   ): Promise<string | null> => {
     if (bot && isWorkerSession(record.sessionId, deps.orchestrationDb)) {
+      context.workerLaunched(
+        record.sessionId,
+        bot.id,
+        linkedSkills,
+        linkedSkillsDelivered(
+          { ...record, instructionsEachStart },
+          bot.skillProjects === undefined,
+          linkedSkills
+        )
+      )
       return linkedSkills
         ? appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
         : buildBotBoundProjectInstructions(bot, deps.store())
@@ -165,7 +184,7 @@ export async function botSessionInstructions(
   context.linkedSkillsLaunched(
     record.sessionId,
     linkedSkills,
-    startsFresh(record) || (neverLinked && linkedSkills === null)
+    linkedSkillsDelivered(record, neverLinked, linkedSkills)
   )
   return linkedSkills ? `${preamble}\n\n${linkedSkills}` : preamble
 }
