@@ -15,8 +15,8 @@ import {
 /** Needs you: the agent's comment asking the owner, carried on the item for list rows and hover cards. */
 export type BotItemQuestion = {
   eventId: string
-  /** When it was asked; absent from older hosts. */
-  at?: number
+  /** Who asked and when: the item may have been handed on since. Absent from older hosts. */
+  asked?: Pick<BotItemEvent, 'actor' | 'at'>
   text: string
   gist?: string
   decisions?: BotItemDecision[]
@@ -31,13 +31,13 @@ export function botItemQuestionView(
   eventId: string,
   data: Record<string, unknown>,
   partiallyAnswered = false,
-  at?: number
+  asked?: BotItemQuestion['asked']
 ): BotItemQuestion {
   const shape = botItemQuestionShape(data)
   const images = botItemCommentImages(data)
   return {
     eventId,
-    ...(at === undefined ? {} : { at }),
+    ...(asked ? { asked } : {}),
     text: typeof data.text === 'string' ? data.text : '',
     gist: botItemQuestionLine(shape.body),
     ...(shape.decisions.length > 0 ? { decisions: shape.decisions } : {}),
@@ -57,13 +57,17 @@ export function botItemQuestionEvent(item: BotItem, question: BotItemQuestion): 
   return {
     id: question.eventId,
     kind: 'commented',
-    actor: { kind: 'bot', botId: item.owner.botId, chatId: item.chat.id },
+    actor: question.asked?.actor ?? {
+      kind: 'bot',
+      botId: item.owner.botId,
+      chatId: item.chat.id
+    },
     data: {
       text: question.text,
       ...(ask ? { ask: { ...ask, ...(context ? { context } : {}) } } : {}),
       ...(question.images ? { images: question.images } : {})
     },
-    at: question.at ?? item.updatedAt
+    at: question.asked?.at ?? item.updatedAt
   }
 }
 
