@@ -11,9 +11,6 @@ import {
   setRecipeVmAsleepStoreRoot
 } from '../../ephemeral-vm/recipe-vm-asleep'
 import { setSshHostAsleepCheck } from '../../ssh/connection/ssh-host-sleep-hold'
-import { ArtifactCloudService } from '../../artifacts/artifact-cloud-service'
-import { SkillCloudService } from '../../skills/cloud/skill-cloud-package-service'
-import { isArtifactSharingEnabled } from '../../../shared/artifacts/artifact-sharing-gate'
 
 export function desktopWorkspaceSleepPlatform(
   store: Store,
@@ -67,15 +64,4 @@ export function installDesktopWorkspaceVmWaker(
   // A sleeping VM's SSH host takes no background login until its workspace wakes (#36363).
   setRecipeVmAsleepStoreRoot(getRuntimeEnvironmentRegistryRoot)
   setSshHostAsleepCheck((targetId) => isRecipeVmSshTargetAsleep(userDataPath(), targetId))
-}
-
-export function configureDesktopCloudServices(
-  runtime: OrcaRuntimeService,
-  getSettings: () => ReturnType<Store['getSettings']> | undefined,
-  userDataPath: string
-): void {
-  runtime.setArtifactService(
-    new ArtifactCloudService(userDataPath, () => isArtifactSharingEnabled(getSettings()))
-  )
-  runtime.setSkillCloudService(new SkillCloudService(userDataPath))
 }

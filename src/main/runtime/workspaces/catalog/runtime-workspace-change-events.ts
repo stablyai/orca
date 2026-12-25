@@ -1,22 +1,25 @@
+import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { RuntimeWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecycle-event'
 import type { AutomationsChangedPayload } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../../ipc/worktrees/creation/worktree-base-directory-watcher'
-import { wakeFolderRepoGitUpgradeWatch } from '../../../ipc/worktrees/listing/folder-repo-git-upgrade-wake'
-import { runWorktreeChangeInvalidators } from '../../../ipc/worktrees/listing/worktree-change-invalidators'
+import { wakeFolderRepoGitUpgradeWatch } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
-import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
+import { RuntimeClientState } from '../../client/runtime-client-state'
 
 type CatalogDesktopSink = Pick<
   RuntimeNotifier,
-  'reposChanged' | 'worktreesChanged' | 'workspaceMetadataSet'
+  | 'reposChanged'
+  | 'worktreesChanged'
+  | 'workspaceMetadataSet'
+  | 'workspaceCleanupRunFinished'
+  | 'codexHistorySizeChanged'
 >
 
-export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraftOwner {
-  protected abstract pruneUnregisteredWorktreeScans(): void
-
+export abstract class RuntimeWorkspaceChangeEvents extends RuntimeClientState {
   notifyWorktreesChanged(
     repoId: string,
     options?: {
@@ -27,6 +30,9 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
   ): void {
     if (options?.invalidateGitScans !== false) {
       runWorktreeChangeInvalidators(repoId)
+      if (!options?.sortOrderOnly) {
+        markWorktreeCatalogRefreshAnnounced(repoId)
+      }
     }
     // Invalidators already ran above when requested; avoid running them a second time in the window notifier.
     const desktop = this.notifier ?? this.catalogDesktopSink
@@ -64,7 +70,7 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
   }
 
   protected notifyReposChanged(): void {
-    this.pruneUnregisteredWorktreeScans()
+    this.repoScans.pruneUnregistered()
     wakeFolderRepoGitUpgradeWatch()
     const desktop = this.notifier ?? this.catalogDesktopSink
     desktop?.reposChanged()
@@ -86,7 +92,15 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
 
   /** The cleanup runner finished a run on this host; clients may toast. */
   notifyWorkspaceCleanupRunFinished(run: WorkspaceCleanupRunFinishedEvent['run']): void {
-    this.notifier?.workspaceCleanupRunFinished?.(run)
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.workspaceCleanupRunFinished?.(run)
     this.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
+  }
+
+  /** This host freed Codex history outside a cleanup run; clients showing its size re-read it. */
+  notifyCodexHistorySizeChanged(): void {
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.codexHistorySizeChanged?.()
+    this.emitClientEvent({ type: 'codexHistorySizeChanged' })
   }
 }

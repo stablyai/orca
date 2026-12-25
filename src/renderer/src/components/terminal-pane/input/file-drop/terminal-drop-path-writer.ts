@@ -1,8 +1,8 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { separateImagePasteFromFollowingText } from '../../../../../../shared/terminal/input/image-paste-following-text'
+import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
 import { shellEscapePath } from '../../../../../../shared/shell/launch/shell-path-quoting'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import '../paste/terminal-bracketed-paste'
 import { wrapTerminalBracketedPasteText } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import {
   canPasteImageDropPathRaw,
@@ -23,28 +23,10 @@ function isAsciiControlCode(code: number): boolean {
   return code < 0x20 || code === 0x7f
 }
 
-function hasAsciiControlByte(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    if (isAsciiControlCode(value.charCodeAt(i))) {
-      return true
-    }
-  }
-  return false
-}
-
 // Never emit raw control bytes (e.g. ^C, CR, LF, ESC) unbracketed to a PTY.
 function formatDroppedPathForShell(path: string, targetShell: TerminalTargetShell): string {
-  if (!hasAsciiControlByte(path)) {
+  if (!hasControlByte(path)) {
     return shellEscapePath(path, targetShell)
-  }
-  if (targetShell === 'windows') {
-    let cleaned = ''
-    for (let i = 0; i < path.length; i += 1) {
-      if (!isAsciiControlCode(path.charCodeAt(i))) {
-        cleaned += path[i]
-      }
-    }
-    return shellEscapePath(cleaned, 'windows')
   }
   let escaped = "$'"
   for (let i = 0; i < path.length; i += 1) {
@@ -68,9 +50,9 @@ function formatDroppedPathForShell(path: string, targetShell: TerminalTargetShel
 }
 
 type TerminalDropPathWriteResult = {
-  sentAnyPath: boolean
+  writtenIndices: number[]
+  skippedControlPaths: boolean
   targetCurrent: boolean
-  pathsWritten: number
   failureReason?: TerminalDropWriteFailureReason
 }
 
@@ -89,13 +71,27 @@ export async function writeTerminalDropPathsToCapturedTarget({
   targetShell: TerminalTargetShell
   operationTimeoutMs?: number
 }): Promise<TerminalDropPathWriteResult> {
-  let sentAnyPath = false
-  let pathsWritten = 0
-  for (const [index, path] of paths.entries()) {
+  // Windows shells have no common control escape. Stripping a byte can name a different file.
+  const pending = paths
+    .map((path, index) => ({ path, index }))
+    .filter(({ path }) => targetShell !== 'windows' || !hasControlByte(path))
+  const writtenIndices: number[] = []
+  function result(
+    targetCurrent: boolean,
+    failureReason?: TerminalDropWriteFailureReason
+  ): TerminalDropPathWriteResult {
+    return {
+      writtenIndices,
+      skippedControlPaths: pending.length < paths.length,
+      targetCurrent,
+      failureReason
+    }
+  }
+  for (const [position, { path, index }] of pending.entries()) {
     // Async writes can outlive the targeted pane or PTY; preserve the captured identity.
     const liveTransport = getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
     if (!liveTransport) {
-      return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'target-stale' }
+      return result(false, 'target-stale')
     }
     // TUIs detect image attachments from bracketed paths (like clipboard screenshots). Paste safe paths raw and shell-sensitive paths escaped; agents undo escapes. Control-byte paths that framing would alter, and non-images, stay typed and shell-escaped.
     // Separate adjacent paths unless both are raw image frames: TUIs self-delimit those, but shells ignore frame boundaries and need a separator for escaped paths.
@@ -103,7 +99,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
       ? formatImageDropPasteText(path, targetShell)
       : null
     const pathIsRawPasteImage = imagePasteText === path
-    const nextPath = paths[index + 1]
+    const nextPath = pending[position + 1]?.path
     const nextPathIsRawPasteImage =
       nextPath !== undefined &&
       isImageDropPath(nextPath) &&
@@ -122,17 +118,12 @@ export async function writeTerminalDropPathsToCapturedTarget({
       operationTimeoutMs
     )
     if (writeResult.timedOut) {
-      return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'operation-timeout' }
+      return result(false, 'operation-timeout')
     }
     if (!writeResult.value) {
-      return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'write-rejected' }
+      return result(false, 'write-rejected')
     }
-    pathsWritten += 1
-    sentAnyPath = true
+    writtenIndices.push(index)
   }
-  return {
-    sentAnyPath,
-    targetCurrent: Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)),
-    pathsWritten
-  }
+  return result(Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)))
 }

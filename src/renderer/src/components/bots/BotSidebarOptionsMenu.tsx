@@ -1,7 +1,14 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
-import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger
+} from '@/components/ui/dropdown-menu'
+import { RowDisplayItems } from '@/components/sidebar/threads/ThreadDisplayMenu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
@@ -30,16 +37,9 @@ import {
   countActiveBotSidebarFilters,
   type BotSidebarSortBy
 } from '../../../../shared/bots/bot-sidebar-view'
+import { BOT_SORT_LABELS } from './bot-manual-sort-switch'
 import { appStoreActions } from '@/store/actions'
 
-// Take the render's t: React Compiler caches the choices on their inputs, so module translate()
-// here kept the sort menu in the previous language after a switch.
-const SORT_LABELS: Record<BotSidebarSortBy, (t: Translate) => string> = {
-  manual: (t) => t('bots.options.sortManual', 'Manual'),
-  smart: (t) => t('bots.options.sortSmart', 'Agent Activity'),
-  recent: (t) => t('bots.options.sortRecent', 'Recent'),
-  name: (t) => t('bots.options.sortName', 'Name')
-}
 const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => string>> = {
   manual: (t) =>
     t('bots.options.sortManualDescription', 'Drag bots to arrange them. New bots go on top.'),
@@ -107,7 +107,7 @@ export function BotSidebarOptionsMenu({
   const title = t('bots.options.title', 'Bot options')
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
-    label: SORT_LABELS[id](t),
+    label: BOT_SORT_LABELS[id](t),
     description: SORT_DESCRIPTIONS[id]?.(t) ?? null
   }))
   return (
@@ -136,6 +136,17 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          {t('bots.options.workerDisplay', 'Worker display')}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <RowDisplayItems
+            display={view.workerDisplay}
+            onChange={(patch) => setView({ workerDisplay: { ...view.workerDisplay, ...patch } })}
+          />
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow
@@ -179,6 +190,28 @@ export function BotSidebarOptionsMenu({
           checked={view.hideSharedBots}
           onChange={(hideSharedBots) => setView({ hideSharedBots })}
         />
+      ) : null}
+      {activeFilterCount > 0 ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              setView({
+                hidePausedBots: false,
+                hideSleepingBots: false,
+                hideSleepingWorkers: false,
+                ...(showHidePoppedOut ? { hidePoppedOutBots: false } : {}),
+                ...(showHideShared ? { hideSharedBots: false } : {})
+              })
+              if (hostFiltered) {
+                appStoreActions.setBotsVisibleHostIds(null)
+              }
+            }}
+          >
+            <FunnelX className="size-3.5" />
+            {t('bots.items.filter.clearAll', 'Clear filters')}
+          </DropdownMenuItem>
+        </>
       ) : null}
     </SidebarOptionsPopover>
   )

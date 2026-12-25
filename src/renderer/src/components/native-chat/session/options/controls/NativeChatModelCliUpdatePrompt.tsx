@@ -205,6 +205,11 @@ export function NativeChatModelCliUpdatePrompt(props: {
           </span>
         ) : null}
       </div>
+      {manual && 'message' in manual ? (
+        <p className={`pb-1 text-xs text-muted-foreground ${isSwitcher ? 'px-2.5' : 'px-2'}`}>
+          {manual.message}
+        </p>
+      ) : null}
       {match.models.map((model) => (
         <div
           key={model.id}

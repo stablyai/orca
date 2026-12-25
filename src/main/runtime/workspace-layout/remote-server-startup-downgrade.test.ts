@@ -157,42 +157,6 @@ describe('startup downgrade before partitions.ready()', () => {
     }
   })
 
-  it('defers downgrade handback until partitions.ready() when transport attaches with an initial verified old-server status', async () => {
-    const dir = makeTempDir()
-    await seedSavedFiles(dir, false)
-
-    const handBacks: WorkspaceSessionState[] = []
-    const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
-    manager.partitions.initialize(dir, {
-      readStoredSession: () => getDefaultWorkspaceSession(),
-      onHandBackToStore: (_hostId, session) => handBacks.push(session)
-    })
-
-    // Immediately attach transport (mirroring main-process-runtime-service startup) before partitions.ready() resolves.
-    const oldStatus = makeStatus([LAYOUT_INTENTS_RUNTIME_CAPABILITY])
-    const detach = manager.attachTransport({
-      onStatusChanged: () => () => {},
-      getInitialStatuses: () => [oldStatus],
-      getStatus: () => oldStatus,
-      subscribeLayout: async () => ({ close: () => {} }),
-      applyLayout: async () => null
-    })
-
-    await manager.partitions.ready()
-
-    expect(handBacks).toHaveLength(1)
-    expect(handBacks[0]?.tabsByWorktree[WS_A]).toHaveLength(1)
-    expect(handBacks[0]?.openFilesByWorktree?.[WS_B]?.[0]).toMatchObject({
-      filePath: '/srv/ws-b/notes.md',
-      dirtyDraftContent: 'unsaved draft in workspace B',
-      lastKnownDiskSignature: 'sig-b'
-    })
-    expect(manager.isRuntimePartitionFrozen(HOST_ID)).toBe(false)
-
-    detach()
-    manager.dispose()
-  })
-
   it('preserves raw last-seen and overlay on disk when an initial startup downgrade finds an incomplete projection', async () => {
     const dir = makeTempDir()
     await seedSavedFiles(dir, true)

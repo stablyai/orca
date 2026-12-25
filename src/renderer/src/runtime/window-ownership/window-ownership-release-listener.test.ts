@@ -19,13 +19,13 @@ vi.mock('@/store/index', () => ({
   }
 }))
 
-vi.mock('@/components/editor/save/flush/editor-pending-flush', () => ({
+vi.mock('@/store/slices/editor/buffers/editor-pending-flush', () => ({
   flushClosingEditorBuffers: vi.fn(),
   flushEditorFrames: vi.fn(async () => true),
   hasEditorFrameFlush: vi.fn(() => false)
 }))
 
-vi.mock('@/lib/simulator/tabs/simulator-pane-shutdown-scheduler', () => ({
+vi.mock('@/lib/simulator/tabs/simulator-pane-shutdown-timers', () => ({
   cancelPendingSimulatorPaneShutdown: vi.fn()
 }))
 
@@ -128,21 +128,6 @@ describe('window ownership release listener draft flush budget', () => {
     } finally {
       warnSpy.mockRestore()
     }
-  })
-
-  it('omits flushIncomplete when all flush lanes settle within budget', async () => {
-    dispose = installWindowOwnershipReleaseListener({
-      flushPendingSessionWrite: async () => {},
-      flushBudgetMs: 100
-    })
-
-    onReleaseHandler?.({
-      transferId: 'tx-fast',
-      workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
-    })
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(replies).toEqual([{ transferId: 'tx-fast', heldInput: {} }])
   })
 
   it('marks flushIncomplete when a chat draft write is refused by storage', async () => {

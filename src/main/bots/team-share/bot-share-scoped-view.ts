@@ -11,6 +11,7 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots-agent-choices'
 import { botShareListedBots } from './bot-share-access'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
+import { isWorkOf, workPersonOfSession } from './work-person'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotActivityRead } from '../../../shared/bots/bot-activity-schema'
 import { readBotShareActivity } from './bot-share-activity'
@@ -46,6 +47,11 @@ export type BotShareScopedView = EveryScopedMethod<{
   'bots.agentChoices': (choices: HostBotAgentChoices) => Pick<HostBotAgentChoices, 'newChatAgents'>
   /** By session id: any chat of the shared agent. */
   'agentSession.subscribeStatus': (sessionId: string) => boolean
+  /** By session id: the teammate's own chats on the shared agent, never on a view of someone else's. */
+  'agentSession.subscribeTurnCompletions': (
+    sessionId: string,
+    inScope?: (sessionId: string) => boolean
+  ) => boolean
   /** The protocol and capabilities a teammate's Orca checks; nothing of the owner's computer. */
   'status.get': (status: RuntimeStatus) => RuntimeStatus
   /** The host account's Linear and GitHub links, without install links or other agents' ids. */
@@ -98,6 +104,11 @@ export function botShareScopedView(
     'bots.agentChoices': ({ newChatAgents }) => ({ newChatAgents }),
     'agentSession.subscribeStatus': (sessionId) =>
       botShareReachesSession(runtime, scope, sessionId),
+    'agentSession.subscribeTurnCompletions': (sessionId, inScope) =>
+      !scope.viewedBy &&
+      !scope.viewsOwnerList &&
+      (inScope ? inScope(sessionId) : botShareReachesSession(runtime, scope, sessionId)) &&
+      isWorkOf(workPersonOfSession(runtime, sessionId), { accountId: scope.accountId }),
     'status.get': botShareStatus,
     'bots.linear.state': (state) => botShareLinearState(state, scope.botId),
     'bots.github.state': (state) => botShareGitHubState(state, scope.botId),

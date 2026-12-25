@@ -1,9 +1,16 @@
+import { sidebarPreviewActive } from '../../../../shared/settings/sidebar-sections-intro'
 import { homedir } from 'node:os'
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../../../shared/app-lifecycle/identity/app-version'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {
@@ -16,6 +23,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   nativeChatContinueInTerminalButton: false,
   floatingWorkspaceInSettings: false,
   workspaceBoardAvailable: false,
+  skillsPageAvailable: false,
   claudeCodeThemeSync: false,
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
@@ -23,16 +31,62 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   worktreeCardStyleInSettings: false,
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
+  showPluginsButton: true,
+  sidebarSectionsIntro: 'new',
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,
-  orcaChatHistoryNoticeEligible: false
+  orcaChatHistoryNoticeEligible: false,
+  workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules()
 } as const satisfies Partial<GlobalSettings>
+
+type SidebarIntro = GlobalSettings['sidebarSectionsIntro']
+
+export function nextSidebarSectionsIntro(
+  saved: SidebarIntro,
+  existingProfile: boolean,
+  version = process.env.ORCA_APP_VERSION
+): SidebarIntro {
+  // Profiles predating the shortcut have no version history.
+  if (saved === undefined && existingProfile) {
+    return 'ready'
+  }
+  if (saved === 'ready' || saved === 'dismissed' || sidebarPreviewActive(saved)) {
+    return saved
+  }
+  if (!version || !isValidAppVersion(version)) {
+    return saved ?? 'new'
+  }
+  if (
+    !saved ||
+    typeof saved !== 'object' ||
+    typeof saved.version !== 'string' ||
+    !isValidAppVersion(saved.version)
+  ) {
+    return { version }
+  }
+  return compareAppVersions(version, saved.version) > 0 ? 'ready' : saved
+}
+
+export function withSidebarSectionsIntro(
+  state: PersistedState,
+  existingProfile: boolean,
+  runtime: { loadNeedsSave: boolean }
+): PersistedState {
+  const saved = state.settings?.sidebarSectionsIntro
+  const sidebarSectionsIntro = nextSidebarSectionsIntro(saved, existingProfile)
+  if (saved === sidebarSectionsIntro) {
+    return state
+  }
+  runtime.loadNeedsSave = true
+  return { ...state, settings: { ...state.settings, sidebarSectionsIntro } }
+}
 
 /** Boolean cohorts frozen on first load: on for any profile saved before, the seed for a new one. */
 export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'floatingWorkspaceInSettings',
   'workspaceBoardAvailable',
+  'skillsPageAvailable',
   'worktreeCardStyleInSettings',
   'nativeChatMarkNewMessages',
   'nativeChatQueueFollowUps',
@@ -93,11 +147,15 @@ export function isTelemetryOnlyProfile(profile: unknown): boolean {
 }
 
 function readTelemetryOnlyProfileConsent(profile: unknown): Record<string, unknown> | undefined {
-  if (!isRecord(profile) || Object.keys(profile).length !== 1) {
+  if (!isPlainRecord(profile) || Object.keys(profile).length !== 1) {
     return undefined
   }
   const { settings } = profile
-  if (!isRecord(settings) || Object.keys(settings).length !== 1 || !isRecord(settings.telemetry)) {
+  if (
+    !isPlainRecord(settings) ||
+    Object.keys(settings).length !== 1 ||
+    !isPlainRecord(settings.telemetry)
+  ) {
     return undefined
   }
   return settings.telemetry
@@ -137,8 +195,4 @@ export function seedTelemetryOnlyProfileJson(rawJson: string): string {
     ui: NEW_OFFLINE_PROFILE_NOTICES,
     chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
   })
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

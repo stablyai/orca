@@ -48,6 +48,15 @@ async function* mapInChunks<T, R>(items: readonly T[], size: number, run: (item:
   }
 }
 
+function indexByKey<T>(
+  entries: Iterable<[string, T]>,
+  platform: NodeJS.Platform
+): Map<string, { name: string; record: T }> {
+  return new Map(
+    [...entries].map(([name, record]) => [normalizeSkillEntryKey(name, platform), { name, record }])
+  )
+}
+
 /** Coordinates batched staging, O(1) manifest persistence, and fallback linking for `.agents/skills`. */
 export async function syncManagedAgentSkillsFolder(args: {
   home: string
@@ -60,22 +69,17 @@ export async function syncManagedAgentSkillsFolder(args: {
   copyAgentsFolder: boolean
   platform: NodeJS.Platform
   createLink: (source: string, target: string, entry: string) => Promise<void>
+  onIncomplete?: () => void
 }): Promise<void> {
   const { home, realHome, folder, targetDir, skills, recorded, copyAgentsFolder, platform } = args
+  const { onIncomplete } = args
   let manifestDirty = args.manifestDirty
   const parentIdentity = await lstat(targetDir, { bigint: true })
     .then((stat) =>
       stat.isDirectory() && !stat.isSymbolicLink() ? { dev: stat.dev, ino: stat.ino } : null
     )
     .catch(() => null)
-  const recordedByKey = recorded
-    ? new Map(
-        [...recorded].map(([name, record]) => [
-          normalizeSkillEntryKey(name, platform),
-          { name, record }
-        ])
-      )
-    : null
+  const recordedByKey = recorded ? indexByKey(recorded, platform) : null
   const stagedCopies: StagedManagedSkillCopy[] = []
   const missingLinks: { source: string; target: string; entry: string }[] = []
   let stagedBytes = 0
@@ -93,7 +97,8 @@ export async function syncManagedAgentSkillsFolder(args: {
       recorded,
       manifestDirty,
       stagedCopies: batch,
-      platform
+      platform,
+      onIncomplete
     })
     manifestDirty = false
   }
@@ -147,10 +152,12 @@ export async function syncManagedAgentSkillsFolder(args: {
       }
       if (!recorded || !parentIdentity) {
         console.warn('[bots] skill copy manifest unreadable; skipping sync', folder, skill.entry)
+        onIncomplete?.()
         continue
       }
       if (result && 'error' in result) {
         console.warn('[bots] a skill copy could not be staged', folder, skill.entry, result.error)
+        onIncomplete?.()
       } else if (result) {
         let outcome: Awaited<ReturnType<typeof stageManagedSkillCopy>>
         try {
@@ -163,6 +170,7 @@ export async function syncManagedAgentSkillsFolder(args: {
               : result
         } catch (error) {
           console.warn('[bots] a skill copy could not be staged', folder, skill.entry, error)
+          onIncomplete?.()
           continue
         }
         if (outcome.status === 'staged') {
@@ -171,12 +179,10 @@ export async function syncManagedAgentSkillsFolder(args: {
           if (stagedBytes >= FLUSH_STAGED_BATCH_THRESHOLD) {
             await flushBatch()
           }
+        } else if (outcome.status === 'unreadable') {
+          onIncomplete?.()
         } else if (outcome.status === 'limit-exceeded') {
-          console.warn(
-            '[bots] skill copy skipped: exceeds size or file limits',
-            folder,
-            skill.entry
-          )
+          console.warn('[bots] skill copy skipped: exceeds limits', folder, skill.entry)
         } else if (outcome.status === 'unchanged') {
           const nextEntry = outcome.updatedEntry ?? existingRecord?.record
           if (nextEntry && (outcome.updatedEntry || existingRecord?.name !== skill.entry)) {
@@ -187,16 +193,14 @@ export async function syncManagedAgentSkillsFolder(args: {
             manifestDirty = true
           }
         } else if (outcome.status === 'user-owned' || outcome.status === 'missing') {
-          if (
-            existingRecord &&
-            dropManagedCopyTracking(
+          if (existingRecord) {
+            const dropped = dropManagedCopyTracking(
               recorded,
               existingRecord.name,
               existingRecord.record,
               skill.entry
             )
-          ) {
-            manifestDirty = true
+            manifestDirty ||= dropped
           }
           if (outcome.status === 'missing') {
             missingLinks.push({ source, target, entry: skill.entry })
@@ -210,6 +214,7 @@ export async function syncManagedAgentSkillsFolder(args: {
     }
   } catch (error) {
     console.warn('[bots] skill copies could not be committed', folder, error)
+    onIncomplete?.()
   } finally {
     for (const item of parentIdentity ? stagedCopies : []) {
       if (!item.published) {
@@ -241,19 +246,15 @@ export async function normalizeManagedAgentSkills(args: {
     return []
   }
   const manifest = await readManagedSkillCopies(home, realHome)
-  if (manifest.status !== 'ok' || manifest.entries.size === 0) {
-    return [...scanned]
-  }
-  if ((await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])) !== 'real') {
+  if (
+    manifest.status !== 'ok' ||
+    manifest.entries.size === 0 ||
+    (await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])) !== 'real'
+  ) {
     return [...scanned]
   }
   const agentSkillsDir = join(realHome, '.agents', 'skills')
-  const manifestByKey = new Map(
-    [...manifest.entries.entries()].map(([entry, record]) => [
-      normalizeSkillEntryKey(entry, platform),
-      { entry, record }
-    ])
-  )
+  const manifestByKey = indexByKey(manifest.entries.entries(), platform)
   const ownByKey = new Map(
     ownSkills.map((skill) => [normalizeSkillEntryKey(skill.entry, platform), skill])
   )
@@ -296,8 +297,8 @@ export async function normalizeManagedAgentSkills(args: {
       const topEntry = sepIndex === -1 ? relFromAgentDir : relFromAgentDir.slice(0, sepIndex)
       const nestedRel = sepIndex === -1 ? '' : relFromAgentDir.slice(sepIndex + 1)
       const hit = manifestByKey.get(normalizeSkillEntryKey(topEntry, platform))
-      if (hit && (await isPristineCopy(hit.entry, hit.record))) {
-        const source = ownByKey.get(normalizeSkillEntryKey(hit.entry, platform))
+      if (hit && (await isPristineCopy(hit.name, hit.record))) {
+        const source = ownByKey.get(normalizeSkillEntryKey(hit.name, platform))
         if (source) {
           const folder = nestedRel ? join(source.folder, nestedRel) : source.folder
           result.push({ ...skill, folder, skillFile: join(folder, 'SKILL.md') })

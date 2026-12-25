@@ -108,6 +108,9 @@ function Card({
   const [picks, setPicks] = useState(() =>
     picked.map((pick) => (typeof pick === 'string' ? botItemHeldAnswer(pick) : pick))
   )
+  const [checks, setChecks] = useState<readonly (ReadonlySet<string> | undefined)[]>(() =>
+    shape.decisions.map(() => undefined)
+  )
   const [drafts, setDrafts] = useState<readonly string[]>(() => shape.decisions.map(() => ''))
   const [reopened, setReopened] = useState<number | null>(null)
   const [skipped, setSkipped] = useState<readonly number[]>([])
@@ -162,6 +165,18 @@ function Card({
         onDraftChange={(index, words) =>
           setDrafts((previous) => previous.map((draft, at) => (at === index ? words : draft)))
         }
+        checks={checks}
+        onChecksChange={(index, next) =>
+          setChecks((previous) =>
+            previous.map((checked, at) => (at === index ? next(checked) : checked))
+          )
+        }
+        onDropLine={(index) => {
+          setDrafts((previous) => previous.map((draft, at) => (at === index ? '' : draft)))
+          setChecks((previous) =>
+            previous.map((checked, at) => (at === index ? undefined : checked))
+          )
+        }}
       />
     </div>
   )

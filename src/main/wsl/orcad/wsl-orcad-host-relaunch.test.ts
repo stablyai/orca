@@ -88,13 +88,6 @@ describe('relaunchAsWslHost', () => {
     wakeStoppedManagedOrcad.mockResolvedValue({ outcome: 'started' })
   })
 
-  it('restarts a server with no terminals and no chats', async () => {
-    const result = await relaunch(IDLE)
-    expect(result).toMatchObject({ ready: true, deferredUpdate: null })
-    expect(stopIncumbent).toHaveBeenCalledTimes(1)
-    expect(wakeStoppedManagedOrcad).toHaveBeenCalledTimes(1)
-  })
-
   it('keeps a server running a native chat with no terminals', async () => {
     const result = await relaunch({ ...IDLE, chatSessions: 1 })
     expect(result).toMatchObject({

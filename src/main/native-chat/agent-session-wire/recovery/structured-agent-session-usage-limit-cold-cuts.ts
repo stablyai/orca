@@ -9,6 +9,8 @@ export type UsageLimitCutReads = {
   /** Filters unopened chats to unmigrated ones or those with a usage-limit status row; null when unindexed. */
   readUsageLimitCandidates?: (sessionIds: readonly string[]) => Promise<readonly string[] | null>
   readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>
+  /** Notifies pending recovery work after a local journal read succeeds. */
+  onReadSuccess?: () => void
 }
 
 type Deps = UsageLimitCutReads & {
@@ -47,6 +49,7 @@ export class UsageLimitColdCuts {
       }
     }
     this.unpromoted.clear()
+    this.deps.onReadSuccess?.()
   }
 
   has(id: string): boolean {
@@ -54,8 +57,14 @@ export class UsageLimitColdCuts {
   }
 
   /** The cut as the journal stands now, with a switch standing in for an unknown reset. */
-  async read(id: string, cold = false): Promise<HostUsageLimitCut | null> {
-    const cut = await this.readJournal(id, cold)
+  async read(
+    id: string,
+    cold = false,
+    loaded: 'shared' | 'fresh' = 'shared'
+  ): Promise<HostUsageLimitCut | null> {
+    const cut = await (loaded === 'fresh' && this.deps.sessions.has(id)
+      ? this.deps.readLoadedCut(id)
+      : this.readJournal(id, cold))
     return cut && this.deps.switchReset(id, cut)
   }
 

@@ -4,15 +4,14 @@ import {
   readAgentJournalTurnOutcome
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import { isJournalSqlSkippedRequestRow } from './request-failures/journal-request-boundary-row'
+import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { JournalStatusItem } from './journal-status-items'
+import type { JournalStatusItem } from './status/journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
@@ -27,18 +26,9 @@ import {
   readJournalSqlTurnUsageLimitBetween,
   scanJournalRequestBoundary,
   type JournalCutRowBudget
-} from './journal-sql-usage-limit-lookup'
+} from './status/journal-sql-usage-limit-lookup'
 
-export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
-
-/** A refused send its queued card took back is not a request; only user rows need the lookup. */
-function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem['item']): boolean {
-  if (item.body.kind !== 'message' || item.body.role !== 'user') {
-    return false
-  }
-  const send = state.inputForItem(item.itemId)
-  return send !== undefined && agentJournalSubmissionReturnedToCard(send)
-}
+export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
 export function latestRequestBoundary(
@@ -76,8 +66,7 @@ export function latestRequestBoundary(
       [Symbol.iterator](),
     budget,
     ({ item }) =>
-      isStructuredAgentSessionNonRequestRow(item, commands) ||
-      returnedToCard(state, item) ||
+      isJournalSqlSkippedRequestRow(state, item, commands) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -239,8 +228,7 @@ export function readUsageLimitChain(
       budget,
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
-        isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
-        returnedToCard(state, candidate.item)
+        isJournalSqlSkippedRequestRow(state, candidate.item, commands)
     )
     if (prevScan.kind === 'bounded') {
       return { bounded: true, chain }

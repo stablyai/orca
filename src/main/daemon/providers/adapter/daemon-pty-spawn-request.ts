@@ -173,6 +173,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         sessionId: context.sessionId,
         cols: context.effectiveCols,
         rows: context.effectiveRows,
+        ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),
         cwd: context.effectiveCwd,
         env: opts.env,
         envToDelete: opts.envToDelete,
@@ -209,14 +210,16 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       }
       // A reply settles only on the connection that carried its request.
       const answeringConnection = daemonConnectionOrdinal(this.client)
-      const created = await (opts.signal
-        ? this.client.request<CreateOrAttachResult>(
-            'createOrAttach',
-            payload,
-            undefined,
-            opts.signal
-          )
-        : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
+      const created = await this.focusTracker.trackCreateOrAttach(context.sessionId, () =>
+        opts.signal
+          ? this.client.request<CreateOrAttachResult>(
+              'createOrAttach',
+              payload,
+              undefined,
+              opts.signal
+            )
+          : this.client.request<CreateOrAttachResult>('createOrAttach', payload)
+      )
       return { ...created, answeringConnection }
     }
 
@@ -225,8 +228,8 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       if (!historySeedSegments || historySeedSegments.length === 0) {
         return requestCreateOrAttach(undefined, undefined)
       }
-      const metrics = measureTerminalHistorySeed(historySeedSegments)
-      if (metrics.codeUnits <= TERMINAL_HISTORY_INLINE_SEED_CODE_UNITS) {
+      const codeUnits = historySeedSegments.reduce((sum, segment) => sum + segment.length, 0)
+      if (codeUnits <= TERMINAL_HISTORY_INLINE_SEED_CODE_UNITS) {
         try {
           return await requestCreateOrAttach(historySeedSegments.join(''), undefined)
         } catch (error) {
@@ -242,6 +245,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         return requestCreateOrAttach(undefined, undefined)
       }
 
+      const metrics = measureTerminalHistorySeed(historySeedSegments)
       let transferId: string | undefined
       try {
         const started = await this.client.request<{ transferId: string }>(

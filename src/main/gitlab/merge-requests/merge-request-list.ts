@@ -6,7 +6,10 @@ import type {
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, glabApiWithHeaders, release } from '../requests/glab-request-admission'
-import { classifyListFetchError, isRejectedGlabToken } from '../requests/glab-error-classification'
+import {
+  classifyListFetchError,
+  isGlabSignedOutFailure
+} from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
@@ -15,6 +18,7 @@ import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
 import { encodedProject } from '../projects/project-path-encoding'
 import { readGlabViewer } from '../requests/gitlab-auth-and-rate-limit'
 import { isTaskRepositoryIneligible } from '../../git/remotes/task-repository-eligibility'
+import { gitLabSearchParam } from '../requests/gitlab-search-param'
 
 const INVOLVEMENT_PARAM: Record<GitLabMRInvolvement, string> = {
   authored: 'author_id',
@@ -26,18 +30,13 @@ const SIGN_IN_REQUIRED_MESSAGE =
 
 class GitLabSignInRequiredError extends Error {}
 
-function isSignedOutLookupFailure(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err)
-  return isRejectedGlabToken(message) || /not logged|not authenticated|no token/i.test(message)
-}
-
 async function involvementFilterParam(
   involvement: GitLabMRInvolvement,
   hostArgs: string[],
   options: Parameters<typeof glabExecFileAsync>[1]
 ): Promise<string> {
   const { id: viewerId } = await readGlabViewer(hostArgs, options).catch((err: unknown) => {
-    throw isSignedOutLookupFailure(err) ? new GitLabSignInRequiredError() : err
+    throw isGlabSignedOutFailure(err) ? new GitLabSignInRequiredError() : err
   })
   if (typeof viewerId !== 'number' || !Number.isSafeInteger(viewerId) || viewerId <= 0) {
     throw new Error('Could not identify the signed-in GitLab user.')
@@ -158,7 +157,7 @@ export async function listMergeRequests(
     }
   }
   const stateParam = state === 'all' ? '' : `&state=${state}`
-  const searchParam = query?.trim() ? `&search=${encodeURIComponent(query.trim())}` : ''
+  const searchParam = gitLabSearchParam(query, '!')
   const path =
     `projects/${encodedProject(projectRef.path)}/merge_requests?` +
     `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${searchParam}`

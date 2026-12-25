@@ -37,6 +37,10 @@ const ORIGINS = hostUnionArms<BotChatOrigin>({
   slack: true,
   linear: true,
   github: true,
+  discord: true,
+  telegram: true,
+  lark: true,
+  imessage: true,
   automation: true,
   side: true
 })
@@ -97,6 +101,7 @@ const chatSchema = lazyZodSchema(() =>
         paneKey: z.string().optional()
       })
     ),
+    foldableRunOf: salvagedOptional('foldableRunOf', z.string()),
     preview: salvagedOptional('preview', z.string()),
     person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() })),
     workPeople: salvagedOptional('workPeople', z.array(whoseSchema())),
@@ -114,6 +119,13 @@ export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.loos
   workspaceChatsByHost: salvagedOptional(
     'workspaceChatsByHost',
     salvagingRecord(z.string(), z.string())
+  ),
+  workspaceTasks: salvagedOptional(
+    'workspaceTasks',
+    salvagingRecord(
+      z.string(),
+      z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
+    )
   )
 })
 

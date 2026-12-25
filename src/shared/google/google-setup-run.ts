@@ -61,8 +61,6 @@ export const GoogleSetupStepStateSchema = lazyZodSchema(() =>
     note: Text(500).optional()
   })
 )
-export type GoogleSetupStepState = z.infer<typeof GoogleSetupStepStateSchema>
-
 /** An owner's answer to one card, recorded so the card locks to it on every client. */
 export const GoogleSetupAnswerSchema = lazyZodSchema(() =>
   z.object({
@@ -108,6 +106,11 @@ export const GoogleSetupRunSchema = lazyZodSchema(() =>
     keyMissed: z.object({ at: z.number(), reason: Text(500).optional() }).optional(),
     /** The newest copy Orca wrote of each card (by `googleSetupCardKey`), so only it acts. */
     cardCopies: z.record(z.string(), z.number().int().nonnegative()).optional(),
+    restarted: z.literal(true).optional(),
+    cardWrites: z
+      .record(z.string(), z.object({ chat: Text(512), copy: z.number().int().nonnegative() }))
+      .optional(),
+    cardChats: z.record(z.string(), Text(512)).optional(),
     startedAt: z.number(),
     updatedAt: z.number(),
     /** Raised on every change, so a card re-reads only when it moved. */
@@ -115,6 +118,23 @@ export const GoogleSetupRunSchema = lazyZodSchema(() =>
   })
 )
 export type GoogleSetupRun = z.infer<typeof GoogleSetupRunSchema>
+
+export function googleSetupAnswerCopy(
+  run: GoogleSetupRun,
+  card: GoogleSetupCard,
+  [action, step]: readonly string[]
+): number {
+  if (card !== 'step') {
+    return run.cardCopies?.[card] ?? 0
+  }
+  const key =
+    step && (action === 'take-over' || action === 'done')
+      ? step === 'connect'
+        ? 'connect'
+        : `step:${step}`
+      : 'progress'
+  return run.cardCopies?.[key] ?? 0
+}
 
 /** Whether the run is still under way: anything that moves it, or offers to stop it, asks this. */
 export function googleSetupRunActive(

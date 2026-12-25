@@ -27,11 +27,15 @@ import {
   useVisiblePortScanAdditions
 } from '@/lib/workspace-ports/use-quiet-port-scan'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
+  makeUnavailableScan,
   mergeWorkspacePortScans,
   WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY
 } from '@/lib/workspace-ports/workspace-port-scan-refresh'
 import {
+  WORKSPACE_PORT_SCAN_INTERVAL_MS,
+  hasFreshWorkspacePortScan,
   getWorkspacePortScanTargets,
   setWorkspacePortScanTargets,
   startWorkspacePortScan,
@@ -46,10 +50,8 @@ import {
   reconcileTransientPortScanFailures,
   type PortScanDebounceState
 } from '@/lib/workspace-ports/workspace-port-scan-debounce'
-import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
 import { appStoreActions } from '@/store/actions'
 
-const WORKSPACE_PORT_SCAN_INTERVAL_MS = 30_000
 const WORKSPACE_PORT_ADVERTISED_URL_SETTLE_MS = 1_000
 type WorkspacePortScannerRefreshOptions = {
   force?: boolean
@@ -65,15 +67,6 @@ const LOCAL_ACTIVATION = {
   force: true,
   activationKeys: new Set([workspacePortScanKeyForTarget(LOCAL_TARGET)]),
   targets: [LOCAL_TARGET]
-}
-
-function makeUnavailableScan(reason: string): WorkspacePortScanResult {
-  return {
-    platform: 'unknown',
-    scannedAt: Date.now(),
-    ports: [],
-    unavailableReason: reason
-  }
 }
 
 export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }): null {
@@ -184,7 +177,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           try {
             return { key, request, result: await request.result }
           } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
+            const message = errorMessage(error)
             return {
               key,
               request,
@@ -385,6 +378,12 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       const activation = 'kind' in event
       if (!hasWorkspaces || (activation && burstRefresh)) {
         return
+      }
+      if (activation) {
+        const key = workspacePortScanKeyForTarget(LOCAL_TARGET)
+        if (hasFreshWorkspacePortScan(key, useAppStore.getState().workspacePortScansByKey[key])) {
+          return
+        }
       }
       eventSequence += 1
       const sequence = eventSequence

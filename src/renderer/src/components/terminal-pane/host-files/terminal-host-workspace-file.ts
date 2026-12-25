@@ -20,7 +20,10 @@ import {
   TERMINAL_PATH_CROSS_WORKSPACE_RUNTIME_CAPABILITY,
   type RuntimeTerminalPathResolution
 } from '../../../../../shared/terminal/runtime-terminal-file-path'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import { HostFileRefusal, hostAbsentRefusal } from './host-file-refusal'
+import { grantPreviewsInPlace } from '@/runtime/files/grants/in-place-file-preview'
+import type { ExplicitFileOpenDestination } from '../links/files/terminal-file-open-failure'
 import { isHtmlFilePath } from '../links/files/local-html-file-destinations'
 import {
   grantServesInPlace,
@@ -119,7 +122,8 @@ async function statClientLocalFile(
  */
 async function resolveInClickedWorkspace(
   resolveOnHost: (crossWorkspace: boolean) => Promise<RuntimeTerminalPathResolution>,
-  clickedWorktreeId: string
+  clickedWorktreeId: string,
+  previewsInPlace: (absolutePath: string) => Promise<boolean>
 ): Promise<RuntimeTerminalPathResolution> {
   const holder = await resolveOnHost(true)
   if (
@@ -140,15 +144,27 @@ async function resolveInClickedWorkspace(
     }
     throw error
   }
-  return inPlace.openTarget?.kind === 'absolute-file' && grantServesInPlace(inPlace.openTarget)
-    ? inPlace
+  const grant = inPlace.openTarget
+  if (grant?.kind !== 'absolute-file') {
+    return holder
+  }
+  if (grantServesInPlace(grant)) {
+    return inPlace
+  }
+  // Why: through a symlink the grant names the target, a path the holder's file watch never reports.
+  const sameSpelling =
+    holder.absolutePath !== null &&
+    normalizeRuntimePathForComparison(grant.absolutePath) ===
+      normalizeRuntimePathForComparison(holder.absolutePath)
+  return sameSpelling && (await previewsInPlace(grant.absolutePath))
+    ? { ...inPlace, openTarget: { ...grant, readOnly: true } }
     : holder
 }
 
 /** An unanswered probe opens the file where it lives, as before. */
-async function opensInPlace(environmentId: string): Promise<boolean> {
+async function opensInPlace(probe: Promise<boolean>): Promise<boolean> {
   try {
-    return await hostOpensGrantedFilesInPlace(environmentId)
+    return await probe
   } catch {
     return false
   }
@@ -167,6 +183,32 @@ export function revealHostWorkspaceRoot(file: HostWorkspaceFile): void {
   }
 }
 
+/** Where the terminal's live cwd puts a relative path, or null when its host has nothing there. Stat only. */
+export async function findPathFromTerminalCwd(
+  context: RuntimeFileOperationArgs,
+  relativePath: string,
+  source: { terminalHandle: string; cwd?: string | null; timeoutMs: number }
+): Promise<string | null> {
+  const environmentId = runtimeTargetEnvironmentId(context.target)
+  if (!environmentId || !context.worktreeId) {
+    return null
+  }
+  const resolved = await callHostRoute<RuntimeTerminalPathResolution>(
+    hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
+    'files.resolveTerminalPath',
+    {
+      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      pathText: relativePath,
+      ...(source.cwd ? { cwd: source.cwd } : {}),
+      crossWorkspace: true,
+      existenceOnly: true,
+      terminal: source.terminalHandle
+    },
+    { timeoutMs: source.timeoutMs, background: true }
+  )
+  return resolved.exists ? resolved.absolutePath : null
+}
+
 /** For paired paths outside the source workspace, ask the server for an owning workspace or a file grant; only paths the host lacks fall to this computer. Null when inapplicable; rejects when neither can open. */
 export async function resolveHostWorkspaceFile(
   context: RuntimeFileOperationArgs,
@@ -176,13 +218,18 @@ export async function resolveHostWorkspaceFile(
     hostFileOnly?: boolean
     existenceOnly?: boolean
     openWithSystemDefault?: boolean
+    explicitDestination?: ExplicitFileOpenDestination
+    /** Send pathText directly to the host (e.g. a relative path resolved against live terminal cwd). */
+    forceHostResolve?: boolean
+    /** Pane cwd fallback used by the host only when the terminal's live cwd is unavailable. */
+    cwd?: string | null
   } = {}
 ): Promise<HostWorkspaceFile | HostGrantedFile | HostExistingFile | ClientLocalFile | null> {
   const environmentId = runtimeTargetEnvironmentId(context.target)
   if (
     !environmentId ||
     !context.worktreeId ||
-    isRemoteRuntimeFileOperation(context, absolutePath)
+    (!source.forceHostResolve && isRemoteRuntimeFileOperation(context, absolutePath))
   ) {
     return null
   }
@@ -194,6 +241,7 @@ export async function resolveHostWorkspaceFile(
       {
         worktree,
         pathText: absolutePath,
+        ...(source.cwd ? { cwd: source.cwd } : {}),
         ...(crossWorkspace ? { crossWorkspace: true } : {}),
         ...(source.existenceOnly ? { existenceOnly: true } : {}),
         // Why: older hosts grant a file outside their workspaces only to the terminal that printed it.
@@ -208,8 +256,14 @@ export async function resolveHostWorkspaceFile(
     !source.existenceOnly &&
     !source.openWithSystemDefault &&
     !isHtmlFilePath(absolutePath) &&
-    (await opensInPlace(environmentId))
-      ? await resolveInClickedWorkspace(resolveOnHost, context.worktreeId)
+    (await opensInPlace(hostOpensGrantedFilesInPlace(environmentId)))
+      ? await resolveInClickedWorkspace(
+          resolveOnHost,
+          context.worktreeId,
+          async (path) =>
+            source.explicitDestination !== 'editor' &&
+            (await opensInPlace(grantPreviewsInPlace(environmentId, path)))
+        )
       : await resolveOnHost(true)
   const relativePath = resolved.relativePath
   if (relativePath === null || !resolved.absolutePath) {

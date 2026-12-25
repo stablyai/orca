@@ -1,42 +1,12 @@
 import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
-import {
-  withOrcaHookRepoAlwaysTrusted,
-  withOrcaHookScriptConfirmed
-} from '../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { createOrcaHookTrustActions } from './ui-slice-orca-hook-trust-actions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiTrustActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
-    trustedOrcaHooks: {},
-    markOrcaHookScriptConfirmed: (repoId, kind, contentHash) =>
-      set((s) => {
-        const next = withOrcaHookScriptConfirmed(s.trustedOrcaHooks, repoId, kind, contentHash)
-        if (next === s.trustedOrcaHooks) {
-          return s
-        }
-        window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
-        return { trustedOrcaHooks: next }
-      }),
-    markOrcaHookRepoAlwaysTrusted: (repoId) =>
-      set((s) => {
-        const next = withOrcaHookRepoAlwaysTrusted(s.trustedOrcaHooks, repoId)
-        if (next === s.trustedOrcaHooks) {
-          return s
-        }
-        window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
-        return { trustedOrcaHooks: next }
-      }),
-    clearOrcaHookTrustForRepo: (repoId) =>
-      set((s) => {
-        if (!(repoId in s.trustedOrcaHooks)) {
-          return s
-        }
-        const next = { ...s.trustedOrcaHooks }
-        delete next[repoId]
-        window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
-        return { trustedOrcaHooks: next }
-      }),
+    ...createOrcaHookTrustActions(set, get),
     setupScriptPromptDismissedRepoIds: [],
     dismissSetupScriptPrompt: (repoHostIdentity) =>
       set((s) => {
@@ -260,7 +230,7 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
       const preview = state.appRailPreview
       if (!preview) {
         void state.updateSettings(updates)
-      } else if (!preview.saving) {
+      } else {
         const preferenceEdits = new Map(preview.preferenceEdits)
         for (const key of Object.keys(updates)) {
           preferenceEdits.set(key, Symbol())

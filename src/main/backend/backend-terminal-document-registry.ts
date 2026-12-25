@@ -2,6 +2,7 @@ import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
 import type { TerminalSideEffectBatch } from '../../shared/terminal/output/terminal-side-effect-facts'
 import { EventEmitter } from 'node:events'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import type {
   BackendDocumentBinding,
   BackendDocumentRetirement
@@ -61,7 +62,7 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     this.bySender.set(webContentsId, entry)
     this.windowsByKey.set(windowKey, entry)
     this.session.runtime?.setDesktopTerminalConsumerAvailable(true)
-    if (windowKey === 'main') {
+    if (windowKey === MAIN_WINDOW_KEY) {
       this.session.setDefaultWindow(window)
     }
     if (previous) {
@@ -126,12 +127,15 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     key: string,
     heldInput?: readonly MainHeldPtyInputSegment[]
   ): boolean {
+    const opts = heldInput && heldInput.length > 0 ? { heldInput } : undefined
     const entry = this.windowsByKey.get(key)
-    return (
-      !!entry &&
-      !entry.retired &&
-      this.session.movePtyToWindow(id, entry.slot.window, { heldInput })
-    )
+    if (entry && !entry.retired) {
+      return this.session.movePtyToWindow(id, entry.slot.window, opts)
+    }
+    if (key === MAIN_WINDOW_KEY) {
+      return this.session.movePtyToWindow(id, null, { ...opts, allowUnheldFallback: true })
+    }
+    return false
   }
 
   bindPtyToWindow(id: string, key: string): void {

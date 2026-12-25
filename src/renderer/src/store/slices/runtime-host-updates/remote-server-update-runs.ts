@@ -1,19 +1,21 @@
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import {
   checkingRemoteServerUpdateEntry,
   inspectRemoteServerUpdate,
+  isRemoteServerBatchUpdatable,
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { createRemoteServerUpdateObserver } from '@/diagnostics/telemetry/remote-outcome-telemetry'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
 import {
   runOwedRecheck,
   type RemoteServerUpdatesInFlight,
-  type RemoteServerUpdatesSet,
   type RemoteServerUpdatesSlice
 } from './remote-server-updates'
 
@@ -32,7 +34,7 @@ export type RemoteServerUpdateRuns = Pick<
 
 /** Check and update runs; remote-server-updates.ts loads them on first use, off the boot graph. */
 export function createRemoteServerUpdateRuns(
-  set: RemoteServerUpdatesSet,
+  set: AppStoreSet,
   get: () => AppState,
   inFlight: RemoteServerUpdatesInFlight
 ): RemoteServerUpdateRuns {
@@ -87,18 +89,30 @@ export function createRemoteServerUpdateRuns(
               checkOptions
             )
             const previousEntry = previous.get(environment.id)
-            // Only an explicit check or a changed offer/runtime retires a failed update and its error.
-            const keepFailure =
+            // A passive check keeps the chat warning but cannot renew any confirmation.
+            const keepOutcome =
               !checkOptions &&
               entry.phase === 'available' &&
-              previousEntry?.phase === 'failed' &&
+              (previousEntry?.phase === 'failed' ||
+                (previousEntry?.phase === 'available' &&
+                  previousEntry.managedOverSsh &&
+                  entry.managedOverSsh &&
+                  previousEntry.error &&
+                  (!previousEntry.updateAnyway || previousEntry.updateAnyway.legacyChatHandoff))) &&
               previousEntry.targetVersion === entry.targetVersion &&
               previousEntry.runtimeId === entry.runtimeId
             replaceOwnEntry(
               get,
               set,
               own,
-              keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry
+              keepOutcome
+                ? {
+                    ...entry,
+                    phase: previousEntry.phase,
+                    error: previousEntry.error,
+                    updateAnyway: undefined
+                  }
+                : entry
             )
           })
         )
@@ -121,7 +135,7 @@ export function createRemoteServerUpdateRuns(
       }
     },
 
-    startRemoteServerUpdates: async (environmentIds, expectedCheck) => {
+    startRemoteServerUpdates: async (environmentIds, expectedCheck, startOptions) => {
       // A check in flight is about to replace the targets; starting now would act on a stale cohort.
       const state = get()
       if (
@@ -137,8 +151,10 @@ export function createRemoteServerUpdateRuns(
         : state.remoteServerUpdateCheckOptions
       const entries = [...state.remoteServerUpdates.values()].filter(
         (entry) =>
-          (entry.phase === 'available' || entry.phase === 'failed') &&
-          (selected.size === 0 || selected.has(entry.environmentId)) &&
+          (selected.size === 0
+            ? isRemoteServerBatchUpdatable(entry)
+            : (entry.phase === 'available' || entry.phase === 'failed') &&
+              selected.has(entry.environmentId)) &&
           !isRuntimeHostPairingRefused(state.runtimeStatusByEnvironmentId.get(entry.environmentId))
       )
       if (entries.length === 0) {
@@ -170,15 +186,25 @@ export function createRemoteServerUpdateRuns(
           MAX_CONCURRENT_REMOTE_SERVER_UPDATES,
           async (entry) => {
             let shown = queued.get(entry.environmentId)!
-            await runRemoteServerUpdate(
+            const pastLiveTerminals = startOptions?.updateAnyway ? entry.updateAnyway : undefined
+            const observer = createRemoteServerUpdateObserver(
               entry,
-              createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined),
+              createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined)
+            )
+            const run = runRemoteServerUpdate(
+              entry,
+              observer.transport,
               (progress) => {
+                observer.noteProgress(progress)
                 replaceOwnEntry(get, set, shown, progress)
                 shown = progress
               },
-              checkOptions ? { checkOptions } : undefined
+              {
+                ...(checkOptions ? { checkOptions } : {}),
+                ...(pastLiveTerminals ? { pastLiveTerminals } : {})
+              }
             )
+            await observer.watch(run, () => ownsEntry(get, shown)())
           }
         )
       } finally {
@@ -209,7 +235,7 @@ export function createRemoteServerUpdateRuns(
             next = {
               ...own,
               phase: 'offline',
-              error: error instanceof Error ? error.message : String(error)
+              error: errorMessage(error)
             }
           }
           replaceOwnEntry(get, set, own, next)

@@ -1,8 +1,10 @@
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldOpenStatusBarContextMenu } from './composition/status-bar-context-menu-policy'
@@ -10,13 +12,12 @@ import { CaffeinateStatusSegment } from './CaffeinateStatusSegment'
 import { PluginStatusBarItems } from './plugins/PluginStatusBarItems'
 import { StatusBarAttentionPill } from './attention/StatusBarAttentionPill'
 import { WorkspaceCleanupStatusChip } from '../workspace-cleanup/removal/run/WorkspaceCleanupStatusChip'
-import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/trigger/FloatingTerminalIconContextMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { useStatusBarController } from './composition/use-status-bar-controller'
 import { StatusBarUsageArea } from './StatusBarUsageArea'
 import { attachSidewaysWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
-import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
 
@@ -28,6 +29,13 @@ const ResourceUsageStatusSegment = lazyWithPreload(() =>
     default: module.ResourceUsageStatusSegment
   }))
 )
+// The right-click menu loads on first hover or focus of the bar, before the click that opens it.
+const StatusBarVisibilityMenu = lazyWithPreload(() =>
+  import('./composition/StatusBarVisibilityMenu').then((module) => ({
+    default: module.StatusBarVisibilityMenu
+  }))
+)
+const preloadVisibilityMenu = (): void => StatusBarVisibilityMenu.preload()
 const PortsStatusSegment = lazyWithPreload(() =>
   import('./host-connections/PortsStatusSegment').then((module) => ({
     default: module.PortsStatusSegment
@@ -48,6 +56,25 @@ function RemoteHostStatus(): React.JSX.Element | null {
   return hasHosts ? <SshStatusSegment.WithFallback fallback={null} /> : null
 }
 
+/** Lets a click elsewhere or Escape cancel the menu before it has loaded. */
+function PendingMenuDismissal({ onDismiss }: { onDismiss: () => void }): null {
+  const dismiss = useLatestHandler(onDismiss)
+  useEffect(() => {
+    const dismissOnEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        dismiss()
+      }
+    }
+    document.addEventListener('pointerdown', dismiss, true)
+    document.addEventListener('keydown', dismissOnEscape, true)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true)
+      document.removeEventListener('keydown', dismissOnEscape, true)
+    }
+  }, [dismiss])
+  return null
+}
+
 export type StatusBarProps = {
   floatingTerminalOpen: boolean
 }
@@ -57,8 +84,15 @@ export function StatusBarSurface({
 }: StatusBarProps): React.JSX.Element | null {
   const t = useTranslate()
   const controller = useStatusBarController(floatingTerminalOpen)
+  // Mounted from the first open on, so the menu keeps its close animation and focus return.
+  const [menuMounted, setMenuMounted] = useState(false)
+  // Each right-click retries a menu whose load failed.
+  const [menuRequest, setMenuRequest] = useState(0)
   if (!controller) {
     return null
+  }
+  if (controller.menuOpen && !menuMounted) {
+    setMenuMounted(true)
   }
   const {
     floatingTerminalActionLabel,
@@ -79,6 +113,8 @@ export function StatusBarSurface({
       // Why: one line at any width. overflow-clip (not hidden) so focus can't scroll the bar; the clip margin spares focus rings and badge dots.
       // bg-shell-frame: the bar continues the shell frame below the pane card, with or without the rail (AppWorkspaceShell).
       className="flex items-center h-6 min-h-[24px] px-3.5 gap-4 overflow-clip [overflow-clip-margin:3px] whitespace-nowrap bg-shell-frame text-xs select-none shrink-0 relative"
+      onPointerEnter={preloadVisibilityMenu}
+      onFocusCapture={preloadVisibilityMenu}
       onContextMenuCapture={(event) => {
         if (!shouldOpenStatusBarContextMenu(event.target)) {
           return
@@ -88,6 +124,7 @@ export function StatusBarSurface({
         window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
         const bounds = event.currentTarget.getBoundingClientRect()
         setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+        setMenuRequest((request) => request + 1)
         setMenuOpen(true)
       }}
     >
@@ -156,7 +193,20 @@ export function StatusBarSurface({
       <WorkspaceCleanupStatusChip />
       <StatusBarAttentionPill />
 
-      <StatusBarVisibilityMenu controller={controller} />
+      {menuMounted ? (
+        <RecoverableRenderErrorBoundary
+          boundaryId="status-bar.visibility-menu"
+          surface="overlay"
+          resetKey={menuRequest}
+          fallback={() => null}
+        >
+          <StatusBarVisibilityMenu.WithFallback
+            recoveryEnabled={controller.menuOpen}
+            fallback={<PendingMenuDismissal onDismiss={() => setMenuOpen(false)} />}
+            controller={controller}
+          />
+        </RecoverableRenderErrorBoundary>
+      ) : null}
     </div>
   )
 }

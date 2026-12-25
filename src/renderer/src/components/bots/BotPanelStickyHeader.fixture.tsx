@@ -1,10 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import {
-  BotPanelFrame,
-  botPanelPage,
-  fixtureCos,
-  stubBotPanel
-} from '../../component-fixtures/fixture-bot-panel'
+import { BotPanelFrame } from '../../component-fixtures/BotPanelFrame'
+import { botPanelPage, fixtureCos, stubBotPanel } from '../../component-fixtures/fixture-bot-panel'
 import { RIGHT_SIDEBAR_MIN_WIDTH } from '../right-sidebar/layout/right-sidebar-width'
 import type { BotActivity } from '../../../../shared/bots/bot-activity-model'
 import type { BotItem } from '../../../../shared/bots/bot-items'

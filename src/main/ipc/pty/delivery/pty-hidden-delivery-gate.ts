@@ -17,6 +17,7 @@ import {
   detachPtyHiddenGateStateForMove,
   resetHiddenPtyDeliveryStateForWindowPredicate
 } from './pty-hidden-delivery-window-scope'
+import { visibleRendererPtys, visibleRendererPtySince } from './visibility-state'
 
 export type HiddenPtyDeliveryGateSettings = Pick<
   GlobalSettings,
@@ -81,7 +82,10 @@ export function unmarkHiddenRendererPty(id: string): {
   restoreMarkerWithheld?: true
   hiddenTail?: RetainedHiddenPtyTail
 } {
-  hiddenRendererPtys.delete(id)
+  // A revealed pane replays what it missed without answering it, like a layout reveal.
+  if (hiddenRendererPtys.delete(id) && visibleRendererPtys.has(id)) {
+    visibleRendererPtySince.set(id, performance.now())
+  }
   lastHiddenOutputActivityNoticeAt.delete(id)
   runtimeOwnedHiddenRendererPtys.delete(id)
   const latch = droppedSinceHiddenPtys.get(id)

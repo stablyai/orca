@@ -1,5 +1,9 @@
 import type { EmulatorSelectionRequired } from '../../../../../shared/emulator/emulator-opening-preferences'
-import type { EmulatorPaneSession, SimulatorDeviceRow } from './emulator-pane-types'
+import { runningAvdName } from '../devices/emulator-device-state'
+import type {
+  EmulatorPaneSession,
+  SimulatorDeviceRow
+} from '@/lib/simulator/runtime/emulator-pane-types'
 
 type EmulatorAttachResult = {
   attached?: boolean
@@ -7,14 +11,14 @@ type EmulatorAttachResult = {
   selectionRequired?: EmulatorSelectionRequired
 }
 
-// An emulator's adb serial dies with it; once the host no longer finds it, its AVD name boots it again.
+// Once the host no longer finds an emulator's serial, attach by its AVD name.
 export async function attachWithAvdFallback<Result extends EmulatorAttachResult>(
   devices: SimulatorDeviceRow[],
   target: string | undefined,
   onRetarget: (device: string) => void,
   attachTo: (device: string | undefined) => Promise<Result>
 ): Promise<Result> {
-  const avdName = devices.find((d) => d.udid === target && d.runtime === 'emulator')?.name
+  const avdName = runningAvdName(devices, target)
   try {
     const result = await attachTo(target)
     if (!avdName || avdName === target || result.selectionRequired !== 'missing') {

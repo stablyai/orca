@@ -6,9 +6,9 @@ import {
   pullRequestEventText
 } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { PRWatchStorage } from './pr-watch-storage'
-import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-store'
 import type { PRPendingDelivery } from './pr-check-event-tables'
-import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
+import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
 
 const PR_KEY = /^([^/]+)\/([^/]+)\/([^/#]+)#(\d+)$/u
 
@@ -55,26 +55,39 @@ type DeliveryInput = {
   sessionId: string
   /** The chat's current fence: the line is host bookkeeping in whichever generation is current. */
   fence: number
+  signal?: AbortSignal
 }
 
-const draining = new Map<string, { again: boolean; done: Promise<void> }>()
+const draining = new Map<string, { input: DeliveryInput; again: boolean; done: Promise<void> }>()
 
 /**
  * Appends a chat's pending CI lines oldest first, each in the transaction that marks it delivered.
- * One drain per chat at a time; a trigger while one runs makes it look again when it ends.
+ * One drain per chat at a time; a trigger while one runs makes it look again when it ends, with that
+ * trigger's journal and fence.
  */
 export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<void> {
+  if (input.signal?.aborted) {
+    return Promise.resolve()
+  }
   const running = draining.get(input.sessionId)
   if (running) {
+    running.input = input
     running.again = true
     return running.done
   }
-  const state = { again: false, done: Promise.resolve() }
+  const state = { input, again: false, done: Promise.resolve() }
   state.done = (async () => {
     try {
       do {
         state.again = false
-        await drain(input)
+        try {
+          await drain(state.input)
+        } catch (error) {
+          // A trigger that arrived during the failed pass is still unserved.
+          if (!state.again) {
+            throw error
+          }
+        }
       } while (state.again)
     } finally {
       draining.delete(input.sessionId)
@@ -90,7 +103,7 @@ async function drain(input: DeliveryInput): Promise<void> {
     return
   }
   for (;;) {
-    if (database.isClosed || !(await canAppendBetweenTurns(journal))) {
+    if (database.isClosed || input.signal?.aborted || !(await canAppendBetweenTurns(journal))) {
       return
     }
     const delivery = await database.read({ kind: 'oldest-delivery', chatId: sessionId })
