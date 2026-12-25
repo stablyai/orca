@@ -6,6 +6,7 @@ import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orche
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_EFFORT_RANGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
@@ -19,6 +20,11 @@ import {
   prepareRemoteOwnedRetryLaunch,
   withRemoteStartWarning
 } from '../../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
+import {
+  withEffortForOlderServer,
+  workerStartEffortRange
+} from '../../../rpc/methods/orchestration/worker/start/launch/worker-effort-range'
+import { joinWorkerStartWarnings } from '../../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { resolveFederatedWorkerStartBudgets } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
@@ -80,8 +86,8 @@ export async function forwardedChatLineage(
     : {}
 }
 
-/** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
- *  caller made itself, stay here. */
+/** The caller's options a server's start takes; this Orca's own fields, and a lineage or effort range
+ *  the caller claimed itself, stay here. */
 export function serverStartOptions(params: WorkerStartInput) {
   const {
     from: _from,
@@ -91,6 +97,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
+    agentEffortRange: _agentEffortRange,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
     ...options
@@ -122,7 +129,14 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
-  const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
+  const range = workerStartEffortRange(runtime, params, ctx.orchestrationCaller)
+  const takesRange =
+    range !== undefined &&
+    (await serverSupports(runtime, server, ORCHESTRATION_WORKER_EFFORT_RANGE_RUNTIME_CAPABILITY))
+  const ranged = takesRange
+    ? { params, warning: undefined }
+    : withEffortForOlderServer(runtime, params, ctx.orchestrationCaller, server.name)
+  const launch = await prepareRemoteOwnedRetryLaunch(ranged.params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
@@ -191,7 +205,8 @@ export async function startRemoteOwnedWorker(
         }),
     adoptTaskId: task.id,
     ...remoteLinkage,
-    ...lineage
+    ...lineage,
+    ...(takesRange ? { agentEffortRange: range } : {})
   }
   let retryWarning = launch.warning
   let receipt: unknown
@@ -259,7 +274,7 @@ export async function startRemoteOwnedWorker(
   }
   const answer = withRemoteStartWarning(
     inServerTerms(receipt, { server: server.name, forward }),
-    retryWarning
+    joinWorkerStartWarnings(retryWarning, ranged.warning)
   )
   const placed = withRun(
     answer && typeof answer === 'object'

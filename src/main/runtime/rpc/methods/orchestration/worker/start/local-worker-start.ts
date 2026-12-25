@@ -31,6 +31,11 @@ import {
   joinWorkerStartWarnings,
   reusedWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import {
+  startsWorkerProcess,
+  withWorkerEffortInRange,
+  workerStartEffortRange
+} from './launch/worker-effort-range'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
@@ -102,16 +107,29 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     resolvedLaunch
   })
   let { mode } = preflight
-  const { warning: retryLaunchWarning } = preflight
+  const range = startsWorkerProcess(params, followUp)
+    ? workerStartEffortRange(runtime, params, callerSession)
+    : undefined
+  const ranged =
+    range && agent
+      ? await withWorkerEffortInRange({
+          runtime,
+          agent,
+          surface: followUp?.reopensTerminal ? 'terminal' : mode.mode,
+          range,
+          launch: preflight.launch
+        })
+      : { launch: preflight.launch }
+  const launchWarning = joinWorkerStartWarnings(preflight.warning, ranged.warning)
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
   const launch = terminal
     ? {
-        ...preflight.launch,
-        receipt: reusedWorkerLaunchReceipt(runtime, preflight.launch.receipt, terminal)
+        ...ranged.launch,
+        receipt: reusedWorkerLaunchReceipt(runtime, ranged.launch.receipt, terminal)
       }
-    : preflight.launch
+    : ranged.launch
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
@@ -142,7 +160,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       setup: placed?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
       launch: placed?.launch ?? launch.receipt,
       mode,
-      warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning)
+      warning: joinWorkerStartWarnings(launchWarning, placed?.warning)
     })
   const recordOutcome = (outcome: unknown): void => {
     closeFailedSetupOnceRetryReady(runtime, db, params.retryOf, outcome)
@@ -215,7 +233,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
-    const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
+    const warning = joinWorkerStartWarnings(launchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     const bindTerminal = createWorkerTerminalBinder({
       runtime,

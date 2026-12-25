@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { BotAgentEffortRangeSchema } from '../../bots/settings/bot-agent-effort-range'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
   CrossStoreParentRefSchema,
@@ -56,7 +57,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       botOwner: WorkspaceBotOwnerSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and
        *  the workers it starts start as chats here too. */
-      chatLineage: z.literal(true).optional()
+      chatLineage: z.literal(true).optional(),
+      /** Only from the paired Orca coordinating this Run: the effort range of the bot starting this worker. */
+      agentEffortRange: BotAgentEffortRangeSchema.optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {

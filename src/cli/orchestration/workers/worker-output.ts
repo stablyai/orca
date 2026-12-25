@@ -11,6 +11,7 @@ export type LegacyWorkerReadResult = {
 
 export type WorkerStartReceipt = {
   mode?: { detail: string }
+  launch?: { requested?: LaunchedEffort; effective?: LaunchedEffort | null }
   run?: { id: string; objective: string; created: boolean }
   taskId: string
   dispatchId: string
@@ -24,6 +25,8 @@ export type WorkerStartReceipt = {
   /** `--item`: the item the worker was linked to. */
   linkedItem?: LinkedItem
 }
+
+type LaunchedEffort = { effort?: string | null }
 
 type LinkedItem = { number: number; title: string; chatTitle: string | null }
 
@@ -46,6 +49,11 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   // Show the mode that actually ran so a fallback from the user's default is visible.
   if (value.mode) {
     lines.push(value.mode.detail)
+  }
+  const requested = value.launch?.requested?.effort
+  const effective = value.launch?.effective?.effort
+  if (requested || effective) {
+    lines.push(`Effort: ${effective ?? 'unknown'} (requested: ${requested ?? 'none'})`)
   }
   const workspace = createdWorktreeField(value.effects, 'name')
   if (workspace) {
