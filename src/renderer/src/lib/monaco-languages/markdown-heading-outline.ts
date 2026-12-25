@@ -24,7 +24,7 @@ const HTML_COMMENT_CLOSE = /-->/
 const RAW_HTML_OPEN = /^ {0,3}<(pre|script|style|textarea|PRE|SCRIPT|STYLE|TEXTAREA)(?=[ \t>]|$)/
 const RAW_HTML_CLOSE = /<\/(?:pre|script|style|textarea)>/i
 // Rest of a self-closing tag; the slash in <script src=a/> belongs to the value. The repeat limit bounds backtracking memory.
-const SELF_CLOSING_TAG_REST = /^(?:=>|"[^"]*"|'[^']*'|[^<>"']){0,10000}\/>(?<!=[^\s"'{}<>]*\/>)/
+const SELF_CLOSING_TAG_REST = /^(?:=>|"[^"]*"|'[^']*'|[^<>"']){0,10000}\/>(?<!=\s*[^\s"'{}<>]*\/>)/
 // Why: collecting a whole raw block just to inspect its opening tag doubles the scan time.
 const MAX_OPENING_TAG_LENGTH = 100_000
 // Lines that cannot be a setext heading's text: they open their own block.
@@ -64,7 +64,9 @@ function isRawHtmlClosed(lines: readonly string[], index: number, open: RegExpMa
     const tag = rest.match(sameTag)
     if (tag) {
       // A closer after a self-closing tag is example text, such as inside a code fence.
-      beforeTag += rest.slice(0, tag.index)
+      if (beforeTag.length < MAX_OPENING_TAG_LENGTH) {
+        beforeTag += rest.slice(0, tag.index)
+      }
       return tag[1] !== undefined && !SELF_CLOSING_TAG_REST.test(beforeTag)
     }
     if (next >= lines.length) {
