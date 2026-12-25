@@ -1,6 +1,5 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { resolveGitCommonDirectory } from '../../../shared/git/metadata/git-common-directory'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
@@ -88,13 +87,9 @@ async function readLooseRefFolders(
     return stored
   }
   for (const segment of segments) {
+    // Reftable repos keep a file at refs/heads, so this throws and the prefix stays as configured.
     const entries = await readdir(join(commonDir, 'refs', 'heads', ...stored), {
       withFileTypes: true
-    }).catch((error: unknown) => {
-      if (isDefinitiveAbsence(error)) {
-        return []
-      }
-      throw error
     })
     const folder = findStoredFolder(
       entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name),
