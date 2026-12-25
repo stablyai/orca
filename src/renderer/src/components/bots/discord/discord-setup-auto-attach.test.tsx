@@ -247,7 +247,7 @@ function OpenDiscordButton({ bot }: { bot: Bot }) {
 
 function newServerRows(): HTMLElement[] {
   const list = screen.getByText('New since your invite').parentElement!
-  return [...list.children].slice(1) as HTMLElement[]
+  return [...list.querySelectorAll<HTMLElement>(':scope > div')]
 }
 
 function newServerNames(): string[] {
