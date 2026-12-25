@@ -5,6 +5,7 @@ import {
   type CodexAccountSelectionTarget
 } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -62,7 +63,7 @@ export class LegacyWslAuthDrains {
             guestHomeLinuxPath,
             legacyPanePresent,
             resolveDestination: (runtimeAuthContents) =>
-              this.resolveDestination(distro, runtimeAuthContents)
+              this.resolveDestination(distro, runtimeAuthContents, Boolean(options.unknownError))
           },
           options
         )
@@ -93,8 +94,10 @@ export class LegacyWslAuthDrains {
       codexHome?: () => string | null
     }
   ): Promise<void> {
+    const { distro } = failed
     const { waitForSlowWslStart } = await import('../../legacy-wsl-auth-drain/slow-wsl-start-wait')
-    let { drainNeeded } = await waitForSlowWslStart(failed)
+    const waited = await waitForSlowWslStart(failed)
+    let { drainNeeded } = waited
     if (!drainNeeded) {
       const [{ runningLegacyWslRuntimeAuthDrain }, { LegacyWslInspectNotStartedError }] =
         await Promise.all([
@@ -113,11 +116,17 @@ export class LegacyWslAuthDrains {
     }
     failed.watch.signal.throwIfAborted()
     if (drainNeeded) {
+      const homes = (): unknown => [failed.codexHome?.(), this.accountHomeKeys(distro)]
+      const homesBefore = homes()
       await this.start(target, {
         throwOnFailure: true,
-        unknownError: failed.error,
+        ...(waited.startsAnyway ? {} : { unknownError: failed.error }),
         codexHome: failed.codexHome
       }).finally(() => failed.watch.signal.throwIfAborted())
+      if (!waited.startsAnyway && !isDeepStrictEqual(homes(), homesBefore)) {
+        // The login may have been moved past a home that came, or was selected, meanwhile.
+        throw new Error(errorMessage(failed.error))
+      }
     }
   }
 
@@ -154,26 +163,40 @@ export class LegacyWslAuthDrains {
     await Promise.all(drains)
   }
 
+  /** `strict`: whatever can't be read whole, or changed meanwhile, may own the login. */
   private async resolveDestination(
     distro: string,
-    runtimeAuthContents: string
+    runtimeAuthContents: string,
+    strict: boolean
   ): Promise<LegacyWslRuntimeAuthDestinationResult> {
     const accountHomes = this.accountHomes(distro)
+    const keysBefore = this.accountHomeKeys(distro)
     const accounts = accountHomes.map(({ account }) => account)
     const systemHome = getWslSystemCodexHomePath({ runtime: 'wsl', wslDistro: distro })
     const parsedSystemHome = systemHome ? parseWslUncPath(systemHome) : null
     let reads: WslCodexAuthRead[]
     try {
       const { readWslCodexAuths } = await import('./wsl-codex-auth-batch-reader')
-      reads = await readWslCodexAuths(distro, [
-        ...accountHomes.map(({ linuxPath }) => linuxPath),
-        ...(parsedSystemHome ? [parsedSystemHome.linuxPath] : [])
-      ])
+      reads = await readWslCodexAuths(
+        distro,
+        [
+          ...accountHomes.map(({ linuxPath }) => linuxPath),
+          ...(parsedSystemHome ? [parsedSystemHome.linuxPath] : [])
+        ],
+        strict
+      )
     } catch {
       reads = accountHomes.map(() => ({ kind: 'unreadable' }))
       if (parsedSystemHome) {
         reads.push({ kind: 'unreadable' })
       }
+    }
+    if (
+      strict &&
+      (!readCodexAuthIdentity(runtimeAuthContents) ||
+        !isDeepStrictEqual(this.accountHomeKeys(distro), keysBefore))
+    ) {
+      return null
     }
     const authReads = new Map<string, WslCodexAuthRead>(
       accountHomes.map(({ account }, index) => [account.id, reads[index] ?? { kind: 'unreadable' }])
@@ -197,17 +220,19 @@ export class LegacyWslAuthDrains {
       return null
     }
     const systemAuth = reads[accountHomes.length] ?? { kind: 'unreadable' }
-    // An account added meanwhile, or a login caught half-written, may still own it.
-    const settled =
-      isDeepStrictEqual(this.accountHomes(distro), accountHomes) &&
-      reads.every((read) => read.kind !== 'present' || readCodexAuthIdentity(read.contents))
-    const noMatch = settled ? 'no-matching-login' : null
+    const halfWritten = (read: WslCodexAuthRead): boolean =>
+      read.kind === 'present' && !readCodexAuthIdentity(read.contents)
+    const noMatch = strict && reads.some(halfWritten) ? null : 'no-matching-login'
     if (systemAuth.kind !== 'present') {
       return systemAuth.kind === 'missing' ? noMatch : null
     }
     return codexAuthMatchesSystemDefaultIdentity(runtimeAuthContents, systemAuth.contents)
       ? { authContents: systemAuth.contents, linuxHomePath: parsedSystemHome.linuxPath }
       : noMatch
+  }
+
+  private accountHomeKeys(distro: string): string[] {
+    return this.accountHomes(distro).map(({ account, linuxPath }) => `${account.id}\0${linuxPath}`)
   }
 
   private accountHomes(distro: string): { account: CodexManagedAccount; linuxPath: string }[] {

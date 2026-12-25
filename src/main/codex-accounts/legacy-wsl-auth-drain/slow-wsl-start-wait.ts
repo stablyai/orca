@@ -6,6 +6,7 @@ import {
 } from '../../../shared/terminal/pty/wsl-slow-start-notice'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import { noteKilledWslBoot, noteWslAnswered } from './killed-wsl-boot'
 import {
   LEGACY_WSL_AUTH_LOOK_ARGS,
   LEGACY_WSL_AUTH_LOOK_SCRIPT,
@@ -30,7 +31,7 @@ export async function waitForSlowWslStart(args: {
   distro: string
   guestHomeLinuxPath: string
   error: unknown
-}): Promise<{ drainNeeded: boolean }> {
+}): Promise<{ drainNeeded: boolean; startsAnyway: boolean }> {
   const { watch } = args
   const { paneKey, signal } = watch
   if (!(args.error instanceof LegacyWslInspectNotStartedError)) {
@@ -57,11 +58,19 @@ export async function waitForSlowWslStart(args: {
         maxOutputBytes: 1024,
         signal
       }).catch(() => null)
-      signal.throwIfAborted()
       const lines = result?.stdout.split(/\r?\n/) ?? []
+      if (lines.includes(WSL_ANSWERED)) {
+        noteWslAnswered(args.distro)
+      } else if (signal.aborted || result?.timedOut) {
+        noteKilledWslBoot(args.distro, 'wait')
+      }
+      signal.throwIfAborted()
       if (result && !result.timedOut && lines.includes(WSL_ANSWERED)) {
         // What the look can't see into counts as a login to move.
-        return { drainNeeded: result.code !== 0 || !lines.includes(NO_SIGN_IN) }
+        return {
+          drainNeeded: result.code !== 0 || !lines.includes(NO_SIGN_IN),
+          startsAnyway: args.error.startsAnyway
+        }
       }
       // A distro whose wsl.exe was killed while it booted refuses calls for some seconds.
       await delay(Math.min(1_000, Math.max(0, deadline - performance.now())), undefined, {

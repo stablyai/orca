@@ -37,6 +37,7 @@ vi.mock('../../host/full-window-broadcast-port', async (original) => ({
 
 const { waitForSlowWslStart } = await import('./slow-wsl-start-wait')
 const { watchPaneStart } = await import('./pane-start-watch')
+const { recentlyKilledWslBoot } = await import('./killed-wsl-boot')
 const { LegacyWslInspectNotStartedError } =
   await import('./legacy-wsl-runtime-auth-inspect-outcome')
 const { fenceExitClosedPane } =
@@ -73,14 +74,14 @@ it.skipIf(process.platform === 'win32')(
       return { code: status, timedOut: false, stdout }
     }
     const legacyHome = join(home, '.local/share/orca/codex-runtime-home/home')
-    expect(await startPane()).toEqual({ drainNeeded: false })
+    expect(await startPane()).toMatchObject({ drainNeeded: false })
     mkdirSync(join(legacyHome, '..'), { recursive: true })
     symlinkSync(join(home, 'gone'), legacyHome)
-    expect(await startPane()).toEqual({ drainNeeded: true })
+    expect(await startPane()).toMatchObject({ drainNeeded: true })
     rmSync(legacyHome)
     mkdirSync(legacyHome)
     writeFileSync(join(legacyHome, 'auth.json'), '{}')
-    expect(await startPane()).toEqual({ drainNeeded: true })
+    expect(await startPane()).toMatchObject({ drainNeeded: true })
   }
 )
 
@@ -92,12 +93,13 @@ const timedOut = { code: null, timedOut: true }
 /** Codex launches in panes of one distro whose first wsl.exe times out; `repeat` answers after that. */
 const slowLaunches = async (
   repeat: ReturnType<typeof wsl>[],
-  getSettings = () => createSettings()
+  getSettings = () => createSettings(),
+  first: Awaited<ReturnType<typeof wsl>>[] = [timedOut]
 ) => {
   setupRuntimeHomeTest()
   installFakeAppEnvironment({ getPath: () => testState.userDataDir })
   const scripts: string[] = []
-  const answers = [timedOut, 'ORCA_WSL_ANSWERED\nORCA_LEGACY_SIGN_IN_LEFT\n', ...repeat]
+  const answers = [...first, 'ORCA_WSL_ANSWERED\nORCA_LEGACY_SIGN_IN_LEFT\n', ...repeat]
   wsl = async ({ script }) => {
     scripts.push(script!)
     return answers[scripts.length - 1] ?? ''
@@ -205,7 +207,7 @@ it('starts a pane of another account whose shared drain refused the first pane',
   endLaunches()
 })
 
-it('refuses Codex when an account that may own the old login came during the read', async () => {
+it('refuses Codex when an account came while the login was matched to another home', async () => {
   let settings = createSettings()
   const read = Promise.withResolvers<string>()
   const { launch, scripts } = await slowLaunches(
@@ -215,31 +217,41 @@ it('refuses Codex when an account that may own the old login came during the rea
   const { outcome } = launch()
   await vi.waitFor(() => expect(scripts).toHaveLength(4))
   settings = withAccount('old')
-  read.resolve(`present:${login('current')}\n`)
+  read.resolve(`present:${login('old')}\n`)
   expect(await outcome).toContain('inspect failed (timeout)')
+  expect(scripts).toHaveLength(4)
   endLaunches()
 })
 
-it('waits when wsl.exe fails right after an inspect that was killed while WSL booted', async () => {
-  const failed = Promise.resolve({ code: 0xffffffff, timedOut: false })
-  const { launch } = await slowLaunches([
-    failed,
-    failed,
-    Promise.resolve('ORCA_WSL_ANSWERED\nORCA_NO_LEGACY_SIGN_IN\n')
-  ])
-  expect(await launch().outcome).toContain('inspect failed (timeout)')
-  const second = launch('tab:22222222-2222-4222-8222-222222222222')
-  expect(await second.outcome).toContain('starts')
-  expect(second.paneStartWatch.waited).toBe('start')
-  endLaunches()
-})
+const killed: ['inspect' | 'wait', string][] = [
+  // On main such a launch goes on without a check.
+  ['inspect', 'starts'],
+  // On main nothing would have killed the boot, and the inspect would have timed out.
+  ['wait', 'inspect failed']
+]
+it.each(killed)(
+  'waits when wsl.exe fails because the %s killed the WSL boot',
+  async (by, expected) => {
+    const { launch } = await slowLaunches(
+      [Promise.resolve(oldLogin), Promise.resolve(timedOut)],
+      undefined,
+      [{ code: 0xffffffff, timedOut: false }]
+    )
+    const { noteKilledWslBoot } = await import('./killed-wsl-boot')
+    noteKilledWslBoot('d', by)
+    const { outcome, paneStartWatch } = launch()
+    expect(await outcome).toContain(expected)
+    expect(paneStartWatch.waited).toBe('start')
+    endLaunches()
+  }
+)
 
 it('refuses a start asked for before the workspace slept, not one asked for after', async () => {
   const worktreeId = 'repo::/work/just-slept'
   wsl = async () => 'ORCA_WSL_ANSWERED\nORCA_NO_LEGACY_SIGN_IN\n'
   notifyWorkspaceSleep(worktreeId)
   await expect(startPane(worktreeId)).rejects.toThrow('was put to sleep')
-  expect(await startPane(worktreeId, Number.MAX_SAFE_INTEGER)).toEqual({ drainNeeded: false })
+  expect(await startPane(worktreeId, Number.MAX_SAFE_INTEGER)).toMatchObject({ drainNeeded: false })
 })
 
 const ends: [string, (worktreeId: string) => void, string][] = [
@@ -274,4 +286,5 @@ it.each(ends)('ends wsl.exe and refuses the start when %s', async (when, end, re
   end(worktreeId)
   await expect(waiting).rejects.toThrow(reason)
   expect(ended).toBe(true)
+  expect(recentlyKilledWslBoot('d')).toBe('wait')
 })

@@ -6,7 +6,9 @@ export type WslCodexAuthRead =
 
 export async function readWslCodexAuths(
   distro: string,
-  linuxHomePaths: readonly string[]
+  linuxHomePaths: readonly string[],
+  /** Trust no row of a clipped output: its last one can decode to a shorter login. */
+  wholeOnly = false
 ): Promise<WslCodexAuthRead[]> {
   if (linuxHomePaths.length === 0) {
     return []
@@ -19,7 +21,7 @@ export async function readWslCodexAuths(
     timeoutMs: 5_000,
     maxOutputBytes: 2 * 1024 * 1024
   })
-  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+  if (result.code !== 0 || result.timedOut || (wholeOnly && result.outputTruncated)) {
     return linuxHomePaths.map(() => ({ kind: 'unreadable' }))
   }
   const rows = result.stdout.split('\n')

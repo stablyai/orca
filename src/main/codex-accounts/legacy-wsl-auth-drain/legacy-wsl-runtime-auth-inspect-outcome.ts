@@ -36,7 +36,15 @@ export class LegacyWslAuthInspectUnavailableError extends Error {}
 export class LegacyWslKilledBootError extends LegacyWslAuthInspectUnavailableError {}
 
 /** WSL did not get as far as the inspect's first statement within its limit. */
-export class LegacyWslInspectNotStartedError extends Error {}
+export class LegacyWslInspectNotStartedError extends Error {
+  /** `startsAnyway`: without a wait this launch would have gone on, so an `unknown` never stops it. */
+  constructor(
+    message: string,
+    readonly startsAnyway = false
+  ) {
+    super(message)
+  }
+}
 
 /** With `unknownError`, a drain that can't rule out an older login refuses; else it is only logged. */
 export function refuseUnknown(
@@ -61,8 +69,8 @@ export function refuseUnknown(
       if (!unavailable) {
         throw error
       }
-      if (paneStartWatch && error instanceof LegacyWslKilledBootError) {
-        throw new LegacyWslInspectNotStartedError(error.message)
+      if (error instanceof LegacyWslKilledBootError && paneStartWatch?.signal.aborted === false) {
+        throw new LegacyWslInspectNotStartedError(error.message, true)
       }
       console.warn('[codex-wsl-auth-drain] Legacy runtime auth drain deferred:', error.message)
     }
