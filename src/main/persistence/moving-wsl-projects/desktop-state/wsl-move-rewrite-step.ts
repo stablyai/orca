@@ -9,7 +9,10 @@ import {
   listWslMoveCutovers,
   writeWslMoveCutover
 } from '../cutover-recovery/wsl-move-cutover-journal'
-import type { WslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite-stores'
+import {
+  wslMoveUnflushedSeeds,
+  type WslMoveDesktopRewriteContext
+} from './wsl-move-desktop-rewrite-stores'
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
 
@@ -44,8 +47,14 @@ export function wslMoveDesktopRewriteContext(
   userDataPath: string,
   cutover: Readonly<WslMoveCutover>
 ): WslMoveDesktopRewriteContext {
+  const unflushed = wslMoveUnflushedSeeds.get(cutover.migrationId)
   return {
-    cutover,
+    cutover: unflushed
+      ? {
+          ...cutover,
+          seededHostWorkspaceIds: [...(cutover.seededHostWorkspaceIds ?? []), ...unflushed]
+        }
+      : cutover,
     rewritePath: createUncToLinuxPathRewriter(
       cutover.manifest.source.distro,
       wslMoveRewriteDrives(cutover),
@@ -80,6 +89,21 @@ function recordSeededHostWorkspaces(
     seededHostWorkspaceIds: [...recorded, ...added],
     updatedAt: new Date().toISOString()
   })
+}
+
+/** For a run whose flush comes later: a crash before it must seed again, a closed tab must not. */
+export function rememberUnflushedSeeds(migrationId: string, workspaceIds: readonly string[]): void {
+  const before = wslMoveUnflushedSeeds.get(migrationId) ?? []
+  wslMoveUnflushedSeeds.set(migrationId, [...before, ...workspaceIds])
+}
+
+/** Only once a profile flush that began after them resolved. */
+export function recordFlushedSeeds(userDataPath: string, migrationId: string): void {
+  const workspaceIds = wslMoveUnflushedSeeds.get(migrationId)
+  if (workspaceIds) {
+    recordSeededHostWorkspaces(userDataPath, migrationId, workspaceIds)
+    wslMoveUnflushedSeeds.delete(migrationId)
+  }
 }
 
 /** Read the current ledger so concurrent acknowledgements cannot be overwritten. */

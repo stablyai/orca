@@ -94,7 +94,8 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
         new Set(context.cutover.seededHostWorkspaceIds)
       )
       if (seeded.length > 0) {
-        // Recorded before the flush: a crash may then lose the seed, but never revives a closed tab.
+        // After a commit this is on disk before the flush: a crash may lose the seed, but never
+        // revives a closed tab. A late pass records it after the flush.
         context.recordSeededHostWorkspaceIds(seeded)
       }
     },

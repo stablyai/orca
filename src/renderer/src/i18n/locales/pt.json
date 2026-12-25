@@ -30823,7 +30823,7 @@
       "hostNotWslLaunched": "O servidor do Orca em {{distro}} não foi iniciado como host WSL (geralmente foi um host SSH desta distro que o iniciou), então ele não pode receber estes projetos. Atualizar não vai ajudar. Escolha Reiniciar como host WSL no host {{distro}} nas Configurações e tente novamente.",
       "mappedDriveUnverifiable": "O Orca não conseguiu verificar a letra de unidade em que alguns projetos estão salvos. Confirme que a unidade está conectada e tente novamente.",
       "nothingMovable": "Nenhum destes projetos pode ser movido para o host {{distro}} ainda. Cada um informa o motivo.",
-      "unsavedTextNotKept": "Nada foi movido, porque a movimentação não conseguiria manter as alterações não salvas dos arquivos abaixo. Salve ou desfaça essas alterações e tente novamente. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações.",
+      "unsavedTextNotKept": "Nada foi movido, porque a movimentação não conseguiria manter as alterações não salvas dos arquivos abaixo. Salve ou desfaça essas alterações e tente novamente. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações. Reiniciar o Orca também permite iniciar a movimentação, mas pode descartar essas alterações.",
       "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente."
     },
     "step": {

@@ -145,7 +145,7 @@ export function wslMoveRefusalMessage(
       if (refusal.detail === 'unsaved-text-not-kept') {
         return t(
           'wslMove.refusal.unsavedTextNotKept',
-          'Nothing was moved, because the move could not keep the unsaved changes in the files below. Save or undo those changes, then try again. If a file is not open, reopen the changes view where you edited it, such as All Changes.'
+          'Nothing was moved, because the move could not keep the unsaved changes in the files below. Save or undo those changes, then try again. If a file is not open, reopen the changes view where you edited it, such as All Changes. Restarting Orca also lets the move start, but can discard these changes.'
         )
       }
       return t(

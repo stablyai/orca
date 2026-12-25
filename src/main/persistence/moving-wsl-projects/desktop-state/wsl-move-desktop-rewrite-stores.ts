@@ -8,7 +8,7 @@ export type WslMoveDesktopRewriteContext = {
   cutover: Readonly<WslMoveCutover>
   rewritePath: OrcadMigrationPathRewriter
   destinationHostId: `runtime:${string}`
-  /** Durable before it returns; `cutover.seededHostWorkspaceIds` holds what earlier runs recorded. */
+  /** `cutover.seededHostWorkspaceIds` holds what earlier runs handed over. */
   recordSeededHostWorkspaceIds: (workspaceIds: readonly string[]) => void
 }
 
@@ -50,6 +50,8 @@ const STORE_ID_PATTERN = /^[A-Za-z0-9:._-]{1,128}$/
 const MAX_STORES = 256
 
 const stores: WslMoveDesktopRewriteStore[] = []
+/** By move: seeds in the profile that no flush has put on disk yet. A restart drops both. */
+export const wslMoveUnflushedSeeds = new Map<string, readonly string[]>()
 let registryComplete = false
 
 // A failed lazy startup must leave the journal pending and the same store IDs free for retry.
@@ -108,5 +110,6 @@ export function pendingWslMoveDesktopRewriteStores(
 
 export function resetWslMoveDesktopRewriteStoresForTests(): void {
   stores.length = 0
+  wslMoveUnflushedSeeds.clear()
   registryComplete = false
 }

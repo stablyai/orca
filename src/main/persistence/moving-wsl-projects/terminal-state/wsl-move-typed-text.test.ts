@@ -135,11 +135,11 @@ beforeEach(async () => {
     session(file(MOVING, 'a.md', 'old'), file(MOVING, 'b.md'), file(STAYING, 'c.md', 'old'))
   )
 })
-afterEach(() => {
+afterEach(async () => {
   settleWslMoveWindowWriteHoldForCommit('m1', false)
   resetWslMoveDesktopRewriteStoresForTests()
   loadWslMoveFence(join(root, 'none'))
-  closeTestStores()
+  await closeTestStores()
   rmSync(root, { recursive: true, force: true })
 })
 

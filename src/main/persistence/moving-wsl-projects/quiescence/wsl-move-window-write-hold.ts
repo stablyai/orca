@@ -37,6 +37,8 @@ export type WslMoveReloadableWindow = {
 
 let held = false
 let reloadOwed = false
+// Reloads decided but not called yet: until then nobody else may unlock or lift the hold.
+let queuedReloads = 0
 // The store is newer than a window that saved before it: not even its unsaved text may be saved.
 let rewritten = false
 // The windows take input, so they may hold text newer than their last locked save.
@@ -104,7 +106,7 @@ function unlockWindows(): void {
 
 /** Input is back, unless a commit or a reload that is owed needs the windows locked; both end the lock. */
 export function unlockWslMoveWindows(): void {
-  if (commits.size === 0 && !reloadOwed) {
+  if (commits.size === 0 && !reloadOwed && queuedReloads === 0) {
     unlockWindows()
   }
 }
@@ -246,7 +248,7 @@ export function settleWslMoveWindowWriteHoldForCommit(
   }
   if (reloadOwed) {
     saveAndReloadHeldWindows()
-  } else {
+  } else if (queuedReloads === 0) {
     held = false
     unlockWindows()
   }
@@ -307,18 +309,16 @@ function reloadHeldWindows(onReloaded: () => void = () => {}): void {
   } catch (error) {
     console.warn('[wsl-move] Could not pick the view the reload opens on:', error)
   }
-  const windows = checkedPages ? [...checkedPages.keys()] : openWindows()
-  const leavesSome = checkedPages !== null
+  const checked = checkedPages
+  const windows = checked ? [...checked.keys()] : openWindows()
   checkedPages = null
   const loading = new Set(windows)
   const lift = (): void => {
     held = commitRequested() || reloadOwed
     rewritten = reloadOwed
     typing = true
-    if (leavesSome) {
-      // A window opened since the rewrite does not reload, but a later lock may have reached it.
-      unlockWslMoveWindows()
-    }
+    // A window opened since does not reload, but a later lock may have reached it.
+    unlockWslMoveWindows()
     onReloaded()
   }
   if (loading.size === 0) {
@@ -339,9 +339,12 @@ function reloadHeldWindows(onReloaded: () => void = () => {}): void {
     })
   }
   // After the caller's reply reaches the renderer, so its awaited call settles first.
+  queuedReloads += 1
   setImmediate(() => {
+    queuedReloads -= 1
     for (const window of windows) {
-      if (!window.isDestroyed()) {
+      // A page replaced since the snapshot is new, and its own load lifts the hold.
+      if (!window.isDestroyed() && (!checked || checked.has(window))) {
         window.reload()
       }
     }

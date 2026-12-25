@@ -1,6 +1,6 @@
 // A committed move whose window steps failed tries them again later, over windows the user types in.
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain, type WebContents } from 'electron'
@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/wsl-move/wsl-move-typing-lock'
 import { ORCAD_MIGRATION_DORMANT_STATE_VERSION } from '../../../../shared/orcad-migration/orcad-migration-dormant-state-validation'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { wslMoveReloadableWindow } from '../../../ipc/wsl/wsl-move-reloadable-window'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
@@ -23,6 +24,7 @@ import {
   isWslMoveWindowWriteHeld,
   lockWslMoveWindowsForCommit,
   setWslMoveReloadableWindows,
+  setWslMoveReloadLanding,
   settleWslMoveWindowWriteHoldForCommit,
   unlockWslMoveWindows
 } from '../quiescence/wsl-move-window-write-hold'
@@ -108,19 +110,7 @@ const seen = () => [main.state, second.state].map(({ locked, reloads }) => ({ lo
 
 const both = (state: { locked: boolean; reloads: number }) => [state, state]
 
-beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), 'wsl-move-late-'))
-  testState.dir = root
-  store = await createStore()
-  main = fakeWindow()
-  second = fakeWindow()
-  open = [main, second]
-  // As in the app: every call wraps the windows anew.
-  setWslMoveReloadableWindows(() => open.map(({ contents }) => wslMoveReloadableWindow(contents)))
-  onFlush = async () => {
-    onFlush = async () => {}
-    throw new Error('disk full')
-  }
+const registerSteps = (): void => {
   initializeWslMoveDesktopRewriteStores(() => {
     registerWslMoveMainRewriteStores({
       getUI: () => store.getUI(),
@@ -135,11 +125,28 @@ beforeEach(async () => {
     })
     registerWslMoveLocalAutomationsStore(store, root)
   })
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wsl-move-late-'))
+  testState.dir = root
+  store = await createStore()
+  main = fakeWindow()
+  second = fakeWindow()
+  open = [main, second]
+  // As in the app: every call wraps the windows anew.
+  setWslMoveReloadableWindows(() => open.map(({ contents }) => wslMoveReloadableWindow(contents)))
+  onFlush = async () => {
+    onFlush = async () => {}
+    throw new Error('disk full')
+  }
+  registerSteps()
   seedWslMoveCutover(root, wslMoveCutoverFixture('m1', 'destination-committed'))
 })
 afterEach(async () => {
   settleWslMoveWindowWriteHoldForCommit('m1', false)
   setWslMoveReloadableWindows(() => [])
+  setWslMoveReloadLanding(() => {})
   resetWslMoveDesktopRewriteStoresForTests()
   await closeTestStores()
   rmSync(root, { recursive: true, force: true })
@@ -156,12 +163,12 @@ it.each([
     phase: 'destination-committed',
     rewrittenStores: ['local-automations']
   })
-  expect(seen()).toEqual(both({ locked: false, reloads: 0 }))
+  expect(seen()).toEqual(both({ locked: false, reloads: 1 }))
   const { locks: before } = second.state
 
   Object.assign(second.state, problem)
   await pass()
-  expect(seen()).toEqual(both({ locked: false, reloads: 0 }))
+  expect(seen()).toEqual(both({ locked: false, reloads: 1 }))
   expect(second.state.locks - before).toBe(locks)
   expect(journal()).toEqual({
     phase: 'destination-committed',
@@ -170,14 +177,17 @@ it.each([
 
   Object.assign(second.state, { saves: true, unsaved: [], loading: false })
   await pass()
-  expect(seen()).toEqual(both({ locked: false, reloads: 1 }))
+  expect(seen()).toEqual(both({ locked: false, reloads: 2 }))
   expect(journal()).toEqual({
     phase: 'client-rewritten',
     rewrittenStores: ['local-automations', ...WINDOW_STEPS]
   })
 })
 
-it('records no seeded tabs while the profile cannot be written', async () => {
+it.each([
+  ['seeds the tabs again when Orca exits at', true],
+  ['keeps a tab closed that the user closes after', false]
+])('%s a failed flush', async (_what, exits) => {
   const worktreeId = 'repo-1::/home/dev/repo-1'
   const file = { filePath: '/home/dev/repo-1/a.ts', relativePath: 'a.ts', language: 'typescript' }
   const workspaceSession = {
@@ -199,13 +209,35 @@ it('records no seeded tabs while the profile cannot be written', async () => {
     root,
     wslMoveCutoverFixture('m2', 'destination-committed', {}, scope, dormantState, 'Debian')
   )
-  const seeded = () =>
-    listWslMoveCutovers(root).find(({ migrationId }) => migrationId === 'm2')
-      ?.seededHostWorkspaceIds ?? []
+  const m2 = () => listWslMoveCutovers(root).find(({ migrationId }) => migrationId === 'm2')
+  const seeded = () => m2()?.seededHostWorkspaceIds ?? []
+  const hostId = toRuntimeExecutionHostId(m2()?.destinationEnvironmentId ?? '')
+  const tabs = () =>
+    store.getWorkspaceSession(hostId).openFilesByWorktree?.[worktreeId]?.map((t) => t.relativePath)
+  const atExit = `${root}-at-exit`
+  onFlush = async () => {
+    onFlush = async () => {}
+    cpSync(root, atExit, { recursive: true })
+    throw new Error('disk full')
+  }
   await pass()
+  expect(tabs()).toEqual(['a.ts'])
   expect(seeded()).toEqual([])
-  expect(seen()).toEqual(both({ locked: false, reloads: 0 }))
+
+  if (exits) {
+    await closeTestStores()
+    rmSync(root, { recursive: true })
+    renameSync(atExit, root)
+    resetWslMoveDesktopRewriteStoresForTests()
+    store = await createStore()
+    expect(tabs()).toBeUndefined()
+    registerSteps()
+  } else {
+    rmSync(atExit, { recursive: true })
+    store.setWorkspaceSession(getDefaultWorkspaceSession(), hostId)
+  }
   await pass()
+  expect(tabs()).toEqual(exits ? ['a.ts'] : undefined)
   expect(seeded()).toEqual([worktreeId])
 })
 
@@ -214,7 +246,7 @@ it('leaves windows locked for another commit alone, and goes on in the pass of i
   await lockWslMoveWindowsForCommit('m2')
   await runWslMoveDesktopRewritePass({ userDataPath: root })
   expect(journal().rewrittenStores).toEqual(['local-automations'])
-  expect(seen()).toEqual(both({ locked: true, reloads: 0 }))
+  expect(seen()).toEqual(both({ locked: true, reloads: 1 }))
   settleWslMoveWindowWriteHoldForCommit('m2', false)
 
   await lockWslMoveWindowsForCommit('m1')
@@ -223,25 +255,31 @@ it('leaves windows locked for another commit alone, and goes on in the pass of i
   settleWslMoveWindowWriteHoldForCommit('m1', true)
   await expect.poll(isWslMoveWindowWriteHeld).toBe(false)
   expect(journal().phase).toBe('client-rewritten')
-  expect(seen()).toEqual(both({ locked: false, reloads: 1 }))
+  expect(seen()).toEqual(both({ locked: false, reloads: 2 }))
 })
 
 it('reloads only pages it locked: not one opened or replaced since the rewrite', async () => {
   const opened = fakeWindow()
-  const afterRewrite = async () => {
-    onFlush = async () => {}
+  const replacedLast = fakeWindow()
+  open.push(replacedLast)
+  onFlush = async () => {
     open.push(opened)
     second.load()
     // What a give-back that stops here does.
     unlockWslMoveWindows()
     expect(main.state.locked).toBe(true)
   }
-  // The first flush comes before the rewrite.
-  onFlush = async () => {
-    onFlush = afterRewrite
-  }
+  let lockedUntilReload = false
+  setWslMoveReloadLanding(() =>
+    queueMicrotask(() => {
+      replacedLast.load()
+      unlockWslMoveWindows()
+      lockedUntilReload = main.state.locked && main.state.reloads === 0
+    })
+  )
   await pass()
-  expect(open.map(({ state }) => state.reloads)).toEqual([1, 0, 0])
+  expect(lockedUntilReload).toBe(true)
+  expect(open.map(({ state }) => state.reloads)).toEqual([1, 0, 0, 0])
   expect(journal().phase).toBe('client-rewritten')
 })
 

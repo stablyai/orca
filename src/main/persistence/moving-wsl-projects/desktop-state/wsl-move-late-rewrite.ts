@@ -8,12 +8,15 @@ import {
 import { unsavedFilesReloadLoses } from '../terminal-state/wsl-move-unsaved-text'
 import {
   pendingWslMoveDesktopRewriteStores,
+  wslMoveUnflushedSeeds,
   type WslMoveWindowStateStore
 } from './wsl-move-desktop-rewrite-stores'
 import {
   keepSavedTextIfPossible,
   readCommittedCutover,
+  recordFlushedSeeds,
   recordStoreRewritten,
+  rememberUnflushedSeeds,
   storeTimeoutOf,
   withStoreTimeout,
   wslMoveDesktopRewriteContext,
@@ -37,53 +40,65 @@ export async function rewriteWindowStateLate(
   warn: (message: string) => void
 ): Promise<void> {
   const { userDataPath } = options
-  const readWindowStores = (id: string) =>
+  const pending = migrationIds.flatMap((id) =>
     pendingWindowStores(readCommittedCutover(userDataPath, id))
-  const [first] = migrationIds.flatMap(readWindowStores)
+  )
+  const [first] = pending
   if (!first) {
     return
   }
-  // The seed is recorded before its flush, so a profile that cannot be written must stop it first.
-  await withStoreTimeout(() => first.flush(), storeTimeoutOf(options), 'profile flush')
+  const forEachMove = (step: (migrationId: string) => void): void => {
+    for (const migrationId of migrationIds) {
+      try {
+        step(migrationId)
+      } catch (error) {
+        warn(`[wsl-move] Desktop rewrite of move ${migrationId} paused: ${errorMessage(error)}`)
+      }
+    }
+  }
+  const flushAndRecordSeeds = async (stores: readonly WslMoveWindowStateStore[]) => {
+    // They share the profile's flush, so this is one write.
+    for (const flush of new Set(stores.map((store) => store.flush))) {
+      await withStoreTimeout(flush, storeTimeoutOf(options), 'profile flush')
+    }
+    forEachMove((migrationId) => recordFlushedSeeds(userDataPath, migrationId))
+  }
+  // Seeds of a pass whose flush failed: these steps may wait long, so they are not left to the end.
+  if (migrationIds.some((id) => wslMoveUnflushedSeeds.has(id))) {
+    await flushAndRecordSeeds(pending)
+  }
   const written: { migrationId: string; store: WslMoveWindowStateStore }[] = []
   const rewrote = await rewriteWithWslMoveWindowsLocked(
     (files) => unsavedFilesReloadLoses(files, first.windowState()).length === 0,
-    () => {
-      for (const migrationId of migrationIds) {
-        try {
-          const cutover = readCommittedCutover(userDataPath, migrationId)
-          const stores = pendingWindowStores(cutover)
-          if (!cutover || stores.length === 0) {
-            continue
-          }
-          keepSavedTextIfPossible(cutover)
-          for (const store of stores) {
-            store.run(wslMoveDesktopRewriteContext(userDataPath, cutover))
-            written.push({ migrationId, store })
-          }
-        } catch (error) {
-          warn(`[wsl-move] Desktop rewrite of move ${migrationId} paused: ${errorMessage(error)}`)
+    () =>
+      forEachMove((migrationId) => {
+        const cutover = readCommittedCutover(userDataPath, migrationId)
+        const stores = pendingWindowStores(cutover)
+        if (!cutover || stores.length === 0) {
+          return
         }
-      }
-    }
+        keepSavedTextIfPossible(cutover)
+        for (const store of stores) {
+          store.run({
+            ...wslMoveDesktopRewriteContext(userDataPath, cutover),
+            recordSeededHostWorkspaceIds: (ids) => rememberUnflushedSeeds(migrationId, ids)
+          })
+          written.push({ migrationId, store })
+        }
+      })
   )
   if (!rewrote) {
     warn('[wsl-move] Desktop rewrite waits: reloading the windows now could lose text')
     return
   }
-  const paused = new Set<string>()
-  for (const { migrationId, store } of written) {
-    if (paused.has(migrationId)) {
-      continue
-    }
-    try {
-      await withStoreTimeout(() => store.flush(), storeTimeoutOf(options), `${store.id} flush`)
-      recordStoreRewritten(userDataPath, migrationId, store.id)
-    } catch (error) {
-      // Its other steps wait for the next pass; the other moves still finish.
-      paused.add(migrationId)
-      warn(`[wsl-move] Desktop rewrite of move ${migrationId} paused: ${errorMessage(error)}`)
-    }
+  try {
+    await flushAndRecordSeeds(written.map(({ store }) => store))
+    forEachMove((migrationId) => {
+      for (const { store } of written.filter((entry) => entry.migrationId === migrationId)) {
+        recordStoreRewritten(userDataPath, migrationId, store.id)
+      }
+    })
+  } finally {
+    reloadWslMoveWindowsAfterLateRewrite()
   }
-  reloadWslMoveWindowsAfterLateRewrite()
 }
