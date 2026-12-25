@@ -5,7 +5,8 @@ import { assertBotGroupSessionAccess } from '../../../bots/bot-group-session-acc
 import { CancelParams } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   requireStructuredCleanupHost,
-  structuredCallerFor as callerFor
+  structuredCallerFor,
+  structuredSendCallerFor
 } from './structured-sessions/creation/structured-agent-session-gate'
 
 /** Stops a session's turn; a bot group's member session only for a caller in its group. */
@@ -16,7 +17,8 @@ export const STRUCTURED_AGENT_SESSION_CANCEL_METHOD = defineMethod({
   params: CancelParams,
   handler: async (params, ctx) => {
     assertBotGroupSessionAccess(ctx.runtime, params.envelope.sessionId)
-    return requireStructuredCleanupHost(ctx).cancel(callerFor(ctx), params, {
+    const caller = params.endForSwitch ? structuredSendCallerFor(ctx) : structuredCallerFor(ctx)
+    return requireStructuredCleanupHost(ctx).cancel(caller, params, {
       // A group room shows no task strip, so nothing there could stop a spared task.
       sparesListedTasks: !isBotGroupMemberSession(params.envelope.sessionId)
     })

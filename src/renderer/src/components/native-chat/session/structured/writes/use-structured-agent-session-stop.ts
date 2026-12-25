@@ -1,4 +1,4 @@
-import type { ReviewedCommand } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
+import type { ReviewedSwitch } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCancelResult } from '../../../../../../../shared/agent-session/agent-session-wire'
 import { useStructuredAgentSessionHostStopsConversation } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -7,14 +7,21 @@ import type { StructuredAgentSessionMutate } from './use-structured-agent-sessio
 import { useStructuredAgentSessionStopPress } from './use-structured-agent-session-stop-press'
 import type { useStructuredAgentSessionTransportState } from '../use-structured-agent-session-transport-state'
 
-export function structuredAgentSessionBackgroundTaskStop(mutate: StructuredAgentSessionMutate) {
-  return (taskId?: string, reviewedCommand?: ReviewedCommand) =>
-    mutate<AgentSessionCancelResult>('agentSession.cancel', 'agentSession.cancel', {
-      turnId: 'background-tasks',
-      scope: 'background-tasks',
-      ...(taskId ? { taskId } : {}),
-      ...(reviewedCommand ? { reviewedCommand } : {})
-    })
+export function structuredSessionTaskActions(mutate: StructuredAgentSessionMutate) {
+  return {
+    endForSwitch: (endForSwitch: ReviewedSwitch) =>
+      mutate<AgentSessionCancelResult>('agentSession.cancel', 'agentSession.cancel', {
+        turnId: 'queued-switch',
+        scope: 'background-tasks',
+        endForSwitch
+      }),
+    stopBackgroundTask: (taskId?: string) =>
+      mutate<AgentSessionCancelResult>('agentSession.cancel', 'agentSession.cancel', {
+        turnId: 'background-tasks',
+        scope: 'background-tasks',
+        ...(taskId ? { taskId } : {})
+      })
+  }
 }
 
 /** This session's Stop: whether the chat reads "Stopping…", and the request itself. */

@@ -38,6 +38,7 @@ import {
   type StructuredAgentSessionCancelRequest
 } from './structured-agent-session-mutation-plans'
 import { promptPlan } from './structured-agent-session-prompt-plan'
+import { endRuntimeForQueuedSwitch } from './structured-agent-session-end-for-switch'
 import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import {
@@ -143,6 +144,9 @@ export function cancelStructuredAgentSessionTurn(
   params: StructuredAgentSessionCancelRequest,
   surface: ChatStopSurface = {}
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
+  if (params.endForSwitch) {
+    return endRuntimeForQueuedSwitch(context, caller, params, params.endForSwitch)
+  }
   if (params.scope) {
     const { sessionId } = params.envelope
     noteBackgroundStopRequested(sessionId)

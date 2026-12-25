@@ -16,6 +16,10 @@ export type AgentSessionBackgroundTaskStops = {
   supportsStopAll: boolean
   /** Interrupting a turn leaves running background tasks alone. */
   turnStopSparesTasks?: boolean
+  /** A schedule lives with this process and is not among the reviewable commands. */
+  hasLiveSchedule?: boolean
+  /** Only providers that can retire this chat independently opt in, for this acquisition. */
+  switchGeneration?: string
 }
 
 /** Offer targeted Stop only for live, stoppable children with provider IDs; admission uses the same rule. */
@@ -24,40 +28,34 @@ export function agentChildWorkViewOffersStop(view: AgentChildWorkView): boolean 
 }
 
 export type ReviewedCommand = {
-  runtimeFence: number
   childWorkId: string
   invocation: AgentChildWorkInvocationFence
+}
+
+export const MAX_SWITCH_COMMANDS = 128
+
+/** An explicit decision to retire the source runtime for one unchanged queued message. */
+export type ReviewedSwitch = {
+  runtimeFence: number
+  sourceGeneration: string
+  messageId: string
+  bodyFingerprint: string
+  targetAgent: string
+  commands: (ReviewedCommand & { providerId: string })[]
 }
 
 /** Target taskId, or all children offered targeted Stop when no taskId is given. */
 export function agentChildWorkStopTargets(
   views: readonly AgentChildWorkView[] | undefined,
-  taskId?: string,
-  reviewed?: ReviewedCommand
+  taskId?: string
 ): (AgentChildWorkView & { providerId: string })[] {
-  const targets = (views ?? []).flatMap((view) =>
+  return (views ?? []).flatMap((view) =>
     agentChildWorkViewOffersStop(view) &&
     view.providerId !== undefined &&
     (taskId === undefined || view.providerId === taskId)
       ? [{ ...view, providerId: view.providerId }]
       : []
   )
-  if (!reviewed) {
-    return targets
-  }
-  // A provider can reuse a handle before the replacement reaches the reviewing client.
-  const [target] = targets
-  return taskId !== undefined &&
-    targets.length === 1 &&
-    target.kind === 'command' &&
-    !target.parentChildWorkId &&
-    !isAgentChildWork(target) &&
-    isLiveChildWork(target) &&
-    target.id === reviewed.childWorkId &&
-    target.invocation.invocationId === reviewed.invocation.invocationId &&
-    target.invocation.generation === reviewed.invocation.generation
-    ? targets
-    : []
 }
 
 /** Provider-accepted Stop; outcome describes the captured run when reported, including already finished runs. */
@@ -87,4 +85,36 @@ export function agentChildWorkStopEvidence(
         ]
       : []
   })
+}
+
+/** The confirmation covers the complete set of named, top-level live commands. */
+export function switchCommandRoster(views: readonly AgentChildWorkView[] | undefined) {
+  const commands: {
+    childWorkId: string
+    providerId: string
+    label: string
+    invocation: AgentChildWorkInvocationFence
+  }[] = []
+  const ids = new Set<string>()
+  for (const child of views ?? []) {
+    if (!isLiveChildWork(child)) {
+      continue
+    }
+    const { providerId, invocation } = child
+    const label = child.description?.trim() || child.name?.trim()
+    if (
+      child.kind !== 'command' ||
+      isAgentChildWork(child) ||
+      child.parentChildWorkId ||
+      !agentChildWorkViewOffersStop(child) ||
+      !providerId ||
+      !label ||
+      ids.has(providerId)
+    ) {
+      return null
+    }
+    ids.add(providerId)
+    commands.push({ childWorkId: child.id, providerId, label, invocation })
+  }
+  return commands.length ? commands : null
 }

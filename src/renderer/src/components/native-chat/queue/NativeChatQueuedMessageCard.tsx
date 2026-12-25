@@ -313,7 +313,11 @@ export function NativeChatQueuedMessageCard({
           {/* Every row keeps its own Steer at rest, since each sends that one message. A command
               never steers: its Send shows only while the agent is idle. */}
           {switchRecovery && !busy && !steerHeld ? (
-            <NativeChatQueuedSwitchCommands recovery={switchRecovery} onDelete={onDelete} />
+            <NativeChatQueuedSwitchCommands
+              card={card}
+              recovery={switchRecovery}
+              onDelete={onDelete}
+            />
           ) : queuedMessageCardOffersSend(card, agentWorking) ? (
             <QueuedMessageSendButton
               sendNow={sendNow}

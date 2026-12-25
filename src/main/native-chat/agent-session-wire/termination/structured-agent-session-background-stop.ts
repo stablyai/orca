@@ -1,8 +1,7 @@
 import {
   agentChildWorkStopEvidence,
-  type ReviewedCommand,
   type AgentChildWorkStopAcknowledgement
-} from '#shared/agent-status/child-work/agent-child-work-stop-targets'
+} from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { CapturedChildWorkStops } from '../observations/structured-agent-session-status-ownership'
@@ -10,7 +9,6 @@ import type { AgentSessionTurnContext } from '../operations/structured-agent-ses
 
 export type StructuredAgentSessionBackgroundStopInput = {
   taskId?: string
-  reviewedCommand?: ReviewedCommand
   childWork?: () => readonly AgentChildWorkView[] | undefined
   /** Record accepted-stop evidence without throwing or failing the Stop. */
   acknowledgeStops?: (evidence: AgentChildWorkEvidence[]) => void
@@ -30,7 +28,6 @@ export async function stopStructuredAgentSessionBackgroundWork(
     targets: readonly (AgentChildWorkView & { providerId: string })[]
     /** Recheck captured runtime lifetime before sending each listed ID. */
     targetCurrent?: (handleId: string) => boolean
-    requireImmediate?: true
     unlisted?: { stop: () => Promise<void> }
     unreadable?: true
   },
@@ -50,8 +47,6 @@ export async function stopStructuredAgentSessionBackgroundWork(
             sessionId: ctx.sessionId,
             fence: ctx.fence,
             taskIds: targets.map((target) => target.providerId),
-            ...(targetCurrent ? { targetCurrent } : {}),
-            ...(input.requireImmediate ? { requireImmediate: true } : {}),
             acknowledge: (acknowledgement) => void acknowledged.push(acknowledgement)
           })
           // Preserve earlier acknowledgements even if the batch later fails.

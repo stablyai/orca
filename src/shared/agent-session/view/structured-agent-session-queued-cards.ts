@@ -75,6 +75,7 @@ export type QueuedMessageCard = Pick<
   /** The agent this card will run on, when it differs from the one running before it. */
   switchesTo?: string
   waitsForBackgroundTasks?: true
+  switchBody?: AgentSessionQueuedMessage['body']
   /** Targets another agent than the chat currently runs; it never steers into a running turn. */
   targetsOtherAgent?: true
   /** This message cannot use the running agent's non-interrupting steering command. */
@@ -154,16 +155,13 @@ export function projectQueuedMessageCards(
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
     const targetsOtherAgent = switchesAgent(message.targetAgent, session.chatAgent)
-    let switchesTo: string | undefined
-    if (message.targetAgent) {
-      // Returned/paused cards will not auto-drain ahead of waiting cards, so compare them against chatAgent without advancing the cursor.
-      const priorAgent = resumeEligible ? agent : session.chatAgent
-      if (priorAgent !== undefined && message.targetAgent !== priorAgent) {
-        switchesTo = message.targetAgent
-      }
-      if (resumeEligible) {
-        agent = message.targetAgent
-      }
+    // Returned or paused cards cannot advance the agent for later messages.
+    const priorAgent = resumeEligible ? agent : session.chatAgent
+    const switchesTo = switchesAgent(message.targetAgent, priorAgent)
+      ? message.targetAgent
+      : undefined
+    if (resumeEligible && message.targetAgent) {
+      agent = message.targetAgent
     }
     const hold: QueuedMessageCardHold =
       message.state === 'returned'
@@ -210,6 +208,9 @@ export function projectQueuedMessageCards(
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
       ...(taskWait ? { waitsForBackgroundTasks: true as const } : {}),
+      ...(taskWait && !from && !message.unattended && !message.body.origin && !message.body.command
+        ? { switchBody: message.body }
+        : {}),
       ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),

@@ -1,31 +1,22 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { ForwardedProviderInput } from '../../provider-process/provider-input-readiness'
-import { RelayedProviderInput } from '../../provider-relay/relayed-provider-input'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ClaudeControlRequestTimeoutError,
   createClaudeControlSurface
 } from '../sdk-transport/claude-agent-sdk-control-requests'
-import { stopCurrentClaudeBackgroundTasks } from '../structured/turns/claude-structured-control-actions'
 import { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
 
 type Line = Record<string, unknown> & { request_id?: string; request?: Record<string, unknown> }
 
 /** A real SDK query over a stand-in child: every line it writes, answered with `success`. */
-async function sdkRig(holdInitialize = false, relayed = false) {
+async function sdkRig() {
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
-  const initialize = Promise.withResolvers<() => void>()
   const stdin = new PassThrough()
   const stdout = new PassThrough()
-  const direct = new ForwardedProviderInput()
-  direct.forwardTo(stdin)
-  const input = relayInput(async (line) => {
-    stdin.write(line)
-  })
   const child = Object.assign(new EventEmitter(), {
-    stdin: relayed ? input : direct,
+    stdin,
     stdout,
     stderr: new PassThrough(),
     killed: false,
@@ -43,19 +34,8 @@ async function sdkRig(holdInitialize = false, relayed = false) {
       const line = JSON.parse(part) as Line
       written.push(line)
       if (line.type === 'control_request') {
-        const held = holdInitialize && line.request?.subtype === 'initialize'
-        const response = {
-          subtype: 'success',
-          request_id: line.request_id,
-          response: held ? { mcp_servers_applied: true } : {}
-        }
-        const reply = () =>
-          stdout.write(`${JSON.stringify({ type: 'control_response', response })}\n`)
-        if (held) {
-          initialize.resolve(reply)
-        } else {
-          reply()
-        }
+        const response = { subtype: 'success', request_id: line.request_id, response: {} }
+        stdout.write(`${JSON.stringify({ type: 'control_response', response })}\n`)
       }
     }
   })
@@ -74,47 +54,22 @@ async function sdkRig(holdInitialize = false, relayed = false) {
     })(),
     options: {
       pathToClaudeCodeExecutable: '/bin/false',
-      ...(holdInitialize
-        ? {
-            mcpServersDelivery: 'initialize' as const,
-            mcpServers: { example: { command: 'fake' } }
-          }
-        : {}),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SDK only writes stdin and reads stdout of this stand-in.
       spawnClaudeCodeProcess: () => child as never
     }
   })
-  const release = holdInitialize ? await initialize.promise : () => {}
-  if (!holdInitialize) {
-    await session.initializationResult()
-  }
+  await session.initializationResult()
   const push = (message: SDKUserMessage) => {
     prompts.push(message)
     wake?.()
   }
-  return { session, written, push, release, input, direct, stdin }
-}
-
-function relayInput(write: (line: string) => Promise<void>) {
-  return new RelayedProviderInput(
-    {
-      state: () => 'attached',
-      ready: async () => {},
-      reattached: async () => {},
-      write
-    },
-    async () => {}
-  )
+  return { session, written, push }
 }
 
 /** The kept-agent query, answering each request it writes with `success`. */
-function keptRig(block?: (line: string) => Promise<void> | undefined) {
+function keptRig() {
   const written: Line[] = []
-  const input: RelayedProviderInput = relayInput(async (text) => {
-    const pending = block?.(text)
-    if (pending) {
-      return pending
-    }
+  const kept: ClaudeKeptAgentQuery = new ClaudeKeptAgentQuery(async (text) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the kept query's own wire lines.
     const line = JSON.parse(text) as Line
     written.push(line)
@@ -124,172 +79,9 @@ function keptRig(block?: (line: string) => Promise<void> | undefined) {
         response: { subtype: 'success', request_id: line.request_id, response: {} }
       })
     )
-  })
-  const kept = new ClaudeKeptAgentQuery(
-    (line) =>
-      new Promise<void>((resolve, reject) => {
-        input.write(line, (error) => (error ? reject(error) : resolve()))
-      }),
-    {}
-  )
-  return { kept, written, input }
+  }, {})
+  return { kept, written }
 }
-
-function reviewedStops(
-  connection: ReturnType<typeof createClaudeControlSurface>,
-  owner: () => number
-) {
-  const session = {
-    connection,
-    fence: 1,
-    acquisitionGeneration: 'a'
-  }
-  const acknowledged: string[] = []
-  const stop = (reviewed: number) =>
-    stopCurrentClaudeBackgroundTasks({
-      sessions: new Map([['chat', session]]),
-      sessionId: 'chat',
-      session,
-      fence: 1,
-      timeoutMs: 1000,
-      taskIds: ['shell'],
-      requireImmediate: true,
-      targetCurrent: (id) => id === 'shell' && owner() === reviewed,
-      acknowledge: ({ taskId }) => acknowledged.push(taskId)
-    })
-  return { stop, acknowledged }
-}
-
-it('does not write or acknowledge a Claude stop if its task ID changes hands before dispatch', async () => {
-  const { kept, written, input } = keptRig()
-  let owner = 1
-  const { stop, acknowledged } = reviewedStops(
-    createClaudeControlSurface(kept, { input }),
-    () => owner
-  )
-  const stale = stop(owner)
-  owner++
-  expect(await stale).toEqual({ cancelled: false })
-  expect(written).toEqual([])
-  expect(acknowledged).toEqual([])
-  expect(await stop(owner)).toEqual({ cancelled: true })
-  expect(written.map((line) => line.request)).toEqual([{ subtype: 'stop_task', task_id: 'shell' }])
-  expect(acknowledged).toEqual(['shell'])
-})
-
-it('never stores a reviewed stop behind another relay write or retries it for a replacement', async () => {
-  const gate = Promise.withResolvers<void>()
-  let full = true
-  let refusals = 0
-  const { kept, written, input } = keptRig((line) => {
-    if (line === 'earlier') {
-      return gate.promise
-    }
-    if (full) {
-      refusals++
-      return Promise.reject(new Error('Relay input is full'))
-    }
-    return undefined
-  })
-  let owner = 1
-  const { stop, acknowledged } = reviewedStops(
-    createClaudeControlSurface(kept, { input }),
-    () => owner
-  )
-  try {
-    input.write('earlier')
-    expect(await stop(owner)).toEqual({ cancelled: false })
-    owner++
-    gate.resolve()
-    await input.settled
-    expect(await stop(owner)).toEqual({ cancelled: false })
-    expect(refusals).toBe(1)
-    full = false
-    owner++
-    // A normal control still passes. No stale task stop may precede it.
-    await kept.mcpServerStatus()
-    // The simulated CLI can answer before Writable finishes the preceding write.
-    await input.settled
-    expect(written.map((line) => line.request?.subtype)).toEqual(['mcp_status'])
-    expect(acknowledged).toEqual([])
-    expect(await stop(owner)).toEqual({ cancelled: true })
-    expect(acknowledged).toEqual(['shell'])
-  } finally {
-    gate.resolve()
-    kept.close()
-    input.destroy()
-  }
-})
-
-it('checks ownership at relay dispatch for a fresh SDK query without breaking later controls', async () => {
-  const sdk = await sdkRig(false, true)
-  const connection = createClaudeControlSurface(sdk.session, { input: sdk.input })
-  let owner = 1
-  try {
-    await sdk.input.settled
-    const { stop } = reviewedStops(connection, () => owner++)
-    expect(await stop(1)).toEqual({ cancelled: false })
-    await connection.mcpServerStatus()
-    const fresh = reviewedStops(connection, () => owner)
-    expect(await fresh.stop(owner)).toEqual({ cancelled: true })
-    expect(sdk.written.filter((line) => line.request?.subtype === 'stop_task')).toHaveLength(1)
-  } finally {
-    sdk.session.close()
-    sdk.input.destroy()
-  }
-})
-
-it('never leaves a reviewed stop in a paused direct pipe for the next owner of the ID', async () => {
-  const sdk = await sdkRig()
-  const connection = createClaudeControlSurface(sdk.session, { direct: sdk.direct })
-  let owner = 1
-  const { stop, acknowledged } = reviewedStops(connection, () => owner)
-  const stops = () => sdk.written.filter((line) => line.request?.subtype === 'stop_task')
-  try {
-    sdk.stdin.pause()
-    sdk.direct.write('\n')
-    expect(sdk.direct.writableLength).toBe(0)
-    expect(sdk.stdin.readableLength).toBe(1)
-    const pending = stop(owner)
-    await Promise.resolve()
-    owner++
-    sdk.stdin.resume()
-    expect(await pending).toEqual({ cancelled: false })
-    await connection.mcpServerStatus()
-    expect(stops()).toHaveLength(0)
-    expect(acknowledged).toEqual([])
-    expect(await stop(owner)).toEqual({ cancelled: true })
-    expect(stops()).toHaveLength(1)
-  } finally {
-    sdk.stdin.resume()
-    sdk.session.close()
-  }
-})
-
-it('never queues a reviewed stop behind SDK initialization for a later owner of the ID', async () => {
-  const sdk = await sdkRig(true)
-  const connection = createClaudeControlSurface(sdk.session, { direct: sdk.direct })
-  let owner = 1
-  const { stop, acknowledged } = reviewedStops(connection, () => owner)
-  const stops = () => sdk.written.filter((line) => line.request?.subtype === 'stop_task')
-  try {
-    const pending = stop(owner)
-    // Let the control reach the SDK while its initialize response is still held.
-    await Promise.resolve()
-    owner++
-    sdk.release()
-    await sdk.session.initializationResult()
-    expect(await pending).toEqual({ cancelled: false })
-    expect(acknowledged).toEqual([])
-    // Drain earlier controls before inspecting the simulated child's input.
-    await connection.mcpServerStatus()
-    expect(stops()).toHaveLength(0)
-    expect(await stop(owner)).toEqual({ cancelled: true })
-    expect(stops()).toHaveLength(1)
-  } finally {
-    sdk.session.close()
-  }
-})
 
 it('retires only the expired kept control request when replies arrive late', async () => {
   vi.useFakeTimers()

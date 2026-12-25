@@ -22,6 +22,8 @@ export type StructuredSessionBackgroundTasksView = {
   /** Host time of the latest accepted send. */
   lastSendAt?: number
   supportsStop: boolean
+  hasLiveSchedule?: true
+  switchGeneration?: string
   /** Offer untargeted Stop if no targeted stop exists and host supports it, or if idle unlisted work can be reached by ending the agent. */
   offersStopAll: boolean
   /** Some running work is not listed: the strip stays, and says details are unavailable. */
@@ -87,6 +89,10 @@ export function structuredSessionBackgroundTasksView(
       ? { lastSendAt: backgroundTasks.lastSendAt }
       : {}),
     supportsStop,
+    ...(backgroundTasks?.switchGeneration
+      ? { switchGeneration: backgroundTasks.switchGeneration }
+      : {}),
+    ...(backgroundTasks?.hasLiveSchedule ? { hasLiveSchedule: true as const } : {}),
     // Missing supportsStopAll is legacy support; only explicit false means no untargeted Stop.
     offersStopAll:
       ((liveWork || incomplete) && !supportsStop && backgroundTasks?.supportsStopAll !== false) ||

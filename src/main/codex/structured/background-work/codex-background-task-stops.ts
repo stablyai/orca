@@ -24,7 +24,13 @@ export function codexBackgroundTaskStops(
   session: CodexSession | undefined
 ): AgentSessionBackgroundTaskStops | undefined {
   return session
-    ? { supportsTaskStop: true, supportsStopAll: session.backgroundTasks.stopsTerminals }
+    ? {
+        supportsTaskStop: true,
+        supportsStopAll: session.backgroundTasks.stopsTerminals,
+        ...(!session.ended && !session.orcaClose
+          ? { switchGeneration: session.acquisitionGeneration }
+          : {})
+      }
     : undefined
 }
 

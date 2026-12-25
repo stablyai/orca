@@ -16,13 +16,14 @@ const MAX_CLOSED_HISTORY_PER_SESSION = 1_024
 const MAX_PREVIOUS_RUNS_PER_CHILD = 256
 
 export type CapturedChildWorkStops = {
+  coversAll?: () => boolean
   current: (handleId: string, reviewed?: ReviewedCommand) => boolean
   acknowledge: (evidence: readonly AgentChildWorkEvidence[]) => void
 }
 
 type ChildWorkLifetimeToken = {
   readonly childWorkLifetime: true
-  command?: Pick<ReviewedCommand, 'childWorkId' | 'invocation'>
+  command?: ReviewedCommand
 }
 export type BindCommandStarts = (result: AgentChildWorkReconcileOutcome | null | void) => void
 const newToken = (): ChildWorkLifetimeToken => ({ childWorkLifetime: true })
@@ -89,6 +90,7 @@ export class StructuredAgentSessionOpenChildWork {
       captured.set(handleId, this.capture(sessionId, handleId))
     }
     return {
+      coversAll: () => this.sessions.get(sessionId)?.open.size === captured.size,
       current: (handleId, reviewed) =>
         captured.has(handleId) &&
         this.matches(sessionId, handleId, captured.get(handleId), reviewed),

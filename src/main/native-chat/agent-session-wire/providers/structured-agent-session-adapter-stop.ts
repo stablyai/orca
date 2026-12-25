@@ -51,10 +51,6 @@ export type StructuredAgentSessionAdapterStop = {
     sessionId: string
     fence: number
     taskIds: readonly string[]
-    /** Recheck a captured lifetime if dispatch yields before sending the task ID. */
-    targetCurrent?: (taskId: string) => boolean
-    /** A reviewed ID must not sit in a provider startup queue after its last ownership check. */
-    requireImmediate?: true
     acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
   }): Promise<{ cancelled: boolean; stillRunning?: true }>
   /** Undefined when no live session exposes stop support. */

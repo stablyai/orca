@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { MAX_SWITCH_COMMANDS } from '../../agent-status/child-work/agent-child-work-stop-targets'
 import { AGENT_CHILD_WORK_ID_MAX_LENGTH } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { AgentSessionSelectionSchema } from '../../agent-session/options/protocol/agent-session-execution-options'
 import {
@@ -162,6 +163,16 @@ export const CreateIntentParams = lazyZodSchema(() =>
 
 export const CreateParams = lazyZodSchema(() => z.union([AttachParams, CreateIntentParams]))
 
+function commandRun() {
+  return {
+    childWorkId: Identifier('Invalid child work id', AGENT_CHILD_WORK_ID_MAX_LENGTH),
+    invocation: z.strictObject({
+      invocationId: Identifier('Invalid invocation id', AGENT_CHILD_WORK_ID_MAX_LENGTH),
+      generation: z.number().int().nonnegative()
+    })
+  }
+}
+
 export const CancelParams = lazyZodSchema(() =>
   z
     .object({
@@ -170,14 +181,22 @@ export const CancelParams = lazyZodSchema(() =>
       turnId: Identifier('Invalid turn id').optional(),
       scope: z.literal('background-tasks').optional(),
       taskId: Identifier('Invalid task id').optional(),
-      reviewedCommand: z
+      endForSwitch: z
         .strictObject({
           runtimeFence: z.number().int().positive(),
-          childWorkId: Identifier('Invalid child work id', AGENT_CHILD_WORK_ID_MAX_LENGTH),
-          invocation: z.strictObject({
-            invocationId: Identifier('Invalid invocation id', AGENT_CHILD_WORK_ID_MAX_LENGTH),
-            generation: z.number().int().nonnegative()
-          })
+          sourceGeneration: Identifier('Invalid switch source'),
+          messageId: Identifier('Invalid queued message id'),
+          bodyFingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+          targetAgent: Identifier('Invalid target agent'),
+          commands: z
+            .array(
+              z.strictObject({
+                providerId: Identifier('Invalid task id'),
+                ...commandRun()
+              })
+            )
+            .min(1)
+            .max(MAX_SWITCH_COMMANDS)
         })
         .optional(),
       prompt: z
@@ -191,13 +210,19 @@ export const CancelParams = lazyZodSchema(() =>
     .strict()
     .superRefine((value, ctx) => {
       if (
-        value.reviewedCommand &&
-        (value.taskId === undefined ||
-          value.reviewedCommand.runtimeFence !== value.envelope.expectedRuntimeFence)
+        (value.turnId === 'queued-switch' &&
+          value.scope === 'background-tasks' &&
+          !value.endForSwitch) ||
+        (value.endForSwitch &&
+          (value.scope !== 'background-tasks' ||
+            value.taskId !== undefined ||
+            value.prompt ||
+            value.turnId !== 'queued-switch' ||
+            value.endForSwitch.runtimeFence !== value.envelope.expectedRuntimeFence))
       ) {
         ctx.addIssue({
           code: 'custom',
-          message: 'A reviewed command requires its task and runtime'
+          message: 'A switch requires a separate, runtime-bound confirmation'
         })
       }
       if (value.taskId !== undefined && value.scope !== 'background-tasks') {

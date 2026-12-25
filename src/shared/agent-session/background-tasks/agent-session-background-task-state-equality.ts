@@ -17,6 +17,8 @@ export function backgroundTaskStatesEqual(
     !right ||
     left.state !== right.state ||
     left.supportsTaskStop !== right.supportsTaskStop ||
+    left.hasLiveSchedule !== right.hasLiveSchedule ||
+    left.switchGeneration !== right.switchGeneration ||
     left.supportsStopAll !== right.supportsStopAll ||
     left.incomplete !== right.incomplete ||
     left.lastSendAt !== right.lastSendAt ||

@@ -294,7 +294,7 @@ export async function openKeptClaudeAgentConnection(
     })
 
   return {
-    ...createClaudeControlSurface(keptQuery, { input: child.stdin }),
+    ...createClaudeControlSurface(keptQuery),
     kept: {
       releaseOutput: () => child.releaseOutput(),
       taskIds: claudeRelayAttachTaskIds(child.attachResult),

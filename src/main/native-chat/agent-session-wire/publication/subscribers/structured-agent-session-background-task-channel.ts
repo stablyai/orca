@@ -263,6 +263,12 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       ...(tasks ? { tasks } : {}),
       ...(settledTasks ? { settledTasks } : {}),
       ...(stops?.supportsTaskStop ? { supportsTaskStop: true } : {}),
+      ...(stops?.hasLiveSchedule ? { hasLiveSchedule: true } : {}),
+      ...(stops?.switchGeneration &&
+      stops.switchGeneration === session.child?.generation &&
+      !stops.hasLiveSchedule
+        ? { switchGeneration: stops.switchGeneration }
+        : {}),
       ...(stops?.supportsStopAll ? {} : { supportsStopAll: false }),
       children: views,
       ...(finishedRuns.length > 0

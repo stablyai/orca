@@ -2,7 +2,7 @@ import type { AgentSessionRecordAcceptance } from '../../../runtime/agent-sessio
 import type { JournalReceiptRowBinding } from '../../agent-session-journal/journal-writer-effects'
 // Command receipts prove acceptance; other plans use ledger rows and journal replay.
 
-import type { ReviewedCommand } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
+import type { ReviewedSwitch } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { readNoChoiceOptionResult } from '../options/structured-agent-session-option-observation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -239,7 +239,7 @@ export type StructuredAgentSessionCancelRequest = {
   turnId?: string
   scope?: 'background-tasks'
   taskId?: string
-  reviewedCommand?: ReviewedCommand
+  endForSwitch?: ReviewedSwitch
   prompt?: { itemId: string; expectedRevision: number }
 }
 
@@ -257,7 +257,7 @@ export function cancelPlan(
       ...named,
       ...(params.scope ? { scope: params.scope } : {}),
       ...(params.taskId ? { taskId: params.taskId } : {}),
-      ...(params.reviewedCommand ? { reviewedCommand: params.reviewedCommand } : {}),
+      ...(params.endForSwitch ? { endForSwitch: params.endForSwitch } : {}),
       ...(params.prompt ? { prompt: params.prompt } : {})
     },
     // Chat Stop uses mutateWithChatStop; this path handles targeted and prompt interrupts.

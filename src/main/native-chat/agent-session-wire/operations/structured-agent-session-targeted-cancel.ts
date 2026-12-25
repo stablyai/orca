@@ -32,18 +32,9 @@ export async function runTargetedCancel(
   const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
   const { clientOperationId, prompt } = params
   if (params.scope) {
-    if (params.reviewedCommand && params.reviewedCommand.runtimeFence !== ctx.fence) {
-      return { ok: true, value: { ...named, cancelled: false } }
-    }
     const children = params.childWork?.()
-    const targets = agentChildWorkStopTargets(children, params.taskId, params.reviewedCommand)
+    const targets = agentChildWorkStopTargets(children, params.taskId)
     const capturedStops = params.captureStops?.(targets)
-    if (
-      params.reviewedCommand &&
-      (!params.taskId || !capturedStops?.current(params.taskId, params.reviewedCommand))
-    ) {
-      return { ok: true, value: { ...named, cancelled: false } }
-    }
     const unreadable = params.childWork !== undefined && children === undefined
     const initialUnlisted = params.unlisted?.present() ?? false
     if (targets.length === 0 && !unreadable && !(initialUnlisted && (await atRest(ctx)))) {
@@ -57,10 +48,7 @@ export async function runTargetedCancel(
       operationId: clientOperationId,
       work: {
         targets,
-        ...(params.reviewedCommand ? { requireImmediate: true as const } : {}),
-        ...(capturedStops
-          ? { targetCurrent: (id) => capturedStops.current(id, params.reviewedCommand) }
-          : {}),
+        ...(capturedStops ? { targetCurrent: capturedStops.current } : {}),
         ...(unreadable ? { unreadable: true as const } : {}),
         acknowledgeStops: (evidence) => {
           capturedStops?.acknowledge(evidence)

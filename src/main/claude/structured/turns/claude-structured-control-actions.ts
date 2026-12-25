@@ -127,47 +127,25 @@ export async function cancelClaudeTurn(
   }
 }
 
-type ClaudeTaskSession = Pick<ClaudeSession, 'fence' | 'acquisitionGeneration'> & {
-  connection: Pick<ClaudeSession['connection'], 'stopTask'>
-}
-
 /** Acknowledgements are provisional: the CLI also reports success for unknown tasks. */
-export async function stopCurrentClaudeBackgroundTasks(input: {
-  sessions: ReadonlyMap<string, ClaudeTaskSession>
-  session: ClaudeTaskSession
-  sessionId: string
-  fence: number
-  taskIds: readonly string[]
-  timeoutMs: number | undefined
-  targetCurrent?: (taskId: string) => boolean
-  requireImmediate?: true
-  acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
-}): Promise<{ cancelled: boolean }> {
-  const { sessions, session, sessionId, fence } = input
-  const acquisitionGeneration = session.acquisitionGeneration
-  const isCurrent = () =>
-    sessions.get(sessionId) === session &&
-    session.fence === fence &&
-    session.acquisitionGeneration === acquisitionGeneration
+export async function stopClaudeBackgroundTasks(
+  session: ClaudeSession,
+  timeoutMs: number | undefined,
+  isCurrent: ClaudeTurnCancellationGuard,
+  taskIds: readonly string[],
+  acknowledge: (acknowledgement: AgentChildWorkStopAcknowledgement) => void = () => {}
+): Promise<{ cancelled: boolean }> {
   let cancelled = false
   // Continue after individual failures; a timeout aborts to avoid one deadline per task.
   let failure: { error: unknown } | undefined
-  for (const taskId of input.taskIds) {
-    if (!isCurrent()) {
+  for (const taskId of taskIds) {
+    if (!(await isCurrent())) {
       break
     }
     try {
-      await session.connection.stopTask(
-        () => {
-          if (!isCurrent() || input.targetCurrent?.(taskId) === false) {
-            throw new ClaudeControlRequestError('stop_task', 'The task is no longer current')
-          }
-          return taskId
-        },
-        { timeoutMs: input.timeoutMs, reviewed: input.requireImmediate }
-      )
+      await session.connection.stopTask(taskId, { timeoutMs })
       cancelled = true
-      input.acknowledge?.({ taskId })
+      acknowledge({ taskId })
     } catch (error) {
       if (error instanceof ClaudeControlRequestTimeoutError) {
         throw error
@@ -181,6 +159,30 @@ export async function stopCurrentClaudeBackgroundTasks(input: {
     throw failure.error
   }
   return { cancelled }
+}
+
+export async function stopCurrentClaudeBackgroundTasks(input: {
+  sessions: ReadonlyMap<string, ClaudeSession>
+  session: ClaudeSession
+  sessionId: string
+  fence: number
+  taskIds: readonly string[]
+  timeoutMs: number | undefined
+  acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
+}): Promise<{ cancelled: boolean }> {
+  const { sessions, session, sessionId, fence } = input
+  const acquisitionGeneration = session.acquisitionGeneration
+  const isCurrent = () =>
+    sessions.get(sessionId) === session &&
+    session.fence === fence &&
+    session.acquisitionGeneration === acquisitionGeneration
+  return stopClaudeBackgroundTasks(
+    session,
+    input.timeoutMs,
+    isCurrent,
+    input.taskIds,
+    input.acknowledge
+  )
 }
 
 export async function answerClaudePrompt(
@@ -207,6 +209,8 @@ export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSe
       ? {
           supportsTaskStop: true,
           supportsStopAll: true,
+          hasLiveSchedule: session.schedules.any,
+          ...(!session.schedules.any ? { switchGeneration: session.acquisitionGeneration } : {}),
           // Why: without atomic queued cancellation a failed withdrawal could still run after Stop,
           // and a kept agent launched without per-task stops ends its tasks on interrupt anyway.
           // A live schedule has no Stop of its own, so only ending the agent stops it.

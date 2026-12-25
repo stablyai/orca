@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events'
 import { Duplex, PassThrough, Readable, Writable } from 'node:stream'
-import { ForwardedProviderInput } from './provider-input-readiness'
 import { ignoreProviderTransportError } from './provider-child'
 
 type PipeDirection = 'read' | 'write' | 'duplex'
@@ -18,7 +17,7 @@ const PIPE_DIRECTIONS: readonly (readonly [number, PipeDirection])[] = [
 /** Stands in for one owner pipe; EOF and destruction cross it exactly as on the pipe itself. */
 class DeferredPipe {
   private readonly fromOwner = new PassThrough()
-  private readonly toOwner = new ForwardedProviderInput()
+  private readonly toOwner = new PassThrough()
   readonly stream: Readable | Writable
 
   constructor(private readonly direction: PipeDirection) {
@@ -59,7 +58,7 @@ class DeferredPipe {
       endpoint.pipe(this.fromOwner)
     }
     if (this.direction !== 'read' && endpoint instanceof Writable) {
-      this.toOwner.forwardTo(endpoint)
+      this.toOwner.pipe(endpoint)
     }
     if (this.direction === 'write') {
       endpoint.once('finish', () => endpoint.destroy())
