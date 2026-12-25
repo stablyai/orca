@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A pasted link's first resolve may start a stopped WSL distro; a background re-run of it may not (E9).
+// A pasted link's first resolve may start a stopped WSL distro; a background re-run of it may not.
 import { renderHook, waitFor } from '@testing-library/react'
 import { useMemo } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'

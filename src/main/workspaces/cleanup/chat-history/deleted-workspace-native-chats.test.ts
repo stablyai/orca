@@ -8,7 +8,7 @@ import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/journal-sql-owner-worker'
+import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import { ChatHistorySweepSchedule } from './chat-history-sweep-schedule'
 import {
   deleteChatHistoryOfDeletedWorkspaces,

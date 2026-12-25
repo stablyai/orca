@@ -75,7 +75,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
   setup: CreateWorktreeResult['setup']
   defaultTabs: CreateWorktreeResult['defaultTabs']
   createdWithAgent: CreateWorktreeArgs['createdWithAgent']
-  /** An automation's create is background work: its terminals never start a stopped WSL distro (E9). */
+  /** An automation's create is background work: its terminals never start a stopped WSL distro. */
   automationCreate: boolean
 }): Promise<StagedStartupResult> {
   const { runtime, worktree, startup, defaultTabs, createdWithAgent } = args
