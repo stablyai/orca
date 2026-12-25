@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import type { ProjectMovePauseRequest } from '../../../shared/project/move/project-move-pause'
 import type { WorkspaceSleepRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
 
@@ -169,3 +169,41 @@ it('refuses at once, naming no window to close, when the second window closes du
   })
   expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
 })
+
+it.each([
+  {
+    failure: 'never answers',
+    onPrepare: () => vi.advanceTimersByTimeAsync(20_000),
+    expected: { message: 'project_move_pause_renderer_timeout', windowTitle: 'feature' }
+  },
+  {
+    failure: 'reloads',
+    onPrepare: (window: BrowserWindow) =>
+      window.webContents.emit('did-start-navigation', {}, 'app://orca', false, true),
+    expected: { message: 'project_move_pause_renderer_unavailable', windowTitle: undefined }
+  }
+])(
+  'stops no terminal and releases the main window when the second window $failure',
+  async ({ onPrepare, expected }) => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const main = pausing(IN_MAIN)
+    const second = answeringWindow(() => null)
+    const runtime = sleepRuntime()
+
+    const paused = pauseWorkspacesForProjectMove(
+      (id) =>
+        id === IN_SECOND
+          ? [{ window: second.window, title: 'feature' }]
+          : [{ window: main.window }],
+      runtime,
+      [IN_MAIN, IN_SECOND]
+    )
+    const refused = expect(paused).rejects.toMatchObject(expected)
+    await onPrepare(second.window)
+    await refused
+
+    expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
+    expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
+  }
+)
