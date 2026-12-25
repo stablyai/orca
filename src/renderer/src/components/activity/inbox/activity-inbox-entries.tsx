@@ -7,8 +7,8 @@ import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotItemInItsChat } from '@/components/bots/items/bot-item-beside-chat-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -322,25 +322,22 @@ function ItemEntryRow({
     () => gone && isBotDroppedByLiveHost(bot.hostId, bot.id, keptLeft !== undefined)
   )
   const now = useNow(60_000, gone && keptLeft === undefined)
-  const status =
-    gone && (keptLeft || botItemLeftNeedsYou(list, item.uid, now, live))
-      ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
-      : ask || t('activityInbox.itemNeedsYou', 'Needs you')
+  const leftNeedsYou = gone && (keptLeft || botItemLeftNeedsYou(list, item.uid, now, live))
+  const status = leftNeedsYou
+    ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
+    : ask || t('activityInbox.itemNeedsYou', 'Needs you')
   const canOpenInBot =
     !gone ||
     (!botDropped && (!isBotItemsReadLanded(bot) || Boolean(botItemLastRead(bot, item.uid))))
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
+    const trigger = document.activeElement
     onClosePopover?.()
     if (!canOpenInBot) {
       return
     }
     cancelPendingBotChatItemLookup()
-    if (!isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
-      openBotItem(bot, item.uid)
-      return
-    }
-    openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
+    openBotItemInItsChat(bot, item, trigger, !leftNeedsYou)
   }
   return (
     <ActivityInboxBotItemPopover

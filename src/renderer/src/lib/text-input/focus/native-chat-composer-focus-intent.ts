@@ -126,6 +126,20 @@ export function captureNativeChatComposerFocusIntent(): NativeChatComposerFocusI
   }
 }
 
+let itemOpenSuppression: { matches: (tabId: string) => boolean } | null = null
+
+/** While an item open brings its chat forward, that chat's activation leaves focus on the item.
+ *  Returns the release, which clears only this suppression, not a newer one. */
+export function suppressComposerFocusForItemOpen(matches: (tabId: string) => boolean): () => void {
+  const suppression = { matches }
+  itemOpenSuppression = suppression
+  return () => {
+    if (itemOpenSuppression === suppression) {
+      itemOpenSuppression = null
+    }
+  }
+}
+
 /** Re-clicking a chat's active tab claims its composer again, as a terminal tab refocuses xterm. */
 export function requestNativeChatComposerFocus(
   tabId: string,
@@ -134,6 +148,9 @@ export function requestNativeChatComposerFocus(
   if (options.onlyIfFocusUnclaimed) {
     // A rename return is one-shot, not an activation to replay after a hidden composer reveals.
     revealedComposerReclaims.get(tabId)?.reclaim(true)
+    return
+  }
+  if (options.append === undefined && itemOpenSuppression?.matches(tabId)) {
     return
   }
   const text: ComposerFocusText | undefined =

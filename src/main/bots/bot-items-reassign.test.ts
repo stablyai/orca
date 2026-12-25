@@ -140,4 +140,24 @@ describe('bot item reassignment', () => {
     expect(followUp[0]!.ownerBotId).toBe(BOT_B.id)
     expect(followUp[0]!.chatId).toBe(BOT_B.chatSessionId)
   })
+
+  it('names the sibling chat that asked, until that bot takes the item over in a chat', () => {
+    const { store } = openStore()
+    const uid = seedItem(store)
+    const sibling = { ...ACTOR_A, chatId: '33333333-3333-4333-8333-333333333333' }
+    const askingChat = () => store.viewRows([uid]).askingSiblingChats?.[uid]
+    store.set(uid, { status: 'needs_you', comment: 'Ship it?' }, ACTOR_A, 3_000)
+    expect(askingChat()).toBeUndefined()
+    store.set(uid, { status: 'needs_you', comment: 'Or wait for Monday?' }, sibling, 4_000)
+    expect(askingChat()).toBe(sibling.chatId)
+    const next = '44444444-4444-4444-8444-444444444444'
+    store.reassign(
+      uid,
+      { kind: 'bot', botId: BOT_A.id, chatId: next, name: null },
+      ACTOR_A,
+      {},
+      5_000
+    )
+    expect(askingChat()).toBeUndefined()
+  })
 })

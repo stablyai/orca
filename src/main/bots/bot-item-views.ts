@@ -34,6 +34,15 @@ export async function botItemViewsFromRows(
   return items.map((given): BotItem => {
     const item = byUid.get(given.uid) ?? given
     const question = rows.questions[item.uid]
+    const sibling = rows.askingSiblingChats?.[item.uid]
+    // `home` here only asks owningChat whether the chat is the bot's Home Chat now.
+    const asker = sibling
+      ? deps.owningChat({
+          chatId: sibling,
+          ownerBotId: item.ownerBotId,
+          source: { kind: 'home', title: null }
+        })
+      : null
     const wait = rows.waits[item.uid]
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
     const { madeBy } = item
@@ -60,11 +69,14 @@ export async function botItemViewsFromRows(
         ? { botId: madeBy.botId, name: nameOf(madeBy.botId), chatId: madeBy.chatId }
         : null,
       question: question
-        ? botItemQuestionView(
-            botItemEventId(question.id),
-            question.data,
-            Boolean(rows.partiallyAnsweredQuestions?.[item.uid])
-          )
+        ? {
+            ...botItemQuestionView(
+              botItemEventId(question.id),
+              question.data,
+              Boolean(rows.partiallyAnsweredQuestions?.[item.uid])
+            ),
+            ...(asker && !asker.gone ? { askedIn: { id: asker.id, kind: asker.kind } } : {})
+          }
         : null,
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
       closeNote: summary ? null : item.closeNote,

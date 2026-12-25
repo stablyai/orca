@@ -4,6 +4,7 @@ import { parseBotItemEventId } from '../../shared/bots/items/bot-items'
 import type SyncDatabase from '../sqlite/sync-database'
 import { isBotItemChatQuestion, type BotItemChatQuestion } from './bot-items-input'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
+import { siblingChatOfAsk } from './bot-items-view-rows'
 
 /** For the owner's answer to ask `answers`: the chat questions that ask and the asks it replaced
  *  carry, oldest first (skips only move forward). An earlier answer, or a move no answer made (a
@@ -46,17 +47,5 @@ export function askingSiblingChat(
 ): string | null {
   const { answers } = event.data
   const ask = typeof answers === 'string' ? parseBotItemEventId(answers) : null
-  if (ask === null) {
-    return null
-  }
-  const asker = db
-    .prepare(
-      `SELECT json_extract(actor, '$.chatId') AS chatId FROM item_events
-        WHERE id = ? AND json_extract(actor, '$.kind') = 'bot'
-          AND json_extract(actor, '$.botId') = ?
-          AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = ? AND id > ?
-            AND kind = 'reassigned' AND json_extract(data, '$.to.kind') = 'bot')`
-    )
-    .get(ask, item.ownerBotId, item.uid, ask)
-  return typeof asker?.chatId === 'string' && asker.chatId !== item.chatId ? asker.chatId : null
+  return ask === null ? null : siblingChatOfAsk(db, ask, item)
 }

@@ -128,7 +128,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
     walk.open(uid)
   }
-  useBotItemOpenRequest(group, openItem)
+  useBotItemOpenRequest(group, (uid, ownerBotId) => openItem(uid, ownerBotId))
   const back = (): void => {
     facePictures.retryFailed()
     setOpenOwner(null)

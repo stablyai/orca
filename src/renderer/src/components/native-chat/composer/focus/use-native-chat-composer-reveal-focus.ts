@@ -199,6 +199,11 @@ export function useNativeChatComposerRevealFocus({
         finish()
         return
       }
+      // A revealed chat leaves an open item's keys (quick replies) where they are.
+      if (!explicitRef.current && active?.closest('[data-bot-item-pane]')) {
+        finish()
+        return
+      }
       // Preserve live text edits such as the next workspace name or find query behind the revealed pane.
       const editingSiblingComposer =
         explicitRef.current &&

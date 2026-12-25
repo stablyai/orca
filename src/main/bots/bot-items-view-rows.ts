@@ -28,6 +28,8 @@ export type BotItemViewRows = {
   questions: Record<string, BotItemEventRecord>
   /** Multi-question Needs you items where an earlier owner comment already answered at least one line. */
   partiallyAnsweredQuestions?: Record<string, boolean>
+  /** The bot's other chat that asked, for questions the item's own chat did not ask. */
+  askingSiblingChats?: Record<string, string>
   /** Waiting items' status events, whose note says what each waits on. */
   waits: Record<string, BotItemEventRecord>
   othersLast: Record<string, number>
@@ -95,6 +97,16 @@ export function readBotItemViewRows(
       ;(questionIds.has(event.id) ? questions : waits)[event.itemUid] = event
     }
   }
+  const askingSiblingChats: Record<string, string> = {}
+  for (const item of items) {
+    const question = questions[item.uid]
+    if (question?.actor.kind === 'bot' && question.actor.chatId !== item.chatId) {
+      const sibling = siblingChatOfAsk(db, question.id, item)
+      if (sibling) {
+        askingSiblingChats[item.uid] = sibling
+      }
+    }
+  }
   const partiallyAnsweredQuestions: Record<string, boolean> = {}
   const multiQuestionItems = items.flatMap((item) => {
     const question = item.status === 'needs_you' ? questions[item.uid] : undefined
@@ -141,10 +153,29 @@ export function readBotItemViewRows(
     links,
     questions,
     partiallyAnsweredQuestions,
+    askingSiblingChats,
     waits,
     othersLast,
     waitingAsks
   }
+}
+
+/** The other chat of the item's bot that made `ask`; null once a bot took the item over. */
+export function siblingChatOfAsk(
+  db: SyncDatabase,
+  ask: number,
+  item: Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>
+): string | null {
+  const asker = db
+    .prepare(
+      `SELECT json_extract(actor, '$.chatId') AS chatId FROM item_events
+        WHERE id = ? AND json_extract(actor, '$.kind') = 'bot'
+          AND json_extract(actor, '$.botId') = ?
+          AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = ? AND id > ?
+            AND kind = 'reassigned' AND json_extract(data, '$.to.kind') = 'bot')`
+    )
+    .get(ask, item.ownerBotId, item.uid, ask)
+  return typeof asker?.chatId === 'string' && asker.chatId !== item.chatId ? asker.chatId : null
 }
 
 export type BotItemOwnerStatusTarget = {

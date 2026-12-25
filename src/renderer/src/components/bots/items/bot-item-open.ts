@@ -19,17 +19,28 @@ import { createListenerSet } from '../../../../../shared/collections/listener-se
 import type { BotItemShow } from './use-bot-items'
 import { seedBotItemView } from './use-bot-item-view'
 
-export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
+/** `trigger`: set when the open brought the item's chat forward first; what the user opened it from. */
+export type BotItemOpenRequest = {
+  bot: string
+  uid: string
+  ownerBotId?: string
+  trigger?: Element | null
+}
 
 let request: BotItemOpenRequest | null = null
 const listeners = createListenerSet()
 
-export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
+export function openBotItem(
+  bot: BotRef,
+  uid: string,
+  ownerBotId?: string,
+  trigger?: Element | null
+): void {
   const targetBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
   if (targetBot && routeBotOpen(targetBot, { kind: 'item', uid })) {
     return
   }
-  request = { bot: botRefKey(bot), uid, ownerBotId }
+  request = { bot: botRefKey(bot), uid, ownerBotId, trigger }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
   listeners.notify()
@@ -163,14 +174,14 @@ export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
 /** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
 export function useBotItemOpenRequest(
   bot: BotRef,
-  open: (uid: string, ownerBotId?: string) => void
+  open: (uid: string, ownerBotId?: string, trigger?: Element | null) => void
 ): void {
   const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
     if (pending && request === pending) {
       request = null
       listeners.notify()
-      open(pending.uid, pending.ownerBotId)
+      open(pending.uid, pending.ownerBotId, pending.trigger)
     }
   }, [pending, open])
 }

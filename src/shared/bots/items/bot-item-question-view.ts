@@ -1,5 +1,5 @@
 import { botItemQuestionLine, botItemQuestionShape, type BotItemDecision } from './bot-item-ask'
-import { botItemCommentImages, type BotItemCommentImage } from './bot-items'
+import { botItemCommentImages, type BotItemChatKind, type BotItemCommentImage } from './bot-items'
 
 /** Needs you: the agent's comment asking the owner, carried on the item for list rows and hover cards. */
 export type BotItemQuestion = {
@@ -10,6 +10,8 @@ export type BotItemQuestion = {
   images?: BotItemCommentImage[]
   /** Multi-question ask where an earlier comment already answered at least one line. */
   partiallyAnswered?: true
+  /** The bot's other chat that asked; absent when the item's own chat did, and from older hosts. */
+  askedIn?: { id: string; kind: BotItemChatKind }
 }
 
 /** The open question as views get it with the item, so list rows and hover cards never wait on its

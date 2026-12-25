@@ -182,7 +182,11 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
           'images',
           salvagingArray(z.looseObject({ path: z.string(), name: z.string(), bytes: z.number() }))
         ),
-        partiallyAnswered: salvagedOptional('partiallyAnswered', z.literal(true))
+        partiallyAnswered: salvagedOptional('partiallyAnswered', z.literal(true)),
+        askedIn: salvagedOptional(
+          'askedIn',
+          z.looseObject({ id: z.string(), kind: openEnum(CHAT_KINDS, 'chat') })
+        )
       })
       .nullable(),
     commentMail: salvagedOptional(
