@@ -1,3 +1,5 @@
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   mergeExternalWorktreeInboxPaths,
@@ -25,6 +27,8 @@ type NewExternalWorktreesInboxActionDeps = {
   projectId: string
   repo: Pick<
     Repo,
+    | 'connectionId'
+    | 'executionHostId'
     | 'externalWorktreeInboxBaselinePaths'
     | 'importedExternalWorktreePaths'
     | 'forgottenWorktreePaths'
@@ -36,6 +40,40 @@ type NewExternalWorktreesInboxActionDeps = {
     projectId: string,
     options?: { requireAuthoritative?: boolean }
   ) => Promise<boolean>
+}
+
+// Keep only the IDs of successful imports whose acknowledgement could not reach the host.
+const unconfirmed = new Map<string, Set<string>>()
+
+export async function retryInboxConfirmations(
+  scope: string,
+  projectId: string,
+  updateRepo: NewExternalWorktreesInboxActionDeps['updateRepo']
+): Promise<boolean> {
+  const ids = unconfirmed.get(scope)
+  if (!ids) {
+    return true
+  }
+  for (const id of ids) {
+    if (!(await updateRepo(projectId, { externalWorktreeImportId: id }))) {
+      return false
+    }
+    ids.delete(id)
+  }
+  if (unconfirmed.get(scope) === ids) {
+    unconfirmed.delete(scope)
+  }
+  return true
+}
+
+export function inboxConfirmationError(): NewExternalWorktreesInboxActionState {
+  return {
+    pending: false,
+    error: translate(
+      'auto.components.sidebar.newExternalWorktreesInboxActions.confirmationFailed',
+      'The import succeeded, but confirmation failed. Reopen this dialog to retry.'
+    )
+  }
 }
 
 function newExternalWorktreeInboxImportError(): string {
@@ -58,10 +96,18 @@ function rollbackPathList(paths: readonly string[] | undefined): string[] {
 
 async function refreshAfterRepoInboxUpdate(
   args: NewExternalWorktreesInboxActionDeps,
-  updates: RepoExternalWorktreeInboxUpdate,
+  updates: RepoExternalWorktreeInboxUpdate & { externalWorktreeImportId: string },
   rollbackUpdates: RepoExternalWorktreeInboxUpdate
 ): Promise<boolean> {
+  const scope = getRepoHostIdentity({ ...args.repo, id: args.projectId })
   args.setInboxState(args.projectId, { pending: true, error: null })
+  if (
+    unconfirmed.has(scope) &&
+    !(await retryInboxConfirmations(scope, args.projectId, args.updateRepo))
+  ) {
+    args.setInboxState(args.projectId, inboxConfirmationError())
+    return false
+  }
   const updated = await args.updateRepo(args.projectId, updates)
   if (!updated) {
     args.setInboxState(args.projectId, {
@@ -79,6 +125,16 @@ async function refreshAfterRepoInboxUpdate(
     })
     return false
   }
+  // An ID alone retires the pending rollback without writing the repo again.
+  const { externalWorktreeImportId } = updates
+  if (!(await args.updateRepo(args.projectId, { externalWorktreeImportId }))) {
+    const ids = unconfirmed.get(scope) ?? new Set<string>()
+    unconfirmed.set(scope, ids.add(externalWorktreeImportId))
+    if (!(await retryInboxConfirmations(scope, args.projectId, args.updateRepo))) {
+      args.setInboxState(args.projectId, inboxConfirmationError())
+      return false
+    }
+  }
   args.setInboxState(args.projectId, null)
   return true
 }
@@ -95,6 +151,7 @@ export async function importNewExternalWorktreeInboxPaths(
     args.worktreePaths
   )
   const readImportedPaths = rollbackPathList(args.repo.importedExternalWorktreePaths)
+  const externalWorktreeImportId = createNonSecureContextUuid()
   // The forgotten paths this import releases; a rollback forgets them again.
   const releasedForgottenPaths = subtractExternalWorktreeInboxPaths(
     args.worktreePaths,
@@ -106,11 +163,13 @@ export async function importNewExternalWorktreeInboxPaths(
     {
       importedExternalWorktreePaths,
       importedExternalWorktreePathsBase: readImportedPaths,
+      externalWorktreeImportId,
       externalWorktreeInboxBaselinePaths
     },
     {
       importedExternalWorktreePaths: readImportedPaths,
       importedExternalWorktreePathsBase: importedExternalWorktreePaths,
+      externalWorktreeImportId,
       forgottenWorktreePathsRestore: releasedForgottenPaths,
       externalWorktreeInboxBaselinePaths: rollbackPathList(
         args.repo.externalWorktreeInboxBaselinePaths

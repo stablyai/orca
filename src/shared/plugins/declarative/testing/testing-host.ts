@@ -61,6 +61,7 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'files.saveAs': { status: 'saved' },
   'agents.list': { agents: [] },
   'project.list': { projects: [], truncated: false },
+  'workspace.listExternalWorktrees': { worktrees: [], truncated: false },
   // Echoes the request, as a host that changed the copy does.
   'project.setHidden': (params: { hostId?: string; hidden: boolean }) => ({
     hostId: params.hostId ?? 'local',

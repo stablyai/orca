@@ -9186,6 +9186,7 @@
           "runtimeHostProject": "Proyecto en {{hostName}}"
         },
         "newExternalWorktreesInboxActions": {
+          "confirmationFailed": "La importación se completó, pero falló la confirmación. Vuelve a abrir este diálogo para reintentar la confirmación.",
           "b7e4d1a062": "No se pudieron importar los worktrees externos. Inténtalo de nuevo.",
           "c94f0b3a15": "No se pudieron ocultar permanentemente los worktrees externos. Inténtalo de nuevo."
         },
@@ -14239,6 +14240,8 @@
             "workspaceWrite": "Abrir tus espacios de trabajo y archivos, y ejecutar comandos integrados",
             "agentLaunch": "Iniciar agentes en tus espacios de trabajo, incluidos los SSH",
             "appearanceWrite": "Publicar y seleccionar los colores de la aplicación de escritorio, el editor y la terminal",
+            "worktreeImport": "Importar worktrees externos a la barra lateral o deshacer su importación. Se necesitan ambos permisos, el de lectura y el de importación de worktrees",
+            "worktreeRead": "Leer los nombres, ramas, rutas y visibilidad en la barra lateral de los worktrees externos locales, incluidos los ocultos",
             "workspaceCreate": "Crear espacios de trabajo (nuevas ramas y worktrees de Git) en tus proyectos, tanto locales como por SSH. El script de configuración de cada proyecto se ejecuta según sus ajustes",
             "automationRead": "Leer tus automatizaciones: sus nombres, prompts, agentes, proyectos, espacios de trabajo y programaciones",
             "automationWrite": "Crear automatizaciones que inician agentes en tus proyectos según una programación, incluso cuando el plugin no está en ejecución, y modificarlas o eliminarlas (Orca te pide confirmación antes de que el plugin modifique o elimine una automatización que no creó y antes de que cambie lo que ejecuta una automatización con ajustes adicionales del agente)",

@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { normalizeExternalWorktreeInboxPath } from '../../../../shared/worktree/visibility/external-worktree-inbox'
 import { scanUntilNotOvertaken } from '../../../workspaces/catalog/overtaken-scan-rerun'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../../persistence/tracking-repos/local-worktree-metadata-scan-expectation'
 import {
@@ -47,9 +48,10 @@ function captureLocalMetadataPruneExpectation(
 
 // Desktop and headless invalidators share this generation and clear the runtime scan cache, so retries list afresh.
 async function scanRuntimeWorktreesWithMutationWitness(
-  store: RuntimeStore,
+  maintenanceStore: RuntimeStore | undefined,
   repo: Repo,
-  scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>
+  scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>,
+  ambiguousImportKeys?: Set<string>
 ): Promise<WitnessedRuntimeWorktreeScan> {
   // Capture before listing can mutate metadata synchronously; pruning revalidates the original rows.
   let scanGeneration = getLocalWorktreeScanGeneration(repo.id)
@@ -67,23 +69,37 @@ async function scanRuntimeWorktreesWithMutationWitness(
     // Shared observations carry their own pre-scan witness; older rows never get today's expectations.
     scanGeneration = observation.generation
     authorityCurrent = () => isCurrentWorktreeCatalogObservation(observation)
-    const claim =
-      isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration) && authorityCurrent()
-        ? claimWorktreeCatalogHygiene(observation)
-        : null
-    metadataPruneExpectation = claim?.expectation
-    lineagePrune = claimRuntimeLineagePrune(scan)
-  } else {
+    if (
+      maintenanceStore &&
+      isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration) &&
+      authorityCurrent()
+    ) {
+      metadataPruneExpectation = claimWorktreeCatalogHygiene(observation)?.expectation
+      lineagePrune = claimRuntimeLineagePrune(scan)
+    }
+  } else if (maintenanceStore) {
     // Only injected scanners land here: production `ok` rows always carry an owner observation.
-    metadataPruneExpectation = captureLocalMetadataPruneExpectation(store, repo)
+    metadataPruneExpectation = captureLocalMetadataPruneExpectation(maintenanceStore, repo)
     lineagePrune = { scanGeneration }
+  }
+  const superseded =
+    scan.ok &&
+    (!isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration) || !authorityCurrent())
+  if (ambiguousImportKeys && scan.ok && !superseded && observation?.outcome.kind === 'rows') {
+    // Neither folder-upgrade folding nor a creation hold frees a registration's import key.
+    const seen = new Set<string>()
+    ambiguousImportKeys.clear()
+    for (const { path } of observation.unfoldedRegistrations ?? observation.outcome.worktrees) {
+      const key = normalizeExternalWorktreeInboxPath(path)
+      if (seen.has(key)) {
+        ambiguousImportKeys.add(key)
+      }
+      seen.add(key)
+    }
   }
   return {
     ...scan,
-    // Failed scans are already non-authoritative.
-    superseded:
-      scan.ok &&
-      (!isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration) || !authorityCurrent()),
+    superseded,
     scanGeneration,
     metadataPruneExpectation,
     lineagePrune,
@@ -93,13 +109,20 @@ async function scanRuntimeWorktreesWithMutationWitness(
 
 /** Rerun overtaken scans within the shared retry bound. */
 export function scanRuntimeWorktreesUntilNotOvertaken(
-  store: RuntimeStore,
+  maintenanceStore: RuntimeStore | undefined,
   repo: Repo,
-  scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>
+  scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>,
+  ambiguousImportKeys?: Set<string>
 ): Promise<WitnessedRuntimeWorktreeScan> {
   return scanUntilNotOvertaken(
     repo.id,
-    () => scanRuntimeWorktreesWithMutationWitness(store, repo, scanRepo),
+    () =>
+      scanRuntimeWorktreesWithMutationWitness(
+        maintenanceStore,
+        repo,
+        scanRepo,
+        ambiguousImportKeys
+      ),
     () => true
   )
 }

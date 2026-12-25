@@ -26,6 +26,16 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.workspaceRead',
         'Read workspace names, branches, and terminals'
       )
+    case 'worktree:read':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.worktreeRead',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['worktree:read']
+      )
+    case 'worktree:import':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.worktreeImport',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['worktree:import']
+      )
     case 'agent:read':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.agentsRead',

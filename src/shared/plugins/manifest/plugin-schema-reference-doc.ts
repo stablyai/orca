@@ -1,4 +1,7 @@
 import type { z } from 'zod'
+import { groupedBy } from '../../collections/grouped-by'
+import { PLUGIN_ENUM_SINCE_KEY } from './plugin-engine-floor-keys'
+import { isPluginJsonObject } from './plugin-json-object'
 
 type JsonSchema = z.core.JSONSchema.BaseSchema
 type JsonSchemaNode = z.core.JSONSchema._JSONSchema
@@ -6,6 +9,7 @@ type JsonSchemaNode = z.core.JSONSchema._JSONSchema
 type FieldRow = { path: string; schema: JsonSchema; required: boolean }
 
 const DEF_PREFIX = '#/$defs/'
+const releaseOrder = new Intl.Collator('en', { numeric: true })
 
 function asSchema(node: JsonSchemaNode | undefined): JsonSchema {
   return typeof node === 'object' ? node : {}
@@ -43,15 +47,29 @@ function typeLabel(schema: JsonSchema): string {
   return schema.type ?? 'any'
 }
 
-/** Nested plain objects flatten into dotted rows; named fragments get their own section. */
-function fieldRows(schema: JsonSchema, prefix: string): FieldRow[] {
+function byRelease(field: JsonSchema): JsonSchema[] {
+  const versions = field[PLUGIN_ENUM_SINCE_KEY]
+  if (!field.enum || !isPluginJsonObject(versions)) {
+    return [field]
+  }
+  const groups = groupedBy(field.enum, (value) => {
+    const version = typeof value === 'string' ? versions[value] : undefined
+    return typeof version === 'string' ? version : since(field)
+  })
+  return [...groups]
+    .sort(([a], [b]) => releaseOrder.compare(a, b))
+    .map(([version, values]) => ({ ...field, enum: values, 'x-orca-since': version }))
+}
+
+/** Each row groups values that require the same minimum release. */
+export function pluginReferenceFieldRows(schema: JsonSchema, prefix = ''): FieldRow[] {
   const required = new Set(schema.required ?? [])
   return Object.entries(schema.properties ?? {}).flatMap(([key, node]) => {
     const field = asSchema(node)
     const row = { path: `${prefix}${key}`, schema: field, required: required.has(key) }
     return field.type === 'object' && field.properties
-      ? [row, ...fieldRows(field, `${row.path}.`)]
-      : [row]
+      ? [row, ...pluginReferenceFieldRows(field, `${row.path}.`)]
+      : byRelease(field).map((schema) => ({ ...row, schema }))
   })
 }
 
@@ -74,7 +92,7 @@ function fieldTable(schema: JsonSchema, defs: Record<string, JsonSchema>): strin
   return [
     '| Field | Type | Required | Since | Description |',
     '| --- | --- | --- | --- | --- |',
-    ...fieldRows(schema, '').map(
+    ...pluginReferenceFieldRows(schema).map(
       (row) =>
         `| \`${row.path}\` | ${typeLabel(row.schema)} | ${row.required ? 'yes' : 'no'} | ${since(row.schema)} | ${cell(describe(row.schema, defs))} |`
     )

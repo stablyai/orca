@@ -33,7 +33,7 @@ import type { readOrchestrationFleetAgentStatusSnapshot } from '../orchestration
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
-import type { RuntimeWorktreeScanResult } from '../workspaces/catalog/repo-worktree-resolution-scan'
+import type * as Scan from '../workspaces/catalog/repo-worktree-resolution-scan'
 import type { ProcessedAgentStatusChunk } from '../../../shared/agent-status/transport/agent-status-osc'
 import type { RuntimeTerminalAgentPresenceOptions } from '../terminal/query/runtime-terminal-agent-presence'
 import type { OrchestrationCliTarget } from '../orchestration/workers/launch/orchestration-cli-command'
@@ -207,8 +207,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract listRepoWorktreesForListing(
     repo: Repo,
     projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
-    options?: { claimsHygiene?: boolean }
-  ): Promise<RuntimeWorktreeScanResult>
+    options?: Scan.RuntimeWorktreeScanOptions
+  ): Promise<Scan.RuntimeWorktreeScanResult>
   protected abstract tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null
   protected abstract touchMobileSessionSnapshotsForPty(
     ptyId: string,

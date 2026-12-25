@@ -10091,6 +10091,7 @@
           "runtimeHostProject": "Projekt auf {{hostName}}"
         },
         "newExternalWorktreesInboxActions": {
+          "confirmationFailed": "Der Import war erfolgreich, aber die Bestätigung ist fehlgeschlagen. Öffne diesen Dialog erneut, um die Bestätigung zu wiederholen.",
           "b7e4d1a062": "Externe Worktrees konnten nicht importiert werden. Erneut versuchen.",
           "c94f0b3a15": "Externe Worktrees konnten nicht dauerhaft ausgeblendet werden. Erneut versuchen."
         },
@@ -15136,6 +15137,8 @@
             "workspaceWrite": "Deine Arbeitsbereiche und Dateien öffnen und integrierte Befehle ausführen",
             "agentLaunch": "Agenten in deinen Arbeitsbereichen starten, auch über SSH",
             "appearanceWrite": "Farben für Desktop-Anwendung, Editor und Terminal veröffentlichen und auswählen",
+            "worktreeImport": "Externe Worktrees in die Seitenleiste importieren oder den Import rückgängig machen. Dafür sind sowohl die Lese- als auch die Importberechtigung für Worktrees erforderlich",
+            "worktreeRead": "Namen, Branches, Pfade und Sichtbarkeit in der Seitenleiste von lokalen externen Worktrees lesen, auch von ausgeblendeten",
             "workspaceCreate": "Arbeitsbereiche (neue Git-Branches und Worktrees) in deinen lokalen und per SSH verbundenen Projekten erstellen. Die Projekteinstellungen bestimmen, ob und wie das Einrichtungsskript ausgeführt wird",
             "automationRead": "Deine Automatisierungen lesen: Namen, Prompts, Agenten, Projekte, Arbeitsbereiche und Zeitpläne",
             "automationWrite": "Automatisierungen erstellen, die Agenten in deinen Projekten nach Zeitplan starten, auch wenn das Plugin nicht läuft. Das Plugin darf sie auch ändern oder löschen. Orca fragt dich vorher, wenn das Plugin die Automatisierung nicht selbst erstellt hat oder ändern will, was eine Automatisierung mit zusätzlichen Agenteneinstellungen ausführt",

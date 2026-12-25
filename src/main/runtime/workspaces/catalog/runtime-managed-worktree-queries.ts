@@ -1,5 +1,8 @@
 import { readRuntimeListingMetadata, readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
-import type { RuntimeManagedWorktreeQueryDependencies } from './runtime-managed-worktree-query-dependencies'
+import type {
+  DetectedWorktreeQueryOptions,
+  RuntimeManagedWorktreeQueryDependencies
+} from './runtime-managed-worktree-query-dependencies'
 import { resolveWorktreeHostRouting } from './worktree-launch-host-repo'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { buildRuntimeWorktreeVisibilityMatchers } from './runtime-worktree-visibility'
@@ -15,7 +18,6 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeWorktreeListResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { buildWorktreeListingPage, listingKnownHostIds } from './worktree-listing-host-scope'
-import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
@@ -41,6 +43,8 @@ import { getWorkspaceAttachments } from '../../../../shared/workspace-attachment
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'
 import { listDetectedRuntimeFolderWorkspaces } from './runtime-worktree-filesystem'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
+import { projectPendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-listing'
+import { pendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import {
   getRetiredNameRegistryForRepo,
   hasRetiredNameRegistryStore
@@ -122,9 +126,9 @@ export class RuntimeManagedWorktreeQueries {
 
   async listDetected(
     repo: Repo,
-    defaultsSupported = true,
-    acceptRepoCatalogKind = true
+    options: DetectedWorktreeQueryOptions = {}
   ): Promise<DetectedWorktreeListResult> {
+    const { defaultsSupported = true, acceptRepoCatalogKind = true } = options
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -142,10 +146,17 @@ export class RuntimeManagedWorktreeQueries {
           this.toDetected(repo, worktree, matcher, defaultsSupported, visibilitySettings, meta)
       )
     }
-    const scan = await scanRuntimeWorktreesUntilNotOvertaken(store, repo, this.deps.scanRepo)
-    // Publish overtaken scans as non-authoritative: throwing would drop client rows. Prune nothing; the overtaking mutation's event requests a fresh listing.
-    if (scan.ok && !scan.superseded && scan.authorityCurrent()) {
-      // Headless hosts lack ipcMain listings; runtime must sweep its own metadata too (#17776).
+    const { observationOnly = false, verifyNow = false } = options
+    const pending = observationOnly ? pendingWorktreeRemovals.snapshotForRepo(repo.id) : undefined
+    // Observers share Git results but leave cleanup claims to the host.
+    const scanOptions = { claimsHygiene: !observationOnly, observationOnly, verifyNow }
+    const scan = await scanRuntimeWorktreesUntilNotOvertaken(
+      observationOnly ? undefined : store,
+      repo,
+      (owner) => this.deps.scanRepo(owner, scanOptions),
+      observationOnly && verifyNow ? options.ambiguousImportKeys : undefined
+    )
+    if (!observationOnly && scan.ok && !scan.superseded && scan.authorityCurrent()) {
       if (scan.metadataPruneExpectation && canPruneAuthoritativeLocalMetadata(store)) {
         await pruneMetadataMissingFromAuthoritativeLocalScan({
           store,
@@ -166,14 +177,13 @@ export class RuntimeManagedWorktreeQueries {
       resolveConfiguredWorktreeBasePaths(repo)
     )
     const expectedHostId = getRepoExecutionHostId(repo)
-    const listed = readRuntimeListingMetadata(store, repo, scan)
-    const repoOwnerCount = listed.repoOwnerCount
+    const listed = readRuntimeListingMetadata(store, repo, scan, observationOnly)
     const detected = scan.worktrees.map((gitWorktree) => {
       const id = `${repo.id}::${gitWorktree.path}`
-      const meta = readWorktreeMetaForHost(store, id, expectedHostId) ?? listed.ownedMeta(id)
+      const meta = listed.ownedMeta(id)
       const worktree = {
         ...mergeWorktree(repo.id, gitWorktree, meta, repo.displayName),
-        hostId: repoOwnerCount === 1 ? (meta?.hostId ?? expectedHostId) : expectedHostId
+        hostId: listed.repoOwnerCount === 1 ? (meta?.hostId ?? expectedHostId) : expectedHostId
       }
       const result = this.toDetected(
         repo,
@@ -193,7 +203,9 @@ export class RuntimeManagedWorktreeQueries {
       workspaceMetadata: listed.workspaceMetadata,
       // Stamp the scan's starting generation: that is the catalog its rows describe.
       catalogVersion: localWorktreeCatalogVersionAt(scan.scanGeneration),
-      worktrees: projectWorktreeLineageWithHostPeers(store, repo, detected)
+      worktrees: pending
+        ? projectPendingWorktreeRemovals(detected, (row) => row.id, true, pending)
+        : projectWorktreeLineageWithHostPeers(store, repo, detected)
     }
   }
 

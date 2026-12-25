@@ -10201,6 +10201,7 @@
           "runtimeHostProject": "Project on {{hostName}}"
         },
         "newExternalWorktreesInboxActions": {
+          "confirmationFailed": "The import succeeded, but confirmation failed. Reopen this dialog to retry.",
           "b7e4d1a062": "Could not import external worktrees. Try again.",
           "c94f0b3a15": "Could not hide external worktrees permanently. Try again."
         },
@@ -15251,6 +15252,8 @@
             "workspaceWrite": "Open your workspaces and files, and run built-in commands",
             "agentLaunch": "Start agents in your workspaces, including SSH",
             "appearanceWrite": "Publish and select desktop application, editor and terminal colors",
+            "worktreeImport": "Import external worktrees into the sidebar or remove their imports. Requires both worktree read and import permissions",
+            "worktreeRead": "Read names, branches, paths and sidebar visibility of local external worktrees, including hidden ones",
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say",
             "automationRead": "Read your automations: their names, prompts, agents, projects, workspaces and schedules",
             "automationWrite": "Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)",

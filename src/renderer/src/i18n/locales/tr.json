@@ -10089,6 +10089,7 @@
           "runtimeHostProject": "{{hostName}} üzerinde proje"
         },
         "newExternalWorktreesInboxActions": {
+          "confirmationFailed": "İçe aktarma başarılı oldu ancak onaylama başarısız oldu. Onaylamayı yeniden denemek için bu iletişim kutusunu tekrar açın.",
           "b7e4d1a062": "Harici worktree'ler içe aktarılamadı. Tekrar deneyin.",
           "c94f0b3a15": "Harici worktree'ler kalıcı olarak gizlenemedi. Tekrar deneyin."
         },
@@ -15142,6 +15143,8 @@
             "workspaceWrite": "Çalışma alanlarını ve dosyaları aç, yerleşik komutları çalıştır",
             "agentLaunch": "SSH dahil çalışma alanlarında ajan başlat",
             "appearanceWrite": "Masaüstü uygulaması, düzenleyici ve terminal renklerini yayımla ve seç",
+            "worktreeImport": "Harici çalışma ağaçlarını kenar çubuğuna aktarma veya içe aktarmayı geri alma. Hem çalışma ağaçlarını okuma hem de içe aktarma izni gerekir",
+            "worktreeRead": "Gizli olanlar dahil yerel harici çalışma ağaçlarının adlarını, dallarını, yollarını ve kenar çubuğundaki görünürlük durumunu okuma",
             "workspaceCreate": "Projelerinizde yerel olarak ve SSH üzerinden çalışma alanları (yeni Git branch'leri ve worktree'leri) oluşturur; projenin kurulum betiği ayarlarında belirtildiği şekilde çalışır",
             "automationRead": "Otomasyonlarınızın adlarını, istemlerini, ajanlarını, projelerini, çalışma alanlarını ve zamanlamalarını okur",
             "automationWrite": "Eklenti çalışmıyorken bile projelerinizde zamanlanmış ajanlar başlatan otomasyonlar oluşturur, bunları değiştirir veya siler (Orca, eklentinin oluşturmadığı otomasyonlarda ve ek ajan ayarlarına sahip bir otomasyonun çalıştıracağı şeyi değiştirmeden önce size sorar)",

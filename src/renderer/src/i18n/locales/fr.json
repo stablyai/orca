@@ -9819,6 +9819,7 @@
           "runtimeHostProject": "Projet sur {{hostName}}"
         },
         "newExternalWorktreesInboxActions": {
+          "confirmationFailed": "L’importation a réussi, mais la confirmation a échoué. Rouvrez cette boîte de dialogue pour réessayer de confirmer.",
           "b7e4d1a062": "Impossible d'importer les worktrees externes. Réessayez.",
           "c94f0b3a15": "Impossible de masquer définitivement les worktrees externes. Réessayez."
         },
@@ -14890,6 +14891,8 @@
             "workspaceWrite": "Ouvrir vos espaces de travail et vos fichiers, et exécuter des commandes intégrées",
             "agentLaunch": "Démarrer des agents dans vos espaces de travail, y compris SSH",
             "appearanceWrite": "Publier et sélectionner les couleurs de l’application de bureau, de l’éditeur et du terminal",
+            "worktreeImport": "Importer des worktrees externes dans la barre latérale ou annuler leur importation. Les autorisations de lecture et d’importation des worktrees sont toutes deux nécessaires",
+            "worktreeRead": "Lire les noms, branches, chemins et la visibilité dans la barre latérale des worktrees externes locaux, même masqués",
             "workspaceCreate": "Créer des espaces de travail (nouvelles branches Git et worktrees) dans vos projets, en local et via SSH ; le script de configuration d’un projet s’exécute selon ses paramètres",
             "automationRead": "Lire vos automatisations : leurs noms, prompts, agents, projets, espaces de travail et planifications",
             "automationWrite": "Créer des automatisations qui lancent des agents dans vos projets selon une planification, même quand le plugin n’est pas en cours d’exécution, et les modifier ou les supprimer (Orca vous demande d’abord pour celles que le plugin n’a pas créées, et avant de modifier ce que fait une automatisation dotée de paramètres d’agent supplémentaires)",

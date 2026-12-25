@@ -2,6 +2,13 @@ import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { listRegisteredWorktreeCatalog } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 
+export type RuntimeWorktreeScanOptions = {
+  claimsHygiene?: boolean
+  observationOnly?: boolean
+  /** Require a fresh probe or Git listing before acting on a registration. */
+  verifyNow?: boolean
+}
+
 export type RuntimeWorktreeScanResult =
   | { ok: true; worktrees: GitWorktreeInfo[] }
   | {
@@ -19,13 +26,11 @@ export type RuntimeWorktreeScanResult =
  */
 export async function scanLocalRepoWorktreesForResolution(
   repoPath: string,
-  options: LocalProjectWorktreeGitOptions
+  options: LocalProjectWorktreeGitOptions,
+  verifyNow = false
 ): Promise<RuntimeWorktreeScanResult> {
   try {
-    // Equivalent requests from other registrations of this path join one Git process.
-    const worktrees = options.wslDistro
-      ? await listRegisteredWorktreeCatalog(repoPath, options)
-      : await listRegisteredWorktreeCatalog(repoPath)
+    const worktrees = await listRegisteredWorktreeCatalog(repoPath, options, verifyNow)
     return worktrees.length > 0
       ? { ok: true, worktrees }
       : { ok: false, worktrees: [], trueEmpty: true }

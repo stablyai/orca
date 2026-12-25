@@ -156,7 +156,9 @@ export class RepoUpdatePersistenceOperations {
     const previousExecutionHostId = getRepoExecutionHostId(repo)
     const previousKind = repo.kind
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
-    applyExternalWorktreeImport(repo, sanitizedUpdates)
+    if (!applyExternalWorktreeImport(repo, sanitizedUpdates)) {
+      return this.hydrateRepo(repo)
+    }
     if (
       'executionHostId' in updates &&
       getRepoExecutionHostId({ ...repo, ...updates }) !== getRepoExecutionHostId(repo)

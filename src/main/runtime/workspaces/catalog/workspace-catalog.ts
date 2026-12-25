@@ -36,7 +36,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isWslMoveRepoHostOwned } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
-import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
+import type {
+  RuntimeWorktreeScanOptions,
+  RuntimeWorktreeScanResult
+} from './repo-worktree-resolution-scan'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -46,6 +49,7 @@ import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/wor
 import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { collapsePathEqualWorktreeRows } from '../../../workspaces/catalog/path-equal-worktree-rows'
 import { readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
+import { peekWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import {
   peekWorktreeCatalog,
@@ -277,7 +281,7 @@ export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors 
   protected async listRepoWorktreesForListing(
     repo: Repo,
     projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
-    options: { claimsHygiene?: boolean } = {}
+    options: RuntimeWorktreeScanOptions = {}
   ): Promise<RuntimeWorktreeScanResult> {
     const cached = await this.listRepoWorktreesForResolution(repo, projectRuntimeByRepoId, options)
     const store = this.requireStore()
@@ -287,14 +291,16 @@ export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors 
       worktrees: collapsePathEqualWorktreeRows(
         repo,
         await preserveFolderUpgradeWorktreePathAsync(repo, cached.worktrees),
-        (worktreeId) => readRuntimeWorktreeMetadata(store, repo, worktreeId) !== undefined
+        options.observationOnly
+          ? (id) => !!peekWorktreeMetaForRepo(store, id, repo)
+          : (id) => !!readRuntimeWorktreeMetadata(store, repo, id)
       )
     }
     const local = getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
     // Last-good or stored rows from a failed scan can name a checkout still being created, too.
     const listing: RuntimeWorktreeScanResult = !local
       ? scan
-      : scan.ok
+      : scan.ok && !options.observationOnly
         ? {
             ok: true,
             worktrees: await withUnregisteredRemovalCheckouts(
@@ -303,14 +309,14 @@ export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors 
             )
           }
         : { ...scan, worktrees: withoutInFlightWorktreeCreates(repo.id, scan.worktrees) }
-    rememberRuntimeWorktreeListing(cached, listing)
+    rememberRuntimeWorktreeListing(cached, listing, !options.observationOnly)
     return listing
   }
 
   protected async listRepoWorktreesForResolution(
     repo: Repo,
     projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
-    options: { claimsHygiene?: boolean } = {}
+    options: RuntimeWorktreeScanOptions = {}
   ): Promise<RuntimeWorktreeScanResult> {
     const { projectRuntime, runtimeKey, sshConnectionId } = ScanCache.resolveWorktreeScanRuntime(
       this.requireStore(),
@@ -322,12 +328,7 @@ export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors 
     if (sshConnectionId || isWslMoveRepoHostOwned(repo)) {
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
-    return await this.readRepoWorktreeCatalog(
-      repo,
-      projectRuntime,
-      runtimeKey,
-      options.claimsHygiene === true
-    )
+    return await this.readRepoWorktreeCatalog(repo, projectRuntime, runtimeKey, options)
   }
 
   listRepos(): Repo[] {

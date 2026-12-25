@@ -18,6 +18,7 @@ import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
 import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
+import { isInboxImportConfirmation } from '../../../../shared/worktree/visibility/external-worktree-inbox'
 
 export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   const sanitized = { ...updates }
@@ -160,6 +161,9 @@ export function createRepoUpdateActions(
                     { timeoutMs: 15_000 }
                   )
                 ).repo
+          if (isInboxImportConfirmation(sanitizedUpdates)) {
+            return !!updatedRepo
+          }
           if (
             sanitizedUpdates.projectGroupOrder !== undefined &&
             (!updatedRepo ||
@@ -201,13 +205,9 @@ export function createRepoUpdateActions(
                 return r
               }
               if (updatedRepo) {
-                return (
-                  s.githubSourceCollections?.adopt(
-                    adoptFromEndpoint(target, { kind: 'repo', row: updatedRepo })
-                  ) ?? adoptFromEndpoint(target, { kind: 'repo', row: updatedRepo })
-                )
+                const adopted = adoptFromEndpoint(target, { kind: 'repo', row: updatedRepo })
+                return s.githubSourceCollections?.adopt(adopted) ?? adopted
               }
-              let mergedRepo: Repo = r
               const {
                 projectGroupOrder: _projectGroupOrder,
                 sourceControlAi,
@@ -220,7 +220,7 @@ export function createRepoUpdateActions(
                 browserProfileId,
                 ...updatesWithoutClearSentinels
               } = sanitizedUpdates
-              mergedRepo = { ...mergedRepo, ...updatesWithoutClearSentinels }
+              let mergedRepo: Repo = { ...r, ...updatesWithoutClearSentinels }
               if (sourceControlAi === null) {
                 const { sourceControlAi: _sourceControlAi, ...repoWithoutSourceControlAi } =
                   mergedRepo

@@ -4,7 +4,9 @@ import type { PluginHostResult } from '../../../../shared/plugins/workers/plugin
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   PLUGIN_PROJECT_LIST_LIMIT,
+  PLUGIN_WORKSPACE_LABEL_MAX_LENGTH as LABEL_MAX,
   PLUGIN_WORKSPACE_LIST_LIMIT,
+  pluginWorkspaceBranchName,
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -83,12 +85,6 @@ const worktreePsAnswer = lazyZodSchema(() =>
   })
 )
 
-/** `refs/heads/main` reads as `main`; a detached or folder workspace has none. */
-function branchName(branch: string | undefined): string | null {
-  const name = branch?.replace(/^refs\/heads\//, '') ?? ''
-  return name || null
-}
-
 type WorkspaceStatuses = { byId: Map<string, WorkspaceStatus>; truncated: boolean }
 
 /** Each workspace's status by the id `workspace.list` gives it. */
@@ -160,8 +156,6 @@ function projectHostId(repo: {
   return getRepoExecutionHostId(repo)
 }
 
-const LABEL_MAX = 512
-
 /** Whether a row's ids and path fit the public bounds; one that does not is left out. */
 function fitsBounds(row: {
   id: string
@@ -208,7 +202,7 @@ export async function listPluginWorkspaces(
       project: repo?.displayName?.slice(0, LABEL_MAX) || null,
       projectId: worktree.repoId,
       path: worktree.path,
-      branch: folder ? null : (branchName(worktree.branch)?.slice(0, LABEL_MAX) ?? null),
+      branch: folder ? null : pluginWorkspaceBranchName(worktree.branch),
       hostId: worktree.hostId ?? null
     })
   })

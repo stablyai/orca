@@ -72,8 +72,8 @@ describe('adaptive worktree scan TTL performance contract', () => {
   })
 
   class CatalogRuntime extends OrcaRuntimeService {
-    read(repo: Repo, claimsHygiene = false) {
-      return this.readRepoWorktreeCatalog(repo, undefined, 'local:default', claimsHygiene)
+    read(repo: Repo, options: resolution.RuntimeWorktreeScanOptions) {
+      return this.readRepoWorktreeCatalog(repo, undefined, 'local:default', options)
     }
   }
 
@@ -88,7 +88,8 @@ describe('adaptive worktree scan TTL performance contract', () => {
     const scan = vi
       .spyOn(resolution, 'scanLocalRepoWorktreesForResolution')
       .mockResolvedValue({ ok: true, worktrees: rows })
-    const read = (claimsHygiene = false) => runtime.read(repo, claimsHygiene)
+    const read = (options: resolution.RuntimeWorktreeScanOptions = {}) =>
+      runtime.read(repo, options)
     const desktop = (verifyNow = false) =>
       readDesktopWorktreeCatalog(minimalStore(), repo, 'local:default', {}, false, verifyNow)
     listRepoWorktreesForDetectedScan.mockResolvedValue(rows)
@@ -124,7 +125,7 @@ describe('adaptive worktree scan TTL performance contract', () => {
     expect(scan).toHaveBeenCalledTimes(scans)
   })
 
-  it.each(['watch loss', 'invalidation', 'hygiene', 'WSL', 'fingerprint'])(
+  it.each(['watch loss', 'invalidation', 'hygiene', 'verifyNow', 'WSL', 'fingerprint'])(
     'retains the original refresh gate for %s',
     async (reason) => {
       const { repo, read, watch, scan } = fixture()
@@ -151,7 +152,7 @@ describe('adaptive worktree scan TTL performance contract', () => {
       if (reason === 'invalidation') {
         invalidateDetectedWorktreeScanCache(repo.id)
       }
-      await read(reason === 'hygiene')
+      await read({ claimsHygiene: reason === 'hygiene', verifyNow: reason === 'verifyNow' })
       expect(scan).toHaveBeenCalledTimes(2)
     }
   )

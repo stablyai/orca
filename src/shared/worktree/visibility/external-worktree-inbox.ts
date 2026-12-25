@@ -1,3 +1,12 @@
+import {
+  confirmInboxImport,
+  LEGACY_IMPORT,
+  releaseInboxPath,
+  startInboxImport,
+  supersedeInboxImport,
+  type InboxImportId,
+  type ImportRow
+} from './external-worktree-import-batches'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import type { WorktreeVisibilityDefaults, Repo } from '../../repository/repo-types'
 import type { DetectedWorktree, DetectedWorktreeListResult } from '../types'
@@ -59,45 +68,124 @@ export function forgottenPathsReleasedByImport(
  */
 export type ExternalWorktreeImportBase = {
   importedExternalWorktreePathsBase?: string[]
+  externalWorktreeImportId?: string
   forgottenWorktreePathsRestore?: string[]
+  /** A reversible import takes precedence over a forgotten path only while imported. */
+  preserveForgottenWorktreePaths?: true
 }
 
-/**
- * Applies an import-list write to the saved row. With its base, only the paths the write adds or
- * drops apply, so a stale copy cannot re-add a checkout forgotten since. Newly imported paths
- * leave the forgotten list.
- */
-export function applyExternalWorktreeImport(
-  repo: Pick<Repo, 'forgottenWorktreePaths' | 'importedExternalWorktreePaths'>,
-  updates: Pick<Repo, 'importedExternalWorktreePaths' | 'forgottenWorktreePaths'> &
-    ExternalWorktreeImportBase
-): void {
-  const base = updates.importedExternalWorktreePathsBase
-  const restore = updates.forgottenWorktreePathsRestore
-  delete updates.importedExternalWorktreePathsBase
-  delete updates.forgottenWorktreePathsRestore
-  const next = updates.importedExternalWorktreePaths
-  if (base && next) {
-    updates.importedExternalWorktreePaths = subtractExternalWorktreeInboxPaths(
-      mergeExternalWorktreeInboxPaths(
-        repo.importedExternalWorktreePaths,
-        subtractExternalWorktreeInboxPaths(next, base)
-      ),
-      subtractExternalWorktreeInboxPaths(base, next)
-    )
+export function isInboxImportConfirmation(updates: ExternalWorktreeImportBase): boolean {
+  return !!updates.externalWorktreeImportId && Object.keys(updates).length === 1
+}
+
+function beginInboxImport(repo: ImportRow, id: InboxImportId, additions: string[]): void {
+  const forgotten = getNormalizedImportedPathSet(repo.forgottenWorktreePaths ?? [])
+  const acknowledged = getNormalizedImportedPathSet(repo.externalWorktreeInboxBaselinePaths ?? [])
+  const imported = getNormalizedImportedPathSet(repo.importedExternalWorktreePaths ?? [])
+  for (const path of additions) {
+    const key = normalizeExternalWorktreeInboxPath(path)
+    startInboxImport(repo, id, key, {
+      wasImported: imported.has(key),
+      wasForgotten: forgotten.has(key),
+      wasAcknowledged: acknowledged.has(key)
+    })
   }
-  Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))
-  // Merged, so a forget made since is kept; a path imported again since stays imported.
-  const reForgotten = subtractExternalWorktreeInboxPaths(
-    restore ?? [],
-    updates.importedExternalWorktreePaths ?? repo.importedExternalWorktreePaths ?? []
+}
+
+function rollbackInboxImport(
+  repo: ImportRow,
+  updates: ImportRow,
+  id: InboxImportId,
+  paths: string[]
+): string[] {
+  const removals: string[] = []
+  const restore: string[] = []
+  const unacknowledge: string[] = []
+  for (const path of paths) {
+    const rollback = releaseInboxPath(repo, id, normalizeExternalWorktreeInboxPath(path))
+    if (rollback?.remove) {
+      removals.push(path)
+    }
+    if (rollback?.restoreForgotten) {
+      restore.push(path)
+    }
+    if (rollback?.restoreUnacknowledged) {
+      unacknowledge.push(path)
+    }
+  }
+  updates.externalWorktreeInboxBaselinePaths = subtractExternalWorktreeInboxPaths(
+    repo.externalWorktreeInboxBaselinePaths ?? [],
+    unacknowledge
   )
-  if (reForgotten.length > 0) {
+  if (restore.length) {
     updates.forgottenWorktreePaths = mergeExternalWorktreeInboxPaths(
       updates.forgottenWorktreePaths ?? repo.forgottenWorktreePaths,
-      reForgotten
+      restore
     )
   }
+  return removals
+}
+
+/** Returns false when only pending rollback state changed, so the caller can skip persistence. */
+export function applyExternalWorktreeImport(
+  repo: ImportRow,
+  updates: ImportRow & ExternalWorktreeImportBase
+): boolean {
+  const base = updates.importedExternalWorktreePathsBase
+  const id = updates.externalWorktreeImportId
+  const restore = updates.forgottenWorktreePathsRestore
+  const preserveForgotten = updates.preserveForgottenWorktreePaths
+  if (id && isInboxImportConfirmation(updates)) {
+    confirmInboxImport(repo, id)
+    delete updates.externalWorktreeImportId
+    return false
+  }
+  delete updates.importedExternalWorktreePathsBase
+  delete updates.externalWorktreeImportId
+  delete updates.forgottenWorktreePathsRestore
+  delete updates.preserveForgottenWorktreePaths
+  const next = updates.importedExternalWorktreePaths
+  const imported = repo.importedExternalWorktreePaths ?? []
+  const additions = next ? subtractExternalWorktreeInboxPaths(next, base ?? imported) : []
+  // Both sidebar versions send the discovery baseline. Manual edits and workers do not.
+  const legacyDelta =
+    base && next && !preserveForgotten && (updates.externalWorktreeInboxBaselinePaths || restore)
+  const batch = id ?? (legacyDelta ? LEGACY_IMPORT : undefined)
+  if (!batch) {
+    for (const path of additions) {
+      if (preserveForgotten || !isExplicitlyImportedExternalWorktreePath(path, repo)) {
+        supersedeInboxImport(repo, normalizeExternalWorktreeInboxPath(path), !!preserveForgotten)
+      }
+    }
+  }
+  if (base && next) {
+    let removals = subtractExternalWorktreeInboxPaths(base, next)
+    if (batch && restore) {
+      removals = rollbackInboxImport(repo, updates, batch, removals)
+    } else if (batch) {
+      beginInboxImport(repo, batch, additions)
+      updates.externalWorktreeInboxBaselinePaths = mergeExternalWorktreeInboxPaths(
+        repo.externalWorktreeInboxBaselinePaths,
+        additions
+      )
+    }
+    if (
+      preserveForgotten &&
+      !removals.length &&
+      additions.every((path) => isExplicitlyImportedExternalWorktreePath(path, repo))
+    ) {
+      delete updates.importedExternalWorktreePaths
+      return Object.keys(updates).length > 0
+    }
+    updates.importedExternalWorktreePaths = subtractExternalWorktreeInboxPaths(
+      mergeExternalWorktreeInboxPaths(imported, additions),
+      removals
+    )
+  }
+  if (!preserveForgotten) {
+    Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))
+  }
+  return true
 }
 
 export function getHiddenExternalWorktrees(
@@ -187,11 +275,7 @@ export function getNewExternalWorktreeInboxWorktrees(
   if (!shouldOfferNewExternalWorktreeInbox(repo, defaults)) {
     return []
   }
-  const baseline = new Set(
-    (repo.externalWorktreeInboxBaselinePaths ?? []).map((path) =>
-      normalizeExternalWorktreeInboxPath(path)
-    )
-  )
+  const baseline = getNormalizedImportedPathSet(repo.externalWorktreeInboxBaselinePaths ?? [])
   return getHiddenExternalWorktrees(detected).filter(
     (worktree) => !baseline.has(normalizeExternalWorktreeInboxPath(worktree.path))
   )

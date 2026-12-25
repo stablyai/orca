@@ -8,14 +8,17 @@ import type { RuntimeWorktreeListResult } from '../../../shared/worktree/catalog
 import type { DetectedWorktreeListResult, Worktree } from '../../../shared/worktree/types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
+import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { stopMissingWorktreeTerminals } from './removal/missing-worktree-terminal-reconciliation'
 import { isLocalWorktreeProvenRemoved } from './removal/removed-local-worktree-proof'
 import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/visibility/visibility-sources'
+import { isExplicitlyImportedExternalWorktreePath } from '../../../shared/worktree/visibility/external-worktree-inbox'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
+import type { DetectedWorktreeQueryOptions } from './catalog/runtime-managed-worktree-query-dependencies'
 import { launchTargetGitSelector } from './catalog/launch-target-git-selector'
 import { RuntimeProjectLaunchContext } from './startup/runtime-project-launch-context'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -100,21 +103,37 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
   ): Promise<DetectedWorktreeListResult> {
     return this.listDetectedWorktreesForResolvedRepo(
       await this.resolveRepoSelectorForConnection(repoSelector, connectionId),
-      sourceDefaultsSupported,
-      acceptRepoCatalogKind
+      { defaultsSupported: sourceDefaultsSupported, acceptRepoCatalogKind }
     )
   }
 
-  protected listDetectedWorktreesForResolvedRepo(
+  listDetectedWorktreesForResolvedRepo(
     repo: Repo,
-    sourceDefaultsSupported = true,
-    acceptRepoCatalogKind = true
+    options?: DetectedWorktreeQueryOptions
   ): Promise<DetectedWorktreeListResult> {
-    return this.managedWorktreeQueries.listDetected(
-      repo,
-      sourceDefaultsSupported,
-      acceptRepoCatalogKind
-    )
+    return this.managedWorktreeQueries.listDetected(repo, options)
+  }
+
+  /** Merge a single import delta into the saved list so unrelated imports survive. */
+  setExternalWorktreeImported(repo: Repo, path: string, imported: boolean): Repo {
+    const store = this.requireStore()
+    assertWslMoveRepoWritable(store, repo)
+    const wasImported = isExplicitlyImportedExternalWorktreePath(path, repo)
+    const updated = store.updateRepo(repo, {
+      importedExternalWorktreePathsBase: imported ? [] : [path],
+      importedExternalWorktreePaths: imported ? [path] : [],
+      preserveForgottenWorktreePaths: true
+    })
+    if (!updated) {
+      throw new Error('repo_not_found')
+    }
+    if (wasImported === imported) {
+      return updated
+    }
+    this.invalidateResolvedWorktreeCache()
+    this.notifyReposChanged()
+    this.notifyWorktreesChanged(repo.id, { invalidateGitScans: false })
+    return updated
   }
 
   async teardownMissingManagedWorktreeTerminals(

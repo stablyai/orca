@@ -24,6 +24,8 @@ export type WorktreeCatalogWitness = {
 
 export type WorktreeCatalogObservation = {
   readonly outcome: WorktreeCatalogOutcome
+  /** Git registrations before a folder upgrade collapsed path aliases. Used only to check import keys. */
+  readonly unfoldedRegistrations?: readonly Pick<GitWorktreeInfo, 'path'>[]
   /** Scan start: verification never moves it, so the full-list ceiling cannot slide. */
   readonly startedAt: number
   /** Scan end: freshness windows run from here, so a scan slower than the window still yields usable rows. */

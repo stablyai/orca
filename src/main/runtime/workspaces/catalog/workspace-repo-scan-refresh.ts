@@ -12,7 +12,7 @@ import {
   createLocalAdminFingerprintVerifier,
   skipsOversizedAdminProbe
 } from './repo-worktree-admin-fingerprint'
-import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
+import type * as Scan from './repo-worktree-resolution-scan'
 import { scanLocalRepoWorktreesForResolution } from './repo-worktree-resolution-scan'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { listStoredWorktreeRowsForRepo } from './repo-worktree-row-resolution'
@@ -74,8 +74,8 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     repo: Repo,
     projectRuntime: ProjectExecutionRuntimeResolution | undefined,
     runtimeKey: string,
-    claimsHygiene: boolean
-  ): Promise<RuntimeWorktreeScanResult> {
+    { claimsHygiene = false, verifyNow = false }: Scan.RuntimeWorktreeScanOptions
+  ): Promise<Scan.RuntimeWorktreeScanResult> {
     const gitOptions = getLocalProjectWorktreeGitOptionsForRuntime(repo, projectRuntime)
     // The admin reads below and the Git scan both boot a stopped distro; keep known rows until it runs.
     if (
@@ -84,7 +84,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     ) {
       // Known rows only while nothing has invalidated them; otherwise last stored rows, as non-authoritative.
       const known = peekWorktreeCatalog(repo, runtimeKey)
-      return known?.current
+      return !verifyNow && known?.current
         ? runtimeResultForObservation(known.observation)
         : { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
@@ -111,7 +111,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       if (routeChanged || newerSuccess) {
         this.repoScanFailureBackoff.delete(repo.id)
       } else if (now >= activeBackoff.lastCompletedAt && now < activeBackoff.backoffUntil) {
-        return this.fallbackWorktreeCatalogResult(repo, runtimeKey)
+        return this.fallbackCatalogResult(repo, runtimeKey)
       }
     }
     // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
@@ -140,6 +140,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
         kind: 'runtime',
         maxAgeMs:
           extendIfWatched && isWorktreeAdminWatchLive(repo.id) ? WATCHED_LARGE_REPO_TTL_MS : ttlMs,
+        verifyNow,
         reusesFailure: true,
         failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
         // Readers that joined an overtaken scan follow current truth, within the detected listing's bound.
@@ -153,7 +154,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
             repo.path,
             gitOptions,
             { family: 'catalog', reason: 'runtime-catalog', cache: 'refresh' },
-            () => scanLocalRepoWorktreesForResolution(repo.path, gitOptions)
+            () => scanLocalRepoWorktreesForResolution(repo.path, gitOptions, verifyNow)
           )
           if (scan.ok) {
             return { kind: 'rows', worktrees: scan.worktrees }
@@ -178,7 +179,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       if (!superseded) {
         this.recordRepoScanFailure(repo, runtimeKey, observation, ttlMs)
       }
-      return this.fallbackWorktreeCatalogResult(repo, runtimeKey)
+      return this.fallbackCatalogResult(repo, runtimeKey)
     }
     this.repoScanFailureBackoff.delete(repo.id)
     const result = runtimeResultForObservation(observation)
@@ -186,7 +187,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     return superseded && result.ok ? { ok: false, worktrees: result.worktrees } : result
   }
 
-  private fallbackWorktreeCatalogResult(repo: Repo, runtimeKey: string): RuntimeWorktreeScanResult {
+  private fallbackCatalogResult(repo: Repo, runtimeKey: string): Scan.RuntimeWorktreeScanResult {
     // Transient scan failures (e.g. git timeout) must not wipe known rows; keep current last-good or stored rows as non-authoritative.
     const fallback = peekWorktreeCatalog(repo, runtimeKey)
     if (fallback?.current) {

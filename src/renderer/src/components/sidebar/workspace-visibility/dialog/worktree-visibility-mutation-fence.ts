@@ -37,9 +37,8 @@ export function finishVisibilityMutation(scope: string, mutation: ActiveVisibili
 
 export function useVisibilityMutationFence<T>(args: {
   scope: string
-  repoId: string
   currentScopeRef: MutableRefObject<string>
-  refresh: (repoId: string, options: { requireAuthoritative: true }) => Promise<boolean>
+  setListAttempt: Dispatch<SetStateAction<number>>
   setActionState: Dispatch<SetStateAction<T | null>>
   setBusyPath: Dispatch<SetStateAction<string | null>>
   setIsToggling: Dispatch<SetStateAction<boolean>>
@@ -47,8 +46,7 @@ export function useVisibilityMutationFence<T>(args: {
 }): void {
   const {
     currentScopeRef,
-    refresh,
-    repoId,
+    setListAttempt,
     scope,
     setActionState,
     setBusyPath,
@@ -63,26 +61,21 @@ export function useVisibilityMutationFence<T>(args: {
     if (!activeMutation) {
       return
     }
-    let cancelled = false
-    let unsubscribe = (): void => undefined
-    unsubscribe = subscribeToVisibilityMutation(scope, () => {
+    const unsubscribe = subscribeToVisibilityMutation(scope, () => {
       unsubscribe()
-      void refresh(repoId, { requireAuthoritative: true }).then((refreshed) => {
-        if (!cancelled && currentScopeRef.current === scope) {
-          setListState(refreshed ? 'ready' : 'failed')
-          setBusyPath(null)
-          setIsToggling(false)
-        }
-      })
+      if (currentScopeRef.current !== scope) {
+        return
+      }
+      // Reuse the open dialog's scan so it also retries confirmations queued by the old dialog.
+      setListState('checking')
+      setBusyPath(null)
+      setIsToggling(false)
+      setListAttempt((attempt) => attempt + 1)
     })
-    return () => {
-      cancelled = true
-      unsubscribe()
-    }
+    return unsubscribe
   }, [
     currentScopeRef,
-    refresh,
-    repoId,
+    setListAttempt,
     scope,
     setActionState,
     setBusyPath,
