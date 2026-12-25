@@ -30,7 +30,7 @@ import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
-import type { BotGroupRoomRow } from '../../../../shared/bots/bot-group-room-order'
+import { isOwnLine, type BotGroupRoomRow } from '../../../../shared/bots/bot-group-room-order'
 import { BotGroupQuestionLink } from './BotGroupQuestionLink'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -148,7 +148,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     hasFrozenItems: turn.frozenItems !== undefined,
     journalItems
   })
-  const quiet = line !== undefined && isQuietBotGroupWake(turn, items, true)
+  const quiet = !!line && isOwnLine(line) && isQuietBotGroupWake(turn, items, true)
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const settledLifecycle = lifecycle && lifecycle.state !== 'running' ? lifecycle : null

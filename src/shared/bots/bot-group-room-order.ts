@@ -47,21 +47,27 @@ function withoutMovedTurns(messages: readonly BotGroupMessage[]): readonly BotGr
   if (!answers.size) {
     return messages
   }
-  return messages.map((message) => {
+  return messages.flatMap((message) => {
     const turns = message.turns.filter(
       ({ operationId }) => (answers.get(operationId) ?? message.id) === message.id
     )
-    return turns.length === message.turns.length ? message : { ...message, turns }
+    if (turns.length === message.turns.length) {
+      return [message]
+    }
+    // The answer names who asked, so a member's line has nothing left to say.
+    return turns.length || message.author.kind === 'owner' ? [{ ...message, turns }] : []
   })
 }
 
+/** A line a member's own work made, which no other member asked for. */
+export const isOwnLine = ({ author, requester, answeredBy }: BotGroupMessage) =>
+  author.kind === 'bot' && !requester && !answeredBy
+
 /** A member's own line whose turns ended without a word, which draws nothing. */
-const drawsNothing = ({ author, requester, answeredBy, pausedAfter, turns }: BotGroupMessage) =>
-  author.kind === 'bot' &&
-  !requester &&
-  !answeredBy &&
-  !pausedAfter &&
-  turns.every(
+const drawsNothing = (message: BotGroupMessage) =>
+  isOwnLine(message) &&
+  message.turns.length > 0 &&
+  message.turns.every(
     ({ reply, outcome, answer }) => reply === null && outcome === 'success' && answer === undefined
   )
 

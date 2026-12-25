@@ -7,7 +7,7 @@ import {
 } from '../../shared/bots/bot-group'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { BotGroupTakesOver, GroupJournal } from '../../shared/bots/bot-group-turn-takeovers'
-import { botGroupTurnContinued, startedByItself } from '../../shared/bots/bot-group-turn-operations'
+import { botGroupTurnContinued, ownTurnOpener } from '../../shared/bots/bot-group-turn-operations'
 import { requireStructuredHost } from './bot-chat-session'
 import { continuedRequest } from './bot-group-late-answer'
 import { rootOf } from './bot-group-mail-root'
@@ -23,14 +23,15 @@ export async function ownTurnLine(
   turnItemId: string,
   takesOver: BotGroupTakesOver
 ): Promise<Omit<BotGroupMessage, 'sequence'> | null> {
-  if (groups.store.operationMessage(turnItemId) || !startedByItself(snapshot, turnItemId)) {
+  const opener = ownTurnOpener(snapshot, turnItemId)
+  if (!opener || groups.store.operationMessage(turnItemId)) {
     return null
   }
   const reply = botGroupCompletedReply(botGroupTurnItems(snapshot, turnItemId, [], takesOver))?.text
   if (!reply || isQuietBotResult(reply)) {
     return null
   }
-  const body = snapshot.items.find(({ itemId }) => itemId === turnItemId)?.body
+  const body = snapshot.items.find(({ itemId }) => itemId === opener)?.body
   const origin = body?.kind === 'turn' ? body.originTurnItemId : undefined
   const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
   const reads = await host.journalReads(sessionId)

@@ -169,7 +169,10 @@ it('recovers a completed owner turn and both peer handoffs once after restart', 
   await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
   const restored = restart()
   clearHostQuitPending()
-  journal.mockResolvedValueOnce({
+  onTestFinished(() => {
+    journal.mockReset()
+  })
+  journal.mockResolvedValue({
     snapshot: snapshot('original', 'success', say('@Bob @Eve finish'))
   })
   await resumeBotGroupReplies(restored, () => true)

@@ -187,6 +187,8 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
         sessionId,
         {
           operationIds: turns.map((turn) => turn.operationId),
+          // A turn a member started by itself is its own operation, which no send names.
+          itemIds: turns.map((turn) => turn.operationId),
           throughAnchoredTurns: true,
           anchorsOnly: true
         },

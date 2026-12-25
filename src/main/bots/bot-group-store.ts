@@ -44,7 +44,6 @@ type BotGroupStoreBackendKeys =
   | 'getBotGroupOperationMessage'
   | 'appendBotGroupMessage'
   | 'releaseBotGroupMessage'
-  | 'firstPlacedBotGroupTurnAt'
   | 'retargetBotGroupMessage'
   | 'bindBotGroupWorker'
   | 'getBotGroupWorkerOperation'
@@ -251,11 +250,6 @@ export class BotGroupStore {
   repost(message: Omit<BotGroupMessage, 'sequence'>): BotGroupMessage {
     this.backend.releaseBotGroupMessage(message)
     return this.append(message)
-  }
-
-  /** When this group first ran a turn whose end is saved where it lands. */
-  endsSavedSince(groupId: string): number | undefined {
-    return this.backend.firstPlacedBotGroupTurnAt(groupId)
   }
 
   /** A mail line's next attempt: its one turn moves to the new id, linked to the line, and an

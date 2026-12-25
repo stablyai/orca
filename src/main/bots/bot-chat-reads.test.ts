@@ -97,6 +97,14 @@ it("reads Tidy-up's lines without tool calls or reasoning, but keeps a row of no
   ])
 })
 
+it('reads the rows of a turn the bot started by itself, which no send names', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the stubbed host lookup takes the runtime.
+  const read = await botChatReads({} as OrcaRuntimeService).turnItems('chat', [
+    { operationId: 'turn-2' }
+  ])
+  expect(read.get('turn-2')?.items.map(({ itemId }) => itemId)).toEqual(['turn-2', 'reply-2'])
+})
+
 it('reads a real SQLite peer latest turn without hitting submissions or returning prior turns', async () => {
   const peerDb = new Database(':memory:')
   try {

@@ -47,15 +47,14 @@ export function saveGroupTurnEnd(
     store.update(updated)
     return updated
   }
-  const { groupId, threadId } = message
-  if (message.author.kind === 'bot' && !message.requester && !message.answeredBy) {
-    const { sequence, ...line } = message
-    return store.repost({
-      ...line,
-      rootSequence: message.rootSequence ?? sequence,
-      createdAt: at,
-      turns: withTurn(turn)
-    })
+  const { groupId, threadId, requester, answeredBy } = message
+  const line = { createdAt: at, ...continuedRequest(groups, rootOf(message)) }
+  // Mail marks nothing its member had read, so its line moves whole; members who read the line
+  // before do not read it again, only the cause of a request of its own.
+  if (message.author.kind === 'bot' && message.turns.every(({ mailbox }) => mailbox)) {
+    const { sequence: _place, ...moving } = message
+    const text = message.fromItems || message.fromChat ? message.text : ''
+    return store.repost({ ...moving, ...line, text, turns: withTurn(turn) })
   }
   const { botId, botName, avatar, agent, sessionId, mailbox } = turn
   // What stays marks what the member had read, and draws nothing in any release.
@@ -67,6 +66,7 @@ export function saveGroupTurnEnd(
     agent,
     sessionId,
     ...(mailbox ? { mailbox } : {}),
+    placed: true,
     reply: null,
     openerKeepsTurn: true
   }
@@ -77,8 +77,9 @@ export function saveGroupTurnEnd(
     ...(threadId ? { threadId } : {}),
     author: { kind: 'bot', id: botId, name: botName },
     text: '',
-    createdAt: at,
-    ...continuedRequest(groups, rootOf(message)),
+    ...line,
+    ...(requester ? { requester } : {}),
+    ...(answeredBy ? { answeredBy } : {}),
     ...(isBotGroupPersonPost(message) ? { answersPerson: true as const } : {}),
     turns: [{ ...turn, mailbox: true }]
   })

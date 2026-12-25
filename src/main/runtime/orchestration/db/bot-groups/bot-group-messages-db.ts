@@ -162,17 +162,6 @@ export function releaseBotGroupMessage(
   }
 }
 
-export function firstPlacedBotGroupTurnAt(
-  this: OrchestrationDbConnection,
-  groupId: string
-): number | undefined {
-  const row = this.db
-    .prepare(`SELECT json_extract(record, '$.createdAt') AS at FROM bot_group_messages
-      WHERE group_id = ? AND instr(record, '"placed":true') ORDER BY sequence LIMIT 1`)
-    .get(groupId)
-  return row && Number(row.at)
-}
-
 export function updateBotGroupMessage(
   this: OrchestrationDbConnection,
   { sequence: _sequence, ...message }: BotGroupMessage

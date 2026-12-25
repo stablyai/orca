@@ -25,7 +25,7 @@ import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { saveGroupTurnEnd } from './bot-group-late-answer'
-import { lostGroupEnds, UnreadGroupMemberError } from './bot-group-lost-ends'
+import { noteLostGroupEnds } from './bot-group-lost-ends'
 import { ownTurnLine } from './bot-group-own-turn-line'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
@@ -108,20 +108,16 @@ export async function resumeBotGroupReplies(
   drains.set(groups, drain)
   try {
     let delay = 30_000
-    let tries = 3
     while (drain.retry && current(groups)) {
       const { lost } = drain
       drain.retry = drain.lost = false
       try {
-        drain.retry ||= await drainReplies(groups)
         if (lost) {
-          await saveLostEnds(groups)
+          await noteLostGroupEnds(groups, () => current(groups))
         }
+        drain.retry ||= await drainReplies(groups)
       } catch (error) {
-        // A member that can't be read is tried again a few times, and at every start.
-        const again =
-          error instanceof UnreadGroupMemberError ? tries-- > 0 : isGroupStorageBusy(error)
-        if (!again) {
+        if (!isGroupStorageBusy(error)) {
           throw error
         }
         drain.retry = true
@@ -135,20 +131,6 @@ export async function resumeBotGroupReplies(
     }
   } finally {
     drains.delete(groups)
-  }
-}
-
-async function saveLostEnds(groups: BotGroupRuntime): Promise<void> {
-  for await (const lost of lostGroupEnds(groups, () => current(groups))) {
-    const reply = groups.store.reserveReplyOrder()
-    const isCurrent = botWorkAttempt(() => current(groups))
-    const after = groups.store.roomMessages(lost.groupId, lost.threadId, 1)[0]?.sequence ?? 0
-    // Kept until its hand-offs are saved too, as an end noted live is.
-    const intent = groups.store.reserveReplyIntent({ ...lost, after, reply, endedAt: reply })
-    await settleReply(groups, intent, true, isCurrent)
-    if (isCurrent()) {
-      groups.store.deleteReplyIntent(intent.reply)
-    }
   }
 }
 

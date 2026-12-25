@@ -10,10 +10,11 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotGroup } from '../../shared/bots/bot-group'
+import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
 import { createBotGroupJournalIndexer } from '../../shared/bots/bot-group-journal'
 import { readBotGroupDisplayTurn } from '../../shared/bots/bot-group-turn-end'
 import { isBotGroupPersonPost } from '../../shared/bots/bot-group-turn-takeovers'
+import { botGroupPeerLine } from '../../shared/bots/bot-group-peer-line'
 import { botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
 import {
   readBotGroupTranscript,
@@ -198,6 +199,25 @@ function room(threadId?: string) {
             : [`${reply ?? outcome}${row.question ? ` ^${row.question.id}` : ''}`]
         )
       ])
+    },
+    /** A line for mail `bot` got, whose turn is `mail-<bot>`. */
+    mail(bot: string, rest: Partial<BotGroupMessage> = {}, saved: { placed?: true } = {}) {
+      const { turns, sequence: _place, ...line } = at().store.message('photos')!
+      return at().store.append({
+        ...line,
+        id: `mail:${bot}`,
+        author: { kind: 'bot', id: bot, name: bot },
+        text: `${bot} followed up`,
+        ...rest,
+        turns: [{ ...turns[0]!, operationId: `mail-${bot}`, botId: bot, botName: bot }].map(
+          ({ placed: _placed, reply: _reply, frozenItems: _items, ...turn }) => ({
+            ...turn,
+            sessionId: session(bot),
+            mailbox: true as const,
+            ...saved
+          })
+        )
+      })
     },
     async read(bot: string) {
       const { contexts } = await reserveGroupTurns(
@@ -579,4 +599,166 @@ it('keeps the earlier answer when Orca carries on a report a restart cut', async
   turn('juno', 'j3', 'go-on', 'The photos are ready.', { orca: true })
   await cafe.ended('juno', 'j3')
   expect(await cafe.shown()).toEqual(['photos', 'Started.', 'The photos are ready.'])
+})
+
+it('puts a report last, with its request, when the release before wrote its line', async () => {
+  const cafe = room()
+  const { sequence } = cafe.post('photos', ['juno'])
+  cafe.mail('juno', { mailFollowUp: true, rootRequestId: 'photos', rootSequence: sequence })
+  cafe.post('later', [])
+  expect(await cafe.read('milo')).toEqual(['photos?', 'juno followed up', 'later?'])
+  cafe.post('ask', ['milo'])
+  turn('juno', 'j1', 'mail-juno', 'Report done.')
+  await cafe.ended('juno', 'j1')
+  expect(await cafe.shown()).toEqual(['photos', 'later', 'ask', 'Report done. ^photos'])
+  // Its line was read before; only the report is new.
+  expect(await cafe.read('milo')).toEqual(['Report done.'])
+})
+
+it('names who asked right above a late answer to a hand-off or to mail, and nowhere else', async () => {
+  const cafe = room()
+  const { sequence } = cafe.post('photos', ['juno'])
+  turn('juno', 'j1', 'photos-juno', '@milo please check.')
+  await cafe.ended('juno', 'j1')
+  const asked = cafe.groups.store.message('handoff:photos-juno:milo')!.turns[0]!.operationId
+  cafe.mail('milo', {
+    rootRequestId: 'photos',
+    rootSequence: sequence,
+    requester: { id: 'juno', name: 'juno' }
+  })
+  cafe.post('later', [])
+  turn('milo', 'm1', asked, 'Verified.')
+  await cafe.ended('milo', 'm1')
+  turn('milo', 'm2', 'mail-milo', 'Mailed.')
+  await cafe.ended('milo', 'm2')
+  const rows = botGroupRoomTimeline(cafe.groups.read({ groupId: 'room' }).messages)
+  expect(
+    rows.map((row) => [
+      row.author.kind === 'owner' ? row.id : botGroupPeerLine(row),
+      row.turns.map(({ reply }) => reply),
+      row.question?.id
+    ])
+  ).toEqual([
+    ['photos', ['@milo please check.'], undefined],
+    ['later', [], undefined],
+    [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Verified.'], 'photos'],
+    [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Mailed.'], 'photos']
+  ])
+  // What milo had read when it was asked still holds.
+  expect(await cafe.read('milo')).toEqual(['later?'])
+})
+
+it('recovers a report the release before left unsettled, and none of its unposted ones', async () => {
+  const cafe = room()
+  const { sequence } = cafe.post('photos', ['juno'])
+  const { store } = cafe.groups
+  const photos = store.message('photos')!
+  store.update({
+    ...photos,
+    turns: photos.turns.map(({ placed: _placed, ...old }) => ({
+      ...old,
+      reply: 'Started.',
+      frozenItems: [
+        {
+          itemId: 'tool',
+          revision: 1,
+          sequence: 1,
+          observedAt: 1,
+          body: { kind: 'tool-call', name: 'Set', input: { placed: true }, state: 'completed' }
+        }
+      ]
+    }))
+  })
+  cafe.mail('juno', { mailFollowUp: true, rootRequestId: 'photos', rootSequence: sequence })
+  turn('juno', 'own', null, 'Never posted.')
+  turn('juno', 'j1', 'mail-juno', 'Report done.')
+  await resumeBotGroupReplies(cafe.restart(), () => true)
+  expect(await cafe.shown()).toEqual(['photos', 'Started.', 'Report done.'])
+})
+
+it('finds a lost report of a member no post asked, also once the first question moved', async () => {
+  const cafe = room()
+  cafe.post('slow', ['juno'])
+  turn('milo', 'own', null, 'Milo, by itself.')
+  cafe.post('later', [])
+  turn('juno', 'j1', 'slow-juno', 'Northbean.')
+  await cafe.ended('juno', 'j1')
+  const line = cafe.groups.store.message('reply:slow-juno')!
+  cafe.groups.store.update({ ...line, createdAt: (clock += 100) })
+  await resumeBotGroupReplies(cafe.restart(), () => true)
+  expect((await cafe.shown()).at(-1)).toBe('Milo, by itself.')
+})
+
+it('saves what else ended while Orca was closed when one answer fails', async () => {
+  const cafe = room()
+  cafe.post('all', ['juno', 'milo'])
+  cafe.post('aside', [])
+  turn('milo', 'm1', 'all-milo', 'Milo first')
+  turn('juno', 'j1', 'all-juno', 'Juno second')
+  turn('milo', 'm2', null, 'Milo third')
+  const restored = cafe.restart()
+  const save = restored.store.repost.bind(restored.store)
+  const owner = { live: true }
+  vi.spyOn(restored.store, 'repost').mockImplementation((line) => {
+    if (line.id === 'reply:all-milo') {
+      throw new Error('damaged')
+    }
+    return save(line)
+  })
+  const append = restored.store.append.bind(restored.store)
+  vi.spyOn(restored.store, 'append').mockImplementation((...line) => {
+    // The last one: what failed waits for a later try, so this run can stop.
+    owner.live &&= line[0].id !== 'own:m2'
+    return append(...line)
+  })
+  void resumeBotGroupReplies(restored, () => owner.live)
+  await vi.waitFor(() => expect(owner.live).toBe(false))
+  expect(await cafe.shown()).toEqual(['all', 'aside', 'Juno second ^all', 'Milo third'])
+  await resumeBotGroupReplies(cafe.restart(), () => true)
+  expect((await cafe.shown()).at(-1)).toBe('Milo first ^all')
+})
+
+it('orders what ended while Orca was closed by when it ended', async () => {
+  const cafe = room()
+  cafe.post('both', ['juno', 'milo'])
+  cafe.post('aside', [])
+  turn('milo', 'm1', 'both-milo', 'Milo first')
+  turn('juno', 'j1', 'both-juno', 'Juno second')
+  await resumeBotGroupReplies(cafe.restart(), () => true)
+  expect(await cafe.shown()).toEqual(['both', 'aside', 'Milo first ^both', 'Juno second ^both'])
+})
+
+it('keeps the link of a report that a restart cut and Orca carried on', async () => {
+  const cafe = room()
+  cafe.post('photos', ['juno'])
+  turn('juno', 'j1', 'photos-juno', 'Started.')
+  await cafe.ended('juno', 'j1')
+  cafe.post('aside', [])
+  turn('juno', 'j2', null, 'Half of', { state: 'interrupted', originTurnItemId: 'j1' })
+  turn('juno', 'j3', 'go-on', 'The photos are ready.', { orca: true })
+  await cafe.ended('juno', 'j3')
+  expect((await cafe.shown()).at(-1)).toBe('The photos are ready. ^photos')
+})
+
+it('counts an answer from another computer as standing between a question and its answer', () => {
+  const at = { groupId: 'room', createdAt: 1, turns: [] }
+  const rows = botGroupRoomTimeline([
+    { ...at, id: 'q', sequence: 1, author: { kind: 'owner' }, text: 'q?' },
+    {
+      ...at,
+      id: 'remote:m',
+      sequence: 2,
+      author: { kind: 'bot', id: 'atlas', name: 'Atlas' },
+      text: ''
+    },
+    {
+      ...at,
+      id: 'reply:q-juno',
+      sequence: 3,
+      author: { kind: 'bot', id: 'juno', name: 'juno' },
+      text: '',
+      serves: { id: 'q', text: 'q?' }
+    }
+  ])
+  expect(rows.at(-1)?.question?.id).toBe('q')
 })

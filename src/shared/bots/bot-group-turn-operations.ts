@@ -69,21 +69,22 @@ export function botGroupOwnTurn(record: AgentJournalRenderItem | undefined): boo
   )
 }
 
-/** Whether no message asked for this turn: the agent opened it, or Orca carries on one it opened. */
-export function startedByItself(snapshot: GroupJournal, turnItemId: string): boolean {
+/** The turn the agent opened with no message asking for it, when this is that turn or Orca carries it on. */
+export function ownTurnOpener(snapshot: GroupJournal, turnItemId: string): string | null {
   const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
   const turns = [...anchors.keys()]
   for (let at = turns.lastIndexOf(turnItemId); at >= 0; at--) {
     const opener = turnSubmission(snapshot, turns[at], anchors)
     if (!opener) {
-      return botGroupOwnTurn(snapshot.items.find(({ itemId }) => itemId === turns[at]))
+      const record = snapshot.items.find(({ itemId }) => itemId === turns[at])
+      return record && botGroupOwnTurn(record) ? record.itemId : null
     }
     const command = isCommandTurn(opener, turns[at])
     if (command ? turns[at] === turnItemId : !botGroupOrcaContinue(opener)) {
-      return false
+      return null
     }
   }
-  return false
+  return null
 }
 
 /** The operation this turn answers: its opener's, or the one whose cut answer Orca carries on in it. */
@@ -95,7 +96,7 @@ export function botGroupAnsweredOperation(
   const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
   const opener = turnSubmission(snapshot, turnItemId, anchors)
   return opener && botGroupOrcaContinue(opener) && !isCommandTurn(opener, turnItemId)
-    ? startedByItself(snapshot, turnItemId)
+    ? ownTurnOpener(snapshot, turnItemId)
       ? null
       : botGroupLatestOperation(snapshot, turnItemId, takesOver, anchors)
     : botGroupTurnOperation(snapshot, turnItemId, anchors, takesOver)
