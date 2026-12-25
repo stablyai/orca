@@ -51,6 +51,7 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'conversation'
   > & {
     readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
+    willAskAgain?: StructuredAgentSessionHost['willAskAgain']
     deps: {
       store: {
         getConversation(
@@ -136,6 +137,7 @@ export function watchChatNews(
     chat?.subscribeTurnCompletions({
       id: 'external-conversations',
       includePrompts: true,
+      includeReopened: true,
       // Two writes can have the same preview and therefore no pane change.
       onObserved: onPlan
         ? (sessionId, running) => {
