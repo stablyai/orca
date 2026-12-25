@@ -7,6 +7,7 @@ import {
 } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { confirmWslMappedDriveLetterFromGate } from '../../../wsl/filesystem/wsl-mapped-drive-gate-checks'
 import { reverifyWslMappedDrive } from '../../../wsl/filesystem/wsl-mapped-drive-verification'
+import { askWindowsBeforeDriveRestore } from '../../../wsl/filesystem/wsl-mapped-drive-wsl-letter-recheck'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
@@ -24,19 +25,18 @@ export function wslHoldReadAnchor(): number {
   return performance.now() - WSL_HOLD_READ_ANCHOR_SLACK_MS
 }
 
-/**
- * The path a restore's mapped-drive hold reads the saved answer for: its cwd, else its session's
- * worktree, the same two places a \\wsl.localhost restore takes its distro from.
- */
+/** Its cwd, then its session's worktree: the two places a \\wsl.localhost restore takes its distro from. */
+function restorePaths(opts: Pick<PtySpawnOptions, 'cwd' | 'sessionId'>): string[] {
+  const worktreeId = opts.sessionId ? parsePtySessionId(opts.sessionId).worktreeId : null
+  const worktreePath = worktreeId ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath : null
+  return [opts.cwd, worktreePath].filter((path) => typeof path === 'string')
+}
+
+/** The path a restore's mapped-drive hold reads the saved answer for. */
 export function wslMappedDriveRestorePath(
   opts: Pick<PtySpawnOptions, 'cwd' | 'sessionId'>
 ): string | null {
-  if (opts.cwd && wslMappedDriveDistroForPath(opts.cwd)) {
-    return opts.cwd
-  }
-  const worktreeId = opts.sessionId ? parsePtySessionId(opts.sessionId).worktreeId : null
-  const worktreePath = worktreeId ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath : null
-  return worktreePath && wslMappedDriveDistroForPath(worktreePath) ? worktreePath : null
+  return restorePaths(opts).find((path) => wslMappedDriveDistroForPath(path) !== null) ?? null
 }
 
 type WslStartHoldFacts = Pick<
@@ -87,11 +87,17 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
   >,
   sessionDistro: string | undefined
 ): Promise<void> {
+  if (!isUnaskedWslStart(opts)) {
+    return
+  }
+  if (!sessionDistro) {
+    await Promise.all(restorePaths(opts).map((path) => askWindowsBeforeDriveRestore(path)))
+  }
   // A Windows shell in a drive mapped to a distro share boots that distro just by starting there.
   const mappedPath = sessionDistro ? null : wslMappedDriveRestorePath(opts)
   const mappedDistro = mappedPath ? wslMappedDriveDistroForPath(mappedPath) : null
   const wslDistro = sessionDistro ?? mappedDistro ?? undefined
-  if (!wslDistro || !isUnaskedWslStart(opts)) {
+  if (!wslDistro) {
     return
   }
   // Without this spawn's anchor the read is fresh; a noted stop or wake still raises the floor.
@@ -139,11 +145,11 @@ export async function holdSpawnStartOfStoppedWslDistro(
     | undefined,
   sessionDistro: string | undefined
 ): Promise<number | undefined> {
-  // A drive letter mapped to a distro share is held here too, from the saved answer alone.
-  if (!hold || (!sessionDistro && !wslMappedDriveRestorePath(hold))) {
+  if (!hold) {
     return undefined
   }
   const anchor = wslHoldReadAnchor()
+  // A drive letter mapped to a distro share is held here too.
   await holdPassiveRestoreOfStoppedWslDistro({ ...hold, wslHoldReadAnchor: anchor }, sessionDistro)
-  return anchor
+  return sessionDistro || wslMappedDriveRestorePath(hold) ? anchor : undefined
 }

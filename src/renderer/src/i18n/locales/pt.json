@@ -13406,11 +13406,11 @@
       "right": {
         "sidebar": {
           "SourceControl": {
+            "1406954883": "Limpar todas as notas...",
             "memberPushSkipped": "O commit foi criado localmente. Outra operação está em andamento. Faça push quando ela terminar.",
             "memberReviewChanged": "O repositório mudou. Atualize a visualização e revise as alterações antes de tentar novamente.",
             "incompleteTaskIndex": "O Controle de Código-Fonte não consegue mostrar todas as alterações. Reduza o conjunto de alterações e atualize a visualização antes de fazer o commit.",
             "createPrIntentReviewStaged": "Revise as alterações em staging e tente “Criar PR” novamente.",
-            "1406954883": "Limpar todas as notas...",
             "conflictsSection": "Conflitos",
             "cc05b2d088": "Abrir no Explorador de Arquivos",
             "03194cfff4": "Estado de sessão local derivado de um conflito que você abriu aqui.",
@@ -17910,7 +17910,8 @@
           "deleteFailed": "O Orca não conseguiu excluir isto do Cloud.",
           "deleted": "Excluído do Cloud",
           "moreActions": "Mais ações para {{name}}",
-          "deletePackage": "Excluir do Cloud"
+          "deletePackage": "Excluir do Cloud",
+          "deleteWithLinks": "Excluir com todos os links"
         },
         "SkillsSelectionHeader": {
           "exit": "Sair da seleção",
@@ -20319,8 +20320,6 @@
             "8c17d6786d": "Fechar Painel",
             "copyTerminalId": "Copiar ID do Terminal",
             "2cf85a6a55": "Copiar ID do Painel",
-            "39809d152f": "Definir Título…",
-            "clearPaneTitle": "Limpar Título do Painel",
             "06c2b0f043": "Equalizar Tamanhos de Painel",
             "98bccf4fa2": "Dividir Terminal para Baixo",
             "20e565d865": "Dividir Terminal para a Direita",
@@ -24922,9 +24921,6 @@
         "openTerminal": "Responder no terminal",
         "recommended": "Recomendado",
         "stepOf": "{{value0}} de {{value1}}",
-        "answered": "Respondida",
-        "previous": "Pergunta anterior",
-        "nextQuestion": "Próxima pergunta",
         "back": "Voltar",
         "skipAndSubmit": "Pular e enviar",
         "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}",
@@ -25081,7 +25077,10 @@
         "show": "Mostrar",
         "role": {
           "generalPurpose": "Uso geral"
-        }
+        },
+        "loadingSteps": "Carregando as etapas…",
+        "earlierSteps": "As etapas anteriores não são exibidas",
+        "stepsUnread": "Não foi possível ler as etapas"
       },
       "drop": {
         "title": "Solte para anexar a este chat",
@@ -26493,7 +26492,14 @@
         "subagentsAndCommandsRegion": "Subagentes e comandos em segundo plano",
         "allMixedRegion": "Workers, subagentes e comandos em segundo plano",
         "subagentCount_many": "{{count}} subagentes",
-        "unknownAgent": "Agente"
+        "unknownAgent": "Agente",
+        "workflowCount_one": "{{count}} fluxo de trabalho",
+        "workflowCount_other": "{{count}} fluxos de trabalho",
+        "workflowCount_many": "{{count}} fluxos de trabalho",
+        "workflowsRegion": "Fluxos de trabalho",
+        "tasksRegion": "Tarefas em segundo plano",
+        "doneCount": "Concluídos: {{count}}",
+        "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {
         "heading": "Configurar um webhook",
@@ -26824,6 +26830,23 @@
       },
       "groupMember": {
         "sendInRoom": "Envie mensagens no chat em grupo."
+      },
+      "workflowRun": {
+        "failed": "Falhou",
+        "running": "Em execução",
+        "queued": "Na fila",
+        "stopped": "Interrompido",
+        "unknown": "Status desconhecido",
+        "notRun": "Não executado",
+        "done": "Concluído",
+        "failedCount": "{{count}} com falha",
+        "runFailed": "A execução falhou",
+        "progress": "{{done}} de {{total}} agentes designados concluídos",
+        "unphased": "Agentes",
+        "more": "+{{count}} mais",
+        "phaseTitle": "Fase {{index}}",
+        "phasePosition": "Fase {{position}}/{{phases}}",
+        "notListed": "Mais {{count}} não listados"
       }
     },
     "tab": {
@@ -30793,7 +30816,9 @@
       "hostLaunchUnproven": "O servidor do Orca em {{distro}} executa esta versão do Orca, mas não pode receber estes projetos, então atualizar não vai ajudar. Ele pode ter sido iniciado fora dos hosts WSL, por exemplo por um host SSH. Remova o host {{distro}} nas Configurações e adicione-o novamente.",
       "hostNotWslLaunched": "O servidor do Orca em {{distro}} não foi iniciado como host WSL (geralmente foi um host SSH desta distro que o iniciou), então ele não pode receber estes projetos. Atualizar não vai ajudar. Escolha Reiniciar como host WSL no host {{distro}} nas Configurações e tente novamente.",
       "mappedDriveUnverifiable": "O Orca não conseguiu verificar a letra de unidade em que alguns projetos estão salvos. Confirme que a unidade está conectada e tente novamente.",
-      "nothingMovable": "Nenhum destes projetos pode ser movido para o host {{distro}} ainda. Cada um informa o motivo."
+      "nothingMovable": "Nenhum destes projetos pode ser movido para o host {{distro}} ainda. Cada um informa o motivo.",
+      "unsavedTextNotKept": "Nada foi movido, porque a movimentação não conseguiria manter as alterações não salvas destes arquivos. Salve-os ou feche-os e tente novamente:",
+      "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente."
     },
     "step": {
       "preparing": "Preparando",
@@ -30960,6 +30985,11 @@
       "openSettings": "Abrir configurações de hosts do WSL",
       "driveNoPathWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e este não tem um caminho de unidade do Windows que o Orca possa abrir. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
       "folderDriveNoPathWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL, e estas não têm um caminho de unidade do Windows que o Orca possa abrir. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão."
+    },
+    "typingLock": {
+      "title": "Concluindo a movimentação do projeto…",
+      "giveBackTitle": "Preparando seus projetos para serem movidos novamente…",
+      "description": "Seu texto não salvo é mantido. Você poderá digitar novamente em instantes. Os terminais e os chats continuam em execução."
     }
   },
   "automations": {

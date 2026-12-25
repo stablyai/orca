@@ -4544,7 +4544,7 @@ svg.stale-review-shimmer {
 }
 
 .collapsible-height-content[data-state='closed'] {
-  animation: collapsible-up 180ms ease-out;
+  animation: collapsible-up 180ms ease-out forwards;
 }
 
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */

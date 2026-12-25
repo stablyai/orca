@@ -719,7 +719,7 @@ it("answers a teammate's file open that moves no device with their own workspace
   probe.close()
   await mkdir(join(root, 'notes'), { recursive: true })
   await writeFile(join(root, 'notes/plan.md'), '# Plan\n')
-  const reply = await r.runtime.openTabListFile(
+  const reply = await r.runtime.tabListFiles.open(
     `id:${r.home}`,
     { relativePath: 'notes/plan.md', mode: 'edit' },
     { person: 'teammate:bot-1:usr_mate' }

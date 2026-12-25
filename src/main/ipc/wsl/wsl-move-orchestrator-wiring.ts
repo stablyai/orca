@@ -4,17 +4,14 @@
  * Automatic starts also stop when ORCA_WSL_MOVE_AUTO=0; explicit user actions still run.
  */
 import { app, ipcMain, type WebContents } from 'electron'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  wslMoveJournalKey
-} from '../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
 import {
   WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL,
   type WslMoveOrchestratorRecord,
   type WslMoveOrchestratorUserAction
 } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { Store } from '../../persistence/loading-store/store'
-import { listWslMoveCutoverChain } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import { readWslMoveChainSummary } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import {
   movedWslDistros,
   releaseWslMovesForNewHostNow,
@@ -30,7 +27,6 @@ import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-port
 import { onNextWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { wslMovedDistroVerdict } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-moved-distro-check'
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
-import type { WslMoveFinishedMove } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
 import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -76,7 +72,6 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
   'wslMoveOrchestrator:sleptPanesReady'
 ] as const
 
-const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 // Restore after a replaced distro is retired: an older window's `restore` is refused like any unknown action.
 const USER_ACTIONS: WslMoveOrchestratorUserAction[] = [
   'retry',
@@ -86,17 +81,6 @@ const USER_ACTIONS: WslMoveOrchestratorUserAction[] = [
   'added-on-host',
   'notice-seen'
 ]
-
-function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
-  const move = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).findLast(
-    (cutover) => WSL_MOVE_CUTOVER_PHASES.indexOf(cutover.phase) >= COMMITTED_FROM
-  )
-  if (!move) {
-    return null
-  }
-  const { distroGuid } = move.manifest.source
-  return { migrationId: move.migrationId, ...(distroGuid ? { distroGuid } : {}) }
-}
 
 function publish(records: WslMoveOrchestratorRecord[], choicesLoaded: boolean): void {
   sendToMainWindow(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records, choicesLoaded)
@@ -146,7 +130,8 @@ function createOrchestrator(
         )
       )
     },
-    finishedMove: (distro) => finishedWslMove(userDataPath, distro),
+    finishedMove: (distro) =>
+      readWslMoveChainSummary(userDataPath, wslMoveJournalKey(distro)).finished,
     unsettledMove: (distro) => readUnsettledWslMove(userDataPath, distro),
     settleMove: (distro) => settleWslMoveOnly(driverDeps(), distro),
     movedDistros: () => movedWslDistros(userDataPath),

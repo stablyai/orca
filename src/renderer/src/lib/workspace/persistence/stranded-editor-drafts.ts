@@ -1,8 +1,41 @@
-import { foldRepeatedEditorFiles } from '../../../../../shared/workspace-session/repeated-editor-files'
+import {
+  foldRepeatedEditorFiles,
+  holdsUnsavedText,
+  unsavedDraftFiles
+} from '../../../../../shared/workspace-session/repeated-editor-files'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 
 /** Saved drafts no tab restored (workspace gone while Orca was closed, or another text for an open file), by owner key; saves carry them until recovered. */
 export type StrandedEditorDrafts = Record<string, PersistedOpenFile[]>
+
+/** An editor tab names its file by the bare path or by an id whose last part is the path. */
+const isEditorEntityOfPath = (entityId: string, filePath: string): boolean =>
+  entityId === filePath ||
+  entityId.endsWith(`:${filePath}`) ||
+  entityId.endsWith(`:${encodeURIComponent(filePath)}`)
+
+/**
+ * A moved file no tab on its host shows would stay open but hidden, so its unsaved text is stranded
+ * for recovery. Only a move's: a saved layout can be older than the drafts beside it. No `tabs`: the
+ * layout does not list the workspace yet, which says nothing about its files.
+ */
+export function restorableEditorFiles(
+  files: PersistedOpenFile[],
+  tabs: readonly { entityId: string }[] | undefined
+): { restoredFiles: PersistedOpenFile[]; drafts: PersistedOpenFile[] } {
+  const folded = foldRepeatedEditorFiles(files)
+  const isHidden = (file: PersistedOpenFile): boolean =>
+    tabs !== undefined &&
+    file.fromProjectMove === true &&
+    holdsUnsavedText(file) &&
+    !tabs.some(({ entityId }) => isEditorEntityOfPath(entityId, file.filePath))
+  return {
+    restoredFiles: folded.filter((file) => !isHidden(file)),
+    drafts: folded.flatMap((file) =>
+      isHidden(file) ? unsavedDraftFiles([file]) : (file.strandedDrafts ?? [])
+    )
+  }
+}
 
 /** A live tab's own draft wins; a clean live tab yields to the stranded draft the user never saw. */
 export function withStrandedEditorDrafts(

@@ -9,7 +9,6 @@ import {
 } from './sidebar-membership'
 import { initializeNewRootProjectGroupOrder } from './project-group-update-persistence'
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   confirmedRemovalMatches,
@@ -61,7 +60,7 @@ export function createProjectGroupMutationActions(
                 createdFrom: 'manual'
               })
             : (
-                await callRuntimeRpc<{ group: ProjectGroup }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.create',
                   { name, createdFrom: 'manual' },
@@ -109,7 +108,7 @@ export function createProjectGroupMutationActions(
           target.kind === 'local'
             ? await window.api.projectGroups.delete({ groupId })
             : (
-                await callRuntimeRpc<{ deleted: boolean }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.delete',
                   { groupId },

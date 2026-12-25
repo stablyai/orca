@@ -74,7 +74,7 @@ export function createProjectMove(
                 hostId: repoHostId
               })
             : (
-                await callRuntimeRpc<{ repo: Repo | null }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.moveProject',
                   // Why connectionId: the server's own twins differ only by their SSH target there.

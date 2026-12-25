@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
 import {
   holdWslMoveWindowWritesForCommit,
-  setWslMoveReloadableWindow,
+  setWslMoveReloadableWindows,
   settleWslMoveWindowWriteHoldForCommit
 } from '../moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { drainSidebarMemberships, saveSidebarMemberships } from './sidebar-membership-write'
@@ -81,22 +81,27 @@ it('rolls back a failed in-flight placement before WSL copies the profile', asyn
       return flush.promise
     }
   }
-  setWslMoveReloadableWindow(() => ({
-    isDestroyed: () => false,
-    reload: () => {},
-    allowUnload: () => () => {},
-    onLoadedOrGone: () => () => {}
-  }))
+  setWslMoveReloadableWindows(() => [
+    {
+      lockAndSave: async () => ({ saved: true, unsavedFiles: [] }),
+      unsavedFiles: async () => [],
+      unlock: () => {},
+      isDestroyed: () => false,
+      reload: () => {},
+      allowUnload: () => () => {},
+      onLoadedOrGone: () => () => {}
+    }
+  ])
   try {
     const write = saveSidebarMemberships(store, { expected: [], entries: [placement] })
     await started.promise
-    holdWslMoveWindowWritesForCommit()
+    holdWslMoveWindowWritesForCommit('sidebar')
     const snapshot = drainSidebarMemberships(store).then(() => ui.projectGroupMembershipOverrides)
     flush.reject(new Error('disk full'))
     await expect(write).rejects.toThrow('disk full')
     expect(await snapshot).toEqual([])
   } finally {
-    settleWslMoveWindowWriteHoldForCommit(false)
-    setWslMoveReloadableWindow(() => null)
+    settleWslMoveWindowWriteHoldForCommit('sidebar', false)
+    setWslMoveReloadableWindows(() => [])
   }
 })

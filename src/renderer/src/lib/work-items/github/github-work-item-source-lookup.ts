@@ -104,7 +104,7 @@ export async function lookupGitHubWorkItemForSource(
       : null
   const item =
     target.kind === 'environment'
-      ? await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
+      ? await callRuntimeRpc(
           target,
           'github.workItem',
           {
@@ -156,7 +156,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   }
   const item =
     target.kind === 'environment'
-      ? await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
+      ? await callRuntimeRpc(
           target,
           'github.workItemByOwnerRepo',
           {

@@ -183,7 +183,7 @@ describe('a chat worker with a live background command', () => {
       subject
     )
     const handle = { idKind: 'task_id' as const, id: 'acp-task:build' }
-    server.ingestStructuredChildWork(
+    server.structuredChildWork.ingest(
       subject,
       [
         {
@@ -235,7 +235,7 @@ describe('a chat worker with a live background command', () => {
           }
         ]),
       endCommand: () =>
-        server.ingestStructuredChildWork(
+        server.structuredChildWork.ingest(
           subject,
           [{ type: 'removed', observedAt: Date.now(), handle }],
           agent

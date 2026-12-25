@@ -23,6 +23,10 @@ export type MembershipWrite = {
   entries: ProjectGroupMembershipOverride[]
 }
 
+export type SaveSidebarMemberships = (
+  write: MembershipWrite
+) => Promise<{ saved: boolean; entries: ProjectGroupMembershipOverride[] }>
+
 function key(host: string, repo: string, connection?: string | null): string {
   return JSON.stringify([host, repo, normalizeHostPart(connection)])
 }
