@@ -2,6 +2,7 @@ import type { applyWorktreeRecordUpdates } from './apply-worktree-records'
 import { withWorktreeEntry, sameStringArray } from './state-equality-core'
 import { withWorktreeTabEntry } from './presentation-record-drafts'
 import { toVisibleTabType } from './state-equality-files'
+import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { toVisibleTabType as toContentVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   collectLayoutGroupIds,
@@ -12,35 +13,194 @@ import {
 
 type ActiveStateContext = ReturnType<typeof applyWorktreeRecordUpdates>
 
+type VisibleTabType = 'agent-session' | 'browser' | 'terminal' | 'editor'
+
+/** The host's split layout plus this client's own groups; null keeps the current layout. */
+function mergeHostLayout(
+  { state, snapshot, worktreeId, targetGroupId }: ActiveStateContext,
+  groupIds: readonly string[],
+  activeGroupId: string | null
+): TabGroupLayoutNode | null {
+  const currentLayout = state.layoutByWorktree[worktreeId]
+  const hostLayout = pruneTabGroupLayout(snapshot.tabGroupLayout, new Set(groupIds))
+  const defaultLeafLayout = { type: 'leaf' as const, groupId: activeGroupId ?? targetGroupId }
+  const hostHasGroups = Boolean(snapshot.tabGroups && snapshot.tabGroups.length > 0)
+  const hostPlacedGroupIds = hostLayout
+    ? collectLayoutGroupIds(hostLayout)
+    : new Set(snapshot.tabGroups?.map((group) => group.id) ?? [])
+  const extraGroupIds = new Set(
+    hostLayout || hostHasGroups
+      ? groupIds.filter((groupId) => !hostPlacedGroupIds.has(groupId))
+      : []
+  )
+  const localExtraLayout = pruneTabGroupLayout(currentLayout, extraGroupIds)
+  const hostBaseLayout = hostLayout ?? (hostHasGroups ? defaultLeafLayout : null)
+  return (
+    appendTabGroupLayout(hostBaseLayout, localExtraLayout) ??
+    (hostHasGroups || !currentLayout ? defaultLeafLayout : null)
+  )
+}
+
+function resolveNextLayouts(
+  context: ActiveStateContext,
+  activeGroupId: string | null
+): ActiveStateContext['state']['layoutByWorktree'] {
+  const { state, options, worktreeId, nextGroups, clientOwnedPlacement } = context
+  if (!nextGroups || (!clientOwnedPlacement && options?.preserveLocalLayout)) {
+    return state.layoutByWorktree
+  }
+  const layout = clientOwnedPlacement
+    ? (clientOwnedPlacement.layout ??
+      (activeGroupId ? { type: 'leaf' as const, groupId: activeGroupId } : null))
+    : mergeHostLayout(
+        context,
+        nextGroups.map((group) => group.id),
+        activeGroupId
+      )
+  if (!layout || tabGroupLayoutEqual(state.layoutByWorktree[worktreeId], layout)) {
+    return state.layoutByWorktree
+  }
+  return withWorktreeTabEntry(
+    state,
+    'layoutByWorktree',
+    worktreeId,
+    layout,
+    (current, next) => current === next,
+    context.batchContext
+  )
+}
+
+/** Null means none here, which differs from a workspace that never recorded one. */
+function withActiveIdEntry(
+  { state, worktreeId, batchContext }: ActiveStateContext,
+  recordKey: 'activeTabIdByWorktree' | 'activeBrowserTabIdByWorktree' | 'activeFileIdByWorktree',
+  nextId: string | null
+): Record<string, string | null> {
+  return withWorktreeEntry(
+    state,
+    recordKey,
+    worktreeId,
+    nextId,
+    (current, next) => (current ?? null) === next,
+    batchContext,
+    false
+  )
+}
+
+/** What the tab this client asked to open shows, once its mirror exists. */
+function visibleTypeOfIntent({
+  navigationIntentTab,
+  intentMirroredAgent,
+  intentBrowserWorkspaceId,
+  intentTerminalId,
+  intentEditorFileId
+}: ActiveStateContext): VisibleTabType | null {
+  const intentType = navigationIntentTab?.type
+  if (intentType === 'agent-session' && intentMirroredAgent) {
+    return 'agent-session'
+  }
+  if (intentType === 'browser' && intentBrowserWorkspaceId) {
+    return 'browser'
+  }
+  if (intentType === 'terminal' && intentTerminalId) {
+    return 'terminal'
+  }
+  return intentEditorFileId ? 'editor' : null
+}
+
+/** What the user already looks at here, while it still exists. */
+function visibleTypeStillShown(context: ActiveStateContext): VisibleTabType | null {
+  const { state, worktreeId, nextUnifiedTabs, currentVisibleUnifiedTabId } = context
+  if (context.currentVisibleStructuredTabId !== null) {
+    return 'agent-session'
+  }
+  const current =
+    state.activeTabTypeByWorktree[worktreeId] ??
+    (state.activeWorktreeId === worktreeId ? state.activeTabType : null)
+  switch (current) {
+    case 'agent-session':
+      return currentVisibleUnifiedTabId &&
+        nextUnifiedTabs?.some(
+          (tab) =>
+            tab.id === currentVisibleUnifiedTabId &&
+            toContentVisibleTabType(tab.contentType) === 'agent-session'
+        )
+        ? 'agent-session'
+        : null
+    case 'browser':
+      return context.currentActiveBrowserStillExists ? 'browser' : null
+    case 'editor':
+      return context.currentActiveEditorStillExists ? 'editor' : null
+    case 'terminal':
+      return context.currentActiveTerminalStillExists ? 'terminal' : null
+    default:
+      return null
+  }
+}
+
+function visibleTypeOnHost({
+  snapshot,
+  activeMirroredAgentTabId,
+  nextActiveBrowserWorkspaceId,
+  nextActiveTerminalId,
+  nextActiveEditorFileId
+}: ActiveStateContext): VisibleTabType | null {
+  switch (snapshot.activeTabType) {
+    case 'agent-session':
+      return activeMirroredAgentTabId ? 'agent-session' : null
+    case 'browser':
+      return nextActiveBrowserWorkspaceId ? 'browser' : null
+    case 'terminal':
+      return nextActiveTerminalId ? 'terminal' : null
+    case 'markdown':
+    case 'file':
+      return nextActiveEditorFileId ? 'editor' : null
+    default:
+      return null
+  }
+}
+
+function fallbackVisibleType({
+  nextUnifiedTabs,
+  nextActiveUnifiedTabId,
+  nextActiveTerminalId,
+  nextActiveBrowserWorkspaceId,
+  nextActiveEditorFileId
+}: ActiveStateContext) {
+  const activeUnifiedTab = nextActiveUnifiedTabId
+    ? nextUnifiedTabs?.find((tab) => tab.id === nextActiveUnifiedTabId)
+    : undefined
+  if (activeUnifiedTab) {
+    return toVisibleTabType(activeUnifiedTab)
+  }
+  if (nextActiveTerminalId) {
+    return 'terminal' as const
+  }
+  if (nextActiveBrowserWorkspaceId) {
+    return 'browser' as const
+  }
+  return nextActiveEditorFileId ? ('editor' as const) : ('terminal' as const)
+}
+
 export function applyActiveStateUpdates(context: ActiveStateContext) {
   const {
     state,
     snapshot,
-    options,
     worktreeId,
     targetGroupId,
     nextGroups,
     clientOwnedPlacement,
-    nextUnifiedTabs,
     nextTerminalTabs,
     nextWorktreeOpenFileIds,
     nextActiveUnifiedTabId,
     nextTabBarOrder,
-    navigationIntentTab,
     honorSnapshotActiveFocus,
     intentMirroredAgent,
-    activeMirroredAgentTabId,
-    currentVisibleUnifiedTabId,
     currentVisibleStructuredTabId,
-    currentActiveTerminalStillExists,
-    currentActiveBrowserStillExists,
-    currentActiveEditorStillExists,
-    intentEditorFileId,
     nextActiveTerminalId,
     nextActiveBrowserWorkspaceId,
     nextActiveEditorFileId,
-    intentTerminalId,
-    intentBrowserWorkspaceId
+    intentTerminalId
   } = context
 
   const nextActiveGroupId = clientOwnedPlacement
@@ -61,70 +221,7 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
         )
       : state.activeGroupIdByWorktree
 
-  const nextLayoutByWorktree = (() => {
-    if (!nextGroups) {
-      return state.layoutByWorktree
-    }
-    if (clientOwnedPlacement) {
-      const clientLayout =
-        clientOwnedPlacement.layout ??
-        (nextActiveGroupId ? { type: 'leaf' as const, groupId: nextActiveGroupId } : null)
-      if (!clientLayout || tabGroupLayoutEqual(state.layoutByWorktree[worktreeId], clientLayout)) {
-        return state.layoutByWorktree
-      }
-      return withWorktreeTabEntry(
-        state,
-        'layoutByWorktree',
-        worktreeId,
-        clientLayout,
-        (current, next) => current === next,
-        context.batchContext
-      )
-    }
-    if (options?.preserveLocalLayout) {
-      return state.layoutByWorktree
-    }
-    const validGroupIds = new Set(nextGroups.map((group) => group.id))
-    const hostLayout = pruneTabGroupLayout(snapshot.tabGroupLayout, validGroupIds)
-    const defaultLeafLayout = { type: 'leaf' as const, groupId: nextActiveGroupId ?? targetGroupId }
-    const hostLayoutGroupIds = collectLayoutGroupIds(hostLayout ?? undefined)
-    const hostGroupIds = new Set(snapshot.tabGroups?.map((group) => group.id) ?? [])
-    const extraGroupIds = new Set(
-      nextGroups
-        .map((group) => group.id)
-        .filter((groupId) =>
-          hostLayout
-            ? !hostLayoutGroupIds.has(groupId)
-            : snapshot.tabGroups && snapshot.tabGroups.length > 0
-              ? !hostGroupIds.has(groupId)
-              : false
-        )
-    )
-    const localExtraLayout = pruneTabGroupLayout(state.layoutByWorktree[worktreeId], extraGroupIds)
-    const hostBaseLayout =
-      hostLayout ?? (snapshot.tabGroups && snapshot.tabGroups.length > 0 ? defaultLeafLayout : null)
-    const fallbackLayout =
-      appendTabGroupLayout(hostBaseLayout, localExtraLayout) ??
-      (snapshot.tabGroups && snapshot.tabGroups.length > 0
-        ? defaultLeafLayout
-        : state.layoutByWorktree[worktreeId]
-          ? null
-          : defaultLeafLayout)
-    if (
-      !fallbackLayout ||
-      tabGroupLayoutEqual(state.layoutByWorktree[worktreeId], fallbackLayout)
-    ) {
-      return state.layoutByWorktree
-    }
-    return withWorktreeTabEntry(
-      state,
-      'layoutByWorktree',
-      worktreeId,
-      fallbackLayout,
-      (current, next) => current === next,
-      context.batchContext
-    )
-  })()
+  const nextLayoutByWorktree = resolveNextLayouts(context, nextActiveGroupId)
 
   const nextTabBarOrderByWorktree = withWorktreeEntry(
     state,
@@ -139,105 +236,28 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     intentMirroredAgent?.unifiedTab.id ??
     currentVisibleStructuredTabId ??
     nextActiveTerminalId
-  const nextActiveTabIdByWorktree =
-    (state.activeTabIdByWorktree[worktreeId] ?? null) !== nextActiveWorktreeTabId
-      ? withWorktreeEntry(
-          state,
-          'activeTabIdByWorktree',
-          worktreeId,
-          nextActiveWorktreeTabId,
-          (current, next) => (current ?? null) === next,
-          context.batchContext,
-          false
-        )
-      : state.activeTabIdByWorktree
-  const nextActiveBrowserTabIdByWorktree =
-    (state.activeBrowserTabIdByWorktree[worktreeId] ?? null) !== nextActiveBrowserWorkspaceId
-      ? withWorktreeEntry(
-          state,
-          'activeBrowserTabIdByWorktree',
-          worktreeId,
-          nextActiveBrowserWorkspaceId,
-          (current, next) => (current ?? null) === next,
-          context.batchContext,
-          false
-        )
-      : state.activeBrowserTabIdByWorktree
-  const nextActiveFileIdByWorktree =
-    (state.activeFileIdByWorktree[worktreeId] ?? null) !== nextActiveEditorFileId
-      ? withWorktreeEntry(
-          state,
-          'activeFileIdByWorktree',
-          worktreeId,
-          nextActiveEditorFileId,
-          (current, next) => (current ?? null) === next,
-          context.batchContext,
-          false
-        )
-      : state.activeFileIdByWorktree
+  const nextActiveTabIdByWorktree = withActiveIdEntry(
+    context,
+    'activeTabIdByWorktree',
+    nextActiveWorktreeTabId
+  )
+  const nextActiveBrowserTabIdByWorktree = withActiveIdEntry(
+    context,
+    'activeBrowserTabIdByWorktree',
+    nextActiveBrowserWorkspaceId
+  )
+  const nextActiveFileIdByWorktree = withActiveIdEntry(
+    context,
+    'activeFileIdByWorktree',
+    nextActiveEditorFileId
+  )
 
   const isActiveWorktree = state.activeWorktreeId === worktreeId
-  const focusIntentVisibleTabType =
-    navigationIntentTab?.type === 'agent-session' && intentMirroredAgent
-      ? ('agent-session' as const)
-      : navigationIntentTab?.type === 'browser' && intentBrowserWorkspaceId
-        ? ('browser' as const)
-        : navigationIntentTab?.type === 'terminal' && intentTerminalId
-          ? ('terminal' as const)
-          : intentEditorFileId
-            ? ('editor' as const)
-            : null
-  const snapshotVisibleTabType =
-    snapshot.activeTabType === 'agent-session' && activeMirroredAgentTabId
-      ? ('agent-session' as const)
-      : snapshot.activeTabType === 'browser' && nextActiveBrowserWorkspaceId
-        ? ('browser' as const)
-        : snapshot.activeTabType === 'terminal' && nextActiveTerminalId
-          ? ('terminal' as const)
-          : (snapshot.activeTabType === 'markdown' || snapshot.activeTabType === 'file') &&
-              nextActiveEditorFileId
-            ? ('editor' as const)
-            : null
-  const currentVisibleTabType =
-    state.activeTabTypeByWorktree[worktreeId] ?? (isActiveWorktree ? state.activeTabType : null)
-  const currentVisibleTabTypeStillValid =
-    currentVisibleStructuredTabId !== null
-      ? ('agent-session' as const)
-      : currentVisibleTabType === 'agent-session' &&
-          currentVisibleUnifiedTabId &&
-          nextUnifiedTabs?.some(
-            (tab) =>
-              tab.id === currentVisibleUnifiedTabId &&
-              toContentVisibleTabType(tab.contentType) === 'agent-session'
-          )
-        ? ('agent-session' as const)
-        : currentVisibleTabType === 'browser' && currentActiveBrowserStillExists
-          ? ('browser' as const)
-          : currentVisibleTabType === 'editor' && currentActiveEditorStillExists
-            ? ('editor' as const)
-            : currentVisibleTabType === 'terminal' && currentActiveTerminalStillExists
-              ? ('terminal' as const)
-              : null
-  const activeUnifiedTab =
-    nextActiveUnifiedTabId && nextUnifiedTabs
-      ? (nextUnifiedTabs.find((tab) => tab.id === nextActiveUnifiedTabId) ?? null)
-      : null
-  const fallbackVisibleTabType =
-    activeUnifiedTab !== null
-      ? toVisibleTabType(activeUnifiedTab)
-      : nextActiveTerminalId
-        ? ('terminal' as const)
-        : nextActiveBrowserWorkspaceId
-          ? ('browser' as const)
-          : nextActiveEditorFileId
-            ? ('editor' as const)
-            : ('terminal' as const)
-  const nextVisibleTabType = honorSnapshotActiveFocus
-    ? (focusIntentVisibleTabType ??
-      currentVisibleTabTypeStillValid ??
-      snapshotVisibleTabType ??
-      fallbackVisibleTabType)
-    : (currentVisibleTabTypeStillValid ?? snapshotVisibleTabType ?? fallbackVisibleTabType)
+  const nextVisibleTabType =
+    (honorSnapshotActiveFocus ? visibleTypeOfIntent(context) : null) ??
+    visibleTypeStillShown(context) ??
+    visibleTypeOnHost(context) ??
+    fallbackVisibleType(context)
 
   const currentActiveTerminalStillValid =
     state.activeTabId && (nextTerminalTabs ?? []).some((tab) => tab.id === state.activeTabId)
