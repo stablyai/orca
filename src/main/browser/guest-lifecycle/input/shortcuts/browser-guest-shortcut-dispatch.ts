@@ -113,7 +113,9 @@ export function forwardGuestShortcutInput(
       return renderer !== null && isLocalRenderer?.(renderer) === true
     })()
   const matchesRightSidebarPanel =
-    !page && matchesGuestRightSidebarPanelShortcut(input, process.platform, keybindings)
+    !page &&
+    !mayBeAltGraph &&
+    matchesGuestRightSidebarPanelShortcut(input, process.platform, keybindings)
   // Why: a key Orca takes from the page as its own action runs a plugin bound to it instead, as in Orca's
   // own UI; keys the page keeps (its zoom, address bar and browser chords, undelivered dictation) stay.
   if (
