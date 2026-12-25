@@ -22,7 +22,8 @@ export async function handleLegacyCheck(args: {
   signal?: AbortSignal
 }): Promise<unknown> {
   const { runtime, authority, request, params, signal } = args
-  if (params.run) {
+  // A caller that names its mailbox never gets the principal's own page instead.
+  if (params.run || params.dispatch) {
     return undefined
   }
   const typeFilter = parseLegacyTypes(params.types)

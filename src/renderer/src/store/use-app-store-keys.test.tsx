@@ -63,7 +63,7 @@ describe('typed app store subscriptions', () => {
     expect(observed).toBeNull()
     expect(calls).toBe(0)
 
-    rerender(<Probe enabled={true} />)
+    rerender(<Probe enabled />)
     const afterEnableCalls = calls
     expect(observed).toBe('::')
 

@@ -12,16 +12,13 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { threadMuteSaves } from '../connector-cloud/connector-thread-mute-saves'
 import {
   installLeaveLines,
-  leaveLineReplyId,
   leaveLines,
   THREAD_LEFT_LINE
 } from '../external-conversations/external-conversation-leave-lines'
+import { leaveLineReplyId } from '../external-conversations/external-conversation-leave-line-rows'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import { writeLink } from '../external-conversations/external-conversation-links'
-import {
-  enqueueLocalPostRow,
-  localReplyAccount
-} from '../external-conversations/local-connector-replies'
+import { localLeaveLineJournalDeps } from '../external-conversations/local-connector-replies'
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { installLocalThreadMute } from '../local-connectors/admission'
@@ -265,8 +262,10 @@ describe('LarkHostService leave-thread end-to-end', () => {
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        input: { target: { botId: string }; prompt: string }
+        input: { target: { botId: string }; prompt: string },
+        prepare?: () => Promise<unknown>
       ) => {
+        await prepare?.()
         linked.add(key.externalId)
         starts.push({ externalId: key.externalId, botId: input.target.botId, prompt: input.prompt })
         return { conversation: key, initial: { outcome: 'accepted' as const } }
@@ -275,12 +274,14 @@ describe('LarkHostService leave-thread end-to-end', () => {
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        msg: { text: string; asker?: { context?: ConnectorContextItem[] } }
+        msg: { text: string },
+        prepare?: () => Promise<{ context: ConnectorContextItem[] }>
       ) => {
+        const asker = await prepare?.()
         sends.push({
           externalId: key.externalId,
           text: msg.text,
-          context: msg.asker?.context ?? []
+          context: asker?.context ?? []
         })
         return { outcome: 'accepted' as const }
       },
@@ -292,23 +293,12 @@ describe('LarkHostService leave-thread end-to-end', () => {
     const lines = leaveLines({
       store,
       cloud: () => null,
-      localReply: async (link, turnId, text) => {
-        const account = localReplyAccount(link)
-        if (!account) {
-          return false
-        }
-        const saved = await enqueueLocalPostRow(journal, {
-          account,
-          postId: leaveLineReplyId(link, turnId),
-          conversation: { source: link.source, externalId: link.externalId },
-          sessionId: link.sessionId,
-          text
-        })
-        if (saved) {
-          service.repliesFilled()
-        }
-        return saved
-      }
+      localReply: localLeaveLineJournalDeps(
+        undefined,
+        () => journal,
+        () => service.repliesFilled(),
+        leaveLineReplyId
+      ).localReply
     })
     installLeaveLines(lines)
 

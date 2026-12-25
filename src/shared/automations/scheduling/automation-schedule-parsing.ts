@@ -15,6 +15,7 @@ import {
   parseCronField,
   type CronParseOptions
 } from './automation-cron-field-parsing'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
 export const AUTOMATION_CRON_EXPRESSION_MAX_BYTES = 2 * 1024
 export type ParsedRrule = {
@@ -171,7 +172,7 @@ export function getAutomationCronExpressionFields(expression: string, maxFields 
   let tokenStart = -1
   for (let index = 0; index <= expression.length; index += 1) {
     const isEnd = index === expression.length
-    if (!isEnd && !isAutomationCronFieldWhitespace(expression.charCodeAt(index))) {
+    if (!isEnd && !isWhitespaceCode(expression.charCodeAt(index))) {
       if (tokenStart === -1) {
         tokenStart = index
       }
@@ -186,22 +187,6 @@ export function getAutomationCronExpressionFields(expression: string, maxFields 
     }
   }
   return fields
-}
-
-function isAutomationCronFieldWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 export function parseSchedule(schedule: string, options: CronParseOptions = {}): ParsedSchedule {

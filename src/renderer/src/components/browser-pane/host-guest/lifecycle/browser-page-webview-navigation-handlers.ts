@@ -7,7 +7,7 @@ import {
 } from '../../../../../../shared/browser/navigation/browser-url'
 import type { BrowserLoadError } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../recovery/browser-page-guest-recovery'
-import { rememberLiveBrowserUrl } from '../../describe-page/live-browser-url-registry'
+import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import {
   INITIAL_BROWSER_OVERLAY_VIEWPORT,
   type BrowserOverlayViewport

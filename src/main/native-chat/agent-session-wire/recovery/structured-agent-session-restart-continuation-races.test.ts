@@ -17,7 +17,7 @@ import {
   closeTestAgentSessionRecordStores,
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { StructuredAgentSessionSendSettlement } from '../delivery/structured-agent-session-send-settlement'
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { settledVerdict } from './structured-agent-session-continuation-verdict'

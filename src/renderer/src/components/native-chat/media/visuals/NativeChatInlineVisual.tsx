@@ -172,13 +172,16 @@ export function NativeChatInlineVisual({
               onOpenChange={setShareOpen}
             />
           </div>
-          <NativeChatVisualFrame
-            document={state.document}
-            title={label}
-            themeScope={boxRef}
-            onRetired={() => setRetired(true)}
-            onReaderGesture={forwardGesture ?? undefined}
-          />
+          {/* Pages carry no side padding; this keeps them off the border, in the page's own color. */}
+          <div className="bg-chat-canvas p-3">
+            <NativeChatVisualFrame
+              document={state.document}
+              title={label}
+              themeScope={boxRef}
+              onRetired={() => setRetired(true)}
+              onReaderGesture={forwardGesture ?? undefined}
+            />
+          </div>
         </>
       ) : (
         <div

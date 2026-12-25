@@ -126,7 +126,10 @@ export async function removeOrphanOrFolderWorktree({
       removalTarget.id,
       cleanupHostId ?? orphanHost?.id
     )
-    runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
+    runtime.preservedBranchCleanup.delete(
+      removalTarget.id,
+      cleanupHostId ?? orphanHost?.id ?? 'local'
+    )
     runtime.invalidateResolvedWorktreeCache()
     runtime.invalidateWorktreeScanCacheForRepo(removalTarget.repoId)
     invalidateAuthorizedRootsCache()
@@ -135,7 +138,7 @@ export async function removeOrphanOrFolderWorktree({
   }
 
   if (!isFolderRepo(repo)) {
-    // Every runtime git removal passes here first: forced or not, an offline workspace's files are never read (E9).
+    // Every runtime git removal passes here first: forced or not, an offline workspace's files are never read, which could start its distro.
     assertWorktreeRemovalOnline(repo, removalTarget.path)
     return undefined
   }

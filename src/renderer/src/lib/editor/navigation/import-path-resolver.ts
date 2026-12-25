@@ -10,6 +10,7 @@ import {
   resolvePackageSubpathCandidates
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
+import { extractRequirePathAtColumn } from './require-path-specifier'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
@@ -85,8 +86,9 @@ export function extractImportSpecifierAtColumn(
   if (family === 'ecmascript') {
     return extractEsImportSpecifierAtColumn(lineText, column, options.allowNonRelative === true)
   }
-  if (family === 'cpp') {
-    const match = CPP_INCLUDE_LINE.exec(lineText)
+  if (family === 'cpp' || family === 'python') {
+    const pattern = family === 'cpp' ? CPP_INCLUDE_LINE : PYTHON_RELATIVE_FROM_LINE
+    const match = pattern.exec(lineText)
     if (!match?.[1]) {
       return null
     }
@@ -97,17 +99,8 @@ export function extractImportSpecifierAtColumn(
       ? { specifier, startColumn, endColumn }
       : null
   }
-  if (family === 'python') {
-    const match = PYTHON_RELATIVE_FROM_LINE.exec(lineText)
-    if (!match?.[1]) {
-      return null
-    }
-    const specifier = match[1]
-    const startColumn = match.index + match[0].indexOf(specifier) + 1
-    const endColumn = startColumn + specifier.length
-    return column >= startColumn && column <= endColumn
-      ? { specifier, startColumn, endColumn }
-      : null
+  if (family === 'ruby' || family === 'php') {
+    return extractRequirePathAtColumn(lineText, column, family)
   }
   return null
 }

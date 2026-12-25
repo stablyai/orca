@@ -8,7 +8,7 @@ import {
   ACP_TASK_LIST_PLAN_PROVIDERS,
   readAcpPlanFrame
 } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
-import type { JournalSqlScope } from './journal-sql-scope'
+import type { JournalSqlScope } from './chat-reads/journal-sql-scope'
 
 // A turn rarely runs more tools than this after it last wrote its plan; past it the plan reads as none.
 const NEWEST_TOOL_CALLS = 300
