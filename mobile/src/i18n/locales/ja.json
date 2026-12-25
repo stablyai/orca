@@ -919,7 +919,7 @@
       "settledOther_one": "{{count}} 個のツールを使用しました",
       "settledOther_other": "{{count}} 個のツールを使用しました",
       "settledRead_one": "{{count}} 件のファイルを読み込みました",
-      "settledRead_other": "{{count}} 件のファイルを読み取りました",
+      "settledRead_other": "{{count}} 件のファイルを読み込みました",
       "settledSearch_one": "{{count}} 回検索しました",
       "settledSearch_other": "{{count}} 回検索しました",
       "settledSubAgentActivity_one": "{{count}} 個の Agent を実行しました",
@@ -1078,7 +1078,7 @@
     },
     "goal": {
       "chip": "目標",
-      "exitMode": "ゴールモードを終了する",
+      "exitMode": "目標モードを終了",
       "placeholder": "目標を説明し、最良の結果を得るために測定可能な結果を定義する",
       "pursuing": "目標",
       "set": "目標",
