@@ -35,7 +35,7 @@ export type UnconfirmedDraftChange = {
 
 export const records = new Map<string, DraftRecord>()
 export type NativeChatDraftPosition = (
-  | { at: 'start' | 'end' }
+  | { at: 'loaded' | 'end' }
   | { at: 'selection'; from: number; to: number }
 ) & { target?: string; pending: boolean }
 type DraftPositions = WeakMap<NativeChatComposerDraft, NativeChatDraftPosition>
@@ -255,18 +255,11 @@ export function redirectNativeChatEditDraft(scopeKey: string, destination: strin
   }
 }
 
-export function isNativeChatEditDraft(scopeKey: string): boolean {
-  return scopeKey.startsWith('queued-edit:')
-}
-
-/** Setup survives view close; only queued edits require an open editor lease. */
-export function isNativeChatSetupDraft(scopeKey: string): boolean {
-  return scopeKey.startsWith('agent-setup:')
-}
-
-export function isNativeChatMemoryOnlyDraft(scopeKey: string): boolean {
-  return isNativeChatEditDraft(scopeKey) || isNativeChatSetupDraft(scopeKey)
-}
+export {
+  isNativeChatEditDraft,
+  isNativeChatSetupDraft,
+  isNativeChatMemoryOnlyDraft
+} from './native-chat-draft-scope'
 
 export function closeNativeChatEditDraft(scopeKey: string): void {
   const target = ephemeralDrafts.get(scopeKey)

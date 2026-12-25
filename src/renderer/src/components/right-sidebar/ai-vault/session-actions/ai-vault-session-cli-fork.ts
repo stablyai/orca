@@ -30,7 +30,6 @@ import {
 } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { isResumableTuiAgent } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 
 /** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */

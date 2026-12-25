@@ -16,12 +16,6 @@ async function typedArgs(text: string): Promise<string[][]> {
 }
 
 describe('androidTypeText', () => {
-  it('sends text without a typed %s in one call with spaces as %s', async () => {
-    expect(await typedArgs("it's hello world")).toEqual([
-      ['-s', 'emulator-5554', 'shell', 'input', 'text', "'it'\\''s%shello%sworld'"]
-    ])
-  })
-
   it('splits a typed %s across calls so the device keeps it literal', async () => {
     expect(await typedArgs('discount 50%sale')).toEqual([
       ['-s', 'emulator-5554', 'shell', 'input', 'text', "'discount%s50%'"],

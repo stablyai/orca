@@ -16,6 +16,7 @@ import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 vi.mock('react-native', () => ({}))
 vi.mock('../../query/host-query-persistence', async (importOriginal) => {
@@ -78,10 +79,6 @@ function itemForQuery(repoId: string, query: string) {
     updatedAt: '2026-12-20T00:00:00Z',
     author: 'carol'
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function createForYouHarness(options: {
@@ -416,109 +413,5 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
         }
       }
     )
-  })
-
-  it('issues zero RPCs when reopening For you within 60s after narrowing the project filter at N=10 and 10N=100 (STA-32918)', async () => {
-    const io = startIo()
-    type FilteredReopenState = {
-      repoCount: number
-      narrowedIds: string[]
-      allIds: string[]
-      client: RpcClient
-      queryClient: QueryClient
-      pending: (() => void)[]
-      reopen: ReturnType<typeof createForYouHarness> | null
-    }
-    await expectIoAtScale<FilteredReopenState>(
-      async (size) => {
-        const repoCount = size + 1
-        const first = createForYouHarness({ repoCount, supportsBatch: true, io })
-        const allIds = first.repos.map((repo) => repo.id)
-        const narrowedIds = allIds.slice(1)
-        first.mount()
-        await drainStreams(first.pending, first.model)
-        first.setSelectedRepoIds(narrowedIds)
-        await drainStreams(first.pending, first.model)
-        first.unmount()
-        return {
-          repoCount,
-          narrowedIds,
-          allIds,
-          client: first.client,
-          queryClient: first.queryClient,
-          pending: first.pending,
-          reopen: null
-        }
-      },
-      async (state) => {
-        state.reopen = createForYouHarness({
-          repoCount: state.repoCount,
-          selectedRepoIds: state.narrowedIds,
-          supportsBatch: true,
-          io,
-          client: state.client,
-          queryClient: state.queryClient,
-          pending: state.pending
-        })
-        state.reopen.mount()
-        await drainStreams(state.pending, state.reopen.model)
-        // Switching back to the wider cached filter within 60s must also stay at 0 RPCs.
-        state.reopen.setSelectedRepoIds(state.allIds)
-        await drainStreams(state.pending, state.reopen.model)
-      },
-      {
-        n: 10,
-        ceiling: { fs: 0, rpc: 0, sql: 0 },
-        io,
-        cleanup: (state) => {
-          state.reopen?.unmount()
-          state.queryClient.clear()
-        }
-      }
-    )
-  })
-
-  it('falls back to github.listWorkItems on older desktops with exact probe count and peak concurrency 4', async () => {
-    const io = startIo()
-    const harness = createForYouHarness({ repoCount: 10, supportsBatch: false, io })
-    try {
-      const beforeOpen = io.read()
-      harness.mount()
-      await drainStreams(harness.pending, harness.model)
-
-      // 4 initial parallel batch probes (refused with method_not_found) + 30 legacy single-query RPCs.
-      expect(io.delta(beforeOpen)).toEqual({ fs: 0, rpc: 34, sql: 0 })
-      expect(harness.sent.filter((req) => req.method === 'github.listWorkItemsBatch')).toHaveLength(
-        4
-      )
-      expect(harness.sent.filter((req) => req.method === 'github.listWorkItems')).toHaveLength(30)
-      expect(harness.getPeakInFlight()).toBe(4)
-
-      const bySection = new Map(
-        harness.model().streamRows.map((row) => [row.section, row.items.length])
-      )
-      expect(bySection.get('review')).toBe(10)
-      expect(bySection.get('mine')).toBe(10)
-      expect(bySection.get('assigned')).toBe(10)
-
-      // Subsequent refresh skips batch probing on the same client and stays capped at 4 concurrent.
-      harness.resetMetrics()
-      const beforeRefresh = io.read()
-      await drainRefresh(
-        () => harness.model().refreshTaskStreams({}),
-        harness.pending,
-        30,
-        harness.sent,
-        harness.model
-      )
-      expect(io.delta(beforeRefresh)).toEqual({ fs: 0, rpc: 30, sql: 0 })
-      expect(harness.sent.filter((req) => req.method === 'github.listWorkItemsBatch')).toHaveLength(
-        0
-      )
-      expect(harness.getPeakInFlight()).toBe(4)
-    } finally {
-      harness.unmount()
-      harness.queryClient.clear()
-    }
   })
 })

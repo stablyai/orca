@@ -10,6 +10,7 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { botMemoryFactLine } from '../../../../../shared/bot-memory-fact-line'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -50,11 +51,11 @@ function FactSource({ source }: { source: string }): React.JSX.Element {
 }
 
 /** Changes to MEMORY.md, made on the bot's host so each is one history row and no turn end undoes
- *  it. `fact` names a fact by its words as the list shows them. */
+ *  it. `fact` names a fact by its words as the list shows them, `line` by its whole line. */
 export type BotMemoryEdits = {
   add: (text: string) => Promise<void>
   reword: (fact: string, text: string) => Promise<void>
-  forget: (fact: string) => Promise<void>
+  forget: (line: string) => Promise<void>
 }
 
 /** MEMORY.md one fact per row inside an inset card, with an always-ready Quick-Add composer on top. */
@@ -323,7 +324,7 @@ export function BotMemoryList({
                     size="icon-xs"
                     aria-label={forgetLabel}
                     title={forgetLabel}
-                    onClick={() => void run(() => edits.forget(fact.text))}
+                    onClick={() => void run(() => edits.forget(botMemoryFactLine(file.disk, fact)))}
                   >
                     <Trash2 className="size-3" />
                   </Button>

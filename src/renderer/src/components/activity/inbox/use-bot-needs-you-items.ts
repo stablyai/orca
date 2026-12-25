@@ -15,7 +15,10 @@ import {
   type BotHostRead,
   type BotHostReadState
 } from '@/components/bots/use-bot-host-read'
-import { useBotHostReadState } from '@/components/bots/use-bot-host-read-state'
+import {
+  useBotHostReadPending,
+  useBotHostReadState
+} from '@/components/bots/use-bot-host-read-state'
 import { KEPT_COMPACT_ITEM_LISTS } from '@/components/bots/items/bot-items-kept-cache'
 
 export type BotNeedsYouItemsRead = BotItemsListRead
@@ -105,7 +108,8 @@ export function useBotNeedsYouItems(
   retry: () => void
 } {
   const read = useBotHostRead(needsYouItemsRead, bot, undefined, NEEDS_YOU_ITEMS_KINDS, rereadHeld)
-  return { read, ...useBotHostReadState(needsYouItemsRead, bot) }
+  const pending = useBotHostReadPending(needsYouItemsRead, bot)
+  return { read, ...useBotHostReadState(needsYouItemsRead, bot), pending }
 }
 
 /** Whether `read` is the bot's Needs you list as of now, without subscribing. */

@@ -12,7 +12,7 @@ import { BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY } from '../../../../shared/bot-run
 import { botGitHubRepos, botGitHubReposInclude } from '../../../../shared/bots/bot-github-repos'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import { botErrorMessage } from '../bots/bot-presentation'
-import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
+import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,

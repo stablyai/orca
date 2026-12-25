@@ -44,6 +44,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
     base: RemoteTrackingBase,
     options?: LocalGitExecOptions
   ) => Promise<boolean>
+  fetchRemote: (path: string, remote: string, options?: LocalGitExecOptions) => Promise<void>
   refreshRemoteTrackingBase: (
     repoPath: string,
     base: RemoteTrackingBase,
@@ -62,10 +63,18 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch, options)
   if (!remoteTrackingBase) {
     const { usable, verified } = await probeLocalWorktreeBaseRef(repoPath, baseBranch, options)
+    let fetchedOrigin = false
     const remoteOnly = usable
       ? null
-      : await resolveRemoteOnlyBase(repoPath, baseBranch, options, (base) =>
-          args.refreshRemoteTrackingBase(repoPath, base, options)
+      : await resolveRemoteOnlyBase(
+          repoPath,
+          baseBranch,
+          options,
+          (base) => args.refreshRemoteTrackingBase(repoPath, base, options),
+          async () => {
+            fetchedOrigin = true
+            await args.fetchRemote(repoPath, 'origin', options).catch(() => undefined)
+          }
         )
     if (remoteOnly) {
       return {
@@ -77,7 +86,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
     return {
       baseBranch,
       remoteTrackingBase: null,
-      deferredRefresh: usable ? null : 'origin',
+      deferredRefresh: usable || fetchedOrigin ? null : 'origin',
       ...(verified ? { verifiedBase: verified } : {})
     }
   }

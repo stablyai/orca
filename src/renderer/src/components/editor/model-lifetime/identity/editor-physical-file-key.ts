@@ -1,5 +1,8 @@
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import { resolvedEditorModelOwnerKey, resolveEditorModelOwner } from './editor-model-owner'
+import {
+  resolvedEditorModelOwnerKey,
+  resolveEditorModelOwner
+} from '@/lib/editor/monaco/editor-model-owner'
 import {
   editorBufferOwnerPathKey,
   isLocalWindowsEditorOwner

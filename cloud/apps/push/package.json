@@ -19,7 +19,7 @@
     "@orca-cloud/cloud-database": "workspace:*",
     "@orca-cloud/push-contract": "workspace:*",
     "google-auth-library": "^11.4.0",
-    "hono": "^4.13.24",
+    "hono": "^4.13.26",
     "tweetnacl": "^1.0.3",
     "zod": "^4.6.7"
   },

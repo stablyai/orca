@@ -9,7 +9,7 @@ import {
   startWithinLimit,
   turnFailed,
   withLimit
-} from './bot-background-run'
+} from './automations/bot-background-run'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { TIDY_UP_FAILURES, TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'

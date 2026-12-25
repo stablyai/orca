@@ -1,3 +1,5 @@
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WORKSPACE_CLEANUP_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
@@ -163,6 +165,18 @@ export function registerWorkspaceCleanupHandlers(
       ) {
         const { recordWorkspaceCleanupRemovalSnapshotPrune } =
           await import('../../workspaces/cleanup/workspace-cleanup-removal-snapshot-prune')
+        if (args.pairing) {
+          const { resolveEnvironment } =
+            await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
+          const id = pairingEnvironmentId(args.pairing.environmentId)
+          const current = await resolveEnvironment(getAppEnvironment().getPath('userData'), id)
+          if (
+            current.id !== id ||
+            (current.pairingRevision ?? current.createdAt) !== args.pairing.revision
+          ) {
+            return
+          }
+        }
         recordWorkspaceCleanupRemovalSnapshotPrune(snapshotDirectory, args)
       }
     }

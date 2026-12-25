@@ -15,7 +15,7 @@ import type { BotWorkRecord } from './bot-work-record'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botSessionAgent } from './bot-preamble'
-import { connectorOpenerActsFor } from './bot-stamped-askers'
+import { connectorOpenerActsFor } from './access/bot-stamped-askers'
 import {
   botGitHubRepoRuledOut,
   botTakesGitHubRepo,

@@ -130,7 +130,7 @@ export async function reopenProfileStateWorker(args: {
     if (args.getState().writer === writer) {
       if (
         isMissingWorkerBundleError(error) ||
-        args.reopenPolicy.recordFailure(error, args.firstStart)
+        args.reopenPolicy.recordFailure(error, args.firstStart ? 'first-start' : 'reopen')
       ) {
         args.setWriter(null)
         await writer.abort()
@@ -178,7 +178,7 @@ export async function retireWorkerAuthorityToSync(args: {
     args.reopenPolicy.recordSuccess()
     return fallback
   } catch (error) {
-    if (!args.reopenPolicy.recordFailure(error)) {
+    if (!args.reopenPolicy.recordFailure(error, 'sync-fallback')) {
       args.setTerminalFailure(error instanceof Error ? error : new Error(String(error)))
       reportTerminalReopenFailure(args.onFailure, args.reopenPolicy.terminalFailure(error))
     }

@@ -8,8 +8,8 @@ import {
   BotGitHubUnlink,
   BotGitHubUsers
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
-import { gitHubReposForBot } from '../../../bots/bot-github-repo-choice'
+import { readGhSignIn } from '../../../bots/connectors/bot-local-sign-ins'
+import { gitHubReposForBot } from '../../../bots/connectors/bot-github-repo-choice'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { GITHUB_CHOICE_OWNER_ONLY, ownerDevicesOnly } from './bots-caller-gates'
 import { botGitHubRepos, withGitHubRepos } from '../../../../shared/bots/bot-github-repos'

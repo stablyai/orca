@@ -10,6 +10,7 @@ import {
   LINEAR_ISSUE_ATTRIBUTE_FILTER_ID_MAX_LENGTH,
   type LinearIssueAttributeFilter
 } from './issue-attribute-filter'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const LINEAR_VIEW_MODES = ['list', 'board'] as const
 export const LINEAR_GROUP_BY_OPTIONS = ['none', 'status', 'assignee', 'priority', 'team'] as const
@@ -45,10 +46,6 @@ export type LinearIssueViewSelection = Omit<LinearIssueViewResumeState, 'display
   displayProperties: Iterable<LinearDisplayProperty>
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isMember<T extends string>(catalog: readonly T[], value: unknown): value is T {
   return typeof value === 'string' && (catalog as readonly string[]).includes(value)
 }
@@ -73,7 +70,7 @@ function isSafeWorkspaceKey(key: string): boolean {
 }
 
 function normalizeFiltersByWorkspaceId(value: unknown): Record<string, LinearIssueAttributeFilter> {
-  if (!isPlainObject(value)) {
+  if (!isPlainRecord(value)) {
     return {}
   }
   const next: Record<string, LinearIssueAttributeFilter> = {}
@@ -98,7 +95,7 @@ function normalizeFiltersByWorkspaceId(value: unknown): Record<string, LinearIss
 export function normalizeLinearIssueViewResumeState(
   value: unknown
 ): LinearIssueViewResumeState | undefined {
-  if (!isPlainObject(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const next = defaultLinearIssueViewResumeState()

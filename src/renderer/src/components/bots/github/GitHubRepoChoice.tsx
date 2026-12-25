@@ -27,7 +27,7 @@ import {
   parseGitHubRepoNames
 } from '../../../../../shared/bots/bot-github-repos'
 import { botErrorMessage } from '../bot-presentation'
-import { BotConnectorSection } from '../bot-connector-people'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
 
 /** The row's Repositories part; on a host too old to keep the choice, only a choice it already has. */
 export function GitHubReposSection({ bot }: { bot: Bot }): React.JSX.Element | null {

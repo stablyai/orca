@@ -1,5 +1,5 @@
 // Generates the translation keys no plugin language pack may replace, from markers in source.
-// Usage: node config/scripts/protected-copy-keys.mjs [--fix]
+// Usage: node config/scripts/localization/catalog-validation/protected-copy-keys.mjs [--fix]
 import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
