@@ -6963,9 +6963,9 @@
             "updatingTooltip": "Las actualizaciones remotas del servidor Orca están en curso",
             "failedTooltip": "Abra las actualizaciones del servidor remoto Orca para revisarlas y volver a intentarlas",
             "updatedTooltip": "Actualizaciones remotas del servidor Orca completadas",
-            "failedCount_one": "{{count}} agente sin reanudar",
-            "failedCount_other": "{{count}} agentes sin reanudar",
-            "failedCount_many": "{{count}} agentes sin reanudar",
+            "failedCount_one": "Falló {{count}} actualización de servidor",
+            "failedCount_other": "Fallaron {{count}} actualizaciones de servidores",
+            "failedCount_many": "Fallaron {{count}} actualizaciones de servidores",
             "updatedCount_one": "{{count}} servidor actualizado",
             "updatedCount_other": "{{count}} servidores actualizados",
             "updatedCount_many": "{{count}} servidores actualizados"
@@ -23119,9 +23119,9 @@
           "idleCount_one": "{{count}} inactivo",
           "idleCount_other": "{{count}} inactivos",
           "idleCount_many": "{{count}} inactivos",
-          "failedCount_one": "{{count}} agente sin reanudar",
-          "failedCount_other": "{{count}} agentes sin reanudar",
-          "failedCount_many": "{{count}} agentes sin reanudar",
+          "failedCount_one": "{{count}} con error",
+          "failedCount_other": "{{count}} con error",
+          "failedCount_many": "{{count}} con error",
           "stoppedCount_one": "{{count}} detenido",
           "stoppedCount_other": "{{count}} detenidos",
           "stoppedCount_many": "{{count}} detenidos",
@@ -36679,8 +36679,8 @@
       "gitUnconfirmed": "No se pudo verificar con Git, así que la limpieza quedó sin terminar",
       "toast": {
         "failedSingle": "No se pudo eliminar \"{{name}}\"",
-        "failedCount_one": "{{count}} agente sin reanudar",
-        "failedCount_other": "{{count}} agentes sin reanudar",
+        "failedCount_one": "No se pudo eliminar {{count}} espacio de trabajo",
+        "failedCount_other": "No se pudieron eliminar {{count}} espacios de trabajo",
         "keptFolders_one": "Se conservó {{count}} carpeta para un nuevo checkout",
         "keptFolders_other": "Se conservaron {{count}} carpetas para nuevos checkouts",
         "moreCount_one": "+{{count}} más",
@@ -36699,7 +36699,7 @@
           "hostOwnerUnclear": "Propietario del host incierto",
           "removalFailed": "Error al eliminar"
         },
-        "failedCount_many": "{{count}} agentes sin reanudar",
+        "failedCount_many": "No se pudieron eliminar {{count}} espacios de trabajo",
         "keptFolders_many": "Se conservaron {{count}} carpetas para nuevos checkouts",
         "moreCount_many": "+{{count}} más"
       }

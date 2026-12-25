@@ -7616,9 +7616,9 @@
             "updatingTooltip": "Des mises à jour de serveurs Orca distants sont en cours",
             "failedTooltip": "Ouvrez les mises à jour des serveurs Orca distants pour vérifier et relancer",
             "updatedTooltip": "Mises à jour des serveurs Orca distants terminées",
-            "failedCount_one": "{{count}} agent non repris",
-            "failedCount_other": "{{count}} agents non repris",
-            "failedCount_many": "{{count}} agents non repris",
+            "failedCount_one": "{{count}} mise à jour de serveur a échoué",
+            "failedCount_other": "{{count}} mises à jour de serveurs ont échoué",
+            "failedCount_many": "{{count}} mises à jour de serveurs ont échoué",
             "updatedCount_one": "{{count}} serveur mis à jour",
             "updatedCount_other": "{{count}} serveurs mis à jour",
             "updatedCount_many": "{{count}} serveurs mis à jour"
@@ -23893,9 +23893,9 @@
           "idleCount_one": "{{count}} inactif",
           "idleCount_other": "{{count}} inactifs",
           "idleCount_many": "{{count}} inactifs",
-          "failedCount_one": "{{count}} agent non repris",
-          "failedCount_other": "{{count}} agents non repris",
-          "failedCount_many": "{{count}} agents non repris",
+          "failedCount_one": "{{count}} en échec",
+          "failedCount_other": "{{count}} en échec",
+          "failedCount_many": "{{count}} en échec",
           "stoppedCount_one": "{{count}} arrêté",
           "stoppedCount_other": "{{count}} arrêtés",
           "stoppedCount_many": "{{count}} arrêtés",
@@ -36679,8 +36679,8 @@
       "gitUnconfirmed": "Impossible de vérifier avec Git, le nettoyage n'a donc pas pu être terminé",
       "toast": {
         "failedSingle": "Impossible de supprimer « {{name}} »",
-        "failedCount_one": "{{count}} agent non repris",
-        "failedCount_other": "{{count}} agents non repris",
+        "failedCount_one": "Impossible de supprimer {{count}} espace de travail",
+        "failedCount_other": "Impossible de supprimer {{count}} espaces de travail",
         "keptFolders_one": "{{count}} dossier conservé pour un nouveau checkout",
         "keptFolders_other": "{{count}} dossiers conservés pour de nouveaux checkouts",
         "moreCount_one": "+{{count}} autre",
@@ -36699,7 +36699,7 @@
           "hostOwnerUnclear": "Hôte propriétaire incertain",
           "removalFailed": "Échec de la suppression"
         },
-        "failedCount_many": "{{count}} agents non repris",
+        "failedCount_many": "Impossible de supprimer {{count}} espaces de travail",
         "keptFolders_many": "{{count}} dossiers conservés pour de nouveaux checkouts",
         "moreCount_many": "+{{count}} autres"
       }

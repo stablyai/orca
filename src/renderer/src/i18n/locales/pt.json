@@ -6752,9 +6752,9 @@
             "updatingTooltip": "As atualizações do Servidor Orca Remoto estão em andamento",
             "failedTooltip": "Abra as atualizações do Servidor Orca Remoto para revisar e tentar novamente",
             "updatedTooltip": "Atualizações do Servidor Orca Remoto concluídas",
-            "failedCount_one": "{{count}} não retomado",
-            "failedCount_other": "{{count}} não retomados",
-            "failedCount_many": "{{count}} não retomados",
+            "failedCount_one": "{{count}} atualização de servidor falhou",
+            "failedCount_other": "{{count}} atualizações de servidores falharam",
+            "failedCount_many": "{{count}} atualizações de servidores falharam",
             "updatedCount_one": "{{count}} servidor atualizado",
             "updatedCount_other": "{{count}} servidores atualizados",
             "updatedCount_many": "{{count}} servidores atualizados"
@@ -25008,9 +25008,9 @@
           "idleCount_one": "{{count}} inativo",
           "idleCount_other": "{{count}} inativos",
           "idleCount_many": "{{count}} inativos",
-          "failedCount_one": "{{count}} não retomado",
-          "failedCount_other": "{{count}} não retomados",
-          "failedCount_many": "{{count}} não retomados",
+          "failedCount_one": "{{count}} com falha",
+          "failedCount_other": "{{count}} com falha",
+          "failedCount_many": "{{count}} com falha",
           "stoppedCount_one": "{{count}} parado",
           "stoppedCount_other": "{{count}} parados",
           "stoppedCount_many": "{{count}} parados",
@@ -36552,8 +36552,8 @@
       "gitUnconfirmed": "Não foi possível verificar com o Git, por isso a limpeza não foi concluída",
       "toast": {
         "failedSingle": "Não foi possível remover \"{{name}}\"",
-        "failedCount_one": "{{count}} não retomado",
-        "failedCount_other": "{{count}} não retomados",
+        "failedCount_one": "Não foi possível remover {{count}} espaço de trabalho",
+        "failedCount_other": "Não foi possível remover {{count}} espaços de trabalho",
         "keptFolders_one": "{{count}} pasta mantida para novo checkout",
         "keptFolders_other": "{{count}} pastas mantidas para novos checkouts",
         "moreCount_one": "+{{count}} mais",
@@ -36572,7 +36572,7 @@
           "hostOwnerUnclear": "Host proprietário indefinido",
           "removalFailed": "Falha ao remover"
         },
-        "failedCount_many": "{{count}} não retomados",
+        "failedCount_many": "Não foi possível remover {{count}} espaços de trabalho",
         "keptFolders_many": "{{count}} pastas mantidas para novos checkouts",
         "moreCount_many": "+{{count}} mais"
       }
