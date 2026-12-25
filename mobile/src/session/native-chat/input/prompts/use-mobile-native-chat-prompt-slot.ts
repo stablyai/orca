@@ -76,7 +76,10 @@ export function useMobileNativeChatPromptSlot(
       ? {
           ...folded,
           question: true as const,
-          ...(prompt.ask?.replyAsMessage ? { discard: chat.onDismissAsk } : {})
+          // A card folded only by typing may never have been seen.
+          ...(prompt.ask?.replyAsMessage && prompt.collapsedPrompt
+            ? { discard: chat.onDismissAsk }
+            : {})
         }
       : folded
   const promptShown = !collapsed && (prompt.ask ?? prompt.permission ?? prompt.question) != null
