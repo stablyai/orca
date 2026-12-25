@@ -1,4 +1,4 @@
-import { botSharePersonName } from '../../../../../shared/bots/bot-home-of'
+import { botSharePersonName } from '../../../../../shared/bots/chats/bot-home-of'
 import { OWNER_VIEW_ACCOUNT } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorkspaceAgent } from '../workspaces/bot-workspace'

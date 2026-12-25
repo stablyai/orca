@@ -2,7 +2,12 @@
 // storage writes). A fresh isolate whose fetch of the keys fails falls back to it, so a cold isolate
 // during an auth outage does not refuse valid desktops. Never used while auth answers: a fetched
 // set always wins, and a token whose key the stored set lacks reads as "keys unavailable", not invalid.
-import { createLocalJWKSet, type FetchImplementation, type JSONWebKeySet, type JWTVerifyGetKey } from 'jose'
+import {
+  createLocalJWKSet,
+  type FetchImplementation,
+  type JSONWebKeySet,
+  type JWTVerifyGetKey
+} from 'jose'
 
 // The same 30 min the cells trust a stale key set for: a rotated or leaked key is not trusted
 // longer here during an auth outage. Covers only isolates that have no set at all, and never
@@ -21,7 +26,13 @@ function edgeCache(): Cache | null {
 // jose's own check: a set it would refuse (e.g. {"keys":[null]}) must never replace the last good one.
 // Same gap in relay-edge/src/jwks-persist.ts.
 function isKeySet(value: unknown): value is JSONWebKeySet {
-  if (typeof value !== 'object' || value === null || !Array.isArray((value as { keys?: unknown }).keys)) { return false }
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !Array.isArray((value as { keys?: unknown }).keys)
+  ) {
+    return false
+  }
   try {
     createLocalJWKSet(value as JSONWebKeySet)
     return true
@@ -34,7 +45,9 @@ function isKeySet(value: unknown): value is JSONWebKeySet {
 export function persistingFetch(url: string): FetchImplementation {
   return async (target, options) => {
     const response = await fetch(target, options)
-    if (response.status !== 200) { return response }
+    if (response.status !== 200) {
+      return response
+    }
     const body = await response.text()
     const cache = edgeCache()
     if (cache) {
@@ -59,13 +72,20 @@ export function persistingFetch(url: string): FetchImplementation {
   }
 }
 
-export async function readPersistedJwks(url: string, now = Date.now()): Promise<JSONWebKeySet | null> {
+export async function readPersistedJwks(
+  url: string,
+  now = Date.now()
+): Promise<JSONWebKeySet | null> {
   const cache = edgeCache()
-  if (!cache) { return null }
+  if (!cache) {
+    return null
+  }
   try {
     const stored = await cache.match(new Request(url))
     const storedAt = Number(stored?.headers.get(STORED_AT_HEADER))
-    if (!stored || !Number.isFinite(storedAt) || now - storedAt > PERSISTED_JWKS_MAX_STALE_MS) { return null }
+    if (!stored || !Number.isFinite(storedAt) || now - storedAt > PERSISTED_JWKS_MAX_STALE_MS) {
+      return null
+    }
     const jwks: unknown = await stored.json()
     return isKeySet(jwks) ? jwks : null
   } catch {
@@ -93,9 +113,13 @@ export function withPersistedFallback(url: string, remote: JWTVerifyGetKey): JWT
     try {
       return await remote(protectedHeader, token)
     } catch (error) {
-      if (isVerdict(error)) { throw error }
+      if (isVerdict(error)) {
+        throw error
+      }
       const persisted = await readPersistedJwks(url)
-      if (!persisted) { throw new KeysUnavailableError() }
+      if (!persisted) {
+        throw new KeysUnavailableError()
+      }
       try {
         return await createLocalJWKSet(persisted)(protectedHeader, token)
       } catch {

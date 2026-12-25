@@ -86,6 +86,7 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
       listPureClientFrozen: undefined,
       listUnsavedServerFiles: undefined,
       savePureClientDesktopOverlay: undefined,
+      forgetRecoveredTexts: undefined,
       // Why a no-op: web closes reach the host through its session-tab and terminal close RPCs.
       closeTerminalSurface: async () => {},
       // localStorage writes synchronously, so there is no deferred web flush.
