@@ -1,7 +1,13 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import {
+  createWindowOwnershipSnapshotReader,
+  type WindowOwnershipReader
+} from '#shared/window-ownership/window-ownership-snapshot-reader'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { registerAppWindow } from '../app-window-registry'
 import {
@@ -11,11 +17,15 @@ import {
 } from './bot-open-routing'
 import { openMainWindowIfAvailable } from './workspace-selection'
 
-const owners = vi.hoisted(() => ({ home: 'main', tab: 'tab-window' }))
+const owners = vi.hoisted((): { home: string; tab: string; lookup?: WindowOwnershipReader } => ({
+  home: 'main',
+  tab: 'tab-window'
+}))
 vi.mock('electron', () => ({ app: {} }))
 vi.mock('../app-window-routing', () => ({
   ownerOf: () => owners.home,
-  ownerOfTab: () => owners.tab
+  ownerOfTab: (ws: WorkspaceIdentity, tabId: string) =>
+    owners.lookup?.groups?.ownerOfTab(ws, tabId) ?? owners.tab
 }))
 vi.mock('./workspace-selection', () => ({ openMainWindowIfAvailable: vi.fn() }))
 vi.mock('../activation/focus-existing-window', () => ({ safelyRevealWindow: vi.fn() }))
@@ -62,7 +72,7 @@ function addWindow(id: number, windowKey: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(owners, { home: 'main', tab: 'tab-window' })
+  Object.assign(owners, { home: 'main', tab: 'tab-window', lookup: undefined })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -143,4 +153,47 @@ it('tells the asking window when the chat window closes before taking the questi
   const { taken } = await leaveWaiting()
   tab.window.webContents.emit('destroyed')
   expect(await taken).toBe(false)
+})
+
+it.each([false, true])(
+  'tells the asking window when a background link takes the place of a waiting question (reloaded: %s)',
+  async (reloaded) => {
+    const link = open({ kind: 'web', url: 'https://example.org/', background: true })
+    owners.tab = 'main'
+    const main = addWindow(1, 'main')
+    if (reloaded) {
+      consumePendingBotOpen(main.window.webContents)
+      main.window.webContents.isLoadingMainFrame = () => true
+    }
+    const { taken } = await leaveWaiting()
+    main.window.webContents.isLoadingMainFrame = () => false
+    await routeBotOpenInMain(link)
+    expect(await taken).toBe(false)
+    if (reloaded) {
+      expect(main.send).toHaveBeenCalledExactlyOnceWith('ownership:botOpen', link)
+    } else {
+      expect(consumePendingBotOpen(main.window.webContents)).toEqual(link)
+    }
+  }
+)
+
+it.each([
+  { tabIds: ['agent-chat-tab-v1-reopened'], agentSessionIds: ['chat'] },
+  { tabIds: [structuredAgentSessionTabId('chat')], agentSessionIds: ['chat'] },
+  { tabIds: [structuredAgentSessionTabId('chat')] }
+])('finds the detached window of a chat in tab $tabIds past its bot window', async (tabs) => {
+  const home = workspaceIdentityOf('local', 'folder:home')
+  owners.home = 'bot-window'
+  owners.lookup = createWindowOwnershipSnapshotReader({
+    claims: [],
+    ownerByWorkspace: { [home]: 'bot-window' },
+    splitByWorkspace: { [home]: [{ windowKey: 'tab-window', ...tabs }] }
+  })
+  const bot = addWindow(3, 'bot-window')
+  const tab = addWindow(2, 'tab-window')
+  consumePendingBotOpen(bot.window.webContents)
+  consumePendingBotOpen(tab.window.webContents)
+  expect(await routeBotOpenInMain(question)).toBe(true)
+  expect(tab.send).toHaveBeenCalledExactlyOnceWith('ownership:botOpen', question)
+  expect(bot.send).not.toHaveBeenCalled()
 })

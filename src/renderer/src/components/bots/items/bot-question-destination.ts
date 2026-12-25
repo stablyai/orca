@@ -7,8 +7,7 @@ import {
   getWindowOwnershipSnapshot,
   hasWindowOwnershipSnapshotHydrated,
   isTabOwnedByThisWindow,
-  ownerWindowKeyOfAgentSession,
-  ownerWindowKeyOfTab
+  ownerWindowKeyOfAgentSession
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   isChatTabDrawnByThisWindow,
@@ -91,8 +90,7 @@ export function questionOwnedElsewhere(
     hasWindowOwnershipSnapshotHydrated() &&
     typeof window.api?.ownership?.openBot === 'function' &&
     !isChatTabOwnerUnknown(snapshot, workspaceId, hostId, sessionId) &&
-    ownerWindowKeyOfTab(workspaceId, structuredAgentSessionTabId(sessionId), hostId, snapshot) !==
-      currentWindowKey()
+    ownerWindowKeyOfAgentSession(workspaceId, sessionId, hostId, snapshot) !== currentWindowKey()
   )
 }
 

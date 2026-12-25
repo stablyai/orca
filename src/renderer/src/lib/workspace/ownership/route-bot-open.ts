@@ -3,8 +3,10 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
+  currentWindowKey,
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow,
+  ownerWindowKeyOfAgentSession,
   routeWorkspaceSelectionToOwner
 } from './window-ownership-client'
 
@@ -49,8 +51,12 @@ export function routeBotOpen(
     if (target.kind !== 'chat') {
       return false
     }
-    const tabId = structuredAgentSessionTabId(target.sessionId)
-    if (isTabOwnedByThisWindow(homeWorkspaceKey, tabId, bot.hostId)) {
+    const { sessionId, question } = target
+    const tabId = structuredAgentSessionTabId(sessionId)
+    const ownedHere = question
+      ? ownerWindowKeyOfAgentSession(homeWorkspaceKey, sessionId, bot.hostId) === currentWindowKey()
+      : isTabOwnedByThisWindow(homeWorkspaceKey, tabId, bot.hostId)
+    if (ownedHere) {
       return false
     }
   }

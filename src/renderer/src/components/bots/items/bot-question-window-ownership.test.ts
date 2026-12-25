@@ -119,3 +119,49 @@ it('says the jump was lost when the chat came back here before it was delivered'
     expect(toast.info).toHaveBeenCalledExactlyOnceWith("Couldn't find that message.")
   )
 })
+
+const reopenedIn = (homeOwner?: string): WindowOwnershipSnapshot => ({
+  claims: poppedOut.claims,
+  ownerByWorkspace: homeOwner ? { [workspaceIdentityOf('local', home)]: homeOwner } : {},
+  splitByWorkspace: {
+    [workspaceIdentityOf('local', home)]: [
+      { windowKey: 'tab-window', tabIds: ['agent-chat-tab-v1-id'], agentSessionIds: ['chat'] }
+    ]
+  }
+})
+
+it.each([undefined, 'bot-window'])(
+  'sends a reopened detached chat to its own window (home owner: %s)',
+  (homeOwner) => {
+    setWindowOwnershipSnapshot(reopenedIn(homeOwner), { hydrated: true })
+    const openBot = vi.fn(async () => ({ ok: true }))
+    for (const [key, kind] of [
+      ['main', 'main'],
+      ['bot-window', 'bot']
+    ]) {
+      seeFrom(key, kind, openBot)
+      expect([here(), elsewhere()]).toEqual([false, true])
+      const bot = { ...fixtureCos, folderWorkspaceId: 'home' }
+      expect(
+        openBotQuestionInOwnerWindow(bot, 'chat', { itemUid: 'item', questionId: 'question' })
+      ).toBe(true)
+    }
+    expect(openBot).toHaveBeenCalledTimes(2)
+    seeFrom('tab-window', 'tab', openBot)
+    expect([here(), elsewhere()]).toEqual([true, false])
+  }
+)
+
+it('offers no jump when a detached tab may or may not be the chat', () => {
+  const ws = workspaceIdentityOf('local', home)
+  seeFrom('main', 'main', () => {})
+  setWindowOwnershipSnapshot(
+    {
+      claims: poppedOut.claims,
+      ownerByWorkspace: { [ws]: 'bot-window' },
+      splitByWorkspace: { [ws]: [{ windowKey: 'tab-window', tabIds: ['agent-chat-tab-v1-id'] }] }
+    },
+    { hydrated: true }
+  )
+  expect([here(), elsewhere()]).toEqual([false, false])
+})

@@ -31,10 +31,13 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 let latestQuestionOrder = 0
 let latestRoutedOrder = 0
+let latestBackgroundOrder = 0
 
 /** Every routed open that takes the screen, so a question still waiting yields to a newer one. */
 export function noteRoutedBotOpen({ target }: BotOpenRequest, order = 0): void {
-  if (target.kind !== 'web' || !target.background) {
+  if (target.kind === 'web' && target.background) {
+    latestBackgroundOrder = Math.max(latestBackgroundOrder, order)
+  } else {
     latestRoutedOrder = Math.max(latestRoutedOrder, order)
   }
 }
@@ -83,10 +86,12 @@ export async function openRoutedBotQuestion(
   cancelPendingBotThreadOpen()
   // Taken before any wait, so a newer click in this window wins.
   const requestId = beginBotItemQuestionOpen()
-  const current = (): boolean =>
-    isLatestLink() && order >= latestRoutedOrder && isCurrentBotItemQuestionOpen(requestId)
+  const wanted = (): boolean =>
+    order >= latestRoutedOrder && isCurrentBotItemQuestionOpen(requestId)
+  const current = (): boolean => isLatestLink() && wanted()
+  // A background link takes over without the user having moved on, so that loss is said too.
   const missing = (): void => {
-    if (current()) {
+    if (wanted() && (isLatestLink() || order < latestBackgroundOrder)) {
       toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
     }
   }
@@ -98,12 +103,15 @@ export async function openRoutedBotQuestion(
       await waitForInitialOwnershipSync()
     }
     if (!current()) {
-      return
+      return missing()
     }
     const intent = watchChatOpenIntent()
     try {
       const bot = await resolveBot()
-      if (!current() || intent.moved()) {
+      if (!current()) {
+        return missing()
+      }
+      if (intent.moved()) {
         return
       }
       if (!bot || folderWorkspaceKey(bot.folderWorkspaceId) !== request.homeWorkspaceKey) {

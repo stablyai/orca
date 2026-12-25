@@ -122,3 +122,27 @@ it('says in this window that an expired question was lost, without opening the c
   expect(openBotChatTab).not.toHaveBeenCalled()
   expect(toast.info).toHaveBeenCalledExactlyOnceWith("Couldn't find that message.")
 })
+
+const backgroundLink = request({ kind: 'web', url: 'https://example.org/', background: true })
+
+it('says once that a background link took over a question while this window loads', async () => {
+  setReady(false)
+  const opening = [question('waiting'), backgroundLink].map((open) =>
+    applyBotOpenRequest(open, takeLinkOpenOrder())
+  )
+  setReady(true)
+  await Promise.all(opening)
+  expect(openBotChatTab).not.toHaveBeenCalled()
+  expect(toast.info).toHaveBeenCalledExactlyOnceWith("Couldn't find that message.")
+})
+
+it('stays quiet about a question the user replaced after the background link', async () => {
+  setReady(false)
+  const opening = [question('older'), backgroundLink, question('newer')].map((open) =>
+    applyBotOpenRequest(open, takeLinkOpenOrder())
+  )
+  setReady(true)
+  await Promise.all(opening)
+  expect(openedQuestions()).toEqual(['newer'])
+  expect(toast.info).not.toHaveBeenCalled()
+})

@@ -1,4 +1,5 @@
 import { app, type BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { structuredAgentSessionHostTabId } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   parseBotOpenRequest,
@@ -21,11 +22,12 @@ export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePend
 
 const PENDING_BOT_OPEN_TTL_MS = 30_000
 
+const trackedWebContentsIds = new Set<number>()
 const readyWebContentsIds = new Set<number>()
 type PendingBotOpen = {
   readonly request: BotOpenRequest
   readonly until: number
-  /** False only when the window closed before taking the open. */
+  /** False when the window closed, or a background link came, before it took the open. */
   readonly settle: (taken: boolean) => void
 }
 const pendingByWebContentsId = new Map<number, PendingBotOpen>()
@@ -59,17 +61,19 @@ function dropPendingBotOpen(id: number, taken = true): PendingBotOpen | undefine
 
 function trackWebContentsDisposal(contents: WebContents): void {
   const id = contents.id
-  if (readyWebContentsIds.has(id) || pendingByWebContentsId.has(id)) {
+  if (trackedWebContentsIds.has(id)) {
     return
   }
+  trackedWebContentsIds.add(id)
   contents.once('destroyed', () => {
+    trackedWebContentsIds.delete(id)
     readyWebContentsIds.delete(id)
     dropPendingBotOpen(id, false)
   })
 }
 
 function setPendingBotOpen(contents: WebContents, request: BotOpenRequest): Promise<boolean> {
-  dropPendingBotOpen(contents.id)
+  dropPendingBotOpen(contents.id, false)
   trackWebContentsDisposal(contents)
   const { promise, resolve } = Promise.withResolvers<boolean>()
   pendingByWebContentsId.set(contents.id, {
@@ -98,6 +102,7 @@ export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | nul
 
 /** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
 export function resetBotOpenRoutingState(): void {
+  trackedWebContentsIds.clear()
   readyWebContentsIds.clear()
   pendingByWebContentsId.clear()
 }
@@ -164,13 +169,21 @@ async function deliverBotOpenToOwner(
     !readyWebContentsIds.has(webContentsId)
   ) {
     const taken = setPendingBotOpen(window.webContents, request)
-    // Only a question's sender waits, to say the jump was lost if this window closes first.
+    // Only a question's sender waits, to say the jump was lost if this window never takes it.
     return questionOf(request) ? await taken : true
   }
-  dropPendingBotOpen(webContentsId)
+  dropPendingBotOpen(webContentsId, false)
   options.beforeOpen?.(window)
   window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
   return true
+}
+
+/** By session first: a closed and reopened chat has a tab id its session can't tell. */
+function chatOwner(home: ReturnType<typeof workspaceIdentityOf>, sessionId: string): string {
+  const bySession = ownerOfTab(home, structuredAgentSessionHostTabId(sessionId))
+  return bySession === ownerOf(home)
+    ? ownerOfTab(home, structuredAgentSessionTabId(sessionId))
+    : bySession
 }
 
 async function routePoppedOutChatTab(
@@ -212,8 +225,7 @@ export async function routeBotOpenInMain(
 
   if (request.target.kind === 'chat' && request.target.question && !request.reviewId) {
     // Straight to the chat's own window: selecting it first would count as the user moving on.
-    const tabId = structuredAgentSessionTabId(request.target.sessionId)
-    return await deliverBotOpenToOwner(ownerOfTab(homeIdentity, tabId), request, {
+    return await deliverBotOpenToOwner(chatOwner(homeIdentity, request.target.sessionId), request, {
       focus: true,
       isCurrent
     })
