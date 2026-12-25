@@ -7,6 +7,7 @@ import {
   buildBackgroundTaskGroupsFromViews
 } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
 import {
+  workflowRunFailureCount,
   workflowRunReason,
   workflowRunView
 } from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
@@ -164,9 +165,17 @@ function Rail({
     () => withApprovals(workerDock, workerApprovals),
     [workerDock, workerApprovals]
   )
+  // A run that ended well leaves the rail at once, but never a sheet someone has open.
+  const shownWorkflows = useMemo(
+    () =>
+      open
+        ? workflows
+        : workflows.filter((each) => !each.ended || workflowRunFailureCount(each.run) > 0),
+    [open, workflows]
+  )
   const work: LiveRailWork = useMemo(
-    () => ({ tasks, workflows, unlisted, workers, plan: taskList }),
-    [tasks, workflows, unlisted, workers, taskList]
+    () => ({ tasks, workflows: shownWorkflows, unlisted, workers, plan: taskList }),
+    [tasks, shownWorkflows, unlisted, workers, taskList]
   )
   const pills = useMemo(() => liveRailPills(work), [work])
   const ticks = open || pills.some((pill) => pill.startedAt !== null)

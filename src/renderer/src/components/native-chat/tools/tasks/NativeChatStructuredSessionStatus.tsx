@@ -1,3 +1,4 @@
+import { endedWorkflowRunsWithFailures } from '../../../../../../shared/agent-status/presentation/workflow-run-view'
 import { workflowAgentViewId } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -67,12 +68,6 @@ export function NativeChatStructuredSessionStatus(props: {
   )
   const { backgroundTasks, stop } = props
   const { children, finishedRuns } = backgroundTasks
-  // Ended runs are listed to be read; they are not part of the running roster anywhere else.
-  const childViews = useMemo(
-    () => (finishedRuns ? [...(children ?? []), ...finishedRuns] : children),
-    [children, finishedRuns]
-  )
-
   const target = props.target ?? LOCAL
   // A paired host takes Clear and Stop from a client it counts as a person once it says it does; an
   // older host or another client is refused, so its rows keep pointing to the computer they run on.
@@ -84,6 +79,12 @@ export function NativeChatStructuredSessionStatus(props: {
   )
   const ownerActionsAvailable = target.kind === 'local' || pairedOwnerActions
   const expandedHere = expanded?.sessionId === props.sessionId && expanded.expanded
+  // A run that ended well leaves the chip at once, but never a list someone has open.
+  const childViews = useMemo(() => {
+    const ended =
+      finishedRuns && !expandedHere ? endedWorkflowRunsWithFailures(finishedRuns) : finishedRuns
+    return ended?.length ? [...(children ?? []), ...ended] : children
+  }, [children, finishedRuns, expandedHere])
   const feed = useWorkerDockFeed(
     target,
     props.sessionId,

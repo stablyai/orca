@@ -197,6 +197,16 @@ export function workflowRunFailureCount(run: WorkflowRunView): number {
   return run.failed || (run.state === 'failed' ? 1 : 0)
 }
 
+/** Ended runs worth a place beside running work: the rest already reported in the chat. */
+export function endedWorkflowRunsWithFailures(
+  views: readonly AgentChildWorkView[]
+): AgentChildWorkView[] {
+  return views.filter((view) => {
+    const run = workflowRunView(view)
+    return run !== null && workflowRunFailureCount(run) > 0
+  })
+}
+
 export function workflowRunView(
   view: AgentChildWorkView,
   /** `unverifiable`: the row can no longer vouch for the run, whatever the record says. */
