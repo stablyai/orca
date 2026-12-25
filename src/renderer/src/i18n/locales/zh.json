@@ -23740,6 +23740,7 @@
         "workflowCount_one": "{{count}} 个工作流",
         "workflowsRegion": "工作流",
         "tasksRegion": "后台任务",
+        "doneCount": "{{count}} 个已完成",
         "workflowAgentCount": "{{done}}/{{total}} 个智能体"
       },
       "webhookSetup": {
