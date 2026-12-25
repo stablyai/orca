@@ -23,7 +23,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import type { BotShareDevice } from './pairing/bot-share-device-store'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 import type * as ChatSession from '../../../bots/bot-chat-session'
-import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
+import type * as ChatTreeHost from '../../../bots/chat-tree/bot-chat-tree-host'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
 
 withTeamSharingOn()
@@ -40,7 +40,7 @@ vi.mock('../../../bots/bot-chat-session', async (importOriginal) => ({
     }
   )
 }))
-vi.mock('../../../bots/bot-chat-tree-host', async (importOriginal) => ({
+vi.mock('../../../bots/chat-tree/bot-chat-tree-host', async (importOriginal) => ({
   ...(await importOriginal<typeof ChatTreeHost>()),
   openEmptyBotChat: vi.fn(async () => null)
 }))
