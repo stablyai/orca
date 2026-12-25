@@ -1,3 +1,4 @@
+import type { Bot } from '../../../../shared/bot-types'
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { openBotChat } from '@/lib/bot-catalog'
@@ -41,9 +42,18 @@ function useHostSessionMirrorHydrated(environmentId: string | null, workspaceId:
 
 /** An agent's page always has its Home tab, this account's own on a shared agent; the runtime keeps the
  *  Chat or makes a new one, e.g. after an agent change. Viewing another person's workspace never opens a Home. */
-export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
-  const resolved = useWorkspaceAgent(workspaceId)
-  const bot = resolved?.isOwnWorkspace ? resolved.agent : null
+export function BotHomeChat({
+  workspaceId,
+  tileBot
+}: {
+  workspaceId: string
+  tileBot?: Pick<Bot, 'id' | 'hostId'>
+}): null {
+  const resolved = useWorkspaceAgent(workspaceId, tileBot?.hostId)
+  const bot =
+    resolved?.isOwnWorkspace && (!tileBot || tileBot.id === resolved.agent.id)
+      ? resolved.agent
+      : null
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   const agent = bot?.agent ?? null

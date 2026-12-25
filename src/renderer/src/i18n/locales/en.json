@@ -35449,6 +35449,22 @@
       "unavailable": "No pending decisions available.",
       "activity": "View activity",
       "loadFailed": "Could not load pending decisions."
+    },
+    "tiles": {
+      "visibleInSplit": "Visible in split",
+      "openInAnotherWindow": "Open in another window",
+      "tooSmall": "Pane is too small to split",
+      "openRight": "Open Home Chat to the Right",
+      "openBelow": "Open Home Chat Below",
+      "focusWindowFailed": "Could not focus window",
+      "moveBackFailed": "Could not move bot back",
+      "focusWindow": "Focus Window",
+      "moveBack": "Move Back",
+      "botUnavailable": "Bot unavailable",
+      "closePane": "Close pane",
+      "hostUnavailable": "Host unavailable",
+      "splitRight": "Split right",
+      "splitBelow": "Split below"
     }
   },
   "plugins": {

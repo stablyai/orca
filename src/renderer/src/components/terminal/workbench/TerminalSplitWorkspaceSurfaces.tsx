@@ -1,3 +1,8 @@
+import { useEffect, useRef } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { BotTileSurface } from '../../bots/BotTileSurface'
+import { focusBotTile, setBotTileSize } from '../../bots/bot-tile-state'
+import { useBotTileSurface } from '../../bots/use-bot-tile-surface'
 import { terminalViewMountTabIds } from '../workspace-mounting/terminal-provider-probe-holds'
 import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/retention/browser-guest-paint-retention'
 import { NativeChatSurfaceHost } from '../../native-chat/pane/routing/NativeChatSurfaceHost'
@@ -30,6 +35,23 @@ export function TerminalSplitWorkspaceSurfaces({
     startupTerminalTabHold,
     workspaceSurfaces
   } = controller
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const tile = useBotTileSurface(renderedActiveWorktreeId, hostId)
+  const containerRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const element = containerRef.current
+    if (!element) {
+      return
+    }
+    const measure = (): void => {
+      const rect = element.getBoundingClientRect()
+      setBotTileSize(null, rect.width, rect.height)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    measure()
+    return () => observer.disconnect()
+  }, [anyMountedWorktreeHasLayout])
   // Every browser guest has this and TerminalSurface as ancestors; both must allow compositing for remote control to receive frames.
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!effectiveActiveLayout)
   if (!anyMountedWorktreeHasLayout) {
@@ -39,6 +61,7 @@ export function TerminalSplitWorkspaceSurfaces({
     activeView === 'terminal' && Boolean(effectiveActiveLayout) ? renderedActiveWorktreeId : null
   return (
     <div
+      ref={containerRef}
       className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${
         effectiveActiveLayout
           ? ''
@@ -54,7 +77,8 @@ export function TerminalSplitWorkspaceSurfaces({
           if (!layout) {
             return null
           }
-          const isVisible = activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
+          const isVisible =
+            !tile.visible && activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
           const shouldMeasureHiddenWorktree =
             !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspace.id)
           const shouldColdParkTerminalPanes =
@@ -94,7 +118,17 @@ export function TerminalSplitWorkspaceSurfaces({
             />
           )
         })}
+      {tile.visible && tile.layout.root && activeView === 'terminal' && (
+        <BotTileSurface
+          root={tile.layout.root}
+          bots={tile.bots}
+          focusedPaneId={tile.layout.focusedPaneId}
+        />
+      )}
       <NativeChatSurfaceHost
+        tileTargets={tile.visible ? tile.targets : undefined}
+        focusedPaneId={tile.layout.focusedPaneId}
+        onTileFocus={focusBotTile}
         activeWorktreeId={activeChatWorktreeId}
         isTerminalViewActive={activeView === 'terminal'}
       />

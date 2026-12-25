@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   resolveNativeChatFileLinkContextForOwner,
@@ -67,6 +68,37 @@ function makeState(
 }
 
 describe('resolveNativeChatFileLinkContextForOwner', () => {
+  it('uses the chat host when two hosts share a folder id', () => {
+    const worktreeId = 'folder:shared'
+    const tab = {
+      ...makeState().unifiedTabsByWorktree![WORKTREE_ID]![0]!,
+      worktreeId,
+      executionHostId: 'local' as const
+    }
+    const state = {
+      ...useAppStore.getState(),
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: 'shared',
+          folderPath: '/local/shared',
+          executionHostId: 'local'
+        }),
+        makeFolderWorkspace({
+          id: 'shared',
+          folderPath: '/remote/shared',
+          executionHostId: 'runtime:env-1'
+        })
+      ],
+      unifiedTabsByWorktree: { [worktreeId]: [tab] },
+      activeWorktreeId: worktreeId,
+      activeWorkspaceExecutionHostId: 'runtime:env-1' as const
+    }
+    expect(resolveNativeChatFileLinkContextForOwner(state, TAB_ID, worktreeId)).toMatchObject({
+      worktreePath: '/local/shared',
+      runtimeEnvironmentId: null
+    })
+  })
+
   it('resolves relative mockup HTML and image links from taskFolderRoot while keeping worktreePath as the checkout', () => {
     const context = resolveNativeChatFileLinkContextForOwner(
       makeState({ taskFolderRoot: '/tasks/improve-mobile-chat-ui' }),

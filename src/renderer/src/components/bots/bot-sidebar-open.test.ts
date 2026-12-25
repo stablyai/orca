@@ -4,6 +4,12 @@ import type { Bot } from '../../../../shared/bot-types'
 import type * as BotHomeOpenModule from '@/lib/bot-home-open'
 import type * as SharedBotChatOpenModule from '@/lib/agent-session/open/shared-bot-chat-open'
 import { useAppStore } from '@/store'
+import { act, renderHook } from '@testing-library/react'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { restoreBotTiles, useBotTileState } from './bot-tile-state'
+import { saveBotTileState } from './bot-tile-storage'
+import { resolveTileEntries } from '../native-chat/pane/routing/native-chat-tile-targets'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
@@ -58,7 +64,10 @@ import { activeTabOf } from './bot-palette-open-focus'
 import { openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { registerNativeChatComposerReclaim } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  currentWindowKey,
+  setWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 
 const HOME_ID = 'bot-home-1'
@@ -134,6 +143,75 @@ afterEach(() => {
 })
 
 describe('bot sidebar and workspace open', () => {
+  it('routes tile input to the bot selected from the sidebar', async () => {
+    useAppStore.setState({
+      folderWorkspaces: [
+        ...useAppStore.getState().folderWorkspaces,
+        makeFolderWorkspace({
+          id: OTHER_HOME_ID,
+          name: 'Beta',
+          projectGroupId: 'bots',
+          folderPath: '/tmp/beta'
+        })
+      ],
+      activeWorktreeId: OTHER_HOME_KEY,
+      activeWorkspaceExecutionHostId: 'local',
+      activeView: 'terminal'
+    })
+    const a = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'home-chat',
+      agentSessionAgent: 'claude',
+      executionHostId: 'local',
+      activate: true
+    })
+    const b = useAppStore.getState().createUnifiedTab(OTHER_HOME_KEY, 'agent-session', {
+      entityId: 'beta-home-chat',
+      agentSessionAgent: 'claude',
+      executionHostId: 'local',
+      activate: true
+    })
+    publishBots([BOT, OTHER_BOT])
+    saveBotTileState(localStorage, currentWindowKey(), {
+      root: {
+        type: 'split',
+        direction: 'horizontal',
+        ratio: 0.5,
+        first: { type: 'leaf', paneId: 'pane-a', botId: BOT.id, hostId: 'local' },
+        second: { type: 'leaf', paneId: 'pane-b', botId: OTHER_BOT.id, hostId: 'local' }
+      },
+      focusedPaneId: 'pane-b'
+    })
+    const hook = renderHook(() => useBotTileState())
+    act(() => restoreBotTiles())
+    await act(async () => {
+      await expect(openBotWorkspace(BOT)).resolves.toBe(true)
+    })
+    const targets = [
+      { worktreeId: HOME_KEY, homeTabId: a.id, paneId: 'pane-a', hostId: 'local' as const },
+      { worktreeId: OTHER_HOME_KEY, homeTabId: b.id, paneId: 'pane-b', hostId: 'local' as const }
+    ]
+    const state = useAppStore.getState()
+    const entries = resolveTileEntries(
+      state,
+      targets,
+      targets.map((target) => state.unifiedTabsByWorktree[target.worktreeId]!),
+      hook.result.current.focusedPaneId
+    ).entries
+    expect(hook.result.current.focusedPaneId).toBe('pane-a')
+    expect(entries.filter((entry) => entry.isFocusedGroup).map((entry) => entry.tab.id)).toEqual([
+      a.id
+    ])
+    act(() =>
+      activateAndRevealWorkspace(OTHER_HOME_KEY, {
+        executionHostId: 'local',
+        providesInitialSurface: true
+      })
+    )
+    expect(hook.result.current.focusedPaneId).toBe('pane-b')
+    hook.unmount()
+    publishBots([])
+  })
+
   it('preserves a bot’s open non-Home chat when switching to another bot and back from the sidebar', async () => {
     mocks.rpc.mockImplementation(async () => ({}))
     useAppStore.setState({

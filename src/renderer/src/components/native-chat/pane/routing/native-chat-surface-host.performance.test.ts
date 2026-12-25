@@ -10,6 +10,7 @@ import {
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { useAppStore } from '@/store'
 import { createNativeChatSurfaceEntriesSelector } from './NativeChatSurfaceHost'
+import type { NativeChatTileTarget } from './native-chat-tile-targets'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -125,6 +126,55 @@ describe('NativeChatSurfaceHost selector perf contract', () => {
     }
   )
 
+  it.each([100, 1000])(
+    'selects tiled Home tabs without traversing unchanged arrays with %i tabs',
+    (count) => {
+      const firstTabs = createCountingTabs(
+        Array.from({ length: count }, (_, index) =>
+          makeChatTab(`a-${index}`, 'a', 'group-a', LOCAL_EXECUTION_HOST_ID)
+        )
+      )
+      const secondTabs = createCountingTabs(
+        Array.from({ length: count }, (_, index) =>
+          makeChatTab(`b-${index}`, 'b', 'group-b', LOCAL_EXECUTION_HOST_ID)
+        )
+      )
+      const state = makeState('a', firstTabs.tabs, [], 'group-a')
+      state.unifiedTabsByWorktree = { a: firstTabs.tabs, b: secondTabs.tabs }
+      const targets: NativeChatTileTarget[] = [
+        {
+          worktreeId: 'a',
+          homeTabId: `a-${count - 1}`,
+          paneId: 'pane-a',
+          hostId: LOCAL_EXECUTION_HOST_ID
+        },
+        {
+          worktreeId: 'b',
+          homeTabId: `b-${count - 1}`,
+          paneId: 'pane-b',
+          hostId: LOCAL_EXECUTION_HOST_ID
+        }
+      ]
+      const select = createNativeChatSurfaceEntriesSelector()
+      const first = select(state, 'a', true, targets, 'pane-b')
+      expect(
+        first.map((entry) => [entry.tab.id, entry.tilePaneId, entry.isFocusedGroup, entry.owner])
+      ).toEqual([
+        [`a-${count - 1}`, 'pane-a', false, 'local'],
+        [`b-${count - 1}`, 'pane-b', true, 'local']
+      ])
+      firstTabs.reset()
+      secondTabs.reset()
+      for (let index = 0; index < 200; index++) {
+        expect(select({ ...state }, 'a', true, targets, 'pane-b')).toBe(first)
+      }
+      expect(firstTabs.visits() + secondTabs.visits()).toBe(0)
+      expect(
+        select(state, 'a', true, targets, 'pane-a').map((entry) => entry.isFocusedGroup)
+      ).toEqual([true, false])
+    }
+  )
+
   it('updates selection on real tab, group, focus, and handoff changes while preserving identity on sibling writes', () => {
     const worktreeId = 'wt-main'
     const handoffWorktreeId = 'wt-handoff'
@@ -219,6 +269,49 @@ describe('NativeChatSurfaceHost selector perf contract', () => {
       ['tab-b', false, null],
       ['tab-handoff', true, 'pending-1']
     ])
+
+    const tiled = select(
+      handoffState,
+      worktreeId,
+      true,
+      [{ worktreeId, homeTabId: tabA.id, paneId: 'pane-a', hostId: LOCAL_EXECUTION_HOST_ID }],
+      'pane-a'
+    )
+    expect(
+      tiled.map((entry) => [
+        entry.tab.id,
+        entry.isActive,
+        entry.isFocusedGroup,
+        entry.preparingHandoff,
+        entry.handoffId
+      ])
+    ).toEqual([
+      ['tab-a', true, true, false, null],
+      ['tab-handoff', false, false, true, 'pending-1']
+    ])
+    const overlapping = select(
+      handoffState,
+      handoffWorktreeId,
+      true,
+      [
+        {
+          worktreeId: handoffWorktreeId,
+          homeTabId: handoffTab.id,
+          paneId: 'pane-h',
+          hostId: LOCAL_EXECUTION_HOST_ID
+        }
+      ],
+      'pane-h'
+    )
+    expect(
+      overlapping.map((entry) => [
+        entry.tab.id,
+        entry.isActive,
+        entry.isFocusedGroup,
+        entry.preparingHandoff,
+        entry.handoffId
+      ])
+    ).toEqual([['tab-handoff', true, true, true, 'pending-1']])
   })
 
   it('recomputes host changes for stamped tabs and legacy unstamped tabs when only activeWorkspaceExecutionHostId changes', () => {
