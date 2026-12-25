@@ -110,6 +110,7 @@ export async function launchServeMode(
   // that desktop starts with its window; otherwise Folder projects with a .git never upgrade (#59360).
   setRepoRemoteClientNotifier(runtime)
   startLazyFolderRepoGitUpgradeWatch(state.store!, null)
+  runtime.repositoryForkBackfill.start()
   // Arm history-removal GC without a window so interrupted serve deletions do not leak until desktop launch.
   void scheduleAllPendingHistoryTreeRemovals()
   emitServeBrowserIdentityActionLine(getBrowserIdentityModeStatus())

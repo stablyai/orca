@@ -21,6 +21,8 @@ type MetadataJob = {
 
 export class RuntimeRepositoryForkBackfill {
   private started = false
+  private stopped = false
+  private readonly abortController = new AbortController()
   private active = 0
   private backgroundActive = 0
   private readonly jobs = new Map<RuntimeStore, Map<string, MetadataJob>>()
@@ -33,11 +35,25 @@ export class RuntimeRepositoryForkBackfill {
   ) {}
 
   start(): void {
-    if (this.started) {
+    if (this.started || this.stopped) {
       return
     }
     this.started = true
     void this.run()
+  }
+
+  stop(): void {
+    if (this.stopped) {
+      return
+    }
+    this.stopped = true
+    this.abortController.abort()
+    for (const queue of [this.requiredQueue, this.backgroundQueue]) {
+      for (const job of queue) {
+        this.retire(job, false)
+      }
+      queue.clear()
+    }
   }
 
   run(): Promise<void> {
@@ -65,7 +81,7 @@ export class RuntimeRepositoryForkBackfill {
       this.drain()
       // Each admitted finite batch owns its notice, independent of later arrivals.
       const changes = await Promise.all(batch)
-      if (changes.some(Boolean)) {
+      if (!this.stopped && changes.some(Boolean)) {
         this.notifyChanged()
       }
     } finally {
@@ -119,6 +135,9 @@ export class RuntimeRepositoryForkBackfill {
   }
 
   private admit(repo: Repo): MetadataJob | undefined {
+    if (this.stopped) {
+      return undefined
+    }
     const store = this.getStore()
     const current = this.current(store, repo)
     if (!store || !current || (current.upstream !== undefined && current.repoIcon !== undefined)) {
@@ -151,7 +170,7 @@ export class RuntimeRepositoryForkBackfill {
   }
 
   private drain(): void {
-    while (this.active < 4) {
+    while (!this.stopped && this.active < 4) {
       const queue = this.requiredQueue.size ? this.requiredQueue : this.backgroundQueue
       if (queue === this.backgroundQueue && this.backgroundActive > 0) {
         return
@@ -217,11 +236,17 @@ export class RuntimeRepositoryForkBackfill {
     const result = await probeRepoUpstream(
       repo.path,
       null,
-      isLocalGitRuntimeRouterInstalled()
-        ? { localGitExecOptions: { admissionTier: 'background' } }
-        : {},
+      {
+        ...(isLocalGitRuntimeRouterInstalled()
+          ? { localGitExecOptions: { admissionTier: 'background' } }
+          : {}),
+        signal: this.abortController.signal
+      },
       current.upstream === undefined
     )
+    if (this.stopped) {
+      return false
+    }
     current = this.current(store, repo)
     if (!current) {
       return false

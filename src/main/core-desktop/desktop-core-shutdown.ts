@@ -154,6 +154,7 @@ export function beginDesktopCoreShutdown(
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
   runtime?.stopRestoredMailRedrive()
+  runtime?.repositoryForkBackfill?.stop()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(

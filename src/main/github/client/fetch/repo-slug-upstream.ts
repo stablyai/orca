@@ -121,7 +121,7 @@ export async function fetchGitHubForkParent(
 export async function probeRepoUpstream(
   repoPath: string,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {},
+  options: HostedReviewExecutionOptions & { signal?: AbortSignal } = {},
   resolveParent = true
 ): Promise<RepoUpstreamProbe> {
   return withSharedRemoteUrlReads(async () => {
@@ -182,7 +182,7 @@ export async function probeRepoUpstream(
         return { upstream, origin }
       }
       return {
-        upstream: await queryGitHubForkParent(origin, execution.ghOptions),
+        upstream: await queryGitHubForkParent(origin, execution.ghOptions, options.signal),
         origin
       }
     } catch {

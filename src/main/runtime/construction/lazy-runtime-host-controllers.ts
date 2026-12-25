@@ -204,7 +204,9 @@ export class LazyRuntimeRepositorySettingsController {
 
 export class LazyRuntimeRepositoryForkBackfill {
   private readonly load: () => Promise<RuntimeRepositoryForkBackfill>
+  private loaded: RuntimeRepositoryForkBackfill | null = null
   private started = false
+  private stopped = false
 
   constructor(
     private readonly getStore: ConstructorParameters<typeof RuntimeRepositoryForkBackfill>[0],
@@ -213,16 +215,26 @@ export class LazyRuntimeRepositoryForkBackfill {
     this.load = memoizeSuccessfulLoad(async () => {
       const { RuntimeRepositoryForkBackfill: Ctor } =
         await import('../repositories/runtime-repository-fork-backfill')
-      return new Ctor(getStore, notifyChanged)
+      const instance = new Ctor(getStore, notifyChanged)
+      this.loaded = instance
+      if (this.stopped) {
+        instance.stop()
+      }
+      return instance
     })
   }
 
   start(): void {
-    if (this.started) {
+    if (this.started || this.stopped) {
       return
     }
     this.started = true
     void this.run().catch(() => undefined)
+  }
+
+  stop(): void {
+    this.stopped = true
+    this.loaded?.stop()
   }
 
   async run(): Promise<void> {
@@ -233,7 +245,7 @@ export class LazyRuntimeRepositoryForkBackfill {
   }
 
   async enqueue(repos: Parameters<RuntimeRepositoryForkBackfill['enqueue']>[0]): Promise<void> {
-    if (!repos.some(canProbeRepositoryMetadata)) {
+    if (this.stopped || !repos.some(canProbeRepositoryMetadata)) {
       return
     }
     await (await this.load()).enqueue(repos)
@@ -242,6 +254,9 @@ export class LazyRuntimeRepositoryForkBackfill {
   async resolve(
     ...args: Parameters<RuntimeRepositoryForkBackfill['resolve']>
   ): ReturnType<RuntimeRepositoryForkBackfill['resolve']> {
+    if (this.stopped) {
+      return false
+    }
     return (await this.load()).resolve(...args)
   }
 }

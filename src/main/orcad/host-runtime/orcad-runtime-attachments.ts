@@ -58,6 +58,15 @@ export async function attachOrcadRuntimeServices(args: {
     await import('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade')
   startLazyFolderRepoGitUpgradeWatch(store, null)
   registerCleanup(stopLazyFolderRepoGitUpgradeWatch)
+  registerCleanup(() => runtime.repositoryForkBackfill.stop())
+  // Packaged orcad hydrates login-shell PATH asynchronously; wait so `gh` is on PATH before the one-shot backfill runs.
+  if (getAppEnvironment().isPackaged()) {
+    const { hydrateAgentCliShellPath } =
+      await import('../../agent-hooks/installation/local-agent-cli-presence')
+    void hydrateAgentCliShellPath().finally(() => runtime.repositoryForkBackfill.start())
+  } else {
+    runtime.repositoryForkBackfill.start()
+  }
   const { wireGitHubIssueLinkTitleFill } =
     await import('../../github/workspace-links/github-issue-link-title-wiring')
   registerCleanup(wireGitHubIssueLinkTitleFill(store, runtime))
