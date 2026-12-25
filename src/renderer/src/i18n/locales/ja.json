@@ -40,6 +40,27 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "サイドバーのセクション",
+      "hide": "このセクションを非表示",
+      "customize": "サイドバーをカスタマイズ",
+      "open": "サイドバーの設定",
+      "intro": {
+        "title": "サイドバーを自分好みに",
+        "body": "使うセクションだけを表示できます: プロジェクト、Bots、または新しいスレッド表示。",
+        "notNow": "後で",
+        "preview": "試してみる",
+        "previewTitle": "表示するセクションを選択",
+        "previewBody": "切り替えるとすぐにサイドバーに反映されます。変更を元に戻すには「戻る」を選んでください。",
+        "failed": "サイドバーの設定を保存できませんでした。もう一度お試しください。",
+        "laterTitle": "サイドバーは変更されていません",
+        "laterDescription": "セクションは「設定 › 外観」からいつでも表示・非表示を切り替えられます。",
+        "keptTitle": "サイドバーのセクションを保存しました",
+        "keptDescription": "「設定 › 外観」からいつでも変更できます。"
+      },
+      "description": "少なくとも 1 つのセクションを表示したままにしてください。",
+      "botsUnavailable": "Bots はオフになっています。"
+    },
     "pages": {
       "groups": {
         "agents": "Agent",
@@ -185,7 +206,17 @@
         "increase": "フォントサイズを大きくする"
       },
       "manageSessions": {
-        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。"
+        "currentHost": "現在のターミナルホスト上",
+        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。",
+        "hostStarted": "ホスト起動: {{when}}",
+        "olderHosts": "アップデート前から残っている古いターミナルホスト上",
+        "olderHostsRemaining": "古いホスト上の一部のセッションがまだ実行中の可能性があります。",
+        "olderHostsStopFailed": "古いホスト上のセッションを停止できませんでした。",
+        "olderHostsStopped": "古いホスト上のすべてのセッションを停止しました。",
+        "stopAll": "すべて停止",
+        "stopAllOlderHosts": "古いホスト上ですべて停止",
+        "stopOlderHostsDescription": "古いターミナルホスト上の一覧にあるすべてのセッションと、その Agent を強制終了します。タブが開いているセッションも対象です。保存されていない作業はすべて失われます。これを元に戻すことはできません。",
+        "stopOlderHostsTitle": "古いホスト上のすべてのセッションを停止しますか？"
       }
     },
     "appearance": {
@@ -4567,6 +4598,26 @@
         "moreActions": "その他の操作",
         "markedReady": "PR をレビュー可能にしました",
         "markReadyFailed": "レビュー可能にできませんでした",
+        "reviewSubmitAction": "レビューを送信",
+        "reviewPlaceholder": "コメントを残す",
+        "reviewSummary": "レビューの概要",
+        "reviewComment": "コメント",
+        "reviewCommentNote": "承認せずにフィードバックを残します。",
+        "reviewApprove": "承認",
+        "reviewApproveNote": "この変更はマージできます。",
+        "reviewRequestChanges": "変更を要求",
+        "reviewRequestChangesNote": "マージ前に対応が必要なフィードバックです。",
+        "reviewSubmit": "レビューを送信",
+        "reviewApproved": "PR を承認しました",
+        "reviewChangesRequested": "変更を要求しました",
+        "reviewCommented": "レビューを送信しました",
+        "reviewFailed": "レビューの送信に失敗しました",
+        "approveCommentPlaceholder": "コメントを残す（任意）",
+        "approveSubmit": "PR を承認",
+        "approvedState": "承認済み",
+        "approvedByYou": "この PR を承認しました",
+        "approveOwnUnavailable": "GitHub では自分の PR を承認できません",
+        "reviewOwnVerdictUnavailable": "自分の PR では使用できません。",
         "filesTab": "ファイル",
         "hideWhitespace": "空白を非表示",
         "diffUnified": "インライン",
@@ -22844,6 +22895,7 @@
         "modelFallback": "Claude がモデルを切り替えました: {{from}} → {{to}}。",
         "forkedFrom": "分岐元",
         "forkedFromUnknown": "別のチャットから分岐",
+        "forkedFromSchedules": "スケジュールされたタスクは元のチャットに残っています。",
         "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agent が停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
         "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
         "orcaStopReboot": "この応答の処理中に {{machine}} が再起動しました。",
@@ -23048,6 +23100,22 @@
         "last-check": "前回の目標チェック",
         "set": "目標",
         "checks_one": "{{count}} 件のチェック"
+      },
+      "piGoal": {
+        "label": "目標",
+        "statusLabel": "状態",
+        "objectiveLabel": "目標",
+        "usageLabel": "使用量",
+        "tokenUsage": "{{used}} / {{budget}} トークン",
+        "status": {
+          "active": "アクティブ",
+          "continuation": "継続中",
+          "paused": "一時停止中",
+          "resumed": "再開",
+          "cleared": "削除済み",
+          "budgetLimited": "予算に到達",
+          "complete": "達成"
+        }
       },
       "fileLinks": {
         "notFound": "ファイルが見つかりません: {{value0}}",
@@ -30148,7 +30216,17 @@
     "pasteImageFile": "GitHub に添付するには、画像をファイルとして貼り付けてください。",
     "imageUploadFailed": "画像を添付できませんでした: {{message}}",
     "imageUploadError": "GitHub はこの画像をアップロードできませんでした。",
-    "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。"
+    "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。",
+    "hiddenComment": {
+      "abuse": "{{author}} のコメントは不正利用としてマークされました",
+      "duplicate": "{{author}} のコメントは重複としてマークされました",
+      "lowQuality": "{{author}} のコメントは低品質としてマークされました",
+      "offTopic": "{{author}} のコメントはトピック外としてマークされました",
+      "outdated": "{{author}} のコメントは古い内容としてマークされました",
+      "resolved": "{{author}} のコメントは解決済みとしてマークされました",
+      "spam": "{{author}} のコメントはスパムとしてマークされました",
+      "hidden": "{{author}} の非表示コメント"
+    }
   },
   "agentPicker": {
     "refreshModels": "モデルを更新",
