@@ -78,6 +78,8 @@ describe('bot preamble size, placement and safety budget', () => {
 
       // Required delegation invariants.
       expect(full).toContain('You are a coordinator:')
+      // Paired-server queries take --environment, the flag the queries' own CLI accepts (#81851).
+      expect(full).toContain('`orca worktree ps` (`--environment <server>` on a paired server)')
       expect(full).toContain('never touch unrelated active workspaces')
       expect(full).toContain('small, clear local file edits or renames in a folder the user names')
       expect(full).toContain(`--agent ${agent}`)
