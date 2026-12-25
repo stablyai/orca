@@ -24,6 +24,23 @@ const HostCapabilitiesSchema = lazyZodSchema(() =>
   z.object({ capabilities: z.array(z.string()).optional() })
 )
 
+const TabsAnswerSchema = lazyZodSchema(() =>
+  z.object({
+    state: z.enum(['imported', 'already-imported']),
+    notTaken: z
+      .array(
+        z.object({
+          kind: z.enum(['file', 'terminal', 'browser']),
+          id: z.string(),
+          reason: z.enum(['already-open', 'has-own-tabs'])
+        })
+      )
+      .optional()
+      // A newer host's reason: it took the tabs, and only what it left out is unknown.
+      .catch(undefined)
+  })
+)
+
 let stopFollowing: (() => void) | null = null
 
 export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntimeService): void {
@@ -65,7 +82,7 @@ export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntim
       if (!response.ok) {
         throw new Error(response.error.message)
       }
-      return 'taken' as const
+      return TabsAnswerSchema.parse(response.result)
     },
     noteStayedWorkspace: noteWslMoveStayedWorkspace
   }

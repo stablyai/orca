@@ -3,12 +3,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import {
   assertOrcadMigrationDormantWorkspaceSessionReferences,
   parseOrcadMigrationDormantWorkspaceSession
 } from '../../../../shared/orcad-migration/orcad-migration-dormant-session-validation'
-import type { OrcadStayedTabsImport } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
+import type {
+  OrcadStayedTabsImport,
+  OrcadStayedTabsImportResult
+} from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -37,6 +41,22 @@ const row = (id: string, contentType: Tab['contentType'], sortOrder: number): Ta
   customLabel: null,
   color: null,
   sortOrder,
+  createdAt: 0
+})
+
+const browserTab = (id: string, sessionProfileId?: string): BrowserWorkspace => ({
+  id,
+  worktreeId: LOCAL_ID,
+  sessionProfileId,
+  activePageId: null,
+  pageIds: [],
+  url: 'about:blank',
+  title: '',
+  loading: false,
+  faviconUrl: null,
+  canGoBack: false,
+  canGoForward: false,
+  loadError: null,
   createdAt: 0
 })
 
@@ -81,11 +101,14 @@ const saved: WorkspaceSessionState = {
       }
     ]
   },
+  browserTabsByWorktree: { [LOCAL_ID]: [browserTab('web')] },
+  browserPagesByWorkspace: { web: [] },
   unifiedTabs: {
     [LOCAL_ID]: [
       row('shell', 'terminal', 0),
       row('chat', 'agent-session', 1),
-      { ...row(LOCAL_FILE_TAB, 'editor', 2), label: 'a.txt' }
+      { ...row(LOCAL_FILE_TAB, 'editor', 2), label: 'a.txt' },
+      row('web', 'browser', 3)
     ]
   },
   tabGroups: {
@@ -94,13 +117,15 @@ const saved: WorkspaceSessionState = {
         id: 'g1',
         worktreeId: LOCAL_ID,
         activeTabId: 'chat',
-        tabOrder: ['shell', 'chat', LOCAL_FILE_TAB]
+        tabOrder: ['shell', 'chat', LOCAL_FILE_TAB, 'web']
       }
     ]
   },
   tabGroupLayouts: { [LOCAL_ID]: { type: 'leaf', groupId: 'g1' } },
   activeGroupIdByWorktree: { [LOCAL_ID]: 'g1' }
 }
+
+const TAKEN: OrcadStayedTabsImportResult = { state: 'imported', notTaken: [] }
 
 let profileDir: string
 let overlay: RemoteServerDesktopOverlayStore
@@ -158,7 +183,7 @@ beforeEach(async () => {
   profileDir = mkdtempSync(join(tmpdir(), 'wsl-move-stayed-tabs-'))
   session = saved
   notes = []
-  sendTabs = vi.fn(async () => 'taken' as const)
+  sendTabs = vi.fn(async () => TAKEN)
   seedWslMoveCutover(
     profileDir,
     wslMoveCutoverFixture(
@@ -187,17 +212,130 @@ it('sends what the host accepts: Linux paths, no chat, process, output or unsave
     owns: (key) => key === HOST_ID,
     repositoryIds: new Set()
   })
-  expect(taken.unifiedTabs?.[HOST_ID]?.map(({ id }) => id)).toEqual(['shell', HOST_FILE_TAB])
-  expect(taken.tabGroups?.[HOST_ID]?.[0]).toMatchObject({ tabOrder: ['shell', HOST_FILE_TAB] })
+  expect(taken.unifiedTabs?.[HOST_ID]?.map(({ id }) => id)).toEqual(['shell', HOST_FILE_TAB, 'web'])
+  expect(taken.tabGroups?.[HOST_ID]?.[0]).toMatchObject({
+    tabOrder: ['shell', HOST_FILE_TAB, 'web']
+  })
   expect(taken.openFilesByWorktree?.[HOST_ID]).toEqual([
     { filePath: HOST_FILE, relativePath: 'src/a.txt', worktreeId: HOST_ID, language: 'plaintext' }
   ])
   expect(taken.tabsByWorktree[HOST_ID]).toMatchObject([
     { id: 'shell', ptyId: null, startupCwd: '/mnt/z/trees/wt/src' }
   ])
+  expect(taken.browserTabsByWorktree?.[HOST_ID]).toMatchObject([{ id: 'web', worktreeId: HOST_ID }])
   expect(taken.activeWorktreeId).toBeNull()
   expect(JSON.stringify(taken)).not.toMatch(/old output|typed before|wsl\.exe|Z:/)
   expect(notes).toEqual([{ textOpensAtNextStart: true, outputKept: true, chatsKept: true }])
+})
+
+it.each<[string, OrcadStayedTabsImportResult, object]>([
+  [
+    'it left out the terminal of a workspace with tabs of its own',
+    {
+      state: 'imported',
+      notTaken: [{ kind: 'terminal', id: 'shell', reason: 'has-own-tabs' }]
+    },
+    { tabsKept: 'not-taken' }
+  ],
+  [
+    'it left out a browser tab only',
+    { state: 'imported', notTaken: [{ kind: 'browser', id: 'web', reason: 'has-own-tabs' }] },
+    { tabsKept: 'not-taken', outputKept: true }
+  ],
+  [
+    'it shows the file already',
+    { state: 'imported', notTaken: [{ kind: 'file', id: HOST_FILE, reason: 'already-open' }] },
+    { outputKept: true }
+  ],
+  ['it can not say, after a repeat', { state: 'already-imported' }, { tabsKept: 'not-taken' }]
+])('says what the host took, not more: %s', async (_name, answer, said) => {
+  sendTabs.mockResolvedValue(answer)
+  await hostLists()
+  await hostLists()
+  const line = { ...said, textOpensAtNextStart: true, chatsKept: true }
+  expect(notes).toEqual([line, line])
+  expect(sendTabs).toHaveBeenCalledTimes(1)
+})
+
+it('leaves rows the host would refuse here, and sends the rest', async () => {
+  const foreign = 'Z:\\trees\\wt\\notes.md'
+  session = {
+    ...saved,
+    openFilesByWorktree: {
+      [LOCAL_ID]: [
+        ...saved.openFilesByWorktree![LOCAL_ID]!,
+        {
+          filePath: foreign,
+          relativePath: 'notes.md',
+          worktreeId: LOCAL_ID,
+          language: 'markdown',
+          runtimeEnvironmentId: 'elsewhere'
+        }
+      ]
+    },
+    markdownFrontmatterVisible: { [foreign]: false },
+    browserTabsByWorktree: { [LOCAL_ID]: [browserTab('web', 'work')] },
+    unifiedTabs: {
+      [LOCAL_ID]: [
+        ...saved.unifiedTabs![LOCAL_ID]!,
+        { ...row('remote', 'terminal', 4), executionHostId: 'ssh:box' }
+      ]
+    }
+  }
+  await hostLists()
+  const sent = sendTabs.mock.calls[0]![1].session
+  assertOrcadMigrationDormantWorkspaceSessionReferences({
+    session: parseOrcadMigrationDormantWorkspaceSession(JSON.parse(JSON.stringify(sent))),
+    owns: (key) => key === HOST_ID,
+    repositoryIds: new Set()
+  })
+  expect(sent.unifiedTabs?.[HOST_ID]?.map(({ id }) => id)).toEqual(['shell', HOST_FILE_TAB])
+  expect(JSON.stringify(sent)).not.toMatch(/notes\.md|work"/)
+  expect(notes).toMatchObject([{ tabsKept: 'not-taken', outputKept: true }])
+})
+
+it('sends a file saved twice, once with its text, as one', async () => {
+  const [typed] = saved.openFilesByWorktree![LOCAL_ID]!
+  const { dirtyDraftContent: _text, ...plain } = typed!
+  session = { ...saved, openFilesByWorktree: { [LOCAL_ID]: [plain, typed!] } }
+  await hostLists()
+  expect(sendTabs.mock.calls[0]![1].session.openFilesByWorktree?.[HOST_ID]).toHaveLength(1)
+})
+
+it.each<[string, Partial<WorkspaceSessionState>]>([
+  ['a browser tab', { browserTabsByWorktree: { [LOCAL_ID]: [browserTab('web')] } }],
+  [
+    'a terminal beside an empty tab bar',
+    { tabsByWorktree: saved.tabsByWorktree, unifiedTabs: { [LOCAL_ID]: [] } }
+  ]
+])('sends a workspace that holds only %s', async (_name, own) => {
+  session = { ...getDefaultWorkspaceSession(), ...own }
+  await hostLists()
+  expect(sendTabs).toHaveBeenCalledTimes(1)
+})
+
+it('says once where the chats of a workspace without other tabs are', async () => {
+  session = {
+    ...getDefaultWorkspaceSession(),
+    unifiedTabs: { [LOCAL_ID]: [row('chat', 'agent-session', 0)] }
+  }
+  await hostLists()
+  await launch()
+  await hostLists()
+  expect(sendTabs).not.toHaveBeenCalled()
+  expect(notes).toEqual([{ chatsKept: true }, {}])
+})
+
+it('sends the tabs once when the host lists again meanwhile, and calls nothing refused', async () => {
+  let answer = (_taken: OrcadStayedTabsImportResult): void => {}
+  sendTabs.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const first = hostLists()
+  await vi.waitFor(() => expect(sendTabs).toHaveBeenCalled())
+  await hostLists()
+  expect(notes).toEqual([{ textOpensAtNextStart: true, chatsKept: true }])
+  answer(TAKEN)
+  await first
+  expect(sendTabs).toHaveBeenCalledTimes(1)
 })
 
 it('sends the tabs once, also over a restart', async () => {
@@ -240,8 +378,8 @@ it('keeps the tabs here for an older host or a failed call, and tries again', as
   await hostLists()
   await hostLists()
   expect(notes).toEqual([
-    { tabsKept: 'host-outdated', textOpensAtNextStart: true },
-    { tabsKept: 'not-taken', textOpensAtNextStart: true },
+    { tabsKept: 'host-outdated', textOpensAtNextStart: true, chatsKept: true },
+    { tabsKept: 'not-taken', textOpensAtNextStart: true, chatsKept: true },
     { textOpensAtNextStart: true, outputKept: true, chatsKept: true }
   ])
 })

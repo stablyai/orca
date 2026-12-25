@@ -11,25 +11,27 @@ import type { Store } from '../../loading-store/store'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
-import { toWindowsWslPath, toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import {
   isWslMoveCutoverFinished,
   wslMoveCutoverScope,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { OrcadStayedTabsImport } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
+import type {
+  OrcadStayedTabsImport,
+  OrcadStayedTabsImportResult
+} from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
 import type { WslMoveStayedWorkspace } from '../../../../shared/wsl-move/wsl-move-stayed-workspace'
 import type { WslMoveKeptEditsSetting } from '../../../../shared/wsl-move/wsl-move-kept-edit'
 import { composeWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
-import { worktreeDisplayName } from '../../../workspaces/catalog/worktree-metadata-merge'
 import {
   scanWslMoveCutoverChain,
   scanWslMoveCutovers
 } from '../cutover-recovery/wsl-move-cutover-journal'
-import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 import type { OrcadMigrationPathRewriter } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
-import { wslMoveStayedTabs, type WslMoveStayedTabs } from './wsl-move-stayed-tabs'
+import { wslMoveStayedTabs } from './wsl-move-stayed-tabs'
+import { chosenName, stayedPathRewriter } from './wsl-move-stayed-workspace-host-names'
 import { wslMoveKeptEditId } from './wsl-move-kept-edits'
 import { wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
 
@@ -45,11 +47,9 @@ export type StayingHandOverPorts = {
   sendTabs: (
     environmentId: string,
     tabs: OrcadStayedTabsImport
-  ) => Promise<'taken' | 'host-outdated'>
+  ) => Promise<OrcadStayedTabsImportResult | 'host-outdated'>
   noteStayedWorkspace: (workspace: WslMoveStayedWorkspace) => void
 }
-
-const DRIVE_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
 
 const comparable = (windowsPath: string): string =>
   normalizeRuntimePathForLocalPlatform(windowsPath, 'win32')
@@ -74,7 +74,7 @@ function newestMoveOf(
 /** What still keeps a workspace here after a listing; null when nothing does. */
 export type StayingHandOverWait = 'move-unfinished' | 'folder-missing' | null
 
-type HandOverPart = 'text' | 'name' | 'tabs'
+type HandOverPart = 'text' | 'name' | 'tabs' | 'chats'
 
 // A migration id holds no colon.
 const handOverId = (migrationId: string, part: HandOverPart, hostWorktreeId: string): string =>
@@ -218,40 +218,60 @@ async function handOver(workspace: StayedWorkspace): Promise<WslMoveStayedWorksp
     }
     return {}
   })
+  // Told once: they are in the sidebar's list whatever happens to the tabs.
+  if (!isDone(workspace, 'tabs')) {
+    await once(workspace, 'chats', () => (stayedTabsOf(workspace).hasChats ? {} : null))
+  }
   const wentNow = (part: HandOverPart): boolean =>
     stagedInThisRun.has(handOverId(owner.migrationId, part, listed.id))
-  const tabs = isDone(workspace, 'tabs') && !wentNow('tabs') ? null : await handOverTabs(workspace)
   return {
     ...onHost(workspace),
-    ...(tabs?.kept ? { tabsKept: tabs.kept } : {}),
+    ...(await handOverTabs(workspace)),
     ...(wentNow('text') ? { textOpensAtNextStart: true } : {}),
-    ...(wentNow('tabs') && tabs?.hasTerminals ? { outputKept: true } : {}),
-    ...(wentNow('tabs') && tabs?.hasChats ? { chatsKept: true } : {})
+    ...(wentNow('chats') ? { chatsKept: true } : {})
   }
 }
 
-async function handOverTabs(workspace: StayedWorkspace): Promise<
-  Pick<WslMoveStayedTabs, 'hasTerminals' | 'hasChats'> & {
-    kept?: WslMoveStayedWorkspace['tabsKept']
-  }
-> {
+type TabsOutcome = Pick<WslMoveStayedWorkspace, 'tabsKept' | 'outputKept'>
+/** What this run's hand-over left here, by its id. */
+const tabsOutcomes = new Map<string, TabsOutcome>()
+
+async function handOverTabs(workspace: StayedWorkspace): Promise<TabsOutcome> {
   const { ports, owner, listed } = workspace
-  const { session, ...has } = stayedTabsOf(workspace)
-  // Another listing is sending them now, and says how that went.
-  if (!session || inFlight.has(handOverId(owner.migrationId, 'tabs', listed.id))) {
-    return has
+  const { migrationId, destinationEnvironmentId } = owner
+  const id = handOverId(migrationId, 'tabs', listed.id)
+  // Another listing sending them now says how that went.
+  if (isDone(workspace, 'tabs') || inFlight.has(id)) {
+    return tabsOutcomes.get(id) ?? {}
+  }
+  const { session, hasTerminals, leavesSome } = stayedTabsOf(workspace)
+  if (!session) {
+    return leavesSome ? { tabsKept: 'not-taken' } : {}
   }
   let isOutdated = false
   await once(workspace, 'tabs', async () => {
-    const { migrationId, destinationEnvironmentId } = owner
-    const tabs = { migrationId, worktreeId: listed.id, session }
-    isOutdated = (await ports.sendTabs(destinationEnvironmentId, tabs)) === 'host-outdated'
-    return isOutdated ? null : {}
+    const answer = await ports.sendTabs(destinationEnvironmentId, {
+      migrationId,
+      worktreeId: listed.id,
+      session
+    })
+    if (answer === 'host-outdated') {
+      isOutdated = true
+      return null
+    }
+    // Without a list the host can't say what it took, so nothing is claimed to have gone over.
+    const { notTaken } = answer
+    const isKept = !notTaken || notTaken.some(({ reason }) => reason !== 'already-open')
+    const tookTerminals = notTaken?.every(({ kind }) => kind !== 'terminal') === true
+    tabsOutcomes.set(id, {
+      ...(isKept || leavesSome ? { tabsKept: 'not-taken' } : {}),
+      ...(hasTerminals && tookTerminals ? { outputKept: true } : {})
+    })
+    return {}
   })
-  if (isDone(workspace, 'tabs')) {
-    return has
-  }
-  return { ...has, kept: isOutdated ? 'host-outdated' : 'not-taken' }
+  return isDone(workspace, 'tabs')
+    ? (tabsOutcomes.get(id) ?? {})
+    : { tabsKept: isOutdated ? 'host-outdated' : 'not-taken' }
 }
 
 type Drafts = ReturnType<typeof wslMoveUnsavedEdits>
@@ -291,20 +311,6 @@ async function once(
   }
 }
 
-function stayedPathRewriter({
-  manifest,
-  mappedDrives
-}: Readonly<WslMoveCutover>): OrcadMigrationPathRewriter {
-  const { distro } = manifest.source
-  return createUncToLinuxPathRewriter(distro, [
-    ...(mappedDrives ?? []),
-    ...DRIVE_LETTERS.map((letter) => ({
-      letter,
-      share: toWindowsWslUncPath(`/mnt/${letter.toLowerCase()}`, distro)
-    }))
-  ])
-}
-
 function unsavedText({ ports, owner, listed, localIds, rewriter }: StayedWorkspace): Drafts {
   const { profile } = ports
   const { destinationEnvironmentId } = owner
@@ -319,20 +325,4 @@ function unsavedText({ ports, owner, listed, localIds, rewriter }: StayedWorkspa
     leavesOut: (worktreeId, text) =>
       answered.has(wslMoveKeptEditId(destinationEnvironmentId, { ...text, worktreeId }))
   })
-}
-
-/** The name the user gave it here; null when it only ever showed its branch. */
-function chosenName(
-  profile: StayingHandOverPorts['profile'],
-  localIds: readonly string[],
-  branch: string
-): string | null {
-  for (const localId of localIds) {
-    const meta = profile.getWorktreeMetaForHost(localId, LOCAL_EXECUTION_HOST_ID)
-    const shown = worktreeDisplayName(meta, branch.replace(/^refs\/heads\//, ''), '')
-    if (shown.displayNameMode === 'fixed' && shown.displayName.trim()) {
-      return shown.displayName.trim()
-    }
-  }
-  return null
 }

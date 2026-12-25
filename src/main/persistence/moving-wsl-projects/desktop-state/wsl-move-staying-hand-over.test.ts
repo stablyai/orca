@@ -81,7 +81,7 @@ const runHandOver: FollowUp.StayingFollowUpPorts['handOver'] = (listing) =>
       },
       overlay,
       setHostName,
-      sendTabs: async () => 'taken',
+      sendTabs: async () => ({ state: 'imported', notTaken: [] }),
       noteStayedWorkspace: () => {}
     },
     listing

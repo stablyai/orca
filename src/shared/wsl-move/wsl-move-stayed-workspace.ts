@@ -6,7 +6,7 @@ export type WslMoveStayedWorkspace = {
   /** As the host names the workspace. */
   worktreeId: string
   distro: string
-  /** Why its tabs are still on this computer; `not-taken`: the host refused them or didn't answer. */
+  /** Why some tabs are still on this computer; `not-taken`: the host left them out, refused or didn't answer. */
   tabsKept?: 'folder-missing' | 'host-outdated' | 'not-taken'
   /** Unsaved texts wait with those tabs. */
   textKept?: boolean
