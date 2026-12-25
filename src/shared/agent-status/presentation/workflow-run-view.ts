@@ -1,5 +1,6 @@
 // What a workflow run's tree shows: the host's snapshot read against how the run stands.
 
+import { groupedBy } from '../../collections/grouped-by'
 import type { AgentChildWorkView } from '../child-work/agent-status-child-work-view'
 import type {
   AgentChildWorkWorkflow,
@@ -197,6 +198,25 @@ export function workflowRunFailureCount(run: WorkflowRunView): number {
   return run.failed || (run.state === 'failed' ? 1 : 0)
 }
 
+/** What a summary says of finished work: how many of its agents are done, and its failures while
+ *  they are news. Once the user has sent something since, they are the row's to tell. */
+export function finishedWorkCounts(
+  view: AgentChildWorkView,
+  run: WorkflowRunView | null,
+  lastSendAt: number | undefined
+): { done: number; failed: number; seen: boolean } {
+  const seen = lastSendAt !== undefined && (view.settledAt ?? 0) <= lastSendAt
+  if (!run) {
+    return { done: 1, failed: 0, seen }
+  }
+  return {
+    // A run that dispatched nothing is itself what finished.
+    done: run.total === 0 && run.state === 'done' ? 1 : run.done,
+    failed: seen ? 0 : workflowRunFailureCount(run),
+    seen
+  }
+}
+
 export function workflowRunView(
   view: AgentChildWorkView,
   /** `unverifiable`: the row can no longer vouch for the run, whatever the record says. */
@@ -212,7 +232,8 @@ export function workflowRunView(
   }
   const state = options.unverifiable ? 'unknown' : runState(view)
   const ended = state === 'done' || state === 'failed'
-  const unphased = workflow.agents.filter((agent) => agent.phaseIndex === undefined)
+  const byPhase = groupedBy(workflow.agents, (agent) => agent.phaseIndex)
+  const unphased = byPhase.get(undefined) ?? []
   const unphasedCounts = workflow.unphased ?? countAgents(unphased)
   type Group = AgentChildWorkWorkflowCounts & {
     index: number | null
@@ -222,7 +243,7 @@ export function workflowRunView(
   const groups: Group[] = [
     ...workflow.phases.map((phase) => ({
       ...phase,
-      listed: workflow.agents.filter((agent) => agent.phaseIndex === phase.index)
+      listed: byPhase.get(phase.index) ?? []
     })),
     ...(unphasedCounts.total > 0
       ? [{ ...unphasedCounts, index: null, title: '', listed: unphased }]

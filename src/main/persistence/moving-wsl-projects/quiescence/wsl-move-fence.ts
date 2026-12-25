@@ -33,6 +33,8 @@ export type WslMoveFenceState = {
   hidden: WslMoveScopeIds
   /** Preserve quiesced sessions through commit. */
   sessionFrozen: WslMoveScopeIds
+  /** Committed, but the host's copy of the session is not written yet. */
+  sessionSeedPending: WslMoveScopeIds
   /** The fenced moves' folders, per distro and comparable, for a spawn that names no workspace. */
   fencedRoots: readonly WslMoveFencedRoots[]
   /** The distro whose host owns each hidden row, for the retained entry's label. */
@@ -105,6 +107,7 @@ export function wslMoveFenceFromCutovers(
   const fenced = { repoIds: new Set<string>(), folderWorkspaceIds: new Set<string>() }
   const hidden = { repoIds: new Set<string>(), folderWorkspaceIds: new Set<string>() }
   const sessionFrozen = { repoIds: new Set<string>(), folderWorkspaceIds: new Set<string>() }
+  const sessionSeedPending = { repoIds: new Set<string>(), folderWorkspaceIds: new Set<string>() }
   const hostDistro = {
     repoIds: new Map<string, string>(),
     folderWorkspaceIds: new Map<string, string>()
@@ -132,6 +135,9 @@ export function wslMoveFenceFromCutovers(
         hostMappedDrives.set(id, cutover.mappedDrives ?? [])
       }
       addHostHeldAutomations(hostHeldAutomations, cutover)
+      if (index === HIDDEN_FROM && !cutover.rewrittenStores.includes('host-session-seed')) {
+        addScope(sessionSeedPending, cutover)
+      }
       repoIds.forEach((id) => hostDriveFolders.set(id, cutover.driveFolders ?? []))
     }
     // Keep retained sessions frozen even after the destination commits.
@@ -143,6 +149,7 @@ export function wslMoveFenceFromCutovers(
     fenced,
     hidden,
     sessionFrozen,
+    sessionSeedPending,
     hostDistro,
     hostMappedDrives,
     hostHeldAutomations,
