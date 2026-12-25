@@ -107,8 +107,8 @@ export async function pruneDanglingCheckpointRefs(
     return 0
   }
 
-  // The old object id keeps a ref a checkpoint recreated meanwhile from being deleted.
-  await gitExecFileAsync(['update-ref', '--stdin', '-z'], {
+  // The old object id spares a ref recreated meanwhile; --no-deref spares the target of one made symbolic.
+  await gitExecFileAsync(['update-ref', '--no-deref', '--stdin', '-z'], {
     ...execOptions,
     stdin: dangling.map(({ ref, oid }) => `delete ${ref}\0${oid}\0`).join('')
   })
