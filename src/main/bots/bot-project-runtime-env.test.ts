@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import { ProjectSecretResolver } from '../credentials/project-secrets/project-secret-resolver'
 import type {
@@ -125,42 +128,75 @@ describe('resolveBotProjectRuntimeEnv', () => {
 })
 
 describe('resolveBotSessionEnv', () => {
-  it('disables Claude Code auto-memory only for Claude bot sessions', async () => {
-    const store = makeStore()
-    const standalone = { id: 'bot-1' }
+  const disabled = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }
+  const bot = { id: 'bot-1' }
+  let root: string
+  let launch: { cwd: string; configDir: string }
 
-    await expect(resolveBotSessionEnv(standalone, store, 'claude')).resolves.toEqual({
-      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1'
-    })
-    await expect(resolveBotSessionEnv(standalone, store, 'codex')).resolves.toEqual({})
-    await expect(resolveBotSessionEnv(null, store, 'claude')).resolves.toEqual({})
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'orca-bot-memory-')))
+    launch = { cwd: join(root, 'bots', 'bot-1'), configDir: join(root, 'claude') }
+    await mkdir(join(launch.cwd, '.claude'), { recursive: true })
+    await mkdir(launch.configDir)
+    vi.stubEnv('CLAUDE_CODE_MANAGED_SETTINGS_PATH', join(root, 'managed'))
   })
 
-  it('merges Claude auto-memory disable under project envVars and honors explicit overrides', async () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('disables Claude Code auto-memory only for Claude bot sessions', async () => {
     const store = makeStore()
-    await expect(
-      resolveBotSessionEnv({ id: 'bot-2', projectId: 'proj_bot' }, store, 'claude')
-    ).resolves.toEqual({
-      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    await expect(resolveBotSessionEnv(bot, store, 'claude', launch)).resolves.toEqual(disabled)
+    await expect(resolveBotSessionEnv(bot, store, 'codex', launch)).resolves.toEqual({})
+    await expect(resolveBotSessionEnv(null, store, 'claude', launch)).resolves.toEqual({})
+  })
+
+  it('lets project envVars override the default, without case on Windows', async () => {
+    const store = makeStore()
+    const bound = { id: 'bot-1', projectId: 'proj_bot' }
+    await expect(resolveBotSessionEnv(bound, store, 'claude', launch)).resolves.toEqual({
+      ...disabled,
       APP_ENV: 'staging'
     })
 
-    const overrideProject: Project = {
-      ...sampleProject,
-      config: {
-        ...sampleProject.config,
-        envVars: { claude_code_disable_auto_memory: '0', APP_ENV: 'staging' }
-      }
-    }
-    const overrideStore: ProjectRuntimeContextStore = {
+    const envVars = { claude_code_disable_auto_memory: '0' }
+    const overriding: ProjectRuntimeContextStore = {
       ...store,
-      getProjects: () => [overrideProject]
+      getProjects: () => [{ ...sampleProject, config: { ...sampleProject.config, envVars } }]
     }
     await expect(
-      resolveBotSessionEnv({ id: 'bot-2', projectId: 'proj_bot' }, overrideStore, 'claude', 'win32')
-    ).resolves.toEqual({
-      claude_code_disable_auto_memory: '0',
-      APP_ENV: 'staging'
-    })
+      resolveBotSessionEnv(bound, overriding, 'claude', launch, 'win32')
+    ).resolves.toEqual(envVars)
+  })
+
+  it("leaves Claude's memory on when its settings choose it", async () => {
+    const userSettings = join(launch.configDir, 'settings.json')
+    const localSettings = join(launch.cwd, '.claude', 'settings.local.json')
+    const envFor = async (file: string, settings: string) => {
+      await writeFile(file, settings)
+      const env = await resolveBotSessionEnv(bot, undefined, 'claude', launch)
+      await rm(file)
+      return env
+    }
+    await expect(envFor(userSettings, '{"autoMemoryDirectory":"~/vault"}')).resolves.toEqual({})
+    await expect(envFor(localSettings, '{"autoMemoryEnabled":true}')).resolves.toEqual({})
+    await expect(envFor(userSettings, '{"autoMemoryEnabled":false}')).resolves.toEqual(disabled)
+    await expect(envFor(userSettings, 'not json')).resolves.toEqual(disabled)
+  })
+
+  it('keeps notes a bot already saved in Claude memory readable', async () => {
+    const memory = join(
+      launch.configDir,
+      'projects',
+      launch.cwd.replace(/[^a-zA-Z0-9]/g, '-'),
+      'memory'
+    )
+    // Claude makes the empty folder itself, so only a note counts.
+    await mkdir(memory, { recursive: true })
+    await expect(resolveBotSessionEnv(bot, undefined, 'claude', launch)).resolves.toEqual(disabled)
+    await writeFile(join(memory, 'MEMORY.md'), '- likes tea')
+    await expect(resolveBotSessionEnv(bot, undefined, 'claude', launch)).resolves.toEqual({})
   })
 })
