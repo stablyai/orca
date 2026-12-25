@@ -88,6 +88,7 @@ async function runCodexLoginProcess(
     return copyCodexLoginLink({
       command: wslInfo ? dependencies.wslCommand : (hostCodexCommand ?? 'codex'),
       home: managedHomePath,
+      credentialStore: dependencies.credentialStore,
       wsl: wslInfo,
       timeoutMs: loginTimeoutMs,
       cancellation,
@@ -274,6 +275,7 @@ async function runCodexLoginProcess(
         initialSnapshot: initialAuthSnapshot,
         hasBaseline: !wslInfo,
         postAuthKillStarted,
+        usesKeyring: dependencies.credentialStore === 'keyring',
         code: relayExitCode ?? closeEventCode,
         exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
         output

@@ -15,12 +15,13 @@ import {
   providerLaunchFolderMissing
 } from '../../provider-process/provider-executable-missing'
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
-import type { LoginCancellation } from './codex-login-types'
+import type { CodexLoginSessionDependencies, LoginCancellation } from './codex-login-types'
 
 // The app server returns the browser URL to its client. The login CLI can open it even with BROWSER set.
 export async function copyCodexLoginLink(options: {
   command: string
   home: string
+  credentialStore?: CodexLoginSessionDependencies['credentialStore']
   wsl: WslUncPathInfo | null
   timeoutMs: number
   cancellation: LoginCancellation
@@ -28,7 +29,10 @@ export async function copyCodexLoginLink(options: {
   onAuthUrl: (url: string) => void
 }): Promise<void> {
   const { command, home, wsl, cancellation } = options
-  const serverArgs = [...CODEX_DISABLE_PLUGINS_ARGS, 'app-server']
+  const storeArgs = options.credentialStore
+    ? ['-c', `cli_auth_credentials_store="${options.credentialStore}"`]
+    : []
+  const serverArgs = [...storeArgs, ...CODEX_DISABLE_PLUGINS_ARGS, 'app-server']
   const args = wsl ? buildWslCodexAppServerArgs(wsl.distro, wsl.linuxPath, serverArgs) : serverArgs
   assertWslDistroAllowed(command, args)
   const controller = new AbortController()

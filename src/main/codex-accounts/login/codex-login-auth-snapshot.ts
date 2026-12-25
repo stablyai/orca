@@ -64,6 +64,7 @@ export async function resolveCodexLoginCloseError(args: {
   initialSnapshot: string | null | undefined
   hasBaseline: boolean
   postAuthKillStarted: boolean
+  usesKeyring: boolean
   code: number | null
   exitCodeUnknown: boolean
   output: string
@@ -79,6 +80,10 @@ export async function resolveCodexLoginCloseError(args: {
     }
   }
   if (code === 0) {
+    // This login wrote no auth.json; registration reads the keyring entry next.
+    if (args.usesKeyring) {
+      return null
+    }
     const authCheck = await checkCodexLoginCredentials(authJsonPath, initialSnapshot, hasBaseline)
     if (authCheck.kind === 'valid' || authCheck.kind === 'unreadable') {
       return null
