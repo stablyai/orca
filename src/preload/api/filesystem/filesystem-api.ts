@@ -18,6 +18,7 @@ import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
   RuntimeUploadFileStreamRequest
 } from '../../../shared/file-import/runtime-upload-staging-contract'
+import type { FileWatchApi } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -48,7 +49,8 @@ import type {
 import type { ConvertedImageDestination } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type {
   PrepareDroppedPathsRequest,
-  PreparedDroppedPaths
+  PreparedDroppedPaths,
+  StoreLocalChatImageResult as LocalChatImageResult
 } from '../../../shared/file-import/native-file-drop-preparation'
 
 export type ExportApi = {
@@ -56,7 +58,7 @@ export type ExportApi = {
 }
 
 export type FilesystemApi = {
-  fs: {
+  fs: FileWatchApi & {
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {
@@ -195,7 +197,9 @@ export type FilesystemApi = {
       connectionId?: string
       access?: LocalFileAccess
       wakeWslDistro?: boolean
-    }) => Promise<PathStat>
+      includeFileIdentity?: boolean
+    }) => Promise<PathStat & { fileIdentity?: string }>
+    storeLocalChatImage: (filePath: string, remainingMs: number) => Promise<LocalChatImageResult>
     /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
     saveConvertedImage: (args: {
       name: string

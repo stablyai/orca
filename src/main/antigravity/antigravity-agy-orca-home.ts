@@ -16,12 +16,13 @@ import {
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { hostFolderAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
-import { AcpListingRefused } from '../acp/discovery/acp-listing-account'
+import { AcpListingRefused } from '../acp/discovery/acp-listing-refused'
 import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../shared/errors/error-message'
 import { hasAntigravityChatApiKey } from './antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from './antigravity-chat-credential'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
@@ -48,6 +49,7 @@ import {
   copyAntigravityUserRules,
   linkAntigravityUserSkills
 } from './antigravity-chat-user-skills'
+import { copyAntigravityUserHooks } from './antigravity-chat-user-hooks'
 
 /** Under Orca's data folder: new chats on any method but a Google account run here. */
 export const ANTIGRAVITY_AGY_CHAT_HOME_FOLDER = 'antigravity-agy-chat'
@@ -121,7 +123,7 @@ const isGoogle = (method: AntigravityChatAuthConfig['method']): boolean =>
  *  listing never proceeds on stale settings, gateway config, or OAuth tokens. */
 function failListingBoundary(purpose: 'chat' | 'listing', error: unknown): never {
   if (purpose === 'listing' && !(error instanceof AcpListingRefused)) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw new AcpListingRefused(
       `Antigravity account files could not be prepared for listing: ${message}`,
       { cause: error }
@@ -137,7 +139,7 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
   const folder = hostFolderAccountBinding(VARIABLE, folderName, [ANTIGRAVITY_ACP_HOME])
   return {
     ...folder,
-    prepare: async (env, config, assertCurrent, purpose = 'chat', envToDelete) => {
+    prepare: async (env, config, assertCurrent, purpose = 'chat', envToDelete, invocation) => {
       const auth = resolveAntigravityChatAuthConfig(config)
       const home = env[VARIABLE]
       if (!home) {
@@ -154,6 +156,9 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
         await linkAntigravityUserSkills(home, user, process.platform, AGY_HOME_SKILL_FOLDERS)
         // agy reads the user's rules from its home, as from ~/.gemini.
         await copyAntigravityUserRules(home, user)
+        if (purpose !== 'listing') {
+          await copyAntigravityUserHooks(home, user, assertCurrent)
+        }
       }
       try {
         await (personalChat
@@ -209,7 +214,7 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
       // account like terminals; naming runs have their own home and leave agy's login alone.
       const login =
         role === 'chat' && isGoogle(auth.method)
-          ? await restoreSelectedAntigravityAccount(env, envToDelete)
+          ? await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
           : undefined
       const copied = await copyAgyLoginIntoOrcaHome(
         home,

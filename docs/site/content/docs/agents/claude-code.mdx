@@ -21,7 +21,7 @@ Orca fetches your Claude usage from Anthropic with your existing Claude Code log
 
 ## Account hot-swap
 
-Orca supports multiple Claude accounts and can swap between them in one click, matching the Codex flow. Switching accounts works even with live Claude sessions running — Orca holds the in-progress switch behind a guard so you don't trigger overlapping auth refreshes. A swap keeps your shared MCP server sign-ins, so you don't have to re-authenticate MCP servers after switching. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap) — the Claude flow is identical in shape.
+Orca supports multiple Claude accounts and can swap between them in one click, matching the Codex flow. Switching accounts works even with live Claude sessions running — Orca holds the in-progress switch behind a guard so you don't trigger overlapping auth refreshes. Each added account keeps its own MCP sign-ins, except for servers you add in [Orca's MCP servers](/docs/agents/mcp-servers), where one sign-in covers every account. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap) — the Claude flow is identical in shape.
 
 ## Subagents and teams
 

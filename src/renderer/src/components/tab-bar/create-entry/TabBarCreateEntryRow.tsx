@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Search,
   Smartphone,
+  TabletSmartphone,
   TerminalSquare
 } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -294,6 +295,8 @@ function getActionPresentation(
         <FileText className="size-3.5 shrink-0" aria-hidden="true" />
       ) : option.option.kind === 'new-simulator' || option.option.kind === 'go-to-simulator' ? (
         <Smartphone className="size-3.5 shrink-0" aria-hidden="true" />
+      ) : option.option.kind === 'choose-simulator-device' ? (
+        <TabletSmartphone className="size-3.5 shrink-0" aria-hidden="true" />
       ) : (
         <TerminalSquare className="size-3.5 shrink-0" aria-hidden="true" />
       )
@@ -389,7 +392,9 @@ function getActionPresentation(
   return {
     detail: classification.relativePath,
     icon: <FilePlus className="size-3.5 shrink-0" aria-hidden="true" />,
-    label: t('auto.components.tab.bar.TabBarCreateEntry.d62d63b807', 'Create file'),
+    label: classification.outsideGit
+      ? t('tabBar.createEntry.outsideGit', 'Create outside Git')
+      : t('auto.components.tab.bar.TabBarCreateEntry.d62d63b807', 'Create file'),
     showDetail: true
   }
 }

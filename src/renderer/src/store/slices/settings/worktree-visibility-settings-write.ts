@@ -2,6 +2,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { structuralValuesEqualInOrder } from '../../../../../shared/collections/structural-value-equality'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -9,8 +10,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { AppState } from '../../types'
-import type { SettingsStateSetter } from './settings-owner-hydration-publication'
+import type { AppState, AppStoreSet } from '../../types'
 
 function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
@@ -24,7 +24,7 @@ function writeRuntimeWorktreeVisibilityDefaults(
   )
 }
 
-export function saveWorktreeVisibilityDefaults(set: SettingsStateSetter, get: () => AppState) {
+export function saveWorktreeVisibilityDefaults(set: AppStoreSet, get: () => AppState) {
   return async (
     owner: RuntimeClientTarget,
     defaults: WorktreeVisibilityDefaults
@@ -54,6 +54,30 @@ async function writeLocalSettings(updates: Partial<GlobalSettings>) {
     emitProviderAccountOrderChanged(LOCAL_EXECUTION_HOST_ID)
   }
   return settings
+}
+
+// Settings writes echo the whole object. A cloned account list would reload every model catalog.
+function keepUnchangedSettings(
+  current: GlobalSettings | null,
+  saved: GlobalSettings,
+  updates: Partial<GlobalSettings>
+): GlobalSettings {
+  if (!current || current === saved) {
+    return saved
+  }
+  const next = { ...saved }
+  const fields: Record<string, unknown> = next
+  const previous: Record<string, unknown> = current
+  for (const key of Object.keys(fields)) {
+    const value = fields[key]
+    if (!value || typeof value !== 'object' || Object.hasOwn(updates, key)) {
+      continue
+    }
+    if (structuralValuesEqualInOrder(previous[key], value)) {
+      fields[key] = previous[key]
+    }
+  }
+  return next
 }
 
 export async function persistVisibilityAwareSettings(args: {
@@ -156,7 +180,9 @@ export async function persistVisibilityAwareSettings(args: {
   }
   set((state) => ({
     settings: (() => {
-      const persisted = (nextSettings as GlobalSettings | undefined) ?? state.settings
+      const persisted = nextSettings
+        ? keepUnchangedSettings(state.settings, nextSettings, normalizedUpdates)
+        : state.settings
       if (!persisted || target.kind !== 'environment') {
         return persisted
       }

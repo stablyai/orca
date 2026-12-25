@@ -1,0 +1,11 @@
+id: store-set-get-types
+valid:
+  - 'function update(set: AppStoreSet, get: AppStoreGet) {}'
+  - 'type Args = Parameters<StateCreator<AppState, [], [], WorktreeSlice>>'
+  - 'type Set = Parameters<StateCreator<RateLimitSlice>>[0]'
+  - "type Subscribe = StoreApi<AppState>['subscribe']"
+invalid:
+  - 'function update(set: Parameters<StateCreator<AppState>>[0]) {}'
+  - 'type Get = Parameters<StateCreator<AppState, [], [], EditorSlice>>[1]'
+  - 'type TabsSliceSet = Parameters<TabsStateCreator>[0]'
+  - "type Set = StoreApi<AppState>['setState']"

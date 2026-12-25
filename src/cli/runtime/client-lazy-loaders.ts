@@ -10,7 +10,3 @@ export const loadResolveRemoteConnection = async () =>
 
 export const loadRemoteRuntimeCompatGate = async () =>
   (await import('./connection/remote-runtime-compat-gate.js')).RemoteRuntimeCompatGate
-
-export const loadRecordRuntimeEnvironmentUsage = async () =>
-  (await import('../../shared/remote-runtime/host-store/runtime-environment-usage-record.js'))
-    .recordRuntimeEnvironmentUsage

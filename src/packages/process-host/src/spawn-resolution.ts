@@ -1,7 +1,15 @@
 import type { SpawnOptions as NodeSpawnOptions } from 'node:child_process'
 import { buildWindowsCmdShimCommandLine, isCmdInterpretedProgram } from './windows-command-line'
 import { resolveWindowsCmdShim } from './windows-cmd-shim-resolution'
-import { resolveWindowsPathExecutable } from './windows-path-executable'
+import {
+  nativeExecutableResolver,
+  type NativeExecutableSelection
+} from './native-executable-resolution'
+import {
+  isBareWindowsExecutable,
+  resolveWindowsPathExecutable,
+  resolveWindowsPathExecutableAsync
+} from './windows-path-executable'
 import { windowsComSpec } from './windows-system-binary'
 import type { ProcessSpec } from './process-spec'
 import { assertWslDistroAllowed } from './wsl-distro-allowlist'
@@ -60,4 +68,29 @@ export function resolveSpawn(spec: ProcessSpec, platform: NodeJS.Platform): Reso
     args: [buildWindowsCmdShimCommandLine(program, args)],
     options: { ...base, windowsVerbatimArguments: true }
   }
+}
+
+export type AsyncSpawnExecutable = {
+  selection?: NativeExecutableSelection
+  program?: string
+}
+
+/** Async pre-spawn PATH resolution for macOS and bare Windows executables so slow dirs block no other launches. */
+export function resolveSpawnExecutableAsync(
+  program: string,
+  env?: NodeJS.ProcessEnv
+): Promise<AsyncSpawnExecutable> | null {
+  if (process.platform === 'win32' && isBareWindowsExecutable(program)) {
+    return resolveWindowsPathExecutableAsync(program, env ?? process.env).then(
+      (resolved) => ({ program: resolved }),
+      () => ({})
+    )
+  }
+  if (process.platform === 'darwin') {
+    return nativeExecutableResolver.resolveAsync(program, env).then(
+      (selection) => ({ selection }),
+      () => ({})
+    )
+  }
+  return null
 }

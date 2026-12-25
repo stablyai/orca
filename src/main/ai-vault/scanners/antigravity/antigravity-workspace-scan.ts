@@ -11,7 +11,9 @@ import {
 } from './session-scanner-antigravity-history'
 import {
   antigravityConversationIdFromTranscriptPath,
-  antigravityHistoryPathForBrainDir
+  antigravityHistoryPathForBrainDir,
+  antigravityHistoryPathFromTranscriptPath,
+  isAntigravitySessionSlotHistoryPath
 } from './session-scanner-antigravity-paths'
 import { readAntigravityOpeningPrompt } from './session-scanner-antigravity-parser'
 import { antigravitySummariesDbPath } from './session-scanner-antigravity-metadata'
@@ -83,14 +85,16 @@ export function collectAntigravityCandidateIds(
     if (discovery.agent !== 'antigravity' || discovery.orcaJournal) {
       continue
     }
-    const historyPath = antigravityHistoryPathForBrainDir(discovery.rootDir)
-    let ids = byHistoryPath.get(historyPath)
+    const fallbackHistoryPath = antigravityHistoryPathForBrainDir(discovery.rootDir)
     for (const list of [discovery.files, discovery.scopeFiles ?? []]) {
       for (const file of list) {
         const conversationId = antigravityConversationIdFromTranscriptPath(file.path)
         if (!conversationId) {
           continue
         }
+        const historyPath =
+          antigravityHistoryPathFromTranscriptPath(file.path) ?? fallbackHistoryPath
+        let ids = byHistoryPath.get(historyPath)
         if (!ids) {
           ids = new Set()
           byHistoryPath.set(historyPath, ids)
@@ -102,14 +106,47 @@ export function collectAntigravityCandidateIds(
   return byHistoryPath
 }
 
+function collectAntigravitySlotJournalCwds(
+  discoveries: readonly SessionFileDiscovery[]
+): Map<string, Map<string, string>> | null {
+  let byHistoryPath: Map<string, Map<string, string>> | null = null
+  for (const discovery of discoveries) {
+    if (!discovery.antigravitySlotJournalCwds?.size) {
+      continue
+    }
+    byHistoryPath ??= new Map()
+    for (const [historyPath, convCwds] of discovery.antigravitySlotJournalCwds) {
+      let merged = byHistoryPath.get(historyPath)
+      if (!merged) {
+        merged = new Map()
+        byHistoryPath.set(historyPath, merged)
+      }
+      for (const [convId, cwd] of convCwds) {
+        merged.set(convId, cwd)
+      }
+    }
+  }
+  return byHistoryPath
+}
+
+type AntigravityCandidateIds =
+  | ReadonlyMap<string, ReadonlySet<string>>
+  | ((historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>)
+
+/** Rereads session names after the scan's transcript reads, for rows whose transcript did not change. */
+export type AntigravityScanTitles = {
+  createLookup: (candidateIds: AntigravityCandidateIds) => ActiveAntigravityScan['title']
+  /** From the scan's one stat of the database, so a rename landing mid-scan still differs next pass. */
+  summaryFingerprint: (dbPath: string) => Promise<string | null>
+  sawSummaryFailure: (dbPath: string) => boolean
+  sawTransientFailure: (historyPath: string, dbPath: string) => boolean
+}
+
 export type AntigravityWorkspaceScanContext = {
   resolver: AntigravityWorkspaceResolver
   /** Create a fresh resolver sharing this scan's DB handle and index cache without stale per-pass misses. */
-  createFreshResolver: (
-    candidateIds?:
-      | ReadonlyMap<string, ReadonlySet<string>>
-      | ((historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>)
-  ) => AntigravityWorkspaceResolver
+  createFreshResolver: (candidateIds?: AntigravityCandidateIds) => AntigravityWorkspaceResolver
+  titles: AntigravityScanTitles
   sawPreparingReader: () => boolean
   sawMetadataFailure: (historyPath: string) => boolean
   sawSummaryFailure: (dbPath: string) => boolean
@@ -135,22 +172,16 @@ export async function withAntigravityWorkspaceScan<T>(
     onIssue: args.onIssue
   })
   const failedMetadataRoots = new Set<string>()
+  const slotJournalCwds = collectAntigravitySlotJournalCwds(args.discoveries)
   let lazyCandidateIds: Map<string, Set<string>> | null = null
   const getCandidateIds =
     args.candidateIds ??
     ((): ReadonlyMap<string, ReadonlySet<string>> =>
       (lazyCandidateIds ??= collectAntigravityCandidateIds(args.discoveries)))
   const getTitleCandidateIds = args.titleCandidateIds ?? getCandidateIds
-  // Scan-scoped: a rename can land between passes, so each pass reuses one read per database.
-  const lookupSummaryTitle = createAntigravitySummaryWorkspaceLookup(
-    summarySession.readTitles,
-    getTitleCandidateIds
-  )
   try {
     const buildResolver = (
-      overrideIds?:
-        | ReadonlyMap<string, ReadonlySet<string>>
-        | ((historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>),
+      overrideIds?: AntigravityCandidateIds,
       includeOpeningPromptReader = false
     ): AntigravityWorkspaceResolver =>
       createAntigravityWorkspaceResolver(
@@ -173,34 +204,62 @@ export async function withAntigravityWorkspaceScan<T>(
                 readOpeningPrompt: (filePath: string, onError?: () => void) =>
                   readAntigravityOpeningPrompt(filePath, args.signal, onError)
               }
+            : {}),
+          ...(slotJournalCwds
+            ? {
+                slotJournalCwd: (historyPath: string, sessionId: string) =>
+                  slotJournalCwds.get(historyPath)?.get(sessionId) ?? null
+              }
             : {})
         }
       )
     const resolver = buildResolver()
     // `agy /resume` F2 renames update only `conversation_summaries.db`, so it outranks the stale JSON cache.
-    const title = async (sessionId: string, historyPath: string): Promise<string | null> => {
-      try {
-        const fromSummary = await lookupSummaryTitle(
-          antigravitySummariesDbPath(historyPath),
-          sessionId,
-          EMPTY_ALREADY_RESOLVED,
-          historyPath
-        )
-        if (fromSummary) {
-          return fromSummary
+    const buildTitleLookup = (
+      titleResolver: AntigravityWorkspaceResolver,
+      candidateIds: AntigravityCandidateIds
+    ): ActiveAntigravityScan['title'] => {
+      // Scan-scoped: a rename can land between passes, so each pass reuses one read per database.
+      const lookupSummaryTitle = createAntigravitySummaryWorkspaceLookup(
+        summarySession.readTitles,
+        candidateIds
+      )
+      return async (sessionId, historyPath) => {
+        try {
+          const fromSummary = await lookupSummaryTitle(
+            antigravitySummariesDbPath(historyPath),
+            sessionId,
+            EMPTY_ALREADY_RESOLVED,
+            historyPath
+          )
+          if (fromSummary || isAntigravitySessionSlotHistoryPath(historyPath)) {
+            return fromSummary
+          }
+          return (await titleResolver.metadataTitle?.(historyPath, sessionId)) ?? null
+        } catch (error) {
+          if (error instanceof Error && error.name === 'AbortError') {
+            throw error
+          }
+          return null
         }
-        return (await resolver.metadataTitle?.(historyPath, sessionId)) ?? null
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
-          throw error
-        }
-        return null
       }
     }
+    const title = buildTitleLookup(resolver, getTitleCandidateIds)
     return await activeWorkspaceResolver.run({ resolver, title }, () =>
       fn({
         resolver,
         createFreshResolver: (overrideIds) => buildResolver(overrideIds, true),
+        titles: {
+          createLookup: (candidateIds) => buildTitleLookup(buildResolver(), candidateIds),
+          summaryFingerprint: async (dbPath) => {
+            const probe = await summarySession.probeDb(dbPath)
+            const missing = summarySession.sawTitleTransientFailure(dbPath) ? null : 'missing'
+            return probe ? probe.signature : missing
+          },
+          sawSummaryFailure: summarySession.sawTitleTransientFailure,
+          sawTransientFailure: (historyPath, dbPath) =>
+            failedMetadataRoots.has(historyPath) || summarySession.sawTitleTransientFailure(dbPath)
+        },
         sawPreparingReader: summarySession.sawPreparingReader,
         sawMetadataFailure: (historyPath) => failedMetadataRoots.has(historyPath),
         sawSummaryFailure: (dbPath) => summarySession.sawTransientFailure(dbPath),

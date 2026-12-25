@@ -1,24 +1,23 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
-import { BotConnectorNotice } from '../BotConnectorNotice'
+import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTelegram, useBotTelegram } from '@/lib/bot-telegram-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { botMemberSource, type Bot, type BotTelegramLink } from '../../../../../shared/bot-types'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
+import type { Bot, BotTelegramLink } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { BotConnectorRow } from '../BotConnectorRow'
-import { BotConnectorSection } from '../bot-connector-people'
-import type { BotConnectorTitle } from '../bot-connector-titles'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { connectorDiagnosticsAction, runCardAction } from '../connector-card-actions'
-import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { connectorDiagnosticsAction, runCardAction } from '../connectors/connector-card-actions'
+import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { telegramCardFace } from './bot-telegram-card-face'
+import { useTelegramWhoCanAsk } from './use-telegram-who-can-ask'
 import { telegramBotOpenUrl } from './telegram-setup-step'
 import { openTelegramClaim, openTelegramSetup } from './TelegramSetupMount'
 
@@ -44,75 +43,7 @@ export function BotTelegramCard({
   const hostLabel =
     useBotComputerLabel(bot.hostId) ?? t('bots.telegram.card.thisComputer', 'this computer')
 
-  const people = useMemo((): BotWhoCanAskService => {
-    const ownerId = face.live?.ownerTelegramUserId ?? link.ownerTelegramUserId ?? null
-    const ownerUsername = face.live?.ownerUsername ?? link.ownerUsername
-    const ownerName = ownerUsername
-      ? `@${ownerUsername.replace(/^@+/, '')}`
-      : (face.live?.ownerName ?? link.ownerName ?? null)
-    return {
-      listed: (members) =>
-        members.filter(
-          (m) => botMemberSource(m) === 'telegram' && m.workspaceId === link.telegramBotId
-        ),
-      stamp: { source: 'telegram', workspaceId: link.telegramBotId },
-      max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
-      search: async (query) => {
-        const res = await botTelegramCalls(bot.hostId).people({
-          telegramBotId: link.telegramBotId,
-          query
-        })
-        if (!res.ok) {
-          return res
-        }
-        return {
-          ok: true,
-          value: {
-            members: res.value.people.map((p) => ({
-              id: p.userId,
-              name: p.name,
-              identity: p.username ? `@${p.username.replace(/^@+/, '')}` : undefined
-            })),
-            complete: true
-          }
-        }
-      },
-      errorMessage: () =>
-        t('bots.telegram.whoCanAsk.loadFailed', 'Could not load people from Telegram. Try again.'),
-      searchPlaceholder: t('bots.telegram.whoCanAsk.search', 'Search people in Telegram'),
-      peopleHeading: t('bots.telegram.whoCanAsk.heading', 'People in Telegram'),
-      addLabel: t('bots.whoCanAsk.addPeople', 'Add people'),
-      noMatch: (query) => ({
-        title: t('bots.telegram.whoCanAsk.noMatch', 'No person matching “{{query}}”', { query }),
-        detail: t(
-          'bots.telegram.whoCanAsk.noMatchDetail',
-          'People {{name}} has seen in Telegram appear here. Ask them to send a message in a shared group or DM first.',
-          { name: bot.name }
-        )
-      }),
-      ownerId,
-      ownerName,
-      kind: 'telegram',
-      connector: t('bots.telegram.serviceName', 'Telegram'),
-      workspace: face.handle,
-      outsiders: t(
-        'bots.telegram.whoCanAsk.outsiders',
-        'Anyone else gets a polite reply to ask you.'
-      ),
-      notYet: t('bots.telegram.whoCanAsk.notYet', 'Reconnect Telegram to add people.'),
-      accessRequests: null
-    }
-  }, [
-    bot.hostId,
-    bot.name,
-    face.handle,
-    face.live,
-    link.ownerName,
-    link.ownerTelegramUserId,
-    link.ownerUsername,
-    link.telegramBotId,
-    t
-  ])
+  const people = useTelegramWhoCanAsk(bot, link)
 
   const checkPrivacy = (): void => {
     void runCardAction(setBusy, async () => {

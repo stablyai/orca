@@ -22,9 +22,11 @@ import {
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
+import type { TrackRunCompletion } from '../run-history/run-writer'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -38,13 +40,15 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
     applied: boolean
     run: Promise<AutomationRun>
   }
-  runPrecheck: () => Promise<AutomationPrecheckResult | null>
+  runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckResult | null>
   markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
   /** The run still waits on this launch; read synchronously. */
   isDispatching: () => boolean
   /** A launch step outlived its limit and the run failed, so its owner hears of it. */
   onLaunchTimedOut?: () => void
+  /** A cancel accepted while the bot turn runs closes the gate, so its result is never delivered. */
+  trackCompletion: TrackRunCompletion
 }
 
 /** Record dispatch refusals as skips. */
@@ -54,13 +58,9 @@ export class AutomationDispatchRefusedError extends Error {
   }
 }
 
-function describeDispatchError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** A launch the runtime held for a stopped WSL distro is a retryable skip, not a crash (E9). */
 function heldForStoppedWslDistro(error: unknown): AutomationRunFailure | null {
-  const hold = parseWslDistroHold(describeDispatchError(error))
+  const hold = parseWslDistroHold(errorMessage(error))
   return hold ? automationRunFailure('wslDistroStopped', { distro: hold.distro }) : null
 }
 
@@ -82,7 +82,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       ? precheckStep(automation.precheck.timeoutSeconds)
       : null
   try {
-    precheckResult = precheck ? await withinStep(ctx.runPrecheck(), precheck) : null
+    precheckResult = precheck ? await withinStep(ctx.runPrecheck(gate.signal), precheck) : null
   } catch (error) {
     if (!(error instanceof AwakeDeadlineError) || !precheck) {
       throw error
@@ -143,7 +143,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           ? { notStarted: true as const, retryableStartFailure: true as const }
           : {}),
         ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
-        ...(refusal ?? (expired ? handOff.failure : { error: describeDispatchError(error) }))
+        ...(refusal ?? (expired ? handOff.failure : { error: errorMessage(error) }))
       })
       return expired ? timedOut(ctx, failed) : failed.run
     }
@@ -173,17 +173,25 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       }).run
     }
   }
-  const updated = ctx.transition({
-    status: 'dispatched',
-    dispatchedAt,
-    launchedAt: dispatchedAt,
-    ...launchRunTarget,
-    // Watched completions omit the precheck result.
-    ...(precheckResult ? { precheckResult } : {}),
-    ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
-    ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
-    error: null
-  })
+  let updated: ReturnType<typeof ctx.transition> | undefined
+  try {
+    updated = ctx.transition({
+      status: 'dispatched',
+      dispatchedAt,
+      launchedAt: dispatchedAt,
+      ...launchRunTarget,
+      // Watched completions omit the precheck result.
+      ...(precheckResult ? { precheckResult } : {}),
+      ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
+      ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
+      error: null
+    })
+  } finally {
+    // The run was cancelled or removed first, so nothing will read this launch's completion.
+    if (!updated?.applied) {
+      gate.withdraw()
+    }
+  }
   if (!updated.applied) {
     return updated.run
   }
@@ -198,18 +206,22 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       error: null
     })
   } else {
+    const untrack = ctx.trackCompletion(run.id, gate.withdraw)
+    // Keeps the recorded chat: a queued prompt may have moved to a replacement Home since launch.
+    const completionTarget = launchPlaceOf(launch)
     void launch.completion
       .then(
         (completion) =>
           ctx.markDispatchResult({
             runId: run.id,
             status: completion.status,
-            ...launchRunTarget,
+            ...completionTarget,
             precheckResult,
             outputSnapshot: completion.outputSnapshot ?? null,
             error: completion.error ?? null,
             errorCode: completion.errorCode ?? null,
             errorParams: completion.errorParams ?? null,
+            providerDetail: completion.providerDetail ?? null,
             ...(completion.notStarted ? { notStarted: true as const } : {}),
             ...(completion.retryableStartFailure ? { retryableStartFailure: true as const } : {})
           }),
@@ -217,10 +229,11 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           ctx.markDispatchResult({
             runId: run.id,
             status: 'dispatch_failed',
-            ...launchRunTarget,
-            error: describeDispatchError(error)
+            ...completionTarget,
+            error: errorMessage(error)
           })
       )
+      .finally(untrack)
       .catch((error) => console.error('[automations] Failed to persist run completion:', error))
   }
   return updated.run
@@ -244,9 +257,12 @@ function openedAgent(target: AutomationLaunch | undefined): boolean {
 }
 
 function launchRunTargetOf(launch: AutomationLaunch) {
+  return { ...launchPlaceOf(launch), chatSessionId: launch.chatSessionId ?? null }
+}
+
+function launchPlaceOf(launch: AutomationLaunch) {
   return {
     sessionKind: launch.sessionKind ?? 'terminal',
-    chatSessionId: launch.chatSessionId ?? null,
     workspaceId: launch.workspaceId,
     workspaceDisplayName: launch.workspaceDisplayName ?? null,
     terminalSessionId: launch.terminalSessionId,

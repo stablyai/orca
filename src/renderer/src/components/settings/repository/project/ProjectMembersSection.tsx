@@ -21,8 +21,11 @@ import type {
 } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { useAppStore } from '@/store/index'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import {
   DropdownMenu,
@@ -35,6 +38,7 @@ import {
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectMemberCard } from './ProjectMemberCard'
 
@@ -66,7 +70,7 @@ export function ProjectMembersSection({
   forceVisible = false
 }: ProjectMembersSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
@@ -127,7 +131,7 @@ export function ProjectMembersSection({
         return true
       },
       (error) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(errorMessage(error))
         setSaving(false)
         return false
       }
@@ -168,7 +172,7 @@ export function ProjectMembersSection({
         }
       })
       .catch((error: unknown) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(errorMessage(error))
       })
   }
 
@@ -205,16 +209,18 @@ export function ProjectMembersSection({
             ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
           })
         }
-        await persistMembers([...members, ...addedMembers])
-        toast.success(
-          t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
-            count: addedMembers.length,
-            defaultValue_one: 'Added {{count}} repository from folder'
-          })
-        )
+        const saved = await persistMembers([...members, ...addedMembers])
+        if (saved) {
+          toast.success(
+            t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
+              count: addedMembers.length,
+              defaultValue_one: 'Added {{count}} repository from folder'
+            })
+          )
+        }
       })
       .catch((error: unknown) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(readIpcErrorDetail(error) ?? String(error))
         setSaving(false)
       })
   }
@@ -249,11 +255,11 @@ export function ProjectMembersSection({
       description={sectionDescription}
       keywords={searchKeywords(
         [
-          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
-          { key: 'settings.project.search.multiRepo', fallback: 'multi-repo' },
-          { key: 'settings.project.search.members', fallback: 'members' },
-          { key: 'settings.project.search.repositories', fallback: 'repositories' },
-          { key: 'settings.project.search.folders', fallback: 'folders' }
+          ['auto.components.settings.repository.search.6469de5368', 'project'],
+          ['settings.project.search.multiRepo', 'multi-repo'],
+          ['settings.project.search.members', 'members'],
+          ['settings.project.search.repositories', 'repositories'],
+          ['settings.project.search.folders', 'folders']
         ],
         t
       )}
@@ -341,7 +347,14 @@ export function ProjectMembersSection({
           </DropdownMenu>
         </div>
 
-        <div className="space-y-2.5">
+        <div
+          className={cn(
+            'space-y-2.5',
+            // Past five members the cards scroll under the header; the cap shows about five and a half.
+            members.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[34rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+          )}
+        >
           {members.map((member) => {
             const linkedRepo = member.repoId ? repoById.get(member.repoId) : undefined
             const displayPath = member.sourcePath ?? linkedRepo?.path

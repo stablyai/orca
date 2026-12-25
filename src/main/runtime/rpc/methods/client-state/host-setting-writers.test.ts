@@ -86,7 +86,7 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   const store = createSqliteTestStore(Store, { dataFile })
   store.updateSettings({ artifactSharingEnabled: false })
   const runtime = new OrcaRuntimeService(store)
-  runtime.setArtifactService(
+  runtime.artifacts.setService(
     new ArtifactCloudService(directory, () => store.getSettings().artifactSharingEnabled === true)
   )
   runtime.setSkillCloudService(new SkillCloudService(directory))
@@ -267,4 +267,65 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
     result: { settings: { giteaApiBaseUrl: null } }
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
+})
+
+it('reports workspaceDir as a host-owned setting and lets only a person update it', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const initialDir = join(directory, 'initial-workspaces')
+  const updatedDir = join(directory, 'updated-workspaces')
+  store.updateSettings({ workspaceDir: initialDir })
+  const runtime = new OrcaRuntimeService(store)
+  const update = (options: RpcDispatchStreamingOptions, workspaceDir: string) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: 'settings', authToken: 'test', method: 'settings.update', params: { workspaceDir } },
+      options
+    )
+  expect(runtime.getClientSettings()).toMatchObject({
+    workspaceDir: initialDir,
+    hostSettingWrites: expect.arrayContaining(['workspaceDir'])
+  })
+
+  const desktopPerson = {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: person
+  }
+  const browserPerson: RpcDispatchStreamingOptions = {
+    callerScope: { ...paired, browser: true },
+    pairedDeviceId: 'browser-1',
+    clientCapabilities: person
+  }
+  await expect(update(desktopPerson, `  ${updatedDir}`)).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { workspaceDir: updatedDir } }
+  })
+  expect(store.getSettings().workspaceDir).toBe(updatedDir)
+
+  const browserDir = join(directory, 'browser-workspaces')
+  await expect(update(browserPerson, browserDir)).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { workspaceDir: browserDir } }
+  })
+  expect(store.getSettings().workspaceDir).toBe(browserDir)
+
+  const blocked: Record<string, RpcDispatchStreamingOptions> = {
+    "this host's own orca CLI": {},
+    'the orca CLI over a desktop pairing': {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+    },
+    plugin: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    }
+  }
+  for (const [who, options] of Object.entries(blocked)) {
+    await expect(update(options, join(directory, 'attacker')), who).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+  }
+  expect(store.getSettings().workspaceDir).toBe(browserDir)
 })

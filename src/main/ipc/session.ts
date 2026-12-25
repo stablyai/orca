@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
@@ -15,17 +14,15 @@ import {
   type WindowViewRecord
 } from '../../shared/workspace-layout/persistence/window-view-record'
 import {
-  windowSaveKeepingRelayOwnership,
-  type WindowSessionSetOptions
-} from '../persistence/window-save-relay-ownership'
-import {
+  defaultMainSessionSender,
   isSessionPartitionFenced,
   recordSessionWriteTrace,
   registerSessionCloseTerminalSurfaceHandler,
   registerSessionReadAndFlushHandlers,
-  resolveFullWindowSender
+  type SessionSenderResolver
 } from './session-write-trace'
-import type { WorkspaceSessionSetResult } from '../../shared/workspace-session/desktop-relay-write'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import type { WorkspaceSessionSetResult } from '../../shared/workspace-session/workspace-session-set'
 import { isNoopWindowSessionPatch } from '../persistence/window-session-patch-noop'
 import { noteWindowSessionSaveUnchangedIfLoaded } from '../browser/extensions/browser-extension-runtime-hooks'
 import type {
@@ -40,14 +37,19 @@ import {
 } from '../../shared/workspace-session/workspace-session-entries-patch'
 import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
 
-export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeService): void {
+export function registerSessionHandlers(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  ipc: IpcHandleRegistrar,
+  resolveSender: SessionSenderResolver = defaultMainSessionSender
+): void {
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.
   const isFenced = (hostId?: string | null): boolean =>
     isSessionPartitionFenced(store, runtime, hostId)
 
   const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
-  registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated)
+  registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
 
   const reconnectFactsFor =
     typeof runtime.shutdownReconnectFactsFor === 'function'
@@ -90,15 +92,15 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     }
   }
 
-  ipcMain.handle(
+  ipc.handle(
     'session:set',
     (
       event,
       args: WorkspaceSessionState,
       hostId?: string | null,
-      options?: WindowSessionSetOptions
+      options?: { view?: unknown }
     ): WorkspaceSessionSetResult => {
-      const sender = resolveFullWindowSender(event)
+      const sender = resolveSender(event)
       const senderWindowKey = sender?.windowKey ?? null
       const stored = !senderWindowKey || isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
       const own = stored && windowSessionWrite(hostId, args, stored)
@@ -107,10 +109,9 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         return { status: 'skipped' }
       }
       let rejectedForeign = false
-      const fencedArgs = fencer.fenceState(stored, own, hostId, senderWindowKey, () => {
+      const save = fencer.fenceState(stored, own, hostId, senderWindowKey, () => {
         rejectedForeign = true
       })
-      const save = windowSaveKeepingRelayOwnership(stored, fencedArgs, 'set', options)
       const fencedView = fencer.fenceView(
         stored,
         withoutTeammateWindowView(parseWindowViewRecord(options?.view)),
@@ -142,7 +143,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     unkept?: Record<string, string[]>
   } => {
     const stored = isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
-    const own = stored && windowSessionWrite(hostId, toPatch(stored), stored)
+    const own = stored && windowSessionWrite(hostId, toPatch(stored), stored, entries)
     if (!stored || !own) {
       return { status: 'skipped' }
     }
@@ -152,9 +153,8 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       hostId,
       senderWindowKey
     )
-    const args = windowSaveKeepingRelayOwnership(stored, own, 'patch')
     const { save, written, unkept, partitionAdvance } = patchForMain(
-      args,
+      own,
       hostId,
       entries,
       fencedView
@@ -181,10 +181,10 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   }
 
   // `view`: the window's view record of the workspaces main owns (main-owned layouts).
-  ipcMain.handle(
+  ipc.handle(
     'session:patch',
     (event, args: WorkspaceSessionPatch, hostId?: string | null, view?: unknown) => {
-      const sender = resolveFullWindowSender(event)
+      const sender = resolveSender(event)
       if (!sender || isFenced(hostId)) {
         recordSessionWriteTrace({ op: 'patch', hostId, outcome: 'skipped', sender })
         return
@@ -212,7 +212,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   )
 
   // Changed keys only: rebuilt into whole fields from the stored partition, then saved as a patch.
-  ipcMain.handle(
+  ipc.handle(
     'session:patch-entries',
     (
       event,
@@ -220,7 +220,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       hostId?: string | null,
       view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
-      const sender = resolveFullWindowSender(event)
+      const sender = resolveSender(event)
       if (!sender || isFenced(hostId)) {
         recordSessionWriteTrace({ op: 'patch-entries', hostId, outcome: 'skipped', sender })
         return { status: 'skipped' }
@@ -268,5 +268,5 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     }
   )
 
-  registerSessionCloseTerminalSurfaceHandler(runtime)
+  registerSessionCloseTerminalSurfaceHandler(runtime, ipc, resolveSender)
 }

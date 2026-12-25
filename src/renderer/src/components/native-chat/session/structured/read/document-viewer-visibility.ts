@@ -1,6 +1,7 @@
 import type { StructuredAgentSessionViewerVisibility } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
 import type { StructuredAgentSessionLiveTextViewer } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-live-text-viewer'
 import type { StructuredAgentSessionReplyTextInterest } from './structured-agent-session-read-owner-contract'
+import { tellChatReadListeners } from './chat-read-listener-guard'
 import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
@@ -9,6 +10,21 @@ import {
 // The window's recovered visibility: macOS can latch the document hidden after display sleep, and
 // real input then proves it shown.
 const documentHidden = (): boolean => typeof document !== 'undefined' && !getWindowParkVisible()
+const documentVisible = (): boolean =>
+  typeof document === 'undefined' || document.visibilityState === 'visible'
+
+function subscribeWindowFocusRefresh(refresh: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {}
+  }
+  const onFocus = (): void => {
+    if (documentVisible()) {
+      refresh()
+    }
+  }
+  window.addEventListener('focus', onFocus)
+  return () => window.removeEventListener('focus', onFocus)
+}
 
 function subscribeDocumentShown(shown: () => void): () => void {
   if (typeof document === 'undefined') {
@@ -87,7 +103,7 @@ export function markDocumentHeldDrawn(sessionId: string): void {
   const listeners = heldDrawnListeners.get(sessionId)
   if (listeners) {
     activeHeldDrawnBySession.set(sessionId, count)
-    listeners.forEach((changed) => changed())
+    tellChatReadListeners('held-drawn', listeners)
   } else {
     retainInactiveHeldDrawn(sessionId, count)
   }
@@ -106,6 +122,8 @@ export function documentViewerVisibility(
   }
 }
 
+const UNHIDE_FOCUS_DEDUPE_MS = 250
+
 /** A read runs only while a view of its chat is shown in a tab, so its window's visibility is
  *  whether the chat is on screen; it takes live text only while a reader draws reply text. */
 export function documentLiveTextViewer(
@@ -113,15 +131,58 @@ export function documentLiveTextViewer(
   setShown: StructuredAgentSessionLiveTextViewer['setShown'],
   replyText?: StructuredAgentSessionReplyTextInterest
 ): StructuredAgentSessionLiveTextViewer {
+  let wasHidden = documentHidden()
+  let lastUnhiddenAt = -Infinity
   return {
     supported,
     shown: () => !documentHidden() && (replyText?.shown() ?? true),
     subscribeShown: (changed) => {
       const stopWindow =
-        typeof document === 'undefined' ? () => {} : subscribeWindowParkVisibility(changed)
+        typeof document === 'undefined'
+          ? () => {}
+          : subscribeWindowParkVisibility(() => {
+              const hidden = documentHidden()
+              if (wasHidden && !hidden) {
+                lastUnhiddenAt = Date.now()
+              }
+              wasHidden = hidden
+              changed()
+            })
       const stopReaders = replyText?.subscribe(changed) ?? (() => {})
       return () => {
         stopWindow()
+        stopReaders()
+      }
+    },
+    subscribeRefresh: (refresh) => {
+      const onRefresh = (): void => {
+        if (documentVisible() && (replyText?.shown() ?? true)) {
+          refresh()
+        }
+      }
+      const onFocusRefresh = (): void => {
+        if (Date.now() - lastUnhiddenAt < UNHIDE_FOCUS_DEDUPE_MS) {
+          return
+        }
+        onRefresh()
+      }
+      let stopFocus: (() => void) | null = null
+      const syncFocusListener = (): void => {
+        const wantsFocus = replyText?.shown() ?? true
+        if (wantsFocus && !stopFocus) {
+          stopFocus = subscribeWindowFocusRefresh(onFocusRefresh)
+        } else if (!wantsFocus && stopFocus) {
+          stopFocus()
+          stopFocus = null
+        }
+      }
+      syncFocusListener()
+      const stopReaderInterest = replyText?.subscribe(syncFocusListener) ?? (() => {})
+      const stopReaders = replyText?.subscribeRefresh?.(onRefresh) ?? (() => {})
+      return () => {
+        stopFocus?.()
+        stopFocus = null
+        stopReaderInterest()
         stopReaders()
       }
     },
@@ -215,6 +276,7 @@ export function withDocumentSavesOnly(
         stopReaders()
         stopSavesOnly()
       }
-    }
+    },
+    ...(readers.subscribeRefresh ? { subscribeRefresh: readers.subscribeRefresh } : {})
   }
 }

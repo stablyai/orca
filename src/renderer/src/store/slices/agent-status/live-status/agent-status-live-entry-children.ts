@@ -1,5 +1,4 @@
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { agentSubagentsEqual } from '../../../../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
 import { agentChildWorkViewsEqual } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-view-wire'
 import type { AgentStatusPayload } from '../contracts/agent-status-contract'

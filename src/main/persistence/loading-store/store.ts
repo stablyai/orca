@@ -21,16 +21,25 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
 import { trackIndexedWorktreeMetaState } from './worktree-metadata/worktree-meta-structure-index'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
+import { restoreMarkdownPreviewsAtLoad } from '../restoring-sessions/markdown-previews-at-load'
+import { dropOrphanEditorTabsAtLoad } from '../restoring-sessions/orphan-editor-tabs-at-load'
+import { foldRepeatedEditorFilesAtLoad } from '../restoring-sessions/repeated-editor-files-at-load'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
+import { isMissingWorkerBundleError } from '../profile-state/writer/profile-state-writer-errors'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
-import { initializeLoadedDurableSessionDomains } from './profile-writing/primary-state-write-runtime'
 import {
+  initializeLoadedDurableSessionDomains,
+  retireWorkerAuthorityForMissingBundle
+} from './profile-writing/primary-state-write-runtime'
+import {
+  hashParkedOpenCodeGoApiKey,
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
-import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace-state'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
   beginProfileStateMaintenance,
@@ -46,7 +55,7 @@ import type {
 } from './profile-writing/profile-state-authority'
 
 export type StoreOptions = StoreRuntimeOptions & {
-  initializeHomeWorkspace?: boolean
+  initialHomeProject?: Repo
   assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   serializedState?: string
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
@@ -73,6 +82,7 @@ export class Store {
   private readonly runtime: StoreRuntimeState
   private readonly domains: StoreDomains
   private readonly state: PersistedState
+  readonly profileBornThisLoad: boolean
 
   constructor(options: StoreOptions = {}) {
     if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
@@ -130,10 +140,11 @@ export class Store {
     const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
     let initialState = movedReadMarks
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
-    if (options.initializeHomeWorkspace && !profileDocumentExisted) {
-      initialState = createInitialHomeWorkspaceState(initialState)
+    if (options.initialHomeProject && !profileDocumentExisted) {
+      initialState = createInitialHomeWorkspaceState(initialState, options.initialHomeProject)
       this.runtime.loadNeedsSave = true
     }
+    this.profileBornThisLoad = !imported && !profileDocumentExisted
     this.state = initialState
     this.runtime.state = this.state
     this.runtime.activeViewPreference = new ActiveViewPreference(
@@ -147,9 +158,12 @@ export class Store {
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
     if (!options.skipLayoutOwnerLoadRepairs) {
       dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
-      this.state = repairPersistedTabTerminalPanes(this.state)
+      const repaired = repairPersistedTabTerminalPanes(this.state)
+      this.state = foldRepeatedEditorFilesAtLoad(dropOrphanEditorTabsAtLoad(repaired))
       this.runtime.state = this.state
     }
+    this.state = restoreMarkdownPreviewsAtLoad(this.state, this.runtime.heldLayouts)
+    this.runtime.state = this.state
     // Imported snapshots cannot own the live hook server or write their source file.
     if (!imported) {
       // Finish interrupted blob installs; shell history waits for post-attach live-process evidence.
@@ -185,7 +199,18 @@ export class Store {
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */
   async migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): Promise<void> {
-    if (await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)) {
+    const parkedHash = hashParkedOpenCodeGoApiKey(this.runtime.protectedSecrets)
+    if (!parkedHash || this.state.settings.legacyOpencodeGoApiKeySupersededHash === parkedHash) {
+      return
+    }
+    const outcome = await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)
+    if (outcome === 'superseded') {
+      this.state.settings = {
+        ...this.state.settings,
+        legacyOpencodeGoApiKeySupersededHash: parkedHash
+      }
+    }
+    if (outcome !== 'retained') {
       scheduleSave(this.domains.scheduling, ['settings'])
     }
   }
@@ -216,7 +241,19 @@ export class Store {
       if (!authority?.assertCurrentRevision || this.runtime.writesFrozen) {
         throw new Error('Profile revision unavailable')
       }
-      await authority.assertCurrentRevision()
+      try {
+        await authority.assertCurrentRevision()
+      } catch (error) {
+        if (
+          authority.asynchronous &&
+          isMissingWorkerBundleError(error) &&
+          (await retireWorkerAuthorityForMissingBundle(this.runtime, authority))
+        ) {
+          // initializeFromRevision() already verified the on-disk revision during retirement.
+          return
+        }
+        throw error
+      }
     })
   }
 
@@ -249,6 +286,10 @@ export class Store {
 
   isAutomationStorageUnverified(): boolean {
     return this.runtime.automationRunsChanges.isLoadUnverified()
+  }
+
+  isWritesFrozen(): boolean {
+    return this.runtime.quitFlushStarted || this.runtime.writesFrozen
   }
 
   freezeWrites(): void {

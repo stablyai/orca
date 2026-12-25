@@ -54,6 +54,7 @@ export function ModelPill({
   warning,
   icon: Icon,
   leading,
+  leadingElement,
   accessibleName,
   disabled,
   onPress
@@ -63,6 +64,8 @@ export function ModelPill({
   icon?: LucideIcon
   /** Shown before the label, unlike `icon`, which replaces it. */
   leading?: LucideIcon
+  /** Custom leading mark (e.g. a staged agent icon) shown before the label. */
+  leadingElement?: ReactNode
   accessibleName: string
   disabled: boolean
   onPress: () => void
@@ -81,7 +84,14 @@ export function ModelPill({
       disabled={disabled}
       hitSlop={6}
     >
-      {PillIcon ? (
+      {leadingElement ? (
+        <>
+          {warning && !Icon ? (
+            <ShieldAlert size={15} color={colors.statusAmber} strokeWidth={2.2} />
+          ) : null}
+          {leadingElement}
+        </>
+      ) : PillIcon ? (
         <PillIcon
           size={15}
           color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textSecondary}
@@ -115,6 +125,7 @@ function TintedValue({ value, color }: { value: string; color: string }): React.
 export function SessionOptionSummaryRow({
   label,
   value,
+  valueIcon,
   subtitle,
   accessibleValue,
   valueColor,
@@ -123,6 +134,7 @@ export function SessionOptionSummaryRow({
 }: {
   label: string
   value: string
+  valueIcon?: ReactNode
   /** Wraps under the label, for context too long for the one-line value. */
   subtitle?: string
   accessibleValue?: string
@@ -136,6 +148,7 @@ export function SessionOptionSummaryRow({
       title={label}
       subtitle={subtitle}
       value={tinted ? undefined : value}
+      valueIcon={tinted ? undefined : valueIcon}
       accessory={tinted}
       navigates={onPress !== undefined}
       onPress={onPress}
@@ -327,6 +340,7 @@ export function selectItemRow(
     <ListRow
       key={item.value}
       title={copy.label}
+      wrapTitle={descriptor.category === 'model' || descriptor.id === 'model'}
       subtitle={copy.description}
       leading={choiceLeading ? (choiceLeading(item.value) ?? null) : undefined}
       value={
@@ -337,11 +351,6 @@ export function selectItemRow(
       onPress={() => onSetOption(item.value)}
     />
   )
-}
-
-export function DescriptorRows(props: DescriptorRowsProps): React.JSX.Element {
-  const t = useMobileTranslation()
-  return <>{descriptorRowElements(props, t)}</>
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

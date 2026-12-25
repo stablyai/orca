@@ -15,7 +15,8 @@ import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { nativeChatToolImageReadPath } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
+import { nativeChatToolSavedImages } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
+import { acpCompanionDiffKey } from '../../../shared/native-chat/tools/native-chat-companion-diff'
 import {
   AcpToolBackgroundHandoff,
   type AcpToolBackgroundOptions
@@ -90,8 +91,7 @@ export class AcpToolTimeline {
         snapshot.turn !== turn ||
         snapshot.pending ||
         (options?.executeOnly && !snapshot.execute) ||
-        (options?.include && !options.include({ name: snapshot.body.name })) ||
-        options?.excludeCallId === callId
+        (options?.include && !options.include({ name: snapshot.body.name }))
       ) {
         continue
       }
@@ -215,16 +215,14 @@ export class AcpToolTimeline {
           })
     }
     // Content replaces the call's snapshot; an update without it keeps the images it had.
-    // A read's file already previews by its path.
+    // A read's image is saved too: its file may be on the agent's own machine, or deleted later.
     const imagePaths =
       update.content == null
-        ? previous?.body.outputImagePaths
-        : this.storeImages && nativeChatToolImageReadPath(body) === null
+        ? (previous?.body.readImagePaths ?? previous?.body.outputImagePaths)
+        : this.storeImages
           ? acpToolImagePaths(update.content)
           : undefined
-    if (imagePaths?.length) {
-      body.outputImagePaths = imagePaths
-    }
+    Object.assign(body, nativeChatToolSavedImages(body, imagePaths))
     if (turn !== undefined) {
       this.owners.remember(`tool:${update.toolCallId}`, turn)
     }
@@ -271,7 +269,7 @@ export class AcpToolTimeline {
         const oldText = content.oldText ?? (dialect.diffNullOldTextIsNewFile ? null : '')
         events.push({
           type: 'item.update',
-          item: `diff:${JSON.stringify([update.toolCallId, content.path])}`,
+          item: acpCompanionDiffKey(update.toolCallId, content.path),
           body: {
             kind: 'diff',
             path: content.path,
@@ -294,8 +292,9 @@ export class AcpToolTimeline {
     return events
   }
 
-  callState = (toolCallId: string): Pick<ToolSnapshot, 'pending' | 'execute'> | undefined =>
-    this.tools.get(toolCallId)
+  callState = (
+    toolCallId: string
+  ): Pick<ToolSnapshot, 'body' | 'pending' | 'execute'> | undefined => this.tools.get(toolCallId)
 
   running(turn: string): boolean {
     for (const snapshot of this.tools.values()) {
@@ -323,6 +322,7 @@ export class AcpToolTimeline {
         this.endedCalls.set(key.slice(5), true)
       }
     }
+    this.backgrounded.endTurn()
   }
 
   dispose(): void {

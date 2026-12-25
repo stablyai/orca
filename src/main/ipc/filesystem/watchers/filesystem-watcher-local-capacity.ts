@@ -23,20 +23,26 @@ export type WaitForLocalWatcherRetry = (
   resync: { rootKey: string; run: () => void }
 ) => () => void
 
-// Why the base cooldown: the fuse settles lazily on the next subscribe, so an escalated fuse costs one failed attempt per interval.
 // Nothing watches the root meanwhile, so overflow resyncs stand in for its events.
-export const waitForWatcherCrashFuseCooldown: WaitForLocalWatcherRetry = (retry, resync) => {
-  const stopResync = startCrashFuseResync(resync.rootKey, resync.run)
-  const timer = setTimeout(() => {
-    stopResync()
-    void retry()
-  }, CRASH_FUSE_COOLDOWN_INITIAL_MS)
-  timer.unref?.()
-  return () => {
-    clearTimeout(timer)
-    stopResync()
+export function waitForLocalWatcherCooldown(cooldownMs: number): WaitForLocalWatcherRetry {
+  return (retry, resync) => {
+    const stopResync = startCrashFuseResync(resync.rootKey, resync.run)
+    const timer = setTimeout(() => {
+      stopResync()
+      void retry()
+    }, cooldownMs)
+    timer.unref?.()
+    return () => {
+      clearTimeout(timer)
+      stopResync()
+    }
   }
 }
+
+// Why the base cooldown: the fuse settles lazily on the next subscribe, so an escalated fuse costs one failed attempt per interval.
+export const waitForWatcherCrashFuseCooldown = waitForLocalWatcherCooldown(
+  CRASH_FUSE_COOLDOWN_INITIAL_MS
+)
 
 export function scheduleLocalCapacityRetry(
   rootKey: string,
