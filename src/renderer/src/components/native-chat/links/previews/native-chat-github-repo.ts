@@ -60,7 +60,10 @@ type ReferenceSourceLookup = {
 const ISSUE_SOURCE_TTL_MS = 30_000
 const issueSourceLookups = new WeakMap<Repo, ReferenceSourceLookup>()
 
-function resolveReferenceSource(repo: Repo, originKey: string): Promise<string | null | undefined> {
+export function resolveReferenceSource(
+  repo: Repo,
+  originKey: string
+): Promise<string | null | undefined> {
   const lookup = issueSourceLookups.get(repo)
   if (lookup?.originKey === originKey && lookup.expiresAt > Date.now()) {
     return lookup.request
