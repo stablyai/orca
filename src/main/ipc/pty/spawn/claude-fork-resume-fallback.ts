@@ -3,6 +3,7 @@ import {
   findClaudeExecutableIndex
 } from '../../../../shared/agent-launch/startup/agent-resume-launch-command'
 import { getAgentForkArgv } from '../../../../shared/agent-launch/startup/agent-resume-argv'
+import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
@@ -21,9 +22,10 @@ type ForkResumeInput = Pick<
 }
 
 /**
- * Claude writes no transcript for a fork nothing was sent in, so resuming the fork's own id fails
- * with "No conversation found" (#72389). Reopen the parent's copy, as the pane first did. Only a
- * transcript proven absent changes the launch; anything unreadable keeps the resume as built.
+ * Claude writes no transcript until the first message, so `--resume` of that id fails with
+ * "No conversation found" (#72389, #81800). A transcript-less fork reopens the parent copy;
+ * a never-prompted ordinary session starts fresh with the same launch flags. Only a transcript
+ * proven absent changes the launch; anything unreadable keeps the resume as built.
  */
 export async function withClaudeForkResumeFallback(
   input: ForkResumeInput,
@@ -36,10 +38,8 @@ export async function withClaudeForkResumeFallback(
   if (
     !command ||
     agent !== 'claude' ||
-    !parentId ||
     !session ||
     session.key !== 'session_id' ||
-    session.id === parentId ||
     // An SSH pane's transcript is on its host, which main serves no filesystem for; a paired
     // runtime host runs this check itself. Re-forking a prompted fork would hide its conversation.
     input.args.connectionId
@@ -50,10 +50,24 @@ export async function withClaudeForkResumeFallback(
   if (!tokenized.ok || findClaudeExecutableIndex(tokenized.tokens, shell) === -1) {
     return command
   }
-  const parentForkArgv = getAgentForkArgv('claude', { key: 'session_id', id: parentId })
-  return parentForkArgv && (await claudeTranscriptAbsent(input, session))
-    ? buildAgentResumeLaunchCommand('claude', command, parentForkArgv, shell)
-    : command
+  if (!(await claudeTranscriptAbsent(input, session))) {
+    return command
+  }
+  if (parentId) {
+    if (session.id === parentId) {
+      return command
+    }
+    const parentForkArgv = getAgentForkArgv('claude', { key: 'session_id', id: parentId })
+    return parentForkArgv
+      ? buildAgentResumeLaunchCommand('claude', command, parentForkArgv, shell)
+      : command
+  }
+  const dropped = dropAgentResumeArgvFromCommand({
+    command,
+    agent: 'claude',
+    providerSession: session
+  })
+  return dropped.status === 'dropped' ? dropped.command : command
 }
 
 async function claudeTranscriptAbsent(
