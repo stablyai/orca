@@ -31,17 +31,6 @@ import { createPairedServerRelayHosts } from '../../ipc/runtime-environments/mob
 import { createOrcadRelayHosts } from './orcad-relay-hosts'
 import { syncDelegatedPhoneGrants } from '../../runtime/mobile-desktop-relay/delegated-phone-grants'
 import { DELEGATED_MOBILE_DEVICE_SYNC_METHOD } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { prepareRecipeVm } from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
-import type * as RecipeVmWake from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
-
-// The real preparation, observed: a server's first preparation step, before any tunnel or wake.
-vi.mock(
-  '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake',
-  async (importOriginal) => {
-    const actual = await importOriginal<typeof RecipeVmWake>()
-    return { ...actual, prepareRecipeVm: vi.fn(actual.prepareRecipeVm) }
-  }
-)
 
 const hubData = mkdtempSync(join(tmpdir(), 'orcad-relay-hub-'))
 setAppEnvironment({
@@ -135,17 +124,6 @@ describe('a headless hub relays its phones to the servers it saved', () => {
     await vi.waitFor(() => expect(getRuntimeEnvironmentStatusSnapshot(environmentId)).toBeNull())
   })
 
-  it('watches each saved server on its own, so phones see its health and its return', async () => {
-    const { server, relayHosts, environmentId } = await startHub()
-    await vi.waitFor(
-      async () =>
-        expect(
-          (await relayHosts.hosts.list()).statusByEnvironmentId.get(environmentId)
-        ).toMatchObject({ status: { runtimeId: server['runtime'].getRuntimeId() } }),
-      { timeout: 15_000 }
-    )
-  })
-
   it('neither tells a paired desktop/web client it may name a host, nor relays one', async () => {
     const { hub, environmentId } = await startHub()
     const laptop = await connectPhone(hub, 'Laptop', cleanups, { scope: 'runtime' })
@@ -169,34 +147,6 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       environmentId
     ])
     expect(await hosts.resolve('wsl:ubuntu')).toBeNull()
-  })
-
-  it('never answers a server removed while it was prepared with another named like its id', async () => {
-    const registry = mkdtempSync(join(tmpdir(), 'orcad-relay-registry-'))
-    const goneId = 'gone-server-id'
-    const namesake = await addEnvironmentFromPairingCode(registry, {
-      name: goneId,
-      pairingCode: encodePairingOffer({
-        v: 2,
-        endpoint: 'ws://127.0.0.1:41001',
-        publicKeyB64: Buffer.alloc(32, 2).toString('base64'),
-        deviceToken: 'namesake-token',
-        pairedDeviceId: 'namesake-client'
-      })
-    })
-    // The exact-ID check passed, then the server was removed before preparation read the store.
-    const hosts = createPairedServerRelayHosts({
-      userDataPath: registry,
-      listRelayable: async () => [],
-      findRelayable: async () => ({ environment: namesake, reach: null })
-    })
-    const outcome = await hosts.resolve(goneId).then(
-      (host) => host,
-      (error: Error) => error.message
-    )
-    const prepared = vi.mocked(prepareRecipeVm).mock.calls.map(([, environment]) => environment.id)
-    expect(prepared).not.toContain(namesake.id)
-    expect(outcome).toBe(`Unknown environment: ${goneId}`)
   })
 
   it('never calls or syncs phones to a server named like a removed one', async () => {

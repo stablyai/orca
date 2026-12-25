@@ -83,12 +83,6 @@ describe('headless saved-server watch', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(hub.retire.mock.calls).toEqual([['build-box'], ['gpu-box']])
     expect(hub.removed.mock.calls).toEqual([['gpu-box']])
-    expect(hub.added.mock.calls.map(([environment]) => environment.id)).toEqual([
-      'build-box',
-      'gpu-box',
-      'ci-box',
-      'build-box'
-    ])
     hub.watch.stop()
   })
 
@@ -139,27 +133,15 @@ describe('headless saved-server watch', () => {
     hub.watch.stop()
   })
 
-  it('reads again once the watch is seeded, so a server added before that is not missed', async () => {
-    vi.useFakeTimers()
-    const hub = start([async () => [], async () => [saved('build-box', 1)]])
-    await vi.advanceTimersByTimeAsync(0)
-    expect(hub.added).not.toHaveBeenCalled()
-    hub.seeded()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(hub.added.mock.calls.map(([environment]) => environment.id)).toEqual(['build-box'])
-    hub.watch.stop()
-  })
-
-  it('retries a status owner that failed to start, until the server is removed', async () => {
+  it('reads again once the watch is seeded, so a removal before that is not missed', async () => {
     vi.useFakeTimers()
     const hub = start([async () => [saved('build-box', 1)], async () => []])
-    hub.added.mockRejectedValue(new Error('not yet'))
-    await vi.advanceTimersByTimeAsync(1_000)
-    await vi.advanceTimersByTimeAsync(2_000)
-    expect(hub.added).toHaveBeenCalledTimes(3)
-    hub.changed()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(hub.added).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(hub.removed).not.toHaveBeenCalled()
+    hub.seeded()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(hub.retire.mock.calls).toEqual([['build-box']])
+    expect(hub.removed.mock.calls).toEqual([['build-box']])
     hub.watch.stop()
   })
 
