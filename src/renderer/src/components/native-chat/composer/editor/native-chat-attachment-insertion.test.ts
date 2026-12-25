@@ -71,3 +71,41 @@ it('keeps concurrent attachments ordered through typing and deletion without red
   later.dispose()
   expect(input.value).toBe('@/first.mov @/second.mov @/c.mov next')
 })
+
+it('leaves room for a file still uploading between two that finished together', ({
+  onTestFinished
+}) => {
+  const textPositions = createPromptTextPositionTracking()
+  const editor = new Editor({
+    extensions: [StarterKit, ...nativeChatPromptPills],
+    content: '<p>ab</p>',
+    onTransaction: ({ transaction, appendedTransactions }) =>
+      textPositions.apply([transaction, ...appendedTransactions])
+  })
+  onTestFinished(() => editor.destroy())
+  const input = createNativeChatPromptInput({
+    editor,
+    textPositions,
+    applyPosition: () => {},
+    scopeKey: undefined,
+    adopted: { current: undefined }
+  })
+  editor.commands.setTextSelection(2)
+  const drop = input.captureInsertion!()!
+  const [first, second, pending, last] = [
+    drop.reserve(),
+    drop.reserve(),
+    drop.reserve(),
+    drop.reserve()
+  ]
+  const finished = [first, second, last]
+  first.insert(['/1.mov', '/2.mov', '/4.mov'], finished)
+  finished.forEach((p) => p.dispose())
+  pending.insert(['/3.mov'])
+  pending.dispose()
+  expect(input.value).toBe('a@/1.mov @/2.mov @/3.mov @/4.mov b')
+  editor.commands.undo()
+  expect(input.value).toBe('a@/1.mov @/2.mov @/4.mov b')
+  editor.commands.undo()
+  expect(input.value).toBe('ab')
+})

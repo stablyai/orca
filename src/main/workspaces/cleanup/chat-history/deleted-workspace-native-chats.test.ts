@@ -6,6 +6,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/journal-sql-owner-worker'
 import { ChatHistorySweepSchedule } from './chat-history-sweep-schedule'
@@ -118,6 +119,31 @@ it('deletes only previewed chats whose workspace is gone, and refuses an unprova
   const unchecked = await deleteChatHistoryOfDeletedWorkspaces(store, signal, ids, options)
   expect(unchecked.notScanned).toBe(true)
   expect(committed).toEqual(['gone-b'])
+})
+
+it('keeps the chats of a moved project whose folder name a local project shares', async () => {
+  const { store, signal } = selectedChatsFixture()
+  host.deps.store.listRecords.mockReturnValue(
+    host.deps.store.listRecords().map((chat) => ({
+      ...chat,
+      location: {
+        ...chat.location,
+        workspaceId: chat.location.workspaceId.replace('demo::', 'moved-1::')
+      }
+    }))
+  )
+  const { cleanup } = await seedRecordedWslMove({
+    kind: 'repo',
+    id: 'moved-1',
+    displayName: 'demo',
+    path: 'Z:\\demo',
+    distro: 'Ubuntu'
+  })
+  const ids = new Set(['gone-a', 'gone-b'])
+  const result = await deleteChatHistoryOfDeletedWorkspaces(store, signal, ids)
+  cleanup()
+  expect(result.notScanned).toBeUndefined()
+  expect(result.orcaChats.deleted).toBe(0)
 })
 
 it('reports uncertainty when the journal writer stops after accepting a delete', async () => {

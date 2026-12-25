@@ -1,5 +1,5 @@
 import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
-// Select moved and newly created tabs with the frame showing them (L120); a later reply may already be superseded.
+// Select moved and newly created tabs with the frame showing them; a later reply may already be superseded.
 
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import type { AppState } from '../../types'

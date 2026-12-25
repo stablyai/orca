@@ -28,7 +28,7 @@ import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { readReportItems } from './structured-mail-report-items'
 import type { StructuredMailRetryHooks } from '../structured-mail/structured-mail-start-retry'
-import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
+import { restoredMailHeld, restoredMailNeedsRunningAgent } from './restored-mail-admission'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -84,7 +84,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   }
   const canRetryStart = () =>
     !ctx.deps.host.mailHeld?.(sessionId, mailboxHandle) &&
-    !restoredMailNeedsRunningAgent(mailboxHandle)
+    !restoredMailHeld(ctx.deps.host, sessionId, mailboxHandle)
   const retryRefusal = () =>
     !again && !restoredMailNeedsRunningAgent(mailboxHandle)
       ? ctx.deps.escalationAdmission

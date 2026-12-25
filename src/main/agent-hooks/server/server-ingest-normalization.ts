@@ -24,8 +24,7 @@ import {
   isOpenCodeSharedServerPost
 } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
-import type { AgentHookServerTmuxStatus } from './server-tmux-status'
-import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
+import { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 import {
@@ -33,7 +32,7 @@ import {
   type PrefetchedHookScope
 } from './server-hook-transcript-prefetch'
 
-export abstract class AgentHookServerIngestNormalization extends AgentHookServerHookRowFiling {
+export abstract class AgentHookServerIngestNormalization extends AgentHookServerTmuxStatus {
   protected readonly hookTranscriptPrefetch = new ServerHookTranscriptPrefetch()
 
   protected readonly attributionDiagnostics = new AgentHookAttributionDiagnostics()
@@ -160,7 +159,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       })
       retainOpenCodeWriterTopology(event, source, body)
       if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
-        this.kickOpenCodeBinder(source)
+        this.openCodeSessionBinding.kick(source)
       }
       return {
         event,

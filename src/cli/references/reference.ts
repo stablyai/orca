@@ -15,6 +15,7 @@ import {
   getPresentNonBlankRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { printResult } from '../output/command-result-output'
 import {
   assertReferenceWritesSupported,
@@ -27,18 +28,26 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 
 // Older hosts may advertise linked-item deltas without supporting reference.*.
 async function callReference<TResult>(
-  client: HandlerContext['client'],
+  { client, cwd }: HandlerContext,
   method: 'reference.list' | 'reference.find',
-  params: unknown
+  params: { worktree?: string; [key: string]: unknown }
 ): Promise<RuntimeRpcSuccess<TResult>> {
   try {
     return await client.call<TResult>(method, params)
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (!(error instanceof RuntimeClientError)) {
+      throw error
+    }
+    if (error.code === 'method_not_found') {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca host does not support reference commands yet. Update Orca on the execution host.'
       )
+    }
+    // The host sees only the cwd; when workspaces share it, the caller's own workspace decides.
+    if (error.code === 'selector_ambiguous' && params.worktree === 'current') {
+      const worktree = await resolveCurrentWorktreeSelector(cwd, client)
+      return await client.call<TResult>(method, { ...params, worktree })
     }
     throw error
   }
@@ -109,7 +118,7 @@ async function mutateReferences(context: HandlerContext, operation: 'add' | 'rem
     )
   }
   await assertReferenceWritesSupported(client)
-  const before = await callReference<RuntimeReferenceListResult>(client, 'reference.list', target)
+  const before = await callReference<RuntimeReferenceListResult>(context, 'reference.list', target)
   const workspace = before.result.worktree
   const workspaceSelector = workspace.identity
     ? `identity:${workspace.identity.key}`
@@ -154,7 +163,7 @@ async function mutateReferences(context: HandlerContext, operation: 'add' | 'rem
           ...updates
         }))
   }
-  const result = await callReference<RuntimeReferenceListResult>(client, 'reference.list', {
+  const result = await callReference<RuntimeReferenceListResult>(context, 'reference.list', {
     worktree: workspaceSelector
   })
   printResult({ ...result, result: { ...result.result, changes } }, json, () =>
@@ -167,7 +176,7 @@ async function mutateReferences(context: HandlerContext, operation: 'add' | 'rem
 export const REFERENCE_HANDLERS: Record<string, CommandHandler> = {
   'reference list': async (context) => {
     const result = await callReference<RuntimeReferenceListResult>(
-      context.client,
+      context,
       'reference.list',
       workspaceTarget(context)
     )
@@ -190,17 +199,13 @@ export const REFERENCE_HANDLERS: Record<string, CommandHandler> = {
     if (target.worktree && repo) {
       throw new RuntimeClientError('invalid_argument', 'Pass --worktree or --repo, not both.')
     }
-    const result = await callReference<RuntimeReferenceFindResult>(
-      context.client,
-      'reference.find',
-      {
-        query,
-        ...target,
-        repo,
-        includeArchived: context.flags.get('include-archived') === true,
-        limit: getOptionalPositiveIntegerFlag(context.flags, 'limit')
-      }
-    )
+    const result = await callReference<RuntimeReferenceFindResult>(context, 'reference.find', {
+      query,
+      ...target,
+      repo,
+      includeArchived: context.flags.get('include-archived') === true,
+      limit: getOptionalPositiveIntegerFlag(context.flags, 'limit')
+    })
     printResult(result, context.json, formatFind)
   }
 }

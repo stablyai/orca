@@ -70,7 +70,8 @@ export function runStructuralReattachAfterWebgl(
   > &
     Partial<Pick<ReattachPayloadContext, 'ptyId'>>,
   apply: () => Promise<void>,
-  afterRestore: () => Promise<void>
+  afterRestore: () => Promise<void>,
+  afterPresent?: () => Promise<void>
 ): Promise<void> {
   const hasSnapshotDims =
     typeof payload.connectResult?.snapshotCols === 'number' &&
@@ -122,7 +123,8 @@ export function runStructuralReattachAfterWebgl(
     {
       shouldStart: payload.isCurrentReattachPayload,
       shouldRestore: payload.isCurrentReattachPayload,
-      afterRestore
+      afterRestore,
+      afterPresent
     }
   )
 }
