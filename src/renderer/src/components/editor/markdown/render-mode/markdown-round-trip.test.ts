@@ -66,6 +66,9 @@ describe('rich markdown round trip', () => {
   it('keeps a paragraph that starts with a link whose text has a bracketed label', () => {
     const markdown = 'Before\n\n[\\[RFC\\]: Auth](https://x.dev/12)\n\nAfter'
     expect(roundTripMarkdown(markdown)).toBe(markdown)
+    expect(
+      roundTripMarkdown('Before\n\n[\\[RFC\\] Auth [v2]: login](https://x.dev/12)\n\nAfter')
+    ).toBe('Before\n\n[\\[RFC\\] Auth \\[v2\\]: login](https://x.dev/12)\n\nAfter')
   })
 
   it('keeps a checklist example inside inline code as text', () => {
