@@ -21,7 +21,7 @@ import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime
 import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { TerminalDeliveryRecheck } from '../../../terminal/wait/terminal-delivery-recheck'
-import type { ObservedAgentStatusPaneIdentity } from '../../../../ipc/agent-hooks/agent-status-ipc-boundary'
+import type { ObservedAgentStatusPaneIdentity } from '../../../../agent-hooks/observations/agent-status-ipc-boundary'
 import type { PaneAgentIdentity } from '../../../../agent-hooks/server/pane-agent-identity'
 import type { PtyPaneKeys } from '../../../terminal/identity/pty-pane-keys'
 import type { TuiIdleEvidenceSource } from '../../../terminal/wait/tui-idle-evidence-source'

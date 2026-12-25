@@ -16,7 +16,7 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { ClaudeAgentTeamsService } from '../agent-teams/claude-agent-teams-service'
-import type { PrepareClaudeAuth } from '../../../ipc/pty/host-env/types'
+import type { PrepareClaudeAuth } from '../../../pty/host-env/types'
 
 type LeaderLaunch = { env: Record<string, string>; envToDelete: string[] }
 
