@@ -18,7 +18,7 @@ import {
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
-import { turnPickedByPerson } from './journal-sql-turn-pick'
+import { turnPickedByPerson } from './journal-sql-turn-picked-by-person'
 import {
   consumeJournalCutRow,
   hasPendingJournalSubmission,
