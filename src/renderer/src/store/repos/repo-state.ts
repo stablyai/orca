@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
@@ -81,6 +82,7 @@ export type RepoUpdate = Partial<
   externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
   hiddenAt?: Repo['hiddenAt'] | null
   ghAccount?: GhAccountBinding | null
+  claudeAccount?: ClaudeAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   browserProfileId?: string | null
   /** The import list the write started from, so main applies only its change. */
@@ -112,8 +114,7 @@ export type FolderWorkspaceUpdates = Partial<
     | 'lastActivityAt'
     | 'diffComments'
   >
-> &
-  WorkspaceAttachmentMutation
+> & { claudeAccount?: FolderWorkspace['claudeAccount'] | null } & WorkspaceAttachmentMutation
 
 export type NestedRepoScanControls = {
   scanId?: string

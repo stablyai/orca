@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
@@ -57,6 +58,8 @@ export type StructuredAgentAccountHomeRequest = {
   workspacePath: (() => Promise<string>) | null
   /** The permission mode a new chat starts in, when it names one. */
   permissionMode?: string
+  /** Claude: the chat's own saved account, which wins over its project's. */
+  claudeAccount?: ClaudeAccountBinding | null
 }
 
 /** What resolving an account may ask of the runtime around it. */

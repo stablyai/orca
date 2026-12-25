@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 import {
   agentSessionRefusalError,
   isAgentSessionRefusalError
@@ -40,6 +41,8 @@ export type StructuredAgentSessionCreateIntentInput = {
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+  /** Claude: the saved account this new chat runs on in place of its project's. */
+  claudeAccount?: ClaudeAccountBinding
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

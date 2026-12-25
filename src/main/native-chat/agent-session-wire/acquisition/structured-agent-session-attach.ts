@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
 import type { NativeCopyOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
@@ -66,6 +67,8 @@ export type AgentSessionAttachParams = {
     conversationName?: string
   }
   options?: Readonly<Record<string, string>>
+  /** Claude on this host: the chat's own saved account, founded with the record. */
+  claudeAccount?: ClaudeAccountBinding
   /** Exclude tab placement from conversation identity/fingerprints. */
   surfaceTabId?: string
   /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
@@ -101,6 +104,8 @@ export function attachFingerprintFields(params: AgentSessionAttachParams): Recor
     provider: params.provider,
     agent: params.agent,
     accountHome: params.accountHome,
+    // Absent keeps fingerprints of attaches without a chat account unchanged.
+    ...(params.claudeAccount ? { claudeAccount: params.claudeAccount } : {}),
     runtimeKind: params.runtimeKind,
     providerHandle: params.providerHandle,
     // Adoption changes identity; transcript location is transient and excluded.
@@ -242,6 +247,7 @@ export function reserveRequestFor(input: {
     location: params.location,
     provider: params.provider,
     accountHome: params.accountHome,
+    ...(params.claudeAccount ? { claudeAccount: params.claudeAccount } : {}),
     ...(params.options ? { options: params.options, models: input.models } : {}),
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId
       ? { surfaceTabId: params.surfaceTabId }

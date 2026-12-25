@@ -40,6 +40,11 @@ export function registerClaudeAccountIpcHandlers(
       )
   )
   ipc.handle(
+    'claudeAccounts:setHistoryIsolated',
+    (_event, args: { accountId: string; isolated: boolean }) =>
+      claudeAccounts.setHistoryIsolated(args.accountId, args.isolated === true)
+  )
+  ipc.handle(
     'claudeAccounts:select',
     (_event, args: { accountId: string | null } & ClaudeAccountSelectionTarget) =>
       args.runtime

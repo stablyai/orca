@@ -5,6 +5,7 @@ import {
   type AgentSessionAgentSwitchFailure,
   type AgentSessionAttachmentProblem
 } from './agent-session-failure-details'
+import { CLAUDE_ACCOUNT_FAILURE_KINDS } from './agent-session-claude-account-failure-kinds'
 import type { AgentSessionAccountKind } from './agent-session-availability'
 import {
   readAgentSessionArgumentProblem,
@@ -48,8 +49,7 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'managedAccountUnsupported',
   'launchFolderMissing',
   'historyInOtherAccount',
-  'claudeAccountFolderMissing',
-  'claudeAccountSetupFailed',
+  ...CLAUDE_ACCOUNT_FAILURE_KINDS,
   /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
   'codexSystemHomeMissing',
   'agentCommandNotRunnable',

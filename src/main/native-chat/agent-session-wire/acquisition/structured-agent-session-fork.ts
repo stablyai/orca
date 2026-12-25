@@ -14,6 +14,7 @@ import { isAgentSessionRefusalError } from '../../../../shared/agent-session/fai
 import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
+import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
 
 export async function prepareStructuredAgentSessionFork(
   input: StructuredAgentSessionForkInput
@@ -32,6 +33,7 @@ export async function prepareStructuredAgentSessionFork(
     fail,
     throughItemId
   } = await admitStructuredAgentSessionFork(input)
+  const claudeAccount = input.agent === record.provider ? sessionClaudeAccountBinding(record) : null
   // The fork mark comes from the record's forkedFrom, so the name stays the source's own.
   const title = normalizeAgentSessionConversationName(
     agentSessionRecordShownName(host.deps.store, record) || defaultAgentChatLabel(input.agent)
@@ -48,7 +50,9 @@ export async function prepareStructuredAgentSessionFork(
         ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: record.permissionMode }
         : {})
     },
-    ...(record.launchArgs ? { launchArgs: record.launchArgs } : {})
+    ...(record.launchArgs ? { launchArgs: record.launchArgs } : {}),
+    // A fork continues the source's history, so it stays on the source chat's account.
+    ...(claudeAccount ? { claudeAccount } : {})
   }
   const fork = (prepared: JournalSqlForkCopy) => ({
     sessionId: record.sessionId,

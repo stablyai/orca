@@ -202,7 +202,10 @@ export class StructuredSessionCreates {
       ? (await this.host.workspaces.resolveFileTarget(input.worktree)).worktree.path
       : ''
     const permissionMode = options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
-    const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
+    const selectedAccountHome = await resolveAccountHome(
+      { launchEnv, location, claudeAccount: input.claudeAccount },
+      permissionMode
+    )
     // Adoption pins the transcript's actual account home; fresh-create defaults may open a blank conversation under the old name.
     const adoption =
       resumeFrom && transcriptImport
@@ -235,6 +238,7 @@ export class StructuredSessionCreates {
       provider: input.agent,
       agent: input.agent,
       accountHome: adoption ? adoption.accountHome : selectedAccountHome,
+      ...(input.claudeAccount ? { claudeAccount: input.claudeAccount } : {}),
       ...(options ? { options } : {}),
       ...(input.resumeFrom && adoption
         ? {

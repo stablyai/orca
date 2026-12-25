@@ -16,10 +16,11 @@ import {
 } from '../termination/structured-agent-session-idle-sweep'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
-  agentSessionAccountHomesEqual,
-  type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+  childLaunchAccount,
+  launchedUnderOtherAccount
+} from './structured-agent-session-child-launch-account'
 import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-reset'
 
 type OutgrownChildReading = Pick<
@@ -76,35 +77,6 @@ function picksNewLaunchModel(
   return body !== null && requiresModelTransitionRestart(next)
 }
 
-/** Loop-free while a start launches under the account `current` reads; a read that throws is no
- *  answer, so unreadable account evidence replaces nothing. In one home, the account key a start
- *  would record now tells accounts apart (agy swaps its one login there). */
-export async function launchedUnderOtherAccount(
-  child: OutgrownChildReading['child'],
-  current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
-  currentKey: (() => string | null) | undefined,
-  authRetired?: () => boolean,
-  keepChild?: boolean
-): Promise<boolean> {
-  if (!child || child.phase === 'starting' || child.close) {
-    return false
-  }
-  if (authRetired?.() === true) {
-    return true
-  }
-  if (keepChild) {
-    return false
-  }
-  if (child.accountHome && current) {
-    const home = await current().catch(() => null)
-    if (home !== null && !agentSessionAccountHomesEqual(home, child.accountHome)) {
-      return true
-    }
-  }
-  const key = child.accountKey === undefined ? null : (currentKey?.() ?? null)
-  return key !== null && key !== child.accountKey
-}
-
 /** The bot's tools changed since this child launched; a start reads them again. */
 async function launchedWithOtherTools(
   child: OutgrownChildReading['child'],
@@ -146,6 +118,10 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
     launchCliOutdated?: () => Promise<boolean>
+    /** The chat's own account pick made since the last send; a picked account replaces the agent
+     *  even while it owes work, so no prompt after the pick runs on the old account. It stays
+     *  pending until the agent is known to run on the picked account. */
+    accountRepick?: { pending: () => boolean; settle: () => void }
     runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
@@ -209,6 +185,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     )
     return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
   }
+  const repicked = deps.accountRepick?.pending() === true
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
     launchFence: deps.runLaunchFence,
@@ -234,7 +211,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
                     deps.launchAccountHome,
                     deps.launchAccountKey,
                     deps.launchAuthRetired,
-                    deps.keepChild
+                    // A person's own pick outranks keeping the agent on its account.
+                    deps.keepChild && !repicked
                   ))
                 ? 'account'
                 : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
@@ -242,6 +220,30 @@ export async function retireOutgrownStructuredAgentSessionChild(
                   : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
                     ? 'cli-upgrade'
                     : null
+  // The pick applies whatever reason came first, so a spent old account cannot keep the agent.
+  const repickApplies =
+    repicked &&
+    (reason === 'account' ||
+      (reason !== null &&
+        (await launchedUnderOtherAccount(
+          session.child,
+          deps.launchAccountHome,
+          deps.launchAccountKey,
+          deps.launchAuthSwitched
+        ))))
+  // Only proof settles it: a reattached child still starting may turn out to run on the old account.
+  if (
+    repicked &&
+    !repickApplies &&
+    (await childLaunchAccount(
+      session.child,
+      deps.launchAccountHome,
+      deps.launchAccountKey,
+      deps.launchAuthRetired
+    )) === 'same'
+  ) {
+    deps.accountRepick?.settle()
+  }
   if (reason === null) {
     return 'current'
   }
@@ -264,17 +266,26 @@ export async function retireOutgrownStructuredAgentSessionChild(
       ? deps.work.childWorkOpen()
       : !canDropNonAgentChildWork && (deps.work.nonAgentChildWorkOpen ?? deps.work.childWorkOpen)()
   const owes = () =>
-    structuredAgentSessionChildHasOpenWork(
+    !repickApplies &&
+    (structuredAgentSessionChildHasOpenWork(
       { ...deps.work, childWorkOpen: childWorkBlocks },
       work
     ) ||
-    (!spentAccount &&
-      structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+      (!spentAccount &&
+        structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())))
   if (owes()) {
     return 'deferred'
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
+  if (repickApplies) {
+    // The pick cuts owed work, so writes since the read do not keep the old agent.
+    await stopOutgrown(sessionId, deps, () => session.child === child && !child.close)
+    if (session.child !== child || child.close) {
+      deps.accountRepick?.settle()
+    }
+    return session.child === child ? 'deferred' : 'retired'
+  }
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
   return session.child === child ? 'deferred' : 'retired'

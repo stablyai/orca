@@ -26,6 +26,13 @@ export type AgentSessionOptionsResult = {
    *  Separate from canSwitchAccount, which older phones offer for any agent. */
   canSwitchAntigravityAccount?: boolean
   accountUsage?: true
+  /** Claude on this host: the saved account the chat runs on; null is System default. Absent from
+   *  older hosts and other agents. */
+  claudeAccountId?: string | null
+  /** Claude on this host, where a chat can take an account of its own: the one it chose (null:
+   *  it follows its project's, group's or the selected account) and whether it holds a
+   *  conversation, which only accounts sharing history can resume. Absent: no per-chat choice. */
+  claudeChatAccount?: { chosen: string | null; hasConversation: boolean }
   /** Fresh host observation; absent means an older host or unknown conversation. */
   sessionNeverStarted?: boolean
   /** Saved conversation on this execution host, resolved from the record's own account store. */

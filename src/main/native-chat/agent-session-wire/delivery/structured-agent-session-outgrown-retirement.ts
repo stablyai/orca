@@ -7,8 +7,8 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
+import { launchedUnderOtherAccount } from '../recovery/structured-agent-session-child-launch-account'
 import {
-  launchedUnderOtherAccount,
   retireOutgrownStructuredAgentSessionChild,
   structuredAgentSessionChildOwesWork,
   type OutgrownAccountSwitchOutcome
@@ -97,6 +97,32 @@ export function structuredAgentSessionChildOnOtherAccount(
   )
 }
 
+/** The chat's own account pick, read once per pass from its record: settling clears only that
+ *  pick, so one made while the pass ran still replaces the agent. */
+function durableAccountRepick(
+  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger'>,
+  sessionId: string
+): RetirementDeps['accountRepick'] {
+  const mark = deps.store.getRecord(sessionId)?.claudeAccountRepick
+  return {
+    pending: () => typeof mark === 'number',
+    settle: () => {
+      if (typeof mark !== 'number') {
+        return
+      }
+      deps.store
+        .updateRecord(sessionId, { kind: 'claude-account-repick-settled', pick: mark })
+        .catch((error: unknown) =>
+          deps.logger.warn('settling an account pick failed', {
+            scope: 'outgrown-child',
+            sessionId,
+            error
+          })
+        )
+    }
+  }
+}
+
 export function createStructuredAgentSessionOutgrownRetirement(input: {
   deps: StructuredAgentSessionHostDeps
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -144,6 +170,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return input.stopOutgrownAgent(sessionId, onlyIf)
       },
       ...childAccountReads(deps, sessionId),
+      ...(committed ? {} : { accountRepick: durableAccountRepick(deps, sessionId) }),
       runLaunchFence: session?.child
         ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)
         : undefined,

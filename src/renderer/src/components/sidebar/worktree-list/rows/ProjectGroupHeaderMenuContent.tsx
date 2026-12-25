@@ -13,6 +13,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderProjectGroupRefreshHandler } from './project-group-folder-refresh'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
+import { ProjectGroupClaudeAccountSubmenu } from './ProjectGroupClaudeAccountSubmenu'
 
 export function ProjectGroupHeaderMenuContent({
   groupId,
@@ -83,6 +84,7 @@ export function ProjectGroupHeaderMenuContent({
       onClick={stopRepoHeaderMenuEvent}
       onKeyDown={stopRepoHeaderMenuEvent}
     >
+      <ProjectGroupClaudeAccountSubmenu groupId={groupId} hostId={hostId} />
       {canUpgradeToMultiRepo ? (
         <DropdownMenuItem onSelect={handleUpgrade}>
           <Layers className="size-3.5" />

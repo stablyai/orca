@@ -135,26 +135,30 @@ export class ClaudeRuntimeAuthService {
     })
   }
 
+  /** strict (host only) sets the account up again without trusting its earlier setup. */
   async prepareAccountFolder(
     accountId: string,
-    target: ClaudeAccountSelectionTarget
+    target: ClaudeAccountSelectionTarget,
+    strict = false
   ): Promise<ClaudeAccountFolder> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      const home = await this.router.prepareAccount(accountId)
+      const home = await this.router.prepareAccount(accountId, strict ? 'strict' : 'setup')
       return { configDir: home, readPath: home }
     }
     const home = await wsl.router.prepareAccount(wsl.distro, accountId)
     return { configDir: home, readPath: toWindowsWslPath(home, wsl.distro) }
   }
 
+  /** `onDeleted` forgets the saved account once its folder is gone. */
   async removeAccountFolder(
     accountId: string,
-    target: ClaudeAccountSelectionTarget
+    target: ClaudeAccountSelectionTarget,
+    onDeleted?: () => void
   ): Promise<void> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.router.removeAccount(accountId)
+      await this.router.removeAccount(accountId, onDeleted)
       return
     }
     // Deleted distros must not block account removal.
@@ -164,6 +168,7 @@ export class ClaudeRuntimeAuthService {
         error
       )
     })
+    onDeleted?.()
   }
 
   /** Install skills and plugins in System default so accounts can share them. */

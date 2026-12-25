@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 /** Evaluate reservation identity/replay/CAS without I/O; commit applies the winning record and operation row in one store transaction. */
 
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -57,6 +58,8 @@ export type AgentSessionReserveRequest = {
   location: AgentSessionExecutionLocation
   provider: StructuredAgentId
   accountHome: AgentSessionAccountHome
+  /** Claude: the chat's own saved account, written only when a new record is founded. */
+  claudeAccount?: ClaudeAccountBinding
   /** Arguments pinned on first reservation so owner replacement repeats the same launch. */
   launchArgs?: AgentSessionLaunchArgs
   /** Current launch input validated here but never written to the durable record. */

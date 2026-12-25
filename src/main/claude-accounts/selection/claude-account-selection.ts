@@ -32,6 +32,7 @@ import {
   claudeSelectionApplier,
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
+import { settingsWithoutClaudeAccount } from './settings-without-claude-account'
 import {
   resolveObservedClaudeFolderSummary,
   savedClaudeManagedAccountSummary
@@ -172,20 +173,21 @@ export class ClaudeAccountSelection {
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
     this.selectionApplied(wasSelected ? 'moved' : 'unchanged')
+    let folderDeleted = false
     try {
-      await this.runtimeAuth.removeAccountFolder(accountId, target)
+      await this.runtimeAuth.removeAccountFolder(accountId, target, () => {
+        folderDeleted = true
+        this.rateLimits.deleteAccountReadings?.('claude', accountId)
+        this.saveSettings(settingsWithoutClaudeAccount(this.store.getSettings(), accountId))
+      })
     } catch (error) {
+      if (folderDeleted) {
+        throw error
+      }
       console.warn('[claude-accounts] Could not delete the account folder:', error)
       throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
     }
-    const { claudeManagedAccounts, managedAccountDisplayNames: display } = this.store.getSettings()
-    const accounts = claudeManagedAccounts.filter((entry) => entry.id !== accountId)
-    const names = withManagedAccountDisplayName(display, 'claude', accountId, null)
-    this.rateLimits.deleteAccountReadings?.('claude', accountId)
-    this.saveSettings({
-      claudeManagedAccounts: accounts,
-      ...(names ? { managedAccountDisplayNames: names } : {})
-    })
+    const accounts = this.store.getSettings().claudeManagedAccounts
     this.rateLimits.evictInactiveClaudeCache(accountId)
     const { router } = this.runtimeAuth
     const toH = (a: ClaudeManagedAccount) => ({

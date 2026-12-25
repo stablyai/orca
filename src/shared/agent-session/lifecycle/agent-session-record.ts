@@ -44,11 +44,11 @@ import {
   type AgentSessionLaunchedAccount
 } from './accounts/agent-session-account-home'
 
+import type { AgentSessionSwitchAndAccountFields } from './accounts/agent-session-account-fields'
 import type { AgentSessionRunPlacement } from './agent-session-run-placement'
 import {
   hasValidOptionalProviderSwitchFields,
-  isAgentSessionOptions,
-  type AgentSessionProviderSwitchFields
+  isAgentSessionOptions
 } from './provider-switch/agent-session-provider-switch'
 import { isRecord } from '../../validation/record'
 export { isAgentSessionOptions }
@@ -125,7 +125,7 @@ export type AgentSessionLease = {
 export type AgentSessionBotContextKeys = Partial<
   Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns' | 'readThrough', string>
 >
-export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
+export type AgentSessionRecord = AgentSessionSwitchAndAccountFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
   location: AgentSessionExecutionLocation
@@ -140,8 +140,6 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** Where the last run started (in this app or under which daemon start); read through
    *  `agentSessionRunPlacement`, which drops a malformed one. */
   lastRunPlacement?: AgentSessionRunPlacement
-  /** Optional host-written construction observation; checked independently of record readability. */
-  acquiredAccount?: unknown
   /** Initial launch directory in host path syntax. Floating sessions resume here; worktree/folder IDs resolve their durable location. */
   launchDirectory?: string
   /** Provider options the user chose, replayed whenever a new owner starts the session. */

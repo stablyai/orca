@@ -38,6 +38,7 @@ export function mergeWorktree(
       : {}),
     ...recordedFields(meta, ['instanceId']),
     repoId,
+    ...(meta?.claudeAccount ? { claudeAccount: meta.claudeAccount } : {}),
     ...recordedFields(meta, [
       'projectId',
       'hostId',

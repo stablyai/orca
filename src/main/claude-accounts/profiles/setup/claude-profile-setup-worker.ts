@@ -17,6 +17,7 @@ export type ClaudeProfileSetupJob = {
   skipManagedHooks?: boolean
   resumeHooksOnly?: boolean
   claudeVersion: string | undefined
+  historyIsolated?: boolean
   windowsHookHelperBlocked?: boolean
 }
 

@@ -7,6 +7,7 @@ import type {
   ArchiveHookSkipped
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
+import { sanitizeClaudeAccountUpdate } from '../../../shared/agent-accounts/claude/claude-account-binding'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
@@ -77,6 +78,7 @@ export function registerFolderWorkspaceHandlers(
         'invalid_folder_workspace_update_args'
       )
       const existing = store.getFolderWorkspace(args.folderWorkspaceId)
+      sanitizeClaudeAccountUpdate(args.updates)
       const ref = { folderWorkspaceId: args.folderWorkspaceId }
       if (
         existing &&

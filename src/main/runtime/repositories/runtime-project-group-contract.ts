@@ -50,6 +50,5 @@ export type FolderWorkspaceUpdates = Partial<
     | 'lastActivityAt'
     | 'diffComments'
   >
-> &
-  WorkspaceAttachmentMutation &
+> & { claudeAccount?: FolderWorkspace['claudeAccount'] | null } & WorkspaceAttachmentMutation &
   DiffCommentBaseMutation

@@ -137,6 +137,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         ...(params.tabId ? { tabId: params.tabId } : {}),
         ...(params.optionsMode ? { optionsMode: params.optionsMode } : {}),
         ...(params.options ? { options: params.options } : {}),
+        ...(params.claudeAccount ? { claudeAccount: params.claudeAccount } : {}),
         ...(params.firstMessage ? { firstMessage: params.firstMessage } : {}),
         atRest: Boolean(
           params.forkFrom ||

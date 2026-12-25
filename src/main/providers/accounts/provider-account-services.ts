@@ -7,6 +7,7 @@ import {
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
+import { installClaudeStoreBindingLookup } from '../../claude-accounts/selection/claude-store-binding-lookup'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
@@ -19,9 +20,8 @@ import { resolveKimiHome } from '../../kimi/kimi-runtime-home'
 import { resolveLocalAccountUsageTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/providers/codex/codex-rate-limit-wsl-home-gate'
 import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/service/account-runtime-target-sync'
+import { resolveInactiveClaudeAccounts } from '../../rate-limits/inactive-claude-accounts'
 import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-accounts'
-import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
@@ -105,6 +105,7 @@ export function createProviderAccountServices(
     }
   })
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
+  installClaudeStoreBindingLookup(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
   claudeAccounts.onSelectionApplied((committed) => {
@@ -291,21 +292,9 @@ export function createProviderAccountServices(
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
-  rateLimits.setInactiveClaudeAccountsResolver(() => {
-    const settings = store.getSettings()
-    const selection = normalizeClaudeRuntimeSelection(settings)
-    const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
-    const inactive = settings.claudeManagedAccounts
-      .filter((account) => !activeIds.has(account.id))
-      .map((account) => ({
-        id: account.id,
-        managedAuthRuntime: account.managedAuthRuntime,
-        wslDistro: account.wslDistro,
-        wslLinuxAuthPath: account.wslLinuxAuthPath
-      }))
-    // System default has no saved id, so it is read under its own key while a saved host account is selected.
-    return selection.host ? [...inactive, { id: HOST_SYSTEM_DEFAULT_USAGE_IDS.claude }] : inactive
-  })
+  rateLimits.setInactiveClaudeAccountsResolver(() =>
+    resolveInactiveClaudeAccounts(store.getSettings(), rateLimits.claudeFetchRuntime())
+  )
   rateLimits.setInactiveCodexAccountsResolver(() =>
     resolveInactiveCodexAccounts(store.getSettings(), (account) =>
       codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)

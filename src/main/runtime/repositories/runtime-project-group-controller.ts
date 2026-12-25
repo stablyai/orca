@@ -4,6 +4,7 @@ import type {
   RuntimeProjectGroupDependencies,
   FolderWorkspaceUpdates
 } from './runtime-project-group-contract'
+import { sanitizeClaudeAccountUpdate } from '../../../shared/agent-accounts/claude/claude-account-binding'
 export type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
@@ -257,6 +258,7 @@ export class RuntimeProjectGroupController {
     updates: FolderWorkspaceUpdates,
     options: FolderWorkspaceMutationOptions = {}
   ): Promise<FolderWorkspace | null> {
+    sanitizeClaudeAccountUpdate(updates)
     const store = this.deps.getStore()
     if (!store?.updateFolderWorkspace) {
       throw new Error('runtime_unavailable')

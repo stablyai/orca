@@ -1,3 +1,7 @@
+import {
+  sanitizeClaudeAccountUpdate,
+  type ClaudeAccountBinding
+} from '../../../shared/agent-accounts/claude/claude-account-binding'
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
@@ -79,6 +83,7 @@ export function registerRepoUpdateHandler(
             | null
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
+          claudeAccount?: ClaudeAccountBinding | null
           browserProfileId?: string | null
           importedExternalWorktreePathsBase?: string[]
           forgottenWorktreePathsRestore?: string[]
@@ -110,17 +115,14 @@ export function registerRepoUpdateHandler(
       }
       // Null clears the binding; malformed values must not become account selections.
       if ('ghAccount' in updates) {
-        if (updates.ghAccount == null) {
-          updates.ghAccount = null
+        const normalized = normalizeGhAccountBinding(updates.ghAccount)
+        if (normalized || updates.ghAccount == null) {
+          updates.ghAccount = normalized
         } else {
-          const normalized = normalizeGhAccountBinding(updates.ghAccount)
-          if (!normalized) {
-            delete updates.ghAccount
-          } else {
-            updates.ghAccount = normalized
-          }
+          delete updates.ghAccount
         }
       }
+      sanitizeClaudeAccountUpdate(updates)
       // Worktree materialization trims each path; reject malformed arrays at the IPC boundary.
       if ('symlinkPaths' in updates && updates.symlinkPaths !== undefined) {
         const v = updates.symlinkPaths as unknown

@@ -3,7 +3,13 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
+import {
+  claudeBoundHomeAsync,
+  claudeRoutedHomeAsync
+} from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
+import { claudeAccountBindingUnavailable } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
+import { installedClaudeLaunchBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import {
   resolveOrcaManagedCodexHomePath,
@@ -18,6 +24,10 @@ import { join } from 'node:path'
 export type StructuredClaudeAccountHomeDeps = {
   launchEnv: NodeJS.ProcessEnv
   wslDistro: string | null
+  /** The chat's workspace; its project's bound account wins over the selection. */
+  workspaceId?: string
+  /** The chat's own account, which wins over its project's. */
+  sessionAccount?: ClaudeAccountBinding | null
   /** `identity` names the selected account before its folder exists; the default checks availability. */
   purpose?: 'identity'
   getClaudeConfigDirectory: (
@@ -28,6 +38,23 @@ export type StructuredClaudeAccountHomeDeps = {
 export async function resolveStructuredClaudeAccountHomePath(
   deps: StructuredClaudeAccountHomeDeps
 ): Promise<string> {
+  // Why host only: bindings name host accounts; a WSL chat follows its lane's selection, as its
+  // terminals do.
+  const binding = deps.wslDistro
+    ? null
+    : installedClaudeLaunchBinding(deps.workspaceId, deps.sessionAccount)
+  if (binding) {
+    const bound = getClaudeProfileRouter()
+    // Why throw: following the selection would run another account.
+    if (!bound) {
+      throw claudeAccountBindingUnavailable()
+    }
+    return claudeBoundHomeAsync(
+      bound,
+      binding,
+      deps.purpose === 'identity' ? 'identity' : 'checked'
+    )
+  }
   // Why only an account: System default keeps the launch-env and configured homes below.
   const router = deps.wslDistro ? undefined : getClaudeProfileRouter()
   const accountHome = router

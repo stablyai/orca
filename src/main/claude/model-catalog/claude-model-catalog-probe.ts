@@ -1,3 +1,4 @@
+import type { ClaudeStructuredLaunchPartDeps } from '../structured/launch/claude-structured-launch-part-deps'
 import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -24,10 +25,7 @@ import {
   envWithPathRelativeTo,
   catalogListingDirectory
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import {
-  resolveClaudeStructuredInvocation,
-  type ClaudeStructuredLaunchPartDeps
-} from '../structured/launch/claude-structured-launch-resolution'
+import { resolveClaudeStructuredInvocation } from '../structured/launch/claude-structured-launch-resolution'
 import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
 import {
   resolveClaudeChildEnvSources,

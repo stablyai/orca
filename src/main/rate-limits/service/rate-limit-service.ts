@@ -65,6 +65,11 @@ export class RateLimitService {
     return this.parts.publisher.onStateChange(listener)
   }
 
+  /** Which lane the live Claude meter reads. */
+  claudeFetchRuntime(): 'host' | 'wsl' {
+    return this.parts.claude.target.runtime
+  }
+
   onUsageChange(...args: Args<Parts['publisher']['deltas'], 'subscribe'>) {
     return this.parts.publisher.deltas.subscribe(...args)
   }

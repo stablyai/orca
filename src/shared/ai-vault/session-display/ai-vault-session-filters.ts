@@ -27,6 +27,10 @@ import {
 } from '../contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { sessionPreviewSearchText } from './ai-vault-session-display'
+import {
+  matchesAiVaultClaudeAccountFilter,
+  type AiVaultClaudeAccountFilter
+} from './ai-vault-session-claude-account'
 
 // Truly empty only: preview-inferred turns and queued/subagent recovery content keep lost conversations visible.
 export function isAiVaultSessionEmpty(session: AiVaultSession): boolean {
@@ -53,6 +57,10 @@ export type AiVaultSessionFilterState = {
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
   projectLabelByKey?: ReadonlyMap<string, string>
   hideEmptySessions: boolean
+  /** Absent lists every account; see AiVaultClaudeAccountFilter. */
+  claudeAccount?: AiVaultClaudeAccountFilter
+  /** Saved accounts with separate history: a row with no account yet in their folder is theirs. */
+  isolatedClaudeAccountIds?: ReadonlySet<string>
 }
 
 export type AiVaultSessionGroup = {
@@ -91,7 +99,14 @@ export function filterAiVaultSessions(
   )
 
   const filtered = sessions.filter((session) => {
-    if (!agentSet.has(session.agent)) {
+    if (
+      !agentSet.has(session.agent) ||
+      !matchesAiVaultClaudeAccountFilter(
+        session,
+        filters.claudeAccount,
+        filters.isolatedClaudeAccountIds
+      )
+    ) {
       return false
     }
     if (filters.hideEmptySessions && isAiVaultSessionEmpty(session)) {

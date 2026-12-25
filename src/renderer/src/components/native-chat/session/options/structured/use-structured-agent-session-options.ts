@@ -210,8 +210,14 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   return {
     conversationCommands: support?.commands,
     compactInstructions: support?.compactInstructions === true,
+    account: {
+      accountUsage: support?.accountUsage,
+      claudeAccountId: support?.claudeAccountId,
+      claudeChatAccount: support?.claudeChatAccount,
+      /** Reads the chat's options again, as after its account changed. */
+      rereadOptions
+    },
     /** Absent unless this host and session can change the goal. */
-    accountUsage: support?.accountUsage,
     threadGoal: support?.threadGoal,
     /** A goal only the agent's own `/goal` changes; absent from a host that predates it. */
     reportedThreadGoal: support?.reportedThreadGoal,

@@ -11,7 +11,6 @@ import {
 } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { isWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import {
   resolvePlainTerminalWorkspace,
@@ -33,6 +32,7 @@ import {
 } from '../../../../shared/shell/launch/windows-terminal-shell'
 import { isGitBashAvailableAsync } from '../../../pty/shell-startup/git-bash'
 import { getCodexSelectionTargetForPty } from './codex-home'
+import type { PtySpawnStartupTarget } from './pty-spawn-startup-target'
 import { probeLocalStartupCwdDirectory } from './startup-cwd-directory-exists'
 
 // Window runtime comes from the renderer; host runtime comes from persistence.
@@ -45,23 +45,6 @@ export type PtySpawnProjectRuntimeSource =
       connectionId?: string | null
       tabId?: string
     }
-
-export type PtySpawnStartupTarget = {
-  cwd: string | undefined
-  /** Already proven to exist by the WSL probe. */
-  prevalidatedCwd?: string
-  startupCwdFallback?: StartupCwdFallback
-  correctStartupCwd?: string
-  /** The cwd before any fallback; a reattach keeps it as the saved start folder. */
-  requestedCwd: string | undefined
-  terminalRuntimeOptions: LocalWindowsTerminalRuntimeOptions
-  expectedWslDistro: string | null
-  codexSelectionTarget: CodexAccountSelectionTarget
-  /** Resolved once for local Windows Git Bash spawns so later spawn steps reuse it. */
-  gitBashAvailable?: boolean
-  /** Set when this hold read the running list: the provider hold reuses that read, not another spawn's. */
-  wslHoldReadAnchor?: number
-}
 
 type PtySpawnStartupArgs = {
   worktreeId: string | undefined
@@ -195,7 +178,10 @@ export async function resolvePtySpawnStartupTarget(
     expectedWslDistro,
     ...(gitBashAvailable === undefined ? {} : { gitBashAvailable }),
     ...(wslHoldReadAnchor === undefined ? {} : { wslHoldReadAnchor }),
-    codexSelectionTarget
+    codexSelectionTarget,
+    claudeSelectionTarget: expectedWslDistro
+      ? { runtime: 'wsl', wslDistro: expectedWslDistro }
+      : codexSelectionTarget
   }
 }
 

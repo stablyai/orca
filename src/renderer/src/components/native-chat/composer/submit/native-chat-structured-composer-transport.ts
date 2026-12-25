@@ -1,3 +1,4 @@
+import type { NativeChatClaudeChatAccountControl } from '../controls/use-native-chat-claude-chat-account'
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import type { CaptureStructuredAgentSessionPresentation } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
@@ -76,6 +77,10 @@ export type NativeChatStructuredComposerTransport = {
   sideChat?: NativeChatSideChat
   /** Present only where the host can read this chat's Codex account usage. */
   accountUsage?: { open: () => void }
+  /** Claude: the saved account this chat runs on (null: System default); absent when unknown. */
+  claudeAccountId?: string | null
+  /** Claude on this computer: this chat's own account, apart from its project's default. */
+  claudeChatAccount?: NativeChatClaudeChatAccountControl
   /** Present only where the host manages this agent's MCP servers; `/mcp` opens Orca's MCP tray. */
   mcpPanel?: NativeChatMcpTrayState & { agent: string; agentLabel: string }
   /** Present only where this chat can fork; `run` answers with a notice when it didn't fork. */

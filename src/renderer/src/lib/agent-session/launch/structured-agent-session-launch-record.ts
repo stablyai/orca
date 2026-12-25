@@ -1,3 +1,7 @@
+import {
+  normalizeClaudeAccountBinding,
+  type ClaudeAccountBinding
+} from '../../../../../shared/agent-accounts/claude/claude-account-binding'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isAgentSessionOptions } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { SendBodyStructure } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
@@ -11,6 +15,7 @@ import type {
   StructuredAgentSessionResumeSource
 } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
+import { launchClaudeAccount, takesLaunchClaudeAccount } from './structured-launch-claude-account'
 
 export type StructuredAgentLaunchPersistedLifecycle = 'pending' | 'visibility-unknown' | 'failed'
 
@@ -63,6 +68,9 @@ export type StructuredAgentLaunchPersistedRecord = {
   explicitLaunchOptions?: Readonly<Record<string, string>>
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  claudeAccount?: ClaudeAccountBinding
+  /** The chat's account picked before create was prepared; a reload hands it back to the picker. */
+  pendingClaudeAccount?: ClaudeAccountBinding
   createMessageSupport?: boolean
   /** A paired server's reported seed, which this machine cannot re-derive after a reload. */
   seedOptions?: Readonly<Record<string, string>>
@@ -76,6 +84,11 @@ export function structuredAgentLaunchRecordFor(
 ): StructuredAgentLaunchPersistedRecord {
   const { envelope, resumeFrom, forkFrom, tabId, firstMessage, optionsMode, options } =
     intent.params
+  const { claudeAccount } = intent.params
+  const pendingClaudeAccount =
+    !intent.createPrepared && takesLaunchClaudeAccount(intent)
+      ? launchClaudeAccount(intent.sessionId)
+      : undefined
   // A local launch re-reads this machine's settings on reload; only a paired server's seed is kept.
   const pairedSeed = intent.target.kind === 'local' ? undefined : intent.seedOptions
   return {
@@ -93,6 +106,8 @@ export function structuredAgentLaunchRecordFor(
     ...(firstMessage ? { firstMessage } : {}),
     ...(optionsMode ? { optionsMode } : {}),
     ...(options ? { options } : {}),
+    ...(claudeAccount ? { claudeAccount } : {}),
+    ...(pendingClaudeAccount ? { pendingClaudeAccount } : {}),
     ...(intent.explicitLaunchOptions
       ? { explicitLaunchOptions: intent.explicitLaunchOptions }
       : {}),
@@ -138,6 +153,9 @@ export function validRecord(value: unknown): value is Omit<
   const firstMessage = 'firstMessage' in value ? value.firstMessage : undefined
   const optionsMode = 'optionsMode' in value ? value.optionsMode : undefined
   const options = 'options' in value ? value.options : undefined
+  const claudeAccount = 'claudeAccount' in value ? value.claudeAccount : undefined
+  const pendingClaudeAccount =
+    'pendingClaudeAccount' in value ? value.pendingClaudeAccount : undefined
   const createMessageSupport =
     'createMessageSupport' in value ? value.createMessageSupport : undefined
   return (
@@ -155,6 +173,9 @@ export function validRecord(value: unknown): value is Omit<
     (firstMessage === undefined || validFirstMessage(firstMessage)) &&
     (optionsMode === undefined || optionsMode === 'replace-model-selection') &&
     (options === undefined || isAgentSessionOptions(options)) &&
+    (claudeAccount === undefined || normalizeClaudeAccountBinding(claudeAccount) !== null) &&
+    (pendingClaudeAccount === undefined ||
+      normalizeClaudeAccountBinding(pendingClaudeAccount) !== null) &&
     (!('explicitLaunchOptions' in value) ||
       value.explicitLaunchOptions === undefined ||
       isAgentSessionOptions(value.explicitLaunchOptions)) &&

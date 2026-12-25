@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../agent-accounts/claude/claude-account-binding'
 import { sha256 } from '../../../hashing/sha256'
 import type {
   StructuredAgentSessionFirstMessage,
@@ -42,6 +43,7 @@ export function structuredAgentSessionCreateFingerprint(input: {
   firstMessage?: StructuredAgentSessionFirstMessage
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  claudeAccount?: ClaudeAccountBinding
 }): string {
   return structuredAgentSessionPayloadFingerprint({
     method: 'agentSession.create',
@@ -56,7 +58,8 @@ export function structuredAgentSessionCreateFingerprint(input: {
       tabId: input.tabId,
       firstMessage: input.firstMessage,
       optionsMode: input.optionsMode,
-      options: input.options
+      options: input.options,
+      claudeAccount: input.claudeAccount
     }
   })
 }

@@ -11,6 +11,8 @@ import * as codexAccount from '../../../codex/structured/launch/codex-structured
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { StructuredAccountHomeContext } from './structured-account-home-context'
+import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
@@ -54,14 +56,15 @@ export class StructuredAgentAccountHomes {
     if (!registration) {
       return null
     }
-    return async ({ launchEnv, location }, permissionMode?: string) =>
+    return async (context: StructuredAccountHomeContext, permissionMode?: string) =>
       registration.resolveAccountHome(
         {
-          launchEnv,
-          location: location ?? null,
+          launchEnv: context.launchEnv,
+          location: context.location ?? null,
           purpose,
           ...(accountFence ? { accountFence } : {}),
           ...(permissionMode ? { permissionMode } : {}),
+          ...(context.claudeAccount ? { claudeAccount: context.claudeAccount } : {}),
           workspacePath:
             purpose === 'launch'
               ? async () => hostLaunchDirectory ?? (await this.host.resolveWorktreePath(worktree))
@@ -110,7 +113,8 @@ export class StructuredAgentAccountHomes {
     }
     const read = this.resolverFor(provider, '', beforeFirstTurn ? 'catalog' : purpose)
     const launchEnv = this.host.launchEnv(provider, this.host.requireStore().getSettings())
-    return (await read?.({ launchEnv, location })) ?? null
+    const claudeAccount = sessionClaudeAccountBinding(record)
+    return (await read?.({ launchEnv, location, claudeAccount })) ?? null
   }
 
   /** This desktop selects the real System Default for Codex now: no managed account, and the
@@ -158,7 +162,8 @@ export class StructuredAgentAccountHomes {
         ? normalizeCodexRuntimeSelection(this.host.requireStore().getSettings()).host
         : undefined
     const launchEnv = this.host.launchEnv(provider, this.host.requireStore().getSettings())
-    const home = (await prepare?.({ launchEnv, location })) ?? null
+    const claudeAccount = sessionClaudeAccountBinding(record)
+    const home = (await prepare?.({ launchEnv, location, claudeAccount })) ?? null
     if (named) {
       return named.prepared(home)
     }

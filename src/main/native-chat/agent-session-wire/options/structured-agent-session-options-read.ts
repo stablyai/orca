@@ -1,4 +1,4 @@
-import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import { structuredSessionAccountOptions } from './claude-session-account-option'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../agent-model-catalog/agent-model-catalog-listing-waiters'
 import {
   independentAgentModelCatalog,
@@ -165,7 +165,7 @@ export async function readStructuredAgentSessionOptions(
       live,
       reported: options
     }),
-    ...(supportsSessionAccountUsage(record) ? { accountUsage: true as const } : {}),
+    ...structuredSessionAccountOptions(record, store.getRecord(sessionId)),
     ...(live?.effortFixed
       ? {
           models: options.models.map(({ effortsKnown: _unknown, ...row }) => ({

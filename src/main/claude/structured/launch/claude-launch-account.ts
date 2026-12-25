@@ -8,6 +8,7 @@ import { readEnvironmentVariable } from '../../../../shared/shell/launch/environ
 import { readUserClaudeConfigDirAsSet } from '../../../claude-accounts/profiles/claude-profile-paths'
 import { claudeProbeEnvAsync, type ClaudeChildEnvSources } from './claude-structured-child-env'
 import {
+  claudeAccountBindingUnavailable,
   claudeProfileMissing,
   claudeProfileSetupFailed
 } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
@@ -28,6 +29,11 @@ import {
 } from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import { prepareBoundClaudeLaunch, type ClaudeLaunchRouter } from './claude-bound-launch-account'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
+import { installedClaudeLaunchBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
 import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
@@ -47,16 +53,26 @@ export async function followsDesktopClaudeSelection(
   )
 }
 
-/** The account a launch runs under is the current selection; the receipt records what it used. */
+/** The account a launch runs under is the chat's own account, else its project's bound account,
+ *  else the current selection; the receipt records what it used. */
 export async function prepareClaudeLaunchAccount(
-  router: Pick<ClaudeProfileRouter, 'prepareLaunch' | 'systemDefaultHome'> | undefined,
+  router: ClaudeLaunchRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  workspaceId?: string,
+  sessionAccount?: ClaudeAccountBinding | null
 ): Promise<ClaudeAccountRecipe> {
+  const binding = installedClaudeLaunchBinding(workspaceId, sessionAccount)
   if (!router) {
+    if (binding) {
+      throw claudeAccountBindingUnavailable()
+    }
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
+  }
+  if (binding) {
+    return prepareBoundClaudeLaunch(router, binding, env)
   }
   const preparation = await router.prepareLaunch()
   const home =
@@ -73,29 +89,51 @@ export async function prepareClaudeLaunchAccount(
     : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
 }
 
+/** `prepareClaudeLaunchAccount` for a chat, on its own account or its workspace's. */
+export function prepareClaudeChatAccount(
+  record: AgentSessionRecord,
+  ...launch: [ClaudeLaunchRouter | undefined, Record<string, string>, string, boolean]
+): Promise<ClaudeAccountRecipe> {
+  const account = sessionClaudeAccountBinding(record)
+  return prepareClaudeLaunchAccount(...launch, record.location.workspaceId, account)
+}
+
 /** Pins the account a launch would run under now, without preparing its folder: managed settings
  *  can refuse flags per account, so flag checks must ask as that account. */
 export async function withClaudeLaunchAccountPin(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  workspaceId?: string,
+  sessionAccount?: ClaudeAccountBinding | null
 ): Promise<Record<string, string>> {
-  const home = await claudeLaunchAccountHome(router, env, recordHome, followDesktopSelection)
+  const home = await claudeLaunchAccountHome(
+    router,
+    env,
+    recordHome,
+    followDesktopSelection,
+    workspaceId,
+    sessionAccount
+  )
   return { ...env, ...claudeConfigDirEnvPatch(home, { env }) }
 }
 
-/** The home a launch runs under now: the current selection, not the record's old home. */
+/** The home a launch runs under now: its bound account, else the current selection, not the record's old home. */
 export async function claudeLaunchAccountHome(
   router: Pick<ClaudeProfileRouter, 'systemDefaultHome'> | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection: boolean
+  followDesktopSelection: boolean,
+  workspaceId?: string,
+  sessionAccount?: ClaudeAccountBinding | null
 ): Promise<string> {
   if (router) {
     return resolveStructuredClaudeAccountHomePath({
       launchEnv: env,
       wslDistro: null,
+      ...(workspaceId ? { workspaceId } : {}),
+      ...(sessionAccount ? { sessionAccount } : {}),
       purpose: 'identity',
       getClaudeConfigDirectory: () => router.systemDefaultHome()
     })
@@ -236,7 +274,8 @@ export async function claudeAccountProbe(
   router: ClaudeProfileRouter | undefined,
   recordHome: string,
   followDesktopSelection: boolean,
-  bound: ClaudeAccountRecipe | undefined
+  bound: ClaudeAccountRecipe | undefined,
+  record: AgentSessionRecord
 ) {
   const env = await claudeProbeEnvAsync(sources)
   return {
@@ -245,6 +284,13 @@ export async function claudeAccountProbe(
     cwd,
     env: bound
       ? claudeTargetEnv(env, bound)
-      : await withClaudeLaunchAccountPin(router, env, recordHome, followDesktopSelection)
+      : await withClaudeLaunchAccountPin(
+          router,
+          env,
+          recordHome,
+          followDesktopSelection,
+          record.location.workspaceId,
+          sessionClaudeAccountBinding(record)
+        )
   }
 }

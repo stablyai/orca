@@ -3,6 +3,7 @@ import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range, VirtualItem } from '@tanstack/react-virtual'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { RenderRow } from '../listing/render-row'
+import { groupHeaderDetailLinesHeight } from '../rows/group-header-detail-lines'
 
 export const GROUP_HEADER_ROW_HEIGHT = 28
 // Why: HostSectionHeader wraps its h-8 (32px) card in pt-1 (4px), so the row is 36px.
@@ -47,7 +48,7 @@ export function estimateRenderRowSize(
   }
   if (row?.type === 'header') {
     return (
-      GROUP_HEADER_ROW_HEIGHT +
+      (groupHeaderDetailLinesHeight(row) || GROUP_HEADER_ROW_HEIGHT) +
       6 +
       (shouldUseHeaderTopSpacing({
         rows,

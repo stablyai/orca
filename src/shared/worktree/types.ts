@@ -10,6 +10,7 @@ import type { WorktreeIdentity } from './identity'
 import type { WorktreeScanFailureKind } from './catalog/worktree-scan-failure'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
 import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folder-types'
+import type { ClaudeAccountBinding } from '../agent-accounts/claude/claude-account-binding'
 
 export type WorkspaceAttachmentOrigin = {
   kind: 'observed'
@@ -98,6 +99,8 @@ export type Worktree = {
   /** Immutable host/instance identity. Optional while legacy rows migrate. */
   identity?: WorktreeIdentity
   repoId: string
+  /** Per-workspace Claude account override; null is stored in metadata to clear it. */
+  claudeAccount?: ClaudeAccountBinding | null
   /** Durable project identity. Optional while legacy repo-only workspaces migrate. */
   projectId?: string
   /** Execution host that owns the workspace. Optional for pre-project-host metadata. */

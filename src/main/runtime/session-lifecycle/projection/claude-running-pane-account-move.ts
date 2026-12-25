@@ -1,5 +1,4 @@
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   normalizeAgentProviderSession,
@@ -10,6 +9,8 @@ import {
   isClaudePaneOnAccount,
   type ClaudeHostSelectionChange
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { installedClaudeAccountBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
+import type { ClaudeRunningPaneMovesHost } from './claude-running-pane-moves-host'
 import {
   answeredClaudeMove,
   buildClaudeHostMoveSummary,
@@ -21,17 +22,8 @@ import {
   type ClaudePaneRestart,
   type RestartedClaudePane
 } from './claude-host-account-switch'
-import type {
-  ClaudeHostRunningSessionsMove,
-  ClaudeRateLimitAccountsState
-} from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-
-export type ClaudeRunningPaneMovesHost = {
-  getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
-  getAccounts(): ClaudeRateLimitAccountsState
-  tellWindowPaneHeld(ptyId: string, worktreeId: string): void
-}
 
 /** The host moves its own running Claude terminals when its account switches: all of them on a host
  *  with no window (serve, orcad), and on a desktop the ones its window doesn't hold. */
@@ -200,7 +192,8 @@ export class ClaudeRunningPaneMoves {
   /** This host's own live terminals with Claude evidence: a status row, a saved record or the launch. */
   listPanes(): ClaudePane[] {
     return this.listConnectedPtys().flatMap((pty) => {
-      const pane = this.paneOf(pty)
+      // A project bound to a Claude account keeps its terminals on it through any switch.
+      const pane = installedClaudeAccountBinding(pty.worktreeId) ? null : this.paneOf(pty)
       return pane && !this.restartingPanes.has(pane.paneKey) ? [pane] : []
     })
   }
@@ -300,7 +293,11 @@ export class ClaudeRunningPaneMoves {
             moves && keepsUnsentText && (await this.restarts.readUnsentText(restarting)) === true
           return moves && !heldForUnsentText
         },
-        () => {
+        (current) => {
+          // A project bound while the restart queued keeps its terminal on its own account.
+          if (installedClaudeAccountBinding(current.worktreeId)) {
+            return false
+          }
           heldForUnsentText = keepsUnsentText && this.restarts.composerHoldsUnsentText(restarting)
           return !heldForUnsentText
         }

@@ -9774,6 +9774,11 @@
           "unmuteNotifications": "Unmute Notifications",
           "copyAutoNameError": "Auto-Name Error"
         },
+        "ProjectGroupClaudeAccount": {
+          "menu": "Claude account",
+          "saveFailed": "Could not change the group's Claude account.",
+          "useParentGroup": "Use {{group}}’s account"
+        },
         "WorktreeList": {
           "7a8b9c0d1e": "Update required",
           "hostAuthNeeded": "Authentication needed",
@@ -15675,6 +15680,19 @@
           "auto": "Agent",
           "off": "Off"
         },
+        "RepositoryClaudeAccountSection": {
+          "title": "Claude account",
+          "description": "Run this project’s Claude chats on a specific account, whatever account is selected.",
+          "longDescription": "New and resumed Claude chats and terminals in this project use this account, so other projects can run on another account at the same time.",
+          "selectLabel": "Account",
+          "useGroup": "Use the group’s account",
+          "groupLabel": "Default for the projects in {{group}}",
+          "followSelection": "Follow the selected account",
+          "missingAccount": "Removed account",
+          "saveFailed": "Could not save the Claude account for this project.",
+          "keywordClaude": "claude",
+          "keywordClaudeAccount": "claude account"
+        },
         "RepositoryGitHubAccountSection": {
           "unsupported": "This runtime’s GitHub CLI is too old for account binding (needs gh ≥ 2.40).",
           "capabilityUnknown": "Could not determine whether this runtime’s GitHub CLI supports account binding. Retry.",
@@ -18344,6 +18362,10 @@
             "folderWorkspaceUnavailable": "Folder workspace is no longer available.",
             "transcriptsSkippedCount_one": "{{count}} transcript skipped",
             "transcriptsSkippedCount_other": "{{count}} transcripts skipped"
+          },
+          "AiVaultClaudeAccountFilter": {
+            "label": "Claude account",
+            "all": "All accounts"
           },
           "AiVaultPanelControls": {
             "scanningSessions": "Scanning sessions",
@@ -23254,6 +23276,56 @@
       "useKnownId": "Use known user ID \"{{value0}}\""
     },
     "native-chat": {
+      "claudeAccountChip": {
+        "tooltip": "Claude account this chat runs on: {{account}}",
+        "chipLabel": "Claude account for this chat: {{account}}. Change",
+        "menuTitle": "Claude account for this chat",
+        "projectDefault": "Project default ({{account}})",
+        "folderDefault": "Folder default ({{account}})",
+        "worktreeDefault": "Workspace default ({{account}})",
+        "groupDefault": "{{group}} default ({{account}})",
+        "selectionDefault": "Selected account ({{account}})",
+        "sourceChat": "Chosen for this chat",
+        "sourceProject": "From this project",
+        "sourceFolder": "From this folder",
+        "sourceWorktree": "From this workspace",
+        "sourceGroup": "From {{group}}",
+        "sourceSelection": "Selected account",
+        "separateHistory": "Separate history",
+        "removedNote": "This chat’s account was removed. Pick another account or the default.",
+        "separateHistoryNote": "{{running}} keeps its history separately, so this chat continues only there. Start a new chat to use another account.",
+        "nextMessageNote": "Runs on {{running}} now. The change applies from your next message.",
+        "scopeNote": "Picking an account here changes only this chat. Project and group defaults stay the same.",
+        "newChatOn": "New chat on…",
+        "projectSettings": "Manage accounts and defaults…",
+        "saveFailed": "Could not change the Claude account for this chat.",
+        "limitReached": "Limit reached",
+        "noScopeDefault": "This workspace has no project or group default. Outside this chat it follows the selected account.",
+        "defaultSaved": "{{account}} is now the default for {{scope}}. New chats there start on it.",
+        "defaultSaveFailed": "Could not change the default account for {{scope}}. This chat keeps {{account}}.",
+        "makeDefaultFor": "Make {{account}} the default for",
+        "groupScope": "Group {{group}}",
+        "groupScopeDetail": "Its projects without an account of their own",
+        "folderScope": "Folder {{folder}}",
+        "worktreeScope": "Workspace {{workspace}}",
+        "worktreeScopeDetail": "Only this workspace",
+        "folderScopeDetail": "Overrides {{group}}",
+        "followInheritedDefault": "Use the group or selected account for {{folder}}",
+        "folderDefaultCleared": "{{folder}} now follows its group or selected account.",
+        "folderDefaultClearFailed": "Could not remove the default for {{folder}}.",
+        "followInheritedWorktreeDefault": "Use the project or group account for {{workspace}}",
+        "worktreeDefaultCleared": "{{workspace}} now follows its project or group account.",
+        "worktreeDefaultClearFailed": "Could not remove the default for {{workspace}}.",
+        "projectScope": "Project {{project}}",
+        "projectOnlyScope": "Only project {{project}}",
+        "projectOnlyScopeDetail": "{{group}} keeps its account",
+        "defaultEffect": "New chats start on it; chats that follow the default switch at their next start. Chats with an account of their own keep it.",
+        "usingFromHost": "{{account}} · {{source}} · this computer",
+        "runningNow": "Running now",
+        "usageLegendUsed": "Usage per account on this computer, as % used. Not a guarantee an account is free.",
+        "usageLegendLeft": "Usage per account on this computer, as % left. Not a guarantee an account is free.",
+        "fixedTooltip": "This chat cannot take an account of its own here. It follows the selection in the status bar."
+      },
       "install": {
         "checking": "Checking whether {{agent}} is ready on this host…",
         "cliInstall": "Install",
@@ -23307,6 +23379,7 @@
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
+        "claudeAccountBindingUnavailable": "The Claude account for this chat isn't available. Sign in to it again, or pick another account in the chat's account menu or the project's settings.",
         "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
@@ -25694,6 +25767,13 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "claudeAccountUsage": {
+        "titleHeader": "{{account}} on this computer, read {{updated}}",
+        "notRead": "Usage not read yet",
+        "apiKey": "API key billing · no plan limits",
+        "limitedResets": "Limit reached, {{resets}}",
+        "asOf": "read {{updated}}"
       },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
@@ -28680,6 +28760,10 @@
       "systemDefaultIsSaved": "System default is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select System default and run claude /login.",
       "systemDefaultIsSavedDismiss": "Dismiss",
       "signInRequired": "Sign in again to use this account",
+      "historySeparate": "Separate history",
+      "historyShared": "Shared history",
+      "historySeparateHint": "This account keeps its conversations in its own folder. Click to share them with your other accounts again.",
+      "historySharedHint": "This account’s conversations join your other accounts’ history. Click to keep new ones apart; earlier ones stay shared, and Orca chats created on it move over when resumed.",
       "signInAgain": "Sign in again",
       "usageSignInLabel": "Sign in again",
       "usageSignInMessage": "This account needs you to sign in again.",

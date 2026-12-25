@@ -5,7 +5,7 @@ import {
   prepareClaudeTarget,
   claudeTargetEnv,
   claudeAccountProbe,
-  prepareClaudeLaunchAccount
+  prepareClaudeChatAccount
 } from './claude-launch-account'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -18,13 +18,13 @@ import {
   agentSessionProviderHandleRoot,
   claudeProviderHandleLeafUuid
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import {
   claudeChildEnvAsync,
   resolveClaudeChildEnvSources,
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
+import type { ClaudeStructuredLaunchPartDeps } from './claude-structured-launch-part-deps'
 import { withClaudeArtifactChoice } from './claude-artifact-env'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
@@ -36,7 +36,6 @@ import {
   noteSessionIgnoresHostMcp
 } from '../../../mcp-servers/session-host-mcp-delivery'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
-import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
@@ -73,28 +72,6 @@ export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
   // Orca stops background tasks one by one, so Claude's turn interrupt spares them.
   perTaskStopAffordance: true,
   extraArgs: { 'replay-user-messages': null }
-}
-
-export type ClaudeStructuredLaunchPartDeps = {
-  resolveLaunchArgs: () => Promise<string[]> | string[]
-  resolveCommand?: ClaudeEnvDeps['resolveCommand']
-  /** Explicit policy identifies the account for sign-in errors; use claudeStructuredAuthPolicyForSettings. */
-  resolveAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
-  /** This host's setting for Claude's Artifact tool, read at each spawn; absent means off. */
-  artifactTool?: () => boolean
-  /** Host attachment store outside the workspace, granted to the agent at launch. */
-  attachmentDirectory?: string
-  /** Omit version-gated flags when support cannot be checked. */
-  cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
-  /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
-  promptSuggestions?: () => boolean
-  /** This host's opt-in to background compaction, read at each spawn. */
-  backgroundCompaction?: () => boolean
-  /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
-  hasTranscript?: (input: {
-    providerSessionId: string
-    claudeConfigDir: string
-  }) => Promise<boolean>
 }
 
 /** Share binary/env resolution with catalog probes; inherited env drift heals on refresh. */
@@ -167,7 +144,8 @@ export function claudeStructuredLaunchPart(
       router,
       accountHome.path,
       followDesktopSelection,
-      bound
+      bound,
+      record
     )
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
@@ -244,7 +222,13 @@ export function claudeStructuredLaunchPart(
     const baseEnv = bound ? claudeTargetEnv(invocationEnv, bound) : invocationEnv
     const accountRecipe =
       bound ??
-      (await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection))
+      (await prepareClaudeChatAccount(
+        record,
+        router,
+        baseEnv,
+        accountHome.path,
+        followDesktopSelection
+      ))
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }

@@ -69,6 +69,7 @@ async function retire(
     nonAgentChildWorkOpen?: boolean
     providerHoldsDispatch?: boolean
     launchAccountKey?: string
+    accountRepicked?: boolean
     launchAuthRetired?: boolean
     launchAuthSwitched?: boolean
     accountSwitch?: boolean
@@ -121,6 +122,9 @@ async function retire(
       : {}),
     ...(race.launchAccountKey !== undefined
       ? { launchAccountKey: () => race.launchAccountKey! }
+      : {}),
+    ...(race.accountRepicked !== undefined
+      ? { accountRepick: { pending: () => race.accountRepicked!, settle: () => {} } }
       : {}),
     ...(race.launchAuthRetired !== undefined
       ? { launchAuthRetired: () => race.launchAuthRetired! }
@@ -200,5 +204,25 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
         nonAgentChildWorkOpensBeforeStop: true
       })
     ).toBe(false)
+  })
+
+  it("replaces a busy agent on the old account only after the chat's own account pick", async () => {
+    const busy = { activeTurn: true, launchAccountKey: 'acct-b' }
+    const onOldAccount = () => usageLimitedSession({ usageLimited: false, accountKey: 'acct-a' })
+    // A selection switch leaves owed work to finish on the old account.
+    expect(await retire(onOldAccount().session, busy)).toBe(false)
+    // A pick for this chat must not let the next prompt join the old agent.
+    expect(await retire(onOldAccount().session, { ...busy, accountRepicked: true })).toBe(true)
+    // A pick never cuts work on an agent already on the picked account.
+    const onPicked = usageLimitedSession({ usageLimited: false, accountKey: 'acct-b' })
+    expect(await retire(onPicked.session, { ...busy, accountRepicked: true })).toBe(false)
+    // A spent old account picks usage-limit first; the pick still replaces its busy agent.
+    const spent = usageLimitedSession({ accountKey: 'acct-a' })
+    expect(await retire(spent.session, { ...busy, accountRepicked: true })).toBe(true)
+    // A write while retirement reads work must not hand the next prompt to the old agent.
+    const moving = onOldAccount()
+    expect(
+      await retire(moving.session, { ...busy, accountRepicked: true, duringWorkRead: moving.write })
+    ).toBe(true)
   })
 })

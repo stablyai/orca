@@ -1,3 +1,4 @@
+import { useNativeChatClaudeChatAccount } from '../controls/use-native-chat-claude-chat-account'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -141,6 +142,13 @@ export function useNativeChatStructuredComposerTransport(args: {
   const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
     nativeChatShowsPromptSuggestions(settings)
   )
+  const claudeChatAccount = useNativeChatClaudeChatAccount({
+    sessionId: props.sessionId,
+    agent: props.agent,
+    target: props.target,
+    hostChoice: controller.claudeChatAccount,
+    rereadOptions: controller.rereadOptions
+  })
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
     const mcpPanel = managesMcp
@@ -167,6 +175,10 @@ export function useNativeChatStructuredComposerTransport(args: {
                 })
             }
           : undefined,
+      ...(controller.claudeAccountId !== undefined
+        ? { claudeAccountId: controller.claudeAccountId }
+        : {}),
+      ...(claudeChatAccount ? { claudeChatAccount } : {}),
       mcpPanel,
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
       capturePresentation: controller.capturePresentation,
@@ -266,6 +278,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     }
   }, [
     acceptsImages,
+    claudeChatAccount,
     controller,
     managesMcp,
     mcpTray,

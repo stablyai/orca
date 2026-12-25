@@ -10926,6 +10926,17 @@
             }
           }
         },
+        "RepositoryClaudeAccountSection": {
+          "title": "Conta do Claude",
+          "description": "Rode os chats do Claude deste projeto numa conta específica, seja qual for a conta selecionada.",
+          "longDescription": "Chats e terminais do Claude novos e retomados neste projeto usam esta conta, então outros projetos podem rodar em outra conta ao mesmo tempo.",
+          "selectLabel": "Conta",
+          "useGroup": "Usar a conta do grupo",
+          "groupLabel": "Padrão para os projetos de {{group}}",
+          "followSelection": "Seguir a conta selecionada",
+          "missingAccount": "Conta removida",
+          "saveFailed": "Não foi possível salvar a conta do Claude deste projeto."
+        },
         "RepositoryGitHubAccountSection": {
           "unsupported": "A CLI do GitHub deste runtime é muito antiga para vinculação de conta (precisa de gh ≥ 2.40).",
           "capabilityUnknown": "Não foi possível determinar se a CLI do GitHub deste runtime suporta vinculação de conta. Tente novamente.",
@@ -14515,6 +14526,10 @@
             "resumeInNewCliTooltipFork": "Inicie uma nova sessão de agente no terminal com uma cópia desta conversa.",
             "resumeInNewCliTooltipChat": "Este chat mantém a própria sessão e o trabalho em andamento."
           },
+          "AiVaultClaudeAccountFilter": {
+            "label": "Conta do Claude",
+            "all": "Todas as contas"
+          },
           "AiVaultPanelControls": {
             "scanningSessions": "Escaneando sessões",
             "scopeAriaLabel": "Escopo do Histórico de Sessões: {{value0}}",
@@ -15174,6 +15189,11 @@
           "selectionSection": "Seleção",
           "folderPathOnly": "Caminho da pasta",
           "clearProjectFilter": "Limpar filtro de projeto"
+        },
+        "ProjectGroupClaudeAccount": {
+          "menu": "Conta do Claude",
+          "saveFailed": "Não foi possível trocar a conta do Claude do grupo.",
+          "useParentGroup": "Usar a conta de {{group}}"
         },
         "WorktreeList": {
           "7a8b9c0d1e": "Atualização necessária",
@@ -24366,6 +24386,56 @@
       "useKnownId": "Usar o ID de usuário conhecido \"{{value0}}\""
     },
     "native-chat": {
+      "claudeAccountChip": {
+        "tooltip": "Conta do Claude em que este chat roda: {{account}}",
+        "chipLabel": "Conta do Claude desta conversa: {{account}}. Alterar",
+        "menuTitle": "Conta do Claude desta conversa",
+        "projectDefault": "Padrão do projeto ({{account}})",
+        "folderDefault": "Padrão da pasta ({{account}})",
+        "worktreeDefault": "Padrão do workspace ({{account}})",
+        "groupDefault": "Padrão de {{group}} ({{account}})",
+        "selectionDefault": "Conta selecionada ({{account}})",
+        "sourceChat": "Escolhida para esta conversa",
+        "sourceProject": "Do projeto",
+        "sourceFolder": "Desta pasta",
+        "sourceWorktree": "Deste workspace",
+        "sourceGroup": "De {{group}}",
+        "sourceSelection": "Conta selecionada",
+        "separateHistory": "Histórico separado",
+        "removedNote": "A conta desta conversa foi removida. Escolha outra conta ou o padrão.",
+        "separateHistoryNote": "{{running}} guarda o histórico separadamente, então esta conversa continua só nela. Abra uma nova conversa para usar outra conta.",
+        "nextMessageNote": "Roda em {{running}} agora. A troca vale a partir da próxima mensagem.",
+        "scopeNote": "Escolher uma conta aqui muda apenas esta conversa. Os padrões do projeto e do grupo continuam iguais.",
+        "newChatOn": "Nova conversa em…",
+        "projectSettings": "Gerenciar contas e padrões…",
+        "saveFailed": "Não foi possível trocar a conta do Claude desta conversa.",
+        "limitReached": "Limite atingido",
+        "noScopeDefault": "Este workspace não tem padrão de projeto nem de grupo. Fora desta conversa, ele segue a conta selecionada.",
+        "defaultSaved": "{{account}} agora é o padrão de {{scope}}. Novas conversas ali começam nela.",
+        "defaultSaveFailed": "Não foi possível mudar a conta padrão de {{scope}}. Esta conversa continua em {{account}}.",
+        "makeDefaultFor": "Tornar {{account}} o padrão de",
+        "groupScope": "Grupo {{group}}",
+        "groupScopeDetail": "Seus projetos sem conta própria",
+        "folderScope": "Pasta {{folder}}",
+        "worktreeScope": "Workspace {{workspace}}",
+        "worktreeScopeDetail": "Somente este workspace",
+        "folderScopeDetail": "Substitui {{group}}",
+        "followInheritedDefault": "Usar a conta do grupo ou a selecionada para {{folder}}",
+        "folderDefaultCleared": "{{folder}} agora segue a conta do grupo ou a selecionada.",
+        "folderDefaultClearFailed": "Não foi possível remover o padrão de {{folder}}.",
+        "followInheritedWorktreeDefault": "Usar a conta do projeto ou grupo em {{workspace}}",
+        "worktreeDefaultCleared": "{{workspace}} agora segue a conta do projeto ou grupo.",
+        "worktreeDefaultClearFailed": "Não foi possível remover o padrão de {{workspace}}.",
+        "projectScope": "Projeto {{project}}",
+        "projectOnlyScope": "Apenas o projeto {{project}}",
+        "projectOnlyScopeDetail": "{{group}} mantém a sua conta",
+        "defaultEffect": "Novas conversas começam nela; as que seguem o padrão mudam no próximo início. Conversas com conta própria a mantêm.",
+        "usingFromHost": "{{account}} · {{source}} · este computador",
+        "runningNow": "Em uso agora",
+        "usageLegendUsed": "Uso por conta neste computador, em % usado. Não garante que a conta esteja livre.",
+        "usageLegendLeft": "Uso por conta neste computador, em % restante. Não garante que a conta esteja livre.",
+        "fixedTooltip": "Esta conversa não pode ter uma conta própria aqui. Ela segue a seleção da barra de status."
+      },
       "taskList": {
         "title": "Tarefas",
         "completed": "Concluída",
@@ -25142,6 +25212,7 @@
         "historyInOtherAccount": "O histórico deste chat está em outra conta do Claude. Volte para essa conta para continuar.",
         "claudeAccountFolderMissing": "A pasta da conta do Claude selecionada não foi encontrada. Entre nela novamente ou escolha outra conta.",
         "claudeAccountSetupFailed": "Não foi possível configurar a conta do Claude selecionada. Tente novamente ou escolha outra conta.",
+        "claudeAccountBindingUnavailable": "A conta do Claude deste chat não está disponível. Entre nela de novo ou escolha outra conta no menu de conta do chat ou nas configurações do projeto.",
         "agentCommandNotRunnable": "O Comando do {{agent}} em Configurações → Agentes deve começar com um programa que o Orca consiga encontrar. Variáveis, pipes e outras sintaxes de shell não são compatíveis; use a configuração Ambiente para variáveis. Altere ou redefina o comando.",
         "agentCommandFailed": "O Comando do {{agent}} em Configurações → Agentes não iniciou o {{agent}}: {{detail}}. Altere ou redefina o comando.",
         "runtimeNotInstalled": "{{agent}} não está instalado no computador que executa este chat. Instale-o pelo chat em uma versão atual do Orca.",
@@ -26831,6 +26902,13 @@
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "seconds": "{{seconds}}s"
+      },
+      "claudeAccountUsage": {
+        "titleHeader": "{{account}} neste computador, lido {{updated}}",
+        "notRead": "Uso ainda não lido",
+        "apiKey": "Cobrança por chave de API · sem limites de plano",
+        "limitedResets": "Limite atingido, {{resets}}",
+        "asOf": "lido {{updated}}"
       },
       "groupMember": {
         "sendInRoom": "Envie mensagens no chat em grupo."
@@ -28967,6 +29045,10 @@
       "systemDefaultIsSaved": "O Padrão do sistema está conectado como {{value0}}, que também é uma conta salva. Uma versão anterior do Orca pode ter copiado esse login para lá. Se não for seu próprio login, selecione Padrão do sistema e execute claude /login.",
       "systemDefaultIsSavedDismiss": "Dispensar",
       "signInRequired": "Entre novamente para usar esta conta",
+      "historySeparate": "Histórico separado",
+      "historyShared": "Histórico compartilhado",
+      "historySeparateHint": "Esta conta guarda as conversas na própria pasta. Clique para voltar a compartilhá-las com as outras contas.",
+      "historySharedHint": "As conversas desta conta entram no histórico das outras contas. Clique para manter as novas separadas; as anteriores continuam compartilhadas, e os chats do Orca criados nela são movidos ao serem retomados.",
       "signInAgain": "Entrar novamente",
       "usageSignInLabel": "Entrar novamente",
       "usageSignInMessage": "Esta conta precisa de um novo login.",

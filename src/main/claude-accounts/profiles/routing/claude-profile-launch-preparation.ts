@@ -9,13 +9,22 @@ import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/cl
 import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-helper-state'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
-import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
+import { refuseExistingClaudeBoundPointer, updateClaudeBoundPointer } from './claude-bound-pointer'
+import { createAccountRemovalLock } from './claude-account-removal-lock'
+import type { ClaudeProfileRouter } from './claude-profile-router'
+import type { ClaudeProfileRouterSettings } from './claude-profile-router-settings'
 import { existsSync } from 'node:fs'
-import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
-import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
+import { rm } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import {
+  claudeBoundPointerPath,
+  claudeProfileMarkerPath,
+  type ClaudeProfileDescriptor
+} from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
+import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(
@@ -45,33 +54,71 @@ export async function prepareClaudeProfileForLaunch(
   }
 }
 
-/** Serialize account removal against in-flight setup and concurrent removals for the same account. */
-function createAccountRemovalLock() {
-  const removals = new Map<string, Promise<void>>()
+/** Drops the setup marker now and again once any running setup ends, which may write it back, so
+ *  the next launch takes the strict path. */
+export async function invalidateProfileSetup(
+  profile: ClaudeProfileDescriptor,
+  running: Promise<unknown> | undefined
+): Promise<void> {
+  await rm(claudeProfileMarkerPath(profile), { force: true })
+  await running?.catch(() => undefined)
+  await rm(claudeProfileMarkerPath(profile), { force: true })
+}
+
+/** Strict prepares run one at a time per account, and other prepares and launches wait for them,
+ *  so none trusts a marker a strict prepare is about to drop. */
+export function createStrictPrepareLock() {
+  const runs = new Map<string, Promise<unknown>>()
+  /** Runs a launch's own setup check after strict prepares. One that starts meanwhile may drop the
+   *  marker the check trusted, so the launch waits for it and fails with it. */
+  async function guard<T>(accountId: string, task: () => Promise<T>): Promise<T> {
+    await runs.get(accountId)?.catch(() => undefined)
+    const result = await task()
+    for (let run = runs.get(accountId); run;) {
+      await run
+      const next = runs.get(accountId)
+      run = next === run ? undefined : next
+    }
+    return result
+  }
   return {
-    wait: (accountId: string): Promise<void> | undefined => removals.get(accountId),
-    async remove(
-      dataRoot: string,
-      accountId: string,
-      pendingSetup: Promise<unknown> | undefined,
-      homesCache: { invalidateAccountHomes: () => void }
-    ): Promise<void> {
-      const previous = removals.get(accountId)
-      const run = (async () => {
-        await previous?.catch(() => {})
-        await pendingSetup?.catch(() => {})
-        try {
-          await removeClaudeAccountFolder(dataRoot, accountId)
-        } finally {
-          homesCache.invalidateAccountHomes()
+    guard,
+    /** strict first drops the earlier setup's marker; setup must end prepared either way. */
+    async prepare(
+      profile: ClaudeProfileDescriptor,
+      strict: boolean,
+      setup: Pick<ClaudeProfileSetup, 'setUp' | 'running'>
+    ): Promise<string> {
+      const { accountId } = profile
+      const prepared = async () => {
+        const report = await setup.setUp(profile).catch(() => null)
+        if (report?.outcome !== 'prepared') {
+          throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
         }
+        return profile.home
+      }
+      if (!strict) {
+        return guard(accountId, prepared)
+      }
+      const previous = runs.get(accountId)
+      // Open bound terminals refuse `claude` until this setup succeeds, then get the home back.
+      const bound = claudeBoundPointerPath(dirname(dirname(profile.home)), accountId)
+      const run = (async () => {
+        await previous?.catch(() => undefined)
+        const pointed = await refuseExistingClaudeBoundPointer(bound)
+        await invalidateProfileSetup(profile, setup.running(accountId))
+        const home = await prepared()
+        if (pointed) {
+          await updateClaudeBoundPointer(bound, () => home)
+        }
+        return home
       })()
-      removals.set(accountId, run)
+      runs.set(accountId, run)
       try {
-        await run
+        return await run
       } finally {
-        if (removals.get(accountId) === run) {
-          removals.delete(accountId)
+        if (runs.get(accountId) === run) {
+          runs.delete(accountId)
         }
       }
     }
@@ -84,7 +131,9 @@ export class ClaudeProfileSetup {
   private readonly deferredHooks = new Set<string>()
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
   private readonly releases = new Map<string, Promise<ClaudeProfileSetupReport>>()
-  private readonly removalLock = createAccountRemovalLock()
+  private readonly removalLock = createAccountRemovalLock((id) =>
+    Boolean(this.router.savedAccount(id))
+  )
 
   constructor(
     private readonly args: {
@@ -97,15 +146,29 @@ export class ClaudeProfileSetup {
     private readonly homesCache: { invalidateAccountHomes: () => void }
   ) {}
 
-  removeAccount(accountId: string, check?: Promise<unknown>): Promise<void> {
+  /** Throws if a pending removal deleted the account. */
+  settleRemoval(accountId: string): Promise<void> {
+    return this.removalLock.settle(accountId)
+  }
+
+  removeAccount(
+    accountId: string,
+    check?: Promise<unknown>,
+    onDeleted?: () => void
+  ): Promise<void> {
     this.deferredHooks.delete(accountId)
     const pending = this.setups.get(accountId) ?? this.releases.get(accountId)
     return this.removalLock.remove(
       this.args.dataRoot,
       accountId,
       Promise.allSettled([pending, check && withTimeout(check, 60_000, undefined)]),
-      this.homesCache
+      this.homesCache,
+      onDeleted
     )
+  }
+
+  running(accountId: string): Promise<unknown> | undefined {
+    return this.setups.get(accountId)
   }
 
   setUpInBackground(profile: ClaudeProfileDescriptor): void {
@@ -124,7 +187,7 @@ export class ClaudeProfileSetup {
     }
     const id = profile.accountId
     if (
-      !this.removalLock.wait(id) &&
+      !this.removalLock.pending(id) &&
       !this.setups.has(id) &&
       this.deferredHooks.has(id) &&
       isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
@@ -162,7 +225,7 @@ export class ClaudeProfileSetup {
     // Captured before any await: the job started first never waits on the later one.
     const check = this.router.checkAddress(profile.accountId)
     const other = (resumeHooksOnly ? this.setups : this.releases).get(profile.accountId)
-    await this.removalLock.wait(profile.accountId)?.catch(() => {})
+    await this.removalLock.settle(profile.accountId)
     if (other) {
       await other.catch(() => {})
     }
@@ -184,7 +247,7 @@ export class ClaudeProfileSetup {
       resumeHooksOnly &&
       (!hooks ||
         isHookStartupQuitting() ||
-        this.removalLock.wait(profile.accountId) ||
+        this.removalLock.pending(profile.accountId) ||
         this.router.selectedProfile()?.accountId !== profile.accountId ||
         !isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude'))
     ) {
@@ -200,6 +263,7 @@ export class ClaudeProfileSetup {
         ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),
         claudeVersion: claudeVersion ?? undefined,
+        historyIsolated: this.router.savedAccount(profile.accountId)?.historyIsolated === true,
         ...(isWindowsClaudeHookHelperBlocked() ? { windowsHookHelperBlocked: true } : {})
       })
       if (report.outcome === 'prepared') {
@@ -212,7 +276,7 @@ export class ClaudeProfileSetup {
             this.deferredHooks.delete(profile.accountId)
           }
           await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
-        } else if (!this.removalLock.wait(profile.accountId)) {
+        } else if (!this.removalLock.pending(profile.accountId)) {
           this.deferredHooks.add(profile.accountId)
         }
       }

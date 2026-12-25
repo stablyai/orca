@@ -1,3 +1,5 @@
+import { adoptArmedLaunchClaudeAccount } from './structured-launch-claude-account'
+import type { ClaudeAccountBinding } from '../../../../../shared/agent-accounts/claude/claude-account-binding'
 import { structuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type {
@@ -108,7 +110,7 @@ export function createStructuredAgentSessionLaunchIntent(
       resolveWebSessionVisibleTabId(useAppStore.getState(), worktreeId)
     )
   }
-  return buildStructuredAgentSessionLaunchIntent(
+  const intent = buildStructuredAgentSessionLaunchIntent(
     worktreeId,
     owner,
     agent,
@@ -119,6 +121,8 @@ export function createStructuredAgentSessionLaunchIntent(
     // New chats keep the legacy id until pane keys address the tab by its own id.
     undefined
   )
+  adoptArmedLaunchClaudeAccount(intent)
+  return intent
 }
 
 function buildStructuredAgentSessionLaunchIntent(
@@ -205,6 +209,7 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
   firstMessage?: StructuredAgentSessionFirstMessage
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  claudeAccount?: ClaudeAccountBinding
   sendSelectionSupport?: boolean
   createMessageSupport?: boolean
 }): StructuredAgentSessionLaunchIntent {
@@ -230,7 +235,8 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
       ...(args.tabId ? { tabId: args.tabId } : {}),
       ...(args.firstMessage ? { firstMessage: args.firstMessage } : {}),
       ...(args.optionsMode ? { optionsMode: args.optionsMode } : {}),
-      ...(args.options ? { options: args.options } : {})
+      ...(args.options ? { options: args.options } : {}),
+      ...(args.claudeAccount ? { claudeAccount: args.claudeAccount } : {})
     },
     ...(args.createMessageSupport === undefined
       ? {}
