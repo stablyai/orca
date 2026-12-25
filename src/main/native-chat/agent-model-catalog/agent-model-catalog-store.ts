@@ -323,7 +323,7 @@ export class AgentModelCatalogStore {
       return false
     }
     const entry = this.entries.get(fingerprint)
-    return !this.partialAttempts.has(fingerprint) && (!entry || this.isStale(entry))
+    return !this.efforts.catalogAttemptActive(fingerprint) && (!entry || this.isStale(entry))
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
@@ -334,7 +334,9 @@ export class AgentModelCatalogStore {
   probeDue(fingerprint: string): boolean {
     return (
       this.shouldRefresh(fingerprint) ||
-      (!this.isListing(fingerprint) && this.heldReasonDue(fingerprint))
+      (!this.isListing(fingerprint) &&
+        !this.efforts.catalogAttemptActive(fingerprint) &&
+        this.heldReasonDue(fingerprint))
     )
   }
 

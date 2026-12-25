@@ -204,23 +204,33 @@ function buildEntryWithSuccess(
   source: AgentModelCatalogSource,
   at: number
 ): AgentModelCatalogEntry | null {
-  if (modelCatalogOwnership.independentAgentModelCatalog(identity.agent)) {
+  const { agent, fingerprint } = identity
+  if (modelCatalogOwnership.independentAgentModelCatalog(agent)) {
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    const previousComplete = previous?.discovered?.complete === true
-    // An unavailable probe (e.g. signed out) lists only what the account can reach; keep a complete listing.
-    const degraded = success.unavailable !== undefined
-    if (previousComplete && (success.complete !== true || degraded)) {
+    const kept = previous?.discovered?.complete === true ? previous.discovered : null
+    if (kept && previous && success.complete !== true) {
       return previous
+    }
+    // An unavailable probe (e.g. signed out) lists only what the account can reach; keep a complete listing.
+    if (kept && previous && success.unavailable !== undefined) {
+      const added = success.models
+        .filter((row) => !kept.models.some(({ id }) => id === row.id))
+        .map((row) => ({ ...row, isDefault: false }))
+      if (added.length === 0) {
+        return previous
+      }
+      const merged = { ...kept, models: [...kept.models, ...added] }
+      return agentModelCatalogEntry(agent, fingerprint, merged, null, previous.configured)
     }
     const choice = configuredCatalogChoice(
       success.models,
       success.complete === true ? success.configured?.model : undefined
     )
     return agentModelCatalogEntry(
-      identity.agent,
-      identity.fingerprint,
+      agent,
+      fingerprint,
       {
         models: configuredDeclarationModels(
           success.models.map((row) => ({ ...row })),
@@ -243,14 +253,13 @@ function buildEntryWithSuccess(
   }
   // A later listing must not forget a menu a chat confirmed; probes stay model-specific-only.
   const models =
-    modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
-    modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent)
+    modelCatalogOwnership.usesModelSpecificAcpEfforts(agent) ||
+    modelCatalogOwnership.confirmsListedEffortAtSend(agent)
       ? fillUnknownModelEfforts(success.models, previous?.models ?? [])
       : success.models
   if (models.length === 0) {
     return null
   }
-  const { agent, fingerprint } = identity
   // Pi and agy listings name the model and level their settings start a chat on.
   const settings = source === 'discovery' ? success.configured : undefined
   const choice = settings?.model ? { modelId: settings.model, effort: settings.effort } : undefined

@@ -3,8 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { agentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { EXPIRING_AGENT_MODEL_LISTING_TTL_MS } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { createAgentModelCatalogFilePersistence } from '../../native-chat/agent-model-catalog/agent-model-catalog-persistence'
-import { AgentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { AgentModelCatalogProbeError } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import {
+  AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
+  AgentModelCatalogStore
+} from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { createClaudeModelCatalogProbe } from './claude-model-catalog-probe'
 
 it('re-stamps the Claude catalog when the gateway model cache changes', async () => {
@@ -105,5 +110,258 @@ it('rediscovers after editing the Claude --settings file in place and when it is
   } finally {
     await persistence?.close()
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+function controlReply(requestId: string, response: unknown): string {
+  return `${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } })}\n`
+}
+
+function claudeReplies(
+  models: readonly string[],
+  options: {
+    signedIn: boolean
+    configuredModel?: string
+    omitApplied?: boolean
+    omitSignIn?: boolean
+  }
+): string[] {
+  const frames = [
+    controlReply('orca-model-discovery', {
+      models: models.map((value) => ({ value, displayName: value }))
+    }),
+    controlReply('orca-model-settings', {
+      effective: {},
+      ...(options.omitApplied
+        ? {}
+        : { applied: options.configuredModel ? { model: options.configuredModel } : {} })
+    })
+  ]
+  if (!options.omitSignIn) {
+    frames.push(
+      controlReply('orca-signin-discovery', {
+        account: { apiProvider: 'firstParty', tokenSource: options.signedIn ? 'oauth' : 'none' }
+      })
+    )
+  }
+  return frames
+}
+
+async function createReplayHarness(
+  runListing: NonNullable<Parameters<typeof createClaudeModelCatalogProbe>[0]['runListing']>,
+  now: () => number
+) {
+  const root = await mkdtemp(join(tmpdir(), 'orca-claude-catalog-replay-'))
+  const executable = join(root, process.platform === 'win32' ? 'claude.cmd' : 'claude')
+  await writeFile(executable, '', { mode: 0o755 })
+  const accountDir = join(root, 'account')
+  await mkdir(accountDir, { recursive: true })
+  const home = agentSessionAccountHome({ accountHomeVariable: 'CLAUDE_CONFIG_DIR' }, accountDir)
+  const store = new AgentModelCatalogStore({ now })
+  const probe = createClaudeModelCatalogProbe({
+    resolveInheritedEnv: async () => ({ PATH: root }),
+    resolveCommand: () => ({ command: executable, prefixArgs: [] }),
+    resolveAuthPolicy: () => ({ account: 'system' }),
+    runListing
+  })
+  const runProbe = async () => {
+    const resolved = await probe.resolve!(home, root, 'snapshot')
+    return store.refresh('exact', 'claude', (_selected, owner, publish) =>
+      resolved.run(owner.signal, owner, undefined, publish)
+    )
+  }
+  const cleanup = () => rm(root, { recursive: true, force: true })
+  return { store, runProbe, cleanup }
+}
+
+it.each(['separate', 'combined'] as const)(
+  'replays Claude reply order (%s chunks): keeps full list when signed out, adds new models, and shrinks on signed-in check',
+  async (chunking) => {
+    let clock = 1_000_000
+    let frames: string[] = []
+    const observedAfterSettings: string[][] = []
+    let inspectProgress = false
+    const harness = await createReplayHarness(
+      async (_launch, options) => {
+        if (chunking === 'combined') {
+          const payload = frames.join('')
+          options.onOutput?.(payload)
+          return payload
+        }
+        for (const [index, frame] of frames.entries()) {
+          options.onOutput?.(frame)
+          if (inspectProgress && index === 1) {
+            observedAfterSettings.push(harness.store.get('exact')?.models.map((m) => m.id) ?? [])
+          }
+        }
+        return frames.join('')
+      },
+      () => clock
+    )
+
+    try {
+      frames = claudeReplies(['claude-opus-5-5', 'gateway-model'], {
+        signedIn: true,
+        configuredModel: 'gateway-model'
+      })
+      await harness.runProbe()
+      expect(harness.store.get('exact')?.models.map((m) => m.id)).toEqual([
+        'claude-opus-5-5',
+        'gateway-model'
+      ])
+
+      clock += EXPIRING_AGENT_MODEL_LISTING_TTL_MS
+      inspectProgress = true
+      frames = claudeReplies(['claude-opus-5-5'], { signedIn: false })
+      await harness.runProbe()
+      expect(harness.store.get('exact')?.models.map((m) => m.id)).toEqual([
+        'claude-opus-5-5',
+        'gateway-model'
+      ])
+      expect(harness.store.get('exact')?.unavailable).toBe(true)
+      expect(harness.store.get('exact')?.configured?.modelId).toBe('gateway-model')
+
+      clock += AGENT_MODEL_CATALOG_FAILURE_TTL_MS
+      frames = claudeReplies(['claude-opus-5-5', 'claude-opus-5-6', 'claude-sonnet-5-6'], {
+        signedIn: false
+      })
+      await harness.runProbe()
+      expect(
+        harness.store.get('exact')?.models.map((m) => `${m.id}${m.isDefault ? '*' : ''}`)
+      ).toEqual(['claude-opus-5-5', 'gateway-model*', 'claude-opus-5-6', 'claude-sonnet-5-6'])
+      expect(harness.store.get('exact')?.unavailable).toBe(true)
+      if (chunking === 'separate') {
+        expect(observedAfterSettings).toEqual([
+          ['claude-opus-5-5', 'gateway-model'],
+          ['claude-opus-5-5', 'gateway-model']
+        ])
+      }
+
+      clock += AGENT_MODEL_CATALOG_FAILURE_TTL_MS
+      inspectProgress = false
+      frames = claudeReplies(['claude-opus-5-6'], {
+        signedIn: true,
+        configuredModel: 'claude-opus-5-6'
+      })
+      await harness.runProbe()
+      expect(
+        harness.store.get('exact')?.models.map((m) => `${m.id}${m.isDefault ? '*' : ''}`)
+      ).toEqual(['claude-opus-5-6*'])
+      expect(harness.store.get('exact')?.unavailable).toBeUndefined()
+      expect(harness.store.failure('exact')).toBeNull()
+    } finally {
+      await harness.cleanup()
+    }
+  }
+)
+
+it('keeps the full list when Claude exits midway after models and settings, then retries after 15 minutes', async () => {
+  let clock = 1_000_000
+  let mode: 'good' | 'exit-midway' | 'updated' = 'good'
+  const harness = await createReplayHarness(
+    async (_launch, options) => {
+      if (mode === 'good') {
+        const frames = claudeReplies(['claude-opus-5-5', 'gateway-model'], {
+          signedIn: true,
+          configuredModel: 'gateway-model'
+        })
+        for (const frame of frames) {
+          options.onOutput?.(frame)
+        }
+        return frames.join('')
+      }
+      if (mode === 'exit-midway') {
+        const frames = claudeReplies(['claude-opus-5-5'], { signedIn: false, omitSignIn: true })
+        for (const frame of frames) {
+          options.onOutput?.(frame)
+        }
+        throw new AgentModelCatalogProbeError('claude exited midway', 'exit')
+      }
+      const frames = claudeReplies(['claude-opus-5-5', 'claude-opus-5-6'], { signedIn: true })
+      for (const frame of frames) {
+        options.onOutput?.(frame)
+      }
+      return frames.join('')
+    },
+    () => clock
+  )
+
+  try {
+    await harness.runProbe()
+    clock += EXPIRING_AGENT_MODEL_LISTING_TTL_MS
+    mode = 'exit-midway'
+    await harness.runProbe()
+
+    expect(harness.store.get('exact')?.models.map((m) => m.id)).toEqual([
+      'claude-opus-5-5',
+      'gateway-model'
+    ])
+    expect(harness.store.shouldRefresh('exact')).toBe(false)
+    expect(harness.store.probeDue('exact')).toBe(false)
+
+    clock += EXPIRING_AGENT_MODEL_LISTING_TTL_MS - 1
+    expect(harness.store.shouldRefresh('exact')).toBe(false)
+    clock += 1
+    expect(harness.store.shouldRefresh('exact')).toBe(true)
+    expect(harness.store.probeDue('exact')).toBe(true)
+
+    mode = 'updated'
+    await harness.runProbe()
+    expect(harness.store.get('exact')?.models.map((m) => m.id)).toEqual([
+      'claude-opus-5-5',
+      'claude-opus-5-6'
+    ])
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+it('retries a half-finished check after 15 minutes and a day later, including after a signed-out verdict', async () => {
+  let clock = 1_000_000
+  let frames: string[] = []
+  const harness = await createReplayHarness(
+    async (_launch, options) => {
+      const payload = frames.join('')
+      options.onOutput?.(payload)
+      return payload
+    },
+    () => clock
+  )
+
+  try {
+    frames = claudeReplies(['claude-opus-5-5', 'gateway-model'], { signedIn: true })
+    await harness.runProbe()
+
+    clock += EXPIRING_AGENT_MODEL_LISTING_TTL_MS
+    frames = claudeReplies(['claude-opus-5-5'], { signedIn: false })
+    await harness.runProbe()
+    expect(harness.store.get('exact')?.unavailable).toBe(true)
+
+    clock += AGENT_MODEL_CATALOG_FAILURE_TTL_MS
+    expect(harness.store.probeDue('exact')).toBe(true)
+    frames = claudeReplies(['claude-opus-5-5'], { signedIn: true, omitApplied: true })
+    await harness.runProbe()
+
+    expect(harness.store.get('exact')?.models.map((m) => m.id)).toEqual([
+      'claude-opus-5-5',
+      'gateway-model'
+    ])
+    expect(harness.store.get('exact')?.unavailable).toBe(true)
+    expect(harness.store.shouldRefresh('exact')).toBe(false)
+    expect(harness.store.probeDue('exact')).toBe(false)
+
+    clock += 24 * 60 * 60_000
+    expect(harness.store.shouldRefresh('exact')).toBe(true)
+    expect(harness.store.probeDue('exact')).toBe(true)
+
+    frames = claudeReplies(['claude-opus-5-5', 'claude-opus-5-6'], { signedIn: true })
+    await harness.runProbe()
+    expect(harness.store.get('exact')?.models.map((m) => m.id)).toEqual([
+      'claude-opus-5-5',
+      'claude-opus-5-6'
+    ])
+    expect(harness.store.get('exact')?.unavailable).toBeUndefined()
+  } finally {
+    await harness.cleanup()
   }
 })

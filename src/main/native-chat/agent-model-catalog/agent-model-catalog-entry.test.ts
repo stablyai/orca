@@ -135,3 +135,65 @@ it('keeps a signed-in listing through signed-out probes and recovers on sign-in'
   )!
   expect(firstSignedOut.models.map((row) => row.id)).toEqual(['claude-sonnet'])
 })
+
+it('adds new models from a signed-out probe without dropping kept models or stealing default, and lets a signed-in probe shrink the list', () => {
+  const identity = { agent: 'claude', fingerprint: 'claude' }
+  const model = (id: string, isDefault = false) => ({ id, label: id, isDefault, efforts: [] })
+  const signedIn = agentModelCatalogEntryWithSuccess(
+    undefined,
+    identity,
+    {
+      origin: 'probe',
+      complete: true,
+      models: [model('claude-opus-5-5'), model('gateway-model')],
+      configured: { model: 'gateway-model' }
+    },
+    'discovery',
+    1
+  )!
+
+  const signedOutWithNew = agentModelCatalogEntryWithSuccess(
+    signedIn,
+    identity,
+    {
+      origin: 'probe',
+      complete: true,
+      models: [
+        model('claude-opus-5-5'),
+        model('claude-opus-5-6', true),
+        model('claude-sonnet-5-6')
+      ],
+      unavailable: { reason: 'notSignedIn', account: 'system' }
+    },
+    'discovery',
+    2
+  )!
+
+  expect(signedOutWithNew.models.map((row) => `${row.id}${row.isDefault ? '*' : ''}`)).toEqual([
+    'claude-opus-5-5',
+    'gateway-model*',
+    'claude-opus-5-6',
+    'claude-sonnet-5-6'
+  ])
+  expect(signedOutWithNew.unavailable).toBe(true)
+  expect(signedOutWithNew.configured?.modelId).toBe('gateway-model')
+
+  const shorterSignedIn = agentModelCatalogEntryWithSuccess(
+    signedOutWithNew,
+    identity,
+    {
+      origin: 'probe',
+      complete: true,
+      models: [model('claude-opus-5-6')],
+      configured: { model: 'claude-opus-5-6' }
+    },
+    'discovery',
+    3
+  )!
+
+  expect(shorterSignedIn.models.map((row) => `${row.id}${row.isDefault ? '*' : ''}`)).toEqual([
+    'claude-opus-5-6*'
+  ])
+  expect(shorterSignedIn.unavailable).toBeUndefined()
+  expect(shorterSignedIn.configured?.modelId).toBe('claude-opus-5-6')
+})

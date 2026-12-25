@@ -1,4 +1,7 @@
-import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
+  usesModelSpecificAcpEfforts
+} from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { demandAgentModelEfforts, type InFlightListing } from './agent-model-catalog-lister'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 
@@ -53,6 +56,18 @@ export function createAgentModelEffortDiscovery(input: {
           input.cap
         )
       }
+    },
+    catalogAttemptActive(fingerprint: string): boolean {
+      const attempt = input.attempts.get(fingerprint)
+      if (!attempt) {
+        return false
+      }
+      const age = input.now() - attempt.at
+      if (age >= 0 && age < EXPIRING_AGENT_MODEL_LISTING_TTL_MS) {
+        return true
+      }
+      input.attempts.delete(fingerprint)
+      return false
     },
     due: (fingerprint: string, model: string | undefined): boolean =>
       !input.failed(fingerprint) &&

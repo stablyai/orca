@@ -36,7 +36,10 @@ export function readClaudeCatalogObservation(
   return {
     models: wireClaudeModels(models),
     origin: 'probe',
-    complete: isCompleteClaudeModelListing(listing) && configured !== undefined,
+    complete:
+      isCompleteClaudeModelListing(listing) &&
+      configured !== undefined &&
+      replies.has('orca-signin-discovery'),
     accountKnown:
       record(record(replies.get('orca-signin-discovery'))?.account) !== null &&
       record(record(settings)?.effective) !== null,
