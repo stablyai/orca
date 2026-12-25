@@ -16,7 +16,7 @@ import { sayAutomationRunEnglish } from '../../shared/automations/automation-run
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
 import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
 import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
-import { botItemActivity } from '../../shared/bots/bot-item-activity'
+import { botItemActivity } from '../../shared/bots/items/bot-item-activity'
 import type { BotItemBotActor } from './bot-items-input'
 import { eventViewOf } from './bot-items-rows'
 import { BotItemsStore } from './bot-items-store'

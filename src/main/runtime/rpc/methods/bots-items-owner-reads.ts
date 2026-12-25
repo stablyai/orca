@@ -6,9 +6,9 @@ import {
   botItemEventId,
   type BotItem,
   type BotItemStatus
-} from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-items'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
-import { botChatPerson } from '../../../../shared/bots/bot-chat-people'
+import { botChatPerson } from '../../../../shared/bots/chats/bot-chat-people'
 import type { BotItemsOwnerListParams } from '../../../../shared/rpc-contract/bots-items-params'
 import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'

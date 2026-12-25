@@ -1,7 +1,7 @@
 // Closing and replacing a bot's Home Chat (`/new` or agent change): active Runs hand over once
 // durable; finished Runs unbind cleanly.
 import type { Bot, BotAgent } from '../../shared/bot-types'
-import { botOnSetup } from '../../shared/bots/bot-agent-setup'
+import { botOnSetup } from '../../shared/bots/settings/bot-agent-setup'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { restoreGoogleSetupCard } from '../google/google-setup-chat-cards'
 import { googleSetupRuns } from '../google/google-setup-runs'
