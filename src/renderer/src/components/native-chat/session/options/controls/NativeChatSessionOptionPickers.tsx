@@ -139,20 +139,21 @@ function SessionOptionPopover(props: {
   }, [open, demandModelCatalog, checkCliUpdate, harnessSwitch])
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
   const modelTitle = t('components.native-chat.composer.model', 'Model')
-  const liveModelLabel = nativeChatModelPillLabel(model, say)
   const effort = options.find((option) => option.id === 'effort')
   const effortChoice =
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
   const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
-  const targetSelection = harnessSwitch?.pickedTargetSelection
-  const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
-  const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
+  const shownAgent = harnessSwitch?.selectedAgent
+  const labelAgent = shownAgent ?? (model.valueSource === 'unknown' ? props.agent : null)
+  const shownAgentLabel = labelAgent ? structuredAgentLabel(labelAgent) : null
   const modelLabel =
     harnessSwitch?.targetModelLabel ??
-    targetSelection?.options?.model ??
-    (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
+    harnessSwitch?.pickedTargetSelection?.options?.model ??
+    (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel) : null) ??
+    nativeChatModelPillLabel(model, say, shownAgentLabel)
+  const agentOnly = !knownModel && !pendingSwitch && modelLabel === shownAgentLabel
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
@@ -171,13 +172,9 @@ function SessionOptionPopover(props: {
             { agent: structuredAgentLabel(queuedSwitch.agent) }
           )
         : null
-  const {
-    accessibleName,
-    tooltipLabel: baseTooltipLabel,
-    ariaDescription
-  } = sessionOptionTriggerCopy(
+  const { accessibleName, tooltipLabel, ariaDescription } = sessionOptionTriggerCopy(
     Boolean(harnessSwitch),
-    modelLabel,
+    agentOnly ? modelTitle : modelLabel,
     optionsLabel,
     shownAgentLabel,
     Boolean(knownModel),
@@ -226,9 +223,11 @@ function SessionOptionPopover(props: {
         compactAgentIcon={shownAgent ?? props.agent}
         modelLabel={modelLabel}
         optionsLabel={optionsLabel}
-        tooltipLabel={baseTooltipLabel}
+        tooltipLabel={tooltipLabel}
         pendingSwitchHint={pendingSwitchHint}
-        accessibleName={accessibleName}
+        accessibleName={
+          agentOnly && !harnessSwitch ? `${accessibleName}, ${modelLabel}` : accessibleName
+        }
         ariaDescription={ariaDescription}
         disabled={!canOpen}
         disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}
