@@ -38,7 +38,7 @@ import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browse
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
@@ -118,8 +118,8 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
   return true
 }
 
-/** Apply an owner-routed bot open locally without bouncing it back to main. */
-export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
+/** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
+export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
@@ -133,7 +133,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       target.kind === 'file'
         ? showBotItemFileOpenFailedToast(target.path)
         : showBrowserOpenFailure(null)
-    const isCurrent = beginLinkOpenRequest()
+    const isCurrent = beginLinkOpenRequest(order)
     const ready = await waitForWorkspaceSessionReady()
     const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
     if (!isCurrent()) {

@@ -1,9 +1,11 @@
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
+import { toast } from 'sonner'
 import type {
   WorkspaceStatus,
-  WorkspaceStatusDefinition
+  WorkspaceStatusDefinition,
+  Worktree
 } from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
 import {
   getWorkspaceStatus,
   getWorkspaceStatusGroupKey
@@ -32,7 +34,8 @@ import {
   collectDropWrites,
   dropWriteRows,
   uniqueDraggedKeys,
-  type DraggedWorktreeCopies
+  type DraggedWorktreeCopies,
+  type DropWriteRows
 } from './dragged-worktree-copies'
 
 function readManualOrderCatalog(): WorktreeManualOrderCatalog {
@@ -43,16 +46,47 @@ function readManualOrderCatalog(): WorktreeManualOrderCatalog {
   })
 }
 
-/** Drops cards that can't take this status (another paired host's column), so they aren't re-ranked either. */
-function idsAcceptingStatus(
-  rowsFor: ReturnType<typeof dropWriteRows>,
+/** Keeps a drop off another paired host's column, including same-id twins, and warns on refusal. */
+function takeHostStatusDropRows(
   worktreeIds: readonly string[],
-  status: WorkspaceStatus
-): readonly string[] {
+  status: WorkspaceStatus,
+  draggedCopies?: DraggedWorktreeCopies
+): { rowsFor: DropWriteRows; worktreeIds: readonly string[] } {
   const state = useAppStore.getState()
-  return worktreeIds.filter((worktreeId) =>
-    rowsFor.status(worktreeId).some((row) => isWorkspaceStatusAllowedOnHost(state, row, status))
-  )
+  const rowsFor = dropWriteRows(state, draggedCopies)
+  const allowed = (row: Worktree): boolean => isWorkspaceStatusAllowedOnHost(state, row, status)
+  let refusedByHost = false
+  const accepted: string[] = []
+  for (const worktreeId of worktreeIds) {
+    const rows = rowsFor.status(worktreeId)
+    if (rows.some(allowed)) {
+      accepted.push(worktreeId)
+    }
+    if (rows.some((row) => !allowed(row))) {
+      refusedByHost = true
+    }
+  }
+  if (refusedByHost) {
+    const refused = accepted.length === 0
+    toast.warning(
+      translate(
+        refused
+          ? 'auto.components.sidebar.WorkspaceKanbanDrawer.statusDropRefused'
+          : 'auto.components.sidebar.WorkspaceKanbanDrawer.statusDropPartiallyRefused',
+        refused
+          ? 'This status belongs to a different host.'
+          : 'Some workspaces cannot use a status from another host.'
+      )
+    )
+  }
+  return {
+    rowsFor: {
+      status: (worktreeId) => rowsFor.status(worktreeId).filter(allowed),
+      // Why unfiltered: a full reindex also re-ranks cards that stay in other lanes.
+      orderByKey: rowsFor.orderByKey
+    },
+    worktreeIds: accepted
+  }
 }
 
 export type WorktreeStatusMutationContext = {
@@ -67,9 +101,10 @@ export function moveWorktreesToStatus(
   status: WorkspaceStatus,
   draggedCopies?: DraggedWorktreeCopies
 ): void {
+  const selection = takeHostStatusDropRows(worktreeIds, status, draggedCopies)
   const updates = collectDropWrites({
-    rowsFor: dropWriteRows(useAppStore.getState(), draggedCopies),
-    statusIds: worktreeIds,
+    rowsFor: selection.rowsFor,
+    statusIds: selection.worktreeIds,
     status,
     workspaceStatuses,
     orderUpdatesByKey: new Map()
@@ -85,7 +120,8 @@ export function moveWorktreeToStatus(
   status: WorkspaceStatus
 ): void {
   const { updateWorktreeMeta } = useAppStore.getState()
-  for (const row of dropWriteRows(useAppStore.getState(), undefined).status(worktreeId)) {
+  const selection = takeHostStatusDropRows([worktreeId], status)
+  for (const row of selection.rowsFor.status(worktreeId)) {
     if (getWorkspaceStatus(row, workspaceStatuses) !== status) {
       void updateWorktreeMeta(
         worktreeId,
@@ -100,14 +136,15 @@ export function moveWorktreesToStatusAtIndex(
   { workspaceStatuses }: WorktreeStatusMutationContext,
   requestedDrop: WorktreeStatusDropAtIndexArgs
 ): void {
-  const rowsFor = dropWriteRows(useAppStore.getState(), requestedDrop.draggedCopies)
-  const worktreeIds = idsAcceptingStatus(rowsFor, requestedDrop.worktreeIds, requestedDrop.status)
+  const { worktreeIds: requestedIds, status, draggedCopies } = requestedDrop
+  const selection = takeHostStatusDropRows(requestedIds, status, draggedCopies)
+  const worktreeIds = selection.worktreeIds
   if (worktreeIds.length === 0) {
     return
   }
   const dropArgs = { ...requestedDrop, worktreeIds }
   // Sidebar lanes key their cards by host identity: rank only the copies this drop writes.
-  const draggedKeys = uniqueDraggedKeys(dropArgs.worktreeIds.flatMap(rowsFor.status))
+  const draggedKeys = uniqueDraggedKeys(dropArgs.worktreeIds.flatMap(selection.rowsFor.status))
   const manualOrderCatalog = readManualOrderCatalog()
   const targetGroupKey = hostScopedDragGroupKey(
     getWorkspaceStatusGroupKey(dropArgs.status),
@@ -124,7 +161,7 @@ export function moveWorktreesToStatusAtIndex(
   })
   const dragged = new Set(draggedKeys)
   const updates = collectDropWrites({
-    rowsFor,
+    rowsFor: selection.rowsFor,
     statusIds: dropArgs.worktreeIds,
     status: dropArgs.status,
     workspaceStatuses,
@@ -198,8 +235,9 @@ export function dropWorktreesOnWorkspaceBoard(
   { workspaceStatuses, sortBy }: WorktreeStatusMutationContext,
   dropArgs: WorktreeStatusDropAtIndexArgs
 ): void {
-  const rowsFor = dropWriteRows(useAppStore.getState(), dropArgs.draggedCopies)
-  const worktreeIds = idsAcceptingStatus(rowsFor, dropArgs.worktreeIds, dropArgs.status)
+  const { worktreeIds: requestedIds, status, draggedCopies } = dropArgs
+  const selection = takeHostStatusDropRows(requestedIds, status, draggedCopies)
+  const worktreeIds = selection.worktreeIds
   if (worktreeIds.length === 0) {
     return
   }
@@ -207,7 +245,7 @@ export function dropWorktreesOnWorkspaceBoard(
   const result = buildWorkspaceKanbanSidebarDropUpdates({
     ...dropArgs,
     worktreeIds,
-    rowsFor,
+    rowsFor: selection.rowsFor,
     workspaceStatuses,
     sortBy,
     now: Date.now(),

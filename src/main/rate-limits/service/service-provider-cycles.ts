@@ -1,5 +1,5 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
-import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
+import { runCopilotOnlyUsageCycle } from './service-copilot-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
@@ -215,76 +215,11 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     }
   }
 
-  protected async runFetchGrokOnlyCycle(
+  protected async runFetchCopilotOnlyCycle(
     signal: AbortSignal,
-    options?: { allowDisabled?: boolean }
+    options?: { force?: boolean }
   ): Promise<void> {
-    if (signal.aborted) {
-      return
-    }
-    const allowDisabled = options?.allowDisabled === true
-    if (!allowDisabled && !this.isProviderUsageEnabled('grok')) {
-      const disabledSnapshot = providerDisabledUsageSnapshot('grok')
-      if (this.state.grok !== disabledSnapshot) {
-        this.updateState({ ...this.state, grok: disabledSnapshot })
-      }
-      return
-    }
-    const grokProviderSignal = this.providerUsageAbortSignal('grok')
-    const grokSignal = allowDisabled ? signal : AbortSignal.any([signal, grokProviderSignal])
-    const previousState = this.state
-    this.updateState({
-      ...previousState,
-      grok: this.withFetchingStatus(previousState.grok, 'grok')
-    })
-
-    const grok = await this.fetchGrokWithCredentialWatch(grokSignal).catch(
-      (err): ProviderRateLimits => ({
-        provider: 'grok',
-        session: null,
-        weekly: null,
-        updatedAt: Date.now(),
-        error: err instanceof Error ? err.message : 'Unknown error',
-        status: 'error'
-      })
-    )
-
-    if (
-      signal.aborted ||
-      (!allowDisabled && (grokProviderSignal.aborted || !this.isProviderUsageEnabled('grok')))
-    ) {
-      return
-    }
-
-    this.trackWatchedProviderSettlement('grok', grok)
-    this.updateState({
-      ...this.state,
-      grok: this.applyStalePolicy(grok, previousState.grok)
-    })
-  }
-
-  protected runFetchKimiOnlyCycle(
-    signal: AbortSignal,
-    options?: { allowDisabled?: boolean }
-  ): Promise<void> {
-    return runKimiOnlyUsageCycle(
-      {
-        isEnabled: () => this.isProviderUsageEnabled('kimi'),
-        providerSignal: () => this.providerUsageAbortSignal('kimi'),
-        getCurrent: () => this.state.kimi,
-        withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'kimi'),
-        fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
-        applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
-        onBeforeFetch: (kimi) => {
-          this.lastActiveFailureRetryAtByProvider.kimi = Date.now()
-          this.updateState({ ...this.state, kimi })
-        },
-        onSettled: (kimi) => this.trackWatchedProviderSettlement('kimi', kimi),
-        onApplied: (kimi) => this.updateState({ ...this.state, kimi })
-      },
-      signal,
-      options
-    )
+    await runCopilotOnlyUsageCycle(this.copilotUsageHost(), signal, options)
   }
 
   protected runFetchAntigravityOnlyCycle(

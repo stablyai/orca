@@ -9,7 +9,7 @@ import { createWorktreeRemovalRegistry } from '../ipc/worktrees/worktree-ipc-con
 import { registerSparseCheckoutCacheInvalidation } from '../ipc/worktrees/listing/register-sparse-checkout-cache-invalidation'
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'
-import { runWorktreeChangeInvalidators } from '../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../workspaces/catalog/worktree-change-invalidators'
 import { installFirstWorkAttemptNotifier } from '../agent-hooks/first-work/first-work-rename-attempts'
 import {
   WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS,
@@ -29,6 +29,7 @@ import {
   setFullWindowVisibilityChecker
 } from '../host/full-window-broadcast-port'
 import type { IpcHandleRegistrar, registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
+import { broadcastWhenWslDistroRunning } from '../ipc/preflight/preflight-wsl-refusal-retry'
 import { registerRepoCatalogHandlers } from '../ipc/repos/repo-catalog-handlers'
 import { registerProjectWorkspaceHandlers } from '../ipc/repos/project-workspace-handlers'
 import { registerProjectGroupHandlers } from '../ipc/repos/project-group-handlers'
@@ -112,7 +113,10 @@ export function registerBackendCatalogIpcHandlers(options: {
       void hostSend(null, 'worktrees:changed', [renamed ? { repoId, renamed } : { repoId }])
     },
     workspaceMetadataSet: (set) => void hostSend(null, 'worktrees:metadataSet', [set]),
-    workspaceCleanupRunFinished: (run) => void hostSend(null, 'workspaceCleanup:runFinished', [run])
+    workspaceCleanupRunFinished: (run) =>
+      void hostSend(null, 'workspaceCleanup:runFinished', [run]),
+    codexHistorySizeChanged: () =>
+      void hostSend(null, 'workspaceCleanup:codexHistorySizeChanged', [])
   })
   setWorktreeCatalogRemoteClientNotifier(runtime)
   const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)
@@ -137,8 +141,13 @@ export function registerBackendCatalogIpcHandlers(options: {
       getUserDataPath: () => options.userDataPath
     })
   )
-  registerCatalogHandlers(null, store, runtime, registrar, (channels, load) =>
-    registerLazyBackendIpcGroup(registrar, channels, load)
+  registerCatalogHandlers(
+    null,
+    store,
+    runtime,
+    registrar,
+    (channels, load) => registerLazyBackendIpcGroup(registrar, channels, load),
+    broadcastWhenWslDistroRunning
   )
   const disposeWorkspaceCleanup = registerWorkspaceCleanupHandlers(
     store,

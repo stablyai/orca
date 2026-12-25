@@ -1,15 +1,15 @@
 import { FolderWorkspaceActivityPersistence } from './folder-workspace-activity-persistence'
 import { FOLDER_WORKSPACE_ACTIVITY_PERSIST_INTERVAL_MS } from '../listing/worktree-slice-constants'
-import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import type { AppStoreGet } from '../../../types'
 
 const folderWorkspaceActivityPersistenceByStore = new WeakMap<
-  WorktreeSliceGet,
+  AppStoreGet,
   FolderWorkspaceActivityPersistence
 >()
 
 export function getFolderWorkspaceActivityPersistence(
-  get: WorktreeSliceGet
+  get: AppStoreGet
 ): FolderWorkspaceActivityPersistence {
   const existing = folderWorkspaceActivityPersistenceByStore.get(get)
   if (existing) {

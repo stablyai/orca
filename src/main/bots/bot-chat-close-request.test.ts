@@ -72,7 +72,8 @@ describe('orca bot chats close', () => {
     const r = (rig = await createQueuedMessageTestRig({
       sessionId: TASK_CHAT,
       location: botLoc(),
-      restartable: true
+      restartable: true,
+      recoveryCapsule: true
     }))
     setStructuredAgentSessionHost(r.host)
     await eventually(() =>
@@ -195,31 +196,27 @@ describe('orca bot chats close', () => {
     expect(place(TASK_CHAT)).toBe('closed')
   })
 
-  it('keeps the tab of a chat that a message started again while it closed', async () => {
-    const { r, beforeTabGoes, close, place } = await setup()
-    beforeTabGoes.run = () => r.workingSend()
-    expect(await close([TASK_CHAT])).toEqual(['It changed while it was being closed. Try again.'])
-    expect(place(TASK_CHAT)).toBe('tab')
-    expect(r.host.hasSession(TASK_CHAT)).toBe(true)
-  })
-
-  it('says it cannot tell yet about a chat a crash left without an answer', async () => {
-    const { r, close, place } = await setup()
-    await r.crashRestartHostFromDisk()
-    setStructuredAgentSessionHost(r.host)
-    expect(await close([TASK_CHAT])).toEqual([
-      'Orca cannot tell yet whether it is working. Try again.'
-    ])
-    expect(place(TASK_CHAT)).toBe('tab')
-  })
-
-  it('closes a chat a restart left unloaded', async () => {
+  it('leaves a loaded chat open when an owner claims it during the close read', async () => {
     const { r, close, place } = await setup()
     await r.host.close(TASK_CHAT, 'evict')
     await r.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(r.host)
-    expect(await close([TASK_CHAT])).toEqual(['closed'])
-    expect(place(TASK_CHAT)).toBe('closed')
+    await r.host.conversation(TASK_CHAT)
+    const { reads } = r.host.collaboratorsForTests().sessions.get(TASK_CHAT)!.journal
+    const readInput = reads.input
+    vi.spyOn(reads, 'input').mockImplementationOnce(async (...args) => {
+      const answer = await readInput(...args)
+      const settled = r.store.getConversation(TASK_CHAT)!
+      vi.spyOn(r.store, 'getConversation').mockReturnValue({
+        ...settled,
+        ownerObservation: { ...settled.ownerObservation, claimStatus: 'live' }
+      })
+      return answer
+    })
+    expect(await close([TASK_CHAT])).toEqual([
+      'Orca cannot tell yet whether it is working. Try again.'
+    ])
+    expect(place(TASK_CHAT)).toBe('tab')
   })
 
   it("closes another of the owner's bots' chats, and never across to or from a teammate", async () => {

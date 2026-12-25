@@ -1,4 +1,3 @@
-import '../input/runtime-terminal-input-recording'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import {
   getRemoteRuntimePtyEnvironmentId,

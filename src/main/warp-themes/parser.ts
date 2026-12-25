@@ -12,6 +12,7 @@ import {
   type TerminalCustomThemeMode,
   type WarpThemeImportPreviewTheme
 } from '../../shared/terminal-themes/terminal-custom-themes'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const WARP_COLOR_NAMES = [
   'black',
@@ -59,16 +60,12 @@ export type ParseWarpThemeOptions = {
   sourceLabel?: string
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
 function readColorValue(value: unknown): string | null {
   const scalar = normalizeTerminalHexColor(value)
   if (scalar) {
     return scalar
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   return (
@@ -88,7 +85,7 @@ function addWarpPalette(
   palette: unknown,
   keys: Record<(typeof WARP_COLOR_NAMES)[number], keyof TerminalColorOverrides>
 ): void {
-  if (!isRecord(palette)) {
+  if (!isPlainRecord(palette)) {
     return
   }
   for (const name of WARP_COLOR_NAMES) {
@@ -117,10 +114,10 @@ function detectUnsupportedFeatures(input: Record<string, unknown>): string[] | u
   if ('background_image' in input) {
     unsupported.add('background image not supported')
   }
-  if (isRecord(input.background)) {
+  if (isPlainRecord(input.background)) {
     unsupported.add('background gradient not supported')
   }
-  if (isRecord(input.accent)) {
+  if (isPlainRecord(input.accent)) {
     unsupported.add('accent gradient not supported')
   }
   if ('background_gradient' in input || 'gradient' in input || 'gradients' in input) {
@@ -162,7 +159,7 @@ export function parseWarpThemeYaml(
     }
   }
 
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return { ok: false, reason: 'Theme file must contain a YAML object.' }
   }
 
@@ -183,7 +180,7 @@ export function parseWarpThemeYaml(
     terminal.cursor = cursor
   }
 
-  const terminalColors = isRecord(value.terminal_colors) ? value.terminal_colors : {}
+  const terminalColors = isPlainRecord(value.terminal_colors) ? value.terminal_colors : {}
   addWarpPalette(terminal, terminalColors.normal, NORMAL_COLOR_KEYS)
   addWarpPalette(terminal, terminalColors.bright, BRIGHT_COLOR_KEYS)
 

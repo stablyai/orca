@@ -42,61 +42,15 @@ function readAs(
 }
 
 describe('bots.request.outcome', () => {
-  it("reads the answered request in a person's Orca, a paired desktop's or phone's, and the host CLI", () => {
-    const desktop = readAs(
-      { kind: 'paired-device', deviceId: 'desktop_b' },
-      {
-        kind: 'runtime-paired',
-        grants: []
-      }
-    )
-    expect(desktop).toMatchObject({ outcome: 'answered', answer: 'Done.', mailIds: ['msg_2'] })
-    expect(readAs({ kind: 'paired-device', deviceId: 'phone' }, { kind: 'mobile' })).toEqual(
-      desktop
-    )
-    expect(readAs({ kind: 'desktop' })).toEqual(desktop)
-    expect(readAs({ kind: 'local-cli' })).toEqual(desktop)
-  })
-
-  it("leaves a project chat's reply mail as its own rows", () => {
-    expect(readAs({ kind: 'desktop' }, undefined, null)).toMatchObject({
-      answer: 'Done.',
-      mailIds: []
-    })
-  })
-
   it('refuses an agent over a paired device', () => {
-    expect(() => readAs({ kind: 'paired-device', deviceId: 'desktop_b', agent: true })).toThrow()
-  })
-
-  it('reads a recorded outcome after the request mail is gone', () => {
-    const db = new OrchestrationDb(':memory:')
-    try {
-      db.admitBotRequest({
-        rootKey: 'msg_1',
-        fromBotId: 'bot-asks',
-        toBotId: 'bot-answers',
-        purpose: 'handoff',
-        depth: 1,
-        record: '{}',
-        message: { id: 'msg_1', from: 'orca://session/sender', to: 'bot', subject: 's', body: 'b' }
-      })
-      db.recordBotRequestOutcome('msg_1', 'answered')
-      db.resetMessages()
-      expect(
-        BOT_REQUEST_OUTCOME_METHOD.handler(
-          { messageId: 'msg_1' },
-          contextFor(db, { kind: 'desktop' })
-        )
-      ).toEqual({
-        outcome: 'answered',
-        answer: null,
-        mailIds: [],
-        chatId: null
-      })
-    } finally {
-      db.close()
-    }
+    const agent = { kind: 'paired-device', deviceId: 'desktop_b', agent: true } as const
+    expect(() => readAs(agent)).toThrow('Bot requests are read in Orca.')
+    expect(() =>
+      BOT_REQUEST_OUTCOME_METHOD.handler(
+        { messageId: 'msg_1', onClient: true },
+        contextFor(dbFor(null), agent)
+      )
+    ).toThrow('Bot requests are read in Orca.')
   })
 
   it('marks delivered only once the request is admitted with its mail stored, not while pending or reserved', () => {

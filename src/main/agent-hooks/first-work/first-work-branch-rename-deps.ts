@@ -1,7 +1,7 @@
 import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../shared/repository/repo-types'
-import type { getConfiguredBranchPrefix } from '../../ipc/worktrees/creation/worktree-branch-name'
+import type { getConfiguredBranchPrefix } from '../../workspaces/creation/worktree-branch-name'
 import type { resolveCommitMessageSettings as resolveTextGenerationParams } from '../../text-generation/commit-message-text-generation'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import type { GenerationTargetDeps } from './first-work-generation-target'

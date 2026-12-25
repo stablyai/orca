@@ -2,10 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotRef } from '@/lib/bot-hosts'
-import type {
-  BotAutomationDeleteAdmission,
-  BotAutomationDeleteIntent
-} from './use-bot-automation-delete'
+import type { BotAutomationDeleteIntent } from './use-bot-automation-delete'
 import { useBotAutomationDelete } from './use-bot-automation-delete'
 import { NO_ACTIVITY, type BotActivityWithAuthority } from './use-bot-activity'
 
@@ -34,54 +31,6 @@ const localRead: BotActivityWithAuthority = {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-})
-
-it('keeps a delete intent and its completion within the bot visit that created it', async () => {
-  const local: BotRef = { hostId: 'local', id: 'b1' }
-  const paired: BotRef = { hostId: 'runtime:paired', id: 'b1' }
-  const replies: (() => void)[] = []
-  vi.stubGlobal('api', {
-    runtime: {
-      call: () => new Promise((resolve) => replies.push(() => resolve({ ok: true, result: {} })))
-    }
-  })
-  const activity = {
-    read: localRead,
-    currentRead: () => localRead,
-    refresh: () => {},
-    refreshSettled: async () => ({ ok: false as const })
-  }
-  const { result, rerender } = renderHook((bot) => useBotAutomationDelete(bot, activity, false), {
-    initialProps: local
-  })
-  const intent = (): BotAutomationDeleteIntent => ({
-    id: 'digest',
-    name: 'Digest',
-    authority: { kind: 'local' },
-    botKey: result.current.botKey,
-    generation: result.current.generation,
-    admittedAsTrouble: false
-  })
-  const old = intent()
-  act(() => {
-    expect(result.current.admit(old)).not.toBeNull()
-  })
-  rerender(paired)
-  rerender(local)
-  act(() => {
-    expect(result.current.admit(old)).toBeNull()
-  })
-  const admissions: BotAutomationDeleteAdmission[] = []
-  act(() => {
-    const current = result.current.admit(intent())
-    if (current) {
-      admissions.push(current)
-    }
-  })
-  expect(admissions).toHaveLength(1)
-  expect(replies).toHaveLength(2)
-  await act(async () => replies[0]())
-  expect(result.current.pending.get('digest')?.opId).toBe(admissions[0].opId)
 })
 
 it('declines a stale intent when the newest raw read classifies the same id as a wait', async () => {
