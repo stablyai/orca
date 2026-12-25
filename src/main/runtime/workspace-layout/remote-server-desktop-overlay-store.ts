@@ -35,12 +35,13 @@ import {
   withoutRecoveredTexts,
   type RecoveredTextsByPage
 } from './remote-server-recovered-texts'
-import { splitRetiredTexts } from './remote-server-retired-texts'
+import { retireTexts } from './remote-server-retired-texts'
 import { unsavedServerFileKeys } from './remote-server-unsaved-files'
 import { keepTextOfClosedWindow } from './remote-server-draft-origins'
 import type { OverlayHooks } from './remote-server-layout-types'
 import { MergedOverlays } from './remote-server-merged-overlays'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { PerServerJsonFile } from './per-server-json-file'
 import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-store'
 
@@ -273,8 +274,9 @@ export class RemoteServerDesktopOverlayStore {
   listEnvironmentIds = (): string[] => [...this.entries.keys()]
 
   /** Before the settle: a kept text a window saved to its session can be discarded there from then on. */
-  noteSavedSession(environmentId: string): void {
-    const entry = this.entries.get(environmentId)
+  noteSavedSession(environmentId: string, windowKey: string): void {
+    // The main window may still replace what another one saved without ever having had its text.
+    const entry = windowKey === MAIN_WINDOW_KEY && this.entries.get(environmentId)
     if (
       entry &&
       !entry.draftsInitialized &&
@@ -320,8 +322,7 @@ export class RemoteServerDesktopOverlayStore {
     }
     this.file.markMutated(environmentId)
     this.file.scheduleSave()
-    const shown = splitRetiredTexts(entry, this.liveWindowKeys())
-    return this.hooks.savesToSession?.(environmentId) ? null : shown
+    return retireTexts(entry, this.liveWindowKeys(), this.hooks.savesToSession?.(environmentId))
   }
 
   /** Unsaved texts are on disk when this returns; throws when that failed. */
