@@ -36,4 +36,18 @@ describe('mapKimiUsageResponse', () => {
     expect(result.monthly?.resetsAt).toBe(1800602112000)
     expect(result.status).toBe('ok')
   })
+
+  it.each([
+    ['the older reply without usages', undefined],
+    [
+      'a plan that still lists limit_7d',
+      { limit_5h: { used_ratio: 0.1 }, limit_7d: { used_ratio: 0.4 } }
+    ]
+  ])('keeps the weekly window for %s', (_plan, usages) => {
+    const result = mapKimiUsageResponse({ usage: { limit: '100', remaining: '60' }, usages })
+
+    expect(result.weekly?.usedPercent).toBe(40)
+    expect(result.weekly?.windowMinutes).toBe(10080)
+    expect(result.status).toBe('ok')
+  })
 })

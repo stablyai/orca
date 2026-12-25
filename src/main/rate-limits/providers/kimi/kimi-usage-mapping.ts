@@ -6,6 +6,7 @@ import { parseUsageNumber } from '../usage-number'
 import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 
 const SESSION_WINDOW_MINUTES = 300
+const WEEKLY_WINDOW_MINUTES = 10080
 const MONTHLY_WINDOW_MINUTES = 43_200
 
 type KimiUsageDetail = {
@@ -34,7 +35,11 @@ type KimiUsageRatio = {
 type KimiUsageResponse = {
   usage?: KimiUsageDetail
   limits?: KimiUsageLimit[]
-  usages?: { limit_month_total?: KimiUsageRatio }
+  usages?: {
+    limit_5h?: KimiUsageRatio
+    limit_7d?: KimiUsageRatio
+    limit_month_total?: KimiUsageRatio
+  }
 }
 
 function windowToMinutes(window: KimiUsageWindow | undefined): number | null {
@@ -108,7 +113,10 @@ function mapRatioWindow(
 }
 
 export function mapKimiUsageResponse(data: KimiUsageResponse): ProviderRateLimits {
-  // Why: weekly quota was removed; leftover top-level usage is not an enforced limit.
+  // Kimi still sends the weekly `usage` after removing that quota; `usages` lists the limits it enforces.
+  const { limit_5h, limit_7d, limit_month_total } = data.usages ?? {}
+  const weeklyRemoved = !limit_7d && Boolean(limit_5h || limit_month_total)
+  const weekly = weeklyRemoved ? null : mapWindow(data.usage, WEEKLY_WINDOW_MINUTES)
   let session: RateLimitWindow | null = null
   for (const limit of data.limits ?? []) {
     const minutes = windowToMinutes(limit.window) ?? SESSION_WINDOW_MINUTES
@@ -126,14 +134,15 @@ export function mapKimiUsageResponse(data: KimiUsageResponse): ProviderRateLimit
     }
   }
   // Current plans report the monthly pool as a 0..1 ratio; limit_month_code is a slice of it.
-  const monthly = mapRatioWindow(data.usages?.limit_month_total, MONTHLY_WINDOW_MINUTES)
+  const monthly = mapRatioWindow(limit_month_total, MONTHLY_WINDOW_MINUTES)
   return {
     provider: 'kimi',
     session,
-    weekly: null,
+    weekly,
     ...(monthly ? { monthly } : {}),
     updatedAt: Date.now(),
-    error: session || monthly ? null : 'Kimi usage response did not include quota windows',
-    status: session || monthly ? 'ok' : 'error'
+    error:
+      session || weekly || monthly ? null : 'Kimi usage response did not include quota windows',
+    status: session || weekly || monthly ? 'ok' : 'error'
   }
 }
