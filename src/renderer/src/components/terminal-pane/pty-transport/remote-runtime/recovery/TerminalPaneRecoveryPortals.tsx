@@ -3,12 +3,9 @@ import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { PtyTransport } from '../../pty-transport-types'
 import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
-import {
-  useManagedPairingRefusedEnvironmentId,
-  useManagedServerReplaced
-} from './use-managed-pairing-refused'
+import { useManagedPairingRefusal } from './use-managed-pairing-refused'
 import { CalmRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
-import { useRetryingOutageEnvironmentId } from '../../recovery/server-outage/remote-server-outage'
+import { useRetryingServerOutage } from '../../recovery/server-outage/remote-server-outage'
 import { useWorkspaceRuntimeEnvironmentId } from '../../../../../lib/workspace/ownership/workspace-runtime-environment'
 import {
   usePublishRemoteServerNoticeShowing,
@@ -17,11 +14,11 @@ import {
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import {
-  selectWslHostAwaitingUserConnect,
-  selectWslHostRefusingUntilReady
+  selectWslHostWait,
+  wslHostConnectKeys
 } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasLeftoverServerFiles } from '@/runtime/hosts/wsl/wsl-host-set-aside'
 import { paneShowsWslHostStoppedCard } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
@@ -92,36 +89,37 @@ export function TerminalPaneRecoveryPortals({
   const { managedPanes, paneTransportsRef, ptyRecoveryStatesByPaneId, showSshReconnectOverlay } =
     controller
   const wslHostUnavailable = useWslHostUnavailableReason(controller.worktreeId)
-  const pairingRefusedEnvironmentId = useManagedPairingRefusedEnvironmentId(controller.worktreeId)
-  const serverReplaced = useManagedServerReplaced(pairingRefusedEnvironmentId)
+  const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
+  const refusal = useManagedPairingRefusal(ownerEnvironmentId)
+  const pairingRefusedEnvironmentId = refusal ? ownerEnvironmentId : null
+  const serverReplaced = refusal === 'server-replaced'
   // Why Settings, not Connect: SSH access alone can't pair with the host's new server key.
   const openReplacedServerSettings = useCallback(() => {
     if (!pairingRefusedEnvironmentId) {
       return
     }
-    const state = useAppStore.getState()
-    state.openSettingsTarget({
+    appStoreActions.openSettingsTarget({
       pane: 'servers',
       repoId: null,
       sectionId: pairingRefusedEnvironmentId
     })
-    state.openSettingsPage()
+    appStoreActions.openSettingsPage()
   }, [pairingRefusedEnvironmentId])
-  const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
   // One subscription for both the card and the retry: one listener per mounted surface.
   const ownerWslHost = useAppStoreKey('wslHostStatuses', (wslHostStatuses) =>
     ownerEnvironmentId ? wslHostStatuses[ownerEnvironmentId] : undefined
   )
   const stoppedWslDistro = ownerWslHost?.state === 'distro-stopped' ? ownerWslHost.distro : null
   const distroToSetAside = hasLeftoverServerFiles(ownerWslHost) ? ownerWslHost?.distro : undefined
-  // Switch off: only the user's Connect makes a WSL host's first connect, so Reconnect asks for one.
-  const awaitingConnect = useAppStore((s) =>
-    selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
+  const waitFor = useAppStoreFieldsWhen(
+    ownerEnvironmentId !== null,
+    wslHostConnectKeys,
+    (state) => selectWslHostWait(state, ownerEnvironmentId),
+    null
   )
-  // Why not awaitingConnect: a pane refused while the host connects or after a failed Connect waits for Ready too.
-  const refusingUntilReady = useAppStore((s) =>
-    selectWslHostRefusingUntilReady(s, ownerEnvironmentId)
-  )
+  const awaitingConnect = waitFor === 'connect'
+  // Even while Connect is running or has failed, refused panes wait for Ready.
+  const refusingUntilReady = waitFor !== null
   const { setTerminalError, setTerminalErrorsByPaneId } = controller
   const ownerWslDistro = ownerWslHost?.distro ?? null
   // Why scoped to this host's distro: a pane on another, still-refused host keeps its line.
@@ -142,7 +140,6 @@ export function TerminalPaneRecoveryPortals({
     paneTransportsRef,
     clearHostRefusalErrors
   )
-  const retryingOutageEnvironmentId = useRetryingOutageEnvironmentId(controller.worktreeId)
   const isolated = controller.isolatedPaneKey !== null
   // Why: a pane waiting for SSH sign-in says so itself; "reconnecting" over it would be false.
   const awaitingSignInHere = managedPanes.some(
@@ -159,7 +156,7 @@ export function TerminalPaneRecoveryPortals({
     stoppedWslDistro === null &&
     distroToSetAside === undefined &&
     pairingRefusedEnvironmentId === null
-  const serverDown = retryingOutageEnvironmentId !== null
+  const serverDown = useRetryingServerOutage(ownerEnvironmentId)
   const notice = useRemoteServerNoticeClaim(ownerEnvironmentId, serverDown, canSpeak)
   const [noticeEnvironmentId, setNoticeEnvironmentId] = useState<string | null>(null)
   if (notice.speaks && ownerEnvironmentId !== noticeEnvironmentId) {

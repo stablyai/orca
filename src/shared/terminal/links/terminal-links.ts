@@ -220,7 +220,7 @@ function detectLocalPathLinks(
     grownWordEndIndex = grown.wordEndIndex
     for (const spacedRange of grown.ranges) {
       const spacedLink = toParsedTerminalFileLink(spacedRange)
-      if (spacedLink) {
+      if (spacedLink && !terminalFileLinkRangesOverlap(spacedRange, remote)) {
         spacedPaths.push(spacedLink)
       }
     }
@@ -248,9 +248,10 @@ export function extractTerminalFileLinkReadings(
   const remote = findRemoteTargetRanges(text)
   const { paths, spacedPaths, repoRootPaths } = detectLocalPathLinks(text, windowsHost, remote)
   const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
-  const claimed = mergeTerminalFileLinkRanges(
-    claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
-  )
+  const claimed = mergeTerminalFileLinkRanges([
+    ...claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex]),
+    ...remote
+  ])
   const bare = detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
   const withLine = createTerminalLineSuffixReader(text)
   return {

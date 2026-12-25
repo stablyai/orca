@@ -82,7 +82,7 @@ export function useReviewersPanel({
   const metadataByPath = useRepoAssignees(
     open && !reviewRepo ? repoPath : null,
     open && !reviewRepo ? item.repoId : null,
-    // Read only while the popover the user opened is open: a user act (E9).
+    // Read only while the popover the user opened is open, so it may start a stopped WSL distro.
     { target: ownerTarget, wakeWslDistro: true }
   )
   const metadata = reviewRepo ? metadataBySlug : metadataByPath

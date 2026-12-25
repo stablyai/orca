@@ -66,6 +66,18 @@
   line-height: 1; /* Keeps lines with code as tall as the rest. */
 }
 
+/* Sent desktop user-bubble bot mentions only; replies, item comments, @everyone and Slack mentions keep baseline styling. */
+[data-native-chat-message-author='user'] [data-native-chat-user-bubble] [data-orca-mention='bot'] {
+  outline: 1px solid transparent; /* Forced colors hide the fill and restore the outline. */
+  border-radius: 4px;
+  background: var(--chat-mention-surface);
+  padding: 1px 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: var(--chat-mention-foreground);
+  font-weight: 500;
+}
+
 .native-chat-markdown pre:not([data-native-chat-code-content]) {
   border: 1px solid var(--chat-code-border);
   border-radius: var(--radius);

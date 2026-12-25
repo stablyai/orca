@@ -3,6 +3,7 @@ import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveJournalKey
 } from '../../../shared/wsl-move/wsl-move-cutover'
+import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslMovedProjectKey,
@@ -34,8 +35,10 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
-  holdWslMoveWindowWrites,
-  reloadWslMoveWindowWithWritesHeld
+  isWslMoveWindowWriteHeld,
+  lockWslMoveWindows,
+  reloadWslMoveWindowsNow,
+  unlockWslMoveWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
@@ -91,6 +94,7 @@ export function movedWslDistros(userDataPath: string): string[] {
 
 type NewHostStore = Pick<
   Store,
+  | 'getWorkspaceSession'
   | 'getRepos'
   | 'getFolderWorkspaces'
   | 'listAutomations'
@@ -195,10 +199,31 @@ export function releaseWslMovesForNewHostNow(
           .filter(isLocalWslMoveRow)
           .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
       ]),
-    reloadWindow: () =>
-      new Promise<void>((resolve) => {
-        holdWslMoveWindowWrites()
-        reloadWslMoveWindowWithWritesHeld(resolve)
-      })
+    lockWindow: async () => {
+      const { saved, unsavedFiles } = await lockWslMoveWindows('give-back')
+      if (!saved || isWslMoveWindowWriteHeld()) {
+        throw new Error('window_not_saved')
+      }
+      // A later window save can remove an earlier draft. Each surviving slot covers one claim.
+      const stored = store.getWorkspaceSession().openFilesByWorktree
+      const drafts = new Map<string, Set<string>>()
+      for (const { worktreeId, fileKey, inSession } of unsavedFiles) {
+        let keys = drafts.get(worktreeId)
+        if (!keys) {
+          keys = new Set()
+          for (const row of stored?.[worktreeId] ?? []) {
+            if (row.dirtyDraftContent !== undefined) {
+              keys.add(editorFileKey(row))
+            }
+          }
+          drafts.set(worktreeId, keys)
+        }
+        if (!inSession || !keys.delete(fileKey)) {
+          throw new Error('window_not_saved')
+        }
+      }
+    },
+    unlockWindow: unlockWslMoveWindows,
+    reloadWindow: reloadWslMoveWindowsNow
   })
 }

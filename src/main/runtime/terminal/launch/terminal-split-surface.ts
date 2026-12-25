@@ -64,7 +64,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     await this.checkFreshTerminalStart(workspace, workspace.path, parentTabId, {
       command: opts.command
     })
-    const sourceAuthority = this.resolveTerminalSplitSourceAuthority(
+    const sourceAuthority = this.terminalSplitSources.resolve(
       list,
       parentTabId,
       parsedPaneKey.leafId,
@@ -138,9 +138,9 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         awaitTerminalLaunchPaint(createdPty, opts.command)
       }
       this.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
-      this.setPairedRendererSessionOwnership(
+      this.pairedRendererTerminals.setOwned(
         createdPty.ptyId,
-        this.pairedRendererSessionOwnedPtyIds.has(pty.ptyId)
+        this.pairedRendererTerminals.ptyIds.has(pty.ptyId)
       )
     }
 
@@ -166,7 +166,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
 
     try {
       const revalidateSourceAuthority = (): void => {
-        const current = this.resolveTerminalSplitSourceAuthority(
+        const current = this.terminalSplitSources.resolve(
           list,
           parentTabId,
           parsedPaneKey.leafId,
@@ -189,7 +189,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         revalidateSourceAuthority()
       }
       if (createdPty) {
-        this.publishPtyBackedMobileSessionTerminal(list, createdPty, {
+        this.ptyBackedSessionTabs.publish(list, createdPty, {
           tabId: parentTabId,
           leafId,
           title: null,
@@ -198,7 +198,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         })
       }
     } catch (error) {
-      this.setPairedRendererSessionOwnership(result.id, false)
+      this.pairedRendererTerminals.setOwned(result.id, false)
       let stopped = false
       try {
         stopped =
@@ -224,7 +224,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       throw error
     }
     const committedSourceAuthority = sourceAuthority.persisted
-      ? this.resolveTerminalSplitSourceAuthority(
+      ? this.terminalSplitSources.resolve(
           workspace.id,
           parentTabId,
           parsedPaneKey.leafId,

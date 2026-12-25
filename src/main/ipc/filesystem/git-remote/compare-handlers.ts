@@ -37,7 +37,7 @@ export function registerGitRemoteCompareHandlers(
       let worktreePath: string
       let gitOptions: ReturnType<typeof getLocalGitOptionsForRegisteredWorktree>
       try {
-        // A 30 s poll while Source Control shows the branch: its Git would boot a stopped WSL distro (E9).
+        // A 30 s poll while Source Control shows the branch: its Git would boot a stopped WSL distro.
         await assertWslUncPathRunning(args.worktreePath)
         worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
         gitOptions = getLocalGitOptionsForRegisteredWorktree(store, args.worktreePath, worktreePath)

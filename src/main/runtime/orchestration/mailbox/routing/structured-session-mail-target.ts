@@ -48,6 +48,16 @@ export function structuredSessionMailCustody(
   return reach.kind === 'unverifiable' ? 'unverifiable' : 'elsewhere'
 }
 
+/** Whether the address is of a kind a chat can own; a terminal's own handle never is. */
+export function chatMayHoldMailbox(mailboxHandle: string): boolean {
+  return (
+    mailboxHandle.startsWith('dispatch:') ||
+    mailboxHandle.startsWith('run:') ||
+    mailboxHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+    isStructuredWorkerHandle(mailboxHandle)
+  )
+}
+
 function withDispatch(custody: StructuredMailboxCustody, dispatchId: string | null) {
   return typeof custody === 'object' ? { ...custody, dispatchId } : custody
 }
