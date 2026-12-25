@@ -71,7 +71,6 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       getPaneAgent: (ptyId) => this.getPaneTerminalAgent(ptyId),
       getPtyAgent: (ptyId) => this.getPtyAgent(ptyId),
       prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
-      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
       readWaitScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId)
     },
     this.terminalScreens,

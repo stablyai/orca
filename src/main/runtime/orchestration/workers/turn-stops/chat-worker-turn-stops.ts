@@ -219,6 +219,7 @@ export function chatWorkerTurnStopReporter(
                 presence: 'at-rest',
                 fence: stop.stopKey,
                 legacyStopKey: stop.stopKey,
+                endInferred: stop.reason === 'finished' && deps.chatTurnEndInferred?.(sessionId),
                 rest: {
                   from,
                   reason: stop.reason,
