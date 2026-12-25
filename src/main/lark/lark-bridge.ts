@@ -7,7 +7,7 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
-import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
+import { addLarkPickupReaction, notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
 import { LarkConversationTurns, type LarkRun } from './lark-conversation-turns'
 import { isLarkQuotaExceededError } from './lark-http-transport'
@@ -27,7 +27,6 @@ import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
   openLarkMessageTurn,
-  releaseLarkTurn,
   type LarkTurnUi
 } from './lark-status-cards'
 import {
@@ -37,7 +36,6 @@ import {
 } from './lark-topic-turn'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
-const ACK_REACTION_EMOJI = 'OnIt'
 
 export class LarkBridge {
   private readonly deps: LarkBridgeDeps
@@ -168,8 +166,7 @@ export class LarkBridge {
     const { appId } = routed.app
     const { messageId } = routed.event
     this.startWatching()
-    const ack = client.addReaction(messageId, ACK_REACTION_EMOJI).then((r) => r.reactionId || null)
-    this.ackReactions.track(appId, messageId, ack)
+    this.ackReactions.track(appId, messageId, addLarkPickupReaction(client, appId, messageId))
 
     const { containerId, statusMessageId, replyToMessageId, existingThread } =
       await openOrReuseLarkContainer({
@@ -224,7 +221,7 @@ export class LarkBridge {
       if (card && !turn) {
         void ((await this.turns.joined(card, messageId)) || (await openTurn()))
       } else if (turn && delivery.inTurn) {
-        await releaseLarkTurn(this.turnUi, externalId, turn, true)
+        await this.turns.releaseInTurn(turn)
       }
       return
     }

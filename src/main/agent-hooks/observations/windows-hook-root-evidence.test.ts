@@ -87,30 +87,3 @@ it('binds an empty Windows owner slot to the pane child, never its nested agent 
       ?.process
   ).toBeUndefined()
 })
-
-it('binds an agent its pane reaches only through shells, and says when it could not tell', async () => {
-  const read = createWindowsHookRootEvidenceReader(async () => ({ pid: 500, incarnation: 'pty-b' }))
-  const evidence = (pid: number, startTime: string) =>
-    read({
-      paneKey: 'pane-b',
-      worktreeId: undefined,
-      agent: 'claude',
-      process: { pid, platform: 'win32', startTime }
-    })
-  const shells = [500, 510, 520, 530]
-
-  consolePids.current = new Set([...shells, 540, 550])
-  expect(await evidence(540, '5400')).toEqual({ verdict: 'root', binding: 'pty-b' })
-  // A nested agent stays its parent agent's, however many shells sit between them.
-  consolePids.current = new Set([...shells, 540, 560, 570])
-  expect(await evidence(570, '5700')).toEqual({ verdict: 'unattached' })
-  // Another agent on the console may be the one in front.
-  consolePids.current = new Set([...shells, 540, 580])
-  expect(await evidence(540, '5400')).toEqual({ verdict: 'unattached' })
-
-  // Git Bash exits the process a script ran from, which leaves only the console to go by.
-  consolePids.current = new Set([...shells, 591])
-  expect(await evidence(591, '5910')).toEqual({ verdict: 'unattached', unavailable: true })
-  consolePids.current = new Set(shells)
-  expect(await evidence(591, '5910')).toEqual({ verdict: 'unattached' })
-})

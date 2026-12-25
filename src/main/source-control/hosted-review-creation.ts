@@ -96,7 +96,7 @@ async function prepareHostedReviewBase(
     if (blocked && !blocked.ok && blocked.code === 'auth_required') {
       return blocked
     }
-    // Unavailable lookup can hide a real review; refuse duplicate creation (invariant 8).
+    // Unavailable lookup can hide a real review; refuse duplicate creation.
     if (eligibility.reviewLookupOutcome === 'unavailable') {
       return {
         ok: false,

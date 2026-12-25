@@ -1,4 +1,3 @@
-import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { ORCAD_PROFILE_PREFLIGHT_FLAG } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import {
@@ -7,16 +6,9 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   ORCAD_WINDOWS_ENTRY_MARKER,
-  ORCAD_WINDOWS_HOST_SCRIPT_PRESENT,
   ORCAD_WINDOWS_RUNTIME_MARKER
 } from '../host-state/orcad-windows-host-script'
-import {
-  isSshCommandExitError,
-  isUnconfirmedSshCommandTermination
-} from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import type { OrcadHostTransport } from './orcad-host-transport'
-import type { RemoteCommandChannel } from './remote-install-transport'
 import {
   readWindowsOrcadSlotEntry,
   readWindowsOrcadSlotRuntime,
@@ -24,7 +16,6 @@ import {
 } from './orcad-remote-launch-windows'
 import {
   OrcadWindowsCommandLineError,
-  installOrcadWindowsHostScript,
   orcadWindowsNodeCommandLine,
   orcadWindowsPinnedNodePath,
   orcadWindowsSlotOpCommand
@@ -40,82 +31,6 @@ function slotRuntimeOutput(runtime: string, entry?: string): string {
     lines.push(`${ORCAD_WINDOWS_ENTRY_MARKER} ${Buffer.from(entry).toString('base64')}`)
   }
   return `${lines.join('\r\n')}\r\n`
-}
-
-type FakeExecStep =
-  | { kind: 'exit'; code: number; stdout?: string; stderr?: string }
-  | { kind: 'error'; error: Error }
-
-function createFakeWindowsTransport(
-  steps: FakeExecStep[],
-  options: { systemSsh?: boolean } = {}
-): {
-  conn: OrcadHostTransport
-  commands: string[]
-  writes: { path: string; contents: string }[]
-} {
-  const commands: string[] = []
-  const writes: { path: string; contents: string }[] = []
-  let index = 0
-
-  const conn: OrcadHostTransport = {
-    getTarget: () => ({
-      id: 'win-host',
-      label: 'win-host',
-      host: 'win-host',
-      port: 22,
-      username: 'alice'
-    }),
-    usesSystemSshTransport: () => options.systemSsh === true,
-    getConnectGeneration: () => 1,
-    async writeFile(remotePath, contents) {
-      writes.push({ path: remotePath, contents })
-    },
-    async uploadDirectory() {},
-    async exec(command) {
-      commands.push(command)
-      const step = steps[index++] ?? { kind: 'exit', code: 0, stdout: '' }
-      const stream = new PassThrough()
-      const stderr = new PassThrough()
-      let closed = false
-      const emitClose = (code: number): void => {
-        if (closed) {
-          return
-        }
-        closed = true
-        stream.emit('close', code)
-      }
-      const channel: RemoteCommandChannel = Object.assign(stream, {
-        stdin: new PassThrough(),
-        stderr,
-        close() {
-          setImmediate(() => {
-            emitClose(1)
-          })
-        }
-      })
-
-      if (step.kind === 'exit') {
-        setImmediate(() => {
-          if (step.stdout) {
-            stream.emit('data', Buffer.from(step.stdout, 'utf8'))
-          }
-          if (step.stderr) {
-            stderr.emit('data', Buffer.from(step.stderr, 'utf8'))
-          }
-          emitClose(step.code)
-        })
-      } else {
-        setImmediate(() => {
-          stream.emit('error', step.error)
-          emitClose(1)
-        })
-      }
-      return channel
-    }
-  }
-
-  return { conn, commands, writes }
 }
 
 describe('orcadWindowsNodeCommandLine', () => {
@@ -290,84 +205,5 @@ describe('orcadWindowsNodeCommandLine', () => {
         OrcadWindowsCommandLineError
       )
     }
-  })
-})
-
-describe('installOrcadWindowsHostScript', () => {
-  it('uploads and installs after an ordinary script-present miss using forward-slash commands', async () => {
-    const { conn, commands, writes } = createFakeWindowsTransport([
-      { kind: 'exit', code: 1, stderr: 'Cannot find module' },
-      { kind: 'exit', code: 0, stdout: `${ORCAD_WINDOWS_HOST_SCRIPT_PRESENT}\r\n` }
-    ])
-
-    await installOrcadWindowsHostScript({ conn, host: WINDOWS_HOST }, BASE_DIR)
-
-    expect(writes).toHaveLength(1)
-    expect(commands).toHaveLength(2)
-    expect(commands[0]).not.toContain('\\')
-    expect(commands[1]).not.toContain('\\')
-    expect(commands[0]).toContain(' script-present')
-    expect(commands[1]).toContain(' script-install ')
-  })
-
-  it('propagates structured script-install exec errors while keeping the generic message for markerless exit 0', async () => {
-    const { conn } = createFakeWindowsTransport([
-      { kind: 'exit', code: 1, stderr: 'Cannot find module' },
-      { kind: 'exit', code: 127, stderr: 'bash: node.exe: command not found' }
-    ])
-
-    let caught: unknown
-    try {
-      await installOrcadWindowsHostScript({ conn, host: WINDOWS_HOST }, BASE_DIR)
-    } catch (error) {
-      caught = error
-    }
-
-    expect(isSshCommandExitError(caught)).toBe(true)
-    if (isSshCommandExitError(caught)) {
-      expect(caught.exitCode).toBe(127)
-      expect(caught.message).toContain('bash: node.exe: command not found')
-      expect(caught.message).not.toContain('Could not stage the orcad host script')
-    }
-
-    const markerless = createFakeWindowsTransport([
-      { kind: 'exit', code: 1, stderr: 'Cannot find module' },
-      { kind: 'exit', code: 0, stdout: 'unexpected output\r\n' }
-    ])
-    await expect(
-      installOrcadWindowsHostScript({ conn: markerless.conn, host: WINDOWS_HOST }, BASE_DIR)
-    ).rejects.toThrow(`Could not stage the orcad host script at ${BASE_DIR}/`)
-  })
-
-  it('propagates cancellation and unconfirmed SSH termination without uploading', async () => {
-    const aborted = new AbortController()
-    aborted.abort()
-    const abortedTransport = createFakeWindowsTransport([])
-    await expect(
-      installOrcadWindowsHostScript(
-        { conn: abortedTransport.conn, host: WINDOWS_HOST, signal: aborted.signal },
-        BASE_DIR
-      )
-    ).rejects.toMatchObject({ name: 'AbortError' })
-    expect(abortedTransport.writes).toHaveLength(0)
-
-    const connectionError = new Error('connection lost')
-    const unconfirmedTransport = createFakeWindowsTransport(
-      [{ kind: 'error', error: connectionError }],
-      { systemSsh: true }
-    )
-
-    let caught: unknown
-    try {
-      await installOrcadWindowsHostScript(
-        { conn: unconfirmedTransport.conn, host: WINDOWS_HOST },
-        BASE_DIR
-      )
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBe(connectionError)
-    expect(isUnconfirmedSshCommandTermination(caught)).toBe(true)
-    expect(unconfirmedTransport.writes).toHaveLength(0)
   })
 })

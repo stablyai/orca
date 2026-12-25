@@ -1,5 +1,4 @@
 import { useCallback, useRef } from 'react'
-import type React from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -24,24 +23,16 @@ import type { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-
 import type { useWorkItemSourcePresentation } from '../source-search/use-work-item-source-presentation'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
+import {
+  scheduleReplacementFocus,
+  writeReplacementToFocusedInput
+} from '@/components/workspace-emoji/emoji-replacement-input'
 
 type Foundation = ReturnType<typeof useWorkItemSourceSearch> &
   SmartWorkspaceNameFieldProps &
   ReturnType<typeof useSmartWorkspaceFieldFocusControls> & { completeCurrentValue: () => void }
 type Presentation = ReturnType<typeof useWorkItemSourcePresentation> & {
   activeEmojiShortcode: ReturnType<typeof getActiveWorkspaceEmojiShortcode>
-}
-
-function scheduleEmojiInputFocus(
-  frameRef: React.RefObject<number | null>,
-  inputRef: React.RefObject<HTMLInputElement | null>,
-  replacement: WorkspaceEmojiReplacement
-): void {
-  frameRef.current = requestAnimationFrame(() => {
-    frameRef.current = null
-    inputRef.current?.focus({ preventScroll: true })
-    inputRef.current?.setSelectionRange(replacement.cursor, replacement.cursor)
-  })
 }
 
 export function useSmartWorkspaceNameFieldActions(
@@ -130,11 +121,14 @@ export function useSmartWorkspaceNameFieldActions(
     }
   }, [selectedSource?.url])
   const applyEmojiReplacement = useCallback(
-    (replacement: WorkspaceEmojiReplacement): void => {
+    (replacement: WorkspaceEmojiReplacement, refocus = true): void => {
+      writeReplacementToFocusedInput(localInputRef.current, replacement)
       onValueChange(replacement.value)
       setEmojiCursor(null)
       cancelLocalInputFocusFrame()
-      scheduleEmojiInputFocus(localInputFocusFrameRef, localInputRef, replacement)
+      if (refocus) {
+        scheduleReplacementFocus(localInputFocusFrameRef, localInputRef, replacement)
+      }
     },
     [
       cancelLocalInputFocusFrame,

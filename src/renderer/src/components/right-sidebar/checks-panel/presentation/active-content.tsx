@@ -83,6 +83,7 @@ export function ChecksPanelActiveContent({
     handleStartEdit,
     handleTitleKeyDown,
     handleUnlinkReview,
+    hostedReviewActionState,
     isFixingChecksWithAI,
     isRefreshing,
     isResolvingConflictsWithAI,
@@ -190,6 +191,7 @@ export function ChecksPanelActiveContent({
             githubPR={pr}
             repo={repo}
             worktree={activeWorktree}
+            actionState={hostedReviewActionState}
             onRefreshReview={refreshHostedReviewAfterMutation}
           />
         )}
