@@ -281,7 +281,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     }
   } catch (error) {
     // Checked after any rollback; a timed-out add skips its rollback and can leave only its branch.
-    // A refused add created nothing, so whatever is at the path belongs to someone else.
+    // A refused add made no checkout, so whatever is at the path belongs to someone else.
     if (
       !registered &&
       request.onUnregisteredCheckoutLeft &&

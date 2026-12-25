@@ -63,7 +63,7 @@ export async function exactNameLateCollision(
   )
 }
 
-/** The path or branch belonged to someone else, so the add created nothing. Exit 255 alone can be a failed hook. */
+/** The path or branch was already someone else's, so the add made no checkout; a taken path can still leave the new branch. Exit 255 alone can be a failed hook. */
 export function isRefusedWorktreeAdd(error: unknown): boolean {
   return (
     getErrorCode(error) === 'EEXIST' ||
