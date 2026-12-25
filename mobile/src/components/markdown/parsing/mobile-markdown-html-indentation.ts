@@ -36,6 +36,17 @@ function clearMarks(text: string) {
     .replaceAll(LINK_LINE, '')
 }
 
+function nextFence(fence: string, delimiter: string | undefined, line: string) {
+  if (!delimiter || line.includes(PRE_LINE)) {
+    return fence
+  }
+  if (fence) {
+    return delimiter.startsWith(fence) && line.trim() === delimiter ? '' : fence
+  }
+  // A backtick in the info string means this is not a fence.
+  return delimiter[0] === '`' && line.trimStart().includes('`', delimiter.length) ? '' : delimiter
+}
+
 function markLinkLines(html: string, env: MathEnv): string {
   let preformatted = ''
   let fence = ''
@@ -43,11 +54,7 @@ function markLinkLines(html: string, env: MathEnv): string {
   let boundary: { end: number; isBreak: boolean } | undefined
   return html.replace(HTML_LAYOUT, (token, delimiter: string | undefined, offset: number) => {
     if (!preformatted && (fence || delimiter)) {
-      if (!fence) {
-        fence = delimiter ?? ''
-      } else if (delimiter?.startsWith(fence) && token.trim() === delimiter) {
-        fence = ''
-      }
+      fence = nextFence(fence, delimiter, token)
       return token
     }
     const tag = token[1] === '\uE000' ? showTags(token, env) : token
@@ -63,7 +70,7 @@ function markLinkLines(html: string, env: MathEnv): string {
       }
     }
     if (preformatted) {
-      return token
+      return token[0] === '<' || delimiter ? token : token + PRE_LINE
     }
     if (token[0] === '<') {
       boundary = /^<(?:br|t[dh])\b/i.test(token)
@@ -117,9 +124,12 @@ export function normalizeHtmlPiece(
       continue
     }
     let afterLink = false
+    let fence = ''
     for (let row = block.map[0]; row < block.map[1]; row++) {
       const line = lines[row] ?? ''
-      if (isLinkLine(line)) {
+      // An indented example can contain its own literal fences.
+      fence = nextFence(fence, /^[ \t]*(`{3,}|~{3,})/.exec(line)?.[1], line)
+      if (!fence && isLinkLine(line)) {
         // Markdown decodes prose entities, but code spans need the literal character.
         lines[row] = line
           .trimStart()
@@ -135,6 +145,7 @@ export function normalizeHtmlPiece(
         afterLink = false
         // Keep a separator between links, but preserve a following example as code.
         const separator =
+          !fence &&
           !line.includes(PRE_LINE) &&
           isLinkLine(lines[row + 1]) &&
           /^[\s\p{P}\p{S}]*$/u.test(markdown.utils.unescapeAll(line))

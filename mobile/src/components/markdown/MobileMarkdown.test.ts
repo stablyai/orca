@@ -155,12 +155,10 @@ it('parses indented README anchors after a break without turning code examples i
     '    <a href="/inside">one &lt;K&gt;',
     '    two</a>',
     '~~~',
-    '```html',
-    '    <span>',
-    '      <a href="/demo">Demo</a>',
-    '    </span>',
-    '```',
     '  </p>',
+    '    ```html',
+    '    <a href="/sample">Sample</a>',
+    '    ```',
     '<pre><code>#include &lt;stdio.h&gt;',
     'int main() {}</code></pre>',
     '</div>'
@@ -187,7 +185,7 @@ it('parses indented README anchors after a break without turning code examples i
       },
       { type: 'code', value: 'pnpm install' },
       { type: 'code', value: '    [one <K>\n    two](/inside)' },
-      { type: 'code', value: '    <span>\n      <a href="/demo">Demo</a>\n    </span>' },
+      { type: 'code', value: '```html\n[Sample](/sample)\n```' },
       {
         type: 'paragraph',
         children: [{ type: 'inlineCode', value: '#include <stdio.h> int main() {}' }]
