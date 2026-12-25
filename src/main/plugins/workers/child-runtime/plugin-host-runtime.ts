@@ -1,3 +1,4 @@
+import { requestWorkerSettings } from '../../../../shared/plugins/workers/plugin-worker-setting-handlers'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -142,12 +143,8 @@ export function createPluginWorkerRuntime(
       const handler = parsed.success ? commandHandlers.get(parsed.data.commandId) : undefined
       if (!parsed.success || !handler) {
         const commandId = parsed.success ? parsed.data.commandId : '(invalid)'
-        send(
-          pluginFailure(
-            request.id,
-            pluginError('unknown_method', `no handler registered for command ${commandId}`)
-          )
-        )
+        const message = `no handler registered for command ${commandId}`
+        send(pluginFailure(request.id, pluginError('unknown_method', message)))
         return
       }
       try {
@@ -157,6 +154,17 @@ export function createPluginWorkerRuntime(
         send(pluginResult(request.id, value))
       } catch (error) {
         send(pluginFailure(request.id, pluginError('action_failed', toWorkerErrorMessage(error))))
+      }
+      return
+    }
+    if (request.method === WORKER_METHODS.settingOptions) {
+      try {
+        const value = await withCancelSignal(request.id, (signal) =>
+          requestWorkerSettings(tables.settingHandlers, request.params, signal)
+        )
+        send(pluginResult(request.id, value))
+      } catch {
+        send(pluginFailure(request.id, pluginError('action_failed', 'Settings request failed')))
       }
       return
     }

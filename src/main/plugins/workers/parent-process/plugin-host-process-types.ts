@@ -1,3 +1,4 @@
+import type { SettingRequest } from '../../../../shared/plugins/workers/plugin-setting-options-protocol'
 import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
 import type { PluginEventName } from '../../../../shared/plugins/manifest/plugin-manifest'
 import type { PluginHookName } from '../../../../shared/plugins/contributions/plugin-hook-contribution'
@@ -35,6 +36,7 @@ export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
+  requestSettings?(request: SettingRequest, timeoutMs: number): Promise<unknown>
   deliverEvent(event: PluginEventName, payload: unknown): void
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */
   requestFromPanel(request: PluginWorkerPanelRequest): Promise<unknown>

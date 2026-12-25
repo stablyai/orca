@@ -177,6 +177,18 @@ A setting shown under the plugin in Settings. Requires the `settings:own` capabi
 - `description` (string, since 1.4.246): Help text shown under the label.
 - `type` ("string" | "number" | "integer" | "boolean", required, since 1.4.246): JSON Schema type of the value.
 - `default` (string | number | boolean, since 1.4.246): Value read while the person has not set one.
+- `section` (string, since 1.4.311): Section heading.
+- `group` (string, since 1.4.311): Group within the section.
+- `order` (integer, since 1.4.311): Position in the form, lowest first.
+- `visibleWhen` (object, since 1.4.311): Show only when another setting matches.
+- `visibleWhen.key` (string, required, since 1.4.311): Name of a non-secret parent field.
+- `visibleWhen.equals` (string | number | boolean, required, since 1.4.311): Expected scalar value.
+- `enabledWhen` (object, since 1.4.311): Allow editing only when another setting matches.
+- `enabledWhen.key` (string, required, since 1.4.311): Name of a non-secret parent field.
+- `enabledWhen.equals` (string | number | boolean, required, since 1.4.311): Expected scalar value.
+- `dependsOn` (string[], since 1.4.311): Parent keys required before requesting choices.
+- `secret` (boolean, since 1.4.311): Write-only input backed by secrets:own, never ordinary settings.
+- `dynamicOptions` (boolean, since 1.4.311): Ask the approved worker for choices and optional scope overrides when Settings opens.
 - `enum` (string | number[], since 1.4.246): Allowed values; Settings shows a picker.
 - `enumLabels` (string[], since 1.4.246): Picker labels, one per `enum` value.
 - `minimum` (number, since 1.4.246): Numbers: smallest value.
@@ -211,7 +223,7 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 
 A host API the plugin may call once the user consents.
 
-- `kind` (one of workspace:read, workspace:write, agent:read, agent:launch, terminal:send, terminal:read, notifications:show, storage:own, secrets:own, settings:own, appearance:write, workspace:create, automation:read, automation:write, history:read, required, since 1.4.160): Capability granted on user consent.
+- `kind` (one of workspace:read, workspace:write, agent:read, agent:launch, terminal:send, terminal:read, notifications:show, storage:own, secrets:own, settings:own, appearance:write, workspace:create, automation:read, automation:write, bots:read, history:read, required, since 1.4.160): Capability granted on user consent.
 
 ## Screenshot
 

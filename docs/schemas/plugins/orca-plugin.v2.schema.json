@@ -1422,6 +1422,116 @@
             }
           ]
         },
+        "section": {
+          "description": "Section heading.",
+          "x-orca-since": "1.4.311",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "group": {
+          "description": "Group within the section.",
+          "x-orca-since": "1.4.311",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "order": {
+          "description": "Position in the form, lowest first.",
+          "x-orca-since": "1.4.311",
+          "type": "integer",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "visibleWhen": {
+          "description": "Show only when another setting matches.",
+          "x-orca-since": "1.4.311",
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
+              "description": "Name of a non-secret parent field.",
+              "x-orca-since": "1.4.311"
+            },
+            "equals": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Expected scalar value.",
+              "x-orca-since": "1.4.311"
+            }
+          },
+          "required": [
+            "key",
+            "equals"
+          ],
+          "additionalProperties": false
+        },
+        "enabledWhen": {
+          "description": "Allow editing only when another setting matches.",
+          "x-orca-since": "1.4.311",
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
+              "description": "Name of a non-secret parent field.",
+              "x-orca-since": "1.4.311"
+            },
+            "equals": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Expected scalar value.",
+              "x-orca-since": "1.4.311"
+            }
+          },
+          "required": [
+            "key",
+            "equals"
+          ],
+          "additionalProperties": false
+        },
+        "dependsOn": {
+          "description": "Parent keys required before requesting choices.",
+          "x-orca-since": "1.4.311",
+          "minItems": 1,
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+          }
+        },
+        "secret": {
+          "description": "Write-only input backed by secrets:own, never ordinary settings.",
+          "x-orca-since": "1.4.311",
+          "type": "boolean"
+        },
+        "dynamicOptions": {
+          "description": "Ask the approved worker for choices and optional scope overrides when Settings opens.",
+          "x-orca-since": "1.4.311",
+          "type": "boolean"
+        },
         "enum": {
           "description": "Allowed values; Settings shows a picker.",
           "x-orca-since": "1.4.246",
@@ -1712,6 +1822,7 @@
             "workspace:create",
             "automation:read",
             "automation:write",
+            "bots:read",
             "history:read"
           ],
           "description": "Capability granted on user consent.",
@@ -1731,6 +1842,7 @@
             "workspace:create": "1.4.259",
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
+            "bots:read": "1.4.311",
             "history:read": "1.4.259"
           }
         }

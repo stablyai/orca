@@ -9,6 +9,7 @@ import {
   type PluginSettingContribution
 } from '../../../../shared/plugins/contributions/plugin-settings-contribution'
 import { pluginSettingDefaults } from '../../../../shared/plugins/contributions/plugin-settings-values'
+import type { PluginJsonValue } from '../../../../shared/plugins/workers/plugin-host-api'
 import { PluginSecretsStore, pluginSecretsProtection } from '../../storage/plugin-secrets-store'
 import { PluginKvStore } from '../../storage/plugin-storage-store'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
@@ -59,6 +60,10 @@ export function bindPluginHostServices(input: {
   renderer?: PluginHostRendererActions | null
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
   declaredSettings?: readonly PluginSettingContribution[]
+  /** Validated defaults for runtime fields a worker form added (never secrets). */
+  providedSettingDefaults?: Readonly<Record<string, PluginJsonValue>>
+  /** Keys of runtime fields a worker form declared `secret: true`. */
+  providedSecretKeys?: readonly string[]
   statusBar?: PluginStatusBarState | null
   appearance?: PluginAppearanceService | null
   editorTypography?: PluginEditorTypographySource | null
@@ -67,6 +72,10 @@ export function bindPluginHostServices(input: {
   statusBarRevision?: string
 }): PluginHostServices {
   const declared = new Map((input.declaredSettings ?? []).map((setting) => [setting.key, setting]))
+  const secretKeys = new Set([
+    ...[...declared.values()].filter((setting) => setting.secret).map((setting) => setting.key),
+    ...(input.providedSecretKeys ?? [])
+  ])
   const { delegate, pluginsDataDir } = input
   return {
     appearance: input.appearance ?? null,
@@ -130,11 +139,21 @@ export function bindPluginHostServices(input: {
       protection: () => (pluginSecretsProtection().level === 'os' ? 'os-keyring' : 'unavailable')
     },
     settings: {
-      getAll: (key) => ({
-        ...pluginSettingDefaults(declared.values()),
-        ...new PluginKvStore(pluginsDataDir, key, 'settings.json').getAll()
-      }),
+      getAll: (key) => {
+        const values = {
+          ...pluginSettingDefaults(declared.values()),
+          ...input.providedSettingDefaults,
+          ...new PluginKvStore(pluginsDataDir, key, 'settings.json').getAll()
+        }
+        for (const secretKey of secretKeys) {
+          delete values[secretKey]
+        }
+        return values
+      },
       set: (key, itemKey, value) => {
+        if (secretKeys.has(itemKey)) {
+          return { ok: false, error: `${itemKey} belongs in the secret store` }
+        }
         const setting = declared.get(itemKey)
         const issue = setting ? pluginSettingValueIssue(setting, value) : null
         return issue

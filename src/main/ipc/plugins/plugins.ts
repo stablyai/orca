@@ -29,7 +29,12 @@ const PLUGIN_MANAGEMENT_IPC_CHANNELS = [
   'plugins:install',
   'plugins:remove'
 ] as const
-const PLUGIN_SETTINGS_IPC_CHANNELS = ['plugins:getSettings', 'plugins:setSetting'] as const
+const PLUGIN_SETTINGS_IPC_CHANNELS = [
+  'plugins:getSettings',
+  'plugins:setSetting',
+  'plugins:runSettingAction',
+  'plugins:setSettingSecret'
+] as const
 const PLUGIN_EDITOR_SAVE_HOOK_IPC_CHANNELS = ['plugins:editorSaveHook'] as const
 
 export function parsePluginConsentArgs(args: unknown): z.infer<typeof pluginConsentRequestSchema> {

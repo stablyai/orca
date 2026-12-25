@@ -211,6 +211,18 @@ A setting shown under the plugin in Settings. Requires the `settings:own` capabi
 | `description` | string | no | 1.4.246 | Help text shown under the label. |
 | `type` | `"string"` \| `"number"` \| `"integer"` \| `"boolean"` | yes | 1.4.246 | JSON Schema type of the value. Example: `"string"` |
 | `default` | string \| number \| boolean | no | 1.4.246 | Value read while the person has not set one. |
+| `section` | string | no | 1.4.311 | Section heading. |
+| `group` | string | no | 1.4.311 | Group within the section. |
+| `order` | integer | no | 1.4.311 | Position in the form, lowest first. |
+| `visibleWhen` | object | no | 1.4.311 | Show only when another setting matches. |
+| `visibleWhen.key` | string | yes | 1.4.311 | Name of a non-secret parent field. |
+| `visibleWhen.equals` | string \| number \| boolean | yes | 1.4.311 | Expected scalar value. |
+| `enabledWhen` | object | no | 1.4.311 | Allow editing only when another setting matches. |
+| `enabledWhen.key` | string | yes | 1.4.311 | Name of a non-secret parent field. |
+| `enabledWhen.equals` | string \| number \| boolean | yes | 1.4.311 | Expected scalar value. |
+| `dependsOn` | string[] | no | 1.4.311 | Parent keys required before requesting choices. |
+| `secret` | boolean | no | 1.4.311 | Write-only input backed by secrets:own, never ordinary settings. |
+| `dynamicOptions` | boolean | no | 1.4.311 | Ask the approved worker for choices and optional scope overrides when Settings opens. |
 | `enum` | (string \| number)[] | no | 1.4.246 | Allowed values; Settings shows a picker. |
 | `enumLabels` | string[] | no | 1.4.246 | Picker labels, one per `enum` value. |
 | `minimum` | number | no | 1.4.246 | Numbers: smallest value. |
@@ -251,7 +263,7 @@ A host API the plugin may call once the user consents.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `kind` | `"workspace:read"` \| `"workspace:write"` \| `"agent:read"` \| `"agent:launch"` \| `"terminal:send"` \| `"terminal:read"` \| `"notifications:show"` \| `"storage:own"` \| `"secrets:own"` \| `"settings:own"` \| `"appearance:write"` \| `"workspace:create"` \| `"automation:read"` \| `"automation:write"` \| `"history:read"` | yes | 1.4.160 | Capability granted on user consent. |
+| `kind` | `"workspace:read"` \| `"workspace:write"` \| `"agent:read"` \| `"agent:launch"` \| `"terminal:send"` \| `"terminal:read"` \| `"notifications:show"` \| `"storage:own"` \| `"secrets:own"` \| `"settings:own"` \| `"appearance:write"` \| `"workspace:create"` \| `"automation:read"` \| `"automation:write"` \| `"bots:read"` \| `"history:read"` | yes | 1.4.160 | Capability granted on user consent. |
 
 ## Screenshot
 
