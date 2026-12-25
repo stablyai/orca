@@ -32,8 +32,13 @@ export async function carryLocalWorkingTreeChanges(
     return await runWithGitReadCacheInvalidation(() =>
       carryWorkingTreeChanges(
         {
-          git: async (args, cwd) =>
-            (await gitExecFileAsync(args, gitOptionsForWorktree(cwd, options))).stdout,
+          git: async (args, cwd, stdin) =>
+            (
+              await gitExecFileAsync(args, {
+                ...gitOptionsForWorktree(cwd, options),
+                ...(stdin === undefined ? {} : { stdin })
+              })
+            ).stdout,
           findSharedLinks: async (root) =>
             findExistingWorktreeSymlinkPaths(
               root,

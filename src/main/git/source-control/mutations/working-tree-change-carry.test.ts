@@ -15,7 +15,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   CARRY_SYMLINKED_ANCESTOR_CODE,
@@ -45,7 +45,8 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 const io: WorkingTreeCarryIo = {
-  git: async (args, cwd) => git(cwd, ...args),
+  git: async (args, cwd, stdin) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe', input: stdin }),
   sumEntrySizes: sumNodeEntrySizes,
   copyEntry: copyNodeWorkingTreeEntry,
   isOccupied: isNodeWorkingTreePathOccupied,
@@ -71,6 +72,7 @@ function createRepoWithChild(extraFiles: Record<string, string> = {}): {
   writeFileSync(join(source, 'staged.txt'), 'base\n')
   writeFileSync(join(source, '.gitignore'), 'ignored.log\n')
   for (const [name, contents] of Object.entries(extraFiles)) {
+    mkdirSync(dirname(join(source, name)), { recursive: true })
     writeFileSync(join(source, name), contents)
   }
   git(source, 'add', '.')
@@ -238,20 +240,53 @@ describe('carryWorkingTreeChanges', () => {
   })
 
   it('never copies edits to an ignored file that was removed from the index', async () => {
-    const { source, target } = createRepoWithChild({ 'secret.env': 'old token\n' })
-    git(source, 'rm', '--quiet', '--cached', 'secret.env')
+    const { source, target } = createRepoWithChild({
+      'secret.env': 'old token\n',
+      'config/ñ/secret.env': 'old nested\n',
+      'config/ñ/open.txt': 'base\n'
+    })
+    git(source, 'rm', '--quiet', '--cached', 'secret.env', 'config/ñ/secret.env')
     writeFileSync(join(source, '.git', 'info', 'exclude'), 'secret.env\n')
     writeFileSync(join(source, 'secret.env'), 'new token\n')
+    writeFileSync(join(source, 'config', 'ñ', 'secret.env'), 'new nested\n')
+    writeFileSync(join(source, 'config', 'ñ', 'open.txt'), 'edited\n')
     writeFileSync(join(source, 'tracked.txt'), 'edited\n')
     const sourceStatus = git(source, 'status', '--porcelain')
 
     expect(await carryWorkingTreeChanges(io, source, target)).toMatchObject({
       ok: true,
-      omitted: ['secret.env']
+      omitted: ['config/ñ/secret.env', 'secret.env']
     })
     expect(readFileSync(join(target, 'secret.env'), 'utf8')).toBe('old token\n')
-    expect(git(target, 'status', '--porcelain')).toBe(' M tracked.txt\n')
+    expect(readFileSync(join(target, 'config', 'ñ', 'secret.env'), 'utf8')).toBe('old nested\n')
+    expect(readFileSync(join(target, 'config', 'ñ', 'open.txt'), 'utf8')).toBe('edited\n')
+    expect(git(target, 'diff', '--name-only', '-z')).toBe('config/ñ/open.txt\0tracked.txt\0')
     expect(git(source, 'status', '--porcelain')).toBe(sourceStatus)
+  })
+
+  it('keeps a file staged in the target while it leaves out an ignored edit', async () => {
+    const { source, target } = createRepoWithChild({ 'config/secret.env': 'old token\n' })
+    git(source, 'rm', '--quiet', '--cached', 'config/secret.env')
+    writeFileSync(join(source, '.git', 'info', 'exclude'), 'secret.env\n')
+    writeFileSync(join(source, 'config', 'secret.env'), 'new token\n')
+
+    const result = await carryWorkingTreeChanges(
+      {
+        ...io,
+        git: async (args, cwd, stdin) => {
+          if (args.includes('--ignored')) {
+            writeFileSync(join(target, 'mine.txt'), 'mine\n')
+            git(target, 'add', 'mine.txt')
+          }
+          return io.git(args, cwd, stdin)
+        }
+      },
+      source,
+      target
+    )
+
+    expect(result).toEqual({ ok: false, reason: 'target_dirty' })
+    expect(git(target, 'status', '--porcelain')).toBe('A  mine.txt\n')
   })
 
   it('skips an untracked file deleted after it was listed', async () => {

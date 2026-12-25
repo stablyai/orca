@@ -1,6 +1,7 @@
 import { errorMessage } from '../../errors/error-message'
 import { readGitCommandFailureStderr } from '../commands/git-command-failure-text'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { restoreTreePaths } from './snapshot-tree-path-restore'
 import type { WorkingTreeCarryResult } from './working-tree-carry-result'
 
 export const CARRY_MAX_UNTRACKED_FILES = 2000
@@ -12,7 +13,7 @@ const CARRY_IDENTITY = ['-c', 'user.name=Orca', '-c', 'user.email=orca@localhost
 // Why: the io refuses to follow a symlinked parent folder; tagged so the carry knows nothing was written.
 export const CARRY_SYMLINKED_ANCESTOR_CODE = 'CARRY_SYMLINKED_ANCESTOR'
 
-export type WorkingTreeCarryGit = (args: string[], cwd: string) => Promise<string>
+export type WorkingTreeCarryGit = (args: string[], cwd: string, stdin?: string) => Promise<string>
 
 export type WorkingTreeCarryIo = {
   git: WorkingTreeCarryGit
@@ -116,18 +117,11 @@ async function keepOutOfSnapshot(
   base: string,
   paths: readonly string[]
 ): Promise<string> {
-  try {
-    // The clean target's index is free to use until the changes are applied; -m keeps sparse entries.
-    await io.git(['read-tree', '-m', '-i', snapshot], targetPath)
-    await runForPaths(io.git, targetPath, ['reset', '-q', base], paths)
-    const tree = (await io.git(['write-tree'], targetPath)).trim()
-    const parents = ['-p', base, '-p', `${snapshot}^2`]
-    return (
-      await io.git([...CARRY_IDENTITY, 'commit-tree', tree, ...parents, '-m', 'Orca'], targetPath)
-    ).trim()
-  } finally {
-    await io.git(['read-tree', '-m', '-i', base], targetPath)
-  }
+  const tree = await restoreTreePaths(io.git, targetPath, snapshot, base, paths)
+  const parents = ['-p', base, '-p', `${snapshot}^2`]
+  return (
+    await io.git([...CARRY_IDENTITY, 'commit-tree', tree, ...parents, '-m', 'Orca'], targetPath)
+  ).trim()
 }
 
 // Why: stash create/apply moves tracked edits as git objects (binary-safe, Git 2.25) without touching the source.
