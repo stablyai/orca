@@ -9,14 +9,15 @@ import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { BotLinkRouter } from './BotLinkRouter'
 import { publishBotLink, readPendingBotLink } from './pending-bot-link'
 
-// A member's room opened from outside its computer's screen lands once that screen commits, though
-// the link's steps are gone by then.
+// A chat or member's room opened from outside its computer's screen lands once that screen commits,
+// though the link's steps are gone by then.
 
 const nav = vi.hoisted(() => {
   const root: { state: HostStackNavigationState | undefined } = { state: undefined }
   return {
     ...root,
     listeners: new Set<() => void>(),
+    opened: { current: undefined as unknown },
     dispatch: vi.fn(),
     push: vi.fn(),
     replace: vi.fn()
@@ -61,7 +62,6 @@ vi.mock('../chats/use-open-bot-home', () => ({
   botPlaceClient: () => null,
   useOpenBotHome: () => () => {}
 }))
-vi.mock('../../session/use-open-mobile-session', () => ({ useOpenMobileSession: () => () => {} }))
 vi.mock('./use-bot-link-host-answers', () => ({
   BOT_LINK_HOST_WAIT_MS: 0,
   useBotLinkHostAnswers: () => GATE
@@ -80,7 +80,7 @@ vi.mock('./bot-session-link-locate', () => ({
   })
 }))
 vi.mock('../../session/native-chat/agent-session/open-mobile-structured-session', () => ({
-  openMobileStructuredSession: async () => ({ kind: 'room', groupId: 'g1', threadId: 't1' })
+  openMobileStructuredSession: async () => nav.opened.current
 }))
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only getState
@@ -125,11 +125,10 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-async function openRoomByLink(): Promise<void> {
-  nav.state = HOME
-  await act(async () => {
-    renderer = create(createElement(BotLinkRouter))
-  })
+const ROOM_OPENED = { kind: 'room', groupId: 'g1', threadId: 't1' }
+
+async function publishSessionLink(opened: unknown): Promise<void> {
+  nav.opened.current = opened
   await act(async () => {
     publishBotLink({
       kind: 'session',
@@ -140,6 +139,14 @@ async function openRoomByLink(): Promise<void> {
     })
     await new Promise((settle) => setTimeout(settle, 0))
   })
+}
+
+async function openRoomByLink(): Promise<void> {
+  nav.state = HOME
+  await act(async () => {
+    renderer = create(createElement(BotLinkRouter))
+  })
+  await publishSessionLink(ROOM_OPENED)
 }
 
 function commitHostScreen(): void {
@@ -174,4 +181,15 @@ it('drops a waiting room once a newer link arrives, even one that opens nothing'
 
   commitHostScreen()
   expect(nav.dispatch).not.toHaveBeenCalled()
+})
+
+it('opens a chat link tapped while another open is still waiting', async () => {
+  await openRoomByLink()
+  await publishSessionLink({ kind: 'opened', target: { worktreeId: 'home-alpha' } })
+  expect(readPendingBotLink()).toBeNull()
+
+  commitHostScreen()
+  expect(nav.push).toHaveBeenCalledTimes(1)
+  expect(nav.dispatch).toHaveBeenCalledTimes(1)
+  expect(JSON.stringify(nav.dispatch.mock.calls)).toContain('home-alpha')
 })

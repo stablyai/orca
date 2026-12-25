@@ -78,25 +78,19 @@ function mountOpener(): (hostId: string, target: HostStackRouteTarget) => void {
   return (hostId, target) => open?.(hostId, target)
 }
 
-it('opens a later link for the same host after the screen that sent it unmounts', () => {
+it('cancels the waiting open when the screen that sent the latest tap unmounts', () => {
   nav.state = HOME
   const openRoom = mountOpener()
   const openChat = mountOpener()
   act(() => openRoom('desktop', ROOM))
   act(() => openChat('desktop', CHAT))
   expect(nav.push).toHaveBeenCalledTimes(1)
-  // The second link's screen finishes before the host's screen commits.
+  // The second tap's screen goes away before the host's screen commits.
   act(() => renderers.pop()?.unmount())
 
   nav.state = HOST_LIST
   act(() => nav.listeners.forEach((listener) => listener()))
-  expect(nav.dispatch).toHaveBeenCalledTimes(1)
-  expect(nav.dispatch).toHaveBeenCalledWith({
-    type: 'SET_PARAMS',
-    target: 'host-stack',
-    source: 'list',
-    payload: { params: { open: encodeURIComponent('/h/desktop/session/w1') } }
-  })
+  expect(nav.dispatch).not.toHaveBeenCalled()
 })
 
 it('opens a later link for the same host after the screen that started the open unmounts', () => {

@@ -32,7 +32,7 @@ import {
 } from './bot-link-notice'
 import { botGroupRouteTarget } from '../bot-group-room-host'
 import { openBotSessionLink } from './bot-session-link-open'
-import { useOpenMobileSession } from '../../session/use-open-mobile-session'
+import type { MobileSessionRouteParams } from '../../session/mobile-session-route'
 import type { HostStackRouteTarget } from '../../navigation/host-stack-navigation'
 import { waitForRpcClientReconnected } from '../../transport/rpc/rpc-client-reconnect-wait'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -43,6 +43,7 @@ export function BotSessionLinkResolver({
   link,
   target,
   gate,
+  onOpenSession,
   onOpenRoom,
   onDone,
   onFallBack
@@ -51,6 +52,8 @@ export function BotSessionLinkResolver({
   link: PendingBotLink
   target: BotSessionLinkTarget
   gate: BotLinkHostAnswers
+  /** The router's opens: this resolver unmounting would cancel one of its own still waiting. */
+  onOpenSession: (params: MobileSessionRouteParams) => void
   /** The router's open, so a room still waiting on its computer's screen outlives this resolver. */
   onOpenRoom: (hostId: string, target: HostStackRouteTarget) => void
   onDone: () => void
@@ -58,14 +61,13 @@ export function BotSessionLinkResolver({
   onFallBack: () => void
 }) {
   const { hosts, answers, computers, clientFor, failed } = gate
-  const openSession = useOpenMobileSession()
   const router = useRouter()
   const t = useMobileTranslation()
   const activeAttempt = useRef<AbortController | null>(null)
   const readClients = useEffectEvent(clientFor)
   const done = useEffectEvent(onDone)
   const fallBack = useEffectEvent(onFallBack)
-  const open = useEffectEvent(openSession)
+  const open = useEffectEvent(onOpenSession)
   const openRoom = useEffectEvent(onOpenRoom)
   const pairedNameOf = useEffectEvent((pairedHostId: string) =>
     botLinkDisplayName(hosts.find((host) => host.id === pairedHostId)?.name)

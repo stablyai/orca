@@ -32,9 +32,6 @@ vi.mock('../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string, values?: Record<string, string>) =>
     fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values?.[name] ?? '')
 }))
-vi.mock('../../session/use-open-mobile-session', () => ({
-  useOpenMobileSession: () => mocks.openSession
-}))
 // The resolver's other host reads load native modules; a room open calls none of them.
 vi.mock('./use-bot-link-host-answers', () => ({ BOT_LINK_HOST_WAIT_MS: 0 }))
 vi.mock('../core/host-bots-read', () => ({}))
@@ -96,6 +93,7 @@ async function resolve(opened: unknown, computer: BotLinkComputerAnswer = COMPUT
           clientFor: () => CLIENT,
           failed: false
         },
+        onOpenSession: mocks.openSession,
         onOpenRoom: mocks.openHostRoute,
         onDone,
         onFallBack: () => {}

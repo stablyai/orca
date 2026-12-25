@@ -72,9 +72,8 @@ export function useOpenHostStackRoute(
         console.warn('[page-bridge] workspace peer routes need a newer mobile app')
         return
       }
-      const previous = pendingNavigation
       pendingNavigation = coordinateHostStackNavigation(
-        previous,
+        pendingNavigation,
         navigation,
         router,
         hostId,
@@ -82,10 +81,8 @@ export function useOpenHostStackRoute(
         openInHostDocument,
         current
       )
-      // A retarget joins another screen's open; only an open this call started is its own to cancel.
-      if (pendingNavigation !== previous) {
-        armedRef.current = pendingNavigation
-      }
+      // A retarget takes over another screen's open: the latest sender is the one who can cancel it.
+      armedRef.current = pendingNavigation
       pendingSender = armedRef
     },
     [navigation, openInHostDocument, router, peer, supportsPeerRoutes]
