@@ -43,6 +43,7 @@ import {
 } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source'
 import { collectOrcadMigrationSourceCatalog } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-catalog'
 import type { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad-claims'
+import { orcadMigrationConflictPath } from './orcad-migration-conflict-guidance'
 import { orcadMigrationRefusalReason } from './orcad-migration-refusal-reason'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
@@ -175,7 +176,11 @@ async function commitDelta(
   } catch (error) {
     const released = await releaseUncommittedDelta(args, context, cutover, changedAt)
     if (released === 'released') {
-      return refuse('orcad_delta_refused_by_server', errorMessage(error))
+      const conflictPath = orcadMigrationConflictPath(error)
+      return {
+        ...refuse('orcad_delta_refused_by_server', errorMessage(error)),
+        ...(conflictPath ? { conflictPath } : {})
+      }
     }
     if (released === 'kept') {
       throw error
