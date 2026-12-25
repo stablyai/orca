@@ -145,7 +145,7 @@ export function GrokAccountsSection(): React.JSX.Element {
               <p className="text-xs text-muted-foreground">
                 {t(
                   'auto.components.settings.GrokAccountsSection.f6a7b8c9d0',
-                  'To see usage, run grok login on the computer running Orca, then click Refresh usage. Chats can use an API key instead.'
+                  'For usage, run grok login where Orca runs. Chats can use an API key instead.'
                 )}
               </p>
             </>
