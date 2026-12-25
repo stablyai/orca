@@ -289,7 +289,7 @@ export function useNativeChatContextMenu({
             target={target}
             onQuote={(text) => {
               flushSync(() => setState((prev) => ({ ...prev, open: false })))
-              composerRef.current?.appendText(formatNativeChatQuote(text))
+              composerRef.current?.appendText(formatNativeChatQuote(text), { focus: true })
             }}
             rewind={rewind}
           />
