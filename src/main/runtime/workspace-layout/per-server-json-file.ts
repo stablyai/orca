@@ -2,33 +2,22 @@
 
 import { readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 import { readTextFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 
 const DEFAULT_SAVE_DEBOUNCE_MS = 2_000
-
-const isMissing = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && error.code === 'ENOENT'
-
-function readIfPresent(filePath: string): string | null {
-  try {
-    return readFileSync(filePath, 'utf8')
-  } catch (error) {
-    if (isMissing(error)) {
-      return null
-    }
-    throw error
-  }
-}
 
 export class PerServerJsonFile<Entry> {
   readonly entries = new Map<string, Entry>()
   /** Servers edited since initialize; the async disk load must not overwrite them. */
   private readonly mutatedEnvs = new Set<string>()
   private readonly removedEnvs = new Set<string>()
-  /** Reads the disk's copy again when it could not be read; until then no save may replace it. */
-  private readUnread: (() => void) | null = null
+  /** The disk's copy exists but could not be read, so no save may replace it yet. */
+  private unread = false
+  private readingAgain: Promise<void> | null = null
   private filePath = ''
+  private onLoaded: ((environmentIds: readonly string[]) => void) | undefined
   private writer: AtomicSnapshotWriter | null = null
   private saveTimer: ReturnType<typeof setTimeout> | null = null
   private loadPromise: Promise<void> = Promise.resolve()
@@ -62,13 +51,15 @@ export class PerServerJsonFile<Entry> {
     this.entries.clear()
     this.mutatedEnvs.clear()
     this.removedEnvs.clear()
-    this.readUnread = null
+    this.unread = false
+    this.readingAgain = null
     this.filePath = filePath
+    this.onLoaded = onLoaded
     this.dirty = false
     this.inFlightWrites = 0
     this.loaded = false
     const generation = this.loadGeneration
-    this.loadPromise = this.loadFromDisk(filePath, generation, onLoaded).then(() => {
+    this.loadPromise = this.loadFromDisk(filePath, generation).then(() => {
       this.loaded ||= generation === this.loadGeneration
     })
   }
@@ -107,7 +98,10 @@ export class PerServerJsonFile<Entry> {
     if (!this.writer || !this.loaded) {
       throw new Error(`${this.fileName} is not open`)
     }
-    this.readUnread?.()
+    if (this.unread) {
+      void this.readAgain()
+      throw new Error(`${this.fileName} could not be read`)
+    }
   }
 
   /** Writes now; throws when nothing reached the disk, and a later save still carries the change. */
@@ -135,12 +129,16 @@ export class PerServerJsonFile<Entry> {
     try {
       this.flushSync()
     } catch (error) {
-      if (!this.readUnread) {
+      if (!this.unread) {
         throw error
       }
-      // The last chance to save what was typed in this run: the unreadable file stays beside it.
-      renameSync(this.filePath, `${this.filePath}.unreadable`)
-      this.readUnread = null
+      this.unread = false
+      try {
+        this.takeStored(readFileSync(this.filePath, 'utf8'))
+      } catch {
+        // The last chance to save what was typed in this run: the unreadable file stays beside it.
+        renameSync(this.filePath, `${this.filePath}.unreadable`)
+      }
       this.flushSync()
     }
   }
@@ -159,8 +157,8 @@ export class PerServerJsonFile<Entry> {
       const generation = this.loadGeneration
       this.dirty = false
       this.inFlightWrites += 1
-      void writer
-        .write(() => this.serialize())
+      const write = (): Promise<void> => writer.write(() => this.serialize())
+      void (this.unread ? this.readAgain().then(write) : write())
         .catch(() => {
           if (this.writer === writer && this.loadGeneration === generation) {
             this.scheduleSave()
@@ -175,37 +173,41 @@ export class PerServerJsonFile<Entry> {
     this.saveTimer.unref?.()
   }
 
-  private async loadFromDisk(
-    filePath: string,
-    generation: number,
-    onLoaded?: (environmentIds: readonly string[]) => void
-  ): Promise<void> {
-    let raw: string
+  private readAgain(): Promise<void> {
+    const reading = (this.readingAgain ??= this.loadFromDisk(
+      this.filePath,
+      this.loadGeneration
+    ).finally(() => {
+      if (this.readingAgain === reading) {
+        this.readingAgain = null
+      }
+    }))
+    return reading
+  }
+
+  private async loadFromDisk(filePath: string, generation: number): Promise<void> {
+    let raw: string | null = null
+    let unread = false
     try {
       raw = await readTextFileWithWindowsRetryAsync(filePath)
     } catch (error) {
-      if (generation === this.loadGeneration && !isMissing(error)) {
+      unread = !isFileMissing(error)
+      if (unread && !this.unread) {
         console.warn(`[per-server-json-file] Could not read ${this.fileName}:`, error)
-        this.readUnread = () => {
-          const late = readIfPresent(filePath)
-          this.readUnread = null
-          this.takeStored(late, onLoaded)
-        }
       }
-      return
     }
     if (generation === this.loadGeneration) {
-      this.takeStored(raw, onLoaded)
+      this.unread = unread
+      if (raw !== null) {
+        this.takeStored(raw)
+      }
     }
   }
 
-  private takeStored(
-    raw: string | null,
-    onLoaded?: (environmentIds: readonly string[]) => void
-  ): void {
+  private takeStored(raw: string): void {
     let stored: Map<string, Entry>
     try {
-      stored = raw === null ? new Map() : this.parse(JSON.parse(raw))
+      stored = this.parse(JSON.parse(raw))
     } catch {
       return // Damaged content starts empty.
     }
@@ -229,12 +231,14 @@ export class PerServerJsonFile<Entry> {
       this.scheduleSave()
     }
     if (loadedEnvIds.length > 0) {
-      onLoaded?.(loadedEnvIds)
+      this.onLoaded?.(loadedEnvIds)
     }
   }
 
   private serialize(): string {
-    this.readUnread?.()
+    if (this.unread) {
+      throw new Error(`${this.fileName} could not be read`)
+    }
     return JSON.stringify({ version: this.version, servers: Object.fromEntries(this.entries) })
   }
 }

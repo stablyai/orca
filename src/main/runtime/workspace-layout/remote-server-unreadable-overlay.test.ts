@@ -73,8 +73,18 @@ it('keeps the texts of every server when a move writes the file later', async ()
   expect(move).toThrow()
 
   makeReadable()
-  move()
+  await vi.waitFor(move)
   expect(texts('paired')).toEqual(['typed offline'])
+  overlay.dispose()
+
+  await launch()
+  expect(texts('paired')).toEqual(['typed offline'])
+  expect(texts('other')).toEqual(['typed since', 'typed in another'])
+})
+
+it('keeps the texts of every server when Orca quits right after the file became readable', async () => {
+  overlay.applyPatch('other', 'main', draftsSet('typed since'))
+  makeReadable()
   overlay.dispose()
 
   await launch()
