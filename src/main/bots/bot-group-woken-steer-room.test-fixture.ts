@@ -11,7 +11,7 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
-import { botGroupTurnChain } from '../../shared/bots/bot-group-turn-chain.test-fixture'
+import { botGroupTurnChain } from '../../shared/bots/groups/bot-group-turn-chain.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { journalSubmission } from './bot-journal-submission.test-fixture'

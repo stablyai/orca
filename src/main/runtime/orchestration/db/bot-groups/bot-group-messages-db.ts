@@ -1,7 +1,7 @@
 import { BotGroupMessageSchema } from '../../../../../shared/bots/bot-group-schema'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { BotGroupMessage, BotGroupTurn } from '../../../../../shared/bots/bot-group'
-import * as roomMail from '../../../../../shared/bots/bot-group-room-mail'
+import * as roomMail from '../../../../../shared/bots/groups/bot-group-room-mail'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'

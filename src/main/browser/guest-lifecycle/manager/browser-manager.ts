@@ -36,6 +36,14 @@ export class BrowserManager extends BrowserManagerGrab {
     return this.remoteTabFaviconUrlByGuestId.get(guestId)
   }
 
+  /** Where someone sent a guest that is still loading; null for a navigation the page chose. */
+  readGuestDestination(guest: Electron.WebContents): string | null {
+    const pending = guest.isLoadingMainFrame()
+      ? this.pendingNavigationByGuestId.get(guest.id)
+      : undefined
+    return pending && !pending.startedByOwnPage ? pending.currentUrl : null
+  }
+
   /** An icon on the page's own loopback, which only its guest could load for this desktop. */
   setHostedPageReadFavicon(browserPageId: string, guestId: number, icon: string | null): void {
     setGuestFavicon(this.remoteTabFaviconUrlByGuestId, guestId, browserPageId, icon)

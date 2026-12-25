@@ -24,7 +24,7 @@
 3 src/main/artifacts/artifact-create-intent-store.ts
 2 src/main/artifacts/artifact-share-record-store.ts
 1 src/main/automations/external-managers/external-manager-discovery.ts
-2 src/main/bots/bot-access-request-watch.ts
+2 src/main/bots/access/bot-access-request-watch.ts
 1 src/main/bots/bot-look-around-store.ts
 3 src/main/bots/bot-tool-credentials.ts
 1 src/main/bots/bot-tool-secret-scrub.ts
@@ -211,7 +211,7 @@
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/native-subscriptions/rebinding-file-watch.ts
 2 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
-1 src/main/ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite.ts
+1 src/main/filesystem/watcher-process/watcher-event-root-path-rewrite.ts
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/ssh/ssh-connect-flow.ts
 2 src/main/ipc/worktrees/worktree-remote.ts
@@ -339,7 +339,6 @@
 5 src/main/pi/managed-extensions/titlebar-extension-service.ts
 3 src/main/plugins/appearance/plugin-appearance-service.ts
 2 src/main/plugins/development/plugin-dev-watcher.ts
-2 src/main/plugins/installation/plugin-install-staging.ts
 1 src/main/plugins/installation/plugin-install.ts
 1 src/main/plugins/panels/plugin-source-transpile-client.ts
 3 src/main/plugins/storage/plugin-secrets-store.ts

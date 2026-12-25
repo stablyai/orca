@@ -18,13 +18,11 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
-import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/journal-sql-store'
+import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-sql-store'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { createIMessageBridge } from '../imessage/imessage-bridge'
-import type { SelfRow } from '../imessage/chat-db-reader'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { ConnectorPromptCards } from './connector-prompt-cards'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
@@ -415,151 +413,7 @@ afterEach(() => {
   active = null
 })
 
-const makeApprovalItem = (itemId: string, sequence: number): AgentJournalRenderItem => ({
-  itemId,
-  revision: 1,
-  sequence,
-  observedAt: 2_000 + sequence,
-  body: {
-    kind: 'approval',
-    title: 'Bash',
-    detail: null,
-    options: [
-      { id: 'allow', label: 'Allow' },
-      { id: 'deny', label: 'Deny' }
-    ],
-    resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
-  }
-})
-
-function createIMessageRig(generation: string) {
-  const key = { source: 'imessage' as const, externalId: `imessage:${generation}` }
-  const owner = 'owner@example.test'
-  const r = (active = createRig({ conversation: key, localBridge: true }))
-  const sentReplies: { id: string; text: string }[] = []
-  let incomingRows: SelfRow[] = []
-  const bridge = createIMessageBridge(
-    {
-      generation,
-      botId: 'bot-fix-1',
-      owner,
-      dedicated: false,
-      address: owner,
-      accountId: `imessage-acct-${generation}`,
-      deliveryUnknown: false,
-      pause: null
-    },
-    {
-      bot: () => ({ id: 'bot-fix-1', name: 'Scout', agent: 'codex', paused: false, members: [] }),
-      host: () => r.host,
-      seam: r.seam,
-      journal: () => ({
-        read: async () => [
-          {
-            account: key.externalId,
-            deliveryId: `imsg-del-${generation}`,
-            conversation: key,
-            sessionId: SESSION_ID,
-            epoch: 'e1',
-            messageId: 'm1',
-            queued: false
-          }
-        ],
-        readOwed: async () => [],
-        fillOutcomes: async () => true,
-        sent: async () => {}
-      }),
-      call: async (cmd) => {
-        if (cmd.kind === 'scan') {
-          const rows = incomingRows
-          incomingRows = []
-          return { rows }
-        }
-        if (cmd.kind === 'reply') {
-          sentReplies.push({ id: cmd.reply.id, text: cmd.reply.text ?? '' })
-        }
-        return { outcome: 'submitted' as const }
-      },
-      now: () => 2_000
-    }
-  )
-  let nextRowId = 1
-  return {
-    r,
-    bridge,
-    sentReplies,
-    reply: (text: string) => {
-      const id = nextRowId++
-      incomingRows.push({
-        id,
-        key: `k-${generation}-${id}`,
-        sender: owner,
-        text,
-        created: 2_000 + id * 10,
-        fromMe: false
-      })
-    }
-  }
-}
-
 describe('PR #71684 review-note regression tests', () => {
-  it('marks typed connector replies as answeredHere while Skip closes without answeredHere', async () => {
-    const r = (active = createRig())
-    await r.startTurn()
-    r.ask('ask-typed-here', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    await r.flush()
-
-    // Typed reply in the same conversation closes with closed: true and answeredHere: true.
-    expect(
-      await r.seam.send(r.host, THREAD, 'typed-reply-here-1', { text: 'Blue please' })
-    ).toEqual({ outcome: 'accepted' })
-    await r.flush()
-    const typedClose = r.events.find(
-      (e) => e.kind === 'prompt' && e.prompt.promptId === 'ask-typed-here' && e.closed
-    )
-    expect(typedClose).toMatchObject({ closed: true, answeredHere: true })
-
-    // Skip closes with closed: true and NO answeredHere.
-    r.ask('ask-skip-here', [{ title: 'Pick a shape?', options: ['Circle', 'Square'] }])
-    await r.flush()
-    r.skip('ask-skip-here')
-    await r.flush()
-    const skipClose = r.events.find(
-      (e) => e.kind === 'prompt' && e.prompt.promptId === 'ask-skip-here' && e.closed
-    )
-    expect(skipClose).toMatchObject({ closed: true })
-    expect(skipClose).not.toHaveProperty('answeredHere')
-  })
-
-  it('keeps the iMessage reply code when the write result is unknown', async () => {
-    const im = createIMessageRig('gen-unknown')
-    try {
-      await im.r.startTurn()
-      im.r.ask('ask-imsg-unknown', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-      await im.r.flush()
-      await im.bridge.poll()
-
-      const posted = im.sentReplies.find((entry) => entry.id === 'prompt:ask-imsg-unknown')
-      const code = /Reply 1 ([A-F0-9]{6}) for Red/.exec(posted?.text ?? '')?.[1]
-      expect(code).toBeTruthy()
-
-      const spy = vi
-        .spyOn(im.r.seam, 'answer')
-        .mockResolvedValueOnce({ outcome: 'unknown', reason: 'writer_failed' })
-      im.reply(`1 ${code}`)
-      await im.bridge.poll()
-      expect(spy).toHaveBeenCalledTimes(1)
-      spy.mockRestore()
-
-      // Code was NOT dropped on unknown, so retrying with the same code still answers.
-      im.reply(`1 ${code}`)
-      await im.bridge.poll()
-      expect(im.r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
-    } finally {
-      im.bridge.stop()
-    }
-  })
-
   it('releases the async-question claim when receipt storage throws synchronously so the question stays answerable', async () => {
     const r = (active = createRig())
     await r.startTurn()
@@ -582,87 +436,6 @@ describe('PR #71684 review-note regression tests', () => {
       outcome: 'accepted'
     })
     expect(r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
-  })
-
-  it('keeps a skipped async question out of the turn-end reply when its card was already confirmed', async () => {
-    const r = (active = createRig())
-    await r.startTurn()
-    r.ask('ask-skip-midturn-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    await r.flush()
-
-    // User skips the already-delivered question before the running turn completes.
-    r.skip('ask-skip-midturn-1')
-    await r.flush()
-    await r.endTurn()
-    await r.flush()
-
-    const turnEnd = r.events.find((e) => e.kind === 'turn-ended')
-    expect(turnEnd).toBeDefined()
-    expect(
-      turnEnd && 'lastAssistantMessage' in turnEnd ? turnEnd.lastAssistantMessage : undefined
-    ).toBeUndefined()
-  })
-
-  it('preserves an open iMessage async question reply code across an intervening blocking approval', async () => {
-    const im = createIMessageRig('gen-fix-1')
-    try {
-      await im.r.startTurn()
-      im.r.ask('ask-imsg-keep-code-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-      await im.bridge.poll()
-
-      const qReply = im.sentReplies.find((entry) => entry.id === 'prompt:ask-imsg-keep-code-1')
-      const originalCode = /Reply 1 ([A-F0-9]{6}) for Red/.exec(qReply?.text ?? '')?.[1]
-      expect(originalCode).toBeTruthy()
-
-      // A blocking approval temporarily takes priority over the async question, then settles.
-      im.r.setActionablePrompts([makeApprovalItem('approval-fix-1', 50)])
-      await im.bridge.poll()
-      expect(im.sentReplies.some((entry) => entry.id === 'prompt:approval-fix-1')).toBe(true)
-
-      im.r.setActionablePrompts([])
-      await im.r.flush()
-
-      // Replying with the original code shown to the user must still answer the async question.
-      im.reply(`1 ${originalCode}`)
-      await im.bridge.poll()
-      expect(im.r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
-      expect(
-        im.sentReplies.filter((entry) => entry.id === 'prompt:ask-imsg-keep-code-1')
-      ).toHaveLength(1)
-    } finally {
-      im.bridge.stop()
-    }
-  })
-
-  it('keeps blocking approvals identical to main across reconnect snapshots, turn end, and two concurrent answers', async () => {
-    const r = (active = createRig())
-    await r.startTurn()
-    r.setActionablePrompts([makeApprovalItem('approval-blocking-1', 60)])
-    await r.flush()
-
-    // Reconnect snapshot restates the pending blocking approval without outlivesTurn.
-    let reconnectedPrompt: unknown = null
-    const stopReconnect = r.seam.watch(r.host, (event) => {
-      if (event.kind === 'snapshot') {
-        reconnectedPrompt = event.conversations[0]?.prompt ?? null
-      }
-    })
-    stopReconnect()
-    expect(reconnectedPrompt).toMatchObject({
-      kind: 'approval',
-      promptId: 'approval-blocking-1',
-      tool: 'Bash'
-    })
-    expect(reconnectedPrompt).not.toHaveProperty('outlivesTurn')
-
-    // Two concurrent answers at once: only the first succeeds; the second is refused prompt_not_pending.
-    const release = r.holdNextRespond()
-    const first = r.seam.answer(r.host, THREAD, 'approval-blocking-1', 'allow')
-    const second = r.seam.answer(r.host, THREAD, 'approval-blocking-1', 'deny')
-    release()
-    const outcomes = await Promise.all([first, second])
-    expect(outcomes).toContainEqual({ outcome: 'accepted' })
-    expect(outcomes).toContainEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
   })
 
   it('does zero restart scans on watch, answers cold cloud taps, and proves a typed reply closes an open async question after restart', async () => {

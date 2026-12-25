@@ -23,8 +23,6 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends RuntimeP
 
   protected abstract watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
 
-  protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
-
   protected retirePredecessorPtyExitEvidence(pty: RuntimePtyWorktreeRecord): void {
     pty.lastExitCode = null
     pty.lastExitCause = null

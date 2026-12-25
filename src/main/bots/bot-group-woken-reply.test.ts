@@ -12,7 +12,7 @@ import type { AgentJournalTurnLifecycleState } from '../../shared/agent-session/
 import { botGroupContext, type BotGroup, type BotGroupMessage } from '../../shared/bots/bot-group'
 import { botGroupRoomOrder } from '../../shared/bots/bot-group-room-order'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import { botGroupTurnChain } from '../../shared/bots/bot-group-turn-chain.test-fixture'
+import { botGroupTurnChain } from '../../shared/bots/groups/bot-group-turn-chain.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-shutdown-state'
@@ -27,7 +27,7 @@ import { journalSubmission, ORCA_SEND } from './bot-journal-submission.test-fixt
 const journal = vi.hoisted(() => vi.fn())
 const operationSent = vi.hoisted(() => vi.fn(async () => true))
 const canonicalItemIds = vi.hoisted(() => vi.fn())
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
     journalReads: () => ({ operationWindow: journal, operationSent, canonicalItemIds })

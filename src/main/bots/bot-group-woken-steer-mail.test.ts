@@ -6,7 +6,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalSubmission
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { botGroupTurnChain } from '../../shared/bots/bot-group-turn-chain.test-fixture'
+import { botGroupTurnChain } from '../../shared/bots/groups/bot-group-turn-chain.test-fixture'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { groupPeerScope, liveGroupOperation } from './bot-group-peer-requests'
 import {
@@ -26,7 +26,7 @@ const reads = vi.hoisted(() => ({
       (submission) => agentJournalSubmissionKey(submission.clientMessageId) === rowId
     ) ?? null
 }))
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({ journalReads: async () => reads })
 }))

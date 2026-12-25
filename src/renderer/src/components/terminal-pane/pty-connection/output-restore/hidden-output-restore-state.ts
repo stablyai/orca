@@ -1,4 +1,9 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  PaneSessionBase,
+  HiddenOutputRestore,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { cancelTerminalScrollIntentBufferRebuildCompletions } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-rebuild'
 import {
@@ -57,7 +62,9 @@ export type HiddenOutputRestoreState = {
   resetHiddenOutputRestoreIfPtyChanged: () => void
 }
 
-export function initializeHiddenOutputRestoreState(session: ConnectPanePtySession): void {
+export function initializeHiddenOutputRestoreState(
+  session: HiddenOutputRestoreState & Pick<ConnectPanePtySession, 'hiddenOutputRestoreUnhideSeq'>
+): void {
   session.hiddenOutputRestoreNeeded = false
   session.hiddenOutputRestoreInFlight = null
   session.hiddenOutputRestorePendingChunks = []
@@ -99,7 +106,19 @@ export function initializeHiddenOutputRestoreState(session: ConnectPanePtySessio
   session.restoredSnapshotDeliveryWindowStartSeq = null
 }
 
-export function bindHiddenOutputRestoreDemand(session: ConnectPanePtySession): void {
+type HiddenOutputRestoreDemandSession = HiddenOutputRestorePtyResetSession &
+  HiddenRestoreProgress &
+  Pick<
+    ConnectPanePtySession,
+    | 'canUseHiddenOutputSnapshot'
+    | 'requestHiddenOutputRestoreIfNeeded'
+    | 'markHiddenOutputRestoreAfterGap'
+    | 'transportStreamGeneration'
+    | 'revokeHiddenGraphicsAfterGap'
+    | 'legacyRelayBridgePtyId'
+  >
+
+export function bindHiddenOutputRestoreDemand(session: HiddenOutputRestoreDemandSession): void {
   session.markHiddenOutputRestoreNeeded = function (): void {
     const ptyId = session.transport.getPtyId()
     if (!session.canUseHiddenOutputSnapshot(ptyId)) {
@@ -140,7 +159,11 @@ export function bindHiddenOutputRestoreDemand(session: ConnectPanePtySession): v
   }
 }
 
-export function bindHiddenOutputRestoreReset(session: ConnectPanePtySession): void {
+type HiddenOutputRestoreResetSession = PaneSessionBase &
+  HiddenOutputRestore &
+  Pick<ConnectPanePtySession, 'hiddenStartupRendererQueryPending' | 'hiddenRendererStateDirty'>
+
+export function bindHiddenOutputRestoreReset(session: HiddenOutputRestoreResetSession): void {
   session.scheduleHiddenOutputRestoreDeferredRetry = function (): void {
     if (
       session.disposed ||
@@ -206,7 +229,18 @@ export function bindHiddenOutputRestoreReset(session: ConnectPanePtySession): vo
   session.cancelHiddenOutputSnapshotScrollRestore = session.cancelSnapshotScrollRestore
 }
 
-export function bindHiddenOutputRestorePtyReset(session: ConnectPanePtySession): void {
+type HiddenOutputRestorePtyResetSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    | 'resetHiddenOutputRestoreIfPtyChanged'
+    | 'hiddenOutputRestorePtyId'
+    | 'clearHiddenOutputRestoreState'
+    | 'clearRestoredSnapshotBaseline'
+    | 'clearPaneMode2031State'
+    | 'resetHiddenOutputRestoreFloodSuppression'
+  >
+
+export function bindHiddenOutputRestorePtyReset(session: HiddenOutputRestorePtyResetSession): void {
   session.resetHiddenOutputRestoreIfPtyChanged = function (): void {
     if (session.hiddenOutputRestorePtyId === null) {
       return
