@@ -105,6 +105,10 @@ export function isWritingSlowSourcePaste(terminal: object): boolean {
   return terminalWritingPaste === terminal
 }
 
+export function isAwaitingSlowSource(terminal: object): boolean {
+  return queues.has(terminal)
+}
+
 /** True when `send` was queued behind a paste that is still waiting for its clipboard source. */
 export function holdInputBehindPaste(terminal: object, data: string, send: () => void): boolean {
   const queue = queues.get(terminal)
