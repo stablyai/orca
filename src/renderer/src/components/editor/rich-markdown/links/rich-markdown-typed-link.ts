@@ -1,5 +1,5 @@
 import type { InputRule } from '@tiptap/core'
-import { Mark, type MarkType } from '@tiptap/pm/model'
+import { Mark, type MarkType, type Node } from '@tiptap/pm/model'
 
 type TypedLink = Parameters<InputRule['handler']>[0]
 
@@ -11,6 +11,15 @@ const UNSTABLE_TARGET = /\]\((?:.*(?:[\\<`“‘]|\[\[)|[^/?#\s]*&#?\w+;|\S+\s+(
 // After these at the start of a line, the next space or Enter would start a block and drop the link.
 const BLOCK_MARKER_LABEL = /^\s*\[\s*(?:[-—+*>_]+|(?:`{3}|~{3})[a-z]*|#+|\d+\.|\[[(|x])$/
 const INDEXED_VALUE = /(?:[\p{Script=Latin}\d$)\]]_*|\?\.)$/u
+
+/** Whether a text node has a link whose address is not in the text, so removing the link would lose it. */
+export function hidesLinkAddress(node: Node, type: MarkType): boolean {
+  const link = type.isInSet(node.marks)
+  return (
+    link !== undefined &&
+    !node.text?.includes(link.attrs.href.replace(/^(?:https?:\/\/|mailto:)/i, ''))
+  )
+}
 
 /** Whether a link would lose a character of its address, or the address of another link. */
 function losesAddress({ state, range }: TypedLink, labelEnd: number, type: MarkType): boolean {
@@ -27,11 +36,7 @@ function losesAddress({ state, range }: TypedLink, labelEnd: number, type: MarkT
       return
     }
     loses ||= pos + node.nodeSize > labelEnd && !hasTypingMarks(node.marks)
-    const link = type.isInSet(node.marks)
-    // A pasted or typed url shows its address, so its own link can go.
-    const shown =
-      link && node.text!.includes(link.attrs.href.replace(/^(?:https?:\/\/|mailto:)/i, ''))
-    loses ||= link !== undefined && !shown && !(surroundingLink && link.eq(surroundingLink))
+    loses ||= hidesLinkAddress(node, type) && !surroundingLink?.isInSet(node.marks)
   })
   return loses
 }

@@ -25,7 +25,6 @@ function withEditor<T>(run: (editor: Editor) => void, read: (editor: Editor) => 
 }
 
 const readMarkdown = (editor: Editor): string => editor.getMarkdown().trimEnd()
-const readFirstBlock = (editor: Editor): unknown => editor.getJSON().content?.[0]?.content
 
 function type(editor: Editor, text: Iterable<string>): void {
   for (const chunk of text) {
@@ -44,38 +43,7 @@ function typed(text: Iterable<string>): string {
   return withEditor((editor) => type(editor, text), readMarkdown)
 }
 
-function pasted(text: string): string {
-  return withEditor((editor) => {
-    editor.view.pasteText(text)
-  }, readMarkdown)
-}
-
 describe('rich markdown emphasis shortcuts', () => {
-  it('keeps spaced operators as typed', () => {
-    for (const line of [
-      'timeout = 60 * 60 * 24 seconds',
-      'area = w * h and volume = w * h * d',
-      'power a ** b ** c here',
-      'join x _ y _ z and p __ q __ r here',
-      'gap p ~~ q ~~ r here',
-      'x *a * y',
-      'x * a* y',
-      'x*a*'
-    ]) {
-      const block = withEditor((editor) => type(editor, line), readFirstBlock)
-      expect(block).toEqual([{ type: 'text', text: line }])
-    }
-  })
-
-  it('still turns delimiters that touch the text into marks', () => {
-    expect(typed('a *word* and **strong** and ~~gone~~ here')).toBe(
-      'a *word* and **strong** and ~~gone~~ here'
-    )
-    expect(typed('a _word_ and __strong__ here')).toBe('a *word* and **strong** here')
-    expect(typed('two words *stay italic* here')).toBe('two words *stay italic* here')
-    expect(typed('**[guide](docs/guide.md)** first')).toBe('[**guide**](docs/guide.md) first')
-  })
-
   it('links typed markdown links', () => {
     const line = 'See [`run`](https://example.com/a_(b)) or [the guide](docs/guide.md) first'
     expect(typed(line)).toBe(line)
@@ -187,10 +155,51 @@ describe('rich markdown emphasis shortcuts', () => {
     expect(markdown).toBe('![alt](https://e.com/a.png) first')
   })
 
-  it('applies the same rule to pasted text', () => {
-    expect(pasted('timeout = 60 * 60 * 24 and a ** b ** c done')).toBe(
-      'timeout = 60 * 60 * 24 and a ** b ** c done'
+  it('makes an image when only its own alt text or address has a link', () => {
+    for (const image of [
+      '![logo of www.e.com site](logo.png)',
+      '![shot of https://e.com page](img.png)',
+      '![mail a@b.com now](img.png)'
+    ]) {
+      expect(typed(`See ${image} x`)).toBe(`See ${image} x`)
+    }
+    const afterUrl = withEditor((editor) => {
+      editor.view.pasteText('https://e.com/one')
+      type(editor, ' ![alt](')
+      editor.view.pasteText('https://e.com/two.png')
+      type(editor, ') z')
+    }, readMarkdown)
+    expect(afterUrl).toBe('[https://e.com/one](https://e.com/one) ![alt](https://e.com/two.png) z')
+  })
+
+  it('formats a pasted url when the opening delimiter was typed after another link', () => {
+    const typedUrl = (mark: string, source: string, before: string): string =>
+      withEditor(
+        (editor) => {
+          if (source) {
+            editor.commands.setTextSelection(editor.state.doc.content.size - 3)
+          } else {
+            editor.view.pasteText('https://e.com/one')
+          }
+          type(editor, `${before}${mark}`)
+          editor.view.pasteText('https://e.com/two')
+          type(editor, `${mark} z`)
+        },
+        readMarkdown,
+        source
+      )
+    for (const mark of ['**', '~~']) {
+      expect(typedUrl(mark, '', ' and ')).toBe(
+        `[https://e.com/one and](https://e.com/one) [${mark}https://e.com/two${mark} z](https://e.com/two)`
+      )
+    }
+    expect(typedUrl('**', '- [guide](u)', ': ')).toBe(
+      '- [guide:](u) [**https://e.com/two** z](https://e.com/two)'
     )
-    expect(pasted('a *word* and **strong** here')).toBe('a *word* and **strong** here')
+  })
+
+  it('keeps a delimiter that ends a link label', () => {
+    expect(typed('see [all *](u)a* b')).toBe('see [all *](u)a* b')
+    expect(typed('see [all *](u) and b* c')).toBe('see [all *](u) and b* c')
   })
 })

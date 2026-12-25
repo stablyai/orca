@@ -5,7 +5,7 @@ import type { EditorState } from '@tiptap/pm/state'
 type InputRuleProps = Parameters<InputRule['handler']>[0]
 
 /** Whether the range has one of these marks from existing text; text typed next to a link joins that link. */
-export function rangeHasExistingMark(
+function rangeHasExistingMark(
   { doc, storedMarks, selection }: EditorState,
   range: { from: number; to: number },
   types: string[]
@@ -25,11 +25,20 @@ export function rangeHasExistingMark(
 
 /** Whether a delimiter that Tiptap would delete is part of an existing link or code span. */
 function delimitersAreProtected({ state, range, match }: InputRuleProps): boolean {
+  const { doc, storedMarks, selection } = state
   const label = match.at(-1)!
   const labelFrom = range.from + match[0].indexOf(label)
   const opening = { from: range.from + match[0].search(/\S/), to: labelFrom }
   const closing = { from: labelFrom + label.length, to: range.to }
-  return [opening, closing].some((part) => rangeHasExistingMark(state, part, ['link', 'code']))
+  const linkAt = (pos: number) => doc.nodeAt(pos)?.marks.find((mark) => mark.type.name === 'link')
+  // Typed at the end of one link and closed in the next, the opening delimiter only inherited its link.
+  const openingIsTyped =
+    linkAt(opening.from)?.isInSet(doc.nodeAt(opening.from - 1)?.marks ?? []) &&
+    linkAt(labelFrom)?.isInSet(storedMarks ?? selection.$from.marks())
+  return (
+    rangeHasExistingMark(state, opening, openingIsTyped ? ['code'] : ['link', 'code']) ||
+    rangeHasExistingMark(state, closing, ['link', 'code'])
+  )
 }
 
 /** At the start of a block a typed delimiter would join the link after it and look like part of its label. */

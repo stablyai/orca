@@ -1,18 +1,30 @@
 import Image from '@tiptap/extension-image'
-import type { Editor, JSONContent } from '@tiptap/core'
+import type { Editor, InputRule, JSONContent } from '@tiptap/core'
 import { RichMarkdownLink } from './rich-markdown-link-mark'
-import { rangeHasExistingMark } from '../schema/rich-markdown-mark-input-rule'
+import { hidesLinkAddress } from './rich-markdown-typed-link'
 
 const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
+
+/** Whether an image would lose the address of a link that lies wholly in the text it replaces. */
+function losesLinkAddress({ state, range }: Parameters<InputRule['handler']>[0]): boolean {
+  const { link } = state.schema.marks
+  const marksBeside = [range.from - 1, range.to].flatMap(
+    (pos) => state.doc.nodeAt(pos)?.marks ?? []
+  )
+  let loses = false
+  state.doc.nodesBetween(range.from, range.to, (node) => {
+    loses ||= hidesLinkAddress(node, link) && !link.isInSet(node.marks)?.isInSet(marksBeside)
+  })
+  return loses
+}
 
 export const RichMarkdownImage = Image.extend({
   addInputRules() {
     return (this.parent?.() ?? []).map((rule) => {
       const { handler } = rule
       // The greedy image pattern spans earlier `![` text, which can swallow a link typed in between.
-      rule.handler = (props) =>
-        rangeHasExistingMark(props.state, props.range, ['link']) ? null : handler(props)
+      rule.handler = (props) => (losesLinkAddress(props) ? null : handler(props))
       return rule
     })
   },
