@@ -15,7 +15,7 @@ import { RendererStatusMembership } from './renderer-status-membership'
 import { WindowGraphLifecycle } from './window-graph-lifecycle'
 import { WindowGraphSyncReplies } from './window-graph-sync-replies'
 import { windowStatusReplicaPool } from './window-status-replica-pool'
-import { saveWindowlessTerminals } from './windowless-terminal-handoff'
+import { connectedPtyIdsIn, saveWindowlessTerminals } from './session-graph-promotion'
 
 export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWithNotifySshStateChanged {
   protected readonly sessionTabsInventoryPublication = new SessionTabsInventoryPublication({
@@ -169,13 +169,7 @@ export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWit
 
   /** Live PTY ids currently registered or mounted in `worktreeId`, for holder lookup when no window resolver is installed. */
   listPtyIdsForWorktree(worktreeId: string): string[] {
-    const ids: string[] = []
-    for (const pty of this.ptysById.values()) {
-      if (pty.worktreeId === worktreeId && pty.connected) {
-        ids.push(pty.ptyId)
-      }
-    }
-    return ids
+    return connectedPtyIdsIn(this.ptysById, worktreeId)
   }
 
   /** A paired desktop's `layout.reportView`: its reports count until its view or connection closes. */

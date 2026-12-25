@@ -82,3 +82,16 @@ export function saveWindowlessTerminals(host: WindowlessTerminalHandoffHost): vo
     )
   }
 }
+
+export function connectedPtyIdsIn(
+  ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord>,
+  worktreeId: string
+): string[] {
+  const ids: string[] = []
+  for (const pty of ptys.values()) {
+    if (pty.worktreeId === worktreeId && pty.connected) {
+      ids.push(pty.ptyId)
+    }
+  }
+  return ids
+}

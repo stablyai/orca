@@ -1,3 +1,5 @@
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { hasPersistedStructuredAgentSessionStore } from '../../agent-session/records/agent-session-record-store-slot'
 import type { StructuredSessionRawPublicationInput } from './structured-session-tab-publication'
 import { OrcaRuntimeWithGetWorktreePs } from '../../workspaces/process-listing/workspace-process-listing'
 import { ChatTabPublisher, type ChatTabPublisherHost } from './chat-tab-publisher'
@@ -69,6 +71,7 @@ export abstract class RuntimeStructuredSessionTabs extends OrcaRuntimeWithGetWor
   })
 
   protected readonly structuredSessionStartup = new StructuredSessionStartup({
+    hasSavedRecords: () => hasPersistedStructuredAgentSessionStore(getProfileUserDataPath()),
     ensureSessionHost: (request) => this.ensureStructuredAgentSessionHost(request),
     refreshPtyRecords: () => this.refreshMobileSessionPtyRecords(),
     continueAfterRestoration: (restoration) => this.continueAfterStartupRestoration(restoration),
