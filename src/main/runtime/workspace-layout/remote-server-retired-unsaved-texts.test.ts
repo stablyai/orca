@@ -135,6 +135,25 @@ it('keeps the text over a Connect that fails between two disconnects', () => {
   expect(storedTexts()).toEqual(['typed'])
 })
 
+it('keeps a new text in a workspace removed here and made anew while disconnected', () => {
+  const layout = { worktreeId: WS, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
+  layouts.partitions.applyDesktopOverlayPatch(
+    ENV,
+    'main',
+    { workspacesRemoved: [WS] },
+    { layoutOf: () => layout }
+  )
+  connection(1).dispose()
+  layouts.partitions.onPureClientActivated(ENV)
+  settle()
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('new') })
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', {
+    draftsRemove: Object.keys(draft('new')),
+    workspacesGone: [WS]
+  })
+  expect(storedTexts()).toEqual(['new'])
+})
+
 describe('on a server that went back to an older Orca, whose tabs could not be handed back', () => {
   const saveToSession = (...drafts: ReturnType<typeof draft>[]): void => {
     saved = {
