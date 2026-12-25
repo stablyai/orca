@@ -1,4 +1,19 @@
 export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'browser cookie set': {
+    name: '--name <name>          Cookie name',
+    value: '--value <value>        Cookie value',
+    path: '--path <path>          URL path the cookie applies to'
+  },
+  'browser cookie delete': {
+    name: '--name <name>          Name of the cookie to delete',
+    url: '--url <url>            URL the cookie belongs to'
+  },
+  'browser identity set': {
+    mode: '--mode <clean|native>  Browser identity to use'
+  },
+  'browser set device': {
+    name: '--name <device>        Device to emulate, e.g. "iPhone 15"'
+  },
   'browser cookie import': {
     from: '--from <family>        Source browser id or name from `orca browser cookie sources` (e.g. chrome)',
     'browser-profile':

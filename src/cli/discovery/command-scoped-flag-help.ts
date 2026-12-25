@@ -35,6 +35,24 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
+  'bot create': {
+    name: '--name <name>          Name for the new bot',
+    agent: '--agent <agent>        Agent the new bot runs on (default: the agent you run on)'
+  },
+  'bot set': { agent: "--agent <agent>        The bot's new default agent" },
+  'bot connectors': {
+    workspace: '--workspace <org>      GitHub org to connect, with --offer github'
+  },
+  'bot look-around set': {
+    focus: '--focus <text>         What the bot looks for (pass "" to clear)'
+  },
+  'bot composio setup': {
+    app: '--app <slug>           Composio app slug',
+    name: '--name <app name>      Name of the Composio app'
+  },
+  'bot google-setup start': {
+    mode: '--mode <mode>          Who does the setup, and where: do-it-for-me, guide-here, or guide-browser'
+  },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },
@@ -158,6 +176,20 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     force:
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
   },
+  'serve service install': {
+    command: '--command <path>       Path to the orca command the service runs (see Notes)'
+  },
+  'emulator exec': {
+    command: '--command <cmd>        Emulator command and arguments, e.g. "tap 0.5 0.7"'
+  },
+  'plugin catalog add': {
+    ref: '--ref <branch>         Catalog branch to use (default main)'
+  },
+  'automations runs': {
+    cursor: '--cursor <cursor>      Page cursor copied from nextCursor'
+  },
+  'slack canvas': { title: "--title <title>        The canvas's title" },
+  'slack list': { title: "--title <title>        The Slack list's title" },
   'emulator attach': {
     split: '--split                Open the emulator tab in its own split'
   },
@@ -192,6 +224,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     force: SKILLS_FORCE_FLAG_HELP
   },
   'skills update': {
+    agent: '--agent <names>        Comma-separated agents whose skill copies to update',
     force: SKILLS_FORCE_FLAG_HELP
   },
   'terminal wait': {
