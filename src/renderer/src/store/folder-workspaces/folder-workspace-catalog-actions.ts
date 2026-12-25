@@ -32,6 +32,47 @@ import {
 import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
 import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-update-coordinator'
 
+function readHostProjectGroups(get: AppStoreGet, target: RuntimeClientTarget): Promise<boolean> {
+  return get()
+    .fetchProjectGroups({
+      runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
+      throwOnError: true
+    })
+    .then(
+      () => true,
+      () => false
+    )
+}
+
+function clearHydratedRestoredOwners(
+  set: AppStoreSet,
+  get: AppStoreGet,
+  hydratedFences: ReadonlyMap<ExecutionHostId, HostCatalogFence>,
+  localFence: HostCatalogFence,
+  listedRuntimeHostIds: ReadonlySet<ExecutionHostId> | null
+): void {
+  const hydratedHostIds = new Set(
+    [...hydratedFences]
+      .filter(([, fence]) => isHostCatalogFenceCurrent(get, fence))
+      .map(([hostId]) => hostId)
+  )
+  set((s) => {
+    const next = reuseEqualRecordMap(
+      s.restoredRuntimeHostIdByWorkspaceSessionKey,
+      clearRestoredFolderWorkspaceSessionOwners(s.restoredRuntimeHostIdByWorkspaceSessionKey, s, {
+        hydratedHostIds,
+        // A newer load re-claims the local fence; this load's env list is stale then.
+        listedRuntimeHostIds: isHostCatalogFenceCurrent(get, localFence)
+          ? listedRuntimeHostIds
+          : null
+      })
+    )
+    return next === s.restoredRuntimeHostIdByWorkspaceSessionKey
+      ? s
+      : { restoredRuntimeHostIdByWorkspaceSessionKey: next }
+  })
+}
+
 export function createFolderWorkspaceCatalogActions(
   set: AppStoreSet,
   get: AppStoreGet
@@ -100,18 +141,31 @@ export function createFolderWorkspaceCatalogActions(
   const readsByHost = new Map<string, HostReads>()
   const readCatalog = async (
     target: RuntimeClientTarget,
-    fence: HostCatalogFence
-  ): Promise<{ applied: boolean; newerLanded?: Promise<boolean> }> => {
+    fence: HostCatalogFence,
+    withGroups = false
+  ): Promise<{ applied: boolean; groupsSucceeded: boolean; newerLanded?: Promise<boolean> }> => {
     const reads = readsByHost.get(fence.key) ?? { out: 0, newest: 0, landed: 0, waiters: [] }
     readsByHost.set(fence.key, reads)
     reads.out += 1
     reads.newest = Math.max(reads.newest, fence.generation)
+    const groupsPromise =
+      withGroups && target.kind === 'environment' ? readHostProjectGroups(get, target) : null
+    let groupsSucceeded = !withGroups
     let applied = false
+    let folderError: unknown
+    let hasFolderError = false
     try {
-      applied = applyCatalog(
-        await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups),
-        fence
-      )
+      if (withGroups && target.kind === 'local') {
+        groupsSucceeded = await readHostProjectGroups(get, target)
+      }
+      const catalog = await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups)
+      if (groupsPromise) {
+        groupsSucceeded = await groupsPromise
+      }
+      applied = applyCatalog(catalog, fence)
+    } catch (err) {
+      hasFolderError = true
+      folderError = err
     } finally {
       reads.out -= 1
       if (applied) {
@@ -123,12 +177,19 @@ export function createFolderWorkspaceCatalogActions(
         }
       }
     }
+    if (hasFolderError) {
+      if (groupsPromise) {
+        await groupsPromise
+      }
+      throw folderError
+    }
     // Dropped for another reason than a newer read (the host changed): as before, nothing to wait for.
     if (applied || reads.landed > fence.generation || reads.newest === fence.generation) {
-      return { applied }
+      return { applied, groupsSucceeded }
     }
     return {
       applied,
+      groupsSucceeded,
       newerLanded:
         reads.out > 0
           ? new Promise((resolve) => reads.waiters.push(resolve))
@@ -141,7 +202,7 @@ export function createFolderWorkspaceCatalogActions(
       try {
         const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
         const fence = claimHostCatalogFence(get, 'folder-workspaces', target)
-        const { newerLanded } = await readCatalog(target, fence)
+        const { newerLanded } = await readCatalog(target, fence, options.withGroups === true)
         // A host that went away mid-read drops every read quietly; its reconnect reads again.
         if (newerLanded && !(await newerLanded) && isHostCatalogIdentityCurrent(get(), fence)) {
           throw new Error('The folder workspace read that replaced this one did not land.')
@@ -155,45 +216,32 @@ export function createFolderWorkspaceCatalogActions(
     },
 
     fetchFolderWorkspacesForAllHosts: async (options) => {
+      const withGroups = options?.withGroups === true
       const hydratedFolderWorkspaceFences = new Map<ExecutionHostId, HostCatalogFence>()
       let listedRuntimeHostIds: ReadonlySet<ExecutionHostId> | null = null
       const localTarget = { kind: 'local' as const }
       const localFence = claimHostCatalogFence(get, 'folder-workspaces', localTarget)
-      const clearRestoredOwnersForHydratedHosts = (): void => {
-        const hydratedFolderWorkspaceHostIds = new Set(
-          [...hydratedFolderWorkspaceFences]
-            .filter(([, fence]) => isHostCatalogFenceCurrent(get, fence))
-            .map(([hostId]) => hostId)
+      const clearRestoredOwnersForHydratedHosts = (): void =>
+        clearHydratedRestoredOwners(
+          set,
+          get,
+          hydratedFolderWorkspaceFences,
+          localFence,
+          listedRuntimeHostIds
         )
-        set((s) => {
-          const restoredRuntimeHostIdByWorkspaceSessionKey = reuseEqualRecordMap(
-            s.restoredRuntimeHostIdByWorkspaceSessionKey,
-            clearRestoredFolderWorkspaceSessionOwners(
-              s.restoredRuntimeHostIdByWorkspaceSessionKey,
-              s,
-              {
-                hydratedHostIds: hydratedFolderWorkspaceHostIds,
-                // A newer load re-claims the local fence; this load's env list is stale then.
-                listedRuntimeHostIds: isHostCatalogFenceCurrent(get, localFence)
-                  ? listedRuntimeHostIds
-                  : null
-              }
-            )
-          )
-          return restoredRuntimeHostIdByWorkspaceSessionKey ===
-            s.restoredRuntimeHostIdByWorkspaceSessionKey
-            ? s
-            : { restoredRuntimeHostIdByWorkspaceSessionKey }
-        })
-      }
-      try {
-        if ((await readCatalog(localTarget, localFence)).applied) {
-          hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(localTarget), localFence)
+      const loadLocal = async (): Promise<void> => {
+        try {
+          const result = await readCatalog(localTarget, localFence, withGroups)
+          if (result.applied && result.groupsSucceeded) {
+            hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(localTarget), localFence)
+          }
+        } catch (err) {
+          console.error('Failed to fetch local folder workspaces for all-host load:', err)
         }
-      } catch (err) {
-        console.error('Failed to fetch local folder workspaces for all-host load:', err)
       }
+      const localLoad = loadLocal()
       if (options?.remoteHosts === 'skip') {
+        await localLoad
         clearRestoredOwnersForHydratedHosts()
         return
       }
@@ -203,7 +251,8 @@ export function createFolderWorkspaceCatalogActions(
         'folder-workspaces',
         async (target, fence) => {
           try {
-            if ((await readCatalog(target, fence)).applied) {
+            const result = await readCatalog(target, fence, withGroups)
+            if (result.applied && result.groupsSucceeded) {
               hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(target), fence)
             }
           } catch (err) {
@@ -218,6 +267,7 @@ export function createFolderWorkspaceCatalogActions(
           listedRuntimeHostIds = new Set(environmentIds.map(toRuntimeExecutionHostId))
         }
       )
+      await localLoad
       clearRestoredOwnersForHydratedHosts()
     }
   }
