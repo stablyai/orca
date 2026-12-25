@@ -26547,6 +26547,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "Cet interrupteur ne concerne que cet ordinateur. Les serveurs qu'Orca configure via WSL ou SSH n'envoient pas eux-mêmes de données d'utilisation anonymes. Un autre ordinateur exécutant l'app Orca a son propre interrupteur.",
+        "diagnosticsThisComputer": "Le fichier concerne Orca sur cet ordinateur, pas sur {{host}}.",
         "loadFailed": "Impossible de charger les paramètres de cet hôte.",
         "updateHostToChange": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre.",
         "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
@@ -27529,6 +27531,7 @@
         "alreadyAdded": "{{distro}} est déjà un hôte.",
         "distroStopped": "{{distro}} s'est arrêtée depuis la lecture de la liste. Choisissez « Démarrer et ajouter » pour la démarrer.",
         "distroUnverifiable": "WSL n’a pas répondu si {{distro}} est en cours d’exécution. Actualisez la liste, ou ajoutez-la depuis la boîte de dialogue, qui la démarre si nécessaire.",
+        "distroListUnavailable": "Windows n’a pas fourni à Orca la liste des distributions WSL installées. Réessayez dans un instant.",
         "wsl1": "{{distro}} utilise WSL 1, qu'Orca ne prend plus en charge. Convertissez-la en WSL 2 dans un terminal Windows avec : {{command}}",
         "notRegistered": "{{distro}} n'est pas une distro WSL installée. Exécutez {{command}} dans un terminal Windows pour voir celles qui sont installées, ou réinstallez-la et réessayez.",
         "sshManaged": "{{distro}} exécute déjà le serveur Orca de « {{server}} », auquel cet ordinateur accède via SSH. Supprimez d'abord ce serveur ; son déplacement vers un hôte WSL n'est pas encore pris en charge."
@@ -36358,6 +36361,7 @@
     "toolsLabel": "Outils de l'application",
     "workspaces": "Espaces de travail",
     "more": "Plus",
+    "resources": "Ressources",
     "customize": "Personnaliser",
     "pageRegion": "Page",
     "account": "Compte",
