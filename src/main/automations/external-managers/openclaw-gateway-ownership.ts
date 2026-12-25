@@ -15,8 +15,8 @@ function isThisMachine(host: string): boolean {
 }
 
 /** Throws when OpenClaw does not say which gateway it uses, so callers never assume a local one. */
-export async function usesLocalOpenClawGateway(): Promise<boolean> {
-  const { gateway } = await readLocalAutomationJson('openclaw', ['status', '--json'])
+export async function usesLocalOpenClawGateway(signal?: AbortSignal): Promise<boolean> {
+  const { gateway } = await readLocalAutomationJson('openclaw', ['status', '--json'], signal)
   // Remote mode can reach its gateway through a loopback SSH tunnel, so the URL alone would look local.
   if (isPlainRecord(gateway) && gateway.mode === 'remote') {
     return false

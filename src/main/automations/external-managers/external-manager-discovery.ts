@@ -25,10 +25,10 @@ const PROVIDER_LABELS: Record<ExternalAutomationProvider, string> = {
 type LocalOpenClawJobs = { jobs: unknown[]; error: string | null; canManage: boolean }
 
 /** Null when OpenClaw uses another machine's gateway. */
-async function listLocalGatewayJobs(): Promise<LocalOpenClawJobs | null> {
+async function listLocalGatewayJobs(signal: AbortSignal): Promise<LocalOpenClawJobs | null> {
   const [usesLocalGateway, inventory] = await Promise.allSettled([
-    usesLocalOpenClawGateway(),
-    readLocalAutomationJson('openclaw', ['cron', 'list', '--all', '--json'])
+    usesLocalOpenClawGateway(signal),
+    readLocalAutomationJson('openclaw', ['cron', 'list', '--all', '--json'], signal)
   ])
   if (usesLocalGateway.status === 'rejected') {
     throw usesLocalGateway.reason
@@ -52,15 +52,19 @@ async function listLocalGatewayJobs(): Promise<LocalOpenClawJobs | null> {
 }
 
 /** The local gateway's jobs; otherwise the retired jobs file, read-only. */
-async function readLocalOpenClawJobs(available: boolean): Promise<LocalOpenClawJobs> {
+async function readLocalOpenClawJobs(
+  available: boolean,
+  signal: AbortSignal
+): Promise<LocalOpenClawJobs> {
   let error: string | null = null
   if (available) {
     try {
-      const live = await listLocalGatewayJobs()
+      const live = await listLocalGatewayJobs(signal)
       if (live) {
         return live
       }
     } catch (cause) {
+      signal.throwIfAborted()
       error = describeExternalManagerFailure(cause)
     }
   }
@@ -77,10 +81,12 @@ async function readLocalOpenClawJobs(available: boolean): Promise<LocalOpenClawJ
 }
 
 export async function listLocalManager(
-  provider: ExternalAutomationProvider
+  provider: ExternalAutomationProvider,
+  signal: AbortSignal
 ): Promise<ExternalAutomationManager | null> {
-  const available = await isExternalAutomationCommandOnPath(provider).catch(() => false)
-  const { jobs, error: readError, canManage } = await readLocalOpenClawJobs(available)
+  const available = await isExternalAutomationCommandOnPath(provider, signal).catch(() => false)
+  signal.throwIfAborted()
+  const { jobs, error: readError, canManage } = await readLocalOpenClawJobs(available, signal)
   if (!available && jobs.length === 0 && !readError) {
     return null
   }
