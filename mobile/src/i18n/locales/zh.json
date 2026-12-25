@@ -1039,7 +1039,8 @@
         "task": "任务来自",
         "update": "更新来自",
         "message": "消息来自",
-        "notSentYet": "尚未发送"
+        "notSentYet": "尚未发送",
+        "workerWaiting": "等待中"
       },
       "unnamedRecipient": "一个智能体",
       "recipientName": "{{name}}",

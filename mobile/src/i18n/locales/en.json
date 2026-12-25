@@ -4678,6 +4678,7 @@
         "update": "Update from",
         "message": "Message from",
         "notSentYet": "not sent yet",
+        "workerWaiting": "Waiting",
         "notTakenYet": "Not taken yet",
         "namesAndMore": "{{names}} and {{count}} more"
       },

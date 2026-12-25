@@ -1038,7 +1038,8 @@
         "task": "タスク送信元:",
         "update": "更新送信元:",
         "message": "メッセージ送信元:",
-        "notSentYet": "未送信"
+        "notSentYet": "未送信",
+        "workerWaiting": "待機中"
       },
       "kind": {
         "started": "開始済み",
