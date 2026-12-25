@@ -18,13 +18,13 @@ function isHostAccountSignInFailureCode(code: unknown): code is HostAccountSignI
 
 /** The host's failure in the UI language; the login's own (uncoded) errors stay verbatim. */
 export function hostAccountSignInFailureText(
-  status: Pick<HostAccountSignInStatus, 'error' | 'errorCode'>
+  status: Pick<HostAccountSignInStatus, 'error' | 'errorCode' | 'errorParams'>
 ): string {
   if (isHostAccountSignInFailureCode(status.errorCode)) {
     return FAILURE_COPY[status.errorCode]()
   }
   return (
-    hostCopyCodeText(status.errorCode) ??
+    hostCopyCodeText(status.errorCode, translate, status.errorParams) ??
     status.error ??
     translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
   )

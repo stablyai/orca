@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './claude-account-folder'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { HostCopyError } from '../../../shared/host-copy/host-copy-error'
 import { isClaudeFolderLoginForAccount } from '../selection/observed-claude-managed-login'
 import { claudeGlobalConfigCandidates } from '../../claude/configuration/claude-folder-trust-file'
 import type {
@@ -173,20 +174,19 @@ export class ClaudeAccountRegistration {
           )
         })
         invalidateClaudeLoginRenewalChecks()
-        if (duplicate) {
-          throw signInError(
-            `You signed in as ${describeLogin(login)}, which another Claude account already uses. Sign in again as ${describeLogin(saved)}.`,
-            'refused'
-          )
-        }
-        throw signInError(
-          `You signed in as ${describeLogin(login)}, not ${describeLogin(saved)}. Sign in again as ${describeLogin(saved)}, or add it as a new account.`,
-          'refused'
+        throw Object.assign(
+          new HostCopyError(duplicate ? 'claudeLoginAlreadyUsed' : 'claudeLoginMismatch', {
+            login: describeLogin(login),
+            account: describeLogin(saved)
+          }),
+          { signInOutcome: 'refused' }
         )
       }
     } else if (findDuplicate()) {
       await runtimeAuth.removeAccountFolder(signIn.accountId, target)
-      throw signInError('This Claude account is already added.', 'refused')
+      throw Object.assign(new HostCopyError('claudeAccountAlreadyAdded'), {
+        signInOutcome: 'refused'
+      })
     }
     if (staged) {
       const realStateFile = await claudeStateFileAsync(staged.real.readPath)

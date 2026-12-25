@@ -5,6 +5,7 @@ import type { SkillDiscoverySource } from '../../../../shared/skills/discovery/s
 import { hostCopyDataCode } from '../../../../shared/host-copy/host-copy-error'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { antigravityHostCopyText } from '@/lib/host-copy/antigravity-host-copy-text'
+import { claudeHostCopyText } from '@/lib/host-copy/claude-host-copy-text'
 import { orcaAccountRefusalText } from '@/lib/host-copy/orca-account-refusal-copy'
 import { googleHostCopyText } from '../../../../shared/host-copy/google-host-copy-text'
 
@@ -34,6 +35,7 @@ export function hostCopyCodeText(
   }
   return (
     antigravityHostCopyText(code, t) ??
+    claudeHostCopyText(code, t, params) ??
     orcaAccountRefusalText(code, t, params) ??
     googleHostCopyText(code, t)
   )

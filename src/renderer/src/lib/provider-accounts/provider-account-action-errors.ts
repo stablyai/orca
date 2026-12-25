@@ -8,10 +8,17 @@ import {
   CODEX_LOGIN_CANCELLED_MESSAGE,
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
+import { claudeHostCopyText } from '@/lib/host-copy/claude-host-copy-text'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
 const CODEX_SIGN_IN_FAILED_MESSAGE = 'Codex sign-in failed. Please try again.'
+// Electron IPC keeps only the English of HOST_COPY's claudeLoginAlreadyUsed and claudeLoginMismatch.
+const CLAUDE_LOGIN_ALREADY_USED =
+  /^You signed in as (?<login>.+), which another Claude account already uses\. Sign in again as (?<account>.+)\.$/
+const CLAUDE_LOGIN_MISMATCH =
+  /^You signed in as (?<login>.+), not (?<account>.+)\. Sign in again as \k<account>, or add it as a new account\.$/
 
 function codexSignInFailedMessage(): string {
   return translate(
@@ -66,12 +73,8 @@ export function getCodexAccountErrorDescription(error: unknown): string {
   return message && message !== CODEX_SIGN_IN_FAILED_MESSAGE ? message : codexSignInFailedMessage()
 }
 
-export function getClaudeAccountErrorDescription(error: unknown): string {
-  const message = String((error as Error)?.message ?? error)
-    .replace(/^Error occurred in handler for 'claudeAccounts:[^']+':\s*/i, '')
-    .replace(/^Error invoking remote method 'claudeAccounts:[^']+':\s*/i, '')
-    .replace(/^Error:\s*/i, '')
-    .trim()
+/** A sign-in refusal main sent as fixed English, in the UI language; null for any other message. */
+function claudeSignInRefusalText(message: string): string | null {
   if (message === CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE) {
     return translate(
       'auto.components.settings.accountsPaneActionErrors.claudeSignInClosedEarly',
@@ -85,6 +88,31 @@ export function getClaudeAccountErrorDescription(error: unknown): string {
       { command: 'claude', pathVariable: 'PATH' }
     )
   }
+  if (message === HOST_COPY.claudeAccountAlreadyAdded) {
+    return claudeHostCopyText('claudeAccountAlreadyAdded', translate)
+  }
+  // An organization name holding this separator makes the split ambiguous: keep the English.
+  if (message.split('. Sign in again as ').length !== 2) {
+    return null
+  }
+  const alreadyUsed = CLAUDE_LOGIN_ALREADY_USED.exec(message)
+  if (alreadyUsed) {
+    return claudeHostCopyText('claudeLoginAlreadyUsed', translate, alreadyUsed.groups)
+  }
+  const mismatch = CLAUDE_LOGIN_MISMATCH.exec(message)
+  return mismatch && claudeHostCopyText('claudeLoginMismatch', translate, mismatch.groups)
+}
+
+export function getClaudeAccountErrorDescription(error: unknown): string {
+  const message = String((error as Error)?.message ?? error)
+    .replace(/^Error occurred in handler for 'claudeAccounts:[^']+':\s*/i, '')
+    .replace(/^Error invoking remote method 'claudeAccounts:[^']+':\s*/i, '')
+    .replace(/^Error:\s*/i, '')
+    .trim()
+  const refusal = claudeSignInRefusalText(message)
+  if (refusal) {
+    return refusal
+  }
   return message && message !== CLAUDE_SIGN_IN_FAILED_MESSAGE
     ? message
     : translate(
@@ -96,9 +124,7 @@ export function getClaudeAccountErrorDescription(error: unknown): string {
 /** Onboarding keeps its compact IPC text; known sign-in messages take their localized copy. */
 export function getClaudeOnboardingSignInErrorDescription(error: unknown): string | undefined {
   const message = readIpcErrorMessage(error)
-  return message === CLAUDE_CLI_NOT_FOUND_MESSAGE || message === CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
-    ? getClaudeAccountErrorDescription(message)
-    : message
+  return message && (claudeSignInRefusalText(message) ?? message)
 }
 
 /** Onboarding keeps its compact IPC text; known sign-in messages take their localized copy. */
