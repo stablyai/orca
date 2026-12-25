@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setSecretStore } from '../../../shared/secure-storage/secret-store'
-import { countIo } from '../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
 import type * as ProfileStoragePaths from '../profile-storage-paths'
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 
@@ -131,21 +131,6 @@ const answers = {
   }
 }
 
-/** One link, then one ordinary session read in the same state, to show that state does cost disk. */
-async function reads(signInId: string): Promise<{ link: number; ordinary: number }> {
-  const io = countIo()
-  try {
-    const start = io.read()
-    await confirmCloudSignInEnded(userDataPath, signInId).catch(() => undefined)
-    const link = io.delta(start).fs
-    const before = io.read()
-    readCloudSession(profileId, userDataPath)
-    return { link, ordinary: io.delta(before).fs }
-  } finally {
-    io.restore()
-  }
-}
-
 it.each([
   ['another sign-in', NAMED, 'live', 0],
   ['this sign-in, live', OTHER, 'live', 1],
@@ -154,11 +139,25 @@ it.each([
   'reads nothing for %s once its session has left memory',
   async (_, id, answer, asked) => {
     network.fetch.mockReset().mockImplementation(answers[answer])
-    for (let i = 0; i < MAX_MEMORY_CLOUD_SESSIONS; i++) {
-      signInCloudSession(`other-${i}`, userDataPath, exchange(`other-${i}`))
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        (size) => {
+          for (let i = 0; i < size; i++) {
+            signInCloudSession(`other-${i}`, userDataPath, exchange(`other-${i}`))
+          }
+        },
+        () => confirmCloudSignInEnded(userDataPath, id).catch(() => undefined),
+        { n: MAX_MEMORY_CLOUD_SESSIONS, ceiling: { fs: 0, rpc: 0, sql: 0 }, io }
+      )
+      // The same state does cost an ordinary read.
+      const before = io.read()
+      readCloudSession(profileId, userDataPath)
+      expect(io.delta(before).fs).toBe(2)
+    } finally {
+      io.restore()
     }
-    expect(await reads(id)).toEqual({ link: 0, ordinary: 2 })
-    expect(network.fetch).toHaveBeenCalledTimes(asked)
+    expect(network.fetch).toHaveBeenCalledTimes(asked * 2)
   }
 )
 

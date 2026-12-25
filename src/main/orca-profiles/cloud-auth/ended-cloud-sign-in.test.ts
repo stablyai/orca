@@ -157,6 +157,24 @@ it('runs the account effects once when several checks see the same ending', asyn
   expect(effects()).toBe(1)
 })
 
+it('still reports a refresh that went on to succeed for the next sign-in', async () => {
+  live.clear()
+  let answer = (): void => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  answers = () => {
+    answers = undefined
+    return held
+  }
+  const manual = account.refreshAuth()
+  await vi.waitFor(() => expect(requests()).toEqual(['capabilities']))
+  await openLink(ENDED)
+  signIn(OTHER)
+  answer()
+  expect((await manual).status).toBe('refreshed')
+  expect(onSignInEnded).toHaveBeenCalledTimes(1)
+  expect(onAuthMutation).toHaveBeenCalledTimes(1)
+})
+
 it('runs them once when a team switch finds the same ending', async () => {
   live.clear()
   const [, switched] = await Promise.all([openLink(ENDED), account.selectOrg('org-1')])

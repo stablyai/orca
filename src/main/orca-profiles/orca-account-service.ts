@@ -218,7 +218,8 @@ export class OrcaAccountService {
     if (
       statusChanged &&
       (!previous || authPolicyChanged(previous, result.auth)) &&
-      this.claimEnding(before)
+      // A refresh that succeeded is its own change, even if another sign-in ended meanwhile.
+      (result.status === 'refreshed' || this.claimEnding(before))
     ) {
       this.hooks.onAuthMutation?.()
     }
