@@ -48,7 +48,7 @@ export function useConnectorSetup(bot: Bot): {
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
   const openSlackSetup = useOwnedSlackSetup(bot)
   const openDiscordSetup = useOwnedDiscordSetup(bot)
-  // Only the latest click's read acts: a second one would reopen the dialog Continue just closed.
+  // Only the latest click's read acts, so an extra click can't reopen the dialog after Continue.
   const googleRead = useRef(0)
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
     if (handOffConnectorSetup(bot, connector)) {
