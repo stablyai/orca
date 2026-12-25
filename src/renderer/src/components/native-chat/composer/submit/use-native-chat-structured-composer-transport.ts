@@ -3,7 +3,10 @@ import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-ch
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
-import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
+import {
+  dispatchStructuredAgentSessionComposerCommand,
+  isBareStructuredAgentSessionClearCommand
+} from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import { localizeStructuredComposerOutcome } from '@/components/native-chat/composer/submit/structured-composer-command-error-text'
 import {
   structuredAgentAcceptsImages,
@@ -21,8 +24,12 @@ import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agen
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import {
+  ageNativeChatKeptSuggestions,
+  clearNativeChatKeptSuggestions,
+  useKeepNativeChatSuggestion
+} from '@/components/native-chat/composer/suggestions/native-chat-kept-suggestions'
 
 function nativeChatSessionAttachmentNotReadyNotice(
   agent: AgentType,
@@ -137,10 +144,8 @@ export function useNativeChatStructuredComposerTransport(args: {
     (props.target.kind === 'local' || remoteManagesMcp)
   const mcpTray = useNativeChatMcpTray(props.sessionId, props.isVisible)
   const { fork, sideChat } = forks
-  // Turned off while one shows: the read restarts without asking, and this hides what it held.
-  const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
-    nativeChatShowsPromptSuggestions(settings)
-  )
+  const scopeKey = structuredAgentSessionDraftScopeKey(props.sessionId)
+  const promptSuggestion = useKeepNativeChatSuggestion(scopeKey, controller.promptSuggestion)
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
     const mcpPanel = managesMcp
@@ -183,7 +188,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           onError(nativeChatSessionAttachmentNotReadyNotice(props.agent, true))
           return false
         }
-        return sendThroughLaunch(text, requiresSession, () =>
+        const admission = sendThroughLaunch(text, requiresSession, () =>
           controller.send(
             text,
             attachments.map(({ path, connectionId }) => ({
@@ -194,6 +199,10 @@ export function useNativeChatStructuredComposerTransport(args: {
             ...request
           )
         )
+        if (admission !== false) {
+          ageNativeChatKeptSuggestions(scopeKey, text)
+        }
+        return admission
       },
       dispatchCommand: (
         text: string,
@@ -224,7 +233,12 @@ export function useNativeChatStructuredComposerTransport(args: {
           },
           onSent,
           options
-        ).then(localizeStructuredComposerOutcome),
+        ).then((outcome) => {
+          if (outcome.accepted && isBareStructuredAgentSessionClearCommand(text, props.agent)) {
+            clearNativeChatKeptSuggestions(scopeKey)
+          }
+          return localizeStructuredComposerOutcome(outcome)
+        }),
       ...(changeThreadGoal
         ? {
             threadGoal: {
@@ -248,7 +262,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       commandsChecking: controller.commandsChecking,
       acceptsImages,
       contextUsage: controller.contextUsage,
-      promptSuggestion: showsPromptSuggestions ? controller.promptSuggestion : null,
+      promptSuggestion,
       worktreeId,
       onError,
       onSubmitted,
@@ -281,9 +295,10 @@ export function useNativeChatStructuredComposerTransport(args: {
     props.sessionId,
     props.target,
     sendBlockedReason,
+    scopeKey,
     sendThroughLaunch,
     setOptionPickerRequest,
-    showsPromptSuggestions,
+    promptSuggestion,
     starting,
     transportEnabled
   ])

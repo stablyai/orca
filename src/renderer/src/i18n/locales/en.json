@@ -24412,7 +24412,10 @@
       "visualLoading": "Loading visualization",
       "visualOpenInNewTab": "Open in new tab",
       "promptSuggestion": {
-        "accept": "Accept suggestion"
+        "accept": "Accept suggestion",
+        "insert": "Insert suggestion",
+        "dismiss": "Dismiss suggestion",
+        "kept": "Earlier suggestions"
       },
       "queuedMessages": {
         "steer": "Steer",
@@ -26191,7 +26194,10 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "promptSuggestionKeepTitle": "Remove unused suggestions after",
+        "promptSuggestionKeepCopy": "Number of messages you send in the chat. Until then the suggestion stays above the message box, even while you type something else.",
+        "promptSuggestionKeepNever": "Never"
       },
       "voice": {
         "dictationLanguage": {
