@@ -2578,8 +2578,7 @@
       "alt": "Alt",
       "dpad": "方向键",
       "shortcuts": "快捷键",
-      "paste": "粘贴",
-      "history": "历史记录"
+      "paste": "粘贴"
     }
   },
   "connection": {
@@ -5014,7 +5013,6 @@
       "unlockDirectionPad": "解锁方向键位置",
       "lockDirectionPad": "锁定方向键位置",
       "shortcuts": "快捷键",
-      "history": "历史记录",
       "modifierHint": "双击锁定。长按查看快捷键。",
       "showKeyboard": "显示键盘",
       "interrupt": "中断",
@@ -5023,22 +5021,6 @@
       "endInput": "结束输入",
       "suspend": "挂起",
       "deleteWord": "删除词"
-    },
-    "terminalHistory": {
-      "title": "历史记录",
-      "subtitle": "轻按一条记录即可直接发送到终端。",
-      "clear": "清除历史",
-      "emptyTitle": "暂无历史记录",
-      "emptyMessage": "语音听写和已发送的聊天消息将显示在这里。",
-      "dictation": "听写",
-      "chat": "聊天",
-      "delete": "删除",
-      "deleteEntry": "删除条目",
-      "multilineConfirmTitle": "发送多行内容？",
-      "multilineConfirmMessage": "此终端可能会将每个换行符视为回车，并把各行当作独立命令运行。",
-      "multilineTrailingBreak": "以换行符结尾，可能会触发回车。",
-      "multilineConfirmAction": "仍然发送",
-      "unbracketedBlocked": "未发送——发送前请检查多行内容"
     },
     "agentLaunch": {
       "reservationTaken": "无法启动智能体，请重试。",

@@ -15,7 +15,6 @@ import {
   readMobileNativeChatDraftEditGeneration,
   clearMobileNativeChatDraftForSend
 } from '../drafts/mobile-native-chat-draft-store'
-import { recordTerminalInputHistory } from '../../../../terminal/history/terminal-input-history'
 import {
   beginMobileNativeChatOfflineSend,
   queueMobileNativeChatOfflineSend,
@@ -124,11 +123,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       // Behind anything already queued, paused or not, so messages reach the agent in the order sent.
       const waiting = readMobileNativeChatOfflineSends(scope).length > 0
       if (!scope || !(offline || waiting || drainingRef.current)) {
-        const accepted = await send(text, intent)
-        if (accepted) {
-          recordTerminalInputHistory(text, 'chat')
-        }
-        return accepted
+        return send(text, intent)
       }
       // A send that carries its own inputs leaves the composer alone; else the composer's chips go with it.
       const own = intent?.queued
@@ -167,8 +162,6 @@ export function useMobileNativeChatOfflineQueue(args: {
           readMobileNativeChatBoxQuestion(scope)
         )
       }
-      // A queued message is a sent one to the user, so the terminal's History offers it too.
-      recordTerminalInputHistory(text, 'chat')
       return true
     },
     [offline, readTargetSelection, scope, send]

@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -190,6 +191,20 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(
       readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => [text, paused])
     ).toEqual([['maybe landed', 'failed']])
+  })
+
+  it('leaves a list saved by the retired terminal History untouched by online and queued sends', async () => {
+    const saved = '[{"id":"a","text":"old prompt","source":"chat","at":1}]'
+    await AsyncStorage.setItem('orca:terminal-input-history', saved)
+    const send = vi.fn<Send>().mockResolvedValue(true)
+    await mount(null, send)
+    await act(async () => void (await queue?.send('online')))
+    await act(async () => renderer?.update(createElement(Harness, { lock: 'disconnected', send })))
+    await act(async () => void (await queue?.send('offline')))
+    await reconnect(send)
+
+    expect(send.mock.calls.map(([text]) => text)).toEqual(['online', 'offline'])
+    expect(await AsyncStorage.getItem('orca:terminal-input-history')).toBe(saved)
   })
 
   it('snapshots targetSelection when queueing offline and carries it through drain', async () => {

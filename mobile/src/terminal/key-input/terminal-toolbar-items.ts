@@ -1,7 +1,7 @@
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from './terminal-key-definitions'
 
 /** Toolbar items that open or do something rather than send one key. */
-export const TERMINAL_TOOLBAR_ACTION_IDS = ['dpad', 'shortcuts', 'paste', 'history'] as const
+export const TERMINAL_TOOLBAR_ACTION_IDS = ['dpad', 'shortcuts', 'paste'] as const
 export type TerminalToolbarActionId = (typeof TERMINAL_TOOLBAR_ACTION_IDS)[number]
 
 /** Sticky modifiers: tap arms the next key, double tap locks, long press opens the shortcuts. */

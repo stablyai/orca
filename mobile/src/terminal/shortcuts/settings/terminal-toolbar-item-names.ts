@@ -22,8 +22,7 @@ export function terminalToolbarItemName(
         title: {
           dpad: t('components.terminalToolbarSettings.dpad', 'D-pad'),
           shortcuts: t('components.terminalToolbarSettings.shortcuts', 'Shortcuts'),
-          paste: t('components.terminalToolbarSettings.paste', 'Paste'),
-          history: t('components.terminalToolbarSettings.history', 'History')
+          paste: t('components.terminalToolbarSettings.paste', 'Paste')
         }[item.id]
       }
     case 'custom': {

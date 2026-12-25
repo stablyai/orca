@@ -2518,8 +2518,7 @@
       "alt": "Alt",
       "dpad": "Yön tuşları",
       "shortcuts": "Kısayollar",
-      "paste": "Yapıştır",
-      "history": "Geçmiş"
+      "paste": "Yapıştır"
     }
   },
   "connection": {
@@ -4949,7 +4948,6 @@
       "unlockDirectionPad": "Yön tuşları konumunun kilidini aç",
       "lockDirectionPad": "Yön tuşları konumunu kilitle",
       "shortcuts": "Kısayollar",
-      "history": "Geçmiş",
       "modifierHint": "Kilitlemek için iki kez dokunun. Kısayollar için basılı tutun.",
       "showKeyboard": "Klavyeyi göster",
       "interrupt": "Kes",
@@ -4958,22 +4956,6 @@
       "endInput": "Girişi bitir",
       "suspend": "Askıya al",
       "deleteWord": "Kelimeyi sil"
-    },
-    "terminalHistory": {
-      "title": "Geçmiş",
-      "subtitle": "Doğrudan terminale göndermek için bir kayda dokunun.",
-      "clear": "Geçmişi temizle",
-      "emptyTitle": "Henüz geçmiş yok",
-      "emptyMessage": "Dikte ve gönderilen sohbet mesajları burada görünür.",
-      "dictation": "Dikte",
-      "chat": "Sohbet",
-      "delete": "Sil",
-      "deleteEntry": "Kaydı sil",
-      "multilineConfirmTitle": "Çok satırlı kayıt gönderilsin mi?",
-      "multilineConfirmMessage": "Bu terminal her satır sonunu Enter olarak algılayabilir ve satırları ayrı komutlar olarak çalıştırabilir.",
-      "multilineTrailingBreak": "Satır sonuyla bitiyor; bu, Enter tuşuna basabilir.",
-      "multilineConfirmAction": "Yine de gönder",
-      "unbracketedBlocked": "Gönderilmedi — göndermeden önce çok satırlı kaydı inceleyin"
     },
     "agentLaunch": {
       "reservationTaken": "Ajan başlatılamadı. Yeniden deneyin.",

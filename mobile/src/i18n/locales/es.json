@@ -2589,8 +2589,7 @@
       "alt": "Alt",
       "dpad": "Cruceta",
       "shortcuts": "Atajos",
-      "paste": "Pegar",
-      "history": "Historial"
+      "paste": "Pegar"
     }
   },
   "connection": {
@@ -5071,7 +5070,6 @@
       "unlockDirectionPad": "Desbloquear posición de la cruceta",
       "lockDirectionPad": "Bloquear posición de la cruceta",
       "shortcuts": "Atajos",
-      "history": "Historial",
       "modifierHint": "Toca dos veces para bloquear. Mantén pulsado para ver atajos.",
       "showKeyboard": "Mostrar teclado",
       "interrupt": "Interrumpir",
@@ -5080,22 +5078,6 @@
       "endInput": "Finalizar entrada",
       "suspend": "Suspender",
       "deleteWord": "Borrar palabra"
-    },
-    "terminalHistory": {
-      "title": "Historial",
-      "subtitle": "Toca una entrada para enviarla directamente a la terminal.",
-      "clear": "Borrar historial",
-      "emptyTitle": "Aún no hay historial",
-      "emptyMessage": "El dictado y los mensajes de chat enviados aparecerán aquí.",
-      "dictation": "Dictado",
-      "chat": "Chat",
-      "delete": "Eliminar",
-      "deleteEntry": "Eliminar entrada",
-      "multilineConfirmTitle": "¿Enviar entrada multilínea?",
-      "multilineConfirmMessage": "Esta terminal puede interpretar cada salto de línea como Intro y ejecutar las líneas como comandos separados.",
-      "multilineTrailingBreak": "Termina con un salto de línea, lo que puede pulsar Intro.",
-      "multilineConfirmAction": "Enviar de todos modos",
-      "unbracketedBlocked": "No enviado: revisa la entrada multilínea antes de enviar"
     },
     "agentLaunch": {
       "reservationTaken": "No se pudo iniciar el agente. Inténtalo de nuevo.",

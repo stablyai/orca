@@ -2512,8 +2512,7 @@
       "alt": "Alt",
       "dpad": "方向パッド",
       "shortcuts": "ショートカット",
-      "paste": "貼り付け",
-      "history": "履歴"
+      "paste": "貼り付け"
     }
   },
   "connection": {
@@ -4943,7 +4942,6 @@
       "unlockDirectionPad": "方向パッドの位置をロック解除",
       "lockDirectionPad": "方向パッドの位置をロック",
       "shortcuts": "ショートカット",
-      "history": "履歴",
       "modifierHint": "ダブルタップでロック、長押しでショートカットを表示します。",
       "showKeyboard": "キーボードを表示",
       "interrupt": "中断",
@@ -4952,22 +4950,6 @@
       "endInput": "入力を終了",
       "suspend": "一時停止",
       "deleteWord": "単語を削除"
-    },
-    "terminalHistory": {
-      "title": "履歴",
-      "subtitle": "項目をタップしてターミナルに直接送信します。",
-      "clear": "履歴をクリア",
-      "emptyTitle": "履歴はまだありません",
-      "emptyMessage": "音声入力や送信したチャットメッセージがここに表示されます。",
-      "dictation": "音声入力",
-      "chat": "チャット",
-      "delete": "削除",
-      "deleteEntry": "項目を削除",
-      "multilineConfirmTitle": "複数行の項目を送信しますか？",
-      "multilineConfirmMessage": "このターミナルでは各改行が Enter として扱われ、各行が個別のコマンドとして実行される場合があります。",
-      "multilineTrailingBreak": "末尾に改行が含まれているため、Enter が押される場合があります。",
-      "multilineConfirmAction": "そのまま送信",
-      "unbracketedBlocked": "未送信 — 送信前に複数行の項目を確認してください"
     },
     "agentLaunch": {
       "reservationTaken": "Agent を起動できませんでした。再試行してください。",

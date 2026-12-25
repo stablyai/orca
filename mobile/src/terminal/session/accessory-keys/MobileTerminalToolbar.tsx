@@ -14,7 +14,6 @@ import {
   CornerDownLeft,
   Delete,
   GamepadDirectional,
-  History,
   ListTree,
   type LucideIcon
 } from 'lucide-react-native'
@@ -47,12 +46,6 @@ import type {
 } from '../../../../../src/shared/terminal/input/agent-smart-keys'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileTerminalDirectionPad } from './MobileTerminalDirectionPad'
-import { MobileTerminalHistorySheet } from './MobileTerminalHistorySheet'
-import {
-  isActiveTerminalBracketedPaste,
-  sendTerminalHistoryText,
-  type TerminalHistorySendController
-} from './send-terminal-history-text'
 import { TOOLBAR_LEADING_OFFSET, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
 import { agentKeysWidth, toolbarFillKeyIds, toolbarItemsWidth } from './terminal-toolbar-fill-keys'
 import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
@@ -62,8 +55,7 @@ const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id
 const ACTION_ICONS: Record<TerminalToolbarActionId, LucideIcon> = {
   dpad: GamepadDirectional,
   shortcuts: ListTree,
-  paste: Clipboard,
-  history: History
+  paste: Clipboard
 }
 const KEY_ICONS = new Map<string, LucideIcon>([
   ['backspace', Delete],
@@ -82,9 +74,7 @@ export type MobileTerminalToolbarController = Pick<
   | 'setDeleteKeyTarget'
   | 'toolbarItemIds'
   | 'cancelAccessoryRepeat'
-  | 'activeHandle'
-> &
-  TerminalHistorySendController
+>
 
 /**
  * The phone terminal's one control: a pill of keys and actions in the user's order, with the mic and
@@ -140,7 +130,6 @@ export function MobileTerminalToolbar({
     toolbarItemIds
   } = controller
   const [padOpen, setPadOpen] = useState(false)
-  const [historyOpen, setHistoryOpen] = useState(false)
   const [padAnchor, setPadAnchor] = useState<number | null>(null)
   // The room the items have, so spare room can take a few more keys.
   const [viewportWidth, setViewportWidth] = useState(0)
@@ -194,19 +183,16 @@ export function MobileTerminalToolbar({
 
   const action = (id: TerminalToolbarActionId) => {
     const open = (id === 'dpad' && padShown) || (id === 'shortcuts' && shortcutsOpen)
-    // History pastes its entry, so it waits for a connection like Paste does.
     const off = id === 'paste' ? !canSend || !canPaste : !canSend
     const labels: Record<TerminalToolbarActionId, string> = {
       dpad: t('session.terminalToolbar.directionPad', 'D-pad'),
       shortcuts: t('session.terminalToolbar.shortcuts', 'Shortcuts'),
-      paste: t('session.accessoryKeys.pasteFromClipboard', 'Paste from clipboard'),
-      history: t('session.terminalToolbar.history', 'History')
+      paste: t('session.accessoryKeys.pasteFromClipboard', 'Paste from clipboard')
     }
     const run: Record<TerminalToolbarActionId, () => void> = {
       dpad: () => setPadOpen((value) => !value),
       shortcuts: onShortcuts,
-      paste: () => void handlePaste(),
-      history: () => setHistoryOpen(true)
+      paste: () => void handlePaste()
     }
     return (
       <Pressable
@@ -405,14 +391,6 @@ export function MobileTerminalToolbar({
         </View>
         <View style={styles.trailing}>{trailing}</View>
       </View>
-      <MobileTerminalHistorySheet
-        visible={historyOpen}
-        activeHandle={controller.activeHandle}
-        canSend={canSend}
-        isBracketedPaste={() => isActiveTerminalBracketedPaste(controller)}
-        onClose={() => setHistoryOpen(false)}
-        onSend={(text, options) => sendTerminalHistoryText(controller, text, options)}
-      />
     </View>
   )
 }

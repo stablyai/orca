@@ -2293,8 +2293,7 @@
       "alt": "Alt",
       "dpad": "D-pad",
       "shortcuts": "Shortcuts",
-      "paste": "Paste",
-      "history": "History"
+      "paste": "Paste"
     }
   },
   "pullRequest": {
@@ -3989,7 +3988,6 @@
       "unlockDirectionPad": "Unlock D-pad position",
       "lockDirectionPad": "Lock D-pad position",
       "shortcuts": "Shortcuts",
-      "history": "History",
       "modifierHint": "Double tap to lock. Long press for shortcuts.",
       "showKeyboard": "Show keyboard",
       "interrupt": "Interrupt",
@@ -3998,22 +3996,6 @@
       "endInput": "End input",
       "suspend": "Suspend",
       "deleteWord": "Delete word"
-    },
-    "terminalHistory": {
-      "title": "History",
-      "subtitle": "Tap an entry to send it directly to the terminal.",
-      "clear": "Clear history",
-      "emptyTitle": "No history yet",
-      "emptyMessage": "Dictation and sent chat messages will appear here.",
-      "dictation": "Dictation",
-      "chat": "Chat",
-      "delete": "Delete",
-      "deleteEntry": "Delete entry",
-      "multilineConfirmTitle": "Send multiline entry?",
-      "multilineConfirmMessage": "This terminal may treat each line break as Enter and run lines as separate commands.",
-      "multilineTrailingBreak": "Ends with a line break, which may press Enter.",
-      "multilineConfirmAction": "Send anyway",
-      "unbracketedBlocked": "Not sent — review multiline entry before sending"
     },
     "agentLaunch": {
       "reservationTaken": "Couldn't start the agent. Try again.",

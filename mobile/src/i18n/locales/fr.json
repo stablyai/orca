@@ -2586,8 +2586,7 @@
       "alt": "Alt",
       "dpad": "Pavé directionnel",
       "shortcuts": "Raccourcis",
-      "paste": "Coller",
-      "history": "Historique"
+      "paste": "Coller"
     }
   },
   "connection": {
@@ -5068,7 +5067,6 @@
       "unlockDirectionPad": "Déverrouiller la position du pavé directionnel",
       "lockDirectionPad": "Verrouiller la position du pavé directionnel",
       "shortcuts": "Raccourcis",
-      "history": "Historique",
       "modifierHint": "Appuyez deux fois pour verrouiller. Appui long pour les raccourcis.",
       "showKeyboard": "Afficher le clavier",
       "interrupt": "Interrompre",
@@ -5077,22 +5075,6 @@
       "endInput": "Fin d’entrée",
       "suspend": "Suspendre",
       "deleteWord": "Supprimer le mot"
-    },
-    "terminalHistory": {
-      "title": "Historique",
-      "subtitle": "Appuyez sur une entrée pour l’envoyer directement au terminal.",
-      "clear": "Effacer l’historique",
-      "emptyTitle": "Aucun historique pour le moment",
-      "emptyMessage": "Les dictées et les messages de chat envoyés apparaîtront ici.",
-      "dictation": "Dictée",
-      "chat": "Chat",
-      "delete": "Supprimer",
-      "deleteEntry": "Supprimer l’entrée",
-      "multilineConfirmTitle": "Envoyer une entrée multiligne ?",
-      "multilineConfirmMessage": "Ce terminal peut traiter chaque saut de ligne comme Entrée et exécuter les lignes comme des commandes distinctes.",
-      "multilineTrailingBreak": "Se termine par un saut de ligne, ce qui peut valider avec Entrée.",
-      "multilineConfirmAction": "Envoyer quand même",
-      "unbracketedBlocked": "Non envoyé — vérifiez l’entrée multiligne avant l’envoi"
     },
     "agentLaunch": {
       "reservationTaken": "Impossible de démarrer l'agent. Réessayez.",

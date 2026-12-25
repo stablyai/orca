@@ -2587,8 +2587,7 @@
       "alt": "Alt",
       "dpad": "Direcional",
       "shortcuts": "Atalhos",
-      "paste": "Colar",
-      "history": "Histórico"
+      "paste": "Colar"
     }
   },
   "connection": {
@@ -5069,7 +5068,6 @@
       "unlockDirectionPad": "Desbloquear posição do direcional",
       "lockDirectionPad": "Bloquear posição do direcional",
       "shortcuts": "Atalhos",
-      "history": "Histórico",
       "modifierHint": "Toque duas vezes para fixar. Pressione e segure para atalhos.",
       "showKeyboard": "Mostrar teclado",
       "interrupt": "Interromper",
@@ -5078,22 +5076,6 @@
       "endInput": "Encerrar entrada",
       "suspend": "Suspender",
       "deleteWord": "Apagar palavra"
-    },
-    "terminalHistory": {
-      "title": "Histórico",
-      "subtitle": "Toque em uma entrada para enviá-la diretamente ao terminal.",
-      "clear": "Limpar histórico",
-      "emptyTitle": "Nenhum histórico ainda",
-      "emptyMessage": "Ditados e mensagens enviadas no chat aparecerão aqui.",
-      "dictation": "Ditado",
-      "chat": "Chat",
-      "delete": "Excluir",
-      "deleteEntry": "Excluir entrada",
-      "multilineConfirmTitle": "Enviar entrada com várias linhas?",
-      "multilineConfirmMessage": "Este terminal pode tratar cada quebra de linha como Enter e executar as linhas como comandos separados.",
-      "multilineTrailingBreak": "Termina com uma quebra de linha, o que pode pressionar Enter.",
-      "multilineConfirmAction": "Enviar mesmo assim",
-      "unbracketedBlocked": "Não enviado — revise a entrada com várias linhas antes de enviar"
     },
     "agentLaunch": {
       "reservationTaken": "Não foi possível iniciar o agente. Tente novamente.",

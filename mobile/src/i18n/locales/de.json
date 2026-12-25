@@ -2518,8 +2518,7 @@
       "alt": "Alt",
       "dpad": "D-Pad",
       "shortcuts": "Tastenkürzel",
-      "paste": "Einfügen",
-      "history": "Verlauf"
+      "paste": "Einfügen"
     }
   },
   "connection": {
@@ -4949,7 +4948,6 @@
       "unlockDirectionPad": "D-Pad-Position entsperren",
       "lockDirectionPad": "D-Pad-Position sperren",
       "shortcuts": "Tastenkürzel",
-      "history": "Verlauf",
       "modifierHint": "Doppelt tippen zum Sperren. Lange drücken für Tastenkürzel.",
       "showKeyboard": "Tastatur anzeigen",
       "interrupt": "Unterbrechen",
@@ -4958,22 +4956,6 @@
       "endInput": "Eingabe beenden",
       "suspend": "Anhalten",
       "deleteWord": "Wort löschen"
-    },
-    "terminalHistory": {
-      "title": "Verlauf",
-      "subtitle": "Tippe auf einen Eintrag, um ihn direkt ans Terminal zu senden.",
-      "clear": "Verlauf leeren",
-      "emptyTitle": "Noch kein Verlauf",
-      "emptyMessage": "Diktate und gesendete Chat-Nachrichten erscheinen hier.",
-      "dictation": "Diktat",
-      "chat": "Chat",
-      "delete": "Löschen",
-      "deleteEntry": "Eintrag löschen",
-      "multilineConfirmTitle": "Mehrzeiligen Eintrag senden?",
-      "multilineConfirmMessage": "Dieses Terminal behandelt jeden Zeilenumbruch möglicherweise als Enter und führt Zeilen als separate Befehle aus.",
-      "multilineTrailingBreak": "Endet mit einem Zeilenumbruch, was Enter auslösen kann.",
-      "multilineConfirmAction": "Trotzdem senden",
-      "unbracketedBlocked": "Nicht gesendet – mehrzeiligen Eintrag vor dem Senden prüfen"
     },
     "agentLaunch": {
       "reservationTaken": "Der Agent konnte nicht gestartet werden. Erneut versuchen.",

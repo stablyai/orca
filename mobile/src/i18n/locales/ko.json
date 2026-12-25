@@ -2512,8 +2512,7 @@
       "alt": "Alt",
       "dpad": "방향 패드",
       "shortcuts": "단축키",
-      "paste": "붙여넣기",
-      "history": "기록"
+      "paste": "붙여넣기"
     }
   },
   "connection": {
@@ -4949,7 +4948,6 @@
       "unlockDirectionPad": "방향 패드 위치 잠금 해제",
       "lockDirectionPad": "방향 패드 위치 잠금",
       "shortcuts": "단축키",
-      "history": "기록",
       "modifierHint": "두 번 탭하여 잠금. 길게 눌러 단축키 표시.",
       "showKeyboard": "키보드 표시",
       "interrupt": "중단",
@@ -4958,22 +4956,6 @@
       "endInput": "입력 종료",
       "suspend": "일시 중단",
       "deleteWord": "단어 삭제"
-    },
-    "terminalHistory": {
-      "title": "기록",
-      "subtitle": "항목을 탭하여 터미널로 바로 전송합니다.",
-      "clear": "기록 지우기",
-      "emptyTitle": "아직 기록 없음",
-      "emptyMessage": "받아쓰기와 보낸 채팅 메시지가 여기에 표시됩니다.",
-      "dictation": "받아쓰기",
-      "chat": "채팅",
-      "delete": "삭제",
-      "deleteEntry": "항목 삭제",
-      "multilineConfirmTitle": "여러 줄 항목을 보낼까요?",
-      "multilineConfirmMessage": "이 터미널은 각 줄 바꿈을 Enter로 처리하여 각 줄을 별도의 명령으로 실행할 수 있습니다.",
-      "multilineTrailingBreak": "줄 바꿈으로 끝나므로 Enter가 입력될 수 있습니다.",
-      "multilineConfirmAction": "그대로 보내기",
-      "unbracketedBlocked": "전송되지 않음 — 보내기 전에 여러 줄 항목을 검토하세요"
     },
     "agentLaunch": {
       "reservationTaken": "에이전트를 시작할 수 없습니다. 다시 시도하세요.",

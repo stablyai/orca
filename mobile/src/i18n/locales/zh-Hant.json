@@ -2627,8 +2627,7 @@
       "alt": "Alt",
       "dpad": "方向鍵",
       "shortcuts": "快速鍵",
-      "paste": "貼上",
-      "history": "歷史記錄"
+      "paste": "貼上"
     }
   },
   "connection": {
@@ -5069,7 +5068,6 @@
       "unlockDirectionPad": "解鎖方向鍵位置",
       "lockDirectionPad": "鎖定方向鍵位置",
       "shortcuts": "快速鍵",
-      "history": "歷史記錄",
       "modifierHint": "點兩下可鎖定。長按可開啟快速鍵。",
       "showKeyboard": "顯示鍵盤",
       "interrupt": "中斷",
@@ -5078,22 +5076,6 @@
       "endInput": "結束輸入",
       "suspend": "暫停",
       "deleteWord": "刪除單字"
-    },
-    "terminalHistory": {
-      "title": "歷史記錄",
-      "subtitle": "點選項目即可直接傳送至終端機。",
-      "clear": "清除歷史記錄",
-      "emptyTitle": "尚無歷史記錄",
-      "emptyMessage": "聽寫內容和已傳送的聊天訊息會顯示在這裡。",
-      "dictation": "聽寫",
-      "chat": "聊天",
-      "delete": "刪除",
-      "deleteEntry": "刪除項目",
-      "multilineConfirmTitle": "要傳送多行輸入嗎？",
-      "multilineConfirmMessage": "此終端機可能會將每個換行視為 Enter，並將各行當成獨立指令執行。",
-      "multilineTrailingBreak": "結尾有換行，可能會觸發 Enter。",
-      "multilineConfirmAction": "仍要傳送",
-      "unbracketedBlocked": "未傳送：傳送前請先檢查多行內容"
     },
     "agentLaunch": {
       "reservationTaken": "無法啟動代理程式。請重試。",
