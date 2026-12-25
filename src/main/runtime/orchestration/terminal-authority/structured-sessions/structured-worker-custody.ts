@@ -130,8 +130,8 @@ function ownerState(
   row: CustodyRow
 ): WorkerDispatchState | undefined {
   return (
-    db?.getWorkerDispatch?.(row.owner_dispatch_id)?.state ??
-    db?.getRemoteDispatchAttachment?.(row.owner_dispatch_id)?.state
+    db?.workerDispatches.getWorkerDispatch(row.owner_dispatch_id)?.state ??
+    db?.remoteAttachments.getRemoteDispatchAttachment(row.owner_dispatch_id)?.state
   )
 }
 
@@ -246,7 +246,7 @@ export function isStructuredWorkerChat(
           WHERE process_incarnation = ? AND host_scope IS ? LIMIT 1`
       )
       .get(worker.incarnation, worker.hostScope) !== undefined ||
-    db.hasRecordedStructuredWorkerSession(worker.sessionId, worker.incarnation)
+    db.dispatchLookup.hasRecordedStructuredWorkerSession(worker.sessionId, worker.incarnation)
   )
 }
 

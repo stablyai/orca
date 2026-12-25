@@ -79,11 +79,11 @@ function pendingAskWarnings(
   dispatchId: string,
   sender: OrchestrationPartyIdentity
 ): SendRecipientWarning[] {
-  const questionIds = db.listPendingQuestionIdsForDispatch(dispatchId)
+  const questionIds = db.questions.listPendingQuestionIdsForDispatch(dispatchId)
   // A helper reporting to its creator cannot answer the creator's question.
   if (
     questionIds.length === 0 ||
-    db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+    db.dispatchLookup.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
       ?.creator_dispatch_id === dispatchId
   ) {
     return []

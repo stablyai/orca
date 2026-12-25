@@ -23,8 +23,8 @@ function readUnreadableHold(
 ): PermanentlyUnreadableMailboxHold | null {
   if (
     (to.startsWith('dispatch:') &&
-      db.getDispatchContextById(to.slice(9))?.status !== 'dispatched') ||
-    (to.startsWith('run:') && db.getRun(to.slice(4))?.legacy === 1) ||
+      db.dispatches.getDispatchContextById(to.slice(9))?.status !== 'dispatched') ||
+    (to.startsWith('run:') && db.runs.getRun(to.slice(4))?.legacy === 1) ||
     typeof structuredMailboxCustody(to, db) === 'object'
   ) {
     return null

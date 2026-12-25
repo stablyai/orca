@@ -179,19 +179,21 @@ export function createWslMoveDriverDeps(
         }
       : {}),
     scrollbackBytes: async (tabId, leafId) =>
-      (await store.statTerminalScrollbackSnapshotSize(
+      (await store.parts.sessions.statTerminalScrollbackSnapshotSize(
         makeTerminalScrollbackSnapshotRef(tabId, leafId)
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
     dispatches: () =>
-      (runtime.getExistingOrchestrationDb()?.listLegacyWorkerTerminalRecoveryRows() ?? []).map(
-        (row) => ({
-          dispatchId: row.dispatch_id,
-          worktreeId: row.worktree_id,
-          state: row.worker_state
-        })
-      )
+      (
+        runtime
+          .getExistingOrchestrationDb()
+          ?.terminalRecovery.listLegacyWorkerTerminalRecoveryRows() ?? []
+      ).map((row) => ({
+        dispatchId: row.dispatch_id,
+        worktreeId: row.worktree_id,
+        state: row.worker_state
+      }))
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>
@@ -280,7 +282,7 @@ export function createWslMoveDriverDeps(
           )
         )
     },
-    snapshots: store,
+    snapshots: store.parts.orcadSourceExport,
     sleptScrollback: (panes, distro, migrationId, workspaceIds, reported, mappedDrives) =>
       readWslMoveSleptScrollbackFromHistory(
         new HistoryReader(getDaemonHistoryDir()),

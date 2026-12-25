@@ -74,7 +74,7 @@ it("brings a teammate's running terminal back into their own workspace after a h
   // As the spawn's commit saves its pane binding (this rig's daemon commits none).
   const saved = r.profile.getWorkspaceSession('team:homes')
   const layout = saved.terminalLayoutsByTabId[terminal.parentTabId]!
-  r.profile.setWorkspaceSession(
+  r.profile.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...saved,
       terminalLayoutsByTabId: {
