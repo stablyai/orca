@@ -14,6 +14,7 @@ import {
   isImplicitDefaultIdentityList,
   resolveIdentityFilePaths
 } from '../authentication/ssh-auth-resolution'
+import { isPlainShellWord } from '../../../shared/shell/launch/shell-argument-quoting'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { sshRouteKey, type SshRoute } from './ssh-target-identity'
@@ -258,6 +259,28 @@ export async function findSshRouteDuplicates(
   return duplicates
 }
 
+// OpenSSH runs a proxy through the user's shell unquoted, Orca's ssh2 path does not; only plain words mean the same in both.
+function proxyIsPlainWords(target: SshTarget, resolved: SshResolvedConfig): boolean {
+  const proxy = resolveEffectiveProxy(target, resolved)
+  if (!proxy) {
+    return true
+  }
+  if (proxy.kind === 'jump-host') {
+    return proxy.jumpHost.split(',').every(isPlainShellWord)
+  }
+  const { host, port, username } = resolveEffectiveSshEndpoint(target, resolved)
+  const inserted: Record<string, string> = {
+    '%h': host,
+    '%p': String(port),
+    '%r': username,
+    '=': '_'
+  }
+  return proxy.command
+    .trim()
+    .split(/\s+/)
+    .every((word) => isPlainShellWord(word.replace(/%[hpr]|=/g, (token) => inserted[token]!)))
+}
+
 /** Whether an editor's plain `ssh <configHost>` takes the saved target's route; false when unknown. */
 export async function configHostReachesTarget(target: SshTarget): Promise<boolean> {
   // The editor ignores the override, whose config could even name another jump host.
@@ -269,6 +292,9 @@ export async function configHostReachesTarget(target: SshTarget): Promise<boolea
     resolveSystemSshRoute(target, {}),
     resolveSystemSshRoute({ ...target, source: 'ssh-config' }, {})
   ])
-  const key = resolved ? agreedRouteKey(target, resolved, system) : ''
+  if (!resolved || !proxyIsPlainWords(target, resolved)) {
+    return false
+  }
+  const key = agreedRouteKey(target, resolved, system)
   return key !== '' && key === systemSshRouteKey(target.configHost, plain)
 }

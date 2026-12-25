@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
+import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { resolveRemoteSshEditorLaunchSpec } from './remote-ssh-editor-launch'
 
 const CODE = '/opt/editor/bin/code'
@@ -28,7 +29,7 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
     const wrapper = join(home, 'ssh')
     writeFileSync(
       wrapper,
-      `#!/bin/sh\nPATH='${process.env.PATH}'\nexec ssh -F '${join(home, '.ssh', 'config')}' "$@"\n`
+      `#!/bin/sh\nPATH=${quotePosixShell(process.env.PATH ?? '')}\nexec ssh -F ${quotePosixShell(join(home, '.ssh', 'config'))} "$@"\n`
     )
     chmodSync(wrapper, 0o755)
     vi.stubEnv('HOME', home)
@@ -60,7 +61,7 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
     expect(await open(`${DEV_BOX}  User alice\n  ProxyJump hop\n`, { jumpHost: 'hop' })).toEqual(
       OPENED
     )
-    const proxyCommand = 'relay --target %h --port %p --user %r'
+    const proxyCommand = 'relay --target=%h --port %p --user %r'
     expect(
       await open(`${DEV_BOX}  User alice\n  ProxyCommand ${proxyCommand}\n`, { proxyCommand })
     ).toEqual(OPENED)
@@ -90,11 +91,24 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
     )
     expect(await open(`${DEV_BOX}  User alice\n`, { jumpHost: 'hop' })).toEqual(REFUSED)
     // Orca's ssh2 connection runs these differently from the editor's OpenSSH.
-    for (const proxyCommand of ['relay %n', 'relay 100%%', 'relay "to %h"']) {
+    for (const proxyCommand of ['relay %n', 'relay 100%%', 'relay "to %h"', 'relay $NET%h']) {
       expect(
         await open(`${DEV_BOX}  User alice\n  ProxyCommand ${proxyCommand}\n`, { proxyCommand })
       ).toEqual(REFUSED)
     }
+    // OpenSSH's shell drops the backslash; Orca's ssh2 connection keeps it.
+    const domainUser = `${DEV_BOX}  User DOMAIN\\alice\n`
+    const username = 'DOMAIN\\alice'
+    expect(
+      await open(`${domainUser}  ProxyCommand relay %h\n`, { username, proxyCommand: 'relay %h' })
+    ).toEqual(OPENED)
+    expect(
+      await open(`${domainUser}  ProxyCommand relay %r\n`, { username, proxyCommand: 'relay %r' })
+    ).toEqual(REFUSED)
+    const jumpHost = 'DOMAIN\\bob@hop'
+    expect(await open(`${DEV_BOX}  User alice\n  ProxyJump ${jumpHost}\n`, { jumpHost })).toEqual(
+      REFUSED
+    )
   })
 
   it('refuses when Orca uses an ssh override the editor does not', async () => {
