@@ -162,7 +162,7 @@ async function mayReceiveProjectEnv(
     }
   }
   if (db) {
-    const stamp = db.getBotConversationActsFor(root)
+    const stamp = db.botConversationActsFor.getBotConversationActsFor(root)
     if (isRecordedStructuredWorkerSession(root, db) || (stamp && !actsForOwner(stamp.actsFor))) {
       return false
     }
