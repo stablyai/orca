@@ -66,7 +66,7 @@ export function saveGroupTurnEnd(
     agent,
     sessionId,
     ...(mailbox ? { mailbox } : {}),
-    placed: true,
+    ...(turn.placed ? { placed: true } : {}),
     reply: null,
     openerKeepsTurn: true
   }

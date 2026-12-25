@@ -689,6 +689,21 @@ it('finds a lost report of a member no post asked, also once the first question 
   expect((await cafe.shown()).at(-1)).toBe('Milo, by itself.')
 })
 
+it('posts no old report after an answer that was running during the update lands late', async () => {
+  const cafe = room()
+  const { turns, ...question } = cafe.post('slow', ['juno'])
+  cafe.groups.store.update({
+    ...question,
+    turns: turns.map(({ placed: _placed, ...before }) => before)
+  })
+  turn('milo', 'own', null, '@juno please order the old beans.')
+  cafe.post('later', [])
+  turn('juno', 'j1', 'slow-juno', 'Northbean.')
+  await cafe.ended('juno', 'j1')
+  await resumeBotGroupReplies(cafe.restart(), () => true)
+  expect(await cafe.shown()).toEqual(['slow', 'later', 'Northbean. ^slow'])
+})
+
 it('saves what else ended while Orca was closed when one answer fails', async () => {
   const cafe = room()
   cafe.post('all', ['juno', 'milo'])
