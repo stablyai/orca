@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { requiresShortcutRootCleanup } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 
 /** Destroy runtimes for removed workspaces and runtime-owned SSH targets. Share with project removal because SSH-mode main worktrees delete through that path; classify targets so callers purge only confirmed destruction. */
 export type EphemeralVmCleanupSummary = {
@@ -20,7 +21,14 @@ export type EphemeralVmCleanupSummary = {
 
 type VmOwner = Pick<
   EphemeralVmRuntimeRecord,
-  'id' | 'workspaceId' | 'runtimeEnvironmentId' | 'sshTargetId' | 'cleanupStatus'
+  | 'id'
+  | 'workspaceId'
+  | 'runtimeEnvironmentId'
+  | 'sshTargetId'
+  | 'cleanupStatus'
+  | 'fromVmShortcut'
+  | 'recipe'
+  | 'cleanupDisabled'
 >
 
 // A re-pair can publish a new VM under the same host and workspace IDs before deletion returns.
@@ -117,6 +125,9 @@ export async function cleanupEphemeralVmRuntimesForDeleted(args: {
         (runtimeMatchesWorkspace(runtime) ||
           (runtime.sshTargetId !== undefined && sshTargetIdSet.has(runtime.sshTargetId)))
     )
+    if (sshTargetIdSet.size > 0 && matchingRuntimes.some(requiresShortcutRootCleanup)) {
+      throw new Error('Confirm VM deletion from the workspace before removing its project.')
+    }
     let releasedServer = false
     for (const runtime of matchingRuntimes) {
       try {

@@ -3,7 +3,8 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { listEphemeralVmRuntimesAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import {
   isProvisionedRootRuntime,
-  isShortcutRootCleanupOwner
+  isShortcutRootCleanupOwner,
+  requiresShortcutRootCleanup
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import type {
   EphemeralVmRuntimeRecord,
@@ -143,7 +144,7 @@ export async function findVmKeptAfterDeletion(
 > {
   const runtimes = await listEphemeralVmRuntimesAsync(userDataPath)
   const runtime = runtimes.find((entry) => entry.id === runtimeId)
-  if (shortcutRoot || (runtime && isShortcutRootCleanupOwner(runtime))) {
+  if (shortcutRoot || (runtime && requiresShortcutRootCleanup(runtime))) {
     if (
       !shortcutRoot ||
       !runtime?.runtimeEnvironmentId ||

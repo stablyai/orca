@@ -1,8 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { EphemeralVmRuntimeRecord } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { cleanupEphemeralVmRuntimesForDeleted } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { destroyRecipeVmBeforeProjectRemoval } from '@/store/repos/recipe-vm-project-removal'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import {
   capturePairedRemoval,
@@ -77,3 +82,70 @@ it.each<[string, Partial<PublicKnownRuntimeEnvironment>]>([
 
   expect(cleaned).toEqual(['vm'])
 })
+
+it.each([false, true])(
+  'keeps an unattached shortcut root during SSH project removal (stale first read: %s)',
+  async (staleFirstRead) => {
+    const target = 'runtime-ssh-vm'
+    let remaining: EphemeralVmRuntimeRecord[] = [
+      {
+        id: 'vm',
+        recipeId: 'recipe',
+        recipe: {
+          id: 'recipe',
+          name: 'VM',
+          create: 'create',
+          destroy: 'destroy',
+          checkoutMode: 'provisioned-root'
+        },
+        fromVmShortcut: true,
+        sshTargetId: target,
+        cleanupStatus: 'not_started',
+        status: 'running',
+        createdAt: 1,
+        updatedAt: 1,
+        recipeResult: {
+          schemaVersion: 2,
+          checkoutMode: 'provisioned-root',
+          connection: {
+            type: 'ssh',
+            projectRoot: '/workspace/a',
+            target: { label: 'VM', host: 'vm.example.invalid', port: 22, username: 'dev' }
+          }
+        }
+      }
+    ]
+    let stale = staleFirstRead
+    vi.stubGlobal('window', {
+      api: {
+        ephemeralVm: {
+          listRuntimes: async () => {
+            const snapshot = stale ? [] : remaining
+            stale = false
+            return snapshot
+          },
+          cleanup: async ({ runtimeId }: { runtimeId: string }) => {
+            const runtime = remaining.find(({ id }) => id === runtimeId)
+            remaining = remaining.filter(({ id }) => id !== runtimeId)
+            return {
+              ...runtime,
+              sshTargetId: undefined,
+              status: 'cleaned',
+              cleanupStatus: 'succeeded'
+            }
+          }
+        }
+      }
+    })
+
+    await expect(
+      destroyRecipeVmBeforeProjectRemoval(
+        { runtimeEnvironments: [], worktreesByRepo: {} },
+        { id: 'repo', connectionId: target },
+        toSshExecutionHostId(target),
+        []
+      )
+    ).rejects.toThrow(/owning workspace|could not be destroyed/)
+    expect(remaining.map(({ id }) => id)).toEqual(['vm'])
+  }
+)

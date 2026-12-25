@@ -14,7 +14,10 @@ import { ephemeralVmCleanupErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { isShortcutRootCleanupOwner } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
+import {
+  isShortcutRootCleanupOwner,
+  requiresShortcutRootCleanup
+} from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import { RecipeWorkspaceRemovalError } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
 
@@ -74,13 +77,18 @@ export async function findDestructibleProjectVm(
   const matches = runtimes.filter(
     (runtime) => matchesHost(runtime) || (fallbackTarget && runtime.sshTargetId === fallbackTarget)
   )
-  const owner = matches.find(isShortcutRootCleanupOwner)
+  const owner = matches.find(requiresShortcutRootCleanup)
   if (owner && matches.length !== 1) {
     throw new Error(
       'Multiple environment recipes own this host. Resolve ownership before deleting.'
     )
   }
-  if (owner && (!matchesHost(owner) || owner.workspaceId !== rootWorkspaceId)) {
+  if (
+    owner &&
+    (!isShortcutRootCleanupOwner(owner) ||
+      !matchesHost(owner) ||
+      owner.workspaceId !== rootWorkspaceId)
+  ) {
     throw new Error('Delete the VM from its owning workspace after refreshing the workspace list.')
   }
   return owner
