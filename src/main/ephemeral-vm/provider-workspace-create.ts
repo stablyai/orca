@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   isRepoOnCatalogHost,
   toRuntimeExecutionHostId
@@ -146,37 +147,7 @@ export async function createProviderWorkspace(input: {
       throw new Error('The provider returned a different checkout mode.')
     }
     phase = 'checking-host'
-    const registryRoot = getRuntimeEnvironmentRegistryRoot()
-    const selector = `id:${environmentId}`
-    const pairing = await resolveEnvironment(registryRoot, selector)
-    const pairingRevision = pairing.pairingRevision ?? pairing.createdAt
-    let expectedEnvironmentRuntimeId: string | undefined
-    const call = async (method: string, payload?: unknown): Promise<unknown> => {
-      signal?.throwIfAborted()
-      const reply = await callRuntimeEnvironment(
-        registryRoot,
-        selector,
-        method,
-        payload,
-        ENVIRONMENT_STEP_TIMEOUT_MS,
-        pairingRevision,
-        undefined,
-        { signal, expectedEnvironmentRuntimeId }
-      )
-      if (!reply.ok) {
-        throw new Error(reply.error.message)
-      }
-      return reply.result
-    }
-    const status = EnvironmentStatus.parse(await call('status.get'))
-    expectedEnvironmentRuntimeId = status.runtimeId
-    if (
-      !status.capabilities.includes(PROJECT_HOST_SETUP_RUNTIME_CAPABILITY) ||
-      (checkoutMode === 'provisioned-root' &&
-        !status.capabilities.includes(WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY))
-    ) {
-      throw new Error('Update Orca on the new environment before creating this workspace.')
-    }
+    const call = await openProviderWorkspaceHost(environmentId, checkoutMode, signal)
     const projectRoot = getEphemeralVmRecipeResultProjectRoot(provisioned.runtime.recipeResult)
     phase = 'registering-project'
     const { result: registered } = RegisteredProject.parse(
@@ -245,9 +216,7 @@ export async function createProviderWorkspace(input: {
         : {})
     }
   } catch (error) {
-    const message = redactEphemeralVmRecipeDiagnosticText(
-      error instanceof Error ? error.message : String(error)
-    )
+    const message = redactEphemeralVmRecipeDiagnosticText(errorMessage(error))
     const data = error instanceof ProviderWorkspaceCreateError ? error.data : {}
     if (!runtimeId) {
       const possiblyRunning =
@@ -289,4 +258,43 @@ export async function createProviderWorkspace(input: {
       host: { runtimeId, state }
     })
   }
+}
+
+async function openProviderWorkspaceHost(
+  environmentId: string,
+  checkoutMode: ProviderWorktreeCreateResult['host']['checkoutMode'],
+  signal?: AbortSignal
+) {
+  const registryRoot = getRuntimeEnvironmentRegistryRoot()
+  const selector = `id:${environmentId}`
+  const pairing = await resolveEnvironment(registryRoot, selector)
+  const pairingRevision = pairing.pairingRevision ?? pairing.createdAt
+  let expectedEnvironmentRuntimeId: string | undefined
+  const call = async (method: string, payload?: unknown): Promise<unknown> => {
+    signal?.throwIfAborted()
+    const reply = await callRuntimeEnvironment(
+      registryRoot,
+      selector,
+      method,
+      payload,
+      ENVIRONMENT_STEP_TIMEOUT_MS,
+      pairingRevision,
+      undefined,
+      { signal, expectedEnvironmentRuntimeId }
+    )
+    if (!reply.ok) {
+      throw new Error(reply.error.message)
+    }
+    return reply.result
+  }
+  const status = EnvironmentStatus.parse(await call('status.get'))
+  expectedEnvironmentRuntimeId = status.runtimeId
+  if (
+    !status.capabilities.includes(PROJECT_HOST_SETUP_RUNTIME_CAPABILITY) ||
+    (checkoutMode === 'provisioned-root' &&
+      !status.capabilities.includes(WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY))
+  ) {
+    throw new Error('Update Orca on the new environment before creating this workspace.')
+  }
+  return call
 }

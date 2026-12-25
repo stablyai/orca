@@ -1,7 +1,8 @@
+import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   listEphemeralVmRuntimes,
   upsertEphemeralVmRuntime
@@ -12,10 +13,6 @@ import type {
   EphemeralVmWorkspaceDeletion
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { addManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import {
-  closeEnvironmentStore,
-  useInlineEnvironmentStoreForCli
-} from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
@@ -46,9 +43,6 @@ const A = 'repo::/workspace/a'
 const B = 'repo::/workspace/b'
 let root: string
 let handlers: Map<string, IpcHandleListener>
-
-beforeAll(() => useInlineEnvironmentStoreForCli())
-afterAll(() => closeEnvironmentStore())
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'orca-vm-workspace-deletion-'))

@@ -10,13 +10,8 @@ import {
   worktreeCreateDedupeOptions
 } from '../../main/runtime/workspaces/creation/worktree-create-idempotency'
 import { RuntimeClient } from '../runtime/client'
-import { workspaceMutationTimeoutMs } from '../runtime/connection/runtime-request-timeout'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import {
-  attachWorktreeCreateRecovery,
-  createWorktreeIdempotently,
-  readWorktreeCreateRetryRequestFlag
-} from './worktree-create-idempotency'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { createWorktreeIdempotently } from './worktree-create-idempotency'
 import { createWorktreeOnProvider } from './worktree-create-provider'
 
 const REQUEST_ID = '22222222-2222-4222-8222-222222222222'
