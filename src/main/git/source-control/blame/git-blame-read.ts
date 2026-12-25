@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
 import { parseGitBlameIncremental } from '../../../../shared/git/blame/git-blame-incremental-parser'
@@ -74,12 +74,8 @@ export async function getBlame(
     )
     const reusable = (await readIgnoreIdentity()) === ignoreIdentity
     if (result.kind === 'ready') {
-      // The renderer also compares ready tokens, so inputs that changed meanwhile need the actual result.
-      result.headOid = reusable
-        ? baseline
-        : `${committedBaseline}+blame:${createHash('sha256')
-            .update(JSON.stringify([result.commits, result.ranges]))
-            .digest('hex')}`
+      // The renderer also compares ready tokens, so a result whose inputs changed must never match.
+      result.headOid = reusable ? baseline : `${committedBaseline}+unstable:${randomUUID()}`
     }
     if (reusable && result.kind !== 'unavailable') {
       blameCache.set(key, result)
