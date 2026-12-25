@@ -206,7 +206,17 @@
         "increase": "フォントサイズを大きくする"
       },
       "manageSessions": {
-        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。"
+        "currentHost": "現在のターミナルホスト上",
+        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。",
+        "hostStarted": "ホスト起動: {{when}}",
+        "olderHosts": "アップデート前から残っている古いターミナルホスト上",
+        "olderHostsRemaining": "古いホスト上の一部のセッションがまだ実行中の可能性があります。",
+        "olderHostsStopFailed": "古いホスト上のセッションを停止できませんでした。",
+        "olderHostsStopped": "古いホスト上のすべてのセッションを停止しました。",
+        "stopAll": "すべて停止",
+        "stopAllOlderHosts": "古いホスト上ですべて停止",
+        "stopOlderHostsDescription": "古いターミナルホスト上の一覧にあるすべてのセッションと、その Agent を強制終了します。タブが開いているセッションも対象です。保存されていない作業はすべて失われます。これを元に戻すことはできません。",
+        "stopOlderHostsTitle": "古いホスト上のすべてのセッションを停止しますか？"
       }
     },
     "appearance": {
@@ -30206,7 +30216,17 @@
     "pasteImageFile": "GitHub に添付するには、画像をファイルとして貼り付けてください。",
     "imageUploadFailed": "画像を添付できませんでした: {{message}}",
     "imageUploadError": "GitHub はこの画像をアップロードできませんでした。",
-    "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。"
+    "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。",
+    "hiddenComment": {
+      "abuse": "{{author}} のコメントは不正利用としてマークされました",
+      "duplicate": "{{author}} のコメントは重複としてマークされました",
+      "lowQuality": "{{author}} のコメントは低品質としてマークされました",
+      "offTopic": "{{author}} のコメントはトピック外としてマークされました",
+      "outdated": "{{author}} のコメントは古い内容としてマークされました",
+      "resolved": "{{author}} のコメントは解決済みとしてマークされました",
+      "spam": "{{author}} のコメントはスパムとしてマークされました",
+      "hidden": "{{author}} の非表示コメント"
+    }
   },
   "agentPicker": {
     "refreshModels": "モデルを更新",

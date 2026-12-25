@@ -172,7 +172,8 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
         notifyWorktreeHeadsPatchedForRemoteClients: () => {
           clientRefetches += 1
         },
-        notifyGitStatusChangedForRemoteClients: () => {}
+        notifyGitStatusChangedForRemoteClients: () => {},
+        enrichMissingRepoGitRemoteIdentities: () => {}
       })
       let scans = 0
       const read = () =>

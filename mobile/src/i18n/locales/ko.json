@@ -10463,5 +10463,17 @@
       "app": "앱 강제 종료",
       "native": "네이티브 코드에서 비정상 종료 유발"
     }
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "{{author}}의 댓글이 남용으로 표시됨",
+      "duplicate": "{{author}}의 댓글이 중복으로 표시됨",
+      "lowQuality": "{{author}}의 댓글이 품질 낮음으로 표시됨",
+      "offTopic": "{{author}}의 댓글이 주제와 무관함으로 표시됨",
+      "outdated": "{{author}}의 댓글이 오래됨으로 표시됨",
+      "resolved": "{{author}}의 댓글이 해결됨으로 표시됨",
+      "spam": "{{author}}의 댓글이 스팸으로 표시됨",
+      "hidden": "{{author}}의 숨겨진 댓글"
+    }
   }
 }
