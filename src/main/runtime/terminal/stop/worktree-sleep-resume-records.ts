@@ -1,7 +1,7 @@
+import { resumeStatusFromHookRow, type PreviousHookStatus } from './hook-status-resume-records'
 import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
 import {
   isResumableTuiAgent,
-  normalizeAgentProviderSession,
   type SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
@@ -44,6 +44,7 @@ export async function captureWorktreeSleepResumeRecords(args: {
   launchByPtyId: ReadonlyMap<string, PtyLaunchFacts | undefined>
   /** Read after each presence probe, so a conversation started during it is the one captured. */
   readRowsForPane: (paneKey: string) => readonly AgentStatusIpcPayload[]
+  previousStatusOf?: (paneKey: string) => PreviousHookStatus | undefined
   readSavedRecord?: (paneKey: string) => Promise<SleepingAgentSessionRecord | undefined>
   /** `savedRecord` null: read and absent. */
   readIdentity?: (
@@ -90,17 +91,18 @@ export async function captureWorktreeSleepResumeRecords(args: {
       }
       const row = identity?.status
       const agent = row?.agentType
-      const providerSession = normalizeAgentProviderSession(row?.providerSession)
       if (!row) {
         continue
       }
-      if (!isResumableTuiAgent(agent) || !providerSession) {
+      const report = resumeStatusFromHookRow(row, args.previousStatusOf?.(paneKey))
+      const providerSession = report?.providerSession
+      if (!isResumableTuiAgent(agent) || !providerSession || report.executionHost === 'shared') {
         retiredPaneKeys.push(paneKey)
         continue
       }
       const statement = identity.fromSavedRecord
         ? undefined
-        : conversationLaunchStatement(launch, row)
+        : conversationLaunchStatement(launch, report)
       launchUnknown ||= statement === undefined
       const launchConfig = statement ?? undefined
       records.push({

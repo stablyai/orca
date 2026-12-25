@@ -75,3 +75,35 @@ it('a launch reaches the saved row when its session reports, and outlives sleep 
   report('session-a', 2000, { launchToken: 'token-2' })
   expect(savedRow()?.launchConfig).toEqual(resumed)
 })
+
+it.each([bypass, null])(
+  'a report borrowing an ID cannot bind or retire its launch',
+  (launchConfig) => {
+    const store = useAppStore.getState()
+    const update = (updatedAt: number, metadata: Parameters<typeof store.setAgentStatus>[5]) =>
+      store.setAgentStatus(
+        paneKey,
+        { state: 'working', prompt: 'go', agentType: 'copilot' },
+        undefined,
+        { updatedAt },
+        routing,
+        metadata
+      )
+    update(1000, {
+      launchToken: 'A',
+      launchConfig: teams,
+      providerSession: { key: 'session_id', id: 'old' }
+    })
+    store.registerAgentLaunchConfig(paneKey, bypass, {
+      agentType: 'copilot',
+      launchToken: 'B',
+      tabId: routing.tabId,
+      leafId
+    })
+    update(2000, { launchToken: 'B', launchConfig })
+    expect(savedRow()).toMatchObject({ providerSession: { id: 'old' }, launchConfig: teams })
+    expect(
+      useAppStore.getState().agentLaunchConfigByPaneKey[paneKey]?.identity.providerSession
+    ).toBeUndefined()
+  }
+)

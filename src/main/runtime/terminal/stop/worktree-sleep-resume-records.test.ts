@@ -13,8 +13,8 @@ import {
 } from './worktree-sleep-resume-records'
 
 const paneKey = 'tab-a:22222222-2222-4222-8222-222222222222'
-const sessionA = {
-  key: 'session_id' as const,
+const sessionA: SleepingAgentSessionRecord['providerSession'] = {
+  key: 'session_id',
   id: 'aaaaaaaa-1111-4111-8111-111111111111'
 }
 const settingsA: SleepingAgentLaunchConfig = {
@@ -72,18 +72,22 @@ const rowA: AgentStatusIpcPayload = {
   launchToken: 'A'
 }
 
-it("keeps an earlier conversation's settings when a newer launch holds the terminal on sleep", async () => {
-  const pty: PtyLaunchFacts = { incarnationId: 'i2' }
-  recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass })
-  const capture = await captureWorktreeSleepResumeRecords({
-    worktreeId: 'wt-a',
-    paneKeysByPtyId: new Map([['p', [paneKey]]]),
-    launchByPtyId: new Map([['p', pty]]),
-    readRowsForPane: () => [rowA],
-    readSavedRecord: async () => savedA,
-    checkAgentPresence: null,
-    capturedAt: 9
-  })
-  const next = applyWorktreeSleepResumeRecords(session, capture, ['p'])
-  expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(settingsA)
-})
+it.each([rowA, { ...rowA, providerSession: undefined, launchToken: 'B' }])(
+  'sleep keeps the settings of the reported or retained conversation',
+  async (row) => {
+    const pty: PtyLaunchFacts = { incarnationId: 'i2' }
+    recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass })
+    const capture = await captureWorktreeSleepResumeRecords({
+      worktreeId: 'wt-a',
+      paneKeysByPtyId: new Map([['p', [paneKey]]]),
+      launchByPtyId: new Map([['p', pty]]),
+      readRowsForPane: () => [row],
+      previousStatusOf: () => rowA,
+      readSavedRecord: async () => savedA,
+      checkAgentPresence: null,
+      capturedAt: 9
+    })
+    const next = applyWorktreeSleepResumeRecords(session, capture, ['p'])
+    expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(settingsA)
+  }
+)

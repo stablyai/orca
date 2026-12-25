@@ -1,3 +1,4 @@
+import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type { AppState } from '../../../types'
 import type {
   AgentStatusEntry,
@@ -96,13 +97,7 @@ export function registryEntryMatchesStatus(args: {
       args.providerSession
     )
   }
-  if (identity.launchToken !== undefined) {
-    return true
-  }
-  if (identity.terminalHandle !== undefined) {
-    return true
-  }
-  return false
+  return identity.launchToken !== undefined
 }
 
 export function getLaunchConfigForEntry(
@@ -143,13 +138,7 @@ export function invocationLaunchConfig(args: {
   if (args.statement !== undefined || args.launchAttested === false) {
     return args.statement ?? undefined
   }
-  if (args.registry || !record?.launchConfig || record.agent !== agentType) {
-    return args.registry
-  }
-  return providerSession &&
-    agentProviderSessionsEqual(agentType, record.providerSession, providerSession)
-    ? record.launchConfig
-    : undefined
+  return args.registry ?? recordLaunchConfigForStatus(record, { agentType, providerSession })
 }
 
 /** A statement (note or null) replaces the owner's word; anything else keeps the same conversation's. */

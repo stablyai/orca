@@ -22,9 +22,9 @@ import {
   resolveStatedPayload,
   type RemoteAgentStatusEnvelope
 } from './server-remote-envelope-normalization'
-import { AgentHookServerIngestStructuredChildren } from './server-ingest-structured-children'
+import { AgentHookServerIngestStructured } from './server-ingest-structured'
 
-export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestStructuredChildren {
+export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestStructured {
   /** Call as each relay link starts, before its first envelope. */
   beginRemoteRelaySession(connectionId: string): void {
     this.relaySessions.begin(connectionId)
@@ -262,6 +262,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       env: envelope.env,
       expectedEnv: this.env
     })
+    const owner = !providerSession && restatedRow?.providerSession ? restatedRow : envelope
     const event: IncomingAgentHookEvent = {
       ...envelopeFields,
       ...hostTurnEnd,
@@ -274,7 +275,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         ? { authorityRestartId: restartedAuthority.authorityRestartId }
         : {}),
       hostTurnRevision: normalizeHostTurnRevision(envelope.hostTurnRevision),
-      launchToken: statusDisposition === 'restart' ? undefined : envelope.launchToken,
+      launchToken: statusDisposition === 'restart' ? undefined : owner.launchToken,
       tabId,
       worktreeId: worktreeId ?? restatedRow?.worktreeId,
       connectionId: trimmedConnectionId,
@@ -305,7 +306,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
             tasks.delete(paneKey)
           }
         }
-        this.observeRemoteModelWaitHook(event)
+        this.modelWaits.observeRemoteHook(event)
       },
       'hook',
       evidenceObservedAt

@@ -53,6 +53,7 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
 
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
+  'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
   'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
@@ -439,6 +440,12 @@ export function selectTypecheckProjects(files) {
   ).map(({ config }) => config)
 }
 
+const MAIN_BLOCKING_RATCHET_SCRIPTS = [
+  'check-main-blocking-api-ratchet.mjs',
+  'check-main-blocking-helper-ratchet.mjs',
+  'check-main-sync-fs-ratchet.mjs'
+]
+
 // Shared analysis modules select every ratchet built on them.
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
@@ -449,11 +456,19 @@ const RATCHET_SHARED_MODULES = {
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],
-  'config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs': [
-    'check-main-blocking-api-ratchet.mjs',
-    'check-main-blocking-helper-ratchet.mjs',
-    'check-main-sync-fs-ratchet.mjs'
-  ],
+  ...Object.fromEntries(
+    [
+      'event-loop-source-facts.mjs',
+      'event-loop-source-text.mjs',
+      'main-blocking-declarations.mjs',
+      'main-blocking-import-graph.mjs',
+      'repo-source-resolver.mjs',
+      'source-import-scan.mjs'
+    ].map((module) => [
+      `config/scripts/static-analysis/process-boundaries/${module}`,
+      MAIN_BLOCKING_RATCHET_SCRIPTS
+    ])
+  ),
   'config/scripts/static-analysis/process-boundaries/main-blocking-helper-propagation.mjs': [
     'check-main-blocking-helper-ratchet.mjs'
   ],

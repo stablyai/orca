@@ -44,7 +44,7 @@ export function heldLaunchConfig(
     // A launch recorded before its process id was known belongs to the process until a replacement.
     (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId) &&
     agent &&
-    (sameAgentIdentity(evidence.agent, agent) || sameOpenCodeStatusAgent(evidence.agent, agent))
+    sameAgentIdentity(evidence.agent, agent)
     ? evidence.config
     : undefined
 }
@@ -84,9 +84,18 @@ export function conversationLaunchStatement(
     return undefined
   }
   const named = report.launchToken?.trim()
-  return named === evidence.token || (!named && evidence.kind === 'gone')
-    ? launchStatement(pty, report.agentType)
-    : undefined
+  if (evidence.kind === 'gone') {
+    return !named || named === evidence.token ? null : undefined
+  }
+  if (!named || named !== evidence.token) {
+    return undefined
+  }
+  return heldLaunchConfig(
+    pty,
+    report.agentType && sameOpenCodeStatusAgent(evidence.agent, report.agentType)
+      ? evidence.agent
+      : report.agentType
+  )
 }
 
 export function holdLaunch(

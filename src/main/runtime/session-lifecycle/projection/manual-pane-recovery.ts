@@ -4,7 +4,7 @@ import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorktreeSleepResumeCapture } from '../../terminal/stop/worktree-sleep-resume-records'
 import type { PaneRestartSession } from './restart-agent-pane-types'
-import { conversationLaunchStatement, launchStatement } from '../../terminal/launch/launch-evidence'
+import { conversationLaunchStatement } from '../../terminal/launch/launch-evidence'
 import {
   isResumableTuiAgent,
   type AgentProviderSessionMetadata,
@@ -15,8 +15,7 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-/** The settings a moved conversation resumes with: a report or saved row that names it decides, and
- *  the terminal's own launch only when neither does. */
+/** Only a report or saved row naming the moved conversation can supply its settings. */
 export function movedConversationLaunchConfig(
   pty: RuntimePtyWorktreeRecord,
   moved: { agent: string; providerSession: AgentProviderSessionMetadata },
@@ -33,7 +32,7 @@ export function movedConversationLaunchConfig(
   if (saved && names(saved.agent, saved.providerSession)) {
     return saved.launchConfig
   }
-  return row ? undefined : (pty.launchConfig ?? undefined)
+  return undefined
 }
 
 // A detached pane can have exact adapter evidence but no hook row left to capture.
@@ -68,7 +67,7 @@ export function retainManualResume(
     record.tabId = parsePaneKey(paneKey)?.tabId
     return true
   }
-  entry.launchUnknown = launchStatement(pty, agent) === undefined
+  entry.launchUnknown = true
   const now = Date.now()
   entry.records.push({
     paneKey,
@@ -81,8 +80,7 @@ export function retainManualResume(
     updatedAt: now,
     connectionId: null,
     origin: 'worktree-sleep',
-    restoreOnTabOpenOnly: true,
-    launchConfig: pty.launchConfig ?? undefined
+    restoreOnTabOpenOnly: true
   })
   return true
 }
