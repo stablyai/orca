@@ -14,6 +14,7 @@ import { resolveWorktreeBranchLabel } from '@/lib/workspace/display/worktree-def
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { useAppStore } from '@/store/index'
+import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { translate } from '@/i18n/i18n'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -107,14 +108,22 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
             }
           }
         )
-        const current = useAppStore
-          .getState()
-          .getKnownWorktreeById(activeWorktreeId, workspaceHostId)
+        const state = useAppStore.getState()
+        const current = state.getKnownWorktreeById(activeWorktreeId, workspaceHostId)
         const branchChanged =
           current &&
           activeWorktree &&
           resolveWorktreeBranchLabel(current) !== resolveWorktreeBranchLabel(activeWorktree)
-        if (branchChanged || hasWorktreeSleepIntent(activeWorktreeId)) {
+        if (
+          !current ||
+          branchChanged ||
+          hasWorktreeSleepIntent(activeWorktreeId) ||
+          hasWorktreeTeardownStarted(
+            state.deleteStateByWorktreeId,
+            activeWorktreeId,
+            workspaceHostId
+          )
+        ) {
           return
         }
         const basePrompt = buildFixBrokenChecksPrompt({

@@ -11,6 +11,7 @@ import {
 import { mountCreatedWorktreeStartupTabsInBackground } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { useAppStore } from '@/store/index'
+import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { translate } from '@/i18n/i18n'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -28,8 +29,11 @@ function findWorkspaceWithoutOpening(
   worktreeId: string,
   hostId?: ExecutionHostId
 ): WorkspaceActivationOutcome {
-  const worktree = useAppStore.getState().getKnownWorktreeById(worktreeId, hostId)
-  return worktree && !isWorktreeRetiredByRemoval(worktree)
+  const state = useAppStore.getState()
+  const worktree = state.getKnownWorktreeById(worktreeId, hostId)
+  return worktree &&
+    !isWorktreeRetiredByRemoval(worktree) &&
+    !hasWorktreeTeardownStarted(state.deleteStateByWorktreeId, worktreeId, hostId)
     ? { opened: { primaryTabId: null } }
     : { refused: { reason: 'workspace-missing', failureNotified: false } }
 }
