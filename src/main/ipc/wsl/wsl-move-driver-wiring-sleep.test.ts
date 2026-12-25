@@ -12,6 +12,7 @@ import type * as AppWindowRegistry from '../../window/app-window-registry'
 import type { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
 
 type ConversionDeps = Parameters<typeof startWslDriveUncConversion>[0]
+const pause = vi.hoisted((): { error: Error | null } => ({ error: null }))
 const conversion = vi.hoisted((): { deps: ConversionDeps | null } => ({ deps: null }))
 
 vi.mock('electron', () => ({
@@ -27,14 +28,19 @@ vi.mock('../../window/app-window-registry', async (importOriginal) => ({
   mainWindowWebContents: () => null
 }))
 // Sleep finds none of the workspaces, and no chat of theirs.
-vi.mock('../../window/renderer-relays/project-move-pause', () => ({
-  pauseWorkspacesForProjectMove: async (_window: unknown, _runtime: unknown, ids: string[]) =>
-    ids.map((worktreeId) => ({
+vi.mock(import('../../window/renderer-relays/project-move-pause'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  pauseWorkspacesForProjectMove: async (_window, _runtime, ids) => {
+    if (pause.error) {
+      throw pause.error
+    }
+    return ids.map((worktreeId) => ({
       worktreeId,
       failure: WORKSPACE_SELECTOR_NOT_FOUND,
       chatFailed: false,
       receipts: [{ executionHostId: 'local', stoppedSessionIds: [] }]
     }))
+  }
 }))
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => ({ sleepWorkspace: { moveBlockingChats: async () => [] } })
@@ -53,6 +59,7 @@ vi.mock('../../wsl/filesystem/wsl-drive-unc-conversion-run', () => ({
 }))
 
 const { createWslMoveDriverDeps } = await import('./wsl-move-driver-wiring')
+const { ProjectMovePauseError } = await import('../../window/renderer-relays/project-move-pause')
 const { registerWslDriveUncConversionHandlers } =
   await import('./wsl-drive-unc-conversion-handlers')
 
@@ -65,6 +72,7 @@ beforeEach(() => {
   execFileSync('git', ['init', '-q'], { cwd: repoPath })
 })
 afterEach(() => {
+  pause.error = null
   vi.useRealTimers()
   rmSync(root, { recursive: true, force: true })
 })
@@ -127,6 +135,20 @@ it('lets a move, but not a conversion, skip a missing folder whose terminals can
   await expect(conversionPause(store, runtime, deleted)).resolves.toMatchObject({
     code: 'wsl_move_pause_failed',
     pauseReason: 'workspace_not_found'
+  })
+})
+
+it('says which terminals a pause had ended when the window then failed it', async () => {
+  const slept = { chatFailed: false, receipts: [] }
+  pause.error = new ProjectMovePauseError(new Error('project_move_pause_missing_completion'), [
+    { ...slept, worktreeId: 'repo-1::/a', terminalsStopped: true },
+    { ...slept, worktreeId: 'repo-1::/b' }
+  ])
+  const { store, runtime } = wiring(repoPath, true)
+  const { quiesce } = createWslMoveDriverDeps(store, runtime, 'user', 'move')
+  await expect(quiesce.sleepWorkspaces(['repo-1::/a', 'repo-1::/b'], [])).rejects.toMatchObject({
+    message: 'project_move_pause_missing_completion',
+    terminalsStoppedIn: ['repo-1::/a']
   })
 })
 

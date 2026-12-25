@@ -74,7 +74,14 @@ import {
   setWslMoveReloadableWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { makeTerminalScrollbackSnapshotRef } from '../../pty/scrollback/terminal-scrollback-snapshots'
-import { pauseWorkspacesForProjectMove } from '../../window/renderer-relays/project-move-pause'
+import {
+  pauseWorkspacesForProjectMove,
+  ProjectMovePauseError
+} from '../../window/renderer-relays/project-move-pause'
+import {
+  WslMovePauseCutShortError,
+  wslMoveTerminalsStoppedIn
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-terminals-stopped'
 import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-table'
 import { isWslDistroRegistered } from '../../wsl/discovery/wsl-distro-registry-id'
 import { ptyPaneKey } from '../../pty/pane/key-state'
@@ -210,7 +217,13 @@ export function createWslMoveDriverDeps(
           throw new Error('renderer_unavailable')
         }
         // Main's pause barrier: keeps browser tabs and waits for the window's session to persist.
-        const outcomes = await pauseWorkspacesForProjectMove(window, runtime, workspaceIds)
+        const outcomes = await pauseWorkspacesForProjectMove(window, runtime, workspaceIds).catch(
+          (error: unknown) => {
+            throw error instanceof ProjectMovePauseError
+              ? new WslMovePauseCutShortError(error, wslMoveTerminalsStoppedIn(error.outcomes))
+              : error
+          }
+        )
         const slept = await wslMoveSleepFailures(outcomes, {
           store,
           pausedIds,
@@ -225,7 +238,8 @@ export function createWslMoveDriverDeps(
             outcomes.filter((outcome) => slept.failedWorktreeIds.includes(outcome.worktreeId))
           )
         }
-        return slept
+        const terminalsStoppedIn = wslMoveTerminalsStoppedIn(outcomes)
+        return terminalsStoppedIn.length > 0 ? { ...slept, terminalsStoppedIn } : slept
       },
       livePtyIds: (workspaceIds) =>
         runtime.wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),

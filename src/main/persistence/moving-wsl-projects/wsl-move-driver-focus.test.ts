@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslMoveDriverDeps } from './execution/wsl-move-driver-ports'
+import { WslMovePauseCutShortError } from './quiescence/wsl-move-terminals-stopped'
 import type { WslMoveProgressEvent } from '../../../shared/wsl-move/wsl-move-driver-types'
 
 const calls = vi.hoisted((): string[] => [])
@@ -19,8 +20,15 @@ vi.mock('./execution/wsl-move-driver-plan', async (importOriginal) => ({
   })
 }))
 vi.mock('./execution/wsl-move-driver-pause', () => ({
-  pauseWslMoveScope: async () => {
+  pauseWslMoveScope: async (deps: WslMoveDriverDeps) => {
     calls.push('pause')
+    const cutShort = await deps.quiesce.sleepWorkspaces([], []).then(
+      () => false,
+      () => true
+    )
+    if (cutShort) {
+      return { outcome: 'refused', code: 'wsl_move_pause_failed' }
+    }
     return { panes: [] }
   }
 }))
@@ -44,7 +52,9 @@ const FOCUS = {
 
 async function runRefusedMove(
   focus: typeof FOCUS,
-  sessionsAfterPause: readonly string[] = []
+  sleepWorkspaces: WslMoveDriverDeps['quiesce']['sleepWorkspaces'] = async () => ({
+    failedWorktreeIds: []
+  })
 ): Promise<WslMoveProgressEvent[]> {
   journalSleptWslMove.mockResolvedValue({ outcome: 'refused', code: 'wsl_move_cancelled' })
   const events: WslMoveProgressEvent[] = []
@@ -53,10 +63,7 @@ async function runRefusedMove(
     newMigrationId: () => 'move-1',
     now: () => new Date(0),
     progress: (event: WslMoveProgressEvent) => events.push(event),
-    listPanes: () =>
-      (calls.includes('pause') ? sessionsAfterPause : ['session-1']).map((sessionId) => ({
-        sessionId
-      })),
+    quiesce: { sleepWorkspaces },
     sessionFocus: () => {
       calls.push('focus')
       return focus
@@ -88,13 +95,23 @@ describe("the move's focus before its pause", () => {
     expect(events.at(-1)).toMatchObject({ result: { outcome: 'refused' } })
     expect(events.at(-1)).not.toHaveProperty('focusBeforePause')
   })
-  it('names the workspaces a refused move left asleep, and none whose terminals still run', async () => {
-    const asleep = await runRefusedMove(FOCUS)
-    expect(asleep.at(-1)?.result).toMatchObject({
-      putToSleepWorkspaceIds: [FOCUS.activeWorktreeId]
+
+  it.each([
+    [
+      'refused after the pause',
+      async () => ({ failedWorktreeIds: [], terminalsStoppedIn: ['wt'] })
+    ],
+    [
+      'whose pause was cut short',
+      async () => {
+        throw new WslMovePauseCutShortError(new Error('project_move_pause_failed'), ['wt'])
+      }
+    ]
+  ])('names the workspaces left asleep by a move %s', async (_, sleepWorkspaces) => {
+    const events = await runRefusedMove(FOCUS, sleepWorkspaces)
+    expect(events.at(-1)?.result).toMatchObject({
+      outcome: 'refused',
+      putToSleepWorkspaceIds: ['wt']
     })
-    calls.length = 0
-    const awake = await runRefusedMove(FOCUS, ['session-1'])
-    expect(awake.at(-1)?.result).not.toHaveProperty('putToSleepWorkspaceIds')
   })
 })

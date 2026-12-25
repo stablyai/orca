@@ -262,6 +262,7 @@ export async function sleepWorkspace(
   return {
     worktreeId,
     ...(failure ? { failure } : {}),
+    ...(stoppedPtyIds?.length ? { terminalsStopped: true } : {}),
     ...(vmSuspendFailure ? { vmSuspendFailure } : {}),
     chatFailed: chats.failed,
     ...(chats.moveRefusals.length > 0 ? { chatMoveRefusals: chats.moveRefusals } : {}),

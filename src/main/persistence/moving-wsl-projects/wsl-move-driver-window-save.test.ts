@@ -95,8 +95,7 @@ function driverDeps(): WslMoveDriverDeps {
     }),
     holdsUnsavedText: ({ path }: WslMoveUnsavedFile) => path === 'kept.md',
     quiesce: { proveExited: async () => ({ verdict: 'exited' }) },
-    gateInputs: async () => ({ chats: [] }),
-    listPanes: () => []
+    gateInputs: async () => ({ chats: [] })
   } as unknown as WslMoveDriverDeps
 }
 

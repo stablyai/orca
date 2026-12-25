@@ -23,11 +23,7 @@ import {
 } from './cutover-recovery/wsl-move-cutover-journal'
 import { journalSleptWslMove } from './execution/wsl-move-driver-journal'
 import { withWslMoveLeftOnSource } from './execution/wsl-move-driver-left-on-source'
-import type {
-  WslMoveDriverDeps,
-  WslMoveHost,
-  WslMoveTerminalScope
-} from './execution/wsl-move-driver-ports'
+import type { WslMoveDriverDeps, WslMoveHost } from './execution/wsl-move-driver-ports'
 import {
   readSleptScrollback,
   daemonHistoryLeafOf,
@@ -57,7 +53,7 @@ import {
 } from './execution/wsl-move-driver-window-save'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import {
-  watchWslMovePutToSleep,
+  notingWslMovePutToSleep,
   withWslMovePutToSleep
 } from './execution/wsl-move-workspaces-put-to-sleep'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
@@ -88,19 +84,18 @@ export async function moveProjectsToWslHost(
   const migrationId = deps.newMigrationId()
   running.migrationId = migrationId
   let pausedFocus: WslMoveFocusBeforePause | null = null
-  let putToSleep = (): string[] => []
   // Anything unforeseen: back to zero without the host, which never resets a possible commit.
   // The run may read a bridge project that is offline: moving it is the way out.
   return runAsWslBridgeMove(() =>
     reportWslMoveRunEnd(
       deps,
       request.distro,
-      (tracked) =>
-        runMove(tracked, request, migrationId, running, (focus, scope) => {
+      (tracked) => {
+        const noting = notingWslMovePutToSleep(tracked)
+        return runMove(noting.deps, request, migrationId, running, (focus) => {
           pausedFocus = focus
-          putToSleep = watchWslMovePutToSleep(deps, scope)
         })
-          .then((result) => withWslMovePutToSleep(result, putToSleep))
+          .then((result) => withWslMovePutToSleep(result, noting.putToSleep))
           .catch((error: unknown) =>
             putBack(tracked, null, migrationId, errorMessage(error), error)
           )
@@ -108,7 +103,8 @@ export async function moveProjectsToWslHost(
             releaseWslMoveRun(request.distro, running)
             // Committed runs settled it in `finish`; any other end leaves the window as it was.
             settleWslMoveWindowWriteHoldForCommit(migrationId, false)
-          }),
+          })
+      },
       () => pausedFocus
     )
   )
@@ -119,7 +115,7 @@ async function runMove(
   request: WslMoveRequest,
   migrationId: string,
   running: RunningWslMove,
-  onPausing: (focus: WslMoveFocusBeforePause | null, scope: WslMoveTerminalScope) => void
+  onPausing: (focus: WslMoveFocusBeforePause | null) => void = () => {}
 ): Promise<WslMoveResult> {
   const { signal } = running.controller
   const { distro } = request
@@ -151,7 +147,7 @@ async function runMove(
   deps.progress({ distro, step: 'pausing-terminals', migrationId })
   // Before the pause: sleeping the active workspace clears the focus the rewrite moves to the host.
   const focusBeforePause = deps.sessionFocus()
-  onPausing(wslMoveFocusInScope(focusBeforePause, scope.workspaceIds), scope)
+  onPausing(wslMoveFocusInScope(focusBeforePause, scope.workspaceIds))
   const paused = await pauseWslMoveScope(deps, scope, request.sleptPanes)
   if ('outcome' in paused) {
     return paused

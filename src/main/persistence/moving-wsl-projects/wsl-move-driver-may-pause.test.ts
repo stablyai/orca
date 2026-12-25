@@ -35,7 +35,6 @@ function depsWith(mayPause?: () => boolean): WslMoveDriverDeps {
     newMigrationId: () => 'move-1',
     now: () => new Date(0),
     progress: () => {},
-    listPanes: () => [],
     sessionFocus: () => ({
       activeWorktreeId: null,
       activeWorkspaceKey: null,
