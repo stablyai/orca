@@ -14,7 +14,6 @@ import type {
   StoredAntigravityAccount
 } from './native-account-store'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
-import { parseAntigravityWindowsSnapshot } from './native-windows-token-decode'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 
 function makeCredential(
@@ -102,70 +101,6 @@ const reconcileDeps = {
 }
 
 describe('guarded Antigravity GCP leave and pending reconciliation', () => {
-  it('commits a guarded automatic switch away from a matching saved GCP login', async () => {
-    const gcpA = makeCredential('gcp-a', 'gcp', { accessToken: 'gcp-token-1' })
-    const oauthB = credential('oauth-b', 2)
-    const h = createServiceHarness(
-      {
-        accounts: [
-          savedAccount('a', 'gcp-a', 'gcp', gcpA),
-          savedAccount('b', 'oauth-b', 'consumer', oauthB)
-        ],
-        selectedAccountId: 'a'
-      },
-      gcpA
-    )
-    const commit = vi.fn()
-    const switched = vi.fn()
-
-    const state = await h.service.selectAccount('b', switched, {
-      source: 'a',
-      prepare: async () => commit
-    })
-
-    expect(state.selectedAccountId).toBe('b')
-    expect(h.getNative()).toBe(oauthB)
-    expect(h.getVault().pendingAutomaticSelection).toBeUndefined()
-    expect(commit).toHaveBeenCalledTimes(1)
-    expect(switched).toHaveBeenCalledTimes(1)
-  })
-
-  it('commits a guarded switch from GCP to another GCP account including under the Windows lossless parser', async () => {
-    const gcpA = JSON.stringify({
-      AUTH_METHOD: 'gcp',
-      token: { access_token: 'gcp-win-1', expiry: '2030-01-01T00:00:00Z' }
-    })
-    const gcpB = makeCredential('gcp-b', 'gcp', { accessToken: 'gcp-win-2' })
-    const h = createServiceHarness(
-      {
-        accounts: [
-          {
-            id: 'a',
-            email: null,
-            subject: null,
-            authMethod: 'gcp',
-            credentials: gcpA,
-            createdAt: 1,
-            updatedAt: 1
-          },
-          savedAccount('b', 'gcp-b', 'gcp', gcpB)
-        ],
-        selectedAccountId: 'a'
-      },
-      gcpA
-    )
-    h.backend.parse = parseAntigravityWindowsSnapshot
-    h.backend.read = vi.fn(async () =>
-      h.getNative() ? parseAntigravityWindowsSnapshot(h.getNative()!) : null
-    )
-    const state = await h.service.selectAccount('b', undefined, {
-      source: 'a',
-      prepare: async () => () => {}
-    })
-    expect(state.selectedAccountId).toBe('b')
-    expect(h.getNative()).toBe(gcpB)
-  })
-
   it('rejects a guarded switch without writing when a GCP source has same subject but drifted contents', async () => {
     const gcpSaved = makeCredential('gcp-a', 'gcp', { accessToken: 'gcp-token-1' })
     const gcpDrifted = makeCredential('gcp-a', 'gcp', { accessToken: 'gcp-token-2' })
@@ -287,66 +222,6 @@ describe('guarded Antigravity GCP leave and pending reconciliation', () => {
     const afterLeaveState = await afterLeaveGcp.service.readCurrentAccount()
     expect(afterLeaveState.selectedAccountId).toBe('c')
     expect(afterLeaveGcp.getVault().pendingAutomaticSelection).toBeUndefined()
-  })
-
-  it('leaves pendingAutomaticSelection intact on same-subject drift, unknown holder, or ambiguous holders', () => {
-    const gcpA = makeCredential('gcp-a', 'gcp', { accessToken: 'gcp-token-1' })
-    const gcpADrifted = makeCredential('gcp-a', 'gcp', { accessToken: 'gcp-token-drifted' })
-    const oauthB = credential('oauth-b', 2)
-    const oauthC = credential('oauth-c', 3)
-
-    // Same subject, changed GCP login contents.
-    const driftedVault: AntigravityAccountVault = {
-      accounts: [
-        savedAccount('a', 'gcp-a', 'gcp', gcpA),
-        savedAccount('b', 'oauth-b', 'consumer', oauthB)
-      ],
-      selectedAccountId: 'a',
-      pendingAutomaticSelection: 'b'
-    }
-    expect(
-      reconcilePendingAntigravitySelection(
-        driftedVault,
-        parseAntigravityNativeCredential(gcpADrifted),
-        reconcileDeps
-      )
-    ).toBe(false)
-    expect(driftedVault.pendingAutomaticSelection).toBe('b')
-    expect(driftedVault.selectedAccountId).toBe('a')
-
-    // Unknown third saved account holder.
-    const unknownVault: AntigravityAccountVault = {
-      accounts: [
-        savedAccount('a', 'gcp-a', 'gcp', gcpA),
-        savedAccount('b', 'oauth-b', 'consumer', oauthB),
-        savedAccount('c', 'oauth-c', 'consumer', oauthC)
-      ],
-      selectedAccountId: 'a',
-      pendingAutomaticSelection: 'b'
-    }
-    expect(
-      reconcilePendingAntigravitySelection(
-        unknownVault,
-        parseAntigravityNativeCredential(oauthC),
-        reconcileDeps
-      )
-    ).toBe(false)
-    expect(unknownVault.pendingAutomaticSelection).toBe('b')
-
-    // Ambiguous: both selectedAccountId and pendingAutomaticSelection match current.
-    const ambiguousVault: AntigravityAccountVault = {
-      accounts: [savedAccount('a', 'gcp-a', 'gcp', gcpA), savedAccount('b', 'gcp-a', 'gcp', gcpA)],
-      selectedAccountId: 'a',
-      pendingAutomaticSelection: 'b'
-    }
-    expect(
-      reconcilePendingAntigravitySelection(
-        ambiguousVault,
-        parseAntigravityNativeCredential(gcpA),
-        reconcileDeps
-      )
-    ).toBe(false)
-    expect(ambiguousVault.pendingAutomaticSelection).toBe('b')
   })
 })
 

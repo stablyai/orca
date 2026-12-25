@@ -1,6 +1,7 @@
 import { GIT_CHECK_IGNORE_RPC_PATH_LIMIT } from '../../git/paths/git-check-ignore-stdio'
 import { isGitHistoryRefName } from '../../git/history/git-history-revisions'
 import { z } from 'zod'
+import { ClientWriteId } from '../rpc-param-primitives'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 import { CONFLICT_RESOLUTIONS } from '../../source-control/listing/source-control-entry-actions'
@@ -25,7 +26,7 @@ export const GitStatusParams = lazyZodSchema(() =>
     reuseLineStats: z.boolean().optional(),
     // Shape is re-validated host-side before it reaches a git argv.
     branchLineTotalMergeBase: z.string().optional(),
-    /** A user act (switching here, Retry) that may start a stopped WSL distro (E9). */
+    /** A user act (switching here, Retry) that may start a stopped WSL distro. */
     wakeWslDistro: z.boolean().optional()
   })
 )
@@ -203,6 +204,7 @@ export const GitCommit = lazyZodSchema(() =>
     message: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(z.string().min(1, 'Missing commit message'))
+      .pipe(z.string().min(1, 'Missing commit message')),
+    clientWriteId: ClientWriteId.optional()
   })
 )

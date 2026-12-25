@@ -4,7 +4,6 @@ import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace
 import { forgetDiffCommentFailureOwners } from '../../diff-comments/diff-comment-failure-owners'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
 import { removeWorktreeVisitEntries } from '@/lib/workspace/activation/worktree-visit-recency'
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
@@ -17,10 +16,12 @@ import {
   noticeRemovedUnsavedFiles,
   type ConfirmedUnsavedDiscards
 } from './removed-workspace-unsaved-files'
+import { dropKeptLateEdits } from '../../editor/buffers/editor-buffer-kept'
+import type { AppStoreSet } from '../../../types'
 
 /** Clears worktree-owned renderer state after successful removal so a reused identity cannot inherit stale preferences. */
 export function applyRemoveWorktreeSuccessState(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   worktreeId: string,
   tabIds: Set<string>,
   executionHostId?: ExecutionHostId,
@@ -64,6 +65,10 @@ export function applyRemoveWorktreeSuccessState(
     const removedActiveWorktree = s.activeWorktreeId === worktreeId
     return {
       editorBufferKeepRequest,
+      editorBufferKept: dropKeptLateEdits(
+        s.editorBufferKept,
+        (kept) => kept.worktreeId === worktreeId
+      ),
       ...removeWorkspaceUnreadState(s, [{ id: worktreeId }]),
       ...retireWorkspaceActivityStamps(s, [{ id: worktreeId }]),
       ...removeWorktreeLayout(s, {

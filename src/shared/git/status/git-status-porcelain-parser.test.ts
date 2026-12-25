@@ -11,12 +11,19 @@ describe('StatusPorcelainParser', () => {
     ])
   })
 
-  it('puts the index oid (hI) on both rows of a type-1 MM record', () => {
+  it('tracks the index mode on a staged row and the index oid on both rows', () => {
     const parser = new StatusPorcelainParser()
-    parser.update('1 MM N... 100644 100644 100644 aaaa bbbb dir/file name.ts\n', 0)
+    parser.update('1 MM N... 100644 100755 100644 aaaa bbbb dir/file name.ts\n', 0)
     parser.finish()
     expect(parser.entries).toEqual([
-      { path: 'dir/file name.ts', status: 'modified', area: 'staged', indexOid: 'bbbb' },
+      {
+        path: 'dir/file name.ts',
+        status: 'modified',
+        area: 'staged',
+        indexMode: '100755',
+        executableBitChange: 'added',
+        indexOid: 'bbbb'
+      },
       { path: 'dir/file name.ts', status: 'modified', area: 'unstaged', indexOid: 'bbbb' }
     ])
   })

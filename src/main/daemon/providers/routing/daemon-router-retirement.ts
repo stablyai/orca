@@ -1,5 +1,5 @@
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-adapter-options'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 
 export class DaemonRouterRetirement {

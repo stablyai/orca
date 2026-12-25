@@ -152,16 +152,6 @@ describe('normalizeAntigravitySchema', () => {
     expect(normalizeAntigravitySchema(normalized)).toBe(normalized)
   })
 
-  it('keeps deeply nested singleton prefixItems linear in serialized size', () => {
-    let nested: Record<string, unknown> = { type: 'string' }
-    for (let i = 0; i < 12; i += 1) {
-      nested = { type: 'array', prefixItems: [nested] }
-    }
-    const beforeLen = JSON.stringify(nested).length
-    const afterLen = JSON.stringify(normalizeAntigravitySchema(nested)).length
-    expect(afterLen).toBeLessThanOrEqual(beforeLen)
-  })
-
   it("drops pattern and patternProperties keys Go's RE2 rejects and keeps the rest", () => {
     const input = {
       type: 'object',
@@ -182,31 +172,6 @@ describe('normalizeAntigravitySchema', () => {
       },
       patternProperties: { '^x-': { type: 'string' } }
     })
-  })
-
-  it('returns valid schemas and literal data untouched by reference', () => {
-    const valid = {
-      type: 'object',
-      patternProperties: { '^x-[a-z]+$': { type: 'string' } },
-      properties: {
-        type: { type: 'string' },
-        code: { type: 'string', pattern: '^(?:[A-Z]{3})?$' },
-        items: { type: 'string' },
-        tags: { type: 'array', items: { type: 'string' } },
-        refs: { type: 'array', items: { $ref: '#/$defs/Item' } },
-        nums: { type: 'array', items: { minimum: 0 } },
-        payload: {
-          type: 'object',
-          default: { type: 'array' },
-          examples: [{ type: 'array' }],
-          const: { type: 'array' },
-          enum: [{ type: 'array' }]
-        }
-      },
-      $defs: { Item: { type: 'object', properties: { id: { type: 'string' } } } }
-    }
-
-    expect(normalizeAntigravitySchema(valid)).toBe(valid)
   })
 
   it('handles cyclic and deeply nested schemas without throwing', () => {

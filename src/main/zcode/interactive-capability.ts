@@ -14,9 +14,6 @@ import {
   type ResolveCommandOptions
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 
-/** Probe before opening a pane to avoid racing fast startup failure. version/doctor never load TUI; no-TTY launch distinguishes missing @zcode/tui from loaded UI rejecting a terminal. npm resolves the package, SEA embeds assets, bundled desktop lacks both. */
-export type { ZCodeInteractiveCapability }
-
 // Measured answers arrive under a second; timeouts mean unknown, never proven missing TUI.
 const PROBE_TIMEOUT_MS = 6_000
 
