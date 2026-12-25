@@ -24115,9 +24115,11 @@
       },
       "signInNotice": {
         "signedIn": "サインインしました。もう一度送信してください。",
+        "signedInNextAccount": "サインインしました。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
         "notSent": "送信されませんでした: {{agent}} にサインインしていません。",
         "notSignedIn": "{{agent}} にサインインしていません。",
         "notSignedInOnAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。",
+        "notSignedInNextAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
         "notSignedInOnHost": "{{host}} の {{agent}} にサインインしていません。",
         "switchedAccountNotSignedIn": "Orca はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントにはサインインしていません。",
         "opensAntigravitySettings": "設定 → AI プロバイダーアカウント → Antigravity を開きます",
