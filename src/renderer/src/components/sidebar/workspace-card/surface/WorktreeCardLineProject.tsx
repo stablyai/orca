@@ -48,7 +48,7 @@ export function WorktreeCardLineProjectName({ worktree }: LineProps): React.JSX.
       {/* As wide as the marks before the title, so the name starts under it. */}
       {display.projectBadge ? <span className="w-4 shrink-0" /> : null}
       {display.agentIcon ? (
-        <span className="w-3.5 shrink-0 in-data-line-group-agentless:hidden" />
+        <span data-worktree-card-line-agent-space="" className="w-3.5 shrink-0" />
       ) : null}
       <span className="hidden w-3 shrink-0 group-has-[button[data-ssh-target-label]]/worktree-card:w-4 group-has-[[data-ssh-target-label]]/worktree-card:block" />
       <span className="hidden w-3 shrink-0 group-has-[[data-runtime-host-mark]]/worktree-card:block" />
