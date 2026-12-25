@@ -7,6 +7,7 @@ import {
 import { workerAgentFallbackHandOff } from '../../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { LaunchedAgentExitedError } from '../../../../../../terminal/wait/launched-agent-exit-watch'
+import { isOperatorClosedTerminalError } from '../../../../../../terminal/wait/terminal-wait-results'
 import type { AwaitingWorkerStart } from './worker-start-background-readiness'
 
 /** The agent's process ended before it was ready: its launch command returned to the shell, its PTY
@@ -26,7 +27,11 @@ export function agentExitedBeforeReady(
   }
   return (
     outcome.error instanceof LaunchedAgentExitedError ||
-    readTerminalStartFailure(outcome.error) !== undefined
+    readTerminalStartFailure(outcome.error) !== undefined ||
+    // A wait that threw on the exit, as the wait branch reads it: a person's close is not the agent's.
+    (outcome.error instanceof Error &&
+      outcome.error.message === 'terminal_exited' &&
+      !isOperatorClosedTerminalError(outcome.error))
   )
 }
 

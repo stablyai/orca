@@ -11,6 +11,8 @@ type Host = Pick<
 >
 
 const HUNG_STOP_CALLER = 'bot-chat-stall'
+/** Failed Stops of one turn retried, each after another silent stretch. */
+const HUNG_STOP_MAX_FAILURES = 3
 
 export function createBotHungTurns(deps: {
   host: () => Host | null
@@ -18,6 +20,20 @@ export function createBotHungTurns(deps: {
   journal?: ChatModelWaitJournal
 }) {
   const stopped = new Map<string, HungBotTurn>()
+  const failures = new Map<string, number>()
+  /** A failed Stop leaves the turn running: try again later, a few times at most. */
+  const stopFailed = (sessionId: string, turn: HungBotTurn): void => {
+    if (stopped.get(sessionId) === turn) {
+      stopped.delete(sessionId)
+    }
+    const count = (failures.get(turn.turnItemId) ?? 0) + 1
+    failures.set(turn.turnItemId, count)
+    if (count < HUNG_STOP_MAX_FAILURES) {
+      watch.rearm(sessionId, turn)
+    } else {
+      failures.delete(turn.turnItemId)
+    }
+  }
   const hasNextAgent = (sessionId: string) =>
     deps.host()?.usageLimitContinue.fallback.hasNextAgent(sessionId) === true
   const stop = async (sessionId: string, turn: HungBotTurn): Promise<void> => {
@@ -48,8 +64,10 @@ export function createBotHungTurns(deps: {
         turnId: turn.turnId
       }
     )
-    if (!result.ok && stopped.get(sessionId) === turn) {
-      stopped.delete(sessionId)
+    if (result.ok) {
+      failures.delete(turn.turnItemId)
+    } else {
+      stopFailed(sessionId, turn)
     }
   }
   /** Moves the chat only when the Stop in force is the watchdog's: a person's Stop of the same
@@ -69,7 +87,7 @@ export function createBotHungTurns(deps: {
       watches: (sessionId) => deps.isBotChat(sessionId) && hasNextAgent(sessionId),
       hung: (sessionId, turn) => {
         void stop(sessionId, turn).catch((error: unknown) => {
-          stopped.delete(sessionId)
+          stopFailed(sessionId, turn)
           console.warn('[bots] could not stop a hung chat turn', error)
         })
       }
