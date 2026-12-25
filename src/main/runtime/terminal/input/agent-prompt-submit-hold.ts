@@ -9,8 +9,12 @@ import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection
 
 type SubmitHoldScreen = Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'>
 
-/** The pasted text; only a worker brief has a `leadLine`, typed ahead of it. */
-export type PastedAgentPrompt = { prompt: string | undefined; leadLine: string | undefined }
+/** The pasted text and any `leadLine` typed ahead of it; a Windows brief pointer has none. */
+export type PastedAgentPrompt = {
+  prompt: string | undefined
+  leadLine: string | undefined
+  workerBrief: true | undefined
+}
 
 function isPastedPromptDraft(
   draft: string | undefined,
@@ -54,7 +58,7 @@ export function readPastedPromptSubmitHold(
       return dialog
     }
   }
-  const briefShown = pasted.leadLine !== undefined && holdsPrompt && screenCaughtUp
+  const briefShown = pasted.workerBrief && holdsPrompt && screenCaughtUp
   return permission === 'none' || (permission === 'settled' && briefShown)
     ? null
     : 'agent-approval-prompt'

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
+import { buildWindowsDispatchBriefPointer } from '../../../../shared/orchestration/workers/dispatch-brief-pointer'
+import { sendAgentTurn, type TerminalTurn } from '../../orchestration/turn-delivery/send-agent-turn'
 
 const PTY = 'pty-claude'
 const BRIEF = 'one\ntwo\nthree\nfour\nfive'
@@ -16,6 +18,10 @@ const composer = (rows: string[]): string =>
 // Claude wraps the typed lead line and shows the pasted brief as its chip.
 const HELD_BRIEF = composer([ORCA_DISPATCH_PROMPT_LEAD_LINE, '[Pasted text #1 +4 lines]'])
 const HELD_PASTE = composer(['[Pasted text #1 +4 lines]'])
+const HELD_POINTER = composer([
+  'You are a worker started by Orca, the multi-agent IDE you are running in. Get your task from',
+  'Orca by running `orca orchestration brief --dispatch ctx_1`, then follow it.'
+])
 const UNKNOWN_MENU =
   '\x1b[2J\x1b[HPick how to go on with this session.\r\n\u276f 1. Yes\r\n  2. No\r\n'
 
@@ -23,11 +29,13 @@ const UNKNOWN_MENU =
 async function sendBrief(
   afterPaste: string[],
   {
-    leadLine = ORCA_DISPATCH_PROMPT_LEAD_LINE,
+    purpose = 'dispatch-preamble',
+    body = BRIEF,
     withholdSubmitOnDialog = true,
     menuBeforeEnter = false
   }: {
-    leadLine?: string | null
+    purpose?: TerminalTurn['purpose']
+    body?: string
     withholdSubmitOnDialog?: boolean
     menuBeforeEnter?: boolean
   } = {}
@@ -65,28 +73,25 @@ async function sendBrief(
   const [handle = ''] = internals.handles.keys()
   feed(`\x1b[?2004h${IDLE_TITLE}${composer([''])}`)
   await internals.headlessTerminals.get(PTY)!.writeChain
-  const send = runtime
-    .sendTerminalAgentPrompt(handle, BRIEF, {
-      inputKind: 'orchestration',
-      acceptQueued: true,
-      observationTimeoutMs: 0,
-      requestId: 'req-1',
-      leadLine: leadLine ?? undefined,
-      withholdSubmitOnDialog,
-      beforeWrite: () => {
-        if (menuBeforeEnter && writes.length > 0) {
-          // The last screen check runs before the model has applied this output.
-          const screen = internals.headlessTerminals.get(PTY)!
-          screen.writeChain = screen.writeChain.then(() => new Promise(() => {}))
-          feed(UNKNOWN_MENU)
-        }
+  const send = sendAgentTurn({
+    kind: 'terminal',
+    runtime,
+    handle,
+    turn: { purpose, body, operationId: 'req-1' },
+    withholdSubmitOnDialog,
+    beforeWrite: () => {
+      if (menuBeforeEnter && writes.length > 0) {
+        // The last screen check runs before the model has applied this output.
+        const screen = internals.headlessTerminals.get(PTY)!
+        screen.writeChain = screen.writeChain.then(() => new Promise(() => {}))
+        feed(UNKNOWN_MENU)
       }
-    })
-    .then(
-      ({ prompt }) =>
-        prompt?.submit && 'withheldFor' in prompt.submit ? prompt.submit.withheldFor : null,
-      (error: unknown) => (error instanceof Error ? error.message : error)
-    )
+    }
+  }).then(
+    ({ prompt }) =>
+      prompt?.submit && 'withheldFor' in prompt.submit ? prompt.submit.withheldFor : null,
+    (error: unknown) => (error instanceof Error ? error.message : error)
+  )
   await vi.advanceTimersByTimeAsync(60_000)
   const refusal = await send
   await runtime.onPtyExit(PTY, 0)
@@ -106,6 +111,15 @@ describe('a permission signal that settled before Enter (#79369)', () => {
       entered: true,
       refusal: null
     })
+  })
+
+  it('presses Enter once the composer shows a Windows brief pointer', async () => {
+    expect(
+      await sendBrief([BLOCKED_REPORT, IDLE_TITLE, HELD_POINTER], {
+        purpose: 'dispatch-brief-pointer',
+        body: buildWindowsDispatchBriefPointer('ctx_1')
+      })
+    ).toEqual({ entered: true, refusal: null })
   })
 
   it.each([
@@ -134,7 +148,7 @@ describe('a permission signal that settled before Enter (#79369)', () => {
   ])('keeps the strict rule for %s', async (_send, withholdSubmitOnDialog, refusal) => {
     expect(
       await sendBrief([PERMISSION_TITLE, IDLE_TITLE, HELD_PASTE], {
-        leadLine: null,
+        purpose: 'external-message',
         withholdSubmitOnDialog
       })
     ).toEqual({ entered: false, refusal })

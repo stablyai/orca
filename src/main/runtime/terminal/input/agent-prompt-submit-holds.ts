@@ -56,7 +56,11 @@ export class AgentPromptSubmitHolds {
       await write.beforeWrite()
       return { held: null, checkNow: null, screen: null }
     }
-    const pasted = { prompt: options.promptForSchedule, leadLine: options.leadLine }
+    const pasted = {
+      prompt: options.promptForSchedule,
+      leadLine: options.leadLine,
+      workerBrief: options.workerBrief
+    }
     const { held, screen } = await waitForAgentPromptPromise(
       this.read(handle, ptyId, write.permissionBaseline, pasted),
       write.signal
