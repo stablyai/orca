@@ -4,7 +4,6 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { WorkerTerminalReleaseRuntime } from '../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import { keptOpenStopRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
-import { isWorkerPane } from '../../../../orchestration/db/worker-terminal/worker-terminal-pane-resources'
 import {
   keepPaneOpen,
   paneAutoCloseState
@@ -29,12 +28,11 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     params: OrchestrationWorkerSubjectParams,
     handler: (params, { runtime }) => {
       const paneKey = resolveWorkerPaneKey(runtime, params)
-      return {
-        autoClose: paneKey
-          ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime, paneKey)
-          : null,
-        worker: paneKey ? isWorkerPane(runtime.getOrchestrationDb(), paneKey) : false
-      }
+      const autoClose = paneKey
+        ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime, paneKey)
+        : undefined
+      const worker = autoClose !== undefined && !(autoClose && 'boundTo' in autoClose)
+      return { autoClose: autoClose ?? null, worker }
     }
   }),
   defineOrchestrationMethod({
@@ -59,7 +57,7 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
           runtime.isWorkerAgentInTurn(resource) ? null : Date.now()
         )
       }
-      return { autoClose: paneAutoCloseState(db, runtime, paneKey) }
+      return { autoClose: paneAutoCloseState(db, runtime, paneKey) ?? null }
     }
   }),
   defineOrchestrationMethod({

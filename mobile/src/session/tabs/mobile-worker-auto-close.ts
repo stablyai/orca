@@ -43,7 +43,7 @@ const workerAutoCloseRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.worker-auto-close',
     method: 'orchestration.workerAutoClose',
-    acceptance: 'require-result-or-throw',
+    acceptance: 'object-result-or-null',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('worker-auto-close', workerReplySchema)
   })
@@ -61,22 +61,14 @@ const workerKeepOpenSet = bindDeferredRpcOperation(
 
 const REQUEST_OPTIONS = { timeoutMs: 5_000, budgetSpansConnect: true }
 
-function requestMobileWorkerAutoClose(
-  client: RpcClient,
-  subject: MobileWorkerSubject
-): Promise<z.infer<typeof workerReplySchema>> {
-  return workerAutoCloseRead
-    .request(client, subject, REQUEST_OPTIONS)
-    .then((reply) => workerAutoCloseRead.interpret(reply))
-}
-
 export function readMobileWorkerAutoClose(
   client: RpcClient,
   subject: MobileWorkerSubject
-): Promise<WorkerAutoCloseState | null> {
-  return requestMobileWorkerAutoClose(client, subject)
-    .then((reply) => reply.state)
-    .catch(() => null)
+): Promise<{ state: WorkerAutoCloseState | null; worker?: boolean }> {
+  return workerAutoCloseRead
+    .request(client, subject, REQUEST_OPTIONS)
+    .then((reply) => workerAutoCloseRead.interpret(reply) ?? { state: null })
+    .catch(() => ({ state: null }))
 }
 
 export function setMobileWorkerKeptOpen(
@@ -144,12 +136,10 @@ export function useMobileWorkerAutoClose(
     let worker: boolean | undefined
     return pollWorkerAutoClose(
       () =>
-        requestMobileWorkerAutoClose(client, subject)
-          .then((reply) => {
-            worker = reply.worker
-            return reply.state
-          })
-          .catch(() => null),
+        readMobileWorkerAutoClose(client, subject).then((reply) => {
+          worker = reply.worker
+          return reply.state
+        }),
       (next) => {
         const intervalMs = workerAutoClosePollIntervalMs(next)
         nextPollRef.current = {
@@ -176,14 +166,11 @@ export function useMobileWorkerAutoClose(
 
   const keepOpen = useCallback(() => {
     if (key && client && subject) {
-      const current = readPublishedWorkerAutoClose(key)
-      // A bound terminal leaves its worker instead of being kept as one.
-      publishWorkerAutoClose(
-        key,
-        current && !current.kept && current.boundTo ? null : { kept: true }
-      )
+      publishWorkerAutoClose(key, readPublishedIsWorker(key) ? { kept: true } : null)
       void setMobileWorkerKeptOpen(client, subject, true).catch(() =>
-        readMobileWorkerAutoClose(client, subject).then((next) => publishWorkerAutoClose(key, next))
+        readMobileWorkerAutoClose(client, subject).then(({ state: next }) =>
+          publishWorkerAutoClose(key, next)
+        )
       )
     }
   }, [client, key])
@@ -218,7 +205,7 @@ export function useMobileWorkerKeepOpenActions(
       return
     }
     let cancelled = false
-    void readMobileWorkerAutoClose(client, subject).then((state) => {
+    void readMobileWorkerAutoClose(client, subject).then(({ state }) => {
       if (!cancelled && state) {
         setRead({ subject, kept: state.kept })
       }

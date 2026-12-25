@@ -135,10 +135,7 @@ export function MobileSessionHeader({
     : worktreeName || t('session.header.terminalTitle', 'Terminal')
   // A bot's place line says how it's doing (Paused, Working…), as its header always has.
   const place = routeBot && botStatus ? `${routeBot.bot.name} · ${botStatus.line}` : workspace
-  const activeName =
-    active && isForkedChatTab(active.tab)
-      ? mobileForkAccessibleName(active.title, t)
-      : (active?.title ?? '')
+  const tabPlace = isWorker ? `${t('session.workerAutoClose.badge', 'Worker')} · ${place}` : place
   const leading = (
     <>
       {revealSidebar ? (
@@ -162,19 +159,12 @@ export function MobileSessionHeader({
       title={active.title}
       forked={isForkedChatTab(active.tab)}
       leading={<MobileSessionTabMark row={active} size={16} />}
-      subtitle={
-        connectionIssue
-          ? terminalSummary
-          : isWorker
-            ? `${t('session.workerAutoClose.badge', 'Worker')} · ${place}`
-            : place
-      }
+      subtitle={connectionIssue ? terminalSummary : tabPlace}
       status={connectionIssue ? statusDot : null}
-      accessibilityLabel={
-        isWorker
-          ? `${activeName}, ${t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')}`
-          : activeName
-      }
+      accessibilityLabel={[
+        isForkedChatTab(active.tab) ? mobileForkAccessibleName(active.title, t) : active.title,
+        ...(isWorker ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
+      ].join(', ')}
       onPress={press(openMenu)}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(retry)}
