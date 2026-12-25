@@ -1,4 +1,4 @@
-import type { JournalFirstSubmittedPrompt } from '../../native-chat/agent-session-journal/journal-domain-first-submitted-prompt'
+import type { JournalFirstSubmittedPrompt } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-first-submitted-prompt'
 
 export type NativeFirstMessageLookup =
   | { kind: 'found'; prompt: string; submittedAt: number }

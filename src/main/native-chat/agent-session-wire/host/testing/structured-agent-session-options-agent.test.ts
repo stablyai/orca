@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { queuedCardTurnOptions } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
-import { hasAcceptedOrdinarySubmissionAfter } from '../../../agent-session-journal/journal-sql-history-existence'
+import { hasAcceptedOrdinarySubmissionAfter } from '../../../agent-session-journal/history/journal-sql-history-existence'
 import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import {
   createQueuedMessageTestRig,

@@ -14,9 +14,9 @@ import { markUnclaimedUploadForSweep } from '../../native-chat/agent-session-att
 import { agentSessionAttachmentStoreRoot } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import type { JournalWriterCommand } from '../../native-chat/agent-session-journal/journal-writer-command'
-import type { JournalWriterPublication } from '../../native-chat/agent-session-journal/journal-writer-changes'
-import { claimJournalSqlItemInputs } from '../../native-chat/agent-session-journal/journal-sql-item-claims'
+import type { JournalWriterCommand } from '../../native-chat/agent-session-journal/writing/journal-writer-command'
+import type { JournalWriterPublication } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
+import { claimJournalSqlItemInputs } from '../../native-chat/agent-session-journal/items/journal-sql-item-claims'
 import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase

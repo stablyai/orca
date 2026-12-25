@@ -1,4 +1,4 @@
-// E9: a paired client's poll of a WSL host's status (tagged background) starts no browser-host
+// A paired client's poll of a WSL host's status (tagged background) starts no browser-host
 // lease there; that lease would hold the host awake for as long as this app runs.
 import { expect, it, vi } from 'vitest'
 import { runRelayedRequestPreflight } from './relayed-request-preflight'

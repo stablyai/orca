@@ -543,7 +543,7 @@ it('isolates throwing exit listeners across direct adapter, router fanout, and d
     expect(routedSeen1).toEqual(['pane-1', 'pane-2'])
     expect(routedSeen2).toEqual(['pane-1', 'pane-2'])
 
-    // Round 31 M4 + Round 32 L2: hostLost exits isolate per listener even when console.warn throws.
+    // hostLost exits isolate per listener even when console.warn throws.
     warnSpy.mockImplementation(() => {
       throw new Error('broken stderr')
     })

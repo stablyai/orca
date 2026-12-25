@@ -11,10 +11,7 @@ import type {
   BotToolDetails,
   BotToolContext
 } from '../../../../../shared/bot-tools'
-import type {
-  BotToolSignInFailure,
-  BotToolSignInProgress
-} from '../../../../../shared/bot-tool-sign-in'
+import type { BotToolSignInProgress } from '../../../../../shared/bot-tool-sign-in'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   createKeyedOwnedLoopbacks,
@@ -36,7 +33,8 @@ import {
   outcomes,
   resetBotToolSignInState,
   started,
-  startedKey
+  startedKey,
+  type WindowSignInFailed
 } from './bot-tool-sign-in-state'
 import {
   BotToolPasteRefused,
@@ -149,7 +147,7 @@ export async function connectBotTool(
       if (progress?.state === 'failed') {
         started.delete(key)
         outcomes.set(key, 'failed')
-        failures.set(key, progress.code)
+        failures.set(key, progress)
       }
       throw error
     })
@@ -263,7 +261,7 @@ function watchSignIn(bot: BotRef, name: string): () => void {
       started.delete(key)
       outcomes.set(key, status)
       if (progress?.state === 'failed') {
-        failures.set(key, progress.code)
+        failures.set(key, progress)
       }
       changed()
     }
@@ -286,7 +284,7 @@ export type BotToolSignInView = {
   /** How the last one from this window ended; undefined while it runs or if none did. */
   outcome: string | undefined
   /** Why Orca's own last sign-in failed; undefined if it didn't. */
-  failure: BotToolSignInFailure | 'needs-update' | undefined
+  failure: WindowSignInFailed | undefined
   /** The computer the bot runs on, for "Update Orca on …". */
   hostName: string | null
 }
