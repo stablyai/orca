@@ -2,40 +2,74 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 
 function speaks(row: NativeChatMessage): boolean {
-  const { hasText, hasImages } = deriveNativeChatRowContent(row.blocks)
-  return row.role === 'assistant' && (hasText || hasImages)
-}
-
-/** Copy and ⋯ wait for the turn to settle, then sit under its last words only: a reply no later reply
- *  outspeaks before the next message to the agent or the turn's end. Other rows keep their own. */
-export function mobileNativeChatReplyHasActions(
-  rows: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[],
-  index: number,
-  inLiveWorkingTurn: (index: number) => boolean
-): boolean {
-  // Only a reply that speaks draws them; each scan stops at the next one, so a pass over the chat is linear.
-  if (!speaks(rows[index]!)) {
-    return true
-  }
-  if (inLiveWorkingTurn(index)) {
+  if (row.role !== 'assistant') {
     return false
   }
-  for (let next = index + 1; next < rows.length; next++) {
-    if (turnKeys[next] !== turnKeys[index]) {
-      return true
-    }
-    if (rows[next]!.role === 'user') {
-      // A message you sent into the running turn (a steer) stays in its turn; the agent keeps going, so
-      // the actions wait for the turn's real last words. Without turn keys every message ends a turn.
-      if (turnKeys[index] === undefined) {
-        return true
+  const { hasText, hasImages } = deriveNativeChatRowContent(row.blocks)
+  return hasText || hasImages
+}
+
+/** Copy and ⋯ wait for each turn to settle, then sit under its last words only: a reply no later
+ *  reply outspeaks before the next turn or, without turn keys, the next user message. */
+export function mobileNativeChatReplyActionIndices(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  inLiveWorkingTurn: (index: number) => boolean
+): ReadonlySet<number> {
+  const indices = new Set<number>()
+  const seenTurns = new Set<string>()
+  let laterKeylessSpeaker = false
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const turnKey = turnKeys[index]
+    const row = rows[index]!
+    if (turnKey === undefined) {
+      if (row.role === 'user') {
+        laterKeylessSpeaker = false
+      } else if (!laterKeylessSpeaker && speaks(row)) {
+        if (!inLiveWorkingTurn(index)) {
+          indices.add(index)
+        }
+        laterKeylessSpeaker = true
       }
       continue
     }
-    if (speaks(rows[next]!)) {
-      return false
+    if (!seenTurns.has(turnKey) && speaks(row)) {
+      if (!inLiveWorkingTurn(index)) {
+        indices.add(index)
+      }
+      seenTurns.add(turnKey)
     }
   }
-  return true
+  return indices
+}
+
+/** While the agent still works, its newest reply is not the end of its work, even past its turn. */
+export function mobileNativeChatSettledReplyActions(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  inLiveWorkingTurn: (index: number) => boolean,
+  isWorking: boolean
+): ReadonlySet<number> {
+  const indices = mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn)
+  if (!isWorking) {
+    return indices
+  }
+  // We add replies from newest to oldest.
+  const [newest] = indices
+  if (newest === undefined) {
+    return indices
+  }
+  // A person's message or a newer reply after it keeps it settled.
+  for (let index = newest + 1; index < rows.length; index += 1) {
+    const row = rows[index]!
+    if (
+      row.role === 'user' ||
+      (row.role === 'assistant' && deriveNativeChatRowContent(row.blocks).hasText)
+    ) {
+      return indices
+    }
+  }
+  const settled = new Set(indices)
+  settled.delete(newest)
+  return settled
 }

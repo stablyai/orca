@@ -35,7 +35,7 @@ const NOT_THIS_SIGN_IN =
   'That address isn’t this sign-in’s return. Paste the whole address the page ended on.'
 
 type Pending = {
-  /** The device that started it (`rpcCallerOperationKey`); only it may wait, finish or cancel. */
+  /** The device that started it (`rpcCallerOperationKey`); only it may use its flow id. */
   owner: string
   flow: BotToolSignInFlow
   /** Null for a start that failed. */
@@ -131,7 +131,7 @@ export async function startBotToolSignInAttempt(
       revision: 1,
       expiresAt: now(),
       state: 'failed' as const,
-      code: failureOf(error)
+      ...failureOf(error)
     }
     attempts.set(flowId, { owner, flow, attempt: null, view, listeners: new Set() })
     setTimeout(() => attempts.delete(flowId), KEEP_SETTLED_MS).unref?.()

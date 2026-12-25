@@ -1,3 +1,4 @@
+import { allowedAgentPermission } from './agent-full-access-policy'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import type { AgentChoiceCliForm } from '../choices/agent-launch-choices'
 import type { AgentPermissionChoice } from './tui-agent-permission-choice'
@@ -7,6 +8,7 @@ import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-a
 import type { TuiAgent } from '../catalog/tui-agent'
 import { GROK_LAUNCH_SWITCHES, GROK_LAUNCH_VALUE_OPTIONS } from './grok-launch-option-names'
 import {
+  COPILOT_LAUNCH_SWITCHES,
   COPILOT_LAUNCH_VALUE_OPTIONS,
   COPILOT_PERMISSION_CARRIERS,
   COPILOT_VARIADIC
@@ -32,6 +34,7 @@ const CLAUDE_PERMISSION_OPTIONS = [
 ]
 // Zero-operand switches from Claude's CLI help; optional-value options remain uncertain.
 const CLAUDE_SWITCHES = [
+  '--allow-account-switch',
   '--allow-dangerously-skip-permissions',
   '--ax-screen-reader',
   '--bg',
@@ -60,6 +63,7 @@ const CLAUDE_SWITCHES = [
   '--restricted',
   '--safe-mode',
   '--strict-mcp-config',
+  '--tmux',
   '--verbose',
   '-v',
   '--version'
@@ -67,6 +71,7 @@ const CLAUDE_SWITCHES = [
 const EXTRA_CARRIERS: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: CLAUDE_PERMISSION_OPTIONS,
   'claude-agent-teams': CLAUDE_PERMISSION_OPTIONS,
+  openclaude: [...CLAUDE_PERMISSION_OPTIONS, '--yolo'],
   codex: ['-a', '--ask-for-approval', '-s', '--sandbox', '--yolo', '--not-so-yolo', '--full-auto'],
   grok: ['--permission-mode', '--always-approve', '--yolo', '--dangerously-skip-permissions'],
   gemini: ['--approval-mode', '-y'],
@@ -94,13 +99,16 @@ const CODEX_VALUES = [
 const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
   codex: CODEX_VALUES,
   antigravity: ['-mode'],
+  gemini: ['--approval-mode'],
   grok: GROK_LAUNCH_VALUE_OPTIONS,
   copilot: COPILOT_LAUNCH_VALUE_OPTIONS
 }
 const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: CLAUDE_SWITCHES,
   'claude-agent-teams': CLAUDE_SWITCHES,
-  grok: GROK_LAUNCH_SWITCHES
+  openclaude: [...CLAUDE_SWITCHES, '--yolo'],
+  grok: GROK_LAUNCH_SWITCHES,
+  copilot: COPILOT_LAUNCH_SWITCHES
 }
 const MODEL_VALUES = ['--model', '--effort']
 export const CLAUDE_VARIADIC = [
@@ -112,7 +120,8 @@ export const CLAUDE_VARIADIC = [
   '--add-dir',
   '--mcp-config',
   '--betas',
-  '--plugin-dir'
+  '--plugin-dir',
+  '--file'
 ]
 export const PERMISSION_LAUNCH_GRAMMARS: readonly AgentStartupShell[] = [
   'posix',
@@ -187,7 +196,7 @@ export function analyzeAgentChoiceWords(
   tokens: readonly string[],
   inventory = permissionOptionInventory(agent)
 ) {
-  const claude = agent === 'claude' || agent === 'claude-agent-teams'
+  const claude = agent === 'claude' || agent === 'claude-agent-teams' || agent === 'openclaude'
   const required = agentRequiredValueOptions(agent)
   const roles: string[] = []
   const optionIndices = new Set<number>()
@@ -225,7 +234,7 @@ export function analyzeAgentChoiceWords(
       knownValue ||
       inventory.carriers.has(name) ||
       inventory.switches.has(name) ||
-      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen'].includes(name))
+      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen', '--no-daemon'].includes(name))
     roles[index] = uncertain || !known ? 'uncertain' : `option:${name}`
     if (!uncertain && known) {
       optionIndices.add(index)
@@ -298,5 +307,5 @@ export function agentPermissionArgsForLaunch(
     ? ''
     : agentArgsSetPermission(agent, text)
       ? null
-      : agentPermissionArgs(agent, choice)
+      : agentPermissionArgs(agent, allowedAgentPermission(choice))
 }

@@ -58,9 +58,9 @@ export function GeneralConfirmationsSection({
         updateSettings({ skipDeleteArtifactConfirm: !settings.skipDeleteArtifactConfirm })
     },
     {
-      ...entries.forcePush,
-      checked: !settings.skipForcePushConfirm,
-      onChange: () => updateSettings({ skipForcePushConfirm: !settings.skipForcePushConfirm })
+      ...entries.phone,
+      checked: !settings.skipRemovePhoneConfirm,
+      onChange: () => updateSettings({ skipRemovePhoneConfirm: !settings.skipRemovePhoneConfirm })
     }
   ].filter((row) => matchesSettingsSearch(query, row))
   if (rows.length === 0) {

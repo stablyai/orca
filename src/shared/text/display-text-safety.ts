@@ -12,9 +12,12 @@ export function stripUnsafeDisplayCharacters(value: string): string {
   return value.replace(UNSAFE_DISPLAY_CHARACTERS, '')
 }
 
+// \s omits U+0085 (NEL), which would otherwise be stripped as a control and join words.
+const LINE_SPACE_RUNS = /[\s\u0085]+/g
+
 /** One line of plain text from another machine: breaks become spaces, hiding characters go. */
 export function toSafeDisplayLine(value: string): string {
-  return stripUnsafeDisplayCharacters(value.replace(/\s+/g, ' ')).trim()
+  return stripUnsafeDisplayCharacters(value.replace(LINE_SPACE_RUNS, ' ')).trim()
 }
 
 const UNSAFE_BLOCK_CHARACTERS = new RegExp(`(?![\\n\\t])${UNSAFE_DISPLAY_CHARACTER.source}`, 'gu')

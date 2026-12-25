@@ -1,12 +1,12 @@
 import type { AppState } from '@/store/types'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import {
   getLiveTabIdToWorktreeId,
   getTabIdToWorktreeId
 } from '../activity/worktree-agent-row-selectors'
-import { liveEntryWorktreeId } from '../activity/worktree-agent-live-index-patch'
+import { liveEntryWorktreeId } from '@/store/slices/agent-status/projection/worktree-agent-live-index-patch'
 import { createFreshnessDeadlines, forEachPaneDisplayer } from './worktree-card-slot-pane-index'
 import { selectWorktreeAgentOrchestrationIndex } from '../activity/worktree-agent-orchestration-index'
 import {

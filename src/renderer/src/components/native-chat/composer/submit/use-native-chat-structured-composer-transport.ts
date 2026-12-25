@@ -161,6 +161,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           ? {
               open: () =>
                 openNativeChatAccountUsageModal({
+                  provider: props.agent,
                   sessionId: props.sessionId,
                   target: props.target
                 })

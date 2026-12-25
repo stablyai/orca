@@ -2,7 +2,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useMemo } from 'react'
-import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
+import { useBotGroupTurnRows } from './groups/use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,8 +10,9 @@ import { NativeChatWorkingStatus } from '../native-chat/conversation/turns/Nativ
 import type { NativeChatTranscriptRowContext } from '../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../native-chat/viewport/virtualization/NativeChatTranscriptItems'
 import { desktopStructuredTranscript } from '../native-chat/conversation/projection/structured-agent-session-message-projection'
+import { createBotGroupTurnSlots } from './groups/bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../native-chat/conversation/slots/native-chat-transcript-slots'
-import { useNativeChatSubagentScope } from '../native-chat/subagents/use-native-chat-subagent-scope'
+import { useNativeChatSubagentView } from '../native-chat/subagents/use-native-chat-subagent-scope'
 import {
   closeNativeChatSubagentOnEscape,
   noteNativeChatSubagentParent,
@@ -19,8 +20,8 @@ import {
   useNativeChatOpenSubagent,
   type NativeChatSubagentView
 } from '../native-chat/subagents/native-chat-open-subagent'
-import { useBotAvatarLook } from './bot-avatar-image'
-import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
+import { useBotAvatarLook } from './avatars/bot-avatar-image'
+import { botFallback } from '../../../../shared/bots/avatars/bot-avatar-fallback'
 import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
@@ -30,7 +31,7 @@ import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
-import type { BotGroupSession } from './BotGroupSessionReader'
+import type { BotGroupSession } from './groups/BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 import { BotGroupTranscriptOwner, type useBotGroupFileContexts } from './BotGroupTranscriptOwner'
@@ -44,11 +45,12 @@ import { NativeChatBotAnswerContext } from '../native-chat/messages/rows/native-
 import { NativeChatReplyBotContext } from '../native-chat/composer/reply/native-chat-reply-context'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
-import type { BotGroupRoomLinks } from './use-bot-group-room-links'
+import type { BotGroupRoomLinks } from './groups/use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
-import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
-import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { isQuietBotGroupWake } from '../../../../shared/bots/groups/bot-group-quiet-wake'
+import { BotGroupLimitLine } from './groups/BotGroupLimitLine'
+import { BotGroupPeerRequestLine } from './groups/BotGroupPeerRequestLine'
 const noItems: never[] = []
 
 type BotGroupTurnProps = {
@@ -99,6 +101,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   line,
   detached,
   journalItems,
+  openerKeepsTurn,
+  workingElsewhere,
   submissions,
   queued,
   roster,
@@ -111,13 +115,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   roomRows,
   tabId,
   isVisible
-}: BotGroupTurnProps & {
-  journalItems: ReturnType<typeof readBotGroupDisplayTurn>['journalItems']
-  submissions: BotGroupSession['submissions']
-  queued?: boolean
-  roster?: BotGroupSession['subagentRoster']
-  actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
-}): React.JSX.Element | null {
+}: BotGroupTurnProps &
+  ReturnType<typeof readBotGroupDisplayTurn> & {
+    submissions: BotGroupSession['submissions']
+    queued?: boolean
+    roster?: BotGroupSession['subagentRoster']
+    actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
+  }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
   const bot = useMemo(
@@ -217,14 +221,12 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     }),
     [openId, subagentKey]
   )
-  const scope = useNativeChatSubagentScope({
+  const scope = useNativeChatSubagentView({
     view: subagentView,
     conversation: messages,
     subagentRows: projected.subagentRows,
     roster,
     journalItems: items,
-    journalSubmissions: submissions,
-    latestTurn: undefined,
     isWorking: working
   })
   useBotGroupTranscriptRows(roomRows, turn.operationId, quiet ? noItems : scope.messages, replyBot)
@@ -266,11 +268,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       subagentHeads
     ]
   )
-  // The turn's own header line draws its status; its rows must not draw it again.
-  const rows = useMemo(
-    () => slots.map((slot) => (slot.kind === 'message' ? { ...slot, status: undefined } : slot)),
-    [slots]
-  )
+  const projectRows = useMemo(() => createBotGroupTurnSlots(), [])
+  const rows = useMemo(() => projectRows(slots), [projectRows, slots])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
   const openFileLink = useNativeChatFileLinkClick(
     files?.fileLinkContext ?? null,
@@ -331,6 +330,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   if (quiet) {
     return null
   }
+  if (openerKeepsTurn && (!working || workingElsewhere)) {
+    return line ? <BotGroupPeerRequestLine message={line} /> : null
+  }
   return (
     <BotGroupTranscriptOwner
       context={files}
@@ -339,7 +341,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       isVisible={isVisible}
     >
       {line ? <BotGroupPeerRequestLine message={line} /> : null}
-      {/* File links open on the member's host; room links go to the room. */}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
@@ -400,6 +401,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               <NativeChatTranscriptRowStack slots={rows} context={context} />
             </NativeChatReplyBotContext>
           </NativeChatBotAnswerContext>
+          <BotGroupLimitLine hostId={hostId} sessionId={turn.sessionId} items={items} />
         </section>
       </NativeChatLinkProviders>
     </BotGroupTranscriptOwner>

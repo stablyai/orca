@@ -12,7 +12,7 @@ export async function stopStructuredDispatch(
   dispatchId: string,
   structured: StructuredWorkerIdentity
 ): Promise<WorkerStopReceipt> {
-  const stop = await stopStructuredWorker(structured, runtime)
+  const stop = await stopStructuredWorker(structured, runtime, { evictedBy: 'worker-stop' })
   if (!stop.stopped && stop.whenStartEnds) {
     // Its agent is still starting: the stop stays pending until that start ends, never blocking here.
     void stop.whenStartEnds.then((stopped) =>

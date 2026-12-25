@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 import { EDITOR_PARK_SCOPE_ATTR } from '@/components/diff-comments/active-diff-comment-drafts'
-import { LandingChooser } from './SplitPaneLanding'
+import { LandingChooser } from './LandingChooser'
 
 /** The split chooser as a dialog: each pick opens as a new tab in the group the shortcut came from. */
 export default function NewTabChooserDialog(): React.JSX.Element {

@@ -1,5 +1,5 @@
-import { botQueueFollowUps } from '../../shared/bots/bot-follow-up-behavior'
-import { botGroupTurnOperation } from '../../shared/bots/bot-group-journal'
+import { botQueueFollowUps } from '../../shared/bots/settings/bot-follow-up-behavior'
+import { botGroupTurnOperation } from '../../shared/bots/bot-group-turn-operations'
 import {
   isBotGroupPersonPost,
   type BotGroupTakesOver
@@ -55,6 +55,7 @@ async function personTurnToJoin(
 ): Promise<string | undefined> {
   if (
     run ||
+    message.command ||
     !isBotGroupPersonPost(message) ||
     (message.followUps ? message.followUps === 'queue' : queuesFollowUps(groups))
   ) {

@@ -1,4 +1,5 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isUnstoppedPtyRemovalError,
@@ -8,6 +9,7 @@ import {
   WORKTREE_TEARDOWN_TIMEOUT_PREFIX
 } from '../../../../shared/worktree/removal/removal'
 import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { settleBeforeDeadline } from './settle-before-deadline'
 import { sweepNotebookKernelsForWorktree } from './notebook-kernel-worktree-teardown'
 import {
@@ -31,7 +33,6 @@ import {
   type WorktreeSweepTracker
 } from './forced-sweep-settlement'
 import {
-  describeError,
   describeFailedPtySweep,
   describeUnstoppedPtys,
   resolveUnstoppedPtyVerdict
@@ -42,6 +43,7 @@ export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime &
 
 export type WorktreeTeardownDeps = {
   runtime?: WorktreeTeardownRuntime
+  stopPty?: WorktreeTerminalStopOptions['stopPty']
   /** Authoritative id for callers whose selector no longer resolves (orphaned workspace). */
   resolvedWorktreeId?: string
   /** SSH connection owning `resolvedWorktreeId`; prevents same-id cross-host graph matches. */
@@ -104,6 +106,9 @@ export async function killAllProcessesForWorktree(
         if (stopped) {
           return { stopped: true, owner: false }
         }
+        if (deps.stopPty) {
+          return deps.stopPty(ptyId, stop)
+        }
         const didStop = await stop()
         return { stopped: didStop, owner: didStop }
       })
@@ -124,12 +129,13 @@ export async function killAllProcessesForWorktree(
             deadline,
             stopPty,
             ...(deps.resolvedWorktreeId ? { resolvedWorktreeId: deps.resolvedWorktreeId } : {}),
-            ...(deps.resolvedConnectionId
-              ? { resolvedConnectionId: deps.resolvedConnectionId }
-              : {}),
+            // A resolved local workspace must not match same-id terminals on other hosts.
             ...(deps.resolvedRuntimeEnvironmentId
               ? { resolvedRuntimeEnvironmentId: deps.resolvedRuntimeEnvironmentId }
-              : {})
+              : {
+                  resolvedConnectionId:
+                    deps.resolvedConnectionId ?? (deps.resolvedWorktreeId ? null : undefined)
+                })
           })
         ),
         { stopped: 0 },
@@ -216,7 +222,7 @@ export async function killAllProcessesForWorktree(
         await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
       }
       // Wrap provider wording so the desktop can offer Force Delete; preserve the original cause (#11960).
-      throw deps.requirePhysicalStop && !isUnstoppedPtyRemovalError(describeError(error))
+      throw deps.requirePhysicalStop && !isUnstoppedPtyRemovalError(errorMessage(error))
         ? new Error(
             `${describeFailedPtySweep(worktreeId, error)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`,
             { cause: error }

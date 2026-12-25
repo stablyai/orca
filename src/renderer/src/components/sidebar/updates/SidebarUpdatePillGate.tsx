@@ -10,12 +10,20 @@ const SidebarUpdatePill = lazy(() =>
 
 export const SidebarUpdatePillGate = React.memo(function SidebarUpdatePillGate() {
   const show = useAppStoreFields(
-    ['updateStatus', 'dismissedUpdateVersion', 'updateUserInitiatedCycle'],
+    ['updateStatus', 'dismissedUpdateVersion', 'updateUserInitiatedCycle', 'updateSettingsRun'],
     ({
       updateStatus: status,
       dismissedUpdateVersion: dismissed,
-      updateUserInitiatedCycle: initiated
-    }) => !!classifyAppKind(status, dismissed, initiated, isPairedWebClientWindow())
+      updateUserInitiatedCycle: initiated,
+      updateSettingsRun: settingsRun
+    }) =>
+      !!classifyAppKind(
+        status,
+        dismissed,
+        initiated,
+        isPairedWebClientWindow(),
+        settingsRun !== null
+      )
   )
   return show ? (
     <Suspense fallback={null}>

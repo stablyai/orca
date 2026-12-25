@@ -38,6 +38,9 @@ export function GeneratedUrlRow({
         >
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         </Button>
+        <span role="status" className="sr-only">
+          {copied && t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')}
+        </span>
       </div>
     </div>
   )

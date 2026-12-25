@@ -1,32 +1,48 @@
 // Syncs a bot's default agent and launch options when the owner's Home Chat switches harness.
+import type { ConfiguredChatPermission } from '../../shared/agent-launch/permissions/agent-chat-switch-permission'
+import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  hasTypedAgentPermission,
+  resolveAgentPermission
+} from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
-import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/bot-launch'
+import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/chats/bot-launch'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { ProviderSwitchSource } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
+import type {
+  ProviderSwitchSource,
+  ProviderSwitchedHook
+} from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
+import {
+  configuredChatPermissionMode,
+  type NewChatPermissionSettings
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
+  platform?: NodeJS.Platform
 }
 
 export function createBotProviderSwitchSync(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
+    onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
-  return async (
+  const sync: ProviderSwitchedHook = async (
     record: AgentSessionRecord,
     _previousProvider?: string,
     typedBy?: AgentJournalMessageItem['typedBy'],
     source?: ProviderSwitchSource
   ): Promise<void> => {
+    deps.onSessionObserved?.(record)
     const bot = deps.botOfRecord(record)
     if (!bot || !isBotAgent(record.provider)) {
       return
@@ -62,11 +78,33 @@ export function createBotProviderSwitchSync(
       { sessionId: record.sessionId, agent: record.provider },
       { agent: record.provider, launch }
     )
-    await linkBotOwnSkills(botHomeFolder(updated), { agent: record.provider }).catch(
-      (error: unknown) => {
-        console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
-      }
+    await linkBotOwnSkills(botHomeFolder(updated), {
+      agent: record.provider,
+      ...(deps.platform ? { platform: deps.platform } : {})
+    }).catch((error: unknown) => {
+      console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
+    })
+  }
+  sync.isOwnerHomeSwitch = (r, t, tb) => {
+    const b = deps.botOfRecord(r)
+    const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    const other =
+      tb && tb.by !== 'host' && (tb.own === false || (tb.own !== true && !!b?.shares?.length))
+    return Boolean(
+      b && isBotAgent(t) && !other && botHomeOfSession(b, r.sessionId, rootOf) === 'owner'
     )
+  }
+  return sync
+}
+
+export function botDefaultTarget(
+  bot: Pick<Bot, 'agent' | 'launch'>,
+  settings: Parameters<typeof botEffectiveLaunchOptions>[0]
+): StructuredAgentSessionTargetSelection {
+  const options = botEffectiveLaunchOptions(settings, bot)
+  return {
+    agent: bot.agent,
+    ...(Object.keys(options).length > 0 ? { options } : {})
   }
 }
 
@@ -82,7 +120,8 @@ export function createBotDefaultTargetResolver(
       !bot ||
       bot.chatAgent === undefined ||
       bot.chatAgent !== record.provider ||
-      bot.chatAgent === bot.agent
+      bot.chatAgent === bot.agent ||
+      record.defaultSwitchDismissedAt !== undefined
     ) {
       return undefined
     }
@@ -90,10 +129,25 @@ export function createBotDefaultTargetResolver(
     if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
       return undefined
     }
-    const options = botEffectiveLaunchOptions(deps.getSettings(), bot)
+    return botDefaultTarget(bot, deps.getSettings())
+  }
+}
+
+/** As a new chat of this bot or app starts: the bot's pinned Permissions, else the Settings default. */
+export function createConfiguredPermissionMode(deps: {
+  botOfRecord: (record: AgentSessionRecord) => Bot | null
+  getSettings: () => NewChatPermissionSettings
+}) {
+  return (agent: string, record: AgentSessionRecord): ConfiguredChatPermission => {
+    const settings = deps.getSettings()
+    const pinned = deps.botOfRecord(record)?.permissionMode
     return {
-      agent: bot.agent,
-      ...(Object.keys(options).length > 0 ? { options } : {})
+      mode: configuredChatPermissionMode(agent, pinned, settings),
+      agentOverride:
+        !pinned &&
+        isTuiAgent(agent) &&
+        hasTypedAgentPermission(settings) &&
+        resolveAgentPermission(agent, settings).source === 'agent'
     }
   }
 }
@@ -102,11 +156,13 @@ export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
-    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & NewChatPermissionSettings
+    onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
   return {
     onProviderSwitched: createBotProviderSwitchSync(deps),
-    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps)
+    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps),
+    configuredPermissionMode: createConfiguredPermissionMode(deps)
   }
 }

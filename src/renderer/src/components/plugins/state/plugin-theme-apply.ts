@@ -9,8 +9,8 @@ import {
 } from '../../../../../shared/terminal-themes/terminal-color-overrides'
 import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
 import { BUILTIN_TERMINAL_THEME_NAMES } from '@/lib/terminal/appearance/terminal-theme'
-import { disambiguatedPluginContentLabels } from '../presentation/plugin-name-disambiguation'
-import type { PluginContentLabelItem } from '../presentation/plugin-name-disambiguation'
+import { disambiguatedPluginContentLabels } from '@/lib/plugins/plugin-name-disambiguation'
+import type { PluginContentLabelItem } from '@/lib/plugins/plugin-name-disambiguation'
 import { useAppStore } from '@/store/index'
 import { showThemeAppliedToast } from './plugin-action-toast'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
@@ -29,6 +29,20 @@ export function isPluginAppThemeSelected(
   return (
     (theme.base === 'dark' ? settings.pluginAppThemeDark : settings.pluginAppThemeLight) ===
     theme.id
+  )
+}
+
+export function pluginTerminalFor(
+  theme: PluginThemeRegistration,
+  terminals: readonly PluginTerminalThemeRegistration[]
+): PluginTerminalThemeRegistration | null {
+  const own = terminals.filter(
+    (terminal) =>
+      terminal.pluginKey === theme.pluginKey &&
+      (terminal.mode === theme.base || terminal.mode === 'unknown')
+  )
+  return (
+    own.find((terminal) => terminal.label === theme.label) ?? (own.length === 1 ? own[0] : null)
   )
 }
 

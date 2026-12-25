@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type CodexAccountAddTarget = {
+  copyLink?: boolean
   runtime?: 'host' | 'wsl'
   wslDistro?: string | null
 }
@@ -25,6 +26,10 @@ export type CodexAccountReauthenticateOptions = {
 
 export type CodexAccountServiceLifecycle = {
   onHostSystemDefaultSelected?: () => void
+  onAccountReauthenticated?: (account: {
+    accountId: string
+    codexHome: string
+  }) => Promise<void> | void
 }
 
 export type ManagedCodexHomeLocation = {

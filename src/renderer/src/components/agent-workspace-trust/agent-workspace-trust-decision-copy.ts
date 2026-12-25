@@ -7,7 +7,7 @@ export const agentWorkspaceTrustDecisionCopy = {
   letAgentsAsk: () =>
     translate('auto.components.agent-workspace-trust-decision.let-agents-ask', 'Let agents ask'),
   settingTitle: () =>
-    translate('auto.components.agent-workspace-trust-decision.setting-title', 'Agent Folder Trust'),
+    translate('auto.components.agent-workspace-trust-decision.setting-title', 'Agent folder trust'),
   settingDescription: () =>
     translate(
       'auto.components.agent-workspace-trust-decision.setting-description',

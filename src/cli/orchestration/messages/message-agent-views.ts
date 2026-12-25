@@ -5,7 +5,7 @@ import {
   type OrchestrationCheckOutput,
   type OrchestrationMessageSummary
 } from '../../../shared/orchestration/mailbox/orchestration-check-output'
-import { formatBotItemReportHint } from '../../../shared/bots/bot-item-report-hint'
+import { formatBotItemReportHint } from '../../../shared/bots/items/bot-item-report-hint'
 import { formatReportFollowUpLine } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { formatFieldPairs, orchestrationCliName, type OrchestrationAgentView } from '../agent-view'
@@ -22,6 +22,8 @@ export type MessageView = {
   priority?: string
   readOnly?: true
   handled?: boolean
+  questionStatus?: 'pending' | 'answered' | 'closed'
+  askerTold?: 'unanswered' | 'dropped'
   /** What to do after a finished task's report, with its command; the runtime chooses it. */
   followUp?: string
   /** The open item a finished worker was started for, and how to update it. */
@@ -50,6 +52,8 @@ export function toMessageView(
       ? { readOnly: true as const }
       : {}),
     ...(options.recipient && message.read !== undefined ? { handled: message.read === 1 } : {}),
+    ...(message.question_status ? { questionStatus: message.question_status } : {}),
+    ...(message.question_told ? { askerTold: message.question_told } : {}),
     ...(message.follow_up && !isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
       ? { followUp: formatReportFollowUpLine(message.follow_up, orchestrationCliName()) }
       : {}),
@@ -100,7 +104,9 @@ export function formatMessageViewText(view: MessageView, actionLine?: string): s
       ? `[${view.priority.toUpperCase()}]`
       : '',
     view.readOnly ? '[legacy, read-only]' : '',
-    view.handled === false ? '[unhandled]' : ''
+    view.handled === false ? '[unhandled]' : '',
+    view.questionStatus ? `[${view.questionStatus}]` : '',
+    view.askerTold ? `[asker told: ${view.askerTold}]` : ''
   ].filter(Boolean)
   const lines = [
     `${view.id} ${view.type} from ${view.from}${view.to ? ` to ${view.to}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`

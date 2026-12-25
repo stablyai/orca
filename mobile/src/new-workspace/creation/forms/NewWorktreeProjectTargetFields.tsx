@@ -69,7 +69,7 @@ export function NewWorktreeProjectTargetFields({
           onPress={onOpenRunTarget}
           accessibilityLabel={`${runOnTitle}, ${runTargetValue}`}
         />
-        {repoSelection.pending || repoSelection.error || repoSelection.rows.length > 0 ? (
+        {repoSelection.available || repoSelection.rows.length > 0 ? (
           <WorkspaceRepoPicker
             disabled={creating}
             key={repoSelection.scope}

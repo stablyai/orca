@@ -11,6 +11,7 @@ import type {
   ManagedDataAccountSummary,
   ManagedDataAccountsState
 } from '../../../../../../shared/agent-accounts/managed-account-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -24,9 +25,8 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { AccountCard } from '../account-card'
+import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
-
-type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
 
 function accountSearchText(account: ManagedDataAccountSummary): string {
   return [account.label, ...account.integrations].join(' ')
@@ -34,10 +34,13 @@ function accountSearchText(account: ManagedDataAccountSummary): string {
 
 export function ManagedDataAccountsSection({
   provider,
-  target
+  target,
+  pausedAccounts
 }: {
   provider: ManagedDataAccountProvider
   target: RuntimeClientTarget
+  /** Present only while automatic switching is on for this owner. */
+  pausedAccounts?: AccountsPanePaused
 }): React.JSX.Element {
   const t = useTranslate()
   const name =
@@ -61,7 +64,7 @@ export function ManagedDataAccountsSection({
     const requestTarget: RuntimeClientTarget = environmentId
       ? { kind: 'environment', environmentId }
       : { kind: 'local' }
-    void callRuntimeRpc<Snapshot>(requestTarget, 'accounts.listData', undefined, {
+    void callRuntimeRpc(requestTarget, 'accounts.listData', undefined, {
       signal: controller.signal
     })
       .then((snapshot) => {
@@ -71,7 +74,7 @@ export function ManagedDataAccountsSection({
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : String(cause))
+          setError(errorMessage(cause))
         }
       })
     return () => controller.abort()
@@ -81,10 +84,10 @@ export function ManagedDataAccountsSection({
     setPending('refresh')
     setError(null)
     try {
-      const snapshot = await callRuntimeRpc<Snapshot>(target, 'accounts.listData')
+      const snapshot = await callRuntimeRpc(target, 'accounts.listData')
       setState(snapshot[provider] ?? null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(errorMessage(cause))
     } finally {
       setPending(null)
     }
@@ -95,13 +98,13 @@ export function ManagedDataAccountsSection({
     setError(null)
     try {
       setState(
-        await callRuntimeRpc<ManagedDataAccountsState>(target, `accounts.${action}Data`, {
+        await callRuntimeRpc(target, `accounts.${action}Data`, {
           provider,
           accountId
         })
       )
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(errorMessage(cause))
     } finally {
       setPending(null)
     }
@@ -144,7 +147,7 @@ export function ManagedDataAccountsSection({
             <p>
               {t(
                 'accounts.managedData.description',
-                'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
+                'Run this command on the Orca host. Your choice applies to new explicit launches there. Direct SSH relay and Windows-hosted WSL launches use their own credentials.'
               )}
             </p>
             {!state && !error && (
@@ -225,6 +228,7 @@ export function ManagedDataAccountsSection({
               title={account.label}
               label={label}
               active={isActive}
+              paused={pausedAccounts?.isPaused(provider, account.id) === true}
               detail={integrations || undefined}
               onSelect={() => void mutate('select', account.id)}
               selecting={selecting === account.id}

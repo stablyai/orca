@@ -5,7 +5,8 @@ import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import type { WorkspaceSleepNotice } from '../../../shared/workspace/lifecycle/workspace-sleep'
+import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, fullAppWindows } from '../app-window-registry'
 import type { RuntimeTrackedWindowSet } from '../runtime-tracked-windows'
@@ -58,10 +59,22 @@ export function createRuntimeNotifierTargets(
   const sendToWorktreeOwner = (worktreeId: string, channel: string, payload?: unknown): boolean =>
     sendToWorkspaceOwner(runtime.resolveWorkspaceIdentity(worktreeId), channel, payload)
 
+  /** The workspace's window, and for its sleep the tab windows whose terminals stop with it. */
+  const sendWorkspaceSleep = (notice: WorkspaceSleepNotice): boolean => {
+    const ws = runtime.resolveWorkspaceIdentity(notice.worktreeId)
+    if (notice.phase !== 'failed') {
+      const [, ...tabWindows] = runtime.windowOwnership.groups.windowsDrawing(ws)
+      for (const windowKey of tabWindows) {
+        sendToWindow(resolveLiveWindow(windowKey), 'ui:workspaceSleep', notice)
+      }
+    }
+    return sendToWorkspaceOwner(ws, 'ui:workspaceSleep', notice)
+  }
+
   const resolveWindowForWorktree = (worktreeId: string): BrowserWindow | null =>
     resolveOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
 
-  // R4: a tab, pane or PTY goes to the window drawing its tab, which in a split workspace may be a tab window.
+  // A tab, pane or PTY goes to the window drawing its tab, which in a split workspace may be a tab window.
   const resolveTabOwnerWindow = (ws: WorkspaceIdentity, tabId: string): BrowserWindow | null =>
     resolveLiveWindow(runtime.windowOwnership.groups.ownerOfTab(ws, tabId))
 
@@ -72,7 +85,7 @@ export function createRuntimeNotifierTargets(
   ): BrowserWindow | null =>
     resolveTabOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId, hostId), tabId)
 
-  /** S10: a file open in a tab window opens (focuses) there; otherwise in the workspace's window. */
+  /** A file open in a tab window opens (focuses) there; otherwise in the workspace's window. */
   const sendToWorktreeFileOwner = <
     P extends { filePath: string; runtimeEnvironmentId?: string | null }
   >(
@@ -140,7 +153,7 @@ export function createRuntimeNotifierTargets(
     if (!runtime.windowOwnership.hasNonMainOwners()) {
       return sendToMain(channel, payload)
     }
-    const worktreeId = browserManager.getWorktreeIdForTab(browserPageId)
+    const worktreeId = getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(browserPageId)
     const ws = worktreeId
       ? runtime.resolveWorkspaceIdentity(worktreeId)
       : runtime.findWorkspaceForBrowserPage(browserPageId)
@@ -168,6 +181,7 @@ export function createRuntimeNotifierTargets(
     resolveOwnerWindow,
     sendToWorkspaceOwner,
     sendToWorktreeOwner,
+    sendWorkspaceSleep,
     resolveWindowForWorktree,
     resolveWindowForTab,
     resolveWindowForWorktreeTab,

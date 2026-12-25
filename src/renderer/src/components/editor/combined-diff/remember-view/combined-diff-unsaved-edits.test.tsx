@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { useCallback, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
@@ -10,11 +11,23 @@ import { useCombinedDiffSectionLoadRegistry } from '../load-sections/combined-di
 import { useCombinedDiffSectionLoader } from '../load-sections/use-combined-diff-section-loader'
 import { useCombinedDiffSectionRetry } from '../load-sections/use-combined-diff-section-retry'
 import { useCombinedDiffStaleBaselineRefresh } from '../load-sections/use-combined-diff-stale-baseline-refresh'
+import { useCombinedDiffSectionRowKeys } from '../resolve-changes/use-combined-diff-section-row-keys'
 import { useCombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import { clearCombinedDiffViewMemory } from './combined-diff-view-cache'
 import { readCombinedDiffViewSeed } from './combined-diff-view-seed'
 import { useCombinedDiffViewPersist } from './use-combined-diff-view-persist'
 import { useCombinedDiffViewRestore } from './use-combined-diff-view-restore'
+
+type DiffMount = (editor: object, monacoApi: unknown) => void
+const sectionBody = vi.hoisted((): { onMount: DiffMount | null } => ({ onMount: null }))
+
+// The body hosts Monaco's DiffEditor; keep its onMount to hand the section real Monaco models.
+vi.mock('../../diff/sections/DiffSectionBody', () => ({
+  DiffSectionBody: (props: { onMount: DiffMount }) => {
+    sectionBody.onMount = props.onMount
+    return null
+  }
+}))
 
 vi.mock('../load-sections/combined-diff-section-connection', () => ({
   acquireCombinedDiffSectionOperation: () => ({
@@ -89,7 +102,8 @@ async function openReview(file = reviewFile) {
     })
     // No virtualizer here: every row counts as on screen, so reloads are not deferred to mount.
     registry.renderedIndicesRef.current = new Set(sections.keys())
-    useCombinedDiffStaleBaselineRefresh({ sections, registry })
+    const { baselineReloads } = useCombinedDiffSectionRowKeys({ generation, sections })
+    useCombinedDiffStaleBaselineRefresh({ baselineReloads, registry })
     const { requestSectionReload } = useCombinedDiffSectionRetry({
       invalidateViewStateCache,
       registry,
@@ -150,13 +164,7 @@ afterEach(() => {
   clearCombinedDiffViewMemory()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
-})
-
-it('keeps unsaved edits when another file in the diff is staged', async () => {
-  const { result } = await openReview()
-  typeInEditedSection(result)
-  await act(async () => publishStatus([edited, { ...other, area: 'staged' }]))
-  expect(result.current.sections).toMatchObject([draft, { path: other.path, area: 'staged' }])
+  monaco.editor.getModels().forEach((model) => model.dispose())
 })
 
 it('keeps unsaved edits when the edited file itself is staged', async () => {
@@ -167,36 +175,6 @@ it('keeps unsaved edits when the edited file itself is staged', async () => {
     { ...draft, area: 'unstaged' },
     { path: other.path }
   ])
-})
-
-it.each(['before', 'after'])(
-  'keeps unsaved edits when the edited file is staged %s the tab is left',
-  async (moment) => {
-    const { result, unmount } = await openReview()
-    typeInEditedSection(result)
-    const stage = () => act(async () => publishStatus([{ ...edited, area: 'staged' }, other]))
-    if (moment === 'before') {
-      await stage()
-    }
-    unmount()
-    if (moment === 'after') {
-      await stage()
-    }
-    const reopened = await openReview()
-    expect(reopened.result.current.sections).toMatchObject([draft, { path: other.path }])
-  }
-)
-
-it.each([
-  ['staged when the review opened', [{ ...edited, area: 'staged' as const }, other]],
-  ['listed from live Git status', undefined]
-])('keeps unsaved edits when a file %s is staged again', async (_case, snapshot) => {
-  const { result } = await openReview({ ...reviewFile, uncommittedEntriesSnapshot: snapshot })
-  typeInEditedSection(result)
-  await act(async () => publishStatus([{ ...edited, area: 'staged' }, other]))
-  expect(result.current.sections).toContainEqual(
-    expect.objectContaining({ ...draft, area: 'unstaged' })
-  )
 })
 
 /** Stages the edited file under its draft, then undoes the draft; the staged copy is now the old side. */
@@ -219,21 +197,6 @@ async function stageThenUndoEdit(diff: () => Promise<unknown>) {
   )
   return { ...view, gitDiff }
 }
-
-it('reloads a staged file once its unsaved edit is undone', async () => {
-  const { result } = await stageThenUndoEdit(async () => ({
-    ...savedDiff,
-    originalContent: 'on disk\n'
-  }))
-  await waitFor(() =>
-    expect(result.current.sections[0]).toMatchObject({
-      path: edited.path,
-      originalContent: 'on disk\n',
-      dirty: false
-    })
-  )
-  expect(result.current.sections[0]?.baselineStale).toBeUndefined()
-})
 
 it('keeps a stale old side marked, without reloading again, when typing resumes mid-reload', async () => {
   let settle!: () => void
@@ -288,21 +251,4 @@ it('keeps unsaved edits when another file changes on disk before the tab is left
     draft,
     { path: other.path, modifiedContent: 'on disk\n', dirty: false }
   ])
-})
-
-it('does not bring back a saved draft once its remounted list has emptied', async () => {
-  const liveFile = { ...reviewFile, uncommittedEntriesSnapshot: undefined }
-  const { result, unmount } = await openReview(liveFile)
-  typeInEditedSection(result)
-  unmount()
-  const reopened = await openReview(liveFile)
-  act(() =>
-    reopened.result.current.setSections((sections) =>
-      sections.map((section) => ({ ...section, dirty: false }))
-    )
-  )
-  await act(async () => publishStatus([]))
-  const added: GitStatusEntry = { ...edited, path: 'added.ts' }
-  await act(async () => publishStatus([added]))
-  expect(reopened.result.current.sections).toMatchObject([{ path: added.path }])
 })

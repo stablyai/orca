@@ -25,7 +25,7 @@ import type { TerminalLinkActionContext } from '../links/terminal-link-action-re
 import type { PtyConnectionDeps } from '../pty-connection/pty-connection-deps'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
 import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs'
-import { fitAndFocusPanes, fitPanes } from '../viewport/mounted-pane-fit'
+import { fitPanes } from '../viewport/mounted-pane-fit'
 import { registerRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { applyTerminalAppearance } from '../appearance/terminal-appearance'
 import { terminalLinkClickBehaviorFor } from '../links/gestures/terminal-link-click-behavior'
@@ -63,7 +63,7 @@ export type TerminalPaneMountPreparation = {
   ) => TerminalHttpLinkActionDestinations
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   linkDeps: LinkHandlerDeps
-  queueResizeAll: (focusActive: boolean) => void
+  queueResizeAll: () => void
   cancelResizeAll: () => void
   syncCanExpandState: () => void
   syncPaneCount: () => void
@@ -175,19 +175,14 @@ export function prepareTerminalPaneMount(
     sourceTabId: deps.tabId
   }
   let resizeRaf: number | null = null
-  const queueResizeAll = (focusActive: boolean): void => {
+  const queueResizeAll = (): void => {
     if (resizeRaf !== null) {
       cancelAnimationFrame(resizeRaf)
     }
     resizeRaf = requestAnimationFrame(() => {
       resizeRaf = null
       const manager = deps.managerRef.current
-      if (!manager) {
-        return
-      }
-      if (focusActive) {
-        fitAndFocusPanes(manager)
-      } else {
+      if (manager) {
         fitPanes(manager)
       }
     })
@@ -267,16 +262,15 @@ export function prepareTerminalPaneMount(
       if (!currentSettings) {
         return
       }
-      applyTerminalAppearance(
-        manager,
-        currentSettings,
-        refs.systemPrefersDarkRef.current,
-        deps.paneTransportsRef.current,
-        deps.effectiveMacOptionAsAltRef.current,
-        deps.paneMode2031Ref.current,
-        deps.paneLastThemeModeRef.current,
+      applyTerminalAppearance(manager, {
+        settings: currentSettings,
+        systemPrefersDark: refs.systemPrefersDarkRef.current,
+        paneTransports: deps.paneTransportsRef.current,
+        effectiveMacOptionAsAlt: deps.effectiveMacOptionAsAltRef.current,
+        paneMode2031: deps.paneMode2031Ref.current,
+        paneLastThemeMode: deps.paneLastThemeModeRef.current,
         targetPane
-      )
+      })
     },
     cancelResizeAll
   }

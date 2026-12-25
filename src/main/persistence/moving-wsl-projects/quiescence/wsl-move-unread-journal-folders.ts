@@ -1,6 +1,10 @@
 /** What an unreadable WSL move journal still fences: folders its moves could have taken. */
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { wslMappedDriveLastKnownShare } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import {
+  isWslShare,
+  wslMappedDriveLetterForCheck
+} from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { classifyWslMappedDrive } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 
 // Each unknown letter is classified once, so a local disk's projects unblock when it answers.
@@ -30,4 +34,14 @@ export function mayBeInWsl(path: string): boolean {
       .then((answer) => answer ?? classifying.delete(letter))
   }
   return !known || (known.share !== null && isWslUncPath(known.share))
+}
+
+/** `mayBeInWsl` from known answers only, never touching a drive; the system drive maps nowhere. */
+export function mayBeInWslWithoutLookup(path: string): boolean {
+  if (isWslUncPath(path)) {
+    return true
+  }
+  const letter = process.platform === 'win32' ? wslMappedDriveLetterForCheck(path) : null
+  const known = letter ? wslMappedDriveLastKnownShare(letter) : null
+  return !!letter && (!known || isWslShare(known.share))
 }

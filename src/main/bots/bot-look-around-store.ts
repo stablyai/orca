@@ -1,15 +1,15 @@
 // Each bot's look-around record on its host: runs, suggestions and the owner's Start and Dismiss.
 // One file beside the profile, separate from the bot record, so a suggestion never rewrites a bot.
-import { BotTidyUpSummarySchema } from '../../shared/bots/bot-tidy-up'
+import { BotTidyUpSummarySchema } from '../../shared/bots/soul-memory/bot-tidy-up'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
-import { SUGGESTION_SOURCES } from '../../shared/bots/bot-look-around'
+import { SUGGESTION_SOURCES } from '../../shared/bots/look-around/bot-look-around'
 import { backgroundRunSessionIds, EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
 import { lookFailureIsQuiet, usageLimitNotedBefore } from './bot-look-around-failures'
-import { backgroundRunSlept } from './bot-background-run'
+import { backgroundRunSlept } from './automations/bot-background-run'
 
 export function lookAroundStoreFile(userDataPath: string): string {
   return join(userDataPath, 'bot-look-around.json')
@@ -34,6 +34,7 @@ const RunSchema = lazyZodSchema(() =>
   z.object({
     sessionId: z.string(),
     startedAt: z.number(),
+    scheduledAt: z.number().optional().catch(undefined),
     endedAt: z.number().optional(),
     error: z.string().optional(),
     alerted: z.literal(true).optional(),
@@ -57,6 +58,7 @@ const BotLookSchema = lazyZodSchema(() =>
         z.object({
           title: z.string(),
           key: z.string().optional(),
+          link: z.string().optional(),
           at: z.number()
         })
       )

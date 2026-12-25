@@ -1,3 +1,4 @@
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -7,15 +8,12 @@ import {
   captureEditorFileOperationProvenance
 } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import {
-  createUntitledMarkdownFile,
-  type UntitledMarkdownFileInfo
-} from '@/lib/editor/file-operations/create-untitled-markdown'
+import type { UntitledMarkdownFileInfo } from '@/lib/editor/file-operations/create-untitled-markdown'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export type UntitledFileCreationContext = {
   worktreePath: string
@@ -33,7 +31,7 @@ export type UntitledFileCreationContext = {
 /** Creates an untitled file at the owning workspace's root on its own host (local, SSH or a
  *  runtime) and opens it; null from `create` means the user cancelled. */
 export async function createUntitledFileInActiveWorkspace(
-  get: EditorGet,
+  get: AppStoreGet,
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
   failureMessage: string
@@ -85,7 +83,7 @@ export async function createUntitledFileInActiveWorkspace(
 
 /** Floating files live in this app's own scratch directory, never on the focused runtime. */
 async function createUntitledFloatingFile(
-  get: EditorGet,
+  get: AppStoreGet,
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
   failureMessage: string
@@ -119,7 +117,7 @@ async function createUntitledFloatingFile(
 
 /** Seeds `untitled<extension>` in the workspace that owns `groupId`. */
 async function openSeededUntitledFile(
-  get: EditorGet,
+  get: AppStoreGet,
   extension: string,
   readContent: () => Promise<string>,
   groupId?: string
@@ -127,8 +125,12 @@ async function openSeededUntitledFile(
   return createUntitledFileInActiveWorkspace(
     get,
     groupId,
-    async (context) =>
-      createUntitledMarkdownFile(
+    async (context) => {
+      const { createUntitledMarkdownFile } = await loadChunkWithRetry(
+        () => import('@/lib/editor/file-operations/create-untitled-markdown'),
+        { reloadKey: 'untitled-file-creation', canRecover: () => false }
+      )
+      return createUntitledMarkdownFile(
         context.worktreePath,
         context.worktreeId,
         context.connectionId,
@@ -141,14 +143,15 @@ async function openSeededUntitledFile(
           expectedExecutionHostId: context.expectedExecutionHostId,
           assertOperationCurrent: context.assertOperationCurrent
         }
-      ),
+      )
+    },
     translate('auto.store.pluginNewFile.failed', "Couldn't create the file.")
   )
 }
 
 export function createPluginNewFileActions(
-  _set: EditorSet,
-  get: EditorGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openNewPluginFileInActiveWorkspace' | 'openBlankFileInActiveWorkspace'> {
   return {
     openNewPluginFileInActiveWorkspace: async (newFile, groupId) => {

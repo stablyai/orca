@@ -18,6 +18,7 @@ import {
   type TerminalProcessInspection as PtyProcessInspection,
   clientOnlyUnverifiableInspection
 } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 
 export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshots {
@@ -72,7 +73,10 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         // Additive: an older daemon ignores it and pays for the full capture.
         ...(options?.steadyState === true ? { steadyState: true } : {}),
         ...(options?.jobMembershipOnly === true ? { jobMembershipOnly: true } : {}),
-        ...(options?.ignoreDetached === true ? { ignoreDetached: true } : {})
+        ...(options?.ignoreDetached === true ? { ignoreDetached: true } : {}),
+        ...(options?.includeForegroundCommandLines === true
+          ? { includeForegroundCommandLines: true }
+          : {})
       },
       options?.runningWorkSinceMs === undefined ? undefined : 1_500,
       options?.signal
@@ -170,6 +174,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         killed.push(session.sessionId)
       } else {
         alive.push(session.sessionId)
+        await loadHeadlessEmulator()
         await this.adoptLiveSession(session)
       }
     }

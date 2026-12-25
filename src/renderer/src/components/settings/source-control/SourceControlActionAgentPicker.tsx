@@ -1,5 +1,6 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { sameAgentLaunchPickerModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { AgentLaunchDefaultsFields } from '@/components/agent/AgentLaunchDefaultsFields'
+import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useLayoutEffect, useRef, type ComponentProps } from 'react'
 import { pickSourceControlLaunchAgent } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
@@ -177,7 +178,7 @@ const SelectedSourceControlActionAgentPicker = memo(
             preview.status === 'ready' ? preview.agent : null
           )
         }
-        launchDefaults
+        launchDefaults={AgentLaunchDefaultsFields}
         launchDefaultsContainer={props.launchDefaultsContainer}
         onPick={onSelection}
         choices={[

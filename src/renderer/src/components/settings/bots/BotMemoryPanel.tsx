@@ -43,7 +43,7 @@ export function BotMemoryPanel({
       reword: async (fact, text) => {
         await editBotMemory(bot, text, fact)
       },
-      forget: (fact) => forgetBotMemory(bot, fact)
+      forget: (line) => forgetBotMemory(bot, line)
     }),
     [bot, t]
   )
