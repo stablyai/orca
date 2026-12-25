@@ -50,6 +50,8 @@ export type RuntimeBrowser = {
 
   /** Before a full publication, which carries every waiting change. */
   clearPendingBrowserMetadata(): void
+  /** Publishes this list's waiting change now, before someone reads the list. */
+  publishPendingBrowserMetadata(list: string): void
   cancelBrowserMetadataChanges(list: string): void
   /** What the window guard reads to tell a teammate's own workspace's PTYs, pages and tabs. */
   windowRelayLists(): WindowRelayLists
