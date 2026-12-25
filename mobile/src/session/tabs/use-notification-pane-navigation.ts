@@ -4,7 +4,6 @@ import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/
 import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { useEffect, useRef } from 'react'
 import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
-import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import type { OpenMobileNativeSessionOptions } from '../use-mobile-structured-session-opening'
 import { useSessionRouteRequest } from '../use-session-route-request'
@@ -51,7 +50,9 @@ export function useNotificationPaneNavigation({
     if (!request || applied.current === request || !paneKey) {
       return
     }
-    setPendingOpenTarget({ awaitingInitialRouteOpenRef }, false)
+    if (awaitingInitialRouteOpenRef) {
+      awaitingInitialRouteOpenRef.current = false
+    }
     if (!terminalsLoaded) {
       return
     }
