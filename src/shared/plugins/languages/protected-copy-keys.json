@@ -2042,6 +2042,7 @@
     "components.workspace.delete.localOnlyFiles.unchecked",
     "components.workspace.delete.unsavedEdits.blocked",
     "components.workspace.delete.unsavedEdits.discarded",
+    "components.workspace.delete.unsavedEdits.discardedWithServer",
     "components.workspace.delete.unsavedEdits.line",
     "components.workspace.delete.unsavedEdits.moreFiles",
     "fileExplorer.trashFailed.description",

@@ -29,6 +29,8 @@ export const sessionApi = {
     }
   },
   listPureClientFrozen: () => ipcRenderer.invoke('session:list-pure-client-frozen'),
+  listUnsavedServerFiles: (environmentId) =>
+    ipcRenderer.invoke('session:list-unsaved-server-files', environmentId),
   savePureClientDesktopOverlay: (environmentId, overlay) =>
     ipcRenderer.invoke('session:save-pure-client-desktop-overlay', environmentId, overlay),
   readTerminalScrollback: (args) => ipcRenderer.invoke('session:read-terminal-scrollback', args)

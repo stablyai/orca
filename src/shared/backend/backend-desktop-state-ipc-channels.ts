@@ -8,6 +8,7 @@ export const BACKEND_SESSION_IPC_INVOKE_CHANNELS = [
   'session:flush',
   'session:list-host-ids',
   'session:list-pure-client-frozen',
+  'session:list-unsaved-server-files',
   'session:set-pure-client-frozen',
   'session:save-pure-client-desktop-overlay',
   'session:confirm-rehydration',

@@ -142,6 +142,20 @@ it('does not bring back a text the window discarded while disconnected', () => {
   expect(storedTexts()).toEqual([])
 })
 
+it('lists a stored text for the Remove dialog without counting it as read by a window', async () => {
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
+  await restart()
+  connection(1).dispose()
+  saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [] } }
+  const files = (): string[] => layouts.partitions.overlay.listUnsavedFiles(ENV, saved)
+  expect(files()).toHaveLength(1)
+
+  layouts.partitions.onPureClientActivated(ENV)
+  settle()
+  expect(files()).toHaveLength(1)
+  expect(storedTexts()).toEqual(['typed'])
+})
+
 it('drops the unsaved texts of a removed server', async () => {
   layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
   await restart()

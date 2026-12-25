@@ -34,6 +34,7 @@ import {
   type RecoveredTextsByPage
 } from './remote-server-recovered-texts'
 import { splitRetiredTexts } from './remote-server-retired-texts'
+import { unsavedServerFileKeys } from './remote-server-unsaved-files'
 import { keepTextOfClosedWindow } from './remote-server-draft-origins'
 import type { PureClientPartitionsHooks } from './remote-server-layout-types'
 import { PerServerJsonFile } from './per-server-json-file'
@@ -272,6 +273,10 @@ export class RemoteServerDesktopOverlayStore {
     }
     return mergeOverlayEntry(entry, this.tabSelection.get(environmentId), saved)
   }
+
+  /** One key per file; reading them here does not count as a window reading them. */
+  listUnsavedFiles = (environmentId: string, saved: WorkspaceSessionState): string[] =>
+    unsavedServerFileKeys(this.entries.get(environmentId), saved)
 
   private releaseStaged(environmentId: string, entry: PersistedServerOverlay): void {
     const { readMovedDrafts } = this.hooks
