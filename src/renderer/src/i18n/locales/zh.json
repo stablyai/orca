@@ -23149,7 +23149,8 @@
         "unverifiable": "无法检查 {{value0}}：{{value1}}",
         "unresolved": "无法在此工作区中解析 {{value0}}",
         "folderUnavailable": "这台计算机无法打开文件夹 {{value0}}",
-        "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}"
+        "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}",
+        "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那里找不到它。"
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
@@ -30713,6 +30714,19 @@
       "title": "正在完成项目移动…",
       "giveBackTitle": "正在准备再次移动项目…",
       "description": "未保存的文本会保留。稍后即可继续输入。终端和聊天会继续运行"
+    },
+    "keptEdits": {
+      "answerNotSaved": "Orca 无法保存你的选择，因此此通知会保留。请重试",
+      "openFailed": "部分编辑无法打开。请打开工作区，然后重试",
+      "label": "移至 WSL 之前未保存的编辑",
+      "title_one": "发现 {{count}} 处未保存的编辑",
+      "title_other": "发现 {{count}} 处未保存的编辑",
+      "fromProjects": "来自移至 WSL 之前：{{projects}}。“打开”会将每处编辑作为新文件添加到其所属工作区（不可用时添加到当前工作区），并以原文件命名。已保存的文件不会更改",
+      "fromMove": "来自移至 WSL 之前。“打开”会将每处编辑作为新文件添加到其所属工作区（不可用时添加到当前工作区），并以原文件命名。已保存的文件不会更改",
+      "openSome": "打开 {{n}} 处",
+      "open": "打开",
+      "later": "稍后",
+      "hide": "不再显示"
     },
     "leftOut": {
       "remove": "从此电脑移除",

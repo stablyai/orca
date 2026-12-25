@@ -101,7 +101,9 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleep
     }
     const db = this._orchestrationDb
     const handshake = terminal.paneKeys.some(
-      (paneKey) => db?.getActiveDispatchForIdentity(terminal.handle, paneKey)?.status === 'pending'
+      (paneKey) =>
+        db?.dispatchLookup.getActiveDispatchForIdentity(terminal.handle, paneKey)?.status ===
+        'pending'
     )
     if (handshake || this.orchestrationMailboxNotifications.hasDeliverableMail(terminal)) {
       throw new Error('orchestration_busy')
@@ -245,11 +247,6 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleep
         this.getLiveLeafForHandle(handle)
       }
     })
-  }
-
-  deliverPendingMessagesForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
-    this.restoredMailRedrive.taken(handle)
-    this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
   }
 
   protected onAgentStatusRowChanged(paneKey: string): void {

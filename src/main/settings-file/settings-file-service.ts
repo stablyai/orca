@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import { isDeepStrictEqual } from 'node:util'
 import { homedir } from 'node:os'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
@@ -34,7 +35,8 @@ import { watchSettingsFile, type SettingsFileWatch } from './settings-file-watch
 const WRITE_DELAY_MS = 250
 const MAX_WRITE_ATTEMPTS = 5
 
-export type SettingsFileStore = Pick<Store, 'getSettings' | 'updateSettings' | 'onSettingsApplied'>
+export type SettingsFileStore = Pick<Store, 'getSettings' | 'updateSettings'> &
+  StorePartsPick<{ preferences: 'onSettingsApplied' }>
 
 export type SettingsFileAppliedListener = (change: {
   updates: Partial<GlobalSettings>
@@ -72,7 +74,7 @@ export class SettingsFileService {
     private readonly home = homedir()
   ) {
     this.defaults = getDefaultSettings(home)
-    store.onSettingsApplied((previous, next) => {
+    store.parts.preferences.onSettingsApplied((previous, next) => {
       if (this.applying) {
         return
       }

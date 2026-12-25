@@ -79,6 +79,15 @@ export function onBotHostCameBack(listener: (hostId: ExecutionHostId) => void): 
   return () => cameBackListeners.delete(listener)
 }
 
+export function useBotHostLinkReadFailed(hostId: ExecutionHostId | null): boolean {
+  return useSyncExternalStore(
+    hostId === null ? subscribeToNothing : listeners.subscribe,
+    () => hostId !== null && reads.get(hostId)?.ok === false
+  )
+}
+
+const subscribeToNothing = (): (() => void) => () => {}
+
 /** Whether the host's last read was sent after `mark` (botHostLinkReadMark) and landed. */
 export function botHostLinkReadSince(hostId: ExecutionHostId, mark: number): boolean {
   const last = reads.get(hostId)

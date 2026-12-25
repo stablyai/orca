@@ -76,7 +76,7 @@ async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
     })
   })
   const saved = earlier.store.getWorkspaceSession()
-  store.setWorkspaceSession(saved)
+  store.parts.sessionSnapshots.setWorkspaceSession(saved)
   runtime.attachWindow(1)
   await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
   const panes = async () => (await runtime.listTerminals(`id:${worktreeId}`)).terminals
