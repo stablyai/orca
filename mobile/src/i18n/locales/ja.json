@@ -1038,7 +1038,8 @@
         "task": "タスク送信元:",
         "update": "更新送信元:",
         "message": "メッセージ送信元:",
-        "notSentYet": "未送信"
+        "notSentYet": "未送信",
+        "workerWaiting": "待機中"
       },
       "kind": {
         "started": "開始済み",
@@ -6302,7 +6303,6 @@
       "connect": "接続",
       "createWorkspaceIn": "ワークスペースの作成先リポジトリ",
       "description": "説明",
-      "keySecurityHint": "キーはホスト OS のキーチェーンで暗号化され、ローカルに保存されます。",
       "linearSettingsLink": "Linearの設定を開く",
       "linearTeam": "Linear チーム",
       "origin": "origin",
@@ -6390,7 +6390,6 @@
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian のメールアドレス",
       "apiToken": "API トークン",
-      "storageHint": "トークンはこのホストに保存され、OS が対応していれば暗号化されます。",
       "createToken": "API トークンを作成",
       "failed": "接続に失敗しました",
       "serverNeedsUpdate": "このサーバーは先に Orca の更新が必要です。代わりに Orca デスクトップで Jira を接続してください。",
