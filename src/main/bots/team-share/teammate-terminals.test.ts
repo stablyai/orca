@@ -461,14 +461,16 @@ it('sizes a teammate’s terminal as a paired server does, and never holds the o
     expect(r.runtime.getMobileDisplayMode(owners.ptyId)).toBe('auto')
     // A phone fits the terminal, then a desktop takes it back.
     const fitThenReclaim = async (ptyId: string) => {
-      const releaseFreshLayout = r.runtime['freshSubscribeGuard'].acquire(ptyId)
+      const releaseFreshLayout = r.runtime['terminalSizes'].records.freshLayouts.acquire(ptyId)
       try {
         const targets: PtyLayoutTarget[] = [
           { kind: 'phone', cols: 40, rows: 20, ownerClientId: 'mate-phone' },
           { kind: 'desktop', cols: 120, rows: 40 }
         ]
         for (const target of targets) {
-          expect(await r.runtime['enqueueLayout'](ptyId, target)).toMatchObject({ ok: true })
+          expect(await r.runtime['terminalSizes'].layouts.enqueue(ptyId, target)).toMatchObject({
+            ok: true
+          })
         }
       } finally {
         releaseFreshLayout()
@@ -488,11 +490,11 @@ it('sizes a teammate’s terminal as a paired server does, and never holds the o
 
     // A paired desktop sizes the terminal, then leaves it: only the owner's goes back to the host's size.
     const viewThenLeave = async (ptyId: string) => {
-      const releaseFreshLayout = r.runtime['freshSubscribeGuard'].acquire(ptyId)
+      const releaseFreshLayout = r.runtime['terminalSizes'].records.freshLayouts.acquire(ptyId)
       try {
         await r.runtime.updateRemoteDesktopViewer(ptyId, `sub-${ptyId}`, 'desk', 100, 30)
         await r.runtime.unregisterRemoteDesktopViewer(ptyId, `sub-${ptyId}`)
-        return r.runtime['layouts'].get(ptyId)?.kind
+        return r.runtime['terminalSizes'].records.layouts.get(ptyId)?.kind
       } finally {
         releaseFreshLayout()
       }
@@ -512,10 +514,12 @@ it('never tells the owner’s window of a teammate’s terminal’s phone, take-
   // A phone fits the terminal and types in it, then a desktop takes it back.
   const phoneThenTakeBack = async (ptyId: string) => {
     const relays = probe.relays.length
-    const releaseFreshLayout = r.runtime['freshSubscribeGuard'].acquire(ptyId)
+    const releaseFreshLayout = r.runtime['terminalSizes'].records.freshLayouts.acquire(ptyId)
     try {
       const phone: PtyLayoutTarget = { kind: 'phone', cols: 40, rows: 20, ownerClientId: 'phone' }
-      expect(await r.runtime['enqueueLayout'](ptyId, phone)).toMatchObject({ ok: true })
+      expect(await r.runtime['terminalSizes'].layouts.enqueue(ptyId, phone)).toMatchObject({
+        ok: true
+      })
       r.runtime.markMobileActor(ptyId, 'phone')
       const hydration = {
         sizes: [...r.runtime.getAllTerminalFitOverrides().keys()],

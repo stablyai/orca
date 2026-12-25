@@ -21,14 +21,6 @@ import {
   HEADLESS_RUNTIME_WINDOW_ID,
   type RuntimeTerminalDriverState
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  ApplyLayoutResult,
-  PendingRestoreTimer,
-  PendingSoftLeaverEntry,
-  PtyLayoutState,
-  PtyLayoutTarget,
-  TerminalResizeEvent
-} from '../layout/terminal-layout-state'
 
 import { RuntimeTerminalDriverController } from './runtime-terminal-driver-controller'
 import { RuntimeEdgeCommandController } from '../../construction/runtime-edge-command-controller'
@@ -39,7 +31,6 @@ import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser
 
 import { RuntimeBrowserDriverController } from '../../browser/driver/runtime-browser-driver-controller'
 import { RemoteDesktopTerminalFloor } from '../layout/remote-desktop-terminal-floor'
-import { TerminalFreshLayoutGuards } from '../layout/terminal-fresh-layout-guards'
 import type { StatsCollector } from '../../../stats/collector'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { RuntimeWorktreeBaseReconciliation } from '../../workspaces/metadata/runtime-worktree-base-reconciliation'
@@ -145,31 +136,14 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   ): Promise<RuntimeTerminalRead>
 
   abstract getDriver(ptyId: string): RuntimeTerminalDriverState
-  protected abstract enqueueLayout(
-    ptyId: string,
-    target: PtyLayoutTarget
-  ): Promise<ApplyLayoutResult>
-  abstract mobileTookFloor(
-    ptyId: string,
-    clientId: string,
-    previousFloor?: RuntimeTerminalDriverState,
-    isCurrent?: () => boolean
-  ): Promise<void>
-  protected abstract resolveDesktopRestoreTarget(ptyId: string): { cols: number; rows: number }
-  protected abstract savedPhoneFitBaseline(
-    ptyId: string
-  ): { cols: number; rows: number } | undefined
   abstract getTerminalSize(ptyId: string): { cols: number; rows: number } | null
 
   // Mobile ownership locks desktop input/resize in both renderer and main; clientId selects the active phone viewport.
   protected readonly terminalDrivers = new RuntimeTerminalDriverController({
     notifyChanged: (ptyId, next) => this.notifyWindowOfTerminalDriver(ptyId, next),
-    canClaimMobileFloor: (ptyId, clientId) => {
-      const softLeaver = this.pendingSoftLeavers.get(ptyId)
-      return this.mobileSubscribers.get(ptyId)?.has(clientId) || softLeaver?.clientId === clientId
-    },
+    canClaimMobileFloor: (ptyId, clientId) => this.terminalSizes.phones.isPresent(ptyId, clientId),
     commitMobileFloor: (ptyId, clientId, previousFloor, isCurrent) =>
-      this.mobileTookFloor(ptyId, clientId, previousFloor, isCurrent)
+      this.terminalSizes.phoneFloor.takeFloor(ptyId, clientId, previousFloor, isCurrent)
   })
 
   readonly serveBrowserTabs = new ServeBrowserTabs({
@@ -285,42 +259,23 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     isMobileDriven: (ptyId) => this.getDriver(ptyId).kind === 'mobile',
     // A preview can reconnect before the phone recreates its live override after host restart.
     isPhoneFitHeld: (ptyId) =>
-      this.terminalFitOverrides.has(ptyId) || !!this.savedPhoneFitBaseline(ptyId),
+      this.terminalSizes.records.fitOverrides.has(ptyId) ||
+      !!this.terminalSizes.phoneFits.savedBaseline(ptyId),
     getTerminalSize: (ptyId) => this.getTerminalSize(ptyId) ?? null,
     resolveHostTarget: (ptyId) =>
-      this.savedPhoneFitBaseline(ptyId) ?? this.resolveDesktopRestoreTarget(ptyId),
+      this.terminalSizes.phoneFits.savedBaseline(ptyId) ??
+      this.terminalSizes.layouts.resolveDesktopRestoreTarget(ptyId),
     hostShowsTerminal: (ptyId) =>
       this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID && this.isOwnerPtyId(ptyId),
     applyLayout: async (ptyId, target) => {
-      const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
+      const releaseFreshLayout = this.terminalSizes.records.freshLayouts.acquire(ptyId)
       try {
-        return await this.enqueueLayout(ptyId, target)
+        return await this.terminalSizes.layouts.enqueue(ptyId, target)
       } finally {
         releaseFreshLayout()
       }
     }
   })
-
-  // Keep the leaving client snapshot by PTY for ~250ms so reconnects/older clients avoid banner flashes and capturing phone-fit restore baselines.
-  protected pendingSoftLeavers = new Map<string, PendingSoftLeaverEntry>()
-
-  // Preserve actual renderer pane geometry; phone-fit resizes overwrite ptySizes and must not become desktop restore baselines.
-  protected lastRendererSizes = new Map<string, { cols: number; rows: number }>()
-
-  // Desktop-fit notifications remeasure all panes, sometimes at wrong full width; suppress renderer resizes for 200ms after the server sets correct sizes.
-  protected resizeSuppressedUntil = 0
-
-  // Delay restore 300ms to avoid tab-switch thrashing; key by PTY so one client leaving two terminals retains both timers.
-  protected pendingRestoreTimers = new Map<string, PendingRestoreTimer>()
-
-  // Inline resized events carry fresh scrollback and monotonic layout seq so mobile drops stale transitions.
-  protected resizeListeners = new Map<string, Set<(event: TerminalResizeEvent) => void>>()
-
-  // applyLayout alone writes layout, fit overrides and PTY resize; triggers enter enqueueLayout.
-  protected layouts = new Map<string, PtyLayoutState>()
-
-  // The first subscribe creates the layout entry; bypass the missing-entry short circuit until that enqueue resolves.
-  protected readonly freshSubscribeGuard = new TerminalFreshLayoutGuards()
 
   protected stats: StatsCollector | null = null
 

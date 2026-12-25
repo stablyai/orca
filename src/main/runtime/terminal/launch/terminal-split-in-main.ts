@@ -1,4 +1,6 @@
 // Main writes and starts its owned splits under the proposed pane id; every view attaches to that terminal.
+import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
+import { ClaudeAgentTeamLeads } from '../agent-teams/claude-agent-team-leads'
 import { OrcaRuntimeWithSplitPtyBackedTerminal } from './terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
@@ -46,6 +48,33 @@ export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageV
 }
 
 export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSplitPtyBackedTerminal {
+  abstract getTerminalHandleForPaneKey(
+    paneKey: string,
+    context?: TerminalIdentityReadContext
+  ): string | null
+
+  readonly claudeAgentTeamLeads = new ClaudeAgentTeamLeads(
+    this.claudeAgentTeams,
+    {
+      getHandleForPaneKey: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+      getHandleRecord: (handle) => this.handles.get(handle),
+      getLivePty: (handle) => this.getLivePtyForHandle(handle),
+      getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle),
+      getPty: (ptyId) => this.ptysById.get(ptyId),
+      getLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
+      getPrepareAuth: () => this.prepareClaudeAuth
+    },
+    {
+      splitTerminal: (handle, opts) => this.splitTerminal(handle, opts),
+      allocateTerminalHandle: () => this.createPreAllocatedTerminalHandle(),
+      readTerminal: (handle, opts) => this.readTerminal(handle, opts),
+      sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
+      focusTerminal: (handle) => this.terminalFocus.focus(handle),
+      closeTerminal: (handle) => this.closeTerminal(handle),
+      showTerminal: (handle) => this.showTerminal(handle)
+    }
+  )
+
   /** Whether main's layout holds the tab, so main writes and starts its splits. */
   protected ownsTabLayout(worktreeId: string, tabId: string): boolean {
     return mainOwnsTabLayout(this.getWorkspaceSessionHostIdsForTab(worktreeId, tabId))
