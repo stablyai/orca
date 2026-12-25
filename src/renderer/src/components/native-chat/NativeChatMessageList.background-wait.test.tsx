@@ -6,13 +6,13 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
   AgentSessionSubscribeEvent,
   AgentSessionTurnActivity
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession
-} from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { selectStructuredAgentTurnActivity } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
+} from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { selectStructuredAgentTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
 import { NativeChatMessageList } from './NativeChatMessageList'
 import type { NativeChatLiveSession } from './session/terminal/read/native-chat-live-session-contract'
 

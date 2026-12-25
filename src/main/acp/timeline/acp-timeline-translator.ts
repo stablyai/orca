@@ -182,18 +182,16 @@ export class AcpTimelineTranslator {
     this.backgroundWait.withSync(this.children.reconcile(id, state, at), this.activeTurn)
 
   /** Provisionally settle missing tasks; later provider endings may revise the outcome. */
-  reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] =>
-    this.backgroundWait.withSync(
-      this.backgroundTasks.reconcile(taskId, this.options.sessionId),
-      this.activeTurn
-    )
+  reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] => {
+    const events = this.backgroundTasks.reconcile(taskId, this.options.sessionId)
+    return this.backgroundWait.withSync(events, this.activeTurn)
+  }
 
   syncBackgroundWait = (): ProviderTimelineEvent[] => this.backgroundWait.sync(this.activeTurn)
+  setRetryActivityActive = (active: boolean): void => this.backgroundWait.setRetryActive(active)
 
-  sessionEvent(event: AcpSessionEvent, at: number): ProviderTimelineEvent[] {
-    const params = event.kind === 'known' ? event.notification : event.raw
-    return this.notification('session/update', params, at)
-  }
+  sessionEvent = (event: AcpSessionEvent, at: number): ProviderTimelineEvent[] =>
+    this.notification('session/update', event.kind === 'known' ? event.notification : event.raw, at)
 
   notification(method: string, params: unknown, at: number): ProviderTimelineEvent[] {
     if (this.ownership.disposed) {

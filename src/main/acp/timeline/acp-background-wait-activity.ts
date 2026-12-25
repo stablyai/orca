@@ -1,10 +1,10 @@
 // Emit passive background-wait activity when a model step finishes while background work still runs.
 
-import type { AgentSessionTurnBackgroundWaitActivity } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnBackgroundWaitActivity } from '#shared/agent-session/agent-session-wire'
 import {
   formatNativeChatBackgroundWaitLabel,
   sameNativeChatBackgroundWait
-} from '../../../shared/native-chat/transcript/turns/native-chat-background-wait-status'
+} from '#shared/native-chat/transcript/turns/native-chat-background-wait-status'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
@@ -32,6 +32,7 @@ function startsModelStep(update: SessionUpdate, dialect: AcpDialect): boolean {
 export class AcpBackgroundWaitActivity {
   private modelStepEndedTurn?: string
   private published?: AgentSessionTurnBackgroundWaitActivity
+  private retryActive = false
 
   constructor(
     private readonly context: {
@@ -72,6 +73,10 @@ export class AcpBackgroundWaitActivity {
   sync(activeTurn: string | undefined): ProviderTimelineEvent[] {
     const { dialect, ownership, backgroundTasks, subagents } = this.context
     if (!dialect.usageEndsModelStep) {
+      return []
+    }
+    if (this.retryActive) {
+      this.published = undefined
       return []
     }
     if (
@@ -123,6 +128,13 @@ export class AcpBackgroundWaitActivity {
     return wait.length > 0 ? [...events, ...wait] : events
   }
 
+  setRetryActive(active: boolean): void {
+    this.retryActive = active
+    if (active) {
+      this.published = undefined
+    }
+  }
+
   onActiveTurn(turn: string | undefined): void {
     if (this.modelStepEndedTurn !== turn) {
       this.reset()
@@ -132,10 +144,12 @@ export class AcpBackgroundWaitActivity {
   reset(): void {
     this.modelStepEndedTurn = undefined
     this.published = undefined
+    this.retryActive = false
   }
 
   private clearPublished(): ProviderTimelineEvent[] {
-    if (!this.published) {
+    if (!this.published || this.retryActive) {
+      this.published = undefined
       return []
     }
     this.published = undefined

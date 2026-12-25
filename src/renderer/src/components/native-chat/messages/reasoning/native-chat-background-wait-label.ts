@@ -1,7 +1,7 @@
 // Localized Desktop labels for passive background-wait turn activity.
 
 import type { Translate } from '@/i18n/use-translate'
-import type { AgentSessionTurnBackgroundWaitActivity } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnBackgroundWaitActivity } from '#shared/agent-session/agent-session-wire'
 
 export function backgroundWaitStatusLabel(
   wait: AgentSessionTurnBackgroundWaitActivity,

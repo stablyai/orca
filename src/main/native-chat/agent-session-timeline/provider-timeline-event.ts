@@ -4,7 +4,7 @@
 // Each provider child gets a new generation; session.ended rejects all later events.
 
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import type { AgentSessionTurnBackgroundWaitActivity } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnBackgroundWaitActivity } from '#shared/agent-session/agent-session-wire'
 import type {
   AgentJournalApprovalItem,
   AgentJournalApprovalSubject,

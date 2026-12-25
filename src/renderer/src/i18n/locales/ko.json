@@ -22603,7 +22603,7 @@
         "waitingOnTasks_other": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중",
         "waitingOnSubagents_one": "서브에이전트 {{count}}개가 끝나기를 기다리는 중",
         "waitingOnSubagents_other": "서브에이전트 {{count}}개가 끝나기를 기다리는 중",
-        "waitingOnCombined": "{{first}} 및 {{second}}이 끝나기를 기다리는 중",
+        "waitingOnCombined": "{{first}} 및 {{second}}가 끝나기를 기다리는 중",
         "waitingOnCommandPart_one": "명령어 {{count}}개",
         "waitingOnCommandPart_other": "명령어 {{count}}개",
         "waitingOnTaskPart_one": "백그라운드 작업 {{count}}개",

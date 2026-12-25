@@ -268,4 +268,104 @@ describe('AcpBackgroundWaitActivity', () => {
       vi.useRealTimers()
     }
   })
+
+  it('does not replace or clear an active retry while background work changes or settles', () => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION_ID,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+
+    translator.openPrompt('msg-4', 400)
+    translator.notification(
+      'session/update',
+      sessionUpdate({
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Dispatched two workers.' }
+      }),
+      405
+    )
+    translator.notification(
+      ANTIGRAVITY_CHILD_UPDATE_METHOD,
+      {
+        type: 'status',
+        rootSessionId: SESSION_ID,
+        childSessionId: 'sub-a',
+        label: 'Worker A',
+        state: 'working',
+        started: true
+      },
+      410
+    )
+    translator.notification(
+      ANTIGRAVITY_CHILD_UPDATE_METHOD,
+      {
+        type: 'status',
+        rootSessionId: SESSION_ID,
+        childSessionId: 'sub-b',
+        label: 'Worker B',
+        state: 'working',
+        started: true
+      },
+      415
+    )
+
+    const initialWait = translator.notification(
+      'session/update',
+      sessionUpdate({ sessionUpdate: 'usage_update', size: 100_000, used: 1_000 }),
+      420
+    )
+    expect(initialWait).toContainEqual({
+      type: 'activity',
+      text: 'Waiting on 2 subagents',
+      backgroundWait: { backgroundTasks: 0, subagents: 2 },
+      passive: true
+    })
+
+    // Retry observer takes ownership of the activity slot.
+    translator.setRetryActivityActive(true)
+
+    // Count change from 2 -> 1 must NOT replace the retry activity.
+    const onFirstDone = translator.notification(
+      ANTIGRAVITY_CHILD_UPDATE_METHOD,
+      {
+        type: 'status',
+        rootSessionId: SESSION_ID,
+        childSessionId: 'sub-a',
+        label: 'Worker A',
+        state: 'completed'
+      },
+      430
+    )
+    expect(onFirstDone.some((event) => event.type === 'activity')).toBe(false)
+
+    // When retry clears while sub-b is still working, syncing restores the wait label.
+    translator.setRetryActivityActive(false)
+    expect(translator.syncBackgroundWait()).toEqual([
+      {
+        type: 'activity',
+        text: 'Waiting on 1 subagent',
+        backgroundWait: { backgroundTasks: 0, subagents: 1 },
+        passive: true
+      }
+    ])
+
+    // If retry takes over again and the last child settles, wait must NOT emit activity: null.
+    translator.setRetryActivityActive(true)
+    const onLastDone = translator.notification(
+      ANTIGRAVITY_CHILD_UPDATE_METHOD,
+      {
+        type: 'status',
+        rootSessionId: SESSION_ID,
+        childSessionId: 'sub-b',
+        label: 'Worker B',
+        state: 'completed'
+      },
+      440
+    )
+    expect(onLastDone.some((event) => event.type === 'activity')).toBe(false)
+
+    // Once retry clears with no remaining background work, sync emits nothing.
+    translator.setRetryActivityActive(false)
+    expect(translator.syncBackgroundWait()).toEqual([])
+  })
 })

@@ -9,20 +9,28 @@ const MESSAGE_HEADER_LINE = /^\[Message\](?=\s|$)/m
 const SYSTEM_MESSAGE_CLOSE = '</system_message>'
 const SPAWN_RESULT_LINE = /^Created the following subagent:/m
 const BACKGROUND_TASK_LINE = /^Tool is running as a background task with task id:\s*([^\s\r\n]+)/m
+const SUBAGENT_KILL_CONFIRMED = /^(?:Successfully killed \d+ subagent|No active subagents)/m
+const TASK_KILL_CONFIRMED = /^Task "([^"\r\n]+)" (?:cancell?ed|is not running)\b/m
+const SEND_MESSAGE_CONFIRMED = /^Message sent to "([^"\r\n]+)"\./m
+const TASK_TERMINAL_NOTICE =
+  /^Task id "([^"\r\n]+)" (?:finished|was canceled|was cancelled|failed|timed out)(?: with (?:result|error):|\.)?/
+const STILL_RUNNING_NOTICE = /^Background command is still running after \d+[a-z]*:(?:\s|$)/
 const SUBAGENT_IDLE_NOTICE = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i
 const SUBAGENT_ERROR_NOTICE =
   /^The subagent\b[^\n]{0,512}?\bwith id\s+"?([A-Za-z0-9-]{1,128})"?\s+encountered an error and has either stopped or failed to start execution/i
 
-type PendingBackgroundTool = {
-  isDaemon: boolean
-  oneShot: boolean
-}
+type PendingToolAction =
+  | { kind: 'background-task'; isDaemon: boolean; oneShot: boolean }
+  | { kind: 'kill-subagents'; ids?: readonly string[] }
+  | { kind: 'kill-task'; taskId: string }
+  | { kind: 'send-message'; recipient: string }
 
 export type AntigravityChildDependents = {
   nestedSubagents: Set<string>
   knownNestedSubagents: Set<string>
   backgroundTasks: Map<string, { oneShot: boolean }>
-  pendingToolSteps: Map<number, PendingBackgroundTool>
+  pendingToolSteps: Map<number, PendingToolAction>
+  historyIncomplete: boolean
 }
 
 export function createAntigravityChildDependents(): AntigravityChildDependents {
@@ -30,19 +38,29 @@ export function createAntigravityChildDependents(): AntigravityChildDependents {
     nestedSubagents: new Set(),
     knownNestedSubagents: new Set(),
     backgroundTasks: new Map(),
-    pendingToolSteps: new Map()
+    pendingToolSteps: new Map(),
+    historyIncomplete: false
   }
 }
 
-export function clearAntigravityChildDependents(dependents: AntigravityChildDependents): void {
+export function clearOpenAntigravityChildDependents(dependents: AntigravityChildDependents): void {
   dependents.nestedSubagents.clear()
-  dependents.knownNestedSubagents.clear()
   dependents.backgroundTasks.clear()
   dependents.pendingToolSteps.clear()
+  dependents.historyIncomplete = false
+}
+
+export function clearAntigravityChildDependents(dependents: AntigravityChildDependents): void {
+  clearOpenAntigravityChildDependents(dependents)
+  dependents.knownNestedSubagents.clear()
 }
 
 export function hasOpenAntigravityChildDependents(dependents: AntigravityChildDependents): boolean {
-  return dependents.nestedSubagents.size > 0 || dependents.backgroundTasks.size > 0
+  return (
+    dependents.historyIncomplete ||
+    dependents.nestedSubagents.size > 0 ||
+    dependents.backgroundTasks.size > 0
+  )
 }
 
 function isTruthyArg(value: unknown): boolean {
@@ -84,9 +102,9 @@ function parseSystemMessageEnvelope(content: string): { sender?: string; body: s
 }
 
 function recordPendingToolStep(
-  pending: Map<number, PendingBackgroundTool>,
+  pending: Map<number, PendingToolAction>,
   stepIndex: number,
-  meta: PendingBackgroundTool
+  action: PendingToolAction
 ): void {
   if (pending.size >= MAX_PENDING_TOOL_STEPS) {
     const oldest = pending.keys().next().value
@@ -94,7 +112,7 @@ function recordPendingToolStep(
       pending.delete(oldest)
     }
   }
-  pending.set(stepIndex, meta)
+  pending.set(stepIndex, action)
 }
 
 function rememberNestedSubagent(dependents: AntigravityChildDependents, id: string): void {
@@ -112,13 +130,78 @@ function rememberNestedSubagent(dependents: AntigravityChildDependents, id: stri
 }
 
 function isTerminalBackgroundTaskMessage(taskId: string, body: string, oneShot: boolean): boolean {
-  if (
-    body.includes(`Task id "${taskId}" finished with result:`) ||
-    body.includes(`Task id "${taskId}" was canceled with result:`)
-  ) {
+  const trimmed = body.trimStart()
+  const terminal = TASK_TERMINAL_NOTICE.exec(trimmed)
+  if (terminal && terminal[1] === taskId) {
     return true
   }
+  if (STILL_RUNNING_NOTICE.test(trimmed)) {
+    return false
+  }
   return oneShot
+}
+
+function recordPlannerToolRequests(
+  dependents: AntigravityChildDependents,
+  entry: TranscriptLine
+): void {
+  dependents.pendingToolSteps.clear()
+  if (!entry.tool_calls || entry.step_index === undefined) {
+    return
+  }
+  for (let idx = 0; idx < entry.tool_calls.length; idx += 1) {
+    const call = entry.tool_calls[idx]
+    const args = call.args
+    const expectedStepIndex = entry.step_index + 1 + idx
+    if (call.name === 'run_command') {
+      recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
+        kind: 'background-task',
+        isDaemon: isTruthyArg(args?.IsDaemon),
+        oneShot: false
+      })
+    } else if (call.name === 'schedule') {
+      recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
+        kind: 'background-task',
+        isDaemon: isTruthyArg(args?.IsDaemon),
+        oneShot: hasDefinedArg(args?.DurationSeconds) && !hasDefinedArg(args?.CronExpression)
+      })
+    } else if (call.name === 'manage_subagents' && args) {
+      const action = unquoteTranscriptArg(args.Action)
+      if (action === 'kill_all') {
+        recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
+          kind: 'kill-subagents'
+        })
+      } else if (action === 'kill') {
+        const ids = [...unquoteTranscriptArg(args.ConversationIds).matchAll(/[0-9a-f-]{36}/gi)].map(
+          (match) => match[0]
+        )
+        if (ids.length > 0) {
+          recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
+            kind: 'kill-subagents',
+            ids
+          })
+        }
+      }
+    } else if (call.name === 'manage_task' && args) {
+      if (unquoteTranscriptArg(args.Action) === 'kill') {
+        const taskId = unquoteTranscriptArg(args.TaskId).trim()
+        if (taskId) {
+          recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
+            kind: 'kill-task',
+            taskId
+          })
+        }
+      }
+    } else if (call.name === 'send_message' && args) {
+      const recipient = unquoteTranscriptArg(args.Recipient).trim()
+      if (recipient) {
+        recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
+          kind: 'send-message',
+          recipient
+        })
+      }
+    }
+  }
 }
 
 export function observeAntigravityChildDependentEntry(
@@ -127,54 +210,13 @@ export function observeAntigravityChildDependentEntry(
 ): void {
   const content = entry.content ?? ''
   if (entry.type === 'PLANNER_RESPONSE') {
-    dependents.pendingToolSteps.clear()
-    if (!entry.tool_calls) {
-      return
-    }
-    for (let idx = 0; idx < entry.tool_calls.length; idx += 1) {
-      const call = entry.tool_calls[idx]
-      const args = call.args
-      const expectedStepIndex =
-        entry.step_index !== undefined ? entry.step_index + 1 + idx : undefined
-      if (call.name === 'run_command' && expectedStepIndex !== undefined) {
-        recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
-          isDaemon: isTruthyArg(args?.IsDaemon),
-          oneShot: false
-        })
-      } else if (call.name === 'schedule' && expectedStepIndex !== undefined) {
-        recordPendingToolStep(dependents.pendingToolSteps, expectedStepIndex, {
-          isDaemon: isTruthyArg(args?.IsDaemon),
-          oneShot: hasDefinedArg(args?.DurationSeconds) && !hasDefinedArg(args?.CronExpression)
-        })
-      } else if (call.name === 'manage_subagents' && args) {
-        const action = unquoteTranscriptArg(args.Action)
-        if (action === 'kill_all') {
-          dependents.nestedSubagents.clear()
-        } else if (action === 'kill') {
-          for (const match of unquoteTranscriptArg(args.ConversationIds).matchAll(
-            /[0-9a-f-]{36}/gi
-          )) {
-            dependents.nestedSubagents.delete(match[0])
-          }
-        }
-      } else if (call.name === 'manage_task' && args) {
-        if (unquoteTranscriptArg(args.Action) === 'kill') {
-          const taskId = unquoteTranscriptArg(args.TaskId).trim()
-          if (taskId) {
-            dependents.backgroundTasks.delete(taskId)
-          }
-        }
-      } else if (call.name === 'send_message' && args) {
-        const recipient = unquoteTranscriptArg(args.Recipient).trim()
-        if (recipient && dependents.knownNestedSubagents.has(recipient)) {
-          dependents.nestedSubagents.add(recipient)
-        }
-      }
-    }
+    recordPlannerToolRequests(dependents, entry)
     return
   }
 
   if (entry.type === 'GENERIC') {
+    const pending =
+      entry.step_index !== undefined ? dependents.pendingToolSteps.get(entry.step_index) : undefined
     const spawnMarker = SPAWN_RESULT_LINE.exec(content)
     if (spawnMarker) {
       const id = /"conversationId"\s*:\s*"([^"]+)"/.exec(
@@ -187,17 +229,40 @@ export function observeAntigravityChildDependentEntry(
     const taskMatch = BACKGROUND_TASK_LINE.exec(content)
     if (taskMatch) {
       const taskId = taskMatch[1]
-      const meta =
-        entry.step_index !== undefined
-          ? dependents.pendingToolSteps.get(entry.step_index)
-          : undefined
+      const meta = pending?.kind === 'background-task' ? pending : undefined
       if (entry.step_index !== undefined) {
         dependents.pendingToolSteps.delete(entry.step_index)
       }
       if (!meta?.isDaemon) {
         dependents.backgroundTasks.set(taskId, { oneShot: meta?.oneShot === true })
       }
-    } else if (entry.step_index !== undefined) {
+      return
+    }
+    if (entry.status === 'DONE') {
+      if (pending?.kind === 'kill-task') {
+        const killedTask = TASK_KILL_CONFIRMED.exec(content)?.[1]
+        if (killedTask === pending.taskId) {
+          dependents.backgroundTasks.delete(killedTask)
+        }
+      } else if (pending?.kind === 'send-message') {
+        const sentRecipient = SEND_MESSAGE_CONFIRMED.exec(content)?.[1]
+        if (
+          sentRecipient === pending.recipient &&
+          dependents.knownNestedSubagents.has(sentRecipient)
+        ) {
+          dependents.nestedSubagents.add(sentRecipient)
+        }
+      } else if (pending?.kind === 'kill-subagents' && SUBAGENT_KILL_CONFIRMED.test(content)) {
+        if (pending.ids) {
+          for (const id of pending.ids) {
+            dependents.nestedSubagents.delete(id)
+          }
+        } else {
+          dependents.nestedSubagents.clear()
+        }
+      }
+    }
+    if (entry.step_index !== undefined && entry.status !== 'RUNNING') {
       dependents.pendingToolSteps.delete(entry.step_index)
     }
     return
@@ -205,32 +270,32 @@ export function observeAntigravityChildDependentEntry(
 
   if (entry.type === 'SYSTEM_MESSAGE' && content) {
     const { sender, body } = parseSystemMessageEnvelope(content)
-    const idleId = SUBAGENT_IDLE_NOTICE.exec(body)?.[1]
-    if (idleId) {
-      dependents.nestedSubagents.delete(idleId)
-      return
-    }
-    if (
-      body.includes('All your subagents and background tasks have been stopped') ||
-      body.includes('stopped due to user force cancellation') ||
-      body.includes('stopped due to server restart')
-    ) {
-      dependents.nestedSubagents.clear()
-      dependents.backgroundTasks.clear()
-      return
-    }
-    if (sender?.toLowerCase() === 'system') {
-      const failedId = SUBAGENT_ERROR_NOTICE.exec(body)?.[1]
-      if (failedId) {
-        dependents.nestedSubagents.delete(failedId)
+    const isAuthoritative = !sender || sender.toLowerCase() === 'system'
+    if (isAuthoritative) {
+      const idleId = SUBAGENT_IDLE_NOTICE.exec(body)?.[1]
+      if (idleId) {
+        dependents.nestedSubagents.delete(idleId)
+        return
+      }
+      if (
+        body.includes('All your subagents and background tasks have been stopped') ||
+        body.includes('stopped due to user force cancellation') ||
+        body.includes('stopped due to server restart')
+      ) {
+        clearOpenAntigravityChildDependents(dependents)
+        return
+      }
+      if (sender?.toLowerCase() === 'system') {
+        const failedId = SUBAGENT_ERROR_NOTICE.exec(body)?.[1]
+        if (failedId) {
+          dependents.nestedSubagents.delete(failedId)
+        }
       }
       return
     }
-    if (sender) {
-      const trackedTask = dependents.backgroundTasks.get(sender)
-      if (trackedTask && isTerminalBackgroundTaskMessage(sender, body, trackedTask.oneShot)) {
-        dependents.backgroundTasks.delete(sender)
-      }
+    const trackedTask = dependents.backgroundTasks.get(sender)
+    if (trackedTask && isTerminalBackgroundTaskMessage(sender, body, trackedTask.oneShot)) {
+      dependents.backgroundTasks.delete(sender)
     }
   }
 }
