@@ -2,7 +2,10 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import { normalizeSidebarThreadsPosition } from '../../../../../shared/sidebar-section-order'
 import { normalizeBotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
-import { normalizeBotChatFolds } from '../../../../../shared/bots/bot-chat-tree'
+import {
+  normalizeBotChatFolds,
+  normalizeBotChatMarks
+} from '../../../../../shared/bots/bot-chat-tree'
 import { normalizeBotGroupItemsEverywhere } from '../../../../../shared/bots/bot-group-items-scope-choice'
 import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
 import { hydrateBotItemActivityMarks } from './bot-item-activity-marks-write'
@@ -22,6 +25,7 @@ export function hydrateBotSidebarState(
   | 'botSidebarView'
   | 'botChatFolds'
   | 'botGroupItemsEverywhere'
+  | 'botChatMarks'
   | 'botItemActivityMarks'
   | 'sidebarBotsHeight'
   | 'sidebarThreadsHeight'
@@ -33,6 +37,7 @@ export function hydrateBotSidebarState(
     botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
     botChatFolds: normalizeBotChatFolds(ui.botChatFolds),
     botGroupItemsEverywhere: normalizeBotGroupItemsEverywhere(ui.botGroupItemsEverywhere),
+    botChatMarks: normalizeBotChatMarks(ui.botChatMarks),
     botItemActivityMarks: hydrateBotItemActivityMarks(ui.botItemActivityMarks, localMarks),
     sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight),
     sidebarThreadsHeight: normalizeSidebarBotsHeight(ui.sidebarThreadsHeight),

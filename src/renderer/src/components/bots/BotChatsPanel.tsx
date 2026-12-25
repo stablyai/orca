@@ -39,6 +39,7 @@ import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
+import { useBotChatMarkLookup } from './use-bot-chat-mark'
 import { botPersonPickName, useBotPeoplePick } from './access/BotPersonPickItems'
 import {
   botChatPickParam,
@@ -103,6 +104,7 @@ export function BotChatsTab({
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
   const pickName = entries && !own ? botPersonPickName(pick, entries) : null
+  const isMarked = useBotChatMarkLookup(bot)
   const { chats } = tree
   // Its home's chats and runs, and each listed worker's own workspace.
   const stopWorkspaces = useMemo(
@@ -178,7 +180,7 @@ export function BotChatsTab({
   const held = ({ chatId }: { chatId: string }): boolean =>
     heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
   const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
-    botChatListView(chats, { steps, query, search, pick, held })
+    botChatListView(chats, { steps, query, search, pick, held, isMarked })
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName

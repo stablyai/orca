@@ -126,6 +126,8 @@ export type PersistedUIState = {
   botChatFolds?: Record<string, BotChatFold>
   /** Groups whose Items tab shows Everywhere, by `botHostKey`. Absent means every group shows its own work. */
   botGroupItemsEverywhere?: string[]
+  /** A bot chat the owner marked to sort first and stand out, by `botChatMarkKey`. This device's own. */
+  botChatMarks?: Record<string, true>
   /** Activity's per-item read/clear/unread marks on bots' Needs you items, keyed host\0bot\0uid; this device's own. */
   botItemActivityMarks?: Record<string, BotItemActivityMark>
   /**

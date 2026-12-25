@@ -241,7 +241,8 @@ export function botChatListView(
     search,
     first = CHAT_TREE_CAPS.step,
     pick = { kind: 'everyone' },
-    held = () => false
+    held = () => false,
+    isMarked = () => false
   }: {
     steps: number
     query: string
@@ -252,6 +253,8 @@ export function botChatListView(
     pick?: BotChatPersonPick
     /** Chats this device still holds a message of, or couldn't send one to: they never fold. */
     held?: (chat: BotChatTreeChat) => boolean
+    /** Marked chats always show, on top of the page's count. */
+    isMarked?: (chatId: string) => boolean
   }
 ): BotChatListView {
   const searching = query.trim() !== ''
@@ -259,18 +262,23 @@ export function botChatListView(
   if (picked) {
     chats = chats.flatMap((chat) => botChatOfPick(pick, chat) ?? [])
   }
-  const rows = searching ? [] : foldBotChatRuns(chats, held)
-  const shown = shownRowCount(rows.length, first + CHAT_TREE_CAPS.step * steps)
+  const rows = searching
+    ? []
+    : foldBotChatRuns(chats, (chat) => held(chat) || isMarked(chat.chatId))
+  // Marked chats always show, on top of the page's count.
+  const paged = rows.filter((row) => !isMarked(row.chat.chatId))
+  const shown = shownRowCount(paged.length, first + CHAT_TREE_CAPS.step * steps)
+  const hidden = new Set(paged.slice(shown))
   const found = searching
     ? (search?.hits ?? []).flatMap((hit) => {
         const chat = botChatOfPick(pick, hit.chat)
         return chat ? [chat === hit.chat ? hit : { ...hit, chat }] : []
       })
-    : rows.slice(0, shown)
+    : rows.filter((row) => !hidden.has(row))
   return {
     found,
-    older: rows.slice(shown).reduce((sum, row) => sum + 1 + (row.olderRuns?.chats.length ?? 0), 0),
-    lastStep: !botChatTreeStepIsPartial(rows.length - shown),
+    older: [...hidden].reduce((sum, row) => sum + 1 + (row.olderRuns?.chats.length ?? 0), 0),
+    lastStep: !botChatTreeStepIsPartial(paged.length - shown),
     onlyHome: chats.length === 1 && chats[0].origin === 'home' && chats[0].finishedTotal === 0,
     noMatch:
       searching && search !== null && !search.pending && !search.failed && found.length === 0,

@@ -26,11 +26,12 @@ import {
 } from '../../../../shared/bots/bot-chat-tree-view'
 import { shownRowCount } from '../../../../shared/list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
+import { BotChatMarkFlag, BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openWorkspaceChatRow } from './bot-session-open'
+import { useBotChatMark } from './use-bot-chat-mark'
 
 /** A chat's second line in the picker, or just its preview when live state is shown elsewhere. */
 export function BotChatLine({
@@ -230,7 +231,8 @@ export function BotChatTreeGroup({
   // A side chat has no title until its first turn.
   const title = chat.title || t('bots.chats.untitled', 'New chat')
   const chatName = [source, title].filter(Boolean).join(' · ')
-  const label = useBotChatLabel(chat, title)
+  const marked = useBotChatMark(bot, chat.chatId)
+  const label = useBotChatLabel(chat, title, marked)
   const toggleFold = (): void => {
     if (!open && read) {
       loadMore(chat.chatId)
@@ -288,11 +290,12 @@ export function BotChatTreeGroup({
               <span
                 className={cn(
                   'min-w-0 truncate text-[13px] font-medium text-foreground',
-                  chat.unread && 'font-semibold'
+                  (chat.unread || marked) && 'font-semibold'
                 )}
               >
                 {title}
               </span>
+              <BotChatMarkFlag marked={marked} />
               {chat.unseen ? (
                 <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
                   {t('bots.chats.newTag', 'New')}

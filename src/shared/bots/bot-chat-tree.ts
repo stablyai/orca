@@ -132,26 +132,36 @@ function waitsOnOwner(chat: BotChatTreeChat): boolean {
   return chat.live === 'needs-you' || chat.running.some((worker) => worker.state === 'needs-you')
 }
 
-function orderRank(chat: BotChatTreeChat): number {
+function orderRank(chat: BotChatTreeChat, marked: boolean): number {
   if (chat.origin === 'home' && !chat.closed) {
     return 0
   }
-  if (chat.closed) {
-    return 4
-  }
-  if (waitsOnOwner(chat)) {
+  if (marked) {
     return 1
   }
-  if (chatIsGoing(chat)) {
+  if (chat.closed) {
+    return 5
+  }
+  if (waitsOnOwner(chat)) {
     return 2
   }
-  return 3
+  if (chatIsGoing(chat)) {
+    return 3
+  }
+  return 4
 }
 
-/** Home pinned, then chats waiting on the owner, then ones replying or with a
+/** Open Home pinned, then marked chats, then chats waiting on the owner, then ones replying or with a
  *  worker running, then newest; closed last. */
-export function orderBotChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return [...chats].sort((a, b) => orderRank(a) - orderRank(b) || b.lastActiveAt - a.lastActiveAt)
+export function orderBotChats(
+  chats: readonly BotChatTreeChat[],
+  isMarked?: (chatId: string) => boolean
+): BotChatTreeChat[] {
+  return [...chats].sort(
+    (a, b) =>
+      orderRank(a, isMarked?.(a.chatId) === true) - orderRank(b, isMarked?.(b.chatId) === true) ||
+      b.lastActiveAt - a.lastActiveAt
+  )
 }
 
 /** Something in it runs, replies or waits on the owner. */
@@ -212,6 +222,9 @@ export function chatFoldSummary(t: BotChatTranslate, counts: ChatFoldCounts): st
 /** A manual fold; a chat with none starts folded. */
 export type BotChatFold = 'open' | 'folded'
 
+/** Marked chats, keyed by `botChatMarkKey`: marked chats sort first and draw a flag. */
+export type BotChatMarks = Record<string, true>
+
 /** Prefix shared by every chat fold key of one bot on one host. */
 export function botChatFoldPrefix(hostId: string, botId: string): string {
   return `${hostId}\u0000${botId}\u0000`
@@ -221,6 +234,9 @@ export function botChatFoldPrefix(hostId: string, botId: string): string {
 export function botChatFoldKey(hostId: string, botId: string, chatId: string): string {
   return `${botChatFoldPrefix(hostId, botId)}${chatId}`
 }
+
+/** One chat's mark key, shaped as its fold key. */
+export const botChatMarkKey = botChatFoldKey
 
 /** Folds kept; the oldest choices go first past this. */
 export const BOT_CHAT_FOLDS_MAX = 500
@@ -246,6 +262,32 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
     (entry): entry is [string, BotChatFold] => entry[1] === 'open' || entry[1] === 'folded'
   )
   return Object.fromEntries(entries.slice(-BOT_CHAT_FOLDS_MAX))
+}
+
+/** Marks kept; the oldest go first past this. */
+export const BOT_CHAT_MARKS_MAX = 500
+
+/** The persisted marks with one chat marked or cleared, newest last, capped. */
+export function withBotChatMark(
+  marks: Readonly<BotChatMarks>,
+  key: string,
+  marked: boolean
+): BotChatMarks {
+  const next = Object.entries(marks).filter(([existing]) => existing !== key)
+  if (marked) {
+    next.push([key, true])
+  }
+  return Object.fromEntries(next.slice(-BOT_CHAT_MARKS_MAX))
+}
+
+export function normalizeBotChatMarks(value: unknown): BotChatMarks {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {}
+  }
+  const entries = Object.entries(value).filter(
+    (entry): entry is [string, true] => entry[1] === true
+  )
+  return Object.fromEntries(entries.slice(-BOT_CHAT_MARKS_MAX))
 }
 
 /** The bot's chats as its own lists show them: a group room session belongs to its room, so its row
