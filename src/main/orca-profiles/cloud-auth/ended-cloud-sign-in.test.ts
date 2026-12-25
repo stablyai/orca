@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { setSecretStore } from '../../../shared/secure-storage/secret-store'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { DeepLinkState } from '../../startup/deep-link-state'
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 

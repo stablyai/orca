@@ -2,8 +2,8 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { setSecretStore } from '../../../shared/secure-storage/secret-store'
-import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import type * as ProfileStoragePaths from '../profile-storage-paths'
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 
@@ -95,6 +95,7 @@ function exchange(refreshToken: string, sid = OTHER): OrcaCloudSessionExchangeRe
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 })
   vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
   vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'test')
   sealed = true
@@ -119,6 +120,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   rmSync(userDataPath, { recursive: true, force: true })
 })
