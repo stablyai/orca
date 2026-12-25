@@ -7,6 +7,7 @@ import {
   RELAY_READINESS_SQL_GRACE_MS
 } from './process-lifecycle/relay-readiness.js'
 import type { EdgeRelayConfig } from './edge-relay.js'
+import { OptionalUrlSchema, validateCloudAdminEnv } from './config-cloud-admin.js'
 
 export const RELAY_MAX_CELL_CAPACITY_REQUESTS = 100_000
 export const RELAY_DATABASE_POOL_MAX = 10
@@ -39,7 +40,7 @@ const readinessGraceSchema = (defaultMs: number) =>
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(8080),
   ORCA_RELAY_PUBLIC_URL: z.string().url(),
-  ORCA_RELAY_CELL_URL: z.string().url(),
+  ORCA_RELAY_CELL_URL: OptionalUrlSchema,
   ORCA_RELAY_AUTH_ISSUER: z.string().url(),
   ORCA_RELAY_AUTH_AUDIENCE: z.literal('orca-relay').default('orca-relay'),
   ORCA_RELAY_JWKS_URL: z.string().url(),
@@ -65,18 +66,15 @@ const EnvSchema = z.object({
     .max(RELAY_MAX_CELL_CONNECTION_UNOBSERVED_BOUND)
     .optional(),
   ORCA_RELAY_CELLS_JSON: z.string().default('[]'),
-  ORCA_RELAY_ADMIN_AUDIENCE: z.string().url(),
-  ORCA_RELAY_DEPLOY_SERVICE_ACCOUNT: z.string().email(),
+  ORCA_RELAY_ADMIN_AUDIENCE: OptionalUrlSchema,
+  ORCA_RELAY_DEPLOY_SERVICE_ACCOUNT: OptionalServiceAccountSchema,
   ORCA_RELAY_CAPACITY_SERVICE_ACCOUNT: OptionalServiceAccountSchema,
   ORCA_RELAY_ASIA_PROOF_SERVICE_ACCOUNT: OptionalServiceAccountSchema,
   ORCA_RELAY_MONITOR_SERVICE_ACCOUNT: OptionalServiceAccountSchema,
   ORCA_RELAY_FENCE_SERVICE_ACCOUNT: OptionalServiceAccountSchema,
   ORCA_RELAY_FENCE_BROKER_SERVICE_ACCOUNT: OptionalServiceAccountSchema,
   ORCA_RELAY_REHOME_DIRECTOR_SERVICE_ACCOUNT: OptionalServiceAccountSchema,
-  ORCA_RELAY_REHOME_AUDIENCE: z.preprocess(
-    (value) => (value === '' ? undefined : value),
-    z.string().url().optional()
-  ),
+  ORCA_RELAY_REHOME_AUDIENCE: OptionalUrlSchema,
   ORCA_RELAY_RUNTIME_SERVICE_ACCOUNT: z.string().email().optional(),
   ORCA_RELAY_DIRECTOR_URL: z.string().url().optional(),
   ORCA_RELAY_HEARTBEAT_AUDIENCE: z.string().url().optional(),
@@ -149,10 +147,7 @@ const EnvSchema = z.object({
     .max(300)
     .default(5),
   // Relay edge (director only). Unset URL: no edge cell, no override, today's behaviour.
-  ORCA_RELAY_EDGE_CELL_URL: z.preprocess(
-    (value) => (value === '' ? undefined : value),
-    z.string().url().optional()
-  ),
+  ORCA_RELAY_EDGE_CELL_URL: OptionalUrlSchema,
   ORCA_RELAY_EDGE_ROLLOUT_PERCENT: z.coerce.number().int().min(0).max(100).default(0),
   ORCA_RELAY_EDGE_ALLOW_HOSTS: z.string().default(''),
   ORCA_RELAY_EDGE_DENY_HOSTS: z.string().default(''),
@@ -173,7 +168,7 @@ const EnvSchema = z.object({
   ),
   DATABASE_URL: z.string().optional(),
   ORCA_RELAY_DATA_DIR: z.string().default('./data/relay')
-})
+}).superRefine(validateCloudAdminEnv)
 
 const RelayCellConfigSchema = z
   .object({
@@ -328,7 +323,10 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConf
   const ownCell = {
     id: parsed.ORCA_RELAY_CELL_ID,
     region: parsed.ORCA_RELAY_REGION,
-    url: canonicalOrigin(parsed.ORCA_RELAY_CELL_URL, 'ORCA_RELAY_CELL_URL'),
+    url: canonicalOrigin(
+      parsed.ORCA_RELAY_CELL_URL ?? parsed.ORCA_RELAY_PUBLIC_URL,
+      'ORCA_RELAY_CELL_URL'
+    ),
     capacityRequests: parsed.ORCA_RELAY_CELL_CAPACITY,
     connectionHardCap: parsed.ORCA_RELAY_CELL_CONNECTION_HARD_CAP,
     connectionUnobservedBound: parsed.ORCA_RELAY_CELL_CONNECTION_UNOBSERVED_BOUND,
@@ -386,8 +384,8 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConf
     cellId: ownCell.id,
     region: ownCell.region,
     cells,
-    adminAudience: parsed.ORCA_RELAY_ADMIN_AUDIENCE,
-    deployServiceAccount: parsed.ORCA_RELAY_DEPLOY_SERVICE_ACCOUNT,
+    adminAudience: parsed.ORCA_RELAY_ADMIN_AUDIENCE ?? '',
+    deployServiceAccount: parsed.ORCA_RELAY_DEPLOY_SERVICE_ACCOUNT ?? '',
     capacityServiceAccount: parsed.ORCA_RELAY_CAPACITY_SERVICE_ACCOUNT,
     asiaProofServiceAccount: parsed.ORCA_RELAY_ASIA_PROOF_SERVICE_ACCOUNT,
     monitorServiceAccount: parsed.ORCA_RELAY_MONITOR_SERVICE_ACCOUNT,
@@ -399,7 +397,9 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConf
     reservePlacement: parsed.ORCA_RELAY_RESERVE_PLACEMENT,
     reserveRehomePercent: parsed.ORCA_RELAY_RESERVE_REHOME_PERCENT,
     runtimeServiceAccount:
-      parsed.ORCA_RELAY_RUNTIME_SERVICE_ACCOUNT ?? parsed.ORCA_RELAY_DEPLOY_SERVICE_ACCOUNT,
+      parsed.ORCA_RELAY_RUNTIME_SERVICE_ACCOUNT ??
+      parsed.ORCA_RELAY_DEPLOY_SERVICE_ACCOUNT ??
+      '',
     directorUrl,
     heartbeatAudience:
       parsed.ORCA_RELAY_HEARTBEAT_AUDIENCE ??
