@@ -14,6 +14,8 @@ export type AgentProcessPresence = {
   process?: AgentProcessIdentity
   /** Provider session that claimed the pane; later turns of the owner reuse it. */
   session?: string
+  /** Earlier sessions a process-less Claude owner can resume after /clear, newest first. */
+  priorSessions?: readonly string[]
   ended?: true
   /** Ended by no user (a signal, a power-off), so the pane's saved resume stays. Saved. */
   resumeKept?: true
@@ -71,6 +73,54 @@ export function readHookAgentProcess(
     : undefined
 }
 
+const MAX_PRIOR_OWNER_SESSIONS = 32
+
+function readPriorOwnerSessions(value: unknown, activeSession: string): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const prior = new Set<string>()
+  for (const entry of value) {
+    if (
+      typeof entry !== 'string' ||
+      entry === activeSession ||
+      entry.length > 256 ||
+      !entry.trim()
+    ) {
+      continue
+    }
+    prior.add(entry)
+    if (prior.size >= MAX_PRIOR_OWNER_SESSIONS) {
+      break
+    }
+  }
+  return prior.size ? [...prior] : undefined
+}
+
+export function hasAgentPresenceSession(
+  presence: AgentProcessPresence | undefined,
+  session: string | undefined
+): boolean {
+  if (!presence?.session || !session) {
+    return false
+  }
+  return (
+    presence.session === session ||
+    (presence.agent === 'claude' &&
+      !presence.process &&
+      presence.priorSessions?.includes(session) === true)
+  )
+}
+
+export function advanceProcesslessOwnerSession(
+  owner: AgentProcessPresence,
+  nextSession: string
+): AgentProcessPresence {
+  const { priorSessions: previous, ...kept } = owner
+  const priorSessions = readPriorOwnerSessions([owner.session, ...(previous ?? [])], nextSession)
+  return { ...kept, session: nextSession, ...(priorSessions ? { priorSessions } : {}) }
+}
+
 export function readAgentProcessPresence(value: unknown): AgentProcessPresence | undefined {
   if (
     !value ||
@@ -92,17 +142,18 @@ export function readAgentProcessPresence(value: unknown): AgentProcessPresence |
       : 'session' in value && typeof value.session === 'string' && value.session.length <= 256
         ? value.session
         : undefined
+  const ended = 'ended' in value && value.ended === true
+  const priorSessions =
+    value.agent === 'claude' && !process && !ended && session && 'priorSessions' in value
+      ? readPriorOwnerSessions(value.priorSessions, session)
+      : undefined
   return {
     agent: value.agent,
     ...(process ? { process } : {}),
     ...(session ? { session } : {}),
-    ...('ended' in value && value.ended === true ? { ended: true as const } : {}),
-    ...('ended' in value &&
-    value.ended === true &&
-    'resumeKept' in value &&
-    value.resumeKept === true
-      ? { resumeKept: true as const }
-      : {}),
+    ...(priorSessions ? { priorSessions } : {}),
+    ...(ended ? { ended: true } : {}),
+    ...(ended && 'resumeKept' in value && value.resumeKept === true ? { resumeKept: true } : {}),
     ...('sessionOwner' in value && value.sessionOwner === true
       ? { sessionOwner: true as const }
       : {}),

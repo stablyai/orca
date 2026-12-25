@@ -157,12 +157,16 @@ export function normalizeHookPayload(
     eventName,
     hookPayload: hookPayloadRecord,
     continuesOwnerSession: sessions.continuesOwnerSession === true,
-    previousStatus,
+    previousStatus: options.bindingStatusByPaneKey?.get(paneKey) ?? previousStatus,
     sessionId: providerSession?.id,
     isReplay: options.isReplay === true
   })
+  if (processAdmission.refused) {
+    return null
+  }
+  // Even a suppressed SessionEnd identifies whose /clear follows while a nested agent works.
+  claudeClear.observeEnd()
   if (
-    processAdmission.refused ||
     isInheritedHookStatus(
       {
         paneKey,
@@ -178,9 +182,9 @@ export function normalizeHookPayload(
       processAdmission.verdict
     )
   ) {
+    claudeClear.consumeRejectedClear()
     return null
   }
-  claudeClear.observeEnd()
   // Only manual PostCompact clears a turn; auto compaction must not consume its ownership slot.
   if (
     !admitLocalClaudeCompactCompletion(

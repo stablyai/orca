@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AgentHookEventPayload } from '../listener-event'
+import { readAgentProcessPresence } from '../../agent-status/process/agent-process-presence'
 import { previewHookPresence } from './agent-hook-presence-transition'
 
 const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -118,7 +119,11 @@ describe('previewHookPresence owner session updates', () => {
       processless({ sessionId: 'S2', continuesOwnerSession: true, continuesFromSession: 'S1' }),
       previous
     ).transitioned!
-    expect(continued.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
+    expect(continued.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S2',
+      priorSessions: ['S1']
+    })
     expect(continued).not.toHaveProperty('continuesOwnerSession')
     expect(continued).not.toHaveProperty('continuesFromSession')
 
@@ -158,7 +163,11 @@ describe('previewHookPresence owner session updates', () => {
       }),
       relayBase
     ).transitioned!
-    expect(relayContinued.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
+    expect(relayContinued.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S2',
+      priorSessions: ['S1']
+    })
     expect(relayContinued).not.toHaveProperty('continuesOwnerSession')
     expect(relayContinued).not.toHaveProperty('continuesFromSession')
 
@@ -170,6 +179,22 @@ describe('previewHookPresence owner session updates', () => {
       unsessionedOwner
     ).transitioned!
     expect(clearOverUnsessioned.agentPresence).toEqual({ agent: 'claude' })
+  })
+
+  it('discards invalid or ineligible owner history when decoding a saved or relayed presence', () => {
+    const owner = {
+      agent: 'claude',
+      session: 'S3',
+      priorSessions: ['S3', ' ', 42, 'S2', 'S2', 'x'.repeat(257), 'S1']
+    }
+    expect(readAgentProcessPresence(owner)).toEqual({
+      agent: 'claude',
+      session: 'S3',
+      priorSessions: ['S2', 'S1']
+    })
+    for (const extra of [{ process: OWNER_PROCESS }, { ended: true }, { agent: 'codex' }]) {
+      expect(readAgentProcessPresence({ ...owner, ...extra })).not.toHaveProperty('priorSessions')
+    }
   })
 
   it('does not let another process overwrite the owning Claude session', () => {
