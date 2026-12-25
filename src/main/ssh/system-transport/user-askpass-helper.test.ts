@@ -123,7 +123,7 @@ describe.skipIf(process.platform === 'win32')("the user's own SSH_ASKPASS helper
 
   it('leaves only the prompt it cannot answer to the dialog', async () => {
     const { helperPath, prompts } = writeLoggingHelper(
-      'case "$1" in *second*) echo helper ;; *) exit 1 ;; esac'
+      'case "$1" in *second*) echo helper ;; *third*) echo ;; *) exit 1 ;; esac'
     )
     vi.stubEnv('SSH_ASKPASS', helperPath)
     vi.stubEnv('SSH_ASKPASS_REQUIRE', 'force')
@@ -135,7 +135,8 @@ describe.skipIf(process.platform === 'win32')("the user's own SSH_ASKPASS helper
 
     expect((await askAsSsh(opened, 'first password:')).stdout).toBe('orca\n')
     expect((await askAsSsh(opened, 'second password:')).stdout).toBe('helper\n')
-    expect(prompts()).toBe('first password:\nsecond password:\n')
+    expect((await askAsSsh(opened, 'third password:')).stdout).toBe('orca\n')
+    expect(prompts()).toBe('first password:\nsecond password:\nthird password:\n')
     expect(opened.wasCancelled()).toBe(false)
     expect(isSshCredentialDeclined(TARGET)).toBe(false)
   })

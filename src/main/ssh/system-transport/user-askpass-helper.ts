@@ -18,7 +18,7 @@ export function findForcedUserAskpass(env: NodeJS.ProcessEnv = process.env): str
   return (isForced && env.SSH_ASKPASS) || null
 }
 
-/** Resolves null when the helper gives no answer; an empty line is an answer. */
+/** Resolves null when the helper gives no answer; a failed lookup often prints an empty line and exits 0. */
 export async function runUserAskpass(
   { helperPath, prompt }: UserAskpassRequest,
   signal: AbortSignal
@@ -34,7 +34,7 @@ export async function runUserAskpass(
       // A script helper's dialog is its child, so stop the whole group.
       terminationBarrier: true
     })
-    return code === 0 ? stdout.split(/[\r\n]/, 1)[0] : null
+    return (code === 0 && stdout.split(/[\r\n]/, 1)[0]) || null
   } catch {
     return null
   }
