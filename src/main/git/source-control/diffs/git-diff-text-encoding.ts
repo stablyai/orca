@@ -134,10 +134,10 @@ export async function decodeLegacyGitDiffText(
 
   const head = bytes.subarray(0, ENCODING_SAMPLE_BYTES)
   const lateSample = isAscii(head) ? sampleAroundFirstNonAscii(bytes) : undefined
-  const lateEncoding = lateSample && (await guessEncoding(lateSample))
-  if (lateEncoding?.startsWith('utf')) {
+  if (lateSample && isMostlyUtf8(lateSample)) {
     return undefined
   }
+  const lateEncoding = lateSample && (await guessEncoding(lateSample))
   // Short French and Portuguese score as ISO-8859-2, so Latin text keeps the guess from the file's start.
   if (lateEncoding && lateEncoding !== 'iso88592') {
     const decoded = await decodeWithEncoding(bytes, lateEncoding)
@@ -158,6 +158,13 @@ function sampleAroundFirstNonAscii(bytes: Buffer): Buffer {
   const first = page + bytes.subarray(page).findIndex((byte) => byte > 0x7f)
   const start = first - LATE_SAMPLE_LEAD_BYTES
   return bytes.subarray(start, start + ENCODING_SAMPLE_BYTES)
+}
+
+// A few bad bytes in UTF-8 text would otherwise score as a legacy encoding and garble the rest.
+function isMostlyUtf8(sample: Buffer): boolean {
+  const nonAscii = sample.toString('utf8').match(/[^\p{ASCII}]/gu) ?? []
+  const invalid = nonAscii.filter((char) => char === '\uFFFD').length
+  return nonAscii.length > invalid * 2
 }
 
 async function guessEncoding(sample: Buffer): Promise<string | undefined> {

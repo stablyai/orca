@@ -81,3 +81,12 @@ it.each([
     decodeLegacyGitDiffText(Buffer.concat([Buffer.from(ascii), Buffer.from(hex, 'hex')]), {})
   ).resolves.toBe(ascii + text)
 })
+
+it('keeps UTF-8 text with one bad byte as UTF-8 when it starts after 8 KB of ASCII', async () => {
+  const bytes = Buffer.concat([
+    Buffer.from(`${'int x;\n'.repeat(1400)}// naïve café “quoted” – dash\n`),
+    Buffer.from([0xe9, 0x0a])
+  ])
+
+  await expect(decodeLegacyGitDiffText(bytes, {})).resolves.toBeUndefined()
+})
