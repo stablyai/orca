@@ -119,13 +119,16 @@ async function readOpenCodeJsonDirectory<T>(
 }
 
 /** Retain metadata and a bounded inline preview, never every legacy message body at once. */
-function openCodeMessageMetadata({ name, record }: OpenCodeJsonFile): OpenCodeMessageFile {
+function openCodeMessageMetadata(
+  { name, record }: OpenCodeJsonFile,
+  decodePreview: boolean
+): OpenCodeMessageFile {
   const createdMs = timestampMs(timeObjectValue(record.time, 'created'))
   const role = extractString(record.role)
   const summary = role === 'user' ? asRecord(record.summary) : null
   const inline = record.content !== undefined && record.content !== null
   const blocks =
-    inline && (role === 'user' || role === 'assistant')
+    decodePreview && inline && (role === 'user' || role === 'assistant')
       ? decodeSessionMessage(role, record.content, null, { includeTools: false }).blocks
       : []
   const text = blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []))
@@ -153,9 +156,14 @@ function openCodeMessageMetadata({ name, record }: OpenCodeJsonFile): OpenCodeMe
 // Rebuild arbitrary directory order by creation time; undated files sort last so they cannot displace the first prompt.
 async function readOpenCodeMessagesInOrder(
   messageDir: string,
+  decodePreview: boolean,
   signal?: AbortSignal
 ): Promise<OpenCodeMessageFile[]> {
-  const messages = await readOpenCodeJsonDirectory(messageDir, openCodeMessageMetadata, signal)
+  const messages = await readOpenCodeJsonDirectory(
+    messageDir,
+    (file) => openCodeMessageMetadata(file, decodePreview),
+    signal
+  )
   return messages.sort((a, b) => a.createdMs - b.createdMs || a.name.localeCompare(b.name))
 }
 
@@ -233,8 +241,9 @@ export async function consumeOpenCodeMessages(
     return
   }
   const messageDir = join(storageRoot, 'message', sessionId)
-  const messages = await readOpenCodeMessagesInOrder(messageDir, signal)
   const listing = !accumulator.messages.active
+  // Indexing decodes each full body on the second read, so a preview here would be wasted.
+  const messages = await readOpenCodeMessagesInOrder(messageDir, listing, signal)
   // The on-demand first-prompt read keeps only firstUserPrompt, so it skips the preview tail.
   const fullFirstUserPrompt = shouldCaptureFullFirstUserPrompt()
   const previewTail =
@@ -260,12 +269,13 @@ export async function consumeOpenCodeMessages(
         hasPreview = addPreviewMessage(accumulator, { role, text: inline.preview, timestamp })
       } else {
         const body = inline ? await readOpenCodeJsonFile(join(messageDir, name), signal) : null
-        if (inline && !body) {
+        const inlineContent = body?.content ?? undefined
+        if (inline && inlineContent === undefined) {
           // A message changed after metadata was read; consumers must not commit a partial index.
           accumulator.messages.markIncomplete?.()
         }
         const content =
-          body?.content ??
+          inlineContent ??
           previewTail?.get(index) ??
           (readsParts ? await readOpenCodeMessageParts(storageRoot, name, signal) : undefined)
         hasPreview = addSessionContent(accumulator, role, content, timestamp)
