@@ -15,7 +15,7 @@ const NO_TAGS: ReadonlySet<string> = new Set()
 const NAME = `ORCA_MD_TAG_${Math.floor(Math.random() * 1e12)}_`
 // `<` ends an address and text for the parser as the tag's own did, and no HTML rule takes `<\uE000`.
 const START = `<\uE000${NAME}`
-/** `c` marks a closing tag, `o` any other. */
+/** `o` marks a tag that opens and never closes, which can sit in a sentence or list; `c` any other. */
 const TOKEN_SOURCE = `${START}[co](\\d+)\uE000>`
 const TOKEN = new RegExp(TOKEN_SOURCE, 'g')
 const TOKEN_HERE = new RegExp(TOKEN_SOURCE, 'y')
@@ -23,20 +23,25 @@ const TOKEN_HERE = new RegExp(TOKEN_SOURCE, 'y')
 const TOKEN_IN_URL = new RegExp(`(%3C)?%EE%80%80${NAME}[co](\\d+)%EE%80%80(?:%3E)?`, 'g')
 
 const CODE_OR_MATH = '^[^\\n`~$]*(`{3,}|~{3,}|\\$\\$)[\\s\\S]*?(?:\\1|(?![\\s\\S]))'
-const REST_OF_TAG_LINE = `\\d+\uE000>[ \\t]*(?:${START}[co]\\d+\uE000>[ \\t]*)*\\n`
+const REST_OF_TAG_LINE = `\\d+\uE000>[ \\t]*(?:${START}[co]\\d+\uE000>[ \\t]*)*`
 /** The start of a list item, table row, quote, heading, rule or fence. */
 const BLOCK_MARKER = ' {0,3}(?:(?:[-+*]|\\d{1,9}[.)])[ \\t]|[|>#]|-{3}|`{3}|~{3})'
-/** Indentation of a tag's line, which Markdown could read as code. */
-const TAG_INDENT = new RegExp(`${CODE_OR_MATH}|^[ \\t]+(?=${START})`, 'gm')
-/** A line of tags with a block right after it, or an indented line after the blank ones that other tags
- *  left there. */
-const TAG_LINE_BEFORE_BLOCK = new RegExp(
-  `${CODE_OR_MATH}|(^${START}[co]${REST_OF_TAG_LINE})(?:(?:[ \\t]{4,})?(?=${BLOCK_MARKER})|(?:[ \\t]*\\n)+[ \\t]{4,})`,
+/** Indentation of a tag's line that Markdown could read as code; three spaces keep it in a list item. */
+const TAG_INDENT = new RegExp(`${CODE_OR_MATH}|^(?: {4}|\\t| +\\t)[ \\t]*(?=${START})`, 'gm')
+/** The tags a block starts with: like the space there, the indentation after them means nothing. */
+const LEADING_TAGS = new RegExp(`^(?:${TOKEN_SOURCE}\\s*)*`)
+/** A line of tags whose paragraph must end there, and the next line's indentation. */
+const AFTER_TAG_LINE = new RegExp(
+  [
+    CODE_OR_MATH,
+    `(^ {0,3}${START}c${REST_OF_TAG_LINE}\\n)(?! {0,3}${START}|\\s*(?![\\s\\S]))(?:[ \\t]*\\n)*([ \\t]*)`,
+    `(^ {0,3}${START}o${REST_OF_TAG_LINE}\\n)(?=\\s*${BLOCK_MARKER})(?:[ \\t]*\\n)*([ \\t]*)`
+  ].join('|'),
   'gm'
 )
-/** The last line of a block right before a closing tag's line. */
-const BLOCK_BEFORE_CLOSING_LINE = new RegExp(
-  `${CODE_OR_MATH}|^(?:${BLOCK_MARKER}|[ \\t]+\\S).*\\n(?=${START}c\\d+\uE000>[ \\t]*(?:${START}|$))`,
+/** A line of words right before a line of tags that ends its paragraph. */
+const BEFORE_TAG_LINE = new RegExp(
+  `${CODE_OR_MATH}|^(?! {0,3}${START})[^\\S\\n]*\\S.*\\n(?= {0,3}${START}c${REST_OF_TAG_LINE}$)`,
   'gm'
 )
 
@@ -85,8 +90,12 @@ function hideTypedTags(block: string, env: MathEnv): string {
   const tags = (env.typedTags ??= [])
   // What an outer block's clean-up left can be a block itself, with tokens already in it.
   const html = showTags(block, env)
-  const hide = (typed: string): string =>
-    `${START}${typed.startsWith('</') ? 'c' : 'o'}${tags.push(typed) - 1}\uE000>`
+  const closed = new Set(html.match(/<\/[a-z][^\s<>]*/gi)?.map((tag) => tag.slice(2)))
+  const hide = (typed: string): string => {
+    const name = /^<([^\s<>/]+)/.exec(typed)?.[1]
+    const kind = !name || closed.has(name) || /=|\/>$/.test(typed) ? 'c' : 'o'
+    return `${START}${kind}${tags.push(typed) - 1}\uE000>`
+  }
   if (CODE_BLOCK.test(html)) {
     return hide(html.trimEnd())
   }
@@ -104,16 +113,21 @@ function hideTypedTags(block: string, env: MathEnv): string {
 }
 
 /** The Markdown an HTML block became, with its lines of typed tags kept from joining or changing the
- *  list, table or rule beside them. */
+ *  list, table or rule beside them. Dropping the tag left a blank line there. */
 export function splitTagLines(markdown: string): string {
-  return markdown.includes(START)
-    ? markdown
-        .replace(TAG_INDENT, (match, code?: string) => (code ? match : ''))
-        .replace(TAG_LINE_BEFORE_BLOCK, (match, code?: string, tagLine?: string) =>
-          code ? match : `${tagLine}\n`
-        )
-        .replace(BLOCK_BEFORE_CLOSING_LINE, (match, code?: string) => (code ? match : `${match}\n`))
-    : markdown
+  if (!markdown.includes(START)) {
+    return markdown
+  }
+  const text = markdown.replace(TAG_INDENT, (match, code?: string) => (code ? match : '   '))
+  const lead = LEADING_TAGS.exec(text)![0].length
+  return text
+    .replace(AFTER_TAG_LINE, (match, ...groups: unknown[]) => {
+      const [code, line, indent, openLine, openIndent, offset] = groups
+      return code
+        ? match
+        : `${line ?? openLine}\n${Number(offset) < lead ? '' : (indent ?? openIndent)}`
+    })
+    .replace(BEFORE_TAG_LINE, (match, code?: string) => (code ? match : `${match}\n`))
 }
 
 /** Puts tags back where the parser kept text whole: code, image alt text and addresses. */
