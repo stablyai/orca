@@ -184,6 +184,9 @@ export function useBotSlackSetup(
       }
       setStep({ kind: 'setting-up', handOff: true })
       const app = await handOffSlackApp(bot, teamId)
+      if (mounted.current !== mount) {
+        return
+      }
       if ('kind' in app) {
         setStep(app)
         return
@@ -203,11 +206,8 @@ export function useBotSlackSetup(
         return
       }
       if (view.status !== 'ready') {
-        setStep({
-          kind: 'failed',
-          code: view.status === 'failed' ? view.error : '',
-          ...(view.status === 'failed' && view.detail ? { detail: view.detail } : {})
-        })
+        const detail = view.status === 'failed' && view.detail ? { detail: view.detail } : {}
+        setStep({ kind: 'failed', code: view.status === 'failed' ? view.error : '', ...detail })
         return
       }
       const signal = mount.admission.signal
@@ -235,9 +235,11 @@ export function useBotSlackSetup(
       const mount = mounted.current
       setStep({ kind: 'setting-up', handOff: mine })
       // This desktop's own token goes to its own account; otherwise to the bot's host's, as before.
-      const grant = await botSlackCalls(mine ? LOCAL_EXECUTION_HOST_ID : bot.hostId).saveGrant({
-        refreshToken
-      })
+      const host = botSlackCalls(mine ? LOCAL_EXECUTION_HOST_ID : bot.hostId)
+      const grant = await host.saveGrant({ refreshToken })
+      if (mount === null || mounted.current !== mount) {
+        return
+      }
       if (!grant.ok) {
         setStep({ ...step, error: botSlackErrorMessage(grant, mine ? null : hostName) })
         return
@@ -305,11 +307,9 @@ export function useBotSlackSetup(
     }
   }, [start])
 
-  const pasteToken = useCallback(
-    (lapsed?: string, mine?: boolean) =>
-      setStep({ kind: 'token', reconnect: Boolean(lapsed), error: null, teamId: lapsed, mine }),
-    []
-  )
+  const pasteToken = useCallback((lapsed?: string, mine?: boolean) => {
+    setStep({ kind: 'token', reconnect: Boolean(lapsed), error: null, teamId: lapsed, mine })
+  }, [])
   const desktopTeamNames = useDesktopSlackTeamNames(
     step.kind === 'pick' && step.sharedAccountId ? step.teamIds : null
   )

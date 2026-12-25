@@ -248,28 +248,35 @@ export function BotLarkSetupDialog(p: {
     if (!signedApp) {
       return
     }
+    const confirmAttempt = attemptRef.current
+    const description = t(
+      'bots.lark.setup.disconnectDescription',
+      'This removes {{name}}’s {{service}} app from this host so you can connect another account.',
+      sv
+    )
     const ok = await confirm({
       title: t('bots.lark.setup.disconnectTitle', 'Disconnect {{service}}?', sv),
-      description: t(
-        'bots.lark.setup.disconnectDescription',
-        'This removes {{name}}’s {{service}} app from this host so you can connect another account.',
-        sv
-      ),
+      description,
       confirmLabel: t('bots.lark.setup.disconnectConfirm', 'Disconnect'),
       confirmVariant: 'destructive'
     })
-    if (!ok) {
+    if (!ok || attemptRef.current !== confirmAttempt) {
       return
     }
-    attemptRef.current += 1
+    const attempt = (attemptRef.current += 1)
     approvalRef.current = { seq: approvalRef.current.seq + 1, inFlight: false }
     const res = await withBusy(setBusy, () =>
       calls.disconnect({ botId: bot.id, appId: signedApp.appId })
     )
+    if (res.ok) {
+      void refreshBotLark(bot.hostId)
+    }
+    if (attemptRef.current !== attempt) {
+      return
+    }
     if (!res.ok) {
       return dispatch({ type: 'error', error: LARK_SETUP_ERR.generic })
     }
-    void refreshBotLark(bot.hostId)
     setReplaceAppId(undefined)
     dispatch({ type: 'not_you' })
   }
@@ -280,31 +287,32 @@ export function BotLarkSetupDialog(p: {
     if (duplicate) {
       return dispatch({ type: 'error', error: duplicate })
     }
+    const region = replacing && replaceApp ? replaceApp.region : step.region
+    const extra = replacing ? { replaceAppId: replacing } : {}
+    const attempt = attemptRef.current
     const res = await withBusy(setBusy, () =>
-      calls.connectManual({
-        botId: bot.id,
-        region: replacing && replaceApp ? replaceApp.region : step.region,
-        appId: targetAppId,
-        appSecret,
-        ...(replacing ? { replaceAppId: replacing } : {})
-      })
+      calls.connectManual({ botId: bot.id, region, appId: targetAppId, appSecret, ...extra })
     )
+    const isConnected = res.ok && res.value.status !== 'auth_error'
+    if (isConnected) {
+      void refreshBotHost(bot.hostId)
+      void refreshBotLark(bot.hostId)
+    }
+    if (attemptRef.current !== attempt) {
+      return
+    }
     if (!res.ok) {
-      return dispatch({
-        type: 'error',
-        error:
-          res.error === LARK_SETUP_ERR.appAlreadyLinked
-            ? larkAppAlreadyLinkedErrorForHost(bot.hostId)
-            : larkHostSetupError(res)
-      })
+      const error =
+        res.error === LARK_SETUP_ERR.appAlreadyLinked
+          ? larkAppAlreadyLinkedErrorForHost(bot.hostId)
+          : larkHostSetupError(res)
+      return dispatch({ type: 'error', error })
     }
     const v = res.value
     if (v.status === 'auth_error') {
       return dispatch({ type: 'error', error: v.error })
     }
     setReplaceAppId(undefined)
-    void refreshBotHost(bot.hostId)
-    void refreshBotLark(bot.hostId)
     if (replacing && v.status !== 'pairing_needed') {
       return dispatch({ type: v.status, app: v.app })
     }

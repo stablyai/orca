@@ -200,8 +200,15 @@ export function BotTelegramSetupDialog({
       return
     }
     const { pairingId } = step
+    const seq = startSeq.current
     void runWithBusy(setBusy, async () => {
       const res = await calls.clearWebhookAndConnect({ pairingId })
+      if (seq !== startSeq.current) {
+        if (res.ok && res.value.status === 'connected') {
+          void refreshBotTelegram(bot.hostId)
+        }
+        return
+      }
       if (!res.ok) {
         dispatch({ type: 'error', error: res.error })
       } else if (res.value.status === 'connected') {
@@ -297,6 +304,7 @@ export function BotTelegramSetupDialog({
       return
     }
     const { telegramBotId } = step.bot
+    const seq = startSeq.current
     void runWithBusy(setBusy, async () => {
       const confirmed = await confirm({
         title: t('bots.telegram.setup.notYouTitle', 'Disconnect and switch Telegram account?'),
@@ -308,12 +316,12 @@ export function BotTelegramSetupDialog({
         confirmLabel: t('bots.telegram.setup.notYouConfirm', 'Switch account'),
         confirmVariant: 'destructive'
       })
-      if (!confirmed) {
+      if (!confirmed || seq !== startSeq.current) {
         return
       }
       const gone = await calls.disconnect({ botId: bot.id, telegramBotId })
       void refreshBotTelegram(bot.hostId)
-      if (gone.ok) {
+      if (gone.ok && seq === startSeq.current) {
         await startNewPairing()
       }
     })
