@@ -82,4 +82,52 @@ describe('readNativeChatQuotableSelection', () => {
     setDocumentSelection(onlySecret, 'sk-live-secret-123\n20:20')
     expect(readNativeChatQuotableSelection(scroller)).toBeNull()
   })
+
+  it('writes back the markers of list items a quote crosses, and none inside one item', () => {
+    const quote = (html: string, from: string, to: string) => {
+      document.body.innerHTML = `<div id="root"><div data-native-chat-quote-source="">${html}</div></div>`
+      const root = document.getElementById('root')!
+      const start = root.querySelector(from)!.firstChild!
+      const end = root.querySelector(to)!.firstChild!
+      const range = document.createRange()
+      range.setStart(start, 0)
+      range.setEnd(end, end.textContent!.length)
+      document.getSelection()?.removeAllRanges()
+      document.getSelection()?.addRange(range)
+      return readNativeChatQuotableSelection(root)?.text
+    }
+
+    const nested =
+      '<ul><li id="a">Open</li><li id="b">Merged<ul><li id="c">Nested</li></ul></li></ul>' +
+      '<ol start="3"><li>Third</li><li id="d">Fourth</li></ol>'
+    expect(quote(nested, '#a', '#d')).toBe('- Open\n- Merged\n  - Nested\n3. Third\n4. Fourth')
+    expect(quote(nested, '#b', '#c')).toBe('- Merged\n  - Nested')
+    expect(quote(nested, '#b', '#b')).toBe('Merged')
+
+    const typedNumbers =
+      '<ol start="3"><li value="3">A</li><li id="a" value="8">B</li><li>C</li><li id="b" value="20">D</li></ol>'
+    expect(quote(typedNumbers, '#a', '#b')).toBe('8. B\n9. C\n20. D')
+
+    const laterLines =
+      '<ol><li><p id="a">One</p><p>Two<br>Three</p><pre>x\n\ny\n</pre></li><li><p id="b">Next</p></li></ol>'
+    expect(quote(laterLines, '#a', '#b')).toBe(
+      '1. One\n\n   Two\n   Three\n\n   ```\n   x\n\n   y\n   ```\n2. Next'
+    )
+
+    const nestedFirst = '<ul><li><ul><li id="a">X</li></ul><p id="b">Tail</p></li></ul>'
+    expect(quote(nestedFirst, '#a', '#b')).toBe('- - X\n  Tail')
+  })
+
+  it('fences quoted code, keeping its first indentation and any fence inside it', () => {
+    document.body.innerHTML =
+      '<div id="root"><div data-native-chat-quote-source=""><pre>\n    if ok:\n        __run__()\n    ```\n</pre></div></div>'
+    const root = document.getElementById('root')!
+    document.getSelection()?.removeAllRanges()
+    const range = document.createRange()
+    range.selectNodeContents(root.querySelector('pre')!)
+    document.getSelection()?.addRange(range)
+    expect(readNativeChatQuotableSelection(root)?.text).toBe(
+      '````\n    if ok:\n        __run__()\n    ```\n````'
+    )
+  })
 })
