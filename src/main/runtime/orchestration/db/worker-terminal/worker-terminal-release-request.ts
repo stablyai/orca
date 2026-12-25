@@ -106,9 +106,7 @@ export function requestWorkerTerminalRelease(
     db.db.exec('COMMIT')
     return {
       disposition: 'requested',
-      resource: db.workerTerminals.getWorkerTerminalResource(
-        resource.id
-      ) as WorkerTerminalResourceRow
+      resource: db.workerTerminals.getWorkerTerminalResource(resource.id)!
     }
   } catch (error) {
     db.db.exec('ROLLBACK')

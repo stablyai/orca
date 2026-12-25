@@ -1,5 +1,7 @@
 import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
 import { isUnusableDatabaseError } from '../../../sqlite/versioned-cache-database'
+import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
+import type { CrewMutation } from '../crew/crew-mutation-scopes'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
 import { setAsideUnusableOrchestrationDb } from './orchestration-db-file'
 import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
@@ -11,7 +13,8 @@ import {
 import {
   createCoordinatorMailRoutingTrigger,
   createRunCoordinatorAddressTriggers,
-  rememberCurrentRunCoordinatorHandles
+  rememberCurrentRunCoordinatorHandles,
+  RunCoordinatorMailStore
 } from './runs/run-coordinator-mail-routing'
 import { createTables } from './schema/create-tables'
 import { createPeerRunQueueTriggers } from './peer-runs/peer-run-queue-sql'
@@ -45,7 +48,6 @@ import { OrchestrationConnection } from './orchestration-connection'
 import { RunStore } from './runs/run-store'
 import { RunBindingStore } from './runs/run-binding'
 import { RunDeliveryStore } from './runs/run-delivery'
-import { RunCoordinatorMailStore } from './runs/run-coordinator-mail-routing'
 import { LegacyCoordinatorMailStore } from './runs/legacy-coordinator-mail-takeover'
 import { CoordinatorRunStore } from './coordinator-runs/coordinator-run-store'
 import { MessageStore } from './messages/message-insert'
@@ -258,6 +260,11 @@ export class OrchestrationDb extends OrchestrationConnection {
     this.installNotices()
     hardenOrchestrationDatabaseFiles(dbPath)
     this.watchIdleness()
+  }
+
+  /** Here, not in the stores' base: reader threads load store files and must not load crew schemas. */
+  notifyCrewAfter<T>(name: CrewMutation, input: unknown, mutate: () => T): T {
+    return notifyCrewAfter(this, name, input, mutate)
   }
 
   protected creatorSessionOf(dispatchId: string): string | null | undefined {

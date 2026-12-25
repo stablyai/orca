@@ -163,7 +163,7 @@ export class WorkerTerminalArchiveStore extends OrchestrationStore {
       }
       const updated = this.orchestration.workerTerminals.getWorkerTerminalResource(
         params.resourceId
-      ) as WorkerTerminalResourceRow
+      )!
       this.db.exec('COMMIT')
       return updated
     } catch (error) {
@@ -204,9 +204,7 @@ export class WorkerTerminalArchiveStore extends OrchestrationStore {
          AND (? IS NULL OR owner_dispatch_id = ?)`
           )
           .run(resourceId, owner ?? null, owner ?? null)
-        return this.orchestration.workerTerminals.getWorkerTerminalResource(
-          resourceId
-        ) as WorkerTerminalResourceRow
+        return this.orchestration.workerTerminals.getWorkerTerminalResource(resourceId)!
       },
       (resource) => resource.release_state
     )
@@ -225,9 +223,7 @@ export class WorkerTerminalArchiveStore extends OrchestrationStore {
          AND (? IS NULL OR owner_dispatch_id = ?)`
       )
       .run(reason, resourceId, owner ?? null, owner ?? null)
-    return this.orchestration.workerTerminals.getWorkerTerminalResource(
-      resourceId
-    ) as WorkerTerminalResourceRow
+    return this.orchestration.workerTerminals.getWorkerTerminalResource(resourceId)!
   }
 
   revertWorkerTerminalReleaseToRetained(
@@ -243,9 +239,7 @@ export class WorkerTerminalArchiveStore extends OrchestrationStore {
          AND (? IS NULL OR owner_dispatch_id = ?)`
       )
       .run(reason, resourceId, owner ?? null, owner ?? null)
-    return this.orchestration.workerTerminals.getWorkerTerminalResource(
-      resourceId
-    ) as WorkerTerminalResourceRow
+    return this.orchestration.workerTerminals.getWorkerTerminalResource(resourceId)!
   }
 
   retainWorkerTerminalResource(

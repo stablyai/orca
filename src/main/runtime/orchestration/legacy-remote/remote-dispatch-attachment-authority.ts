@@ -149,9 +149,7 @@ export class RemoteAttachmentAuthorityStore extends OrchestrationStore {
           `Remote Dispatch ${dispatchId} is not starting.`
         )
       }
-      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(
-        dispatchId
-      ) as RemoteDispatchAttachmentRow
+      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(dispatchId)!
     })
   }
 
@@ -216,9 +214,7 @@ export class RemoteAttachmentAuthorityStore extends OrchestrationStore {
           `Remote Dispatch ${dispatchId} is not starting.`
         )
       }
-      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(
-        dispatchId
-      ) as RemoteDispatchAttachmentRow
+      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(dispatchId)!
     })
   }
 

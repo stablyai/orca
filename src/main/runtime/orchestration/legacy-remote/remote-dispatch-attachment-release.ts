@@ -124,9 +124,7 @@ export class RemoteAttachmentReleaseStore extends OrchestrationStore {
         this.db.exec('COMMIT')
         return {
           disposition: 'requested',
-          resource: this.orchestration.workerTerminals.getWorkerTerminalResource(
-            resource.id
-          ) as WorkerTerminalResourceRow
+          resource: this.orchestration.workerTerminals.getWorkerTerminalResource(resource.id)!
         }
       } catch (error) {
         this.db.exec('ROLLBACK')

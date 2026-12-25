@@ -154,9 +154,7 @@ export class FederatedWorkerStartStore extends OrchestrationStore {
           this.orchestration.questions.closeQuestionsForDispatch(params.dispatchId)
         }
         commitLifecycleWriteTransaction(this.db, transaction)
-        return this.orchestration.workerDispatches.getWorkerDispatch(
-          params.dispatchId
-        ) as WorkerDispatchRow
+        return this.orchestration.workerDispatches.getWorkerDispatch(params.dispatchId)!
       } catch (error) {
         rollbackLifecycleWriteTransaction(this.db, transaction)
         throw error

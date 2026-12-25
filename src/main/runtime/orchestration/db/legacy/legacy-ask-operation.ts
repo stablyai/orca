@@ -121,8 +121,8 @@ export class LegacyAskStore extends OrchestrationStore {
            ) VALUES (?, ?, ?, ?)`
           )
           .run(message.id, principal.run_id, dispatchId, principal.terminal_handle)
-        question = this.orchestration.questions.getQuestion(message.id) as QuestionRow
-        message = this.orchestration.inbox.getMessageById(message.id) as MessageRow
+        question = this.orchestration.questions.getQuestion(message.id)!
+        message = this.orchestration.inbox.getMessageById(message.id)!
       }
 
       const committedReceipt = this.orchestration.legacyReplies.insertLegacyOperationReceipt({

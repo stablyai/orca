@@ -83,7 +83,7 @@ export class FederationRelayQueueStore extends OrchestrationStore {
             params.dispatchId,
             params.direction,
             heartbeat.sequence
-          ) as FederationRelayItemRow
+          )!
         }
       }
       if (params.kind === 'worker_done') {
@@ -148,7 +148,7 @@ export class FederationRelayQueueStore extends OrchestrationStore {
               params.dispatchId,
               params.direction,
               heartbeat.sequence
-            ) as FederationRelayItemRow
+            )!
           }
         }
         throw new OrchestrationError(
@@ -199,7 +199,7 @@ export class FederationRelayQueueStore extends OrchestrationStore {
         params.dispatchId,
         params.direction,
         sequence
-      ) as FederationRelayItemRow
+      )!
     })
   }
 }

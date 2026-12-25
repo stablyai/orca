@@ -2,7 +2,13 @@ import { OrchestrationStore } from '../db/orchestration-store'
 import type { FederatedDispatchRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDbConnection } from '../db/orchestration-db'
+import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { FEDERATED_DISPATCH_COLUMN_LIST } from '../db/row-column-lists'
+
+function federatedDispatchRows(rows: SqliteRow[]): FederatedDispatchRow[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both callers select every federated_dispatches column, which is exactly the row shape.
+  return rows as FederatedDispatchRow[]
+}
 
 /** One statement for a whole worker-list page; the per-id lookup was an N+1 over the page. */
 export function listFederatedDispatchesByIds(
@@ -12,12 +18,14 @@ export function listFederatedDispatchesByIds(
   if (dispatchIds.length === 0) {
     return []
   }
-  return connection.db
-    .prepare(
-      `SELECT * FROM federated_dispatches
+  return federatedDispatchRows(
+    connection.db
+      .prepare(
+        `SELECT * FROM federated_dispatches
         WHERE dispatch_id IN (SELECT value FROM json_each(?))`
-    )
-    .all(JSON.stringify([...dispatchIds])) as FederatedDispatchRow[]
+      )
+      .all(JSON.stringify([...dispatchIds]))
+  )
 }
 
 export class FederatedDispatchStore extends OrchestrationStore {
@@ -64,8 +72,7 @@ export class FederatedDispatchStore extends OrchestrationStore {
        WHERE ${liveStates}${runId == null ? '' : ' AND dc.run_id = ?'}
        ORDER BY fd.rowid`
     const statement = this.db.prepare(sql)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT fd.* is exactly the federated_dispatches row shape.
-    return (runId == null ? statement.all() : statement.all(runId)) as FederatedDispatchRow[]
+    return federatedDispatchRows(runId == null ? statement.all() : statement.all(runId))
   }
 
   findNextTerminalFederatedDispatchPendingAcknowledgment(

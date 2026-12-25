@@ -52,9 +52,7 @@ export class WorkerStageStore extends OrchestrationStore {
       if (params.lastError !== undefined && params.lastError !== current.last_error) {
         this.orchestration.workerDockSources?.changedDispatch(params.dispatchId)
       }
-      return this.orchestration.workerDispatches.getWorkerDispatch(
-        params.dispatchId
-      ) as WorkerDispatchRow
+      return this.orchestration.workerDispatches.getWorkerDispatch(params.dispatchId)!
     })
   }
 
@@ -94,9 +92,7 @@ export class WorkerStageStore extends OrchestrationStore {
       throw error
     }
     return {
-      worker: this.orchestration.workerDispatches.getWorkerDispatch(
-        params.dispatchId
-      ) as WorkerDispatchRow,
+      worker: this.orchestration.workerDispatches.getWorkerDispatch(params.dispatchId)!,
       changed: true
     }
   }

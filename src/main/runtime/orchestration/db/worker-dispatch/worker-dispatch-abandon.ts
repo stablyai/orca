@@ -101,9 +101,7 @@ export class WorkerAbandonmentStore extends OrchestrationStore {
               ? 'already_abandoned'
               : 'already_settled',
           superseded,
-          worker: this.orchestration.workerDispatches.getWorkerDispatch(
-            dispatchId
-          ) as WorkerDispatchRow
+          worker: this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!
         }
       } catch (error) {
         this.db.exec('ROLLBACK')

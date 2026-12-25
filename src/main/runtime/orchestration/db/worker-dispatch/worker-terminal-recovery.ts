@@ -99,9 +99,7 @@ export class WorkerTerminalRecoveryStore extends OrchestrationStore {
           }
         })
         this.db.exec('COMMIT')
-        return this.orchestration.workerDispatches.getWorkerDispatch(
-          dispatchId
-        ) as WorkerDispatchRow
+        return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!
       } catch (error) {
         this.db.exec('ROLLBACK')
         throw error

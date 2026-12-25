@@ -68,9 +68,7 @@ export class RemoteAttachmentStopStore extends OrchestrationStore {
        WHERE dispatch_id = ? AND state IN ('ready', 'start_unknown', 'stop_unknown')`
         )
         .run(dispatchId)
-      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(
-        dispatchId
-      ) as RemoteDispatchAttachmentRow
+      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(dispatchId)!
     })
   }
 
@@ -83,9 +81,7 @@ export class RemoteAttachmentStopStore extends OrchestrationStore {
        WHERE dispatch_id = ? AND state = 'stopping'`
         )
         .run(dispatchId)
-      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(
-        dispatchId
-      ) as RemoteDispatchAttachmentRow
+      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(dispatchId)!
     })
   }
 
@@ -99,9 +95,7 @@ export class RemoteAttachmentStopStore extends OrchestrationStore {
        WHERE dispatch_id = ? AND state = 'stopping'`
         )
         .run(reason, dispatchId)
-      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(
-        dispatchId
-      ) as RemoteDispatchAttachmentRow
+      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(dispatchId)!
     })
   }
 

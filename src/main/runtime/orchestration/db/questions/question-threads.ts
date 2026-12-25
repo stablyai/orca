@@ -71,7 +71,7 @@ export class QuestionStore extends OrchestrationStore {
           )
           .run(message.id, params.runId, params.dispatchId, params.askerHandle)
         const question = this.getQuestionRaw(message.id) as QuestionRow
-        const storedMessage = this.orchestration.inbox.getMessageById(message.id) as MessageRow
+        const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
         this.db.exec('COMMIT')
         return { question: exposeQuestionTimestamps(question), message: storedMessage }
       } catch (error) {
@@ -183,7 +183,7 @@ export class QuestionStore extends OrchestrationStore {
           )
           .run(message.id, params.body, generation, question.message_id)
         const answered = this.getQuestionRaw(question.message_id) as QuestionRow
-        const storedMessage = this.orchestration.inbox.getMessageById(message.id) as MessageRow
+        const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
         this.db.exec('COMMIT')
         return {
           question: exposeQuestionTimestamps(answered),

@@ -261,14 +261,12 @@ export class WorkerStartStore extends OrchestrationStore {
         })
         this.db.exec('COMMIT')
         this.orchestration.hasAnyDispatchContextsCache = true
-        const dispatch = this.orchestration.dispatches.getDispatchContextById(
-          id
-        ) as DispatchContextRow
+        const dispatch = this.orchestration.dispatches.getDispatchContextById(id)!
         this.orchestration.workerDockSources?.changedDispatch(id)
         return {
           dispatch,
-          worker: this.orchestration.workerDispatches.getWorkerDispatch(id) as WorkerDispatchRow,
-          task: this.orchestration.tasks.getTask(task.id) as TaskRow
+          worker: this.orchestration.workerDispatches.getWorkerDispatch(id)!,
+          task: this.orchestration.tasks.getTask(task.id)!
         }
       } catch (error) {
         this.db.exec('ROLLBACK')

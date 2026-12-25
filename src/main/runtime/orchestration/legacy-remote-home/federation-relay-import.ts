@@ -128,7 +128,7 @@ export class FederationRelayImportStore extends OrchestrationStore {
             message.id,
             lifecycle.code,
             lifecycle.reason
-          ) as MessageRow
+          )!
         }
       } else if (params.lifecycle.kind === 'rejected') {
         lifecycle = {
@@ -141,7 +141,7 @@ export class FederationRelayImportStore extends OrchestrationStore {
             message.id,
             params.lifecycle.code,
             params.lifecycle.reason
-          ) as MessageRow
+          )!
         }
       }
       if (!duplicate) {

@@ -74,7 +74,7 @@ function findLegacyQuestionsBySemanticIdentityInternal(
     })
     .map((row) => ({
       question: exposeQuestionTimestamps(row),
-      message: db.inbox.getMessageById(row.message_id) as MessageRow,
+      message: db.inbox.getMessageById(row.message_id)!,
       claimedByOperation: row.claimed_by_operation === 1,
       answerAcknowledged: row.answer_message_id
         ? Boolean(

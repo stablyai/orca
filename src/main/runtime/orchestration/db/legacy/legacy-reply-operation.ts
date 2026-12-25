@@ -61,7 +61,7 @@ export class LegacyReplyStore extends OrchestrationStore {
           `Question ${params.questionId} is not actionable in the adopted Run.`
         )
       }
-      let message: MessageRow
+      let message: MessageRow | undefined
       if (question.status === 'answered') {
         if (question.answer_body !== params.body || !question.answer_message_id) {
           throw new OrchestrationError(
@@ -69,7 +69,7 @@ export class LegacyReplyStore extends OrchestrationStore {
             `Question ${params.questionId} already has a different answer.`
           )
         }
-        message = this.orchestration.inbox.getMessageById(question.answer_message_id) as MessageRow
+        message = this.orchestration.inbox.getMessageById(question.answer_message_id)
         if (
           !message ||
           message.run_id !== principal.run_id ||
@@ -103,7 +103,7 @@ export class LegacyReplyStore extends OrchestrationStore {
           .run(message.id, params.body, question.message_id)
       }
 
-      const answered = this.orchestration.questions.getQuestion(params.questionId) as QuestionRow
+      const answered = this.orchestration.questions.getQuestion(params.questionId)!
       const committedReceipt = this.insertLegacyOperationReceipt({
         principalId: principal.id,
         operationKey: params.operationKey,
@@ -175,6 +175,6 @@ export class LegacyReplyStore extends OrchestrationStore {
     return this.orchestration.legacyWorkerCompletions.getLegacyOperationReceipt(
       params.principalId,
       params.operationKey
-    ) as LegacyOperationReceiptRow
+    )!
   }
 }

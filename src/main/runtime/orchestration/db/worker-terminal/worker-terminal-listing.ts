@@ -68,8 +68,8 @@ function resolveAnchorRowId(
   }
   const anchor = connection.db
     .prepare(`SELECT rowid AS rowid FROM dispatch_contexts WHERE ${conditions.join(' AND ')}`)
-    .get(...values) as { rowid: number } | undefined
-  if (!anchor) {
+    .get(...values)
+  if (typeof anchor?.rowid !== 'number') {
     throw new OrchestrationError('worker_list_cursor_expired', WORKER_LIST_CURSOR_EXPIRED_MESSAGE)
   }
   return anchor.rowid

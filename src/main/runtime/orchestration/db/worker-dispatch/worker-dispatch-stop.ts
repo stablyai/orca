@@ -115,12 +115,8 @@ export class WorkerStopStore extends OrchestrationStore {
         this.db.exec('COMMIT')
         return {
           disposition: 'stopping',
-          worker: this.orchestration.workerDispatches.getWorkerDispatch(
-            dispatchId
-          ) as WorkerDispatchRow,
-          dispatch: this.orchestration.dispatches.getDispatchContextById(
-            dispatchId
-          ) as DispatchContextRow
+          worker: this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!,
+          dispatch: this.orchestration.dispatches.getDispatchContextById(dispatchId)!
         }
       } catch (error) {
         this.db.exec('ROLLBACK')
@@ -172,9 +168,7 @@ export class WorkerStopStore extends OrchestrationStore {
           releaseExitedWorkerTerminalInTransaction(this.orchestration, dispatchId)
         }
         this.db.exec('COMMIT')
-        return this.orchestration.workerDispatches.getWorkerDispatch(
-          dispatchId
-        ) as WorkerDispatchRow
+        return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!
       } catch (error) {
         this.db.exec('ROLLBACK')
         throw error
@@ -236,7 +230,7 @@ export class WorkerStopStore extends OrchestrationStore {
       reconcileTaskAfterDispatchInterruption(this.orchestration, dispatch.task_id, dispatchId)
       this.orchestration.questions.closeQuestionsForDispatch(dispatchId)
       commitLifecycleWriteTransaction(this.db, transaction)
-      return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId) as WorkerDispatchRow
+      return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!
     } catch (error) {
       rollbackLifecycleWriteTransaction(this.db, transaction)
       throw error
@@ -268,7 +262,7 @@ export class WorkerStopStore extends OrchestrationStore {
         })
       }
       this.db.exec('COMMIT')
-      return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId) as WorkerDispatchRow
+      return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
@@ -295,9 +289,7 @@ export class WorkerStopStore extends OrchestrationStore {
           }
         })
         this.db.exec('RELEASE mark_worker_stop_unknown')
-        return this.orchestration.workerDispatches.getWorkerDispatch(
-          dispatchId
-        ) as WorkerDispatchRow
+        return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!
       } catch (error) {
         this.db.exec('ROLLBACK TO mark_worker_stop_unknown')
         this.db.exec('RELEASE mark_worker_stop_unknown')
