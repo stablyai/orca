@@ -1,6 +1,6 @@
 // New-tab menu rows for the custom ACP agents the workspace's host defines; they open only chats.
 
-import React, { useCallback } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { Bot } from 'lucide-react'
 import {
   DropdownMenuItem,
@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { launchCustomAcpAgentChat } from '@/lib/agent-session/launch/new-tab/launch-custom-acp-agent-chat'
 import type { CustomAcpAgentMenuRow } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
+import type { TabCreateMenuOption } from '@/components/tab-bar/create-menu/tab-create-menu-options'
 
 export type CustomAcpAgentLaunchTarget = {
   worktreeId: string
@@ -49,6 +50,49 @@ function useCustomAcpAgentMenuLaunch(
     },
     [worktreeId, groupId, onFocusChat, disabled]
   )
+}
+
+/** The + menu's searchable options with the custom agents' rows, which a typed query shows in
+ *  place of the static rows, and a select handler that opens those chats itself. */
+export function useCustomAcpAgentSearchOptions(
+  menuOptions: TabCreateMenuOption[],
+  onSelectMenuOption: (option: TabCreateMenuOption) => void,
+  rows: readonly CustomAcpAgentMenuRow[] | undefined,
+  target: CustomAcpAgentLaunchTarget
+): {
+  menuOptions: TabCreateMenuOption[]
+  onSelectMenuOption: (option: TabCreateMenuOption) => void
+} {
+  const launch = useCustomAcpAgentMenuLaunch(target, false)
+  const options = useMemo(
+    () => [
+      ...menuOptions,
+      ...(rows ?? []).flatMap((row): TabCreateMenuOption[] =>
+        row.missing
+          ? []
+          : [
+              {
+                id: `custom-acp-agent:${row.agent}`,
+                kind: 'new-custom-acp-agent',
+                label: row.label,
+                keywords: [row.label, 'acp', 'agent', 'chat'],
+                customAcpAgent: row
+              }
+            ]
+      )
+    ],
+    [menuOptions, rows]
+  )
+  return {
+    menuOptions: rows?.length ? options : menuOptions,
+    onSelectMenuOption: (option) => {
+      if (option.customAcpAgent) {
+        launch(option.customAcpAgent)
+        return
+      }
+      onSelectMenuOption(option)
+    }
+  }
 }
 
 export function CustomAcpAgentMenuItems({
