@@ -19,7 +19,11 @@ import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence
 } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-existence'
-import { wslMovedChatPathText, type WslMovedChatFolder } from './wsl-moved-chat-folder'
+import {
+  isWslMovedChatPathKnown,
+  wslMovedChatPathText,
+  type WslMovedChatFolder
+} from './wsl-moved-chat-folder'
 import { nativeChatRootName } from '../../../../../../shared/native-chat/file-access/native-chat-root-name'
 
 export const NativeChatFileLinkExistenceContext = createContext<NativeChatFileLinkExistence | null>(
@@ -52,6 +56,9 @@ export function createNativeChatFileLinkExistence(
           : link,
         host
       )
+      if (target && !isWslMovedChatPathKnown(target.absolutePath, host.wslMove)) {
+        return { kind: 'plain' }
+      }
       if (target?.isKnownWorktreeRoot) {
         return { kind: 'linked' }
       }
