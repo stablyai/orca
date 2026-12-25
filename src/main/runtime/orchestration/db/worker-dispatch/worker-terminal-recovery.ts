@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type {
   DispatchStatus,
@@ -40,7 +39,7 @@ export class WorkerTerminalRecoveryStore extends OrchestrationStore {
   }
 
   reconcileMissingWorkerTerminal(dispatchId: string, reason: string): WorkerDispatchRow {
-    return notifyCrewAfter(this.orchestration, 'reconcileMissingWorkerTerminal', dispatchId, () => {
+    return this.notifyCrewAfter('reconcileMissingWorkerTerminal', dispatchId, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)

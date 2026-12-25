@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import { markUnreadFollowUpMail } from './worker-follow-up-lineage'
 import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
@@ -67,7 +66,7 @@ function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettl
 
 export class WorkerReportStore extends OrchestrationStore {
   settleWorkerReport(params: WorkerReportSettlementParams): WorkerReportSettlement {
-    return notifyCrewAfter(this.orchestration, 'settleWorkerReport', params, () =>
+    return this.notifyCrewAfter('settleWorkerReport', params, () =>
       runLifecycleWriteTransaction(this.db, WORKER_REPORT_TRANSACTION_SAVEPOINT, () =>
         this.settleWorkerReportInTransaction(params)
       )
@@ -75,7 +74,7 @@ export class WorkerReportStore extends OrchestrationStore {
   }
 
   settleWorkerReportInTransaction(params: WorkerReportSettlementParams): WorkerReportSettlement {
-    return notifyCrewAfter(this.orchestration, 'settleWorkerReportInTransaction', params, () => {
+    return this.notifyCrewAfter('settleWorkerReportInTransaction', params, () => {
       const task = this.orchestration.tasks.getTask(params.taskId)
       if (!task) {
         return {

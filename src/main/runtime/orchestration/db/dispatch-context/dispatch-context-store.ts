@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchContextRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -65,7 +64,7 @@ export class DispatchStore extends OrchestrationStore {
     creator: DispatchCreator
     maxDepth: number
   }): DispatchContextRow {
-    return notifyCrewAfter(this.orchestration, 'createDispatchContext', params, () => {
+    return this.notifyCrewAfter('createDispatchContext', params, () => {
       const { taskId, assigneeHandle, assigneePaneKey, launchTokenHash, processIncarnation } =
         params
       const depth = this.orchestration.dispatchDepth.resolveChildDispatchDepth(

@@ -1,5 +1,5 @@
 import { scopedCrewChange } from '../../crew/crew-changes'
-import { notifyCrewAfter, notifyCrewIfReleaseMoved } from '../../crew/crew-mutation-notifications'
+import { notifyCrewIfReleaseMoved } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import {
   decideWorkerTerminalRelease,
@@ -217,7 +217,7 @@ export class WorkerTerminalReleaseStore extends OrchestrationStore {
 
   /** One transaction, so a sweep's page wakes Crew readers once rather than once per row. */
   settleDeadWorkerTerminalReleases(releases: readonly SweptDeadWorkerTerminalRelease[]): number {
-    return notifyCrewAfter(this.orchestration, 'settleDeadWorkerTerminalReleases', releases, () =>
+    return this.notifyCrewAfter('settleDeadWorkerTerminalReleases', releases, () =>
       runInImmediateTransaction(
         this.orchestration,
         () =>

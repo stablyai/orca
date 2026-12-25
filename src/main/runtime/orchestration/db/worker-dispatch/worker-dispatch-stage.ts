@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { WorkerDispatchRow, WorkerDispatchState } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -16,7 +15,7 @@ export class WorkerStageStore extends OrchestrationStore {
     lastError?: string
     state?: WorkerDispatchState
   }): WorkerDispatchRow {
-    return notifyCrewAfter(this.orchestration, 'recordWorkerStage', params, () => {
+    return this.notifyCrewAfter('recordWorkerStage', params, () => {
       const current = this.orchestration.workerDispatches.getWorkerDispatch(params.dispatchId)
       if (!current) {
         throw new OrchestrationError(

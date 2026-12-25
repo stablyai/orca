@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
 import { noteQuestionEdge } from './question-edges'
@@ -117,34 +116,29 @@ export class MessageInboxStore extends OrchestrationStore {
     code: string,
     reason: string
   ): MessageRow | undefined {
-    return notifyCrewAfter(
-      this.orchestration,
-      'convertLifecycleMessageToRejection',
-      messageId,
-      () => {
-        const message = this.getMessageById(messageId)
-        if (
-          !message ||
-          !['worker_done', 'heartbeat', 'escalation', 'decision_gate'].includes(message.type)
-        ) {
-          return message
-        }
+    return this.notifyCrewAfter('convertLifecycleMessageToRejection', messageId, () => {
+      const message = this.getMessageById(messageId)
+      if (
+        !message ||
+        !['worker_done', 'heartbeat', 'escalation', 'decision_gate'].includes(message.type)
+      ) {
+        return message
+      }
 
-        const originalBody = message.body ? `\n\nOriginal body:\n${message.body}` : ''
-        const body = `Orca rejected this ${message.type}: ${reason}${originalBody}`
-        const payload = addLifecycleRejectionMarker(message.payload, code, reason)
-        // Keep rejected lifecycle signals auditable but non-actionable on read paths.
-        this.db
-          .prepare(
-            `UPDATE messages
+      const originalBody = message.body ? `\n\nOriginal body:\n${message.body}` : ''
+      const body = `Orca rejected this ${message.type}: ${reason}${originalBody}`
+      const payload = addLifecycleRejectionMarker(message.payload, code, reason)
+      // Keep rejected lifecycle signals auditable but non-actionable on read paths.
+      this.db
+        .prepare(
+          `UPDATE messages
        SET type = CASE WHEN type IN ('escalation', 'decision_gate') THEN 'status' ELSE type END,
            priority = 'high', subject = ?, body = ?, payload = ?
        WHERE id = ?`
-          )
-          .run(`Rejected ${message.type}: ${message.subject}`, body, payload, messageId)
-        return this.getMessageById(messageId)
-      }
-    )
+        )
+        .run(`Rejected ${message.type}: ${message.subject}`, body, payload, messageId)
+      return this.getMessageById(messageId)
+    })
   }
 
   // delivered_at prevents push replay; only explicit check sets read.

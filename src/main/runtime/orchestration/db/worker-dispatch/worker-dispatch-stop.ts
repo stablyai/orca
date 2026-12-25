@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import { isStopStrandedByAnotherRuntime, isWorkerStoppable } from './worker-awaiting-agent-stage'
 import type { DispatchContextRow, WorkerDispatchRow } from '../orchestration-records'
@@ -60,7 +59,7 @@ export class WorkerStopStore extends OrchestrationStore {
     | { disposition: 'stopping'; worker: WorkerDispatchRow; dispatch: DispatchContextRow }
     | { disposition: 'already_settled'; worker: WorkerDispatchRow; dispatch: DispatchContextRow }
     | ({ disposition: 'context_only' } & ContextOnlyDispatchReleaseResult) {
-    return notifyCrewAfter(this.orchestration, 'beginWorkerStop', dispatchId, () => {
+    return this.notifyCrewAfter('beginWorkerStop', dispatchId, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)
@@ -132,7 +131,7 @@ export class WorkerStopStore extends OrchestrationStore {
 
   /** Settles a stop whose agent is proven gone; one whose turn may run on is abandoned, never stopped. */
   settleWorkerStop(dispatchId: string, end?: StoppedAgentEnd) {
-    return notifyCrewAfter(this.orchestration, 'settleWorkerStop', dispatchId, () => {
+    return this.notifyCrewAfter('settleWorkerStop', dispatchId, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         const worker = this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)
@@ -277,7 +276,7 @@ export class WorkerStopStore extends OrchestrationStore {
   }
 
   markWorkerStopUnknown(dispatchId: string, reason: string): WorkerDispatchRow {
-    return notifyCrewAfter(this.orchestration, 'markWorkerStopUnknown', dispatchId, () => {
+    return this.notifyCrewAfter('markWorkerStopUnknown', dispatchId, () => {
       const worker = this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)
       if (!worker || worker.state !== 'stopping') {
         throw new OrchestrationError('dispatch_inactive', `Dispatch ${dispatchId} is not stopping.`)

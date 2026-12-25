@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../db/orchestration-store'
 import { importedAnswerSenderSnapshot } from '../mailbox/senders/answer-sender-relay-report'
 import { OrchestrationError } from '../orchestration-error'
@@ -111,7 +110,7 @@ export class RemoteQuestionStore extends OrchestrationStore {
   }
 
   answerRemoteQuestion(params: RemoteAnswerParams): void {
-    return notifyCrewAfter(this.orchestration, 'answerRemoteQuestion', params, () => {
+    return this.notifyCrewAfter('answerRemoteQuestion', params, () => {
       this.db.exec('SAVEPOINT remote_answer_mail')
       try {
         const fresh = classifyRemoteQuestion(this.orchestration, params) !== 'settled'
@@ -156,7 +155,7 @@ export class RemoteQuestionStore extends OrchestrationStore {
     runId: string
     dispatchId: string
   }): void {
-    return notifyCrewAfter(this.orchestration, 'registerFederatedQuestion', params, () => {
+    return this.notifyCrewAfter('registerFederatedQuestion', params, () => {
       this.orchestration.workerDockSources.changedDispatchProgress(params.dispatchId)
       this.db
         .prepare(

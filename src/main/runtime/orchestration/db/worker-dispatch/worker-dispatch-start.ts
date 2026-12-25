@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchContextRow, TaskRow, WorkerDispatchRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -53,7 +52,7 @@ export class WorkerStartStore extends OrchestrationStore {
     worker: WorkerDispatchRow
     task: TaskRow
   } {
-    return notifyCrewAfter(this.orchestration, 'createStartingWorkerDispatch', params, () => {
+    return this.notifyCrewAfter('createStartingWorkerDispatch', params, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         if (params.followUpOf) {

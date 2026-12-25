@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import { OrchestrationError } from '../../orchestration-error'
 import type { DispatchContextRow } from '../orchestration-records'
@@ -28,7 +27,7 @@ export class WorkerProgressStore extends OrchestrationStore {
     note: string
     at?: string
   }): DispatchContextRow {
-    return notifyCrewAfter(this.orchestration, 'recordWorkerProgress', params, () => {
+    return this.notifyCrewAfter('recordWorkerProgress', params, () => {
       if (!updateDispatchProgressNoteInTransaction(this.orchestration, params)) {
         throw new OrchestrationError(
           'dispatch_inactive',

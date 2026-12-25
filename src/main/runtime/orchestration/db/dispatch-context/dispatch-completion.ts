@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { TaskStatus, DispatchContextRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -58,7 +57,7 @@ export function settleActiveDispatchesForTask(
 
 export class DispatchCompletionStore extends OrchestrationStore {
   completeDispatch(ctxId: string): void {
-    return notifyCrewAfter(this.orchestration, 'completeDispatch', ctxId, () => {
+    return this.notifyCrewAfter('completeDispatch', ctxId, () => {
       const dispatch = this.orchestration.dispatches.getDispatchContextById(ctxId)
       if (!dispatch || !['pending', 'dispatched'].includes(dispatch.status)) {
         return
@@ -88,13 +87,13 @@ export class DispatchCompletionStore extends OrchestrationStore {
   }
 
   completeActiveDispatchesForTask(taskId: string): void {
-    return notifyCrewAfter(this.orchestration, 'completeActiveDispatchesForTask', taskId, () => {
+    return this.notifyCrewAfter('completeActiveDispatchesForTask', taskId, () => {
       settleActiveDispatchesForTask(this.orchestration, taskId, 'completed')
     })
   }
 
   failActiveDispatchForTask(taskId: string, error: string): DispatchContextRow | undefined {
-    return notifyCrewAfter(this.orchestration, 'failActiveDispatchForTask', taskId, () => {
+    return this.notifyCrewAfter('failActiveDispatchForTask', taskId, () => {
       const active = getActiveDispatchForTask(this.orchestration, taskId)
       return active ? this.failDispatch(active.id, error) : undefined
     })
@@ -121,7 +120,7 @@ export class DispatchCompletionStore extends OrchestrationStore {
       workerStage?: string
     } = {}
   ): DispatchContextRow | undefined {
-    return notifyCrewAfter(this.orchestration, 'failDispatch', ctxId, () => {
+    return this.notifyCrewAfter('failDispatch', ctxId, () => {
       // Reserve the WAL writer before reading to prevent SQLITE_BUSY_SNAPSHOT.
       const transaction = beginLifecycleWriteTransaction(this.db, FAIL_DISPATCH_SAVEPOINT)
       try {

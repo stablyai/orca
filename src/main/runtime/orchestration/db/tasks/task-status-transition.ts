@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskRow, TaskStatus } from '../orchestration-records'
@@ -17,7 +16,7 @@ const UPDATE_TASK_STATUS_SAVEPOINT = 'update_task_status'
 
 export class TaskStatusStore extends OrchestrationStore {
   updateTaskStatus(id: string, status: TaskStatus, requestedResult?: string): TaskRow | undefined {
-    return notifyCrewAfter(this.orchestration, 'updateTaskStatus', id, () => {
+    return this.notifyCrewAfter('updateTaskStatus', id, () => {
       const result = explicitTaskResult(requestedResult)
       const terminalStatus = status === 'completed' || status === 'failed'
       const requiresActiveDispatch = status === 'dispatched'

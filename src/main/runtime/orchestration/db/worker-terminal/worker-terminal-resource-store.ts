@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type {
   WorkerTerminalResourceRow,
@@ -73,38 +72,33 @@ export class WorkerTerminalStore extends OrchestrationStore {
     hostScope?: string | null
     ownership: Extract<WorkerTerminalOwnershipState, 'owned' | 'external'>
   }): WorkerTerminalResourceRow {
-    return notifyCrewAfter(
-      this.orchestration,
-      'createWorkerTerminalResourceStatement',
-      params,
-      () => {
-        const id = generateId('wtr')
-        this.db
-          .prepare(
-            `INSERT INTO worker_terminal_resources (
+    return this.notifyCrewAfter('createWorkerTerminalResourceStatement', params, () => {
+      const id = generateId('wtr')
+      this.db
+        .prepare(
+          `INSERT INTO worker_terminal_resources (
          id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle,
          pane_key, process_incarnation, process_boot_id, endpoint_id, endpoint_incarnation, host_scope,
          ownership_state, release_state, retained_reason
        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_requested', ?)`
-          )
-          .run(
-            id,
-            params.dispatchId,
-            params.dispatchId,
-            params.worktreeId,
-            params.terminalHandle,
-            params.paneKey,
-            params.processIncarnation,
-            workerTerminalProcessBootId(params.hostScope, params.processIncarnation),
-            params.endpointId ?? null,
-            params.endpointIncarnation ?? params.processIncarnation,
-            params.hostScope ?? null,
-            params.ownership,
-            params.ownership === 'external' ? 'external_terminal' : null
-          )
-        return this.getWorkerTerminalResource(id) as WorkerTerminalResourceRow
-      }
-    )
+        )
+        .run(
+          id,
+          params.dispatchId,
+          params.dispatchId,
+          params.worktreeId,
+          params.terminalHandle,
+          params.paneKey,
+          params.processIncarnation,
+          workerTerminalProcessBootId(params.hostScope, params.processIncarnation),
+          params.endpointId ?? null,
+          params.endpointIncarnation ?? params.processIncarnation,
+          params.hostScope ?? null,
+          params.ownership,
+          params.ownership === 'external' ? 'external_terminal' : null
+        )
+      return this.getWorkerTerminalResource(id) as WorkerTerminalResourceRow
+    })
   }
 
   getWorkerTerminalResource(id: string): WorkerTerminalResourceRow | undefined {
@@ -194,24 +188,20 @@ export class WorkerTerminalStore extends OrchestrationStore {
     endpointIncarnation?: string | null
     hostScope: string | null
   }): WorkerTerminalResourceRow {
-    return notifyCrewAfter(
-      this.orchestration,
-      'transferWorkerTerminalResourceStatement',
-      params,
-      () => {
-        const resource = this.getWorkerTerminalResource(params.resourceId)
-        if (!resource) {
-          throw new OrchestrationError(
-            'dispatch_not_found',
-            `Worker terminal resource ${params.resourceId} was not found.`
-          )
-        }
-        const priorOwners = JSON.parse(resource.prior_owner_dispatch_ids) as string[]
-        priorOwners.push(resource.owner_dispatch_id)
-        // Keep open, from the user or the coordinator, belongs to the worker until it is released.
-        this.db
-          .prepare(
-            `UPDATE worker_terminal_resources
+    return this.notifyCrewAfter('transferWorkerTerminalResourceStatement', params, () => {
+      const resource = this.getWorkerTerminalResource(params.resourceId)
+      if (!resource) {
+        throw new OrchestrationError(
+          'dispatch_not_found',
+          `Worker terminal resource ${params.resourceId} was not found.`
+        )
+      }
+      const priorOwners = JSON.parse(resource.prior_owner_dispatch_ids) as string[]
+      priorOwners.push(resource.owner_dispatch_id)
+      // Keep open, from the user or the coordinator, belongs to the worker until it is released.
+      this.db
+        .prepare(
+          `UPDATE worker_terminal_resources
        SET owner_dispatch_id = ?, prior_owner_dispatch_ids = ?,
            release_state = CASE WHEN ${KEPT_OPEN_WORKER_TERMINAL_SQL}
              THEN release_state ELSE 'not_requested' END,
@@ -223,22 +213,21 @@ export class WorkerTerminalStore extends OrchestrationStore {
            endpoint_id = COALESCE(?, endpoint_id), endpoint_incarnation = ?,
            host_scope = ?, updated_at = datetime('now')
        WHERE id = ? AND ownership_state = 'owned'`
-          )
-          .run(
-            params.toDispatchId,
-            JSON.stringify(priorOwners),
-            params.terminalHandle,
-            params.paneKey,
-            params.processIncarnation,
-            workerTerminalProcessBootId(params.hostScope, params.processIncarnation),
-            params.endpointId ?? null,
-            params.endpointIncarnation ?? params.processIncarnation,
-            params.hostScope,
-            params.resourceId
-          )
-        return this.getWorkerTerminalResource(params.resourceId) as WorkerTerminalResourceRow
-      }
-    )
+        )
+        .run(
+          params.toDispatchId,
+          JSON.stringify(priorOwners),
+          params.terminalHandle,
+          params.paneKey,
+          params.processIncarnation,
+          workerTerminalProcessBootId(params.hostScope, params.processIncarnation),
+          params.endpointId ?? null,
+          params.endpointIncarnation ?? params.processIncarnation,
+          params.hostScope,
+          params.resourceId
+        )
+      return this.getWorkerTerminalResource(params.resourceId) as WorkerTerminalResourceRow
+    })
   }
 
   // A new process in the same pane is ordinary user work, not the settled Dispatch's resource.
@@ -275,7 +264,7 @@ export class WorkerTerminalStore extends OrchestrationStore {
 
   /** A detached pane keeps its process, so the resources it owns follow its new pane key. */
   rekeyWorkerTerminalResourcePaneKey(params: { fromPaneKey: string; toPaneKey: string }): number {
-    return notifyCrewAfter(this.orchestration, 'rekeyWorkerTerminalResourcePaneKey', params, () =>
+    return this.notifyCrewAfter('rekeyWorkerTerminalResourcePaneKey', params, () =>
       Number(
         this.db
           .prepare(

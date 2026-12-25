@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../db/orchestration-store'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
@@ -17,7 +16,7 @@ export class RemoteAttachmentAuthorityStore extends OrchestrationStore {
     hostScope?: string | null
     terminalOwnership?: 'created' | 'external'
   }): void {
-    return notifyCrewAfter(this.orchestration, 'prepareRemoteAttachmentAuthority', params, () => {
+    return this.notifyCrewAfter('prepareRemoteAttachmentAuthority', params, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         const attachment = this.orchestration.remoteAttachments.getRemoteDispatchAttachment(
@@ -135,7 +134,7 @@ export class RemoteAttachmentAuthorityStore extends OrchestrationStore {
   }
 
   markRemoteAttachmentReady(dispatchId: string, effects?: unknown[]): RemoteDispatchAttachmentRow {
-    return notifyCrewAfter(this.orchestration, 'markRemoteAttachmentReady', dispatchId, () => {
+    return this.notifyCrewAfter('markRemoteAttachmentReady', dispatchId, () => {
       const result = this.db
         .prepare(
           `UPDATE remote_dispatch_attachments
@@ -201,7 +200,7 @@ export class RemoteAttachmentAuthorityStore extends OrchestrationStore {
     reason: string,
     unknown: boolean
   ): RemoteDispatchAttachmentRow {
-    return notifyCrewAfter(this.orchestration, 'failRemoteAttachment', dispatchId, () => {
+    return this.notifyCrewAfter('failRemoteAttachment', dispatchId, () => {
       const state = unknown ? 'start_unknown' : 'failed'
       const result = this.db
         .prepare(

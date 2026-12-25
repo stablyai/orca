@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../db/orchestration-store'
 import type {
   WorkerReportOutcome,
@@ -30,41 +29,36 @@ export class FederationRelayItemStore extends OrchestrationStore {
     outcome: WorkerReportOutcome | undefined,
     stage = 'worker_report_queued'
   ): void {
-    return notifyCrewAfter(
-      this.orchestration,
-      'settleRemoteAttachmentInRelayTransaction',
-      dispatchId,
-      () => {
-        if (!outcome) {
-          return
-        }
-        const attachment =
-          this.orchestration.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
-        const state = outcome === 'succeeded' ? 'succeeded' : 'failed'
-        if (!attachment) {
-          throw new OrchestrationError(
-            'dispatch_not_found',
-            `Remote Dispatch ${dispatchId} was not found.`
-          )
-        }
-        if (attachment.state === state) {
-          return
-        }
-        if (!isWorkerStateIn(SETTLEABLE_WORKER_STATES, attachment.state)) {
-          throw new OrchestrationError(
-            'request_mismatch',
-            `Remote Dispatch ${dispatchId} cannot settle as ${state} from ${attachment.state}.`
-          )
-        }
-        this.db
-          .prepare(
-            `UPDATE remote_dispatch_attachments
+    return this.notifyCrewAfter('settleRemoteAttachmentInRelayTransaction', dispatchId, () => {
+      if (!outcome) {
+        return
+      }
+      const attachment =
+        this.orchestration.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
+      const state = outcome === 'succeeded' ? 'succeeded' : 'failed'
+      if (!attachment) {
+        throw new OrchestrationError(
+          'dispatch_not_found',
+          `Remote Dispatch ${dispatchId} was not found.`
+        )
+      }
+      if (attachment.state === state) {
+        return
+      }
+      if (!isWorkerStateIn(SETTLEABLE_WORKER_STATES, attachment.state)) {
+        throw new OrchestrationError(
+          'request_mismatch',
+          `Remote Dispatch ${dispatchId} cannot settle as ${state} from ${attachment.state}.`
+        )
+      }
+      this.db
+        .prepare(
+          `UPDATE remote_dispatch_attachments
        SET state = ?, stage = ?, capability_hash = NULL,
            updated_at = datetime('now')
        WHERE dispatch_id = ? AND state = ?`
-          )
-          .run(state, stage, dispatchId, attachment.state)
-      }
-    )
+        )
+        .run(state, stage, dispatchId, attachment.state)
+    })
   }
 }

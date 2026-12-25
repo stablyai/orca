@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { clearWorkerMailCutoffs } from '../messages/worker-mail-cutoff'
@@ -42,7 +41,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
   }
 
   resetAll(): void {
-    return notifyCrewAfter(this.orchestration, 'resetAll', undefined, () => {
+    return this.notifyCrewAfter('resetAll', undefined, () => {
       // Keep receipts so a lost reset reply cannot replay the mutation.
       this.runResetTransaction(
         `
@@ -83,7 +82,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
   }
 
   resetTasks(): ResetRemovedWork | undefined {
-    return notifyCrewAfter(this.orchestration, 'resetTasks', undefined, () => {
+    return this.notifyCrewAfter('resetTasks', undefined, () => {
       // Messages survive, and so do replies waiting for a paired Orca to pull them; close threads so orphaned questions cannot masquerade as generic replies.
       const watermark = this.runResetTransaction(
         `
@@ -118,7 +117,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
   }
 
   resetMessages(): void {
-    return notifyCrewAfter(this.orchestration, 'resetMessages', undefined, () => {
+    return this.notifyCrewAfter('resetMessages', undefined, () => {
       // Keep relay rows for contiguous cross-server cursors; drop pointer operations whose deleted message batch no longer exists.
       this.runResetTransaction(`
     DELETE FROM legacy_mail_receipts;

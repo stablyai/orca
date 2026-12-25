@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { WorkerDispatchRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -24,7 +23,7 @@ export class WorkerAbandonmentStore extends OrchestrationStore {
         superseded: boolean
       }
     | ({ disposition: 'context_only' } & ContextOnlyDispatchReleaseResult) {
-    return notifyCrewAfter(this.orchestration, 'abandonWorkerDispatch', dispatchId, () => {
+    return this.notifyCrewAfter('abandonWorkerDispatch', dispatchId, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         const worker = this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)

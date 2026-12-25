@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { DecisionGateRow, DispatchContextRow, GateStatus } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -27,7 +26,7 @@ export class DecisionGateStore extends OrchestrationStore {
     options?: string[]
     requester?: { handle: string; paneKey?: string | null; dispatchId: string }
   }): DecisionGateRow {
-    return notifyCrewAfter(this.orchestration, 'createGate', gate, () => {
+    return this.notifyCrewAfter('createGate', gate, () => {
       this.db.exec('SAVEPOINT create_gate')
       try {
         const task = this.orchestration.tasks.getTask(gate.taskId)
@@ -120,7 +119,7 @@ export class DecisionGateStore extends OrchestrationStore {
   }
 
   resolveGate(gateId: string, resolution: string): DecisionGateRow | undefined {
-    return notifyCrewAfter(this.orchestration, 'resolveGate', gateId, () => {
+    return this.notifyCrewAfter('resolveGate', gateId, () => {
       this.db.exec('SAVEPOINT resolve_gate')
       try {
         // First answer wins: only a pending gate is claimed, and replaying the stored answer is a no-op.
@@ -162,7 +161,7 @@ export class DecisionGateStore extends OrchestrationStore {
   }
 
   timeoutGate(gateId: string): DecisionGateRow | undefined {
-    return notifyCrewAfter(this.orchestration, 'timeoutGate', gateId, () => {
+    return this.notifyCrewAfter('timeoutGate', gateId, () => {
       this.db
         .prepare(
           // A late timeout must not overwrite an already resolved gate.

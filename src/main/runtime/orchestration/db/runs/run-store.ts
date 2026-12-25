@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import type { RunRow } from '../orchestration-records'
@@ -74,7 +73,7 @@ type RunCoordinatorParams = {
 
 export class RunStore extends OrchestrationStore {
   createRun(params: RunCoordinatorParams): RunRow {
-    return notifyCrewAfter(this.orchestration, 'createRun', params, () => {
+    return this.notifyCrewAfter('createRun', params, () => {
       const id = generateId('run')
       this.db.exec('BEGIN IMMEDIATE')
       try {

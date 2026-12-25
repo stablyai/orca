@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import { OrchestrationError } from '../../orchestration-error'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
@@ -23,7 +22,7 @@ export class WorkerAuthorityStore extends OrchestrationStore {
     /** The process Agent Sleep stopped in this same pane before resuming it as this one. */
     sleptProcessIncarnation?: string | null
   }): void {
-    return notifyCrewAfter(this.orchestration, 'prepareStartingWorkerAuthority', params, () => {
+    return this.notifyCrewAfter('prepareStartingWorkerAuthority', params, () => {
       // A retained follow-up already holds the write transaction that accepts its Dispatch.
       const ownsTransaction = !this.db.isTransaction
       if (ownsTransaction) {

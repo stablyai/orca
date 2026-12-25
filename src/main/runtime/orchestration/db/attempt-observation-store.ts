@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
 import { OrchestrationStore } from './orchestration-store'
 import { OrchestrationError } from '../orchestration-error'
 import type {
@@ -105,7 +104,7 @@ export class AttemptObservationStore extends OrchestrationStore {
     fact: AttemptObservationFact
     duplicate: boolean
   } {
-    return notifyCrewAfter(this.orchestration, 'recordAttemptObservation', input, () => {
+    return this.notifyCrewAfter('recordAttemptObservation', input, () => {
       validateInput(input)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ATTEMPT_OBSERVATION_FACT_COLUMN_LIST names every AttemptObservationStorageRow column.
       const existing = this.db

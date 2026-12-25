@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type Database from '../../../../sqlite/sync-database'
 import type { TaskStatus, TaskRow } from '../orchestration-records'
@@ -201,7 +200,7 @@ export class TaskStore extends OrchestrationStore {
 
   // Promote children inside the completion transaction so ready work cannot be stranded.
   promoteReadyTasks(completedTaskId: string): void {
-    return notifyCrewAfter(this.orchestration, 'promoteReadyTasks', completedTaskId, () => {
+    return this.notifyCrewAfter('promoteReadyTasks', completedTaskId, () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tasks schema supplies the same TEXT id/deps columns as TaskRow.
       const candidates = this.db
         .prepare("SELECT id, deps FROM tasks WHERE status = 'pending'")

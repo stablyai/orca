@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
 import { OrchestrationStore } from './orchestration-store'
 import { clearWorkerMailCutoff } from './messages/worker-mail-cutoff'
 import { noteQuestionEdge } from './messages/question-edges'
@@ -212,7 +211,7 @@ export function transitionLifecycleWithDb(
 
 export class LifecycleStore extends OrchestrationStore {
   transitionLifecycle(params: LifecycleTransitionParams): { changed: boolean } {
-    return notifyCrewAfter(this.orchestration, 'transitionLifecycle', params, () =>
+    return this.notifyCrewAfter('transitionLifecycle', params, () =>
       transitionLifecycleWithDb(this.db, params)
     )
   }

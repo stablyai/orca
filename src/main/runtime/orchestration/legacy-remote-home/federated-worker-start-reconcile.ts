@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../db/orchestration-store'
 import type { WorkerDispatchRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
@@ -25,7 +24,7 @@ export class FederatedWorkerStartStore extends OrchestrationStore {
     effects?: unknown[]
     residualResources?: unknown[]
   }): WorkerDispatchRow {
-    return notifyCrewAfter(this.orchestration, 'reconcileFederatedWorkerStart', params, () => {
+    return this.notifyCrewAfter('reconcileFederatedWorkerStart', params, () => {
       const transaction = beginLifecycleWriteTransaction(
         this.db,
         'federated_worker_start_reconcile'

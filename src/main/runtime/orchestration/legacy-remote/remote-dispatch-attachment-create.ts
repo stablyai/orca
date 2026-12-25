@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../db/orchestration-store'
 import type { WorkerDispatchState, RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
@@ -25,7 +24,7 @@ export class RemoteAttachmentStore extends OrchestrationStore {
       payloadHash: string
     }
   }): RemoteDispatchAttachmentRow {
-    return notifyCrewAfter(this.orchestration, 'createRemoteDispatchAttachment', params, () => {
+    return this.notifyCrewAfter('createRemoteDispatchAttachment', params, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         if (params.homePeerFingerprint !== params.mutationReceipt.callerFingerprint) {
@@ -121,7 +120,7 @@ export class RemoteAttachmentStore extends OrchestrationStore {
     residualResources?: unknown[]
     lastError?: string
   }): RemoteDispatchAttachmentRow {
-    return notifyCrewAfter(this.orchestration, 'recordRemoteAttachmentStage', params, () => {
+    return this.notifyCrewAfter('recordRemoteAttachmentStage', params, () => {
       const current = this.getRemoteDispatchAttachment(params.dispatchId)
       if (!current) {
         throw new OrchestrationError(
@@ -158,36 +157,31 @@ export class RemoteAttachmentStore extends OrchestrationStore {
     setupState: string
     effects: unknown[]
   }): { attachment: RemoteDispatchAttachmentRow; changed: boolean } {
-    return notifyCrewAfter(
-      this.orchestration,
-      'updateRemoteAttachmentSetupEvidence',
-      params,
-      () => {
-        const current = this.getRemoteDispatchAttachment(params.dispatchId)
-        if (!current) {
-          throw new OrchestrationError(
-            'dispatch_not_found',
-            `Remote Dispatch ${params.dispatchId} was not found.`
-          )
-        }
-        const effects = JSON.stringify(params.effects)
-        if (current.setup_state === params.setupState && current.effects === effects) {
-          return { attachment: current, changed: false }
-        }
-        this.db
-          .prepare(
-            `UPDATE remote_dispatch_attachments
+    return this.notifyCrewAfter('updateRemoteAttachmentSetupEvidence', params, () => {
+      const current = this.getRemoteDispatchAttachment(params.dispatchId)
+      if (!current) {
+        throw new OrchestrationError(
+          'dispatch_not_found',
+          `Remote Dispatch ${params.dispatchId} was not found.`
+        )
+      }
+      const effects = JSON.stringify(params.effects)
+      if (current.setup_state === params.setupState && current.effects === effects) {
+        return { attachment: current, changed: false }
+      }
+      this.db
+        .prepare(
+          `UPDATE remote_dispatch_attachments
        SET setup_state = ?, effects = ?, updated_at = datetime('now')
        WHERE dispatch_id = ?`
-          )
-          .run(params.setupState, effects, params.dispatchId)
-        return {
-          attachment: this.getRemoteDispatchAttachment(
-            params.dispatchId
-          ) as RemoteDispatchAttachmentRow,
-          changed: true
-        }
+        )
+        .run(params.setupState, effects, params.dispatchId)
+      return {
+        attachment: this.getRemoteDispatchAttachment(
+          params.dispatchId
+        ) as RemoteDispatchAttachmentRow,
+        changed: true
       }
-    )
+    })
   }
 }

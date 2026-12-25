@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -32,7 +31,7 @@ export class QuestionStore extends OrchestrationStore {
     /** The asker's report mailbox; the Run when omitted. */
     to?: string
   }): { question: QuestionRow; message: MessageRow } {
-    return notifyCrewAfter(this.orchestration, 'createQuestion', params, () => {
+    return this.notifyCrewAfter('createQuestion', params, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         this.orchestration.runs.requireRun(params.runId)
@@ -106,7 +105,7 @@ export class QuestionStore extends OrchestrationStore {
       | { answeredBy: { dispatchId: string; consumerGeneration: number } }
     )
   ): { question: QuestionRow; message: MessageRow; duplicate: boolean } {
-    return notifyCrewAfter(this.orchestration, 'answerQuestion', params, () => {
+    return this.notifyCrewAfter('answerQuestion', params, () => {
       const answeredBy = 'answeredBy' in params ? params.answeredBy : null
       const byDispatch = answeredBy?.dispatchId ?? null
       const generation = 'consumerGeneration' in params ? params.consumerGeneration : null
@@ -244,7 +243,7 @@ export class QuestionStore extends OrchestrationStore {
   }
 
   closeQuestionsForDispatch(dispatchId: string): string[] {
-    return notifyCrewAfter(this.orchestration, 'closeQuestionsForDispatch', dispatchId, () => {
+    return this.notifyCrewAfter('closeQuestionsForDispatch', dispatchId, () => {
       // Every settlement passes here, so transfer helper mail to the Run here too.
       handHelperMailToRun(this.orchestration, dispatchId)
       const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)

@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { WorkerDispatchRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -117,7 +116,7 @@ function storedWorkerDispatch(
 
 export class WorkerDispatchStore extends OrchestrationStore {
   retainWorkerLaunchObservation(dispatchId: string, observation: unknown): void {
-    return notifyCrewAfter(this.orchestration, 'retainWorkerLaunchObservation', dispatchId, () => {
+    return this.notifyCrewAfter('retainWorkerLaunchObservation', dispatchId, () => {
       updateWorkerObservation(this.orchestration, dispatchId, (json) =>
         mergeWorkerLaunchObservation(json, observation)
       )
@@ -130,7 +129,7 @@ export class WorkerDispatchStore extends OrchestrationStore {
     effects?: unknown[],
     from: 'starting' | 'start_unknown' = 'starting'
   ): WorkerDispatchRow {
-    return notifyCrewAfter(this.orchestration, 'markWorkerDispatchReady', dispatchId, () => {
+    return this.notifyCrewAfter('markWorkerDispatchReady', dispatchId, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)
@@ -176,7 +175,7 @@ export class WorkerDispatchStore extends OrchestrationStore {
     reason: string,
     options: { terminationReason?: string } = {}
   ): WorkerDispatchRow {
-    return notifyCrewAfter(this.orchestration, 'failWorkerStart', dispatchId, () => {
+    return this.notifyCrewAfter('failWorkerStart', dispatchId, () => {
       const ownsTransaction = !this.db.isTransaction
       if (ownsTransaction) {
         this.db.exec('BEGIN IMMEDIATE')
@@ -255,7 +254,7 @@ export class WorkerDispatchStore extends OrchestrationStore {
     reason: string,
     effects?: unknown[]
   ): WorkerDispatchRow {
-    return notifyCrewAfter(this.orchestration, 'markWorkerStartUnknown', dispatchId, () => {
+    return this.notifyCrewAfter('markWorkerStartUnknown', dispatchId, () => {
       this.db.exec('BEGIN IMMEDIATE')
       try {
         const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)

@@ -1,4 +1,3 @@
-import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../db/orchestration-store'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
@@ -41,7 +40,7 @@ function findRemoteAttachmentForPane(
 
 export class RemoteAttachmentStopStore extends OrchestrationStore {
   beginRemoteAttachmentStop(dispatchId: string): RemoteDispatchAttachmentRow {
-    return notifyCrewAfter(this.orchestration, 'beginRemoteAttachmentStop', dispatchId, () => {
+    return this.notifyCrewAfter('beginRemoteAttachmentStop', dispatchId, () => {
       const attachment =
         this.orchestration.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
       if (!attachment) {
@@ -76,7 +75,7 @@ export class RemoteAttachmentStopStore extends OrchestrationStore {
   }
 
   settleRemoteAttachmentStop(dispatchId: string): RemoteDispatchAttachmentRow {
-    return notifyCrewAfter(this.orchestration, 'settleRemoteAttachmentStop', dispatchId, () => {
+    return this.notifyCrewAfter('settleRemoteAttachmentStop', dispatchId, () => {
       this.db
         .prepare(
           `UPDATE remote_dispatch_attachments
@@ -91,24 +90,19 @@ export class RemoteAttachmentStopStore extends OrchestrationStore {
   }
 
   markRemoteAttachmentStopUnknown(dispatchId: string, reason: string): RemoteDispatchAttachmentRow {
-    return notifyCrewAfter(
-      this.orchestration,
-      'markRemoteAttachmentStopUnknown',
-      dispatchId,
-      () => {
-        this.db
-          .prepare(
-            `UPDATE remote_dispatch_attachments
+    return this.notifyCrewAfter('markRemoteAttachmentStopUnknown', dispatchId, () => {
+      this.db
+        .prepare(
+          `UPDATE remote_dispatch_attachments
        SET state = 'stop_unknown', stage = 'stop_outcome_unknown', last_error = ?,
            updated_at = datetime('now')
        WHERE dispatch_id = ? AND state = 'stopping'`
-          )
-          .run(reason, dispatchId)
-        return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(
-          dispatchId
-        ) as RemoteDispatchAttachmentRow
-      }
-    )
+        )
+        .run(reason, dispatchId)
+      return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(
+        dispatchId
+      ) as RemoteDispatchAttachmentRow
+    })
   }
 
   findActiveRemoteAttachmentForPane(paneKey: string): RemoteDispatchAttachmentRow | undefined {
