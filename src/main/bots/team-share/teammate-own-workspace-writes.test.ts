@@ -60,7 +60,7 @@ async function teammateHome<T = undefined>(before?: (r: Rig) => Promise<T>) {
     ownerPtyIds: [ownersTerminal.ptyId]
   })
   // A window that just attached is sent the whole held-mail set once, whatever happens next.
-  r.runtime['publishHeldWorktrees']()
+  r.runtime['sleepingMail'].heldWorktrees.publish()
   await chatTabCommandsSettled()
   probe.relays.length = 0
   return { r, K, probe, openTerminal, ownersTerminal, opened }
