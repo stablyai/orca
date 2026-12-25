@@ -92,12 +92,12 @@ export function resolveVisualStreamGeometry(
     const { width, height } = streamSize
     const { orientation: reportedOrientation, hingeDegrees, duoViewOrientation } = config
     // serve-sim starts the Duo view at 'portrait' without reading the device, so only a turned view is trusted.
-    const duo =
+    const shouldUseDuoView =
       hingeDegrees !== undefined &&
       duoViewOrientation !== undefined &&
       duoViewOrientation !== 'portrait'
     // Landscape-sized frames already carry upright pixels, matching serve-sim's own preview.
-    const streamRotation = duo
+    const streamRotation = shouldUseDuoView
       ? duoRotation(streamSize, hingeDegrees, duoViewOrientation)
       : reportedOrientation === 'portrait_upside_down'
         ? 180
@@ -109,7 +109,7 @@ export function resolveVisualStreamGeometry(
     const quarterTurn = Math.abs(streamRotation) === 90
     const size = quarterTurn ? { width: height, height: width } : { width, height }
     // A locked app keeps the home indicator on its UI bottom even when the device turns.
-    const homeRotation = duo ? orientationDegrees[reportedOrientation] : streamRotation
+    const homeRotation = shouldUseDuoView ? orientationDegrees[reportedOrientation] : streamRotation
     return { aspectRatio: size.width / size.height, size, streamRotation, homeRotation }
   }
   // The physical frame/input rect must follow successful rotation even when serve-sim retains the old canvas dimensions.

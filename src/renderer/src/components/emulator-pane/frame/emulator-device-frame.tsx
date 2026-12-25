@@ -274,10 +274,7 @@ export function EmulatorDeviceFrame({
       const action = resolveEmulatorPointerAction(
         samples,
         event.currentTarget.getBoundingClientRect(),
-        visualStreamGeometry.size,
-        undefined,
-        inputRotation,
-        homeRotation
+        visualStreamGeometry
       )
       if (!action) {
         return
@@ -288,16 +285,7 @@ export function EmulatorDeviceFrame({
         sendGesturePoints(action.points)
       }
     },
-    [
-      canInteract,
-      homeRotation,
-      inputRotation,
-      mapEventToScreenPoint,
-      onTap,
-      sendGesturePoints,
-      sendTouch,
-      visualStreamGeometry
-    ]
+    [canInteract, mapEventToScreenPoint, onTap, sendGesturePoints, sendTouch, visualStreamGeometry]
   )
 
   const handleWheel = useCallback(

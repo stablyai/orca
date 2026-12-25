@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { RotateOrientation } from '../../../../../shared/rpc-contract/emulator/emulator-params'
+import { RotateOrientation } from '#shared/rpc-contract/emulator/emulator-params'
 
 const CONFIG_TAG = 0x82
 const screenConfig = z.object({
