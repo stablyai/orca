@@ -50,7 +50,8 @@ function consentKeys(settings: GlobalSettings) {
   return JSON.stringify([
     settings.agentCliUpdateMode,
     settings.checkAgentCliUpdates,
-    settings.agentCliAutoUpdateDefault
+    // Before a mode is chosen, the first-day timer owns the default independently of consent.
+    settings.agentCliUpdateMode === undefined ? undefined : settings.agentCliAutoUpdateDefault
   ])
 }
 
