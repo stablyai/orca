@@ -34,8 +34,6 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     context?: TerminalIdentityReadContext
   ): string
 
-  protected armDeliveryRecheck(_ptyId: string): void {}
-
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
       writePty: (ptyId, data) =>
@@ -51,7 +49,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       canResumeDeferredEnter: (ptyId) => this.canResumeDeferredMailEnter(ptyId),
       readTypedInputRevision: (ptyId) => this.terminalRunFacts.readTypedInputRevision(ptyId),
       noteTypedNotice: (ptyId, notice) => this.terminalRunFacts.noteTypedMailNotice(ptyId, notice),
-      armDeliveryRecheck: (ptyId) => this.armDeliveryRecheck(ptyId),
+      armDeliveryRecheck: (ptyId) => this.deliveryRecheck.arm(ptyId),
       armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
         this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
       reportHeldNotice: (terminal, messageIds) => {
@@ -60,7 +58,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
           {
             getDb: () => this.getExistingOrchestrationDb(),
             getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
-            readScreen: (handle) => this.readUnsubmittedWorkerScreen(handle),
+            readScreen: (handle) => this.unconfirmedWorkerStarts.readScreen(handle),
             reportDeps: this.workerTurnStopReportDeps
           },
           terminal,
@@ -88,7 +86,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
   protected resolveOrchestrationPointerSubmitTarget(
     ptyId: string
   ): OrchestrationMailboxPointerSubmitTarget | null {
-    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+    const terminal = this.mailboxTerminals.forPty(ptyId)
     const processIncarnation = terminal && this.getTerminalProcessIncarnation(terminal.handle)
     return processIncarnation ? { terminal, processIncarnation } : null
   }
