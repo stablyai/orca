@@ -3469,6 +3469,7 @@
       "unchecked": "Änderungen konnten nicht geprüft werden",
       "ignoredNamesMore": "{{names}} und weitere",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "Das Archivierungsskript wird nicht ausgeführt: Es steht in der orca.yaml des Checkouts, aber das Projektstammverzeichnis hat keine orca.yaml.",
       "ignoredUnchecked": "Ignorierte Dateien konnten nicht vollständig geprüft werden",
       "removeTitle": "Arbeitsbereich entfernen",
       "removeFolderMessage": "„{{name}}“ aus Orca entfernen? Der Ordner auf dem Datenträger bleibt erhalten."
@@ -3491,7 +3492,8 @@
       "status": "Status",
       "handOff": "Übergeben",
       "handOffToAgent": "An einen Agenten",
-      "handOffToBot": "An einen Bot"
+      "handOffToBot": "An einen Bot",
+      "workspaceKept": "„{{name}}“ behalten"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Checks: fehlgeschlagen",
@@ -3605,7 +3607,9 @@
       "removeHostFailed": "Host konnte nicht entfernt werden. Erneut versuchen."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Archivskript konnte nicht als vertrauenswürdig eingestuft werden."
+      "trustArchiveScriptFailed": "Archivskript konnte nicht als vertrauenswürdig eingestuft werden.",
+      "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
+      "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten."
     }
   },
   "navigation": {
