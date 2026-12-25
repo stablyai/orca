@@ -503,7 +503,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
     )
     expect(systemCut?.sourceProof).toEqual({ kind: 'system' })
 
-    // Legacy exact-fence home (no route field): routes by home, marked legacy (never charges in PR 1).
+    // Legacy exact-fence home (no route field): routes by home, marked legacy.
     const legacyRecord = makeRecord('codex', CODEX_HOME_A, 5, {
       fence: 5,
       accountHome: CODEX_HOME_A
