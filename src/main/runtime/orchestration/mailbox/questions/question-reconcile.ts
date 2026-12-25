@@ -23,6 +23,8 @@ export type QuestionPartyFacts = {
   handingOver(party: string, mailbox: string): boolean
   /** The taker key of a Dispatch's worker; null while it has none yet. */
   dispatchParty(dispatchId: string): string | null
+  /** Its bot is gone from this Orca, so no answer it waits on can be passed on. */
+  botDeleted(botId: string): boolean
 }
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
@@ -205,6 +207,10 @@ function passedOnWorking(
   facts: QuestionPartyFacts,
   messageId: string
 ): boolean {
+  const takerBotId = db.getBotRequest(messageId)?.to_bot_id
+  if (takerBotId && facts.botDeleted(takerBotId)) {
+    return false
+  }
   return openPassedOn(db, messageId).some(({ undecided, toHandle }) => {
     // Its own decision ends it or tells this taker it waits on its owner; either decides again.
     if (undecided) {

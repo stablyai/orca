@@ -55,6 +55,7 @@ class Harness {
   awaitingOwner = new Set<string>()
   slowChatReads = new Set<string>()
   receiving = new Set<string>([HOME_SESSION, OTHER_SESSION, CHARLIE_SESSION])
+  deletedBots = new Set<string>()
   reconciler!: QuestionReconciler
   stop: () => void = () => undefined
 
@@ -107,7 +108,8 @@ class Harness {
       },
       chatHandingOver: () => false,
       terminal: () => null,
-      terminalHandingOver: () => false
+      terminalHandingOver: () => false,
+      botDeleted: (botId) => this.deletedBots.has(botId)
     }
     this.reconciler = new QuestionReconciler(this.db, {
       reads,
@@ -515,6 +517,22 @@ describe('question whose taker asked another bot to answer it', () => {
     await harness.quiesce()
 
     expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
+    expect(harness.askerMessages()).toHaveLength(1)
+  })
+
+  it("tells the asker once the taker's bot is deleted while the other bot still runs", async () => {
+    const { childId } = await askCharlieAndEndHome()
+    expect(harness.askerMessages()).toEqual([])
+
+    harness.receiving.delete(HOME_SESSION)
+    harness.deletedBots.add('agent_bravo')
+    harness.reconciler.decideAll()
+    await harness.quiesce()
+    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
+    expect(harness.askerMessages()).toHaveLength(1)
+
+    harness.setRunning(CHARLIE_SESSION, false)
+    await harness.quiesce()
     expect(harness.askerMessages()).toHaveLength(1)
   })
 

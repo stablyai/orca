@@ -157,7 +157,8 @@ it.each(['answered', 'unanswered'])(
           running: () => false,
           mailboxes: (party) => (party === taker ? [sessionAddress(DOCS_CHAT)] : []),
           handingOver: () => false,
-          dispatchParty: () => null
+          dispatchParty: () => null,
+          botDeleted: () => false
         },
         notices,
         taker

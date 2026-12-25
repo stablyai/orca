@@ -22,7 +22,8 @@ describe("a terminal taker's pending wake", () => {
       handle === HANDLE
         ? { ptyId: 'pty-1', paneKeys: [], asking: false, takesInput, working: false }
         : null,
-    terminalHandingOver: () => false
+    terminalHandingOver: () => false,
+    botDeleted: () => false
   }
 
   beforeEach(() => {
