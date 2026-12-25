@@ -6,7 +6,29 @@ export type ProjectGroupDrop =
   | { kind: 'to-root' }
   | { kind: 'none' }
 
-export type SidebarRowHit = { index: number; top: number; height: number }
+export type SidebarRowHit = {
+  index: number
+  top: number
+  height: number
+  /** The visible header inside the row; the row also spans the spacer above a group header. */
+  headerTop: number
+  headerBottom: number
+}
+
+function getSidebarRowHit(
+  element: HTMLElement,
+  index: number,
+  top: number,
+  rect: DOMRect
+): SidebarRowHit {
+  const header = element.querySelector<HTMLElement>('[data-project-group-header-id]')
+  if (!header) {
+    return { index, top, height: rect.height, headerTop: top, headerBottom: top + rect.height }
+  }
+  const headerRect = header.getBoundingClientRect()
+  const headerTop = top + headerRect.top - rect.top
+  return { index, top, height: rect.height, headerTop, headerBottom: headerTop + headerRect.height }
+}
 
 // Header edges keep the reorder slot beside a sibling group; the rest of its section means "into".
 const REORDER_EDGE_PX = 6
@@ -66,10 +88,10 @@ export function findSidebarRowAtContentY(
     const rect = element.getBoundingClientRect()
     const top = rect.top - containerRect.top + container.scrollTop
     if (Number.isFinite(index) && localY >= top && localY < top + rect.height) {
-      return { index, top, height: rect.height }
+      return getSidebarRowHit(element, index, top, rect)
     }
   }
-  let best: SidebarRowHit | null = null
+  let best: { element: HTMLElement; index: number; top: number; rect: DOMRect } | null = null
   for (const element of container.querySelectorAll<HTMLElement>(
     '[data-worktree-virtual-row][data-index]'
   )) {
@@ -80,9 +102,9 @@ export function findSidebarRowAtContentY(
     if (!Number.isFinite(index) || top > localY || (best && best.top > top)) {
       continue
     }
-    best = { index, top, height: rect.height }
+    best = { element, index, top, rect }
   }
-  return best
+  return best ? getSidebarRowHit(best.element, best.index, best.top, best.rect) : null
 }
 
 export function resolveProjectGroupDrop(args: {
@@ -108,9 +130,11 @@ export function resolveProjectGroupDrop(args: {
   }
   const onHeader = getProjectGroupHeaderId(args.rows[args.hit.index]) === groupId
   if (onHeader && args.reorderSiblingGroupIds.has(groupId)) {
-    const offset = args.localY - args.hit.top
     const isCollapsed = !args.ancestorsByRowIndex[args.hit.index + 1]?.includes(groupId)
-    if (offset < REORDER_EDGE_PX || (isCollapsed && offset >= args.hit.height - REORDER_EDGE_PX)) {
+    if (
+      args.localY < args.hit.headerTop + REORDER_EDGE_PX ||
+      (isCollapsed && args.localY >= args.hit.headerBottom - REORDER_EDGE_PX)
+    ) {
       return { kind: 'reorder' }
     }
   }
