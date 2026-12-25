@@ -22,8 +22,20 @@ const DEVICES: Record<EmulatorPlatform, SimulatorDeviceRow> = {
   }
 }
 
-function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatform = 'ios') {
-  const device = DEVICES[platform]
+function toolbarFixture(
+  width: number,
+  isLive: boolean,
+  platform: EmulatorPlatform = 'ios',
+  hingeDegrees?: number
+) {
+  const device =
+    hingeDegrees === undefined
+      ? DEVICES[platform]
+      : {
+          ...DEVICES.ios,
+          name: 'iPhone Duo',
+          runtime: 'com.apple.CoreSimulator.SimRuntime.iOS-27-2'
+        }
   return defineFixture({
     store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
     width,
@@ -44,6 +56,8 @@ function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatfo
           frame="match"
           onFrameChange={() => {}}
           platform={platform}
+          onFold={() => {}}
+          hingeDegrees={hingeDegrees}
           keyboard={{
             worktreeId: 'fixture-worktree',
             deviceId: device.udid,
@@ -79,6 +93,8 @@ export const tinyConnected = toolbarFixture(300, true)
 export const narrowDisconnected = toolbarFixture(420, false)
 export const narrowConnected = toolbarFixture(420, true)
 export const wideConnected = toolbarFixture(720, true)
+export const narrowDuo = toolbarFixture(300, true, 'ios', 0)
+export const wideDuo = toolbarFixture(720, true, 'ios', 132.6)
 export const tinyAndroid = toolbarFixture(300, true, 'android')
 export const tinyDisconnectedAndroid = toolbarFixture(300, false, 'android')
 export const narrowAndroid = toolbarFixture(420, true, 'android')

@@ -5,6 +5,7 @@ import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { useEmulatorFrameChoice } from './frame/emulator-frame-choice'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
 import { useEmulatorFileDrop } from './drop/use-emulator-file-drop'
+import { useDuoFold } from './session/use-duo-fold'
 import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
@@ -67,6 +68,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     streamsFromAndroid ||
     devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
+  const { sendFold, foldingTo, hingeDegrees, onHingeChange } = useDuoFold(
+    worktreeId,
+    wsUrl,
+    deviceId
+  )
   const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
   const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
@@ -133,10 +139,14 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         frame={frame}
         onFrameChange={setFrame}
         platform={platform}
+        onFold={sendFold}
+        foldingTo={foldingTo}
+        hingeDegrees={isLive ? hingeDegrees : undefined}
         actions={{
           busy,
           onButton: pressButton,
           onRotate: rotate,
+          folding: foldingTo !== undefined,
           onShake: canShake ? shake : undefined,
           onScreenshot: takeScreenshot,
           onOpenUrl: openUrl,
@@ -185,6 +195,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             reportedOrientationRef={reportedOrientationRef}
+            onHingeChange={onHingeChange}
             keyboardCaptureRef={keyboardCaptureRef}
             frameStyle={frame === 'match' ? platform : frame}
             isActive={isActive}

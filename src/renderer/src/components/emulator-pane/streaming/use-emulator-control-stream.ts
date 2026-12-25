@@ -1,10 +1,10 @@
 import {
   useCallback,
   useEffect,
-  useImperativeHandle,
   useMemo,
   useRef,
   useState,
+  useImperativeHandle,
   type RefObject
 } from 'react'
 import {
@@ -15,33 +15,10 @@ import {
   encodeServeSimTouchFrame,
   type ServeSimTouchFrame
 } from '../../../../../shared/emulator/emulator-touch-frame'
-import { RotateOrientation } from '../../../../../shared/rpc-contract/emulator/emulator-params'
-import type { EmulatorStreamOrientation } from '../frame/emulator-device-frame-layout'
+import { decodeServeSimConfig, type ServeSimConfig } from './serve-sim-config'
 
 const RECONNECT_DELAY_MS = 750
 export const KEYBOARD_FRAME_DELAY_MS = 4
-const SERVE_SIM_CONFIG_MESSAGE_TAG = 130
-
-// serve-sim pushes {width, height, orientation} on connect and on every rotate, fold or resize.
-function decodeServeSimOrientation(data: unknown): EmulatorStreamOrientation | undefined {
-  if (!(data instanceof ArrayBuffer)) {
-    return undefined
-  }
-  const bytes = new Uint8Array(data)
-  if (bytes[0] !== SERVE_SIM_CONFIG_MESSAGE_TAG) {
-    return undefined
-  }
-  try {
-    const config: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(1)))
-    const orientation =
-      typeof config === 'object' && config !== null && 'orientation' in config
-        ? RotateOrientation.safeParse(config.orientation)
-        : undefined
-    return orientation?.success ? orientation.data : undefined
-  } catch {
-    return undefined
-  }
-}
 
 // Android keycode names (see android-input-mapping.ts) for the named keys; others type as text.
 export const ANDROID_KEY_BUTTONS: Readonly<Record<string, string>> = {
@@ -73,7 +50,7 @@ export type EmulatorControlStream = {
   connected: boolean
   /** Android keys and text for main's scrcpy control socket; null for serve-sim sessions. */
   scrcpyKeyboard: ScrcpyKeyboard | null
-  reportedOrientation: EmulatorStreamOrientation | null
+  config: ServeSimConfig | null
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
   sendTouch: (touch: ServeSimTouchFrame) => boolean
 }
@@ -83,7 +60,8 @@ export function useEmulatorControlStream(
   wsUrl: string | undefined,
   enabled: boolean,
   scrcpyDeviceId: string | null,
-  reportedOrientationRef: RefObject<EmulatorStreamOrientation | null>
+  reportedOrientationRef: RefObject<ServeSimConfig['orientation'] | null>,
+  onHingeChange?: (degrees?: number) => void
 ): EmulatorControlStream {
   const wsRef = useRef<WebSocket | null>(null)
   const lastTouchRef = useRef<ServeSimTouchFrame | null>(null)
@@ -93,7 +71,7 @@ export function useEmulatorControlStream(
   // Keyed by socket URL so a paused socket keeps the last orientation instead of dropping the picture's turn.
   const [reportedConfig, setReportedConfig] = useState<{
     wsUrl: string
-    orientation: EmulatorStreamOrientation
+    config: ServeSimConfig
   } | null>(null)
 
   const clearKeyboardTimers = useCallback((): void => {
@@ -178,9 +156,10 @@ export function useEmulatorControlStream(
       }
 
       ws.onmessage = (event) => {
-        const orientation = decodeServeSimOrientation(event.data)
-        if (orientation && !disposed && wsRef.current === ws) {
-          setReportedConfig({ wsUrl, orientation })
+        const config = decodeServeSimConfig(event.data)
+        if (config && !disposed && wsRef.current === ws) {
+          setReportedConfig({ wsUrl, config })
+          onHingeChange?.(config.hingeDegrees)
         }
       }
 
@@ -196,6 +175,7 @@ export function useEmulatorControlStream(
         wsRef.current = null
         lastTouchRef.current = null
         clearKeyboardTimers()
+        onHingeChange?.()
         setConnected(false)
         if (!disposed) {
           reconnectTimerId = window.setTimeout(connect, RECONNECT_DELAY_MS)
@@ -207,6 +187,7 @@ export function useEmulatorControlStream(
 
     return () => {
       disposed = true
+      onHingeChange?.()
       clearReconnectTimer()
       // Interrupted HID input can stay pressed after disconnect, so release keys and touches first.
       cancelKeyboardFrames()
@@ -224,7 +205,14 @@ export function useEmulatorControlStream(
       }
       setConnected(false)
     }
-  }, [cancelKeyboardFrames, clearKeyboardTimers, enabled, releasePressedKeyboardUsages, wsUrl])
+  }, [
+    cancelKeyboardFrames,
+    clearKeyboardTimers,
+    enabled,
+    releasePressedKeyboardUsages,
+    onHingeChange,
+    wsUrl
+  ])
 
   const sendTouch = useCallback(
     (touch: ServeSimTouchFrame): boolean => {
@@ -309,17 +297,17 @@ export function useEmulatorControlStream(
     [scrcpyDeviceId]
   )
 
-  const reportedOrientation =
-    reportedConfig && reportedConfig.wsUrl === wsUrl ? reportedConfig.orientation : null
-  useImperativeHandle<EmulatorStreamOrientation | null, EmulatorStreamOrientation | null>(
+  const config = reportedConfig && reportedConfig.wsUrl === wsUrl ? reportedConfig.config : null
+  const orientation = config?.orientation ?? null
+  useImperativeHandle<ServeSimConfig['orientation'] | null, ServeSimConfig['orientation'] | null>(
     reportedOrientationRef,
-    () => reportedOrientation,
-    [reportedOrientation]
+    () => orientation,
+    [orientation]
   )
   return {
     cancelKeyboardFrames,
     connected,
-    reportedOrientation,
+    config,
     scrcpyKeyboard,
     sendKeyboardFrames,
     sendTouch

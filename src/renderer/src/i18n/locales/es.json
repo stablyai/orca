@@ -31528,6 +31528,11 @@
       "mediaScanFailed": "Se guardó {{name}}, pero puede que Fotos no lo muestre: falló el análisis de medios."
     },
     "pane": {
+      "fold": "Plegar",
+      "book": "Libro",
+      "unfold": "Desplegar",
+      "hinge": "Ángulo de la bisagra",
+      "poseFailed": "No se pudo cambiar la posición del dispositivo.",
       "listDevicesFailed": "No se pudieron enumerar los dispositivos emuladores.",
       "noDevices": "No se encontraron dispositivos emuladores. Añade un simulador de iOS en Xcode o un dispositivo virtual Android en Android Studio.",
       "startFailed": "No se pudo iniciar el emulador. Asegúrate de que Xcode (iOS) o Android Studio (Android) esté configurado y prueba con otro dispositivo.",

@@ -41,6 +41,7 @@ import { EmulatorOpenUrlForm } from './emulator-open-url-form'
 export type EmulatorDeviceActions = {
   /** A screenshot or shake is in progress. */
   busy: boolean
+  folding?: boolean
   /** Undefined where the device can't be shaken, such as a physical phone. */
   onShake?: () => void
   onScreenshot: () => void
@@ -153,11 +154,11 @@ export function EmulatorMoreActionsMenu({
             onCaptureChange={changeResumeCapture}
           />
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => actions.onRotate('left')}>
+          <DropdownMenuItem disabled={actions.folding} onSelect={() => actions.onRotate('left')}>
             <RotateCcw />
             {t('emulator.actions.rotateLeft', 'Rotate left')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => actions.onRotate('right')}>
+          <DropdownMenuItem disabled={actions.folding} onSelect={() => actions.onRotate('right')}>
             <RotateCw />
             {t('emulator.actions.rotateRight', 'Rotate right')}
           </DropdownMenuItem>

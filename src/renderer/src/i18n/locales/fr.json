@@ -31528,6 +31528,11 @@
       "mediaScanFailed": "{{name}} a été enregistré, mais Photos pourrait ne pas l'afficher : l'analyse des médias a échoué."
     },
     "pane": {
+      "fold": "Plier",
+      "book": "Livre",
+      "unfold": "Déplier",
+      "hinge": "Angle de la charnière",
+      "poseFailed": "Impossible de modifier la position de l’appareil.",
       "listDevicesFailed": "Impossible de lister les appareils d’émulation.",
       "noDevices": "Aucun appareil d’émulation trouvé. Ajoutez un simulateur iOS dans Xcode ou un appareil virtuel Android dans Android Studio.",
       "startFailed": "Impossible de démarrer l’émulateur. Vérifiez que Xcode (iOS) ou Android Studio (Android) est configuré, puis essayez un autre appareil.",

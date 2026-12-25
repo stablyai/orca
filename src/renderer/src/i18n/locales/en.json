@@ -31218,6 +31218,11 @@
       "mediaScanFailed": "Saved {{name}}, but Photos may not show it: the media scan failed."
     },
     "pane": {
+      "fold": "Fold",
+      "book": "Book",
+      "unfold": "Unfold",
+      "hinge": "Hinge angle",
+      "poseFailed": "Could not change device position.",
       "listDevicesFailed": "Could not list emulator devices.",
       "noDevices": "No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.",
       "startFailed": "Could not start the emulator. Make sure Xcode (iOS) or Android Studio (Android) is set up, then try another device.",

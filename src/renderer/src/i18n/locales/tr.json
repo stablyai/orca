@@ -30800,6 +30800,11 @@
       "mediaScanFailed": "{{name}} kaydedildi ancak medya taraması başarısız olduğundan Fotoğraflar'da görünmeyebilir."
     },
     "pane": {
+      "fold": "Katla",
+      "book": "Kitap",
+      "unfold": "Aç",
+      "hinge": "Menteşe açısı",
+      "poseFailed": "Cihaz konumu değiştirilemedi.",
       "listDevicesFailed": "Emülatör cihazları listelenemedi.",
       "noDevices": "Emülatör cihazı bulunamadı. Xcode'da bir iOS Simulator veya Android Studio'da bir Android Virtual Device ekleyin.",
       "startFailed": "Emülatör başlatılamadı. Xcode (iOS) veya Android Studio (Android) kurulumunun tamamlandığından emin olun, ardından başka bir cihaz deneyin.",

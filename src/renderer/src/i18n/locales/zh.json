@@ -31050,6 +31050,11 @@
       "mediaScanFailed": "已保存 {{name}}，但媒体扫描失败，照片中可能不会显示"
     },
     "pane": {
+      "fold": "合起",
+      "book": "书本",
+      "unfold": "展开",
+      "hinge": "铰链角度",
+      "poseFailed": "无法调整设备姿态。",
       "listDevicesFailed": "无法列出模拟器设备",
       "noDevices": "未找到模拟器设备。请在 Xcode 中添加 iOS 模拟器，或在 Android Studio 中添加 Android 虚拟设备",
       "startFailed": "无法启动模拟器。请确保已配置好 Xcode（iOS）或 Android Studio（Android），然后尝试其他设备",

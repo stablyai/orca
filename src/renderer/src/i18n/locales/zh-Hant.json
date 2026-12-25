@@ -31079,6 +31079,11 @@
       "mediaScanFailed": "已儲存 {{name}}，但媒體掃描失敗，照片中可能不會顯示。"
     },
     "pane": {
+      "fold": "闔起",
+      "book": "書本",
+      "unfold": "展開",
+      "hinge": "鉸鏈角度",
+      "poseFailed": "無法調整裝置姿態。",
       "listDevicesFailed": "無法列出模擬器裝置。",
       "noDevices": "找不到模擬器裝置。請在 Xcode 中新增 iOS 模擬器，或在 Android Studio 中新增 Android 虛擬裝置。",
       "startFailed": "無法啟動模擬器。請確認已設定好 Xcode（iOS）或 Android Studio（Android），然後嘗試其他裝置。",

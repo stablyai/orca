@@ -30898,6 +30898,11 @@
       "mediaScanFailed": "{{name}} wurde gespeichert, wird in Fotos aber möglicherweise nicht angezeigt: Der Medienscan ist fehlgeschlagen."
     },
     "pane": {
+      "fold": "Falten",
+      "book": "Buch",
+      "unfold": "Öffnen",
+      "hinge": "Scharnierwinkel",
+      "poseFailed": "Geräteposition konnte nicht geändert werden.",
       "listDevicesFailed": "Emulator-Geräte konnten nicht aufgelistet werden.",
       "noDevices": "Keine Emulator-Geräte gefunden. In Xcode einen iOS Simulator oder in Android Studio ein Android Virtual Device hinzufügen.",
       "startFailed": "Emulator konnte nicht gestartet werden. Sicherstellen, dass Xcode (iOS) oder Android Studio (Android) eingerichtet ist, dann ein anderes Gerät ausprobieren.",

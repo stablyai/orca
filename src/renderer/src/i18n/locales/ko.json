@@ -30932,6 +30932,11 @@
       "mediaScanFailed": "{{name}}을(를) 저장했지만 미디어 스캔에 실패해 사진에 표시되지 않을 수 있습니다."
     },
     "pane": {
+      "fold": "접기",
+      "book": "책 모드",
+      "unfold": "펼치기",
+      "hinge": "힌지 각도",
+      "poseFailed": "기기 자세를 변경할 수 없습니다.",
       "listDevicesFailed": "에뮬레이터 기기 목록을 가져오지 못했습니다.",
       "noDevices": "에뮬레이터 기기를 찾을 수 없습니다. Xcode에서 iOS 시뮬레이터를 추가하거나 Android Studio에서 Android 가상 기기를 추가하세요.",
       "startFailed": "에뮬레이터를 시작하지 못했습니다. Xcode(iOS) 또는 Android Studio(Android)가 설정되어 있는지 확인한 다음 다른 기기로 시도하세요.",

@@ -30932,6 +30932,11 @@
       "mediaScanFailed": "{{name}} を保存しましたが、メディアスキャンに失敗したため、写真に表示されない可能性があります。"
     },
     "pane": {
+      "fold": "閉じる",
+      "book": "ブック",
+      "unfold": "開く",
+      "hinge": "ヒンジの角度",
+      "poseFailed": "デバイスの姿勢を変更できませんでした。",
       "listDevicesFailed": "エミュレータのデバイス一覧を取得できませんでした。",
       "noDevices": "エミュレータのデバイスが見つかりません。Xcode で iOS シミュレーターを追加するか、Android Studio で Android 仮想デバイスを追加してください。",
       "startFailed": "エミュレータを起動できませんでした。Xcode（iOS）または Android Studio（Android）が設定されていることを確認してから、別のデバイスを試してください。",

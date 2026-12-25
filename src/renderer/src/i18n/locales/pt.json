@@ -31437,6 +31437,11 @@
       "mediaScanFailed": "{{name}} foi salvo, mas o Fotos pode não mostrá-lo: a verificação de mídia falhou."
     },
     "pane": {
+      "fold": "Fechar",
+      "book": "Livro",
+      "unfold": "Abrir",
+      "hinge": "Ângulo da dobradiça",
+      "poseFailed": "Não foi possível alterar a posição do dispositivo.",
       "listDevicesFailed": "Não foi possível listar os dispositivos de emulador.",
       "noDevices": "Nenhum dispositivo de emulador encontrado. Adicione um Simulador iOS no Xcode ou um dispositivo virtual Android no Android Studio.",
       "startFailed": "Não foi possível iniciar o emulador. Verifique se o Xcode (iOS) ou o Android Studio (Android) está configurado e tente outro dispositivo.",
