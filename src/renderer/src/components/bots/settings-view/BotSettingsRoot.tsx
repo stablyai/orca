@@ -45,7 +45,7 @@ import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-settin
 import { BotNameInlineEdit } from './BotNameInlineEdit'
 import { BotPictureButton } from '../avatars/BotPictureButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../connectors/bot-connectors'
-import { botAgentLabel } from '../bot-presentation'
+import { botAgentLabel } from '../core/bot-presentation'
 import {
   countValue,
   lookAroundValue,
@@ -54,7 +54,7 @@ import {
   whoCanAskValue
 } from './bot-settings-row-states'
 import { useBotTools } from '../tools/bot-tool-checks'
-import { useDeleteBot } from '../use-delete-bot'
+import { useDeleteBot } from '../core/use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'

@@ -4,7 +4,7 @@ import {
   handedAgentRows,
   type BotHandedAgentObservation
 } from '../../../shared/bots/work/bot-activity-handed-agents'
-import type { BotChatTreeWorker } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import type {
   BotChatTreeExtra,
   BotChatTreePlaced

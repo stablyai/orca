@@ -801,13 +801,13 @@ M 330 src/main/runtime/rpc/callers/teammate-method-classes.json
 F 330 0 b0 - 1:1
 M 331 src/shared/remote-runtime/session-graph/runtime-navigation.ts
 F 331 0 b0 - 1:1
-M 332 src/shared/bots/bot-agents.ts
+M 332 src/shared/bots/core/bot-agents.ts
 F 332 0 b0 - 1:1
-M 333 src/shared/bots/bot-team-shares.ts
+M 333 src/shared/bots/sharing/bot-team-shares.ts
 F 333 0 b0 - 1:1
 M 334 src/shared/bots/access/bot-acts-for.ts
 F 334 0 b0 - 1:1
-M 335 src/shared/bots/bot-home-of.ts
+M 335 src/shared/bots/chats/bot-home-of.ts
 F 335 0 b0 - 1:1
 M 336 src/main/bots/team-share/teammate-rules.ts
 F 336 0 b0 - 1:1
@@ -2954,7 +2954,7 @@ M 1339 src/shared/bots/soul-memory/bot-tidy-up.ts
 F 1339 0 b0 - 1:1
 F 1339 13 e0 - 23:81
 F 1339 13 b0 - 23:81
-M 1340 src/shared/bots/bot-failure-copy.ts
+M 1340 src/shared/bots/core/bot-failure-copy.ts
 F 1340 0 b0 - 1:1
 F 1340 6 b0 - 136:1
 M 1341 src/shared/bots/look-around/bot-look-around-off-note.ts
@@ -2999,7 +2999,7 @@ M 1360 src/shared/connector-bot-telegram-contract.ts
 F 1360 0 b0 - 1:1
 M 1361 src/shared/connector-bot-lark-contract.ts
 F 1361 0 b0 - 1:1
-M 1362 src/shared/bots/bot-record-schemas.ts
+M 1362 src/shared/bots/core/bot-record-schemas.ts
 F 1362 0 b0 - 1:1
 F 1362 1 b0 - 28:79
 M 1363 src/shared/bots/folders/bot-folder-name.ts
@@ -3081,7 +3081,7 @@ M 1399 src/shared/bots/groups/bot-group-mention-starts.ts
 F 1399 0 b0 - 1:1
 M 1400 src/shared/bots/groups/bot-group-reply-address.ts
 F 1400 0 b0 - 1:1
-M 1401 src/shared/bots/bot-group-mentions.ts
+M 1401 src/shared/bots/groups/bot-group-mentions.ts
 F 1401 0 b0 - 1:1
 M 1402 src/shared/agent-session/view/revised-in-place-lists.ts
 F 1402 0 b0 - 1:1
@@ -3089,21 +3089,21 @@ M 1403 src/shared/native-chat/transcript/turns/native-chat-provider-turn-start.t
 F 1403 0 b0 - 1:1
 M 1404 src/shared/native-chat/transcript/turns/native-chat-turn-grouping.ts
 F 1404 0 b0 - 1:1
-M 1405 src/shared/bots/bot-group-turn-takeovers.ts
+M 1405 src/shared/bots/groups/bot-group-turn-takeovers.ts
 F 1405 0 b0 - 1:1
-M 1406 src/shared/bots/bot-group-turn-operations.ts
+M 1406 src/shared/bots/groups/bot-group-turn-operations.ts
 F 1406 0 b0 - 1:1
-M 1407 src/shared/bots/bot-group-journal.ts
+M 1407 src/shared/bots/groups/bot-group-journal.ts
 F 1407 0 b0 - 1:1
 M 1408 src/shared/bots/groups/bot-group-record-schema.ts
 F 1408 0 b0 - 1:1
-M 1409 src/shared/bots/bot-group-schema.ts
+M 1409 src/shared/bots/groups/bot-group-schema.ts
 F 1409 0 b0 - 1:1
 M 1410 src/shared/bots/groups/bot-group-command-schemas.ts
 F 1410 0 b0 - 1:1
 M 1411 src/shared/bots/groups/bot-group-turn-end.ts
 F 1411 0 b0 - 1:1
-M 1412 src/shared/bots/bot-group.ts
+M 1412 src/shared/bots/groups/bot-group.ts
 F 1412 0 b0 - 1:1
 M 1413 src/main/runtime/window-ownership/window-ownership-resume.ts
 F 1413 0 b0 - 1:1
@@ -3125,7 +3125,7 @@ M 1421 src/main/ipc/workspace-cleanup/workspace-cleanup-pr-backfill.ts
 F 1421 0 b0 - 1:1
 M 1422 src/shared/folder-workspaces/thread-home.ts
 F 1422 0 b0 - 1:1
-M 1423 src/main/bots/profile-state-root.ts
+M 1423 src/main/bots/core/profile-state-root.ts
 F 1423 0 b0 - 1:1
 M 1424 src/main/runtime/repositories/thread-home.ts
 F 1424 0 b0 - 1:1
@@ -4456,7 +4456,7 @@ M 2051 src/main/native-chat/agent-session-wire/recovery/structured-agent-session
 F 2051 0 b0 - 1:1
 M 2052 src/shared/bots/sidebar/bot-row-line.ts
 F 2052 0 b0 - 1:1
-M 2053 src/shared/bots/bot-usage-limit-stop.ts
+M 2053 src/shared/bots/core/bot-usage-limit-stop.ts
 F 2053 0 b0 - 1:1
 M 2054 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition.ts
 F 2054 0 b0 - 1:1

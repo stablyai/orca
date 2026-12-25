@@ -18,7 +18,7 @@ import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-ur
 import {
   BOT_CATALOG_CHANGE_KINDS,
   BOT_CHANGE_KINDS
-} from '../../../../../../src/shared/bots/bot-change-scope'
+} from '../../../../../../src/shared/bots/core/bot-change-scope'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'

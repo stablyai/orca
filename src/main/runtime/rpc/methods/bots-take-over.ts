@@ -13,7 +13,7 @@ import {
   requireStructuredHost,
   runtimeBotChats,
   startBotSession
-} from '../../../bots/bot-chat-session'
+} from '../../../bots/chats/bot-chat-session'
 import { chatThatTookIt } from '../../../bots/runs/bot-automation-sessions'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import type { OrcaRuntimeService } from '../../orca-runtime'

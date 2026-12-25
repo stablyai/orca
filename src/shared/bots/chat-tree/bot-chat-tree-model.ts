@@ -18,7 +18,7 @@ import {
   type BotChatHostFacts,
   type BotChatHostTree
 } from './bot-chat-tree-homes'
-import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from '../bot-chat-tree'
+import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 import {
   botDispatchWorkspaceChatsByHost,
   botWorkspaceChats,

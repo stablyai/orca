@@ -1,5 +1,5 @@
 import type { GitHistoryRefs } from '../git/history/git-history-types'
-import type { BotChatFold } from '../bots/bot-chat-tree'
+import type { BotChatFold } from '../bots/chat-tree/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
