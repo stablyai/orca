@@ -17,7 +17,7 @@ import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 type ActiveTeamProfile = {
   root: string
   profile: OrcaProfileSummary
-  session: Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations'> | undefined
+  session: OrcaCloudSession | undefined
   sessionRevision: number
 }
 
@@ -29,6 +29,26 @@ function getActiveCloudSession(): ActiveTeamProfile['session'] {
   const cloud = active?.profile.cloud
   const session = active?.session
   return cloud && session && sessionBelongsToProfile(session, cloud) ? session : undefined
+}
+
+/** The sign-in an access token belongs to. Only ever compared; auth decides what it may do. */
+function signInIdOf(accessToken: string): unknown {
+  try {
+    return JSON.parse(Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString()).sid
+  } catch {
+    return undefined
+  }
+}
+
+/** The active profile and session, from memory alone, while they are sign-in `signInId`. */
+export function getActiveOrcaSignIn(
+  root: string,
+  signInId: string
+): { profile: OrcaProfileSummary; session: OrcaCloudSession } | undefined {
+  const session = getActiveCloudSession()
+  return active?.root === root && session && signInIdOf(session.accessToken) === signInId
+    ? { profile: active.profile, session }
+    : undefined
 }
 
 /** The active profile's authenticated account, fenced by the session owner's clear. */
@@ -187,12 +207,6 @@ export function observeActiveTeamSession(
   }
   const previous = authorization()
   active.session = session
-    ? {
-        identity: session.identity,
-        capabilities: session.capabilities,
-        organizations: session.organizations
-      }
-    : undefined
   active.sessionRevision++
   publishChange(previous, !session)
 }

@@ -10,6 +10,14 @@ import { demandBotSubsystemsIfSignedIn } from '../core-desktop/bot-subsystems-de
 export function createDesktopOrcaAccountService(
   openBrowser: (url: string) => Promise<void>
 ): OrcaAccountService {
+  const accountChanged = (): void => {
+    // An auth change retries relay installation after launch-time failure.
+    state.core.relayHost?.accountChanged()
+    mainProcessConnectorCloud()?.accountChanged()
+    demandBotSubsystemsIfSignedIn()
+    refreshSharedBotHosts()
+    redeclarePairedDesktopAccounts()
+  }
   const account = new OrcaAccountService({
     openBrowser,
     accountBoundLinks: botAccountSwitchBlocker({
@@ -18,14 +26,10 @@ export function createDesktopOrcaAccountService(
     }),
     hooks: {
       onAuthMutation: () => {
-        // An auth change retries relay installation after launch-time failure.
-        state.core.relayHost?.accountChanged()
-        mainProcessConnectorCloud()?.accountChanged()
-        demandBotSubsystemsIfSignedIn()
-        refreshSharedBotHosts()
-        redeclarePairedDesktopAccounts()
+        accountChanged()
         broadcastOrcaProfileAuthStatusChanged()
       },
+      onSignInEnded: accountChanged,
       onSignedIn: () => mainProcessConnectorCloud()?.signedIn(),
       // Only sign-out fences paired phones; reasonless quit/relaunch must not look like logout.
       onBeforeSignOut: () => {

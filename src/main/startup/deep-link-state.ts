@@ -21,6 +21,10 @@ export type DeepLink =
   | { kind: 'bot'; link: BotDeepLink }
   | { kind: 'connector-link'; link: ConnectorLinkDeepLink }
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
+  | { kind: 'sign-in-ended'; signInId: string }
+
+// orca://account/ended/<sign-in id>: the web console ended this sign-in. A hint to check, never proof.
+const SIGN_IN_ENDED = /^orca:\/\/account\/ended\/(rtf_[0-9a-f-]{36})\/?$/
 
 function deepLinkOf(value: string): DeepLink | null {
   const accessRequest = parseBotAccessRequestDeepLink(value)
@@ -30,6 +34,10 @@ function deepLinkOf(value: string): DeepLink | null {
   const bot = parseBotDeepLink(value)
   if (bot) {
     return { kind: 'bot', link: bot }
+  }
+  const signInId = SIGN_IN_ENDED.exec(value)?.[1]
+  if (signInId) {
+    return { kind: 'sign-in-ended', signInId }
   }
   const connector = parseConnectorLinkDeepLink(value)
   if (connector) {
@@ -48,6 +56,7 @@ export class DeepLinkState {
   // Skill and bot shares keep the shared repeat-click and burst guard.
   private readonly skillShares: PendingDeepLinkState
   private readonly botShares: PendingDeepLinkState
+  private readonly endedSignIns: PendingDeepLinkState
   private pendingBotLink: BotDeepLink | null = null
   // The latest link of each service, so a GitHub link never replaces a Linear one.
   private readonly pendingConnectorLinks = new Map<ConnectorLinkSource, ConnectorLinkDeepLink>()
@@ -56,6 +65,7 @@ export class DeepLinkState {
   constructor(now?: () => number) {
     this.skillShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
     this.botShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
+    this.endedSignIns = new PendingDeepLinkState(([signInId]) => signInId ?? null, now)
   }
 
   /** Whether macOS `open-url` should claim this URL. */
@@ -73,6 +83,10 @@ export class DeepLinkState {
       }
       if (link.kind === 'bot-share') {
         this.botShares.capture([link.shareId], () => publish?.(link))
+        continue
+      }
+      if (link.kind === 'sign-in-ended') {
+        this.endedSignIns.capture([link.signInId], () => publish?.(link))
         continue
       }
       if (link.kind === 'bot') {
@@ -132,12 +146,14 @@ export class DeepLinkState {
     this.pendingConnectorLinks.clear()
     const accessRequest = this.consumeAccessRequest()
     const botShareId = this.consumeBotShare()
+    const signInId = this.endedSignIns.consume()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
-      ...(botShareId ? [`orca://bots/share/${botShareId}`] : [])
+      ...(botShareId ? [`orca://bots/share/${botShareId}`] : []),
+      ...(signInId ? [`orca://account/ended/${signInId}`] : [])
     ]
   }
 }

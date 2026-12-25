@@ -107,6 +107,10 @@ const requestDesktopHandoff = createDesktopHandoff({
 function publishDeepLink(link: DeepLink): void {
   if (link.kind === 'skill-share') {
     sendToMainWindow('ui:openSkillShare', link.shareId)
+  } else if (link.kind === 'sign-in-ended') {
+    void state.core.orcaAccount
+      ?.signInEndedOnWeb(link.signInId)
+      .catch((error) => console.warn('[orca-account] Sign-out check failed:', errorMessage(error)))
   } else {
     // Only a doorbell: the renderer pulls the link, so it is delivered exactly once.
     sendToMainWindow('ui:botLinkPending')
