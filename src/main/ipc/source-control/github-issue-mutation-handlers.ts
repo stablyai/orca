@@ -103,7 +103,7 @@ export function registerGitHubIssueMutationHandlers(
         ownerRepo?: GitHubOwnerRepo
         expectedGhAccount?: GhAccountBinding | null
         includeColors?: boolean
-        /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro (E9). */
+        /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
     ) => {

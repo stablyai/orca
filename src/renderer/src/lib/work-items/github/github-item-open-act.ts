@@ -1,6 +1,6 @@
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 
-/** A user's open of one GitHub item (click, Cmd+J, Back/Forward): only that item's dialog may wake for it (E9). */
+/** A user's open of one GitHub item (click, Cmd+J, Back/Forward): only that item's dialog may wake for it. */
 export type GitHubItemOpenAct = Pick<
   GitHubWorkItem,
   'repoId' | 'repoHostId' | 'type' | 'number'
