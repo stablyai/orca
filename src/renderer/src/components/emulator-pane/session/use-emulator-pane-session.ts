@@ -118,6 +118,9 @@ export function useEmulatorPaneSession({
       const avdName = endsShownDevice ? runningAvdName(devices, stopped) : undefined
       setDevices((current) => markSimulatorDeviceShutdown(current, stopped, avdName))
       setSelectedUdid((selected) => (avdName && selected === target ? avdName : selected))
+      // An attach still in flight must not bring the shut-down session back.
+      attachRequestRef.current += 1
+      setLoading(false)
       setSession(null)
       liveTargetRef.current = null
       suppressAutoAttachRef.current = true
@@ -133,7 +136,11 @@ export function useEmulatorPaneSession({
   )
 
   // Unlike iOS MJPEG, a dead Android stream never reconnects itself; show it disconnected so Connect restarts it.
-  const markStreamLost = useCallback(() => {
+  const markStreamLost = useCallback((lostTarget?: string | null) => {
+    // A stream that closed after another device took over says nothing about the current one.
+    if (lostTarget && lostTarget !== liveTargetRef.current) {
+      return
+    }
     liveTargetRef.current = null
     setSession((s) => s && { ...s, attached: false })
   }, [])
@@ -174,12 +181,7 @@ export function useEmulatorPaneSession({
         if (target) {
           setSelectedUdid(target)
         }
-        if (target !== liveTargetRef.current) {
-          setSession(null)
-          setStreamKey(null)
-          liveTargetRef.current = null
-          resetVisualOrientation()
-        }
+        // The live device stays on screen until the new one attaches, so a refused one rolls back.
         const res = await attachWithAvdFallback(list, target, setSelectedUdid, (device) =>
           attachEmulatorOnRuntime<EmulatorPaneAttachResult>(
             worktreeId,
@@ -201,6 +203,10 @@ export function useEmulatorPaneSession({
         }
         if (res.selectionRequired) {
           suppressAutoAttachRef.current = true
+          setSession(null)
+          setStreamKey(null)
+          liveTargetRef.current = null
+          resetVisualOrientation()
           setSelectionRequired(res.selectionRequired)
           setSelectedUdid(null)
           if (tabId) {

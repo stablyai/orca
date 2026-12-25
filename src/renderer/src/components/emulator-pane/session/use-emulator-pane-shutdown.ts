@@ -37,6 +37,10 @@ export function useEmulatorPaneShutdown({
       }
       setLoading(true)
       setError(null)
+      const previousLabel = tabId
+        ? useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
+            ?.label
+        : undefined
       if (tabId) {
         useAppStore.getState().setTabLabel(tabId, 'Shutting down…')
       }
@@ -64,6 +68,9 @@ export function useEmulatorPaneShutdown({
         void refreshDevices()
       } catch (e: unknown) {
         setError(emulatorShutdownErrorText(e))
+        if (tabId && previousLabel !== undefined) {
+          useAppStore.getState().setTabLabel(tabId, previousLabel)
+        }
       } finally {
         if (mountedRef.current) {
           setLoading(false)

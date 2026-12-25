@@ -95,7 +95,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   useEffect(() => {
     const onLost = (event: Event): void => {
       if (event instanceof CustomEvent && event.detail?.worktreeId === worktreeId) {
-        markStreamLost()
+        markStreamLost(typeof event.detail.deviceUdid === 'string' ? event.detail.deviceUdid : null)
       }
     }
     window.addEventListener(EMULATOR_STREAM_LOST_EVENT, onLost)
@@ -190,7 +190,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
-            onStreamLost={streamsFromAndroid ? markStreamLost : undefined}
+            onStreamLost={streamsFromAndroid ? () => markStreamLost(deviceId) : undefined}
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>

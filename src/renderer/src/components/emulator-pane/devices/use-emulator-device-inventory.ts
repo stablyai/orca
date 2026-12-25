@@ -20,8 +20,10 @@ export function useEmulatorDeviceInventory(
 ) {
   const [devices, setDevices] = useState<SimulatorDeviceRow[]>([])
   const deviceRefreshErrorRef = useRef<unknown>(null)
+  const refreshSeqRef = useRef(0)
   const refreshDevices = useCallback(
     async (bootedTarget?: string | null) => {
+      const seq = ++refreshSeqRef.current
       try {
         const raw = await callRuntimeRpc<RawEmulatorDevice[]>(
           emulatorRuntimeTarget(worktreeId),
@@ -30,7 +32,8 @@ export function useEmulatorDeviceInventory(
         )
         const list = toSimulatorDeviceRows(raw)
         const next = markSimulatorDeviceBooted(list, bootedTarget)
-        if (!mountedRef.current) {
+        // A newer refresh already answered; this older list must not undo it.
+        if (!mountedRef.current || seq !== refreshSeqRef.current) {
           return next
         }
         const hadRefreshError = deviceRefreshErrorRef.current !== null
@@ -41,6 +44,9 @@ export function useEmulatorDeviceInventory(
         }
         return next
       } catch (error) {
+        if (seq !== refreshSeqRef.current) {
+          return []
+        }
         deviceRefreshErrorRef.current = error
         if (mountedRef.current) {
           setDevices([])

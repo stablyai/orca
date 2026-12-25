@@ -28,7 +28,7 @@ export function useEmulatorPaneManualLaunchEvents({
   useEffect(() => {
     const onStarted = (ev: Event): void => {
       const detail = (ev as CustomEvent).detail as { worktreeId?: string }
-      if ((detail?.worktreeId && detail.worktreeId !== worktreeId) || !mountedRef.current) {
+      if (detail?.worktreeId !== worktreeId || !mountedRef.current) {
         return
       }
       if (session) {
@@ -47,7 +47,7 @@ export function useEmulatorPaneManualLaunchEvents({
   useEffect(() => {
     const onFailed = (ev: Event): void => {
       const detail = (ev as CustomEvent).detail as { message?: string; worktreeId?: string }
-      if ((detail?.worktreeId && detail.worktreeId !== worktreeId) || !mountedRef.current) {
+      if (detail?.worktreeId !== worktreeId || !mountedRef.current) {
         return
       }
       if (session) {

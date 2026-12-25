@@ -28,7 +28,7 @@ export function useEmulatorPaneSessionEvents({
         worktreeId?: string
         info?: EmulatorPaneSession['info']
       }
-      if (detail?.worktreeId && detail.worktreeId !== worktreeId) {
+      if (detail?.worktreeId !== worktreeId) {
         return
       }
       if (!detail?.info?.streamUrl && !detail?.info?.wsUrl) {
@@ -44,7 +44,7 @@ export function useEmulatorPaneSessionEvents({
   useEffect(() => {
     const onShutdown = (ev: Event): void => {
       const eventWorktreeId = readEventDetailField(ev, 'worktreeId')
-      if (eventWorktreeId && eventWorktreeId !== worktreeId) {
+      if (eventWorktreeId !== worktreeId) {
         return
       }
       const deviceUdid = readEventDetailField(ev, 'deviceUdid')
