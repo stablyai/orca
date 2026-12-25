@@ -1,16 +1,13 @@
 // A Linear or GitHub connect run on this host for whichever client asks: the client opens the page
 // (for a server, in that server's own browser session, whose loopback is the server's), and the host
 // waits for the return and redeems it as its own Orca account.
-import type {
-  ConnectorTripResult,
-  ConnectorTripWait
-} from '../../shared/rpc-contract/bots-rpc-results'
 import { randomUUID } from 'node:crypto'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   type BotSlackResult
 } from '../../shared/connector-bot-slack-contract'
 import type { ConnectorConnectSource } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorConnectRedeem } from '../../../cloud/packages/connector-contract/src/connect-messages'
 import {
   type ClientLoopback,
   type ConnectAddAccess,
@@ -18,6 +15,13 @@ import {
   type ConnectReturnTo,
   type KeepConnectLogin
 } from './connector-connect'
+
+/** A trip's end: the linked account, or null when it ends at "Open Orca" and its deep link redeems. */
+export type ConnectorTripResult = BotSlackResult<ConnectorConnectRedeem | null>
+
+export type ConnectorTripWait =
+  | { state: 'waiting' }
+  | { state: 'done'; result: ConnectorTripResult }
 
 type Trip = {
   source: ConnectorConnectSource

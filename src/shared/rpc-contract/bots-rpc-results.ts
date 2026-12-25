@@ -1,4 +1,3 @@
-import type { ConnectorConnectRedeem } from '../../../cloud/packages/connector-contract/src/connect-messages'
 import type { BotRosterEntry } from '../bot-roster'
 import type { BotGroup } from '../bots/bot-group-record-schema'
 import type { BotImportSource } from '../bots/bot-import'
@@ -43,12 +42,6 @@ export type BotsListAnswer = {
   connectorStatus?: ConnectorCloudStatus
 }
 
-/** A trip's end: the linked account, or null when it ends at "Open Orca" and its deep link redeems. */
-export type ConnectorTripResult = BotSlackResult<ConnectorConnectRedeem | null>
-export type ConnectorTripWait =
-  | { state: 'waiting' }
-  | { state: 'done'; result: ConnectorTripResult }
-
 export type BotRpcResults = {
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
@@ -56,7 +49,6 @@ export type BotRpcResults = {
   'bots.agentChoices': BotAgentChoicesAnswer
   'bots.chat.open': { sessionId: string }
   'bots.composio.key': ComposioKey
-  'bots.connect.wait': ConnectorTripWait
   'bots.create': { bot: Bot }
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>
   'bots.groups.list': { groups: BotGroup[] }

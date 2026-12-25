@@ -1,9 +1,5 @@
 // A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
-import type {
-  ConnectorTripResult,
-  ConnectorTripWait
-} from '../../../shared/rpc-contract/bots-rpc-results'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
@@ -61,6 +57,12 @@ import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connecto
 import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+
+/** A trip's end: the linked account, or null when it ends at "Open Orca" and its deep link redeems. */
+export type ConnectorTripResult = BotSlackResult<ConnectorConnectRedeem | null>
+export type ConnectorTripWait =
+  | { state: 'waiting' }
+  | { state: 'done'; result: ConnectorTripResult }
 
 // A wait slice is 45 s on the host; the call allows for the trip there and back.
 const TRIP_WAIT_TIMEOUT_MS = 60_000
@@ -276,7 +278,7 @@ export function connectorTripCalls(
       ),
     /** One slice of waiting for the trip's end. */
     wait: (tripId: string): Promise<ConnectorTripWait> =>
-      callRuntimeRpc(
+      callRuntimeRpc<ConnectorTripWait>(
         botHostTarget(hostId),
         'bots.connect.wait',
         { tripId },
