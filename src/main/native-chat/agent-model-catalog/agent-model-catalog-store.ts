@@ -5,13 +5,14 @@ import {
   evictAgentModelCatalogEntries,
   recordAgentModelCatalogConfiguredDefault,
   createAgentModelCatalogSuccessWriter,
-  partialAttemptHeld,
   retireAgentModelCatalogObservations,
   agentModelCatalogLaunchAgents
 } from './agent-model-catalog-entry-lifetime'
 import {
   agentModelCatalogEntryIsStale,
   agentModelCatalogEntryIsVerified,
+  claudePartialAttemptHeld,
+  forgetSignedInClaudeLists,
   invalidateAgentModelCatalogVerification,
   recordAgentModelCatalogListingFailure,
   recordAgentModelCatalogProbeFailure
@@ -177,6 +178,7 @@ export class AgentModelCatalogStore {
         retireAgentModelCatalogListing(this.refreshes, this.listingWaiters, fingerprint, flight)
       }
     }
+    forgetSignedInClaudeLists(this.lifetimeState(), agent)
   }
 
   expireLaunchScopes(affected: (agent: string) => boolean = () => true): void {
@@ -188,8 +190,6 @@ export class AgentModelCatalogStore {
   }
 
   expireFailures(agent: string): void {
-    // The account may have changed, so Claude's next check stands alone.
-    this.entries.forEach(({ discovered }) => agent === 'claude' && delete discovered?.signedIn)
     this.retireListings(agent)
     this.failures.expireAgent(agent)
   }
@@ -326,19 +326,19 @@ export class AgentModelCatalogStore {
       return false
     }
     const entry = this.entries.get(fingerprint)
-    return !partialAttemptHeld(this.lifetimeState(), fingerprint) && (!entry || this.isStale(entry))
+    return !this.partialAttempts.has(fingerprint) && (!entry || this.isStale(entry))
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
   heldReasonDue(fingerprint: string): boolean {
-    const held = partialAttemptHeld(this.lifetimeState(), fingerprint, 'claude')
-    return !held && this.failures.unavailableDue(fingerprint)
+    return this.failures.unavailableDue(fingerprint)
   }
 
   probeDue(fingerprint: string): boolean {
     return (
-      this.shouldRefresh(fingerprint) ||
-      (!this.isListing(fingerprint) && this.heldReasonDue(fingerprint))
+      !claudePartialAttemptHeld(this.partialAttempts, fingerprint, this.now()) &&
+      (this.shouldRefresh(fingerprint) ||
+        (!this.isListing(fingerprint) && this.heldReasonDue(fingerprint)))
     )
   }
 

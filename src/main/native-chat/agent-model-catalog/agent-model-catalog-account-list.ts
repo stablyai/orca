@@ -19,12 +19,7 @@ export function seedAccountList(
     return
   }
   const entry = deps.store.observation(scope.fingerprint)
-  // A half-finished Claude check renews nothing, and remembered rows were not in the latest one.
-  if (
-    entry?.discovered?.complete !== true ||
-    (agent === 'claude' && deps.store.isStale(entry)) ||
-    entry.discovered.models.some((row) => row.remembered)
-  ) {
+  if (!entry || entry.discovered?.complete !== true) {
     return
   }
   const listing = entry.discovered

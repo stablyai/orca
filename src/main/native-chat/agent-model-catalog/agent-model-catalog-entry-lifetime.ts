@@ -2,22 +2,17 @@ import {
   isPersistedAgentModelCatalogEntryFresh,
   withAgentModelCatalogVerification
 } from './agent-model-catalog-hydration'
-import {
-  EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
-  independentAgentModelCatalog
-} from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { agentModelListingExpired } from './agent-model-catalog-verification'
 import { seenAgentModelRows, seenRowsTiebreak, withSeenRows } from './agent-model-catalog-seen-rows'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import {
-  agentModelCatalogEntry,
   agentModelCatalogEntryWithSuccess,
   entryWithConfiguredDefault,
   type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogEntry,
-  type AgentModelCatalogRow,
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
@@ -64,51 +59,11 @@ export function retireAgentModelCatalogObservations(
   }
 }
 
-/** A half-finished Claude check is retried after its normal 15 minutes; others wait for a change. */
-export function partialAttemptHeld(
-  state: { partialAttempts: Map<string, { agent: string; at: number }>; now: () => number },
-  fingerprint: string,
-  agent?: string
-): boolean {
-  const attempt = state.partialAttempts.get(fingerprint)
-  const age = attempt?.agent === 'claude' ? state.now() - attempt.at : 0
-  const recent = age >= 0 && age < EXPIRING_AGENT_MODEL_LISTING_TTL_MS
-  return !!attempt && recent && (!agent || attempt.agent === agent)
-}
-
 export function agentModelCatalogLaunchAgents(
   revisions: ReadonlyMap<string, number>,
   entries: ReadonlyMap<string, AgentModelCatalogEntry>
 ): Set<string> {
   return new Set([...revisions.keys(), ...[...entries.values()].map((entry) => entry.agent)])
-}
-
-/** Unknown parts prove no change, and a missing environment is itself what signs Claude out. */
-function sameSignedInSetup(
-  entry: AgentModelCatalogEntry | undefined,
-  { setup = {} }: AgentModelCatalogSuccess,
-  ignored?: 'env'
-): boolean {
-  const then = entry?.discovered?.signedIn?.setup
-  const parts = Object.entries(setup)
-  return !!then && parts.every(([part, digest]) => then[part] === digest || part === ignored)
-}
-
-/** Signed out, Claude lists only what needs no login, so the last signed-in rows stay beside it. */
-function signedOutEntry(
-  { agent, fingerprint, discovered, configured }: AgentModelCatalogEntry,
-  success: AgentModelCatalogSuccess,
-  at: number
-): AgentModelCatalogEntry | null {
-  const rows = new Map<string, AgentModelCatalogRow>()
-  for (const row of discovered?.models.slice(0, discovered.signedIn?.rows) ?? []) {
-    rows.set(row.id, { ...row, remembered: true })
-  }
-  for (const row of success.models) {
-    rows.set(row.id, { ...row, isDefault: rows.get(row.id)?.isDefault ?? false })
-  }
-  const listing = discovered && { ...discovered, models: [...rows.values()], at }
-  return agentModelCatalogEntry(agent, fingerprint, listing, null, configured, undefined, true)
 }
 
 export function createAgentModelCatalogEntryFactory(
@@ -123,17 +78,10 @@ export function createAgentModelCatalogEntryFactory(
     source: AgentModelCatalogSource,
     accountKnown = true
   ) => {
-    const held = entries.get(fingerprint)
-    // Updating Claude retires its entry too, but changes neither the account nor the gateway.
-    const retired = retiredObservations.has(fingerprint) && !sameSignedInSetup(held, success)
-    const previous = retired ? undefined : held
+    const previous = retiredObservations.has(fingerprint) ? undefined : entries.get(fingerprint)
     // A later write is newer even within one millisecond, so an equally long probe replaces a chat's.
     const clock = now()
     const at = Math.max(clock, seenRowsTiebreak(agent, previous))
-    const signedOut = success.complete && success.unavailable
-    if (previous && signedOut && sameSignedInSetup(previous, success, 'env')) {
-      return signedOutEntry(previous, success, at)
-    }
     return withSeenRows(
       agentModelCatalogEntryWithSuccess(
         previous,
@@ -200,6 +148,19 @@ function writeAgentModelCatalogSuccess(
     recordOfflineFallback()
     return null
   }
+  const claudeDiscovery = agent === 'claude' && source === 'discovery'
+  if (
+    claudeDiscovery &&
+    success.complete !== true &&
+    previous?.discovered?.complete === true &&
+    !state.retiredObservations.has(fingerprint)
+  ) {
+    // A half-finished check says nothing about the saved list, so its doubts and verdict stay too.
+    if (settled) {
+      state.efforts.catalogAttempted(fingerprint, agent, false)
+    }
+    return null
+  }
   const observed =
     (unchanged ? previous : undefined) ??
     entryFromSuccess(fingerprint, agent, success, source, accountKnown)
@@ -209,12 +170,9 @@ function writeAgentModelCatalogSuccess(
     }
     return null
   }
-  const partialClaude = agent === 'claude' && success.complete === false
-  const signedInKey = (from: AgentModelCatalogEntry) => JSON.stringify(from.discovered?.signedIn)
   const factsChanged =
     previous !== observed &&
     (!previous ||
-      signedInKey(previous) !== signedInKey(observed) ||
       previous.unavailable !== observed.unavailable ||
       agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(observed) ||
       (observed.discovered?.listsEveryModel && liveListWins(previous) !== liveListWins(observed)))
@@ -250,6 +208,10 @@ function writeAgentModelCatalogSuccess(
     } else {
       entry = withAgentModelCatalogVerification(observed)
     }
+    const signedInStamp = success.unavailable ? observed.inputStamp : stamp
+    if (claudeDiscovery && success.complete && signedInStamp && !entry.inputStamp) {
+      entry = { ...entry, inputStamp: signedInStamp }
+    }
   }
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
@@ -259,10 +221,10 @@ function writeAgentModelCatalogSuccess(
     if (offlineFallback) {
       recordOfflineFallback()
     } else {
-      if (settled && !partialClaude) {
+      if (settled) {
         state.dueEntries.delete(fingerprint)
       }
-      if ((settled && accountKnown && !partialClaude) || success.unavailable) {
+      if ((settled && accountKnown) || success.unavailable) {
         state.failures.listed(fingerprint, agent, success.origin, success.unavailable)
       }
     }

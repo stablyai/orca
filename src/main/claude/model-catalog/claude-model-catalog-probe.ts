@@ -13,7 +13,7 @@ import {
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { runClaudeBackgroundAttempts } from '../../../shared/text-generation/launch/claude-background-run-isolation'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
-import { claudeCheckSetup, readClaudeCatalogObservation } from './claude-model-catalog-observation'
+import { readClaudeCatalogObservation } from './claude-model-catalog-observation'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
@@ -214,7 +214,6 @@ export function createClaudeModelCatalogProbe(
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
         await skipWhileLoginRenewalDue(env, signal)
-        const uses = await claudeCheckSetup([command, ...prefixArgs], env)
         const outcome = await runClaudeBackgroundAttempts({
           agentId: 'claude',
           run: (strictMcp) => {
@@ -266,7 +265,7 @@ export function createClaudeModelCatalogProbe(
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
-                    const observation = readClaudeCatalogObservation(replies, env, account, uses)
+                    const observation = readClaudeCatalogObservation(replies, env, account)
                     publish?.(observation, observation.accountKnown)
                   }
                 },
@@ -290,7 +289,7 @@ export function createClaudeModelCatalogProbe(
           }
           throw outcome
         }
-        return readClaudeCatalogObservation(readClaudeControlResponses(outcome), env, account, uses)
+        return readClaudeCatalogObservation(readClaudeControlResponses(outcome), env, account)
       }
     }
   }

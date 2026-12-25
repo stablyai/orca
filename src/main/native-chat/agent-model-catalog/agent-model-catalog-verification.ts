@@ -3,7 +3,7 @@ import {
   expiresAgentModelListing,
   independentAgentModelCatalog
 } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
+import type { AgentModelCatalogEntry, AgentModelCatalogSuccess } from './agent-model-catalog-entry'
 import {
   AgentModelCatalogListingDeferredError,
   type AgentModelCatalogFailures
@@ -109,4 +109,46 @@ export function invalidateAgentModelCatalogVerification(
     state.entries.set(fingerprint, unverified)
     state.persistence?.save(() => [...state.entries.values()], [unverified])
   }
+}
+
+/** Signed out, Claude lists only what needs no login, which is no reason to drop the rest. */
+export function signedOutClaudeAddsNothing(
+  previous: AgentModelCatalogEntry,
+  success: AgentModelCatalogSuccess
+): boolean {
+  if (previous.agent !== 'claude' || !success.unavailable || previous.inputStamp === undefined) {
+    return false
+  }
+  const listed = new Set(previous.discovered?.models.map(({ id }) => id))
+  return success.models.every(({ id }) => listed.has(id))
+}
+
+/** The next Claude check may be another account's, so it replaces these lists even signed out. */
+export function forgetSignedInClaudeLists(
+  state: Parameters<typeof invalidateAgentModelCatalogVerification>[0],
+  retired: string
+): void {
+  for (const { agent, fingerprint } of state.entries.values()) {
+    if (agent === 'claude' && agent === retired) {
+      invalidateAgentModelCatalogVerification(state, fingerprint)
+    }
+  }
+}
+
+/** A half-finished Claude check holds off the next one for 15 minutes; other agents wait for a change. */
+export function claudePartialAttemptHeld(
+  attempts: Map<string, { agent: string; at: number }>,
+  fingerprint: string,
+  now: number
+): boolean {
+  const attempt = attempts.get(fingerprint)
+  if (attempt?.agent !== 'claude') {
+    return false
+  }
+  const age = now - attempt.at
+  const held = age >= 0 && age < EXPIRING_AGENT_MODEL_LISTING_TTL_MS
+  if (!held) {
+    attempts.delete(fingerprint)
+  }
+  return held
 }

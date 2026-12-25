@@ -11,7 +11,7 @@ function isListedModelRow(row: unknown): row is { id: string } {
   )
 }
 
-/** The ids a finished listing itself names, not remembered rows; undefined for one still running, failed, empty or malformed. */
+/** The ids a finished listing names; undefined for one still running, failed, empty or malformed. */
 export function finishedListingIds(catalog: AgentSessionModelCatalogResult): string[] | undefined {
   const rows: unknown = catalog.origin === 'unknown' ? null : catalog.models
   return Array.isArray(rows) &&
@@ -19,7 +19,7 @@ export function finishedListingIds(catalog: AgentSessionModelCatalogResult): str
     rows.every(isListedModelRow) &&
     !catalog.listingInProgress &&
     !catalog.unavailable
-    ? rows.filter((row) => !('remembered' in row)).map((row) => row.id)
+    ? rows.map((row) => row.id)
     : undefined
 }
 
