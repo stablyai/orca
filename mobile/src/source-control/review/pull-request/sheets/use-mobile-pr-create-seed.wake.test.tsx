@@ -1,5 +1,5 @@
 // Opening Create PR may start the host's stopped WSL distro; a reconnect re-running its seed before
-// the draft lands must not (E9).
+// the draft lands must not.
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it } from 'vitest'

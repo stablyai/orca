@@ -61,7 +61,7 @@ it('adds a selection in item activity to the comment box as a chat quote', async
   const added: string[] = []
   render(<ItemPage box={{ acceptsText: () => true, appendText: (text) => added.push(text) }} />)
   selectText(COMMENT)
-  fireEvent.click(await screen.findByRole('button', { name: 'Add to chat' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add to Chat' }))
   expect(added).toEqual([`> ${COMMENT}\n> Then rebase.\n\n`])
 })
 
@@ -70,5 +70,5 @@ it('offers nothing for text outside the activity', () => {
   render(<ItemPage box={{ acceptsText: () => true, appendText: () => {} }} />)
   selectText('Item title outside the activity')
   act(() => vi.runAllTimers())
-  expect(screen.queryByRole('button', { name: 'Add to chat' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add to Chat' })).toBeNull()
 })

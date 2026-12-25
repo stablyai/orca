@@ -1,4 +1,4 @@
-// Tasks lists a project's GitLab merge requests as it opens: no user act, so a stopped distro refuses (E9).
+// Tasks lists a project's GitLab merge requests as it opens: no user act, so a stopped distro refuses.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 import type * as RepoAccess from './gitlab-repo-access'

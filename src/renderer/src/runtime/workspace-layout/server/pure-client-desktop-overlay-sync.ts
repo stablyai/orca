@@ -46,6 +46,7 @@ export function createPureClientDesktopOverlaySync(
   let lastSeenBrowserTabs: AppState['browserTabsByWorktree'] | null = null
   let lastSeenOpenFiles: AppState['openFiles'] | null = null
   let lastSeenDrafts: AppState['editorDrafts'] | null = null
+  let lastSeenStranded: AppState['strandedEditorDrafts'] | null = null
   let lastSeenGroups: AppState['groupsByWorktree'] | null = null
   let lastSeenActiveGroups: AppState['activeGroupIdByWorktree'] | null = null
   let flushedPages: AppState['browserPagesByWorkspace'] | null = null
@@ -54,6 +55,7 @@ export function createPureClientDesktopOverlaySync(
   let flushedBrowserTabs: AppState['browserTabsByWorktree'] | null = null
   let flushedOpenFiles: AppState['openFiles'] | null = null
   let flushedDrafts: AppState['editorDrafts'] | null = null
+  let flushedStranded: AppState['strandedEditorDrafts'] | null = null
   let flushedGroups: AppState['groupsByWorktree'] | null = null
   let flushedActiveGroups: AppState['activeGroupIdByWorktree'] | null = null
 
@@ -79,10 +81,12 @@ export function createPureClientDesktopOverlaySync(
     if (
       !initializedSent ||
       state.openFiles !== flushedOpenFiles ||
-      state.editorDrafts !== flushedDrafts
+      state.editorDrafts !== flushedDrafts ||
+      state.strandedEditorDrafts !== flushedStranded
     ) {
       flushedOpenFiles = state.openFiles
       flushedDrafts = state.editorDrafts
+      flushedStranded = state.strandedEditorDrafts
       draftPatch = diffDraftOverlayEntries(state, environmentId, sentDrafts, !initializedSent)
     }
     let browserPatch: Pick<
@@ -133,6 +137,7 @@ export function createPureClientDesktopOverlaySync(
       state.browserTabsByWorktree !== flushedBrowserTabs ||
       state.openFiles !== flushedOpenFiles ||
       state.editorDrafts !== flushedDrafts ||
+      state.strandedEditorDrafts !== flushedStranded ||
       state.groupsByWorktree !== flushedGroups ||
       state.activeGroupIdByWorktree !== flushedActiveGroups
     ) {
@@ -142,6 +147,7 @@ export function createPureClientDesktopOverlaySync(
       lastSeenBrowserTabs = state.browserTabsByWorktree
       lastSeenOpenFiles = state.openFiles
       lastSeenDrafts = state.editorDrafts
+      lastSeenStranded = state.strandedEditorDrafts
       lastSeenGroups = state.groupsByWorktree
       lastSeenActiveGroups = state.activeGroupIdByWorktree
       flushState(state)
@@ -172,6 +178,7 @@ export function createPureClientDesktopOverlaySync(
         state.browserTabsByWorktree === lastSeenBrowserTabs &&
         state.openFiles === lastSeenOpenFiles &&
         state.editorDrafts === lastSeenDrafts &&
+        state.strandedEditorDrafts === lastSeenStranded &&
         state.groupsByWorktree === lastSeenGroups &&
         state.activeGroupIdByWorktree === lastSeenActiveGroups
       ) {
@@ -183,6 +190,7 @@ export function createPureClientDesktopOverlaySync(
       lastSeenBrowserTabs = state.browserTabsByWorktree
       lastSeenOpenFiles = state.openFiles
       lastSeenDrafts = state.editorDrafts
+      lastSeenStranded = state.strandedEditorDrafts
       lastSeenGroups = state.groupsByWorktree
       lastSeenActiveGroups = state.activeGroupIdByWorktree
       if (force || debounceMs <= 0) {

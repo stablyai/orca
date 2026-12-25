@@ -1,8 +1,12 @@
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { batchConversationTabTitles } from './conversation-tab-title-batch'
 import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+
+const refreshes = new WeakMap<object, Promise<void>>()
 
 /** A title Codex saved itself (a rename, or its own automatic one: the index holds both alike) names
  *  the chat as any provider's does. The one last seen stays on the record, so it is taken only once. */
@@ -20,7 +24,7 @@ export async function adoptCodexThreadNames(
   }
   const { readCodexSessionIndexTitles, withCodexSessionIndexTitles } =
     await import('../../../ai-vault/scanners/codex/session-scanner-codex-title-index')
-  await withCodexSessionIndexTitles(async () => {
+  const adopt = async (): Promise<void> => {
     for (const sessionId of sessionIds) {
       const listed = store.getRecord(sessionId)
       const home = listed && agentSessionAccountHomePath(listed.accountHome)
@@ -56,5 +60,9 @@ export async function adoptCodexThreadNames(
         now: Date.now()
       })
     }
-  })
+  }
+  // A focus during restore must read the index again after the earlier writes finish.
+  await runKeyedSerializedOperation(refreshes, store, () =>
+    batchConversationTabTitles(() => withCodexSessionIndexTitles(adopt))
+  )
 }
