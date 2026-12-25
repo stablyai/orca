@@ -149,6 +149,17 @@ export function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   return `view:task-detail:linear:${sourceScope}:${entry.issue.workspaceId ?? 'selected'}:${entry.issue.id}`
 }
 
+function isSameHistoryEntry(
+  a: WorktreeNavHistoryEntry | undefined,
+  b: WorktreeNavHistoryEntry
+): boolean {
+  // Skips building keys for workspaces: Back/Forward availability is checked on every store update.
+  if (typeof a !== 'object' || typeof b === 'string') {
+    return a === b
+  }
+  return getHistoryEntryKey(a) === getHistoryEntryKey(b)
+}
+
 type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
 
 export function isLiveEntry(
@@ -178,8 +189,7 @@ export function appendHistoryEntry(
     return s
   }
   // Why: de-dup only against the current entry so A -> B -> A stays a valid stack.
-  const current = s.worktreeNavHistory[s.worktreeNavHistoryIndex]
-  if (current !== undefined && getHistoryEntryKey(current) === getHistoryEntryKey(entry)) {
+  if (isSameHistoryEntry(s.worktreeNavHistory[s.worktreeNavHistoryIndex], entry)) {
     return s
   }
 
@@ -208,12 +218,11 @@ export function findLastVisitedLiveWorkspaceId(
   return null
 }
 
-export function findPrevLiveWorktreeHistoryIndex(
-  state: AppState,
-  snap?: OwnershipSnap
-): number | null {
-  for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
+/** Nearest live entry in the `step` direction, skipping repeats of the current one left by a deleted entry between them. */
+function findLiveHistoryIndex(state: AppState, step: -1 | 1, snap?: OwnershipSnap): number | null {
+  const { worktreeNavHistory: history, worktreeNavHistoryIndex: cursor } = state
+  for (let i = cursor + step; i >= 0 && i < history.length; i += step) {
+    if (isLiveEntry(history[i], state, snap) && !isSameHistoryEntry(history[cursor], history[i])) {
       return i
     }
   }
@@ -227,18 +236,6 @@ export function findPrevLiveNonTaskStackHistoryIndex(
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
     const entry = state.worktreeNavHistory[i]
     if (!isTaskStackEntry(entry) && isLiveEntry(entry, state, snap)) {
-      return i
-    }
-  }
-  return null
-}
-
-export function findNextLiveWorktreeHistoryIndex(
-  state: AppState,
-  snap?: OwnershipSnap
-): number | null {
-  for (let i = state.worktreeNavHistoryIndex + 1; i < state.worktreeNavHistory.length; i++) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
   }
@@ -266,11 +263,11 @@ export function rewindHistoryIndexPastView(
 }
 
 export function canGoBackWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
-  return findPrevLiveWorktreeHistoryIndex(state, snap) !== null
+  return findLiveHistoryIndex(state, -1, snap) !== null
 }
 
 export function canGoForwardWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
-  return findNextLiveWorktreeHistoryIndex(state, snap) !== null
+  return findLiveHistoryIndex(state, 1, snap) !== null
 }
 
 export const createWorktreeNavHistorySlice: StateCreator<
@@ -302,10 +299,7 @@ function navigateToIndex(
   if (atBound) {
     return
   }
-  const targetIndex =
-    direction === 'back'
-      ? findPrevLiveWorktreeHistoryIndex(state)
-      : findNextLiveWorktreeHistoryIndex(state)
+  const targetIndex = findLiveHistoryIndex(state, direction === 'back' ? -1 : 1)
   if (targetIndex === null) {
     return
   }

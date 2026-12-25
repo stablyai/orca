@@ -11,6 +11,10 @@ import {
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  floatingWorkspaceToWorktree,
+  isFloatingWorkspaceId
+} from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { RuntimeRestartRecovery } from '../../orchestration/terminal-authority/runtime-restart-recovery'
 import {
   TerminalSurfaceIdentity,
@@ -162,6 +166,9 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeRestartRecovery
     worktreeId: string,
     hostId: ExecutionHostId
   ): { workspace: string; repo?: string } | null {
+    if (isFloatingWorkspaceId(worktreeId)) {
+      return { workspace: floatingWorkspaceToWorktree('').displayName }
+    }
     const folder = parseWorkspaceKey(worktreeId)
     if (folder?.type === 'folder') {
       const name = this.store?.getFolderWorkspace?.(folder.folderWorkspaceId)?.name
