@@ -6,7 +6,6 @@ import { parseUsageNumber } from '../usage-number'
 import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 
 const SESSION_WINDOW_MINUTES = 300
-const WEEKLY_WINDOW_MINUTES = 10080
 const MONTHLY_WINDOW_MINUTES = 43_200
 
 type KimiUsageDetail = {
@@ -109,8 +108,7 @@ function mapRatioWindow(
 }
 
 export function mapKimiUsageResponse(data: KimiUsageResponse): ProviderRateLimits {
-  // Top-level usage is weekly; limits carries shorter rolling windows, including the 5h session.
-  const weekly = mapWindow(data.usage, WEEKLY_WINDOW_MINUTES)
+  // Why: weekly quota was removed; leftover top-level usage is not an enforced limit.
   let session: RateLimitWindow | null = null
   for (const limit of data.limits ?? []) {
     const minutes = windowToMinutes(limit.window) ?? SESSION_WINDOW_MINUTES
@@ -132,11 +130,10 @@ export function mapKimiUsageResponse(data: KimiUsageResponse): ProviderRateLimit
   return {
     provider: 'kimi',
     session,
-    weekly,
+    weekly: null,
     ...(monthly ? { monthly } : {}),
     updatedAt: Date.now(),
-    error:
-      session || weekly || monthly ? null : 'Kimi usage response did not include quota windows',
-    status: session || weekly || monthly ? 'ok' : 'error'
+    error: session || monthly ? null : 'Kimi usage response did not include quota windows',
+    status: session || monthly ? 'ok' : 'error'
   }
 }
