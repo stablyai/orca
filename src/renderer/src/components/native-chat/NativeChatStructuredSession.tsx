@@ -84,6 +84,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
     useNativeChatStructuredSessionController(props, provisionalLaunch)
   const activeAgent = hostExecution.agent ?? props.agent
+  const { stagedTargetSelection: staged } = hostExecution
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
@@ -378,6 +379,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   statedFailures: startFailures,
                   steerHeld: bot.stopControls.stopping || hostHeld,
                   hideSwitchBadge: hidePreWorkSwitchUi,
+                  retrySwitches: staged ? staged.agent !== activeAgent : undefined,
                   focusComposer,
                   editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                 }}

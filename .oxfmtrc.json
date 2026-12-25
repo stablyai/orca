@@ -44,6 +44,11 @@
     "docs/reference/plugin-catalog.md",
     "docs/reference/plugin-host-api.md",
     "resources/plugins/types/orca-host.d.ts",
-    "docs/reference/plugin-theme-tokens.md"
+    "docs/reference/plugin-theme-tokens.md",
+    "src/packages/xterm/src/**",
+    "src/packages/xterm/addons/**",
+    "src/packages/xterm/typings/**",
+    "src/packages/xterm/css/**",
+    "src/packages/xterm/variants/**"
   ]
 }
