@@ -9,6 +9,7 @@ import {
   moveClaudePaneToAccount,
   readClaudePaneAccount
 } from '@/lib/agent-session/accounts/claude/claude-pane-account-choice'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { isClaudePaneOnAccount } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 import type {
@@ -177,7 +178,7 @@ async function runClaudeAccountMove(
     })
   } catch (error) {
     toast.error(t('components.agentSessionAccountMove.failed', 'Terminal was not moved'), {
-      description: error instanceof Error ? error.message : String(error)
+      description: errorMessage(error)
     })
   }
 }
