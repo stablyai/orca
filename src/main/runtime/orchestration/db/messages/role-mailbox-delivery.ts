@@ -16,7 +16,6 @@ import type { ReportFollowUpAction } from '../../../../../shared/orchestration/m
 import { DELIVERY_COLUMN_LIST, MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import type { MailTaker } from './mail-taker'
 import {
-  loadMailboxMessagesByIds,
   selectUnfilteredMailboxMessageIds,
   type AudienceDeliverySelection
 } from './role-mailbox-filtered-selection'
@@ -166,8 +165,8 @@ function selectMailboxDelivery(
         messageIds: selectUnfilteredMailboxMessageIds(db, params, limit),
         hasMore: undefined
       }
-  const messages = loadMailboxMessagesByIds(db, selection.messageIds)
-  if (messages.length === 0) {
+  const { messageIds } = selection
+  if (messageIds.length === 0) {
     return undefined
   }
   if (incompatibleOutstandingId) {
@@ -187,9 +186,10 @@ function selectMailboxDelivery(
       params.runId,
       params.mailboxHandle,
       params.consumerGeneration,
-      JSON.stringify(messages.map(({ id }) => id))
+      JSON.stringify(messageIds)
     )
   const delivery = requireDeliveryRaw(db, deliveryId)
+  const messages = db.getDeliveryMessages(delivery)
   return {
     delivery: exposeDeliveryTimestamps(delivery),
     messages,

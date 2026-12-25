@@ -41,8 +41,10 @@ export function loadMailboxMessagesByIds(
       `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id IN (SELECT value FROM json_each(?))`
     )
     .all(JSON.stringify(ids)) as MessageRow[]
-  // Priority picks the batch; within it, a later message supersedes an earlier one.
-  return exposeMessageListTimestamps(rows.toSorted((a, b) => a.sequence - b.sequence))
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  return exposeMessageListTimestamps(
+    ids.map((id) => byId.get(id)).filter((row): row is MessageRow => row !== undefined)
+  )
 }
 
 export function selectUnfilteredMailboxMessageIds(
@@ -64,12 +66,15 @@ export function selectUnfilteredMailboxMessageIds(
       return []
     }
   }
+  // Priority picks the batch; within it, a later message supersedes an earlier one.
   return db.db
     .prepare(
-      `SELECT id FROM messages INDEXED BY idx_messages_unread_priority
-       WHERE run_id = ? AND to_handle = ? AND read = 0
-         AND delivery_contract = 'current_delivery'
-       ORDER BY ${MAIL_PRIORITY_ORDER_SQL} LIMIT ?`
+      `SELECT id FROM (
+         SELECT id, sequence FROM messages INDEXED BY idx_messages_unread_priority
+         WHERE run_id = ? AND to_handle = ? AND read = 0
+           AND delivery_contract = 'current_delivery'
+         ORDER BY ${MAIL_PRIORITY_ORDER_SQL} LIMIT ?
+       ) ORDER BY sequence`
     )
     .all(params.runId, params.mailboxHandle, limit)
     .flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))

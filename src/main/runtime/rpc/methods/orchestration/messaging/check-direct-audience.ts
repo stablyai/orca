@@ -174,5 +174,6 @@ export function readAudienceFilteredDirectMessages(args: {
     }
   }
   flush()
-  return loadMailboxMessagesByIds(args.db, matchingIds)
+  // The bucket is in priority order, but the whole list is read at once.
+  return loadMailboxMessagesByIds(args.db, matchingIds).toSorted((a, b) => a.sequence - b.sequence)
 }

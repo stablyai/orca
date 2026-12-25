@@ -196,7 +196,7 @@ export function resolveRunMailboxAudienceReader(args: {
   ): AudienceDeliverySelection => {
     const bucket = cache[audience]
     ensureAudienceBucketOrdered(bucket)
-    const selected: string[] = []
+    const selected: CachedAudienceEntry[] = []
     let hasMore = false
     const pending: CachedAudienceEntry[] = []
     const flush = (): boolean => {
@@ -215,7 +215,7 @@ export function resolveRunMailboxAudienceReader(args: {
           continue
         }
         if (selected.length < limit) {
-          selected.push(entry.id)
+          selected.push(entry)
         } else {
           hasMore = true
         }
@@ -234,7 +234,9 @@ export function resolveRunMailboxAudienceReader(args: {
     if (!hasMore) {
       flush()
     }
-    return { messageIds: selected, hasMore }
+    // Priority picks the batch; within it, a later message supersedes an earlier one.
+    const oldestFirst = selected.toSorted((a, b) => a.sequence - b.sequence)
+    return { messageIds: oldestFirst.map(({ id }) => id), hasMore }
   }
 
   const coveredCount = (cache: RunMailboxAudienceCache, maxNeeded: number): number => {
