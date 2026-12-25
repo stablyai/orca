@@ -29,6 +29,10 @@ export function parseLineColumn(
  */
 export function fileLinkFragmentIndex(href: string): number {
   let index = href.indexOf('#')
+  // Each `#` rescans the link, so cut a very long one at its first `#`.
+  if (href.length > 1024) {
+    return index
+  }
   while (index !== -1 && /^$|[\\/.]/.test(href.slice(index + 1))) {
     const name = href.slice(0, index).replace(/^.*[\\/]/s, '')
     if (/\.[A-Za-z]\w*$/.test(name) || isKnownExtensionlessFilename(name)) {
