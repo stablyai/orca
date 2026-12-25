@@ -4,7 +4,7 @@ import type { WindowsProcessIdentityRow } from './windows-process-table'
 type Host = {
   rows: WindowsProcessIdentityRow[]
   refused: Set<number>
-  onEnd: (pid: number) => void
+  onEnd: (pid: number) => unknown
 }
 const host = vi.hoisted((): Host => ({ rows: [], refused: new Set(), onEnd: () => {} }))
 
@@ -61,7 +61,7 @@ it('ends the tree and children started while it ends, and nothing whose parent p
       host.rows = host.rows.filter((entry) => entry.pid !== 12)
       host.rows.push(row(12, 1, NOW - 5), row(21, 12, NOW - 4))
     } else if (pid === 11) {
-      host.rows.push(row(14, 11, NOW), row(15, 14, NOW), row(22, 11, NOW + 60_000))
+      host.rows.push(row(14, 11, NOW - 1), row(15, 14, NOW), row(22, 11, NOW + 60_000))
     }
   }
 
@@ -74,7 +74,7 @@ it('does not follow a pid that was reused and freed again', async () => {
   host.onEnd = (pid) => {
     if (pid === 13) {
       host.rows = host.rows.filter((entry) => entry.pid !== 12)
-      host.rows.push(row(21, 12, NOW - 4), row(22, 13, NOW + 6))
+      host.rows.push(row(21, 12, NOW - 4), row(22, 13, NOW))
     }
   }
 
@@ -91,6 +91,15 @@ it('ends only what an exited root surely started, and does not call the tree end
   await expect(stop).resolves.toBe(false)
   expect(running()).toEqual([21])
   expect(taskkill).not.toHaveBeenCalled()
+})
+
+it('does not trust taskkill for a refused child whose parent was ended', async () => {
+  host.refused = new Set([10, 12])
+  host.rows = [row(10, 1, 500_000), row(11, 10, 500_100)]
+  host.onEnd = () => host.rows.push(row(12, 11, NOW - 1))
+
+  await expect(endWindowsProcessTree(10, taskkill)).resolves.toBe(false)
+  expect(taskkill).toHaveBeenCalledTimes(1)
 })
 
 it('leaves a refused process reachable from the root for taskkill', async () => {

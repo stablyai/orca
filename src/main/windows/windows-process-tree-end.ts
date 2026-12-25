@@ -9,7 +9,7 @@ import {
   type WindowsProcessIdentityRow
 } from './windows-process-table'
 
-const MAX_PASSES = 3
+const MAX_PASSES = 5
 /** A read takes a few milliseconds; past this, taskkill takes over what still runs. */
 const HANDOVER_MS = 250
 /** A confirming read has nothing left to hand over, but callers wait for it. */
@@ -35,11 +35,11 @@ export async function endWindowsProcessTree(
   taskkill: () => Promise<boolean>
 ): Promise<boolean> {
   const terminate = windowsProcessTreeAddon()?.terminateProcessByIdentity
+  const requestedAtMs = Date.now()
   const rootBorn = terminate ? readWindowsProcessCreationTime(rootPid) : null
   if (!terminate || rootBorn === null) {
     return taskkill()
   }
-  const requestedAtMs = Date.now()
   const root = { pid: rootPid, born: rootBorn }
   const rootIsItself = (): boolean => readWindowsProcessCreationTime(rootPid) === rootBorn
 
@@ -58,8 +58,8 @@ export async function endWindowsProcessTree(
   if (!rows || !members) {
     return rootIsItself() ? taskkill() : false
   }
-  /** Ended here, so the pid was surely theirs until `untilMs`. */
-  const ended = new Map<number, WindowsProcessIdentity & { untilMs: number }>()
+  /** Ended here: the pid was surely theirs before `untilMs`, and may have been reused after `doubtMs`. */
+  const ended = new Map<number, WindowsProcessIdentity & { untilMs: number; doubtMs: number }>()
   let left: WindowsProcessIdentity[] = rootListed ? [root, ...members] : members
   let proven = true
   for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -71,7 +71,7 @@ export async function endWindowsProcessTree(
       if (!kept.has(target.pid)) {
         const untilMs = Date.now()
         if (terminate(target.pid, target.born)) {
-          ended.set(target.pid, { ...target, untilMs })
+          ended.set(target.pid, { ...target, untilMs, doubtMs: Date.now() + CLOCK_LAG_MS })
           return false
         }
         refused.push(target)
@@ -89,13 +89,12 @@ export async function endWindowsProcessTree(
     }
     const listed = new Map(rows.map((row) => [row.pid, row.creationTimeMs]))
     const isListed = ({ pid, born }: WindowsProcessIdentity): boolean => listed.get(pid) === born
-    // `doubtMs`: until then a child may be the parent's, or that of a later holder of its pid.
-    const parents = new Map([
-      ...[...ended].map(([pid, p]) => [pid, { ...p, doubtMs: p.untilMs + CLOCK_LAG_MS }] as const),
-      ...left.map(
-        (p) => [p.pid, { ...p, untilMs: isListed(p) ? Infinity : 0, doubtMs: Infinity }] as const
+    // A process still listed never lost its pid. One that exited by itself may have lost it at any time.
+    const parents = new Map(
+      [...left.map((p) => ({ ...p, untilMs: 0, doubtMs: Infinity })), ...ended.values()].map(
+        (p) => [p.pid, isListed(p) ? { ...p, untilMs: Infinity } : p] as const
       )
-    ])
+    )
     left = left.filter(isListed)
     // Children started meanwhile.
     for (const { pid, ppid, creationTimeMs: born } of rows) {
@@ -113,7 +112,7 @@ export async function endWindowsProcessTree(
       if (born < parent.born || ofLaterHolder || ended.get(pid)?.born === born) {
         continue
       }
-      if (born <= parent.untilMs) {
+      if (born < parent.untilMs) {
         if (!left.some((known) => known.pid === pid)) {
           const late = { pid, born }
           left.push(late, ...(windowsProcessDescendants(rows, late, false) ?? []))
@@ -122,6 +121,10 @@ export async function endWindowsProcessTree(
         proven = false
       }
     }
+    // One recheck tells a refusal from an exit under way; taskkill should not wait longer.
+    if (pass > 0 && refused.some(isListed)) {
+      break
+    }
     if ([...refused, ...ended.values()].some(isListed)) {
       await delay(RECHECK_MS)
     } else if (left.length === 0) {
@@ -129,6 +132,11 @@ export async function endWindowsProcessTree(
     }
   }
   if (left.length > 0) {
+    // taskkill walks from the root, so it misses a child whose parent was ended here.
+    const reachable = new Set(
+      (rows && windowsProcessDescendants(rows, root, true))?.map(({ pid }) => pid)
+    )
+    proven &&= left.every(({ pid }) => pid === rootPid || reachable.has(pid))
     return !ended.has(rootPid) && rootIsItself() && (await taskkill()) && proven
   }
   // As with taskkill, a root that exited by itself proves nothing about its children.
