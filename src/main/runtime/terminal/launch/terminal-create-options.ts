@@ -85,8 +85,6 @@ export type TerminalCreateOptions = {
   /** Attribute host-built startupAgent launches by surface; missing/unknown surface becomes unknown. Ignore without startupAgent. */
   launchSource?: string
   title?: string
-  /** Names the tab only until its agent session has a name of its own. */
-  quickCommandLabel?: string
   focus?: boolean
   activate?: boolean
   presentation?: RuntimeTerminalPresentation

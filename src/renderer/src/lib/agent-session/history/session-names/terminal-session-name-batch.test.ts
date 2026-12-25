@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { lastSeenByTabId, localNameWriteByTabId } from './terminal-session-name-state'
 import { startTerminalSessionNameSync } from './terminal-session-name-sync'
 import {
   batchTerminalSessionNameWrites,
   getSavedTerminalSessionName,
   getTerminalSessionNameEntry,
-  refreshTerminalSessionNames,
   saveTerminalSessionName,
+  subscribeTerminalSessionNames,
   TERMINAL_SESSION_NAMES_STORAGE_KEY,
   terminalSessionNameKey
 } from './terminal-session-names'
@@ -45,7 +46,8 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   localStorage.clear()
-  refreshTerminalSessionNames()
+  // Drops the names this window still holds in memory.
+  subscribeTerminalSessionNames(() => {})()
 })
 
 describe('batched terminal session name writes', () => {
@@ -196,32 +198,19 @@ describe('a named tab whose session is swapped', () => {
 
   const tabName = () => useAppStore.getState().tabsByWorktree['wt-1'][0].customTitle
   const savedName = (id: string) => getSavedTerminalSessionName('local', 'claude', id)
-  const rename = (name: string) => useAppStore.getState().setTabCustomTitle('tab-1', name)
+  const rename = (name: string | null) => useAppStore.getState().setTabCustomTitle('tab-1', name)
   let passes: (() => void)[] = []
-  let retitles: (() => void)[] = []
-  let recheck: (() => void) | null = null
   let now = 0
   let stop = () => {}
 
-  function runPasses(): void {
+  function settle(): void {
     while (passes.length > 0) {
       passes.splice(0).forEach((run) => run())
     }
   }
 
-  /** Runs passes and lets main apply the retitles they ask for. */
-  function settle(): void {
-    runPasses()
-    while (retitles.length > 0) {
-      retitles.splice(0).forEach((apply) => apply())
-      runPasses()
-    }
-  }
-
   beforeEach(() => {
     passes = []
-    retitles = []
-    recheck = null
     now = Date.now()
     useAppStore.setState({
       activeWorktreeId: 'wt-1',
@@ -254,26 +243,11 @@ describe('a named tab whose session is swapped', () => {
     stop = startTerminalSessionNameSync({
       getState: useAppStore.getState,
       subscribe: useAppStore.subscribe,
-      retitleTab: (tabId, title) =>
-        retitles.push(() =>
-          useAppStore
-            .getState()
-            .setTabCustomTitle(tabId, title, { recordInteraction: false, followsSession: true })
-        ),
       scheduleReconcile: (callback) => {
         passes.push(callback)
         return () => {}
       },
-      now: () => now,
-      setTimer: (callback) => {
-        recheck = callback
-        const timer = setTimeout(() => {}, 0)
-        clearTimeout(timer)
-        return timer
-      },
-      clearTimer: () => {
-        recheck = null
-      }
+      now: () => now
     })
     settle()
     rename('Auth work')
@@ -282,115 +256,86 @@ describe('a named tab whose session is swapped', () => {
 
   afterEach(() => {
     stop()
+    lastSeenByTabId.clear()
+    localNameWriteByTabId.clear()
     useAppStore.setState(useAppStore.getInitialState(), true)
   })
 
-  it('keeps each name with its own session through /clear and /resume', () => {
-    runSession('cleared')
-    settle()
-    expect(tabName()).toBeNull()
-    expect(savedName('cleared')).toBeNull()
-    expect(savedName('first')).toBe('Auth work')
+  const showName = (customTitle: string | null) => {
+    const [tab] = useAppStore.getState().tabsByWorktree['wt-1']
+    useAppStore.setState({ tabsByWorktree: { 'wt-1': [{ ...tab, customTitle }] } })
+  }
 
-    runSession('first')
+  it('leaves saved names alone through /clear and /resume', () => {
+    runSession('second')
     settle()
     expect(tabName()).toBe('Auth work')
+    expect(savedName('second')).toBeNull()
+
+    rename('Beta')
+    settle()
+    runSession('first')
+    settle()
+    expect(tabName()).toBe('Beta')
     expect(savedName('first')).toBe('Auth work')
+    expect(savedName('second')).toBe('Beta')
   })
 
-  it.each([null, 'Beta'])(
-    'keeps the saved name when resumed before the retitle to %s lands',
-    (other) => {
+  it.each([false, true])(
+    'keeps other sessions names when the tab is cleared, after a restart: %s',
+    (restarted) => {
       runSession('second')
       settle()
-      if (other) {
-        rename(other)
-        settle()
+      rename('Beta')
+      settle()
+      rename(null)
+      settle()
+      expect(savedName('second')).toBeNull()
+
+      if (restarted) {
+        lastSeenByTabId.clear()
+        localNameWriteByTabId.clear()
       }
       runSession('first')
       settle()
-
-      runSession('second')
-      runPasses()
-      runSession('first')
-      runPasses()
-      expect(retitles).toHaveLength(1)
-      settle()
-
-      expect(tabName()).toBe('Auth work')
+      expect(tabName()).toBeNull()
       expect(savedName('first')).toBe('Auth work')
-      expect(savedName('second')).toBe(other)
     }
   )
 
-  it('asks again instead of saving the old name when main never applied the retitle', () => {
-    runSession('cleared')
-    runPasses()
-    retitles = []
-    now += 30_000
-    recheck?.()
+  it('does not copy a name onto the session running after a restart', () => {
+    runSession('second')
+    lastSeenByTabId.clear()
+    localNameWriteByTabId.clear()
     settle()
-    expect(tabName()).toBeNull()
-    expect(savedName('cleared')).toBeNull()
+    expect(savedName('second')).toBeNull()
   })
 
-  it('does not save the old name on the new session when the tab closes first', () => {
-    runSession('cleared')
-    useAppStore.setState({ tabsByWorktree: { 'wt-1': [] } })
+  it.each([0, 31_000])('keeps a rename with its session when it lands %i ms later', (wait) => {
+    rename('Login')
+    showName('Auth work')
+    runSession('second')
     settle()
-    expect(savedName('cleared')).toBeNull()
+    now += wait
+    showName('Login')
+    settle()
+    expect(savedName('first')).toBe('Login')
+    expect(savedName('second')).toBeNull()
+  })
+
+  it('still saves a rename another client makes after the switch', () => {
+    runSession('second')
+    settle()
+    now += 31_000
+    showName('From phone')
+    settle()
+    expect(savedName('second')).toBe('From phone')
     expect(savedName('first')).toBe('Auth work')
   })
 
-  it('takes the name another window gave the session it resumes', () => {
+  it('does not copy the name when the tab closes right after the switch', () => {
     runSession('second')
-    settle()
-    rename('Old')
-    settle()
-    runSession('first')
-    settle()
-    writeFromOtherWindow('second', 'New', 4_000_000_000_000)
-    runSession('second')
-    settle()
-    expect(tabName()).toBe('New')
-    expect(savedName('second')).toBe('New')
-  })
-
-  it('keeps both names when another window renames the session the tab is leaving', () => {
-    runSession('second')
-    settle()
-    rename('Beta')
-    settle()
-    runSession('first')
-    settle()
-    writeFromOtherWindow('first', 'Updated', 4_000_000_000_000)
-    runSession('second')
-    settle()
-    expect(tabName()).toBe('Beta')
-    expect(savedName('second')).toBe('Beta')
-    expect(savedName('first')).toBe('Updated')
-  })
-
-  it.each([0, 30_000])('stays cleared after resuming a same-named session, %i ms on', (wait) => {
-    now += wait
-    writeFromOtherWindow('second', 'Auth work', 1, { tabId: 'tab-2' })
-    const [tab] = useAppStore.getState().tabsByWorktree['wt-1']
-    useAppStore.setState({
-      tabsByWorktree: { 'wt-1': [tab, { ...tab, id: 'tab-2', customTitle: 'Auth work' }] }
-    })
-    runSession('second')
-    settle()
-    useAppStore.getState().setTabCustomTitle('tab-1', null)
-    settle()
-    expect(tabName()).toBeNull()
-  })
-
-  it('forgets only the current session name when the tab name is cleared', () => {
-    runSession('second')
-    settle()
-    rename('Beta')
-    settle()
-    useAppStore.getState().setTabCustomTitle('tab-1', null)
+    useAppStore.setState({ tabsByWorktree: { 'wt-1': [] } })
     settle()
     expect(savedName('second')).toBeNull()
     expect(savedName('first')).toBe('Auth work')

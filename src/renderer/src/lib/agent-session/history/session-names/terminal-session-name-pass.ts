@@ -16,10 +16,10 @@ import {
   getTerminalSessionNameEntry,
   hasTerminalSessionNames,
   normalizeTerminalSessionName,
-  refreshTerminalSessionNames,
   saveTerminalSessionName,
   terminalSessionNameEntries,
-  terminalSessionNameKey
+  terminalSessionNameKey,
+  terminalSessionNamesOwnedBy
 } from './terminal-session-names'
 import {
   LOCAL_TAB_NAME_WRITE_GRACE_MS,
@@ -42,8 +42,6 @@ export type TerminalSessionNamePassResult = {
   hostSkipped: boolean
   /** When a write held back by the grace window becomes due, if any. */
   recheckAt: number | null
-  /** Tabs whose pane moved to another session: that session's saved name, or null for none. */
-  retitles: { tabId: string; title: string | null }[]
 }
 
 function tabsNamed(state: AppState): boolean {
@@ -111,66 +109,30 @@ type TerminalSessionNamePassOptions = {
   index?: AgentPaneConversationIndex<AiVaultAgent>
 }
 
-function sessionSwapped(previous: { key: string; paneKey: string }, binding: Binding): boolean {
-  return previous.paneKey === binding.paneKey && previous.key !== binding.key
-}
-
-/** `/clear` or `/resume` swapped the pane's session: the tab takes the new session's saved name, and
- *  its old name stays saved with the old one. False when no swap moved the tab's own name. */
-function followSwappedSession(
-  tabId: string,
-  binding: Binding,
-  name: string,
-  previous: SeenTabName | undefined,
-  now: number,
-  result: TerminalSessionNamePassResult
-): boolean {
-  if (!previous || !sessionSwapped(previous, binding)) {
-    return false
+/** The session the tab's name, or lack of one, was set for. */
+function nameSetFor(tabId: string, binding: Binding, name: string): string {
+  const write = localNameWriteByTabId.get(tabId)
+  if (write?.setFor && write.name === name) {
+    return write.setFor
   }
-  refreshTerminalSessionNames()
-  const saved = terminalSessionNameEntries()
-  const next = saved.get(binding.key)?.title ?? ''
-  const own = (previous.own && previous.name === name) || saved.get(previous.key)?.title === name
-  if (name ? !own : !next) {
-    return false
+  const previous = lastSeenByTabId.get(tabId)
+  if (previous) {
+    // A new name seen together with a new session may belong to either, so it is not saved for this one.
+    return previous.name === name ? previous.setFor : previous.key
   }
-  if (next !== name) {
-    // Holds later passes off the old name until the tab shows this one.
-    localNameWriteByTabId.set(tabId, {
-      at: now,
-      name: next,
-      replacedNames: [name],
-      followed: { key: binding.key, paneKey: binding.paneKey }
-    })
-    // Main may not apply it: look again once the window ends.
-    const due = now + LOCAL_TAB_NAME_WRITE_GRACE_MS
-    result.recheckAt = Math.min(result.recheckAt ?? due, due)
-    result.retitles.push({ tabId, title: next || null })
+  // First look at this tab with a session (a restart, or an agent started in it again).
+  const entries = terminalSessionNameEntries()
+  const entry = entries.get(binding.key)
+  if (renamedFromByTabId.has(tabId) || (name && entry?.title === name)) {
+    return binding.key
   }
-  return true
-}
-
-/** Remembers the old session until the tab's name catches up, so a later pass still sees the swap. */
-function keepUnsettledSwap(
-  seen: Map<string, SeenTabName>,
-  tabId: string,
-  previous: SeenTabName | undefined,
-  binding: Binding
-): void {
-  if (previous && sessionSwapped(previous, binding)) {
-    seen.set(tabId, previous)
+  if (!name) {
+    return entry?.tabId === tabId ? '' : binding.key
   }
-}
-
-/** A name stays its session's own while the tab still shows it, whatever other windows save since. */
-function markOwnNames(seen: ReadonlyMap<string, SeenTabName>): void {
-  for (const [tabId, shown] of seen) {
-    const before = lastSeenByTabId.get(tabId)
-    shown.own =
-      terminalSessionNameEntries().get(shown.key)?.title === shown.name ||
-      (before?.own && before.key === shown.key && before.name === shown.name)
-  }
+  const other = terminalSessionNamesOwnedBy(tabId).find(
+    ({ key }) => entries.get(key)?.title === name
+  )
+  return other?.key ?? binding.key
 }
 
 function reconcileNames(
@@ -180,8 +142,7 @@ function reconcileNames(
 ): TerminalSessionNamePassResult {
   const result: TerminalSessionNamePassResult = {
     hostSkipped: false,
-    recheckAt: null,
-    retitles: []
+    recheckAt: null
   }
   const only = options.onlyTabIds
   for (const [tabId, write] of localNameWriteByTabId) {
@@ -240,14 +201,25 @@ function reconcileNames(
       result.hostSkipped = true
       continue
     }
+    const entry = getTerminalSessionNameEntry(binding.executionHostId, binding.providerSession.id)
     const name = normalizeTerminalSessionName(tab.customTitle)
     const previous = lastSeenByTabId.get(tab.id)
-    seen.set(tab.id, { key: binding.key, paneKey: binding.paneKey, name })
+    const setFor = nameSetFor(tab.id, binding, name)
+    seen.set(tab.id, { key: binding.key, name, setFor })
+    const owned = entry?.tabId === tab.id
     const write = localNameWriteByTabId.get(tab.id)
     if (write && write.name !== name) {
       // This client's rename has not echoed back yet, so the name showing may be stale or a change
       // made elsewhere; decide once the window ends, even if the tab closes first.
       const due = write.at + LOCAL_TAB_NAME_WRITE_GRACE_MS
+      result.recheckAt = Math.min(result.recheckAt ?? due, due)
+      if (previous && write.replacedNames.includes(name)) {
+        // Still the old name: keep the session it was seen with, so a switch meanwhile is not missed.
+        seen.set(tab.id, previous)
+      }
+      if (setFor !== binding.key) {
+        continue
+      }
       deferredByTabId.set(tab.id, {
         executionHostId: binding.executionHostId,
         sessionId: binding.providerSession.id,
@@ -256,22 +228,9 @@ function reconcileNames(
         replacedNames: write.replacedNames,
         due
       })
-      result.recheckAt = Math.min(result.recheckAt ?? due, due)
-      keepUnsettledSwap(seen, tab.id, previous, binding)
       continue
     }
     deferredByTabId.delete(tab.id)
-    // A retitle that arrived shows the name of the session it was made for, not of the last one seen.
-    const shownFor = write?.followed ? { ...write.followed, name, own: true } : previous
-    if (followSwappedSession(tab.id, binding, name, shownFor, now, result)) {
-      const pendingName = localNameWriteByTabId.get(tab.id)?.name
-      if (pendingName !== undefined && pendingName !== name) {
-        keepUnsettledSwap(seen, tab.id, previous, binding)
-      }
-      continue
-    }
-    const entry = getTerminalSessionNameEntry(binding.executionHostId, binding.providerSession.id)
-    const owned = entry?.tabId === tab.id
     // The session is known now; what the tab showed before renames made while starting decides
     // below whether it takes the session's saved name.
     const renamedFrom = renamedFromByTabId.get(tab.id)
@@ -293,6 +252,10 @@ function reconcileNames(
         tabId: tab.id,
         title: name
       })
+      seen.set(tab.id, { key: binding.key, name, setFor: binding.key })
+      continue
+    }
+    if (setFor !== binding.key) {
       continue
     }
     const renamedWhileBound =
@@ -333,7 +296,6 @@ function reconcileNames(
       lastSeenByTabId.delete(tabId)
     }
   } else {
-    markOwnNames(seen)
     replaceLastSeen(seen)
   }
   return result

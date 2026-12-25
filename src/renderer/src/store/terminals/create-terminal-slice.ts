@@ -148,7 +148,7 @@ export function withTerminalSessionNameRecording<
       const isTeammateTab = [...getTerminalTabOwnerWorktreeIds(state.tabsByWorktree, tabId)].some(
         isPersonWorkspaceKey
       )
-      if (!isTeammateTab && !opts?.followsSession) {
+      if (!isTeammateTab) {
         try {
           recordTerminalTabRename(state, tabId, title, {
             interactive: opts?.recordInteraction !== false

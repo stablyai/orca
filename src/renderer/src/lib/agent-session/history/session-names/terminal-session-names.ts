@@ -331,15 +331,6 @@ export function hasTerminalSessionNames(): boolean {
   return loaded().size > 0
 }
 
-/** Re-reads storage: the listener that sees other windows' names runs only while history is shown. */
-export function refreshTerminalSessionNames(): void {
-  entries = readCurrent()
-  // An open batch's changes are not in storage yet; its later reads still see them.
-  if (batched) {
-    applyMutations(entries, batched)
-  }
-}
-
 function onStorage(event: StorageEvent): void {
   if (event.key !== null && event.key !== TERMINAL_SESSION_NAMES_STORAGE_KEY) {
     return
@@ -353,7 +344,11 @@ export function subscribeTerminalSessionNames(listener: () => void): () => void 
   if (listeners.size === 1 && typeof window !== 'undefined') {
     window.addEventListener('storage', onStorage)
     // Another window may have written before anything here listened.
-    refreshTerminalSessionNames()
+    entries = readCurrent()
+    // An open batch's changes are not in storage yet; its later reads still see them.
+    if (batched) {
+      applyMutations(entries, batched)
+    }
   }
   return () => {
     listeners.delete(listener)

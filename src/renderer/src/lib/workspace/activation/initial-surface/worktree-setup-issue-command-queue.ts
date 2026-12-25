@@ -29,10 +29,8 @@ export function queueSetupAndIssueCommands(
         buildSetupRunnerCommand(setup.runnerScriptPath, setup.shell),
       env: setup.envVars
     }
-    store.createTab(worktreeId, undefined, undefined, {
+    const setupTab = store.createTab(worktreeId, undefined, undefined, {
       recordInteraction: false,
-      // Not a custom title: an agent the setup script starts names the tab after its session.
-      quickCommandLabel: translate('worktree.setupTerminalTitle', 'Setup'),
       ...(opts?.activateCreatedTabs === false ? { activate: false } : {}),
       ...(setup.cwd ? { startupCwd: setup.cwd } : {}),
       pendingStartup: setupCommand
@@ -41,6 +39,9 @@ export function queueSetupAndIssueCommands(
     if (opts?.activateCreatedTabs !== false && terminalTabId) {
       store.setActiveTab(terminalTabId)
     }
+    store.setTabCustomTitle(setupTab.id, translate('worktree.setupTerminalTitle', 'Setup'), {
+      recordInteraction: false
+    })
   }
 
   // Queue issue work independently in its own split so setup and automation run in parallel.

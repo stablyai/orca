@@ -7,22 +7,19 @@ export function newTabIn(opts: {
   viewMode?: 'terminal' | 'chat'
   targetGroupId?: string
   title?: string
-  quickCommandLabel?: string
   presentation?: RuntimeTerminalPresentation
 }): {
   placement: TerminalPanePlacement
   groupId?: string
 } {
-  const { viewMode, targetGroupId, quickCommandLabel } = opts
+  const { viewMode, targetGroupId } = opts
   const title = opts.presentation === 'background' ? undefined : opts.title
   const row = {
     ...(viewMode ? { viewMode } : {}),
-    ...(title ? { customTitle: title } : {}),
-    ...(quickCommandLabel ? { quickCommandLabel } : {})
+    ...(title ? { customTitle: title } : {})
   }
   return {
-    placement:
-      viewMode || title || quickCommandLabel ? { kind: 'new-tab', row } : { kind: 'new-tab' },
+    placement: viewMode || title ? { kind: 'new-tab', row } : { kind: 'new-tab' },
     ...(targetGroupId ? { groupId: targetGroupId } : {})
   }
 }

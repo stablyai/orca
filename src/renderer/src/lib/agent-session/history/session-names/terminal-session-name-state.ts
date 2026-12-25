@@ -5,7 +5,6 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import type { AgentPaneConversation } from '../../identity/pane-agent-conversations'
 import {
   getTerminalSessionNameEntry,
-  terminalSessionNameEntries,
   terminalSessionNameKey,
   terminalSessionNamesOwnedBy,
   type TerminalSessionNameForget
@@ -31,14 +30,14 @@ export type DeferredObservation = {
 }
 
 // This client's renames still echoing back, by tab: only to hold back stale names in passes.
-// `followed` is the session a pass retitled the tab for, so a late echo is never read as another's.
 export const localNameWriteByTabId = new Map<
   string,
   {
     at: number
     name: string
     replacedNames: readonly string[]
-    followed?: { key: string; paneKey: string }
+    /** The session running when it was renamed, if known. */
+    setFor?: string
   }
 >()
 // A person's rename of a tab whose session was known but whose host was not: applied once, to that
@@ -56,10 +55,9 @@ export const renamedFromByTabId = new Map<string, string>()
 // What the last pass saw on each bound tab, so a pass can tell a rename made while bound.
 export type SeenTabName = {
   key: string
-  paneKey: string
   name: string
-  /** The name was the session's saved one, even if another window has renamed the session since. */
-  own?: boolean
+  /** The session this name, or lack of one, was set for; it says nothing about any other. */
+  setFor: string
 }
 export const lastSeenByTabId = new Map<string, SeenTabName>()
 
@@ -88,9 +86,9 @@ export function tabIsOpen(state: AppState, tabId: string): boolean {
   return getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId) !== null
 }
 
-/** Names a clear of `tabId` forgets: its session's and copies of the name shown (other sessions it
- *  held keep theirs), or all it owns when its session is unknown, plus its session's name left by a closed tab
- *  when the tab was showing that name (a resumed tab cleared before a pass adopted it). */
+/** Names a clear of `tabId` forgets: its session's, or all it owns while that is unknown. Also its
+ *  session's name left by a closed tab when the tab was showing that name (a resumed tab cleared
+ *  before a pass adopted it). */
 export function namesClearedBy(
   state: AppState,
   tabId: string,
@@ -98,10 +96,7 @@ export function namesClearedBy(
   shownNames: readonly string[]
 ): TerminalSessionNameForget[] {
   const names = terminalSessionNamesOwnedBy(tabId).filter(
-    ({ key }) =>
-      !binding ||
-      key === binding.key ||
-      shownNames.includes(terminalSessionNameEntries().get(key)?.title ?? '')
+    ({ key }) => !binding || key === binding.key
   )
   if (binding) {
     const entry = getTerminalSessionNameEntry(binding.executionHostId, binding.providerSession.id)

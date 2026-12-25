@@ -159,7 +159,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       await runtime.createTerminal(
         `id:${worktree.id}`,
         {
-          quickCommandLabel: runtime.getSetupTerminalTitle(),
+          title: runtime.getSetupTerminalTitle(),
           command: setupCommand,
           env: setup.envVars,
           activate: false,
