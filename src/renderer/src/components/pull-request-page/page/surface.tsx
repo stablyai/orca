@@ -22,7 +22,7 @@ import { GitHubWorkItemTargetContext } from '@/components/github-item-dialog/loa
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
 import { WorkItemDetailsErrorPane } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
 import { GHEditSection } from '../edit/section'
-import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { usePullRequestStateActions } from '../actions/pull-request-state-actions'
 import { PRStatusStrip } from '../actions/status-strip'
 import { PullRequestPageHeader } from './header'
@@ -238,7 +238,7 @@ function PullRequestPageItem({
   }, [workItem])
 
   const statusItem = displayWorkItem ?? workItem
-  const { announce, statusRegion } = useStatusAnnouncement()
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const stateActions = usePullRequestStateActions({
     item: statusItem,
     headSha: details?.headSha,

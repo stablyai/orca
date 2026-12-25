@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { Button } from '@/components/ui/button'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { cn } from '@/lib/class-names'
@@ -58,7 +58,7 @@ export function PRActionsPanel({
   onMutated: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { announce, statusRegion } = useStatusAnnouncement()
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const [statePending, setStatePending] = useState(false)
   const [mergePending, setMergePending] = useState(false)
   const patchWorkItem = appStoreActions.patchWorkItem

@@ -12,7 +12,7 @@ import { revealElementInScrollContainer } from '@/components/sidebar/worktree-li
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
 import { toast } from 'sonner'
-import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
@@ -73,7 +73,7 @@ export function BotFolderProvider({
   const t = useTranslate()
   const shownFolders = shown.folders
   const manualRootIds = manual ? grouped?.rootIds : undefined
-  const { announce, statusRegion } = useStatusAnnouncement()
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const [folderAction, setFolderAction] = useState<FolderAction | null>(
     startWithFolder ? { kind: 'new', keys: [] } : null
   )
