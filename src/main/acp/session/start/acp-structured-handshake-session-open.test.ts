@@ -27,8 +27,8 @@ import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { AgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store'
-import { savedItemRecorded } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
+import { savedItemRecorded } from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import { createDeferredStructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { providerTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'
 

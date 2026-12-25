@@ -1,6 +1,6 @@
 // What the WSL move left behind on this install, for the gates that retire the mover: counts and
 // states only, from in-memory rows and orchestrator records, the cached journal scan, saved host
-// catalogs, and one capped record read. No registry read, no host call, no distro wake (E9).
+// catalogs, and one capped record read. No registry read, no host call, no distro wake.
 import type { Store } from '../persistence/loading-store/store'
 import { getPersistedWorktreeOwnerId } from '../persistence/restoring-sessions/session-worktree-ownership'
 import { isLocalWslMoveRow } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -76,7 +76,7 @@ export async function gatherWslUsageMoveState(
   } catch {
     cutovers = null
   }
-  // A dry run of the planner at any rollout, without the purge's registry check (E9 and cost).
+  // A dry run of the planner at any rollout, without the purge's registry check (no distro wake, and cost).
   const verdicts = cutovers
     ? wslMovedRowPurgeVerdicts({
         cutovers,
