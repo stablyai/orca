@@ -12,13 +12,13 @@ import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-cod
 import { journalWslMove } from '../manifest-scope/wsl-move-delta-plan'
 import { hasUnsettledWslMoveDriveTabs } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
+import type { WslMovePrepared } from './wsl-move-driver-plan'
 import {
   exportRequestOf,
   isWslMoveScopeChanged,
   manifestTooLargeRefusal,
-  refusal,
-  type WslMovePrepared
-} from './wsl-move-driver-plan'
+  refusal
+} from './wsl-move-driver-plan-export'
 import { resetWslMoveToZero } from '../cutover-recovery/wsl-move-reset'
 import { wslMoveInFlightAutomationBlockers } from '../quiescence/wsl-move-in-flight-automations'
 import {

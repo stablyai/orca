@@ -187,6 +187,8 @@ export type WslMoveRefusedProject = {
   kind: 'repo' | 'folder-workspace'
   id: string
   reason: string
+  /** User-facing: which saved state can't move. */
+  details?: string[]
   /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */
   outsideWorkspaces?: string[]
 }

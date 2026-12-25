@@ -32,13 +32,12 @@ import {
 } from './terminal-state/wsl-move-slept-scrollback'
 import { reportWslMoveRunEnd, wslMoveFocusInScope } from './execution/wsl-move-driver-run-end'
 import { wslMoveQuiesceRefusal } from './quiescence/wsl-move-pause-refusal'
+import { prepareWslMove, type WslMovePrepared } from './execution/wsl-move-driver-plan'
 import {
   exportRequestOf,
   isWslMoveScopeChanged,
-  prepareWslMove,
-  refusal,
-  type WslMovePrepared
-} from './execution/wsl-move-driver-plan'
+  refusal
+} from './execution/wsl-move-driver-plan-export'
 import {
   advanceWslMove,
   collectWslMoveBlobs,
