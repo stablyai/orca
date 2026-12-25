@@ -1,7 +1,7 @@
 import type { ConnectorFailure } from '../../connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../connector-work-link-contract'
 
-/** How an admitted connector request ended, as the machine that ran it says (design item 125). */
+/** How an admitted connector request ended, as the machine that ran it says. */
 export const JOURNAL_CONNECTOR_REPLY_OUTCOMES = [
   'answered',
   'quiet',
@@ -45,7 +45,7 @@ export const answersThroughOutbox = (source: string): boolean =>
   source === 'lark' ||
   source === 'imessage'
 
-/** Who may still settle a row (Phase 1): a cut a continuation is owed, and the committed
+/** Who may still settle a row: a cut a continuation is owed, and the committed
  *  continuation message that claimed it. A restart cut names a turn or a send; a usage-limit cut
  *  names its turn. */
 export type JournalConnectorReplyCut = { turnId: string; kind: 'restart' | 'usage_limit' }

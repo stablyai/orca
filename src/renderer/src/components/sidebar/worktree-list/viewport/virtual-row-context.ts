@@ -113,7 +113,6 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       groupBy: props.groupBy,
       multipleProjects: props.multipleProjects,
       groupKeyByRowKey: session.groupKeyByRowKey,
-      groupIndexByRowKey: session.groupIndexByRowKey,
       agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,
       worktreeDragState: runtime.worktreeDragState,
       nativeLineageDropTargetIdentity: runtime.nativeLineageDropTargetIdentity,

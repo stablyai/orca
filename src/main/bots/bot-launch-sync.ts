@@ -6,7 +6,7 @@ import {
 } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
-import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
+import { botLaunchSeedOptions } from '../../shared/bots/chats/bot-launch'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -18,7 +18,7 @@ import { readBotGroupPermissionSessions } from './bot-group-permission-sessions'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
-import { requireStructuredHost } from './bot-structured-host'
+import { requireStructuredHost } from './hosts/bot-structured-host'
 
 const SEAT_BATCH = 200
 const launchSyncQueues = new Map<string, Promise<void>>()

@@ -9,14 +9,14 @@ import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragrap
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
 import { RichMarkdownImage } from '../links/rich-markdown-linked-image'
-import Placeholder from '@tiptap/extension-placeholder'
+import { RichMarkdownPlaceholder } from './rich-markdown-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
-import { createRichMarkdownTable } from '../tables/rich-markdown-table'
-import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+import { createRichMarkdownTable, richMarkdownTableCells } from '../tables/rich-markdown-table'
+import { TableRow } from '@tiptap/extension-table'
 import { BlockMath } from '@tiptap/extension-mathematics'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
-import { RichMarkdownInlineMath } from './rich-markdown-inline-math'
+import { RichMarkdownInlineMath, typesetMathOnceMounted } from './rich-markdown-inline-math'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
   acquireLocalImageSrcLease,
@@ -46,7 +46,7 @@ import { RichMarkdownListKeymap } from '../lists/rich-markdown-list-keymap'
 import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
-import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownSoftBreak } from './rich-markdown-soft-break'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
@@ -68,6 +68,7 @@ export function createRichMarkdownExtensions({
   includePlaceholder = false,
   allowBase64Images = true,
   imageErrorLink = false,
+  hidesIndentation = false,
   htmlSuperscriptLinks = false,
   htmlSuperscriptLinkContext
 }: {
@@ -75,6 +76,7 @@ export function createRichMarkdownExtensions({
   includePlaceholder?: boolean
   allowBase64Images?: boolean
   imageErrorLink?: boolean
+  hidesIndentation?: boolean
   htmlSuperscriptLinks?: boolean
   htmlSuperscriptLinkContext?: RichMarkdownHtmlSuperscriptLinkContext
 }): AnyExtension[] {
@@ -96,7 +98,7 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownListKeymap,
     RichMarkdownListItem,
-    RichMarkdownParagraph,
+    hidesIndentation ? RichMarkdownUnindentedParagraph : RichMarkdownParagraph,
     RichMarkdownSoftBreak,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
@@ -271,10 +273,10 @@ export function createRichMarkdownExtensions({
     ...createOrcaDetailsExtensions(),
     createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
-    TableHeader,
-    TableCell,
+    ...richMarkdownTableCells,
     RichMarkdownInlineMath,
     BlockMath.extend({
+      ...typesetMathOnceMounted,
       markdownTokenizer:
         BlockMath.config.markdownTokenizer &&
         typeof BlockMath.config.markdownTokenizer !== 'function'
@@ -304,12 +306,7 @@ export function createRichMarkdownExtensions({
   ]
 
   if (includePlaceholder) {
-    extensions.push(
-      Placeholder.configure({
-        includeChildren: true,
-        placeholder: getRichMarkdownPlaceholder
-      })
-    )
+    extensions.push(RichMarkdownPlaceholder.configure({ placeholder: getRichMarkdownPlaceholder }))
   }
 
   return extensions

@@ -228,7 +228,7 @@ export class LarkRestClient {
 
   async uploadFile(input: {
     fileName: string
-    fileType: 'stream' | 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls' | 'ppt'
+    fileType: 'stream' | 'pdf' | 'doc' | 'xls' | 'ppt'
     bytes: Buffer | Blob
   }): Promise<{ fileKey: string }> {
     const form = new FormData()
