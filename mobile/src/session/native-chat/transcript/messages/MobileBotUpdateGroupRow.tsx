@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Bot, Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -7,6 +7,7 @@ import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
 } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+import { SectionHeader } from '../../../../components/list/ListGroup'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
@@ -18,10 +19,14 @@ import { MobileAgentMessageSenderMark } from '../agent-messages/MobileAgentMessa
 import { useMobileAgentMessageView } from '../agent-messages/mobile-agent-message-context'
 import { MAIL_TILE_LOGO } from '../agent-messages/MobileAgentMailRow'
 import { MobileAutomationMark } from '../MobileAutomationMark'
-import { MobileNativeChatNotificationRow } from '../kit/MobileNativeChatNotificationRow'
+import {
+  MobileNativeChatListedTimeContext,
+  MobileNativeChatNotificationRow
+} from '../kit/MobileNativeChatNotificationRow'
 import { MobileNativeChatEventSheet } from './MobileNativeChatEventSheet'
 import { MobileBotRunsSheet } from './MobileBotRunsSheet'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
+import { useMobileMessageTime, type MobileMessageTime } from './use-mobile-message-time'
 
 const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
   agent: Bot,
@@ -64,8 +69,8 @@ export function MobileBotUpdateGroupRow({
   fontScale
 }: {
   group: MobileBotUpdateGroup
-  /** A member as the chat draws it, for a sheet of updates that aren't an automation's runs. */
-  renderMember: (row: NativeChatMessage, stamped: boolean) => ReactNode
+  /** A member as the chat draws it, without the group's time. */
+  renderMember: (row: NativeChatMessage) => ReactNode
   fontScale: number
 }) {
   const t = useMobileTranslation()
@@ -120,54 +125,104 @@ export function MobileBotUpdateGroupRow({
         <MobileBotRunsSheet
           group={group}
           name={summary.name}
-          renderMember={(row) => renderMember(row, false)}
+          renderMember={renderMember}
           onClose={() => setOpen(false)}
           fontScale={fontScale}
         />
       ) : open ? (
-        <MobileBotUpdateSheet group={group} title={line.title} onClose={() => setOpen(false)}>
-          {group.updates.map((member) => (
-            <View key={member.id}>{renderMember(member, true)}</View>
-          ))}
-        </MobileBotUpdateSheet>
+        <MobileBotUpdateSheet
+          updates={group.updates}
+          title={line.title}
+          renderMember={renderMember}
+          onClose={() => setOpen(false)}
+        />
       ) : null}
     </View>
   )
 }
 
-/** Every update in the group, in a sheet that scrolls, so a long group never fills the chat. */
+/** Every update in the group, by day, in a sheet that scrolls, so a long group never fills the chat. */
 function MobileBotUpdateSheet({
-  group,
+  updates,
   title,
-  onClose,
-  children
+  renderMember,
+  onClose
 }: {
-  group: MobileBotUpdateGroup
+  updates: readonly NativeChatMessage[]
   title: string
+  renderMember: (row: NativeChatMessage) => ReactNode
   onClose: () => void
-  children: ReactNode
 }) {
-  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const time = useMobileMessageTime()
   const [visible, setVisible] = useState(true)
-  const time = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, 'since')
+  const days = dayLabels(updates, time)
   return (
     <MobileNativeChatEventSheet
       visible={visible}
       onClose={() => setVisible(false)}
       onAfterClose={onClose}
       title={title}
-      subtitle={
-        time
-          ? t('components.native-chat.botFold.since', 'since {{time}}', { time: time.short })
-          : undefined
-      }
     >
-      {/* Rows bring the transcript's own 16 pt edge; the sheet's is already there. */}
-      <View style={{ marginHorizontal: -spacing.lg, gap: spacing.md }}>{children}</View>
+      <View style={styles.list}>
+        {updates.map((row, index) => {
+          const day = days.get(row.id)
+          return (
+            <Fragment key={row.id}>
+              {day ? (
+                <SectionHeader title={day} accessibilityLabel={day} first={index === 0} />
+              ) : null}
+              <ListedUpdate at={row.timestamp} time={time}>
+                {renderMember(row)}
+              </ListedUpdate>
+            </Fragment>
+          )
+        })}
+      </View>
     </MobileNativeChatEventSheet>
   )
 }
 
+/** By the id of each update that opens a day. */
+function dayLabels(
+  updates: readonly NativeChatMessage[],
+  time: MobileMessageTime
+): ReadonlyMap<string, string> {
+  const labels = new Map<string, string>()
+  let last = ''
+  for (const { id, timestamp } of updates) {
+    if (timestamp === null) {
+      continue
+    }
+    const day = new Date(timestamp).toDateString()
+    if (day !== last) {
+      labels.set(id, time.day(timestamp))
+      last = day
+    }
+  }
+  return labels
+}
+
+function ListedUpdate({
+  at,
+  time,
+  children
+}: {
+  at: number | null
+  time: MobileMessageTime
+  children: ReactNode
+}) {
+  const label = useMemo(
+    () => (at === null ? { short: '', full: '' } : { short: time.clock(at), full: time.full(at) }),
+    [at, time]
+  )
+  return (
+    <MobileNativeChatListedTimeContext value={label}>{children}</MobileNativeChatListedTimeContext>
+  )
+}
+
 const stylesSheet = themedStyleSheet(() => ({
-  row: { paddingHorizontal: spacing.lg }
+  row: { paddingHorizontal: spacing.lg },
+  // Drops the body's 16 pt edge, which rows bring too, and 4 more: marks and times then line up with the close glyph.
+  list: { marginHorizontal: -(spacing.lg + spacing.xs) }
 }))

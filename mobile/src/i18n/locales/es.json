@@ -2340,7 +2340,6 @@
         "ranTimes": "{{count}} ejecuciones",
         "didNotFinish": "Sin completar: {{count}}",
         "messages": "{{count}} mensajes",
-        "since": "desde {{time}}",
         "count": "{{count}} actualizaciones",
         "memoryUpdated": "Memoria actualizada",
         "toolAdded": "Herramienta agregada",

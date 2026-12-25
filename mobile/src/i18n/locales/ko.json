@@ -2265,7 +2265,6 @@
         "ranTimes": "{{count}}회 실행",
         "didNotFinish": "미완료 {{count}}건",
         "messages": "메시지 {{count}}개",
-        "since": "{{time}}부터",
         "count": "업데이트 {{count}}개",
         "memoryUpdated": "메모리 업데이트됨",
         "toolAdded": "도구 추가됨",

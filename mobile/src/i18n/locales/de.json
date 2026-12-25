@@ -2276,7 +2276,6 @@
         "ranTimes": "{{count}} Ausführungen",
         "didNotFinish": "{{count}} unvollständig",
         "messages": "{{count}} Nachrichten",
-        "since": "seit {{time}}",
         "count": "{{count}} Updates",
         "memoryUpdated": "Speicher aktualisiert",
         "toolAdded": "Tool hinzugefügt",
