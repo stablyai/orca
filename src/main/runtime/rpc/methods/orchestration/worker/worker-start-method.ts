@@ -246,7 +246,7 @@ export async function prepareWorkerStart(
     const { run, created } = bindRun()
     return { ...receipt, run: { id: run.id, objective: run.objective, created } }
   }
-  const existingTask = params.task ? db.getTask(params.task) : undefined
+  const existingTask = params.task ? db.tasks.getTask(params.task) : undefined
   // --task excludes --spec, so this never creates a Run.
   if (params.task && (!existingTask || existingTask.run_id !== bindRun().run.id)) {
     throw new OrchestrationError(
@@ -267,7 +267,7 @@ export async function prepareWorkerStart(
     const placement = await followUp.place(() => {
       if (
         helperCreator &&
-        db.resolveCreatorDispatchId(
+        db.dispatchDepth.resolveCreatorDispatchId(
           resolveDispatchCreator(runtime, params.from, orchestrationCaller)
         ) !== helperCreator.id
       ) {

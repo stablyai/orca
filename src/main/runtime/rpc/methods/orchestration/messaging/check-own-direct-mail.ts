@@ -30,7 +30,7 @@ export function ownDirectMail(
   typeFilter: MessageType[] | undefined
 ): MessageRow[] {
   return (
-    db
+    db.inbox
       .getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
       // Legacy mail is inspect-only, as a direct check treats it.
       .filter(
@@ -78,7 +78,7 @@ export async function withOwnDirectMail(args: {
     record: args.record,
     respond: (taken) => {
       const sequence = new Map(
-        [...taken, ...(run.messages ?? []).map((m) => db.getMessageById(m.id))]
+        [...taken, ...(run.messages ?? []).map((m) => db.inbox.getMessageById(m.id))]
           .filter((row): row is MessageRow => !!row)
           .map((row) => [row.id, row.sequence])
       )
@@ -100,7 +100,7 @@ export async function withOwnDirectMail(args: {
 }
 
 function formatOne(db: OrchestrationDb, message: MailboxMessageReceipt): string {
-  const row = db.getMessageById(message.id)
+  const row = db.inbox.getMessageById(message.id)
   return row ? formatMessageBanner(row, { senderRecords: db }) : ''
 }
 
