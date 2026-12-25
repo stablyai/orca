@@ -1,0 +1,179 @@
+import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { useId, type RefObject } from 'react'
+import { Pencil } from 'lucide-react'
+import { cn } from '@/lib/class-names'
+import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
+import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
+import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
+import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt-hidden-characters'
+import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
+import { useNativeChatHiddenCharactersNotice } from '../composer/controls/use-native-chat-composer-notice'
+import { NativeChatComposerNotices } from '../composer/controls/NativeChatComposerNotices'
+
+const LINE_BREAKS = /[\r\n\u2028\u2029]/g
+
+/** The typed answer row; pencil shares the radio column, and single-question cards place Skip/Submit at its right end. */
+export function NativeChatQuestionAnswerField({
+  step,
+  multiline,
+  compact,
+  inline = false,
+  value,
+  chosen,
+  disabled,
+  takesFocus,
+  placeholder,
+  inputRef,
+  onChange,
+  onPointerChoose,
+  onEnter,
+  attach,
+  onAttachStart
+}: {
+  /** The card's question index: each question's answer has its own hidden-character notice. */
+  step: number
+  multiline: boolean
+  /** No options above: no marker, and the text sits on the card's question edge. */
+  compact: boolean
+  /** Single-question compact layout: sits in the pinned footer beside Skip/Submit. */
+  inline?: boolean
+  value: string
+  /** The typed text is the chosen answer. */
+  chosen: boolean
+  disabled: boolean
+  /** The card has no options, so opening it focuses this field. */
+  takesFocus: boolean
+  placeholder: string
+  inputRef?: RefObject<HTMLTextAreaElement | null>
+  onChange: (value: string) => void
+  onPointerChoose: () => void
+  onEnter: () => void
+  attach?: NativeChatQuestionAttachments
+  /** A pick's delayed advance must not send before the chosen files arrive. */
+  onAttachStart?: () => void
+}): React.JSX.Element {
+  const scopeKey = `${useId()}:${step}`
+  const notice = useNativeChatHiddenCharactersNotice(scopeKey, value)
+  // Pasted or dropped text loses hidden characters as the composer's does; Enter submits, so a
+  // one-line field turns line breaks into spaces. Edits in place so a mid-draft paste keeps the caret.
+  const take = (field: HTMLTextAreaElement, oneLine: boolean): void => {
+    const raw = field.value
+    const { text, removed } = stripHiddenCharactersFromEdit(value, raw)
+    reportNativeChatHiddenCharacters(scopeKey, removed)
+    const next = oneLine ? text.replace(LINE_BREAKS, ' ') : text
+    if (next !== raw) {
+      const caret = Math.max(0, field.selectionEnd - (raw.length - next.length))
+      field.value = next
+      field.setSelectionRange(caret, caret)
+    }
+    onChange(next)
+  }
+  const pinnedCap = inline ? 'max-h-36 overflow-y-auto scrollbar-sleek' : 'overflow-y-hidden'
+  return (
+    <>
+      <div
+        onPointerDown={(e) => {
+          const field =
+            e.button === 0 && !disabled ? e.currentTarget.querySelector('textarea') : null
+          if (
+            !field ||
+            e.target === field ||
+            (e.target instanceof Element && e.target.closest('button'))
+          ) {
+            return
+          }
+          e.preventDefault()
+          if (document.activeElement !== field) {
+            field.focus({ preventScroll: true })
+            field.setSelectionRange(field.value.length, field.value.length)
+          }
+          onPointerChoose()
+        }}
+        className={cn(
+          'flex items-start gap-2.5 rounded-lg px-2 transition-colors hover:bg-foreground/5 has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-ring has-[textarea:focus-visible]:ring-inset',
+          inline ? 'min-w-32 flex-1 py-1.5' : 'mx-2 mt-0.5 shrink-0 py-1.75'
+        )}
+      >
+        {compact ? null : (
+          <Pencil
+            aria-hidden="true"
+            data-native-chat-question-pencil
+            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+          />
+        )}
+        {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
+        {multiline ? (
+          <ImeTextarea
+            ref={inputRef}
+            dir="auto"
+            data-native-chat-answer-field
+            data-native-chat-dock-content
+            data-native-chat-prompt-card-focus-target={takesFocus || undefined}
+            disabled={disabled}
+            value={value}
+            onChange={(e) => take(e.target, false)}
+            onClick={onPointerChoose}
+            onPaste={attach?.paste}
+            onKeyDown={(e) => {
+              const mod = isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+              if (e.key === 'Enter' && mod && !e.altKey && !e.shiftKey) {
+                e.preventDefault()
+                if (!e.repeat) {
+                  onEnter()
+                }
+              }
+            }}
+            placeholder={placeholder}
+            className={cn(
+              'min-h-16 min-w-0 flex-1 resize-none bg-transparent [field-sizing:content] text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50',
+              pinnedCap
+            )}
+          />
+        ) : (
+          <ImeTextarea
+            ref={inputRef}
+            dir="auto"
+            rows={1}
+            data-native-chat-answer-field
+            data-native-chat-dock-content
+            data-native-chat-prompt-card-focus-target={takesFocus || undefined}
+            disabled={disabled}
+            value={value}
+            onChange={(e) => take(e.target, true)}
+            // Select typed text on click; tabbing toward Submit must not replace a picked option.
+            onClick={onPointerChoose}
+            onPaste={attach?.paste}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                // A held Enter would answer each following no-option step in turn.
+                if (!e.repeat) {
+                  onEnter()
+                }
+              }
+            }}
+            placeholder={placeholder}
+            className={cn(
+              'min-h-[1lh] min-w-0 flex-1 resize-none bg-transparent text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50',
+              pinnedCap,
+              chosen || !value ? 'text-foreground' : 'text-muted-foreground'
+            )}
+          />
+        )}
+        {attach ? (
+          <NativeChatQuestionAttachButton
+            disabled={disabled}
+            onAttach={() => {
+              onAttachStart?.()
+              attach.pick()
+            }}
+          />
+        ) : null}
+      </div>
+      <NativeChatComposerNotices
+        notices={notice ? [notice] : []}
+        className={cn('mt-2', inline ? 'order-last mx-2 basis-full' : 'mx-4')}
+      />
+    </>
+  )
+}

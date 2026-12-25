@@ -1,16 +1,11 @@
-import type { StateCreator, StoreApi } from 'zustand'
-import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../../worktree-helpers'
+import type { AppStoreSet } from '../../../types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import type {
-  HostQualifiedDetectedWorktreeResult,
   HostQualifiedKnownWorktreeResult,
-  ProviderRequestId,
   SshExecutionHostId
-} from '../../../../../../shared/detected-worktree-provider-contract'
-import type { DirectSshAuthority } from '../../../../../../shared/ssh-types'
-import type { DetectedWorktreeRefreshLease } from '../../detected-worktree-refresh-leases'
-import { areDetectedWorktreeResultsEqual, areWorktreesEqual } from './worktree-catalog-visibility'
+} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import { areDetectedWorktreeResultsEqual } from './worktree-catalog-visibility'
+import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import {
   getProjectHostSetupForRepoHost,
   repoHasExactlyOneExecutionHostOwner,
@@ -19,23 +14,12 @@ import {
   worktreeHostMatchOptions,
   worktreeMatchesHost
 } from './worktree-host-ownership'
-import { settingsForRepoOwner } from './worktree-owner-settings'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
-import {
-  acquireDetectedWorktreeRefreshLeaseForRepo,
-  normalizeNotAdmittedProviderResult,
-  qualifiedProviderResultIsAdmitted
-} from './detected-worktree-refresh'
 import { isDetectedWorktreeListResult } from './detected-worktree-provider-request'
-import { staleDetectedWorktreeProviderResult } from './detected-worktree-refresh-admission'
-import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { getAuthoritativelyRemovedWorktreeIds } from './authoritative-worktree-removal-memory'
-import type {
-  AdmittedDetectedWorktreeRefresh,
-  DetectedWorktreeRefreshOptions,
-  WorktreeHostMatchOptions
-} from './worktree-slice-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { WorktreeHostMatchOptions } from './worktree-slice-types'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 export function appendMissingWorktreesForHost<
   T extends { id: string; hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }
@@ -85,10 +69,9 @@ const inflightKnownSshWorktreeFetches = new Map<
   Promise<DetectedWorktreeListResult | null>
 >()
 
-// Why: the authoritative path dedupes through listDetectedWorktreesForRepoCoalesced; without a matching guard
-// the four refresh triggers can each issue this IPC and its merge for the same repo/host.
+// Deduplicate fallback reads/merges like authoritative scans; concurrent refresh triggers otherwise repeat the same repo/host IPC.
 export async function fetchKnownSshWorktreesForRepo(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   repoId: string,
   executionHostId: SshExecutionHostId
 ): Promise<DetectedWorktreeListResult | null> {
@@ -105,7 +88,7 @@ export async function fetchKnownSshWorktreesForRepo(
 }
 
 export async function runKnownSshWorktreeFetch(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   repoId: string,
   executionHostId: SshExecutionHostId
 ): Promise<DetectedWorktreeListResult | null> {
@@ -143,8 +126,7 @@ export async function runKnownSshWorktreeFetch(
       withRepoHostOwnership(worktree, executionHostId, setup)
     )
     const priorDetected = state.detectedWorktreesByRepo[repoId]
-    // Why: only the rows are ours to merge. This entry is keyed by repo alone, so adopting the fallback's
-    // authoritative/source would demote a sibling host's completed scan and blank every authoritative-gated surface.
+    // Merge only fallback rows; repo-wide authority/source may belong to a sibling host and must not be demoted.
     const detected = {
       ...(priorDetected ?? known),
       worktrees: appendMissingWorktreesForHost(
@@ -160,7 +142,7 @@ export async function runKnownSshWorktreeFetch(
       executionHostId,
       matchOptions
     )
-    const worktreesChanged = !areWorktreesEqual(state.worktreesByRepo[repoId], worktrees)
+    const worktreesChanged = !catalogRowsEqual(state.worktreesByRepo[repoId], worktrees)
     const detectedChanged = !areDetectedWorktreeResultsEqual(
       state.detectedWorktreesByRepo[repoId],
       detected
@@ -171,7 +153,7 @@ export async function runKnownSshWorktreeFetch(
     return {
       ...(worktreesChanged
         ? {
-            worktreesByRepo: { ...state.worktreesByRepo, [repoId]: worktrees },
+            worktreesByRepo: replaceRecordEntries(state.worktreesByRepo, [[repoId, worktrees]]),
             sortEpoch: state.sortEpoch + 1
           }
         : {}),
@@ -181,98 +163,4 @@ export async function runKnownSshWorktreeFetch(
     }
   })
   return admitted ? known : null
-}
-
-export type DirectSshDetectedWorktreeRefresh = {
-  waiterLeaseId: DetectedWorktreeRefreshLease['waiterLeaseId']
-  providerRequestId: ProviderRequestId
-  result: Promise<HostQualifiedDetectedWorktreeResult>
-  release: DetectedWorktreeRefreshLease['release']
-  merge(result: HostQualifiedDetectedWorktreeResult): HostQualifiedDetectedWorktreeResult
-}
-
-export function acquireDirectSshDetectedWorktreeRefresh(
-  store: Pick<StoreApi<AppState>, 'getState' | 'setState'>,
-  request: {
-    repoId: string
-    executionHostId: SshExecutionHostId
-    authority: DirectSshAuthority
-    requireAuthoritative?: boolean
-  }
-): DirectSshDetectedWorktreeRefresh {
-  const requestStartedState = store.getState()
-  const requestStartedWorktrees = requestStartedState.worktreesByRepo[request.repoId]
-  const ownerWasMissingAtStart = !requestStartedState.repos.some(
-    (repo) => repo.id === request.repoId
-  )
-  const setup = getProjectHostSetupForRepoHost(
-    requestStartedState,
-    request.repoId,
-    request.executionHostId
-  )
-  const settings = settingsForRepoOwner(
-    requestStartedState,
-    request.repoId,
-    request.executionHostId
-  )
-  const options: DetectedWorktreeRefreshOptions = {
-    executionHostId: request.executionHostId,
-    directSshAuthority: request.authority,
-    requireAuthoritative: request.requireAuthoritative
-  }
-  const lease = acquireDetectedWorktreeRefreshLeaseForRepo(settings, request.repoId, options)
-  let mergedResult: HostQualifiedDetectedWorktreeResult | undefined
-
-  return {
-    waiterLeaseId: lease.waiterLeaseId,
-    providerRequestId: lease.providerRequestId,
-    result: lease.result,
-    release: lease.release,
-    merge: (providerResult) => {
-      if (mergedResult) {
-        return mergedResult
-      }
-      if (
-        !qualifiedProviderResultIsAdmitted(
-          providerResult,
-          lease.providerRequestId,
-          request.repoId,
-          options
-        )
-      ) {
-        mergedResult = normalizeNotAdmittedProviderResult(
-          providerResult,
-          lease.providerRequestId,
-          request.executionHostId
-        )
-        return mergedResult
-      }
-      if (request.requireAuthoritative && providerResult.status !== 'complete') {
-        mergedResult = providerResult
-        return mergedResult
-      }
-      const refresh: AdmittedDetectedWorktreeRefresh = {
-        status: 'admitted',
-        result: providerResult.result,
-        providerResult,
-        executionHostId: request.executionHostId,
-        directSshAuthority: request.authority
-      }
-      const admitted = mergeFetchedWorktrees(
-        store.setState as Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
-        {
-          repoId: request.repoId,
-          hostId: request.executionHostId,
-          ownerWasMissingAtStart,
-          requestStartedWorktrees,
-          setup,
-          refresh
-        }
-      )
-      mergedResult = admitted
-        ? providerResult
-        : (staleDetectedWorktreeProviderResult(refresh) ?? providerResult)
-      return mergedResult
-    }
-  }
 }

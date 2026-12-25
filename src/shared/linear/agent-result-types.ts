@@ -8,6 +8,7 @@ import type {
 import type { LinearInlineMedia } from './inline-media'
 import type { LinearPriorityLabel } from './priority-label'
 import type { LinearIssueActivityEntry } from './issue-activity'
+import type { LinearMember } from './workspace-types'
 
 export type LinearIssueSummary = {
   id: string
@@ -20,6 +21,7 @@ export type LinearIssueSummary = {
   project?: LinearNamedEntity | null
   cycle?: LinearNamedEntity | null
   assignee?: LinearUserSummary | null
+  creator?: LinearUserSummary | null
   labels: LinearNamedEntity[]
   priority?: number | null
   priorityLabel?: LinearPriorityLabel
@@ -47,8 +49,7 @@ export type LinearIssueCommentNode = {
   id: string
   body: string
   bodyTruncated: boolean
-  // Extracted from the full comment body before truncation so media past the
-  // body cap is not lost.
+  // Extract before truncation so media beyond the body cap survives.
   inlineMedia?: LinearInlineMedia[]
   createdAt?: string | null
   updatedAt?: string | null
@@ -151,6 +152,8 @@ export type LinearSearchResult = {
     workspaceId?: (string & {}) | 'all'
     limit: number
     returned: number
+    /** Linear's match count before the limit; absent when any workspace could not report one. */
+    total?: number
     limitReached: boolean
     partial: boolean
     workspaceErrors: LinearWorkspaceReadError[]
@@ -193,7 +196,7 @@ export type LinearTeamListResult = {
 
 export type LinearTeamMembersResult = {
   team: LinearTeamSummary
-  members: LinearUserSummary[]
+  members: LinearMember[]
   meta: { workspaceId: string; returned: number }
 }
 
@@ -216,7 +219,7 @@ export type LinearIssueListResult = {
     filter: LinearIssueListFilter
     workspaceId?: (string & {}) | 'all'
     team?: LinearTeamSummary
-    limit: number
+    limit: number | null
     returned: number
     hasMore: boolean
     partial: boolean
@@ -243,7 +246,7 @@ export type LinearProjectListResult = {
   meta: {
     query?: string
     workspaceId?: (string & {}) | 'all'
-    limit: number
+    limit: number | null
     returned: number
     hasMore: boolean
     partial: boolean

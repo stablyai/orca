@@ -1,11 +1,14 @@
-import { parsePaneKey } from '../../../../../shared/stable-pane-id'
-import type { DispatchContextRow, MessageType } from '../../types'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { DispatchContextRow, MessageType } from '../orchestration-records'
 import { DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL, paneKeyMatchSuffix } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
+import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import { workerSeatGrabSql } from '../runs/run-coordinator-mail-routing'
 import {
   ORCHESTRATION_DELIVERY_BATCH_LIMIT,
   type ForeignDirectMailboxRoutingPage
 } from './mailbox-routing-page'
+import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 
 export function findActiveDispatchForDirectMessageOwner(
   this: OrchestrationDb,
@@ -13,25 +16,29 @@ export function findActiveDispatchForDirectMessageOwner(
   directHandle: string,
   paneKey?: string
 ): DispatchContextRow | undefined {
-  const exact = this.db
+  const rawExact = this.db
     .prepare(
-      `SELECT * FROM dispatch_contexts
+      `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
        WHERE run_id = ? AND assignee_handle = ? AND status IN ('pending', 'dispatched')
        ORDER BY rowid DESC LIMIT 1`
     )
-    .get(runId, directHandle) as DispatchContextRow | undefined
+    .get(runId, directHandle)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The schema-pinned complete Dispatch projection returns one Dispatch row or undefined; the adapter exposes unknown.
+  const exact = rawExact as DispatchContextRow | undefined
   if (exact || !paneKey || !parsePaneKey(paneKey)) {
     return exact
   }
-  return this.db
+  const reminted = this.db
     .prepare(
-      `SELECT * FROM dispatch_contexts
+      `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
        WHERE run_id = ? AND assignee_pane_key IS NOT NULL
          AND status IN ('pending', 'dispatched') AND instr(assignee_pane_key, ':') > 1
          AND ${DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL} = ?
        ORDER BY rowid DESC LIMIT 1`
     )
-    .get(runId, paneKeyMatchSuffix(paneKey)) as DispatchContextRow | undefined
+    .get(runId, paneKeyMatchSuffix(paneKey))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The schema-pinned complete Dispatch projection returns one Dispatch row or undefined; the adapter exposes unknown.
+  return reminted as DispatchContextRow | undefined
 }
 
 export function routeForeignDirectMessagesToOwnedMailboxes(
@@ -53,6 +60,7 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
          ON candidate.run_id = coordinator.run_id
         AND candidate.to_handle = coordinator.terminal_handle
        WHERE coordinator.terminal_handle = ?${runExclusion}
+         AND NOT ${workerSeatGrabSql('coordinator')}
          AND candidate.read = 0 AND candidate.delivered_at IS NULL
          AND candidate.delivery_contract = 'current_delivery'`,
       `SELECT candidate.id, candidate.run_id, candidate.type, candidate.sequence
@@ -104,7 +112,8 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
       ])
     }
     const limitedBranches = branches.map(
-      (branch) => `SELECT * FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
+      (branch) =>
+        `SELECT id, run_id, type, sequence FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
     )
     const rows = this.db
       .prepare(
@@ -152,6 +161,9 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
         .run(mailboxHandle, directHandle, ...ids)
     }
     this.db.exec('COMMIT')
+    for (const [mailboxHandle, ids] of idsByMailbox) {
+      noteRoutedMessagesToRunMailbox(this, mailboxHandle, ids)
+    }
     return {
       routedCount: page.length,
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,
@@ -171,15 +183,15 @@ export function getUnreadDirectMessageTypes(
   this: OrchestrationDb,
   directHandle: string
 ): MessageType[] {
-  return (
-    this.db
-      .prepare(
-        `SELECT DISTINCT type FROM messages INDEXED BY idx_messages_unread_current_inbox_type
-         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
+  const rows = this.db
+    .prepare(
+      `SELECT DISTINCT type FROM messages INDEXED BY idx_messages_unread_current_inbox_type
+         WHERE to_handle = +? AND read = 0 AND delivery_contract = 'current_delivery'
          ORDER BY type`
-      )
-      .all(directHandle) as { type: MessageType }[]
-  ).map((row) => row.type)
+    )
+    .all(directHandle)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: messages.type is NOT NULL with a CHECK constraint matching MessageType.
+  return rows.map((row) => row.type as MessageType)
 }
 
 export type ForeignDirectMailboxRoutingMethods = {

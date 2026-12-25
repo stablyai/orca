@@ -1,24 +1,34 @@
-import { useCallback } from 'react'
+import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
+import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { GitLabMRUpdate, GitLabWorkItem } from '../../../../shared/gitlab-types'
+import type { GitLabMRUpdate, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import {
   formatGitLabLabelDraft,
   normalizeGitLabLabels,
   parseGitLabLabelDraft,
   showGitLabMutationError
-} from '../gitlab-item-dialog-parts'
+} from './gitlab-item-dialog-parts'
 import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+
+function withoutLabels(labels: readonly string[], excluded: readonly string[]): string[] {
+  const excludedKeys = new Set(excluded.map((label) => label.toLowerCase()))
+  return labels.filter((label) => !excludedKeys.has(label.trim().toLowerCase()))
+}
 
 export function useGitLabDetailsEditing(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
-  state: GitLabItemDialogState
+  state: GitLabItemDialogState,
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     bodyDraft,
+    claimDetailsOwner,
     details,
     labelDraft,
     labelOptions,
@@ -34,18 +44,30 @@ export function useGitLabDetailsEditing(
     setTitleDraft,
     titleDraft
   } = state
+  // Why: the form keeps its drafts across rereads, so only the values it opened with show what the user changed.
+  const editStartRef = useRef<{
+    title: string
+    body: string
+    labels: string[]
+    unconfirmedUpdates: GitLabMRUpdate
+  } | null>(null)
   const loadGitLabLabelOptions = useCallback(async (): Promise<void> => {
     if (!repoSelector || labelOptions !== null || labelOptionsLoading) {
       return
     }
     setLabelOptionsLoading(true)
+    const ownsResult = claimDetailsOwner()
     try {
-      const labels = await window.api.gl.listLabels(repoSelector)
-      if (mountedRef.current) {
+      // Opened by the user's Edit click, so it may start the repo's stopped WSL distro.
+      const labels = await gitLabApiFor(repoSelector).listLabels({
+        ...repoSelector,
+        wakeWslDistro: true
+      })
+      if (ownsResult()) {
         setLabelOptions(normalizeGitLabLabels(labels))
       }
     } catch {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setLabelOptions([])
       }
     } finally {
@@ -54,6 +76,7 @@ export function useGitLabDetailsEditing(
       }
     }
   }, [
+    claimDetailsOwner,
     labelOptions,
     labelOptionsLoading,
     mountedRef,
@@ -66,9 +89,12 @@ export function useGitLabDetailsEditing(
     if (!item || !details || item.type !== 'mr') {
       return
     }
-    setTitleDraft(details.item.title || item.title)
+    const title = details.item.title || item.title
+    const labels = normalizeGitLabLabels(details.item.labels ?? item.labels)
+    editStartRef.current = { title, body: details.body, labels, unconfirmedUpdates: {} }
+    setTitleDraft(title)
     setBodyDraft(details.body)
-    setLabelDraft(formatGitLabLabelDraft(details.item.labels ?? item.labels))
+    setLabelDraft(formatGitLabLabelDraft(labels))
     setEditingDetails(true)
     void loadGitLabLabelOptions()
   }, [
@@ -89,12 +115,10 @@ export function useGitLabDetailsEditing(
   }, [setBodyDraft, setEditingDetails, setLabelDraft, setTitleDraft])
 
   const handleSaveDetails = useCallback(async (): Promise<void> => {
-    if (!item || !details || !repoSelector || item.type !== 'mr') {
+    const editStart = editStartRef.current
+    if (!item || !details || !editStart || !repoSelector || item.type !== 'mr') {
       return
     }
-    const currentTitle = details.item.title || item.title
-    const currentBody = details.body
-    const currentLabels = normalizeGitLabLabels(details.item.labels ?? item.labels)
     const nextTitle = titleDraft.trim()
     const nextBody = bodyDraft
     const nextLabels = parseGitLabLabelDraft(labelDraft)
@@ -103,15 +127,22 @@ export function useGitLabDetailsEditing(
       return
     }
 
-    const currentLabelKeys = new Set(currentLabels.map((label) => label.toLowerCase()))
-    const nextLabelKeys = new Set(nextLabels.map((label) => label.toLowerCase()))
-    const addLabels = nextLabels.filter((label) => !currentLabelKeys.has(label.toLowerCase()))
-    const removeLabels = currentLabels.filter((label) => !nextLabelKeys.has(label.toLowerCase()))
+    // Why: a failed save may still have landed, so what it changed is sent again, even when undone since.
+    const { unconfirmedUpdates } = editStart
+    const retriedLabels = [
+      ...(unconfirmedUpdates.addLabels ?? []),
+      ...(unconfirmedUpdates.removeLabels ?? [])
+    ]
+    const addLabels = withoutLabels(nextLabels, withoutLabels(editStart.labels, retriedLabels))
+    const removeLabels = withoutLabels(
+      normalizeGitLabLabels([...editStart.labels, ...retriedLabels]),
+      nextLabels
+    )
     const updates: GitLabMRUpdate = {}
-    if (nextTitle !== currentTitle) {
+    if (nextTitle !== editStart.title || unconfirmedUpdates.title !== undefined) {
       updates.title = nextTitle
     }
-    if (nextBody !== currentBody) {
+    if (nextBody !== editStart.body || unconfirmedUpdates.body !== undefined) {
       updates.body = nextBody
     }
     if (addLabels.length > 0) {
@@ -126,16 +157,30 @@ export function useGitLabDetailsEditing(
     }
 
     setDetailsSaving(true)
+    editStart.unconfirmedUpdates = updates
+    const ownsResult = claimDetailsOwner()
     try {
-      const res = await window.api.gl.updateMR({ ...repoSelector, iid: item.number, updates })
+      const res = await gitLabApiFor(repoSelector).updateMR({
+        ...repoSelector,
+        iid: item.number,
+        projectRef: item.projectRef,
+        updates
+      })
       if (res.ok) {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           setDetails((current) =>
             current
               ? {
                   ...current,
-                  body: nextBody,
-                  item: { ...current.item, title: nextTitle, labels: nextLabels }
+                  body: updates.body ?? current.body,
+                  item: {
+                    ...current.item,
+                    title: updates.title ?? current.item.title,
+                    labels: normalizeGitLabLabels([
+                      ...withoutLabels(current.item.labels ?? item.labels, removeLabels),
+                      ...addLabels
+                    ])
+                  }
                 }
               : current
           )
@@ -149,24 +194,31 @@ export function useGitLabDetailsEditing(
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         }
       } else if (mountedRef.current) {
-        toast.error(res.error)
+        toast.error(codeHostErrorText(res))
       }
     } catch (error) {
       if (mountedRef.current) {
         showGitLabMutationError(error)
       }
     } finally {
-      if (mountedRef.current) {
+      onItemChanged()
+      // Only while this item is still shown: a switched-to item keeps its own read and busy state.
+      if (ownsResult()) {
         setDetailsSaving(false)
+        // Why: a failed response doesn't prove the host kept the old details; reread (drafts stay) on every attempted write.
+        handleRefresh()
       }
     }
   }, [
     bodyDraft,
+    claimDetailsOwner,
     details,
     handleCancelDetailsEdit,
+    handleRefresh,
     item,
     labelDraft,
     mountedRef,
+    onItemChanged,
     repoSelector,
     setBodyDraft,
     setDetails,

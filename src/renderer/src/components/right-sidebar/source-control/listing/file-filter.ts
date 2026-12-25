@@ -1,4 +1,8 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export const SOURCE_CONTROL_FILE_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
@@ -9,12 +13,6 @@ export type SourceControlFileFilterState = {
 
 export type SourceControlPathEntry = {
   path: string
-}
-
-export type SourceControlGroupedPathEntries<T extends SourceControlPathEntry> = {
-  staged: T[]
-  unstaged: T[]
-  untracked: T[]
 }
 
 export function isSourceControlFileFilterQueryTooLarge(
@@ -45,22 +43,6 @@ export function filterSourceControlPathEntries<T extends SourceControlPathEntry>
   if (!filter.normalizedFilter) {
     return entries
   }
-  return entries.filter((entry) => entry.path.toLowerCase().includes(filter.normalizedFilter))
-}
-
-export function filterSourceControlGroupedPathEntries<T extends SourceControlPathEntry>(
-  grouped: SourceControlGroupedPathEntries<T>,
-  filter: SourceControlFileFilterState
-): SourceControlGroupedPathEntries<T> {
-  if (filter.tooLarge) {
-    return { staged: [], unstaged: [], untracked: [] }
-  }
-  if (!filter.normalizedFilter) {
-    return grouped
-  }
-  return {
-    staged: filterSourceControlPathEntries(grouped.staged, filter),
-    unstaged: filterSourceControlPathEntries(grouped.unstaged, filter),
-    untracked: filterSourceControlPathEntries(grouped.untracked, filter)
-  }
+  const query = toComposedSearchQuery(filter.normalizedFilter)
+  return entries.filter((entry) => includesComposedSearchText(entry.path.toLowerCase(), query))
 }

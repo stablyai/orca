@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { codexOpenCodeTokenDays } from '../usage/reporting/token-usage/agent-token-usage'
 import { join } from 'node:path'
 import type {
   CodexUsageBreakdownKind,
@@ -9,20 +9,27 @@ import type {
   CodexUsageSessionRow,
   CodexUsageSnapshot,
   CodexUsageSummary
-} from '../../shared/codex-usage-types'
-import type { AutomationRunUsage } from '../../shared/automations-types'
-import type { Store } from '../persistence'
+} from '../../shared/agent-usage/analytics/codex-usage-types'
+import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
+import type { UsageStoreHost } from '../usage/usage-store-host'
 import type { CodexUsagePersistedState } from './types'
-import type { AutomationUsageLookupInput } from './codex-automation-run-attribution'
+import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
+import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
+import { dailyRowsOn } from '../usage/reporting/range-query/usage-scope-filters'
+import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import { CODEX_USAGE_SCHEMA_VERSION, codexUsageProvider } from './codex-usage-provider'
 import { resolveCodexAutomationRunUsage } from './codex-automation-run-attribution'
 import { buildRecentSessions } from './codex-usage-session-rows'
-import { buildBreakdown, buildDaily, buildSummary } from './codex-usage-rollup-projections'
-import { UsageProviderStoreLifecycle } from '../usage/usage-provider-store-lifecycle'
+import {
+  buildBreakdown,
+  buildDaily,
+  buildSummary,
+  priceCodexDailyRows
+} from './codex-usage-rollup-projections'
+import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
+import { splitUsageCacheFileViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 
 const SCHEMA_VERSION = CODEX_USAGE_SCHEMA_VERSION
-
-let _codexUsageFile: string | null = null
 
 function getDefaultState(): CodexUsagePersistedState {
   return {
@@ -42,12 +49,7 @@ function getDefaultState(): CodexUsagePersistedState {
 
 export function normalizePersistedState(state: CodexUsagePersistedState): CodexUsagePersistedState {
   if (state.schemaVersion !== SCHEMA_VERSION) {
-    // Why: Orca-scoped Codex projections now depend on locationModelBreakdown.
-    // Reusing an older cache would silently serve wrong model/session rows
-    // until the next forced rescan, so schema changes must invalidate stale
-    // persisted analytics instead of best-effort patching partial data.
-    // Preserve scanState.enabled so existing users keep tracking on across
-    // schema bumps; the next refresh will repopulate the analytics.
+    // Rebuild incompatible projections while preserving the user's tracking preference.
     const defaults = getDefaultState()
     return {
       ...defaults,
@@ -66,31 +68,25 @@ export function normalizePersistedState(state: CodexUsagePersistedState): CodexU
   }
 }
 
-export function initCodexUsagePath(): void {
-  _codexUsageFile = join(app.getPath('userData'), 'orca-codex-usage.json')
-}
-
-function getCodexUsageFile(): string {
-  if (!_codexUsageFile) {
-    _codexUsageFile = join(app.getPath('userData'), 'orca-codex-usage.json')
-  }
-  return _codexUsageFile
-}
-
 export class CodexUsageStore extends UsageProviderStoreLifecycle<
   'processedFiles',
   CodexUsagePersistedState,
   'hasAnyCodexData'
 > {
-  constructor(store: Pick<Store, 'getRepos' | 'getAllWorktreeMeta'>) {
-    super(store, {
+  constructor(host: UsageStoreHost) {
+    super(host, {
+      tokenUsage: {
+        provider: 'codex',
+        selectDays: (state) => codexOpenCodeTokenDays(state.dailyAggregates)
+      },
       logTag: '[codex-usage]',
-      resolveCacheFile: getCodexUsageFile,
+      resolveCacheFile: () => join(host.userDataPath, 'orca-codex-usage.json'),
       createDefaultState: getDefaultState,
       normalizeState: normalizePersistedState,
       sourceKey: 'processedFiles',
       dataPresenceKey: 'hasAnyCodexData',
-      scan: codexUsageProvider.scan
+      scan: codexUsageProvider.scan,
+      splitCacheFile: splitUsageCacheFileViaWorker
     })
   }
 
@@ -112,6 +108,19 @@ export class CodexUsageStore extends UsageProviderStoreLifecycle<
   async getSummary(scope: CodexUsageScope, range: CodexUsageRange): Promise<CodexUsageSummary> {
     await this.refresh(false)
     return buildSummary(this.state, scope, range)
+  }
+
+  /** Today's spend for the status bar: reads only today's day-sorted rows, never sessions. */
+  async getTodayTotals(): Promise<UsageTodayTotals | null> {
+    await this.refresh(false)
+    // Tracking may turn off while the refresh scan runs.
+    if (!this.state.scanState.enabled) {
+      return null
+    }
+    const day = formatLocalDay(new Date())
+    const rows = dailyRowsOn(this.state.dailyAggregates, day)
+    const tokens = rows.reduce((sum, row) => sum + row.totalTokens, 0)
+    return { day, tokens, ...priceCodexDailyRows(rows) }
   }
 
   async getDaily(scope: CodexUsageScope, range: CodexUsageRange): Promise<CodexUsageDailyPoint[]> {
@@ -137,10 +146,12 @@ export class CodexUsageStore extends UsageProviderStoreLifecycle<
     return buildRecentSessions(this.state, scope, range, limit)
   }
 
-  async getAutomationRunUsage(input: AutomationUsageLookupInput): Promise<AutomationRunUsage> {
+  async getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage> {
+    await this.whenLoaded()
     return resolveCodexAutomationRunUsage(input, {
       getState: () => this.state,
-      refresh: (force) => this.refresh(force)
+      refresh: (force) => this.refresh(force),
+      isScanning: () => this.getScanState().isScanning
     })
   }
 }

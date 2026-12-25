@@ -1,36 +1,23 @@
 import type { LinearProjectSummary } from '../../../../../shared/linear/project-types'
-import type {
-  LinearFetchOptions,
-  LinearSlice,
-  LinearSliceGet,
-  LinearSliceSet
-} from './linear-slice-contract'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/integration-credential-errors'
-import { linearListCustomViewProjects } from '@/runtime/runtime-linear-project-client'
+import { readThroughLinearCache } from './linear-cache-read-through'
+import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
+import { linearListCustomViewProjects } from '@/runtime/linear/runtime-linear-project-client'
 import {
   collectionWithWorkspaceError,
   emptyLinearCollection,
-  evictStaleEntries,
-  isFresh,
-  linearCollectionCacheKey,
-  looksLikeAuthError,
-  shouldRefreshStatusAfterRead
+  linearCollectionCacheKey
 } from './linear-cache'
+import { inflightCustomViewProjectRequests } from './linear-slice-request-state'
 import {
-  getLinearCacheGeneration,
-  getLinearMutationGeneration,
-  inflightCustomViewProjectRequests,
-  type InflightLinearCollectionRequest
-} from './linear-slice-request-state'
-import {
-  canWriteLinearReadResult,
   getLinearReadScope,
+  linearReadWriteGuard,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearCustomViewProjectActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'listLinearCustomViewProjects'> {
   return {
     listLinearCustomViewProjects: async (
@@ -40,98 +27,34 @@ export function createLinearCustomViewProjectActions(
       options?: LinearFetchOptions
     ) => {
       const scope = getLinearReadScope(get().settings, options?.sourceContext)
-      const { contextKey } = scope
       const cacheKey = scopedLinearCacheKey(
         scope,
         linearCollectionCacheKey(workspaceId, 'custom-view-projects', viewId, limit)
       )
-      const cached = get().linearCustomViewProjectCache[cacheKey]
-      if (!options?.force && isFresh(cached)) {
-        return cached.data ?? emptyLinearCollection<LinearProjectSummary>()
-      }
-
-      const inflight = inflightCustomViewProjectRequests.get(cacheKey)
-      if (
-        inflight &&
-        inflight.contextKey === contextKey &&
-        inflight.mutationGeneration === getLinearMutationGeneration() &&
-        (!options?.force || inflight.force)
-      ) {
-        return inflight.promise
-      }
-
-      let entry: InflightLinearCollectionRequest<LinearProjectSummary>
-      const requestCacheGeneration = getLinearCacheGeneration()
-      const requestMutationGeneration = getLinearMutationGeneration()
-      const promise = linearListCustomViewProjects(scope.settings, viewId, limit, workspaceId, {
-        force: options?.force
+      return readThroughLinearCache({
+        get,
+        action: 'listLinearCustomViewProjects',
+        contextKey: scope.contextKey,
+        cacheKey,
+        workspaceId,
+        force: options?.force,
+        empty: emptyLinearCollection(),
+        inflight: inflightCustomViewProjectRequests,
+        canWrite: linearReadWriteGuard(scope, get),
+        selectCache: (s) => s.linearCustomViewProjectCache,
+        updateCache: (update) =>
+          set((s) => ({ linearCustomViewProjectCache: update(s.linearCustomViewProjectCache) })),
+        fetch: () =>
+          linearListCustomViewProjects(scope.settings, viewId, limit, workspaceId, {
+            force: options?.force
+          }),
+        onError: (error, cached) =>
+          collectionWithWorkspaceError(
+            cached?.data ?? emptyLinearCollection<LinearProjectSummary>(),
+            workspaceId,
+            error
+          )
       })
-        .then((result) => {
-          if (
-            inflightCustomViewProjectRequests.get(cacheKey) === entry &&
-            canWriteLinearReadResult(
-              contextKey,
-              requestCacheGeneration,
-              requestMutationGeneration,
-              get().settings,
-              scope.explicitSource
-            )
-          ) {
-            set((s) => ({
-              linearCustomViewProjectCache: evictStaleEntries({
-                ...s.linearCustomViewProjectCache,
-                [cacheKey]: { data: result, fetchedAt: Date.now() }
-              })
-            }))
-          }
-          return result
-        })
-        .catch((error) => {
-          console.warn('[linear] listLinearCustomViewProjects failed:', error)
-          if (
-            (isIntegrationCredentialDecryptionError(error) || looksLikeAuthError(error)) &&
-            canWriteLinearReadResult(
-              contextKey,
-              requestCacheGeneration,
-              requestMutationGeneration,
-              get().settings,
-              scope.explicitSource
-            )
-          ) {
-            void get().checkLinearConnection(true)
-          }
-          const fallback =
-            get().linearCustomViewProjectCache[cacheKey]?.data ??
-            emptyLinearCollection<LinearProjectSummary>()
-          return collectionWithWorkspaceError(fallback, workspaceId, error)
-        })
-        .finally(() => {
-          if (inflightCustomViewProjectRequests.get(cacheKey) === entry) {
-            inflightCustomViewProjectRequests.delete(cacheKey)
-          }
-          if (
-            shouldRefreshStatusAfterRead(workspaceId, get().linearStatus) &&
-            canWriteLinearReadResult(
-              contextKey,
-              requestCacheGeneration,
-              requestMutationGeneration,
-              get().settings,
-              scope.explicitSource
-            )
-          ) {
-            void get().checkLinearConnection(true)
-          }
-        })
-
-      entry = {
-        promise,
-        force: Boolean(options?.force),
-        generation: requestCacheGeneration,
-        contextKey,
-        mutationGeneration: requestMutationGeneration
-      }
-      inflightCustomViewProjectRequests.set(cacheKey, entry)
-      return promise
     }
   }
 }

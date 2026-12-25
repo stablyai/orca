@@ -1,30 +1,62 @@
-import { clearPaneCacheState } from '../../../shared/agent-hook-listener/listener-state'
-import { parsePaneKey } from '../../../shared/stable-pane-id'
+import {
+  clearPaneCacheState,
+  clearPaneProcessCacheState,
+  clearPaneStatusCacheState
+} from '../../../shared/agent-hook-listener/listener-state'
 import { AgentHookServerAuthorityAliases } from './server-authority-aliases'
-import type {
-  EnrichedAgentHookEventPayload,
-  RetiredPaneAlias,
-  RetiredPaneFence
-} from './server-types'
+import type { EnrichedAgentHookEventPayload } from './server-types'
 
 export abstract class AgentHookServerAuthorityFences extends AgentHookServerAuthorityAliases {
-  // Why: retirement fences a pane and every alias of it, then deletes those aliases.
-  retirePaneAuthority(paneKey: string): void {
-    const ownerPaneKey = this.resolvePaneKeyAlias(paneKey)
-    const paneKeys = new Set([paneKey, ownerPaneKey])
-    const retiredAliases: RetiredPaneAlias[] = []
-    let aliasChanged = false
-    for (const [physicalPaneKey, entry] of this.legacyPaneKeyAliases) {
-      if (physicalPaneKey === paneKey || entry.stablePaneKey === ownerPaneKey) {
-        this.legacyPaneKeyAliases.delete(physicalPaneKey)
-        retiredAliases.push({ physicalPaneKey, entry })
-        paneKeys.add(physicalPaneKey)
-        paneKeys.add(entry.stablePaneKey)
-        aliasChanged = true
-      }
+  protected revokeProcessAuthority(
+    paneKey: string,
+    retirementId?: string
+  ): {
+    paneKeys: Set<string>
+    authorityChanged: boolean
+  } {
+    const { paneKeys, aliasChanged } = this.paneFences.retire(paneKey, retirementId)
+    const authorityChanged = this.launchAuthority.revokeRestored(paneKeys)
+    for (const key of paneKeys) {
+      this.paneFences.closePane(key)
+      this.paneGate.restartTokens.delete(key)
+      this.launchAuthority.observed.delete(key)
+      this.observations.forget(key)
     }
-    this.recordRetiredPaneFence(paneKeys, retiredAliases)
-    const authorityChanged = this.revokeHydratedAuthorityForPaneKeys(paneKeys)
+    if (aliasChanged) {
+      this.paneKeyAliases.notifyPersistence()
+    }
+    return { paneKeys, authorityChanged }
+  }
+
+  protected clearPaneProcessState(paneKey: string): void {
+    this.modelWaits.dropPane(paneKey)
+    this.clearAssistantMessageRetry(paneKey)
+    this.clearTranscriptPoll(paneKey)
+    clearPaneProcessCacheState(this.state, paneKey)
+    this.rowTiming.forgetPane(paneKey)
+    this.runtimeObservedStatusPaneKeys.delete(paneKey)
+    this.launchAuthority.observed.delete(paneKey)
+    this.promptSentTelemetry.forget(paneKey)
+    this.paneGate.restartTokens.delete(paneKey)
+    this.programStatusFacets.delete(paneKey)
+    this.hookSilenceRechecks.cancel(paneKey)
+    this.programStatusFacetRepublishes.cancel(paneKey)
+  }
+
+  protected clearRevokedPaneState(paneKey: string): void {
+    const hadStatus = this.state.lastStatusByPaneKey.has(paneKey)
+    this.tmuxStatus.clearPane(paneKey)
+    this.clearPaneProcessState(paneKey)
+    clearPaneStatusCacheState(this.state, paneKey)
+    if (hadStatus) {
+      this.statusPersistence.schedule()
+      this.notifyStatusChangeListeners()
+      this.subscribers.emitPaneCleared({ paneKey })
+    }
+  }
+
+  retirePaneAuthority(paneKey: string, retirementId?: string): void {
+    const { paneKeys, authorityChanged } = this.revokeProcessAuthority(paneKey, retirementId)
     const retiredRows = [...paneKeys].flatMap((key) => {
       const row = this.state.lastStatusByPaneKey.get(key) as
         | EnrichedAgentHookEventPayload
@@ -33,85 +65,42 @@ export abstract class AgentHookServerAuthorityFences extends AgentHookServerAuth
     })
     const hadStatus = retiredRows.length > 0
     for (const key of paneKeys) {
-      this.markPaneClosedForAgentStatus(key)
-      this.restartedStatusLaunchTokenHashByPaneKey.delete(key)
-      this.clearAssistantMessageRetry(key)
-      this.clearCodexSubagentPoll(key)
-      clearPaneCacheState(this.state, key)
-      this.activeHookTurnCompletedAtByPaneKey.delete(key)
-      this.runtimeObservedStatusPaneKeys.delete(key)
-      this.currentAuthorityObservations.delete(key)
-      this.promptSentDedupeByPaneKey.delete(key)
-      this.observations.forget(key)
-    }
-    if (aliasChanged) {
-      this.notifyPaneKeyAliasPersistenceListener()
+      this.tmuxStatus.clearPane(key)
+      this.clearPaneProcessState(key)
+      clearPaneStatusCacheState(this.state, key)
     }
     for (const row of retiredRows) {
       this.commitStatusRowMutation(row, undefined)
     }
     if (hadStatus || authorityChanged) {
-      this.scheduleStatusPersist()
+      this.statusPersistence.schedule()
       this.notifyStatusChangeListeners()
     }
   }
 
-  // Why: retirement fences a pane and every alias of it, then deletes those aliases.
-  // Lifting only the key we are handed strands the rest — a detached pane's process
-  // keeps posting the key it launched under, so it would stay suppressed forever with
-  // the fence apparently lifted. Replay the recorded fence instead: same key set, same
-  // aliases. Keys and aliases belonging to a closed tab are skipped, so the stronger
-  // claim survives and a live process is never routed back into a closed tab.
-  protected restoreRetiredPaneFence(fence: RetiredPaneFence): void {
-    let aliasChanged = false
-    for (const { physicalPaneKey, entry } of fence.aliases) {
-      if (
-        this.isClosedAgentStatusTabForPaneKey(physicalPaneKey) ||
-        this.isClosedAgentStatusTabForPaneKey(entry.stablePaneKey) ||
-        // Why: the pane was rebound in the meantime; the newer alias is the truth.
-        this.legacyPaneKeyAliases.has(physicalPaneKey)
-      ) {
-        continue
-      }
-      this.legacyPaneKeyAliases.set(physicalPaneKey, entry)
-      aliasChanged = true
-    }
-    for (const key of fence.paneKeys) {
-      if (this.retiredPaneFencesByKey.get(key) === fence) {
-        this.retiredPaneFencesByKey.delete(key)
-      }
-    }
-    if (aliasChanged) {
-      this.boundPaneKeyAliases()
-      this.notifyPaneKeyAliasPersistenceListener()
-    }
+  restorePaneAuthority(paneKey: string): boolean {
+    return this.paneFences.restorePane(paneKey)
   }
 
-  restorePaneAuthority(paneKey: string): boolean {
-    const ownerPaneKey = this.resolvePaneKeyAlias(paneKey)
-    if (this.isClosedAgentStatusTabForPaneKey(ownerPaneKey)) {
+  /** A retired pane whose tab is open still hears the program running in it: its live report,
+   *  then any report while that program's row stands. In-band reports arrive in byte order, so
+   *  the fence that keeps the ended run's hooks out stays up. */
+  protected admitProgramToRetiredPane(paneKey: string, liveReport: boolean): boolean {
+    const ownerPaneKey = this.paneKeyAliases.resolve(paneKey)
+    if (!this.paneFences.isPaneClosed(ownerPaneKey) || this.paneFences.isShut(ownerPaneKey)) {
       return false
     }
-    // Why: retirement is a claim that a pane is gone. Re-attaching a live PTY to that
-    // exact pane disproves the claim at the moment it stops being true, so the fence
-    // lifts here instead of waiting for the agent to speak again — an agent re-attached
-    // mid-turn or left idle would otherwise stay suppressed for the rest of its life
-    // (STA-4114). A closed *tab* is a separate, stronger claim and is left standing.
-    const fence =
-      this.retiredPaneFencesByKey.get(paneKey) ?? this.retiredPaneFencesByKey.get(ownerPaneKey)
-    let restored = false
-    for (const key of new Set([paneKey, ownerPaneKey, ...(fence?.paneKeys ?? [])])) {
-      if (this.isClosedAgentStatusTabForPaneKey(key)) {
-        continue
-      }
-      if (this.closedAgentStatusPaneKeys.delete(key)) {
-        restored = true
-      }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this server stores enriched accepted rows in the listener's base-typed cache.
+    const row = this.state.lastStatusByPaneKey.get(ownerPaneKey) as
+      | EnrichedAgentHookEventPayload
+      | undefined
+    if (row && !row.providerSessionOnly && row.observation?.origin === 'osc') {
+      return true
     }
-    if (fence) {
-      this.restoreRetiredPaneFence(fence)
+    if (liveReport) {
+      this.observations.rebind(ownerPaneKey)
     }
-    return restored
+    return liveReport
   }
 
   clearPaneKeyAliasesForPty(
@@ -122,7 +111,7 @@ export abstract class AgentHookServerAuthorityFences extends AgentHookServerAuth
     let statusChanged = false
     const clearedStatusPaneKeys = new Set<string>()
     const clearedStatusRows = new Map<string, EnrichedAgentHookEventPayload>()
-    for (const [legacyPaneKey, entry] of this.legacyPaneKeyAliases) {
+    for (const [legacyPaneKey, entry] of this.paneKeyAliases) {
       if (entry.ptyId !== ptyId) {
         continue
       }
@@ -132,14 +121,14 @@ export abstract class AgentHookServerAuthorityFences extends AgentHookServerAuth
       if (shouldClearStablePaneKey) {
         revokedPaneKeys.add(entry.stablePaneKey)
       }
-      if (this.revokeHydratedAuthorityForPaneKeys(revokedPaneKeys)) {
+      if (this.launchAuthority.revokeRestored(revokedPaneKeys)) {
         statusChanged = true
       }
-      this.legacyPaneKeyAliases.delete(legacyPaneKey)
+      this.paneKeyAliases.delete(legacyPaneKey)
       clearPaneCacheState(this.state, legacyPaneKey)
-      this.activeHookTurnCompletedAtByPaneKey.delete(legacyPaneKey)
-      this.currentAuthorityObservations.delete(legacyPaneKey)
-      this.promptSentDedupeByPaneKey.delete(legacyPaneKey)
+      this.rowTiming.forgetTurn(legacyPaneKey)
+      this.launchAuthority.observed.delete(legacyPaneKey)
+      this.promptSentTelemetry.forget(legacyPaneKey)
       if (shouldClearStablePaneKey && this.state.lastStatusByPaneKey.has(entry.stablePaneKey)) {
         statusChanged = true
         clearedStatusPaneKeys.add(entry.stablePaneKey)
@@ -149,66 +138,27 @@ export abstract class AgentHookServerAuthorityFences extends AgentHookServerAuth
         )
       }
       if (shouldClearStablePaneKey) {
-        // Why: hydrated rows live under the stable key; if this PTY dies before ptyPaneKey rebuilds, alias cleanup is the only evictor.
+        // Hydrated PTYs may lack ptyPaneKey; alias cleanup must evict their stable rows.
         clearPaneCacheState(this.state, entry.stablePaneKey)
-        this.activeHookTurnCompletedAtByPaneKey.delete(entry.stablePaneKey)
+        this.rowTiming.forgetTurn(entry.stablePaneKey)
         this.runtimeObservedStatusPaneKeys.delete(entry.stablePaneKey)
-        this.currentAuthorityObservations.delete(entry.stablePaneKey)
-        this.promptSentDedupeByPaneKey.delete(entry.stablePaneKey)
+        this.launchAuthority.observed.delete(entry.stablePaneKey)
+        this.promptSentTelemetry.forget(entry.stablePaneKey)
       }
       aliasChanged = true
     }
     if (aliasChanged) {
-      this.notifyPaneKeyAliasPersistenceListener()
+      this.paneKeyAliases.notifyPersistence()
     }
     for (const row of clearedStatusRows.values()) {
       this.commitStatusRowMutation(row, undefined)
     }
     if (statusChanged) {
-      this.scheduleStatusPersist()
+      this.statusPersistence.schedule()
       this.notifyStatusChangeListeners()
       for (const paneKey of clearedStatusPaneKeys) {
-        this.emitPaneStatusCleared({ paneKey })
+        this.subscribers.emitPaneCleared({ paneKey })
       }
     }
-  }
-
-  protected resolvePaneKeyAlias(paneKey: string): string {
-    return this.legacyPaneKeyAliases.get(paneKey)?.stablePaneKey ?? paneKey
-  }
-
-  protected revokeHydratedAuthorityForPaneKeys(paneKeys: ReadonlySet<string>): boolean {
-    let changed = false
-    for (const commitment of this.hydratedAuthorityCommitments) {
-      if (
-        paneKeys.has(commitment.paneKey) ||
-        paneKeys.has(this.resolvePaneKeyAlias(commitment.paneKey))
-      ) {
-        this.revokedHydratedAuthorityCommitments.add(commitment)
-        changed = true
-      }
-    }
-    for (const paneKey of paneKeys) {
-      const resolvedPaneKey = this.resolvePaneKeyAlias(paneKey)
-      changed = this.hydratedLaunchTokenHashByPaneKey.delete(paneKey) || changed
-      changed = this.hydratedLaunchTokenHashByPaneKey.delete(resolvedPaneKey) || changed
-      changed = this.persistedAuthorityCommitmentsByPaneKey.delete(paneKey) || changed
-      changed = this.persistedAuthorityCommitmentsByPaneKey.delete(resolvedPaneKey) || changed
-    }
-    return changed
-  }
-
-  protected normalizeHookBodyPaneKeyAlias(body: unknown): unknown {
-    if (typeof body !== 'object' || body === null) {
-      return body
-    }
-    const record = body as Record<string, unknown>
-    const rawPaneKey = typeof record.paneKey === 'string' ? record.paneKey.trim() : ''
-    const stablePaneKey = this.legacyPaneKeyAliases.get(rawPaneKey)?.stablePaneKey
-    if (!stablePaneKey) {
-      return body
-    }
-    // Why: detached shells keep posting the immutable physical pane key; normalize pane and tab identity to the current owner.
-    return { ...record, paneKey: stablePaneKey, tabId: parsePaneKey(stablePaneKey)?.tabId }
   }
 }

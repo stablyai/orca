@@ -1,15 +1,45 @@
-import { paneHasStateClaims } from '../../../shared/agent-hook-listener/listener-state'
-import type { AgentStatusCacheIdentity } from '../../../shared/agent-status-types'
+import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
+import { AgentHookServerPaneSleep } from './server-pane-sleep'
+import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
+import {
+  admitLegacyAgentStatus,
+  clearPaneCacheState,
+  deleteLegacyAgentStatus
+} from '../../../shared/agent-hook-listener/listener-state'
+import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
+import {
+  ALL_EXECUTION_HOSTS_SCOPE,
+  parseExecutionHostId,
+  type ExecutionHostScope
+} from '../../../shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '../../../shared/worktree/id'
+import { isLocalHookConnectionId } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { discardCodexPaneOwner } from '../../../shared/agent-hook-listener/providers/codex/codex-pane-transcript-retirement'
 import type { EnrichedAgentHookEventPayload } from './server-types'
-import { AgentHookServerAuthorityFences } from './server-authority-fences'
 
-export abstract class AgentHookServerCleanup extends AgentHookServerAuthorityFences {
-  /** The resume-identity remnant of a dropped row: a `providerSessionOnly` entry carries no state
-   *  claim — it cannot gate a pane `working` — so it survives teardowns that end the pane's live
-   *  claims. Returns null when the row has no resumable session to keep. */
+import { endedPresenceOf } from './agent-exit-evidence'
+import { outlivesPaneCommand } from './pane-agent-identity'
+
+export type EndedProcessReconciliationOptions = {
+  endedPresence?: AgentProcessPresence
+  /** The pane's shell is back: a process-less owner ended. 'proven' when the host's process
+   *  table found the shell alone, not only a command mark standing. */
+  confirmedExit?: boolean | 'proven'
+  /** Keep resume identity when the pane survives the agent. */
+  preserveResumeIdentity?: boolean
+  /** One pane's identity, already read while its row stayed unchanged. */
+  known?: { paneKey: string; identity: ReturnType<AgentHookServerCleanup['paneAgentIdentity']> }
+}
+
+export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
+  /** Resume identity survives teardown without claiming live work. */
   protected toRetainedProviderSessionRow(
-    entry: EnrichedAgentHookEventPayload | null | undefined
+    row: EnrichedAgentHookEventPayload | null | undefined
   ): EnrichedAgentHookEventPayload | null {
+    // An ended attach proves nothing about the pane's next program: it must be proven again.
+    const entry = row?.attachedFrom
+      ? { ...row, executionHost: undefined, ...row.attachedFrom, attachedFrom: undefined }
+      : row
     if (
       !entry?.providerSession ||
       !entry.payload.agentType ||
@@ -17,15 +47,14 @@ export abstract class AgentHookServerCleanup extends AgentHookServerAuthorityFen
     ) {
       return null
     }
-    const { launchToken: _launchToken, ...resumeIdentity } = entry
+    const { launchToken: _launchToken, paneSleep: _paneSleep, ...resumeIdentity } = entry
     return { ...resumeIdentity, providerSessionOnly: true, retainedForLiveness: true }
   }
 
-  /** Drop only the status row (user dismissal); do NOT wipe prompt/tool caches since the pane's agent may still be alive. Use clearPaneState for PTY-teardown. */
+  /** Dismiss the row while preserving the live agent's caches; PTY teardown uses clearPaneState. */
   dropStatusEntry(
     paneKey: string,
-    /** Defaults to true: a dismissed pane can still be resumed in place. A structured session has
-     *  no pane to resume into and its record store owns resume identity, so it passes false. */
+    /** Structured sessions store resume identity elsewhere and opt out. */
     options?: { preserveResumeIdentity?: boolean }
   ): void {
     const deleted = this.deleteStatusEntry(paneKey, { preserveAuthority: true })
@@ -35,116 +64,149 @@ export abstract class AgentHookServerCleanup extends AgentHookServerAuthorityFen
     const retained =
       options?.preserveResumeIdentity === false ? null : this.toRetainedProviderSessionRow(deleted)
     if (retained) {
-      this.state.lastStatusByPaneKey.set(deleted.paneKey, retained)
+      admitLegacyAgentStatus(
+        this.state,
+        'main-status-cleanup',
+        retained,
+        AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+      )
     }
     this.commitStatusRowMutation(deleted, retained)
-    this.scheduleStatusPersist()
+    this.statusPersistence.schedule()
     this.notifyStatusChangeListeners()
-    this.emitStatusDropped(deleted.paneKey)
+    this.subscribers.drops.emit(deleted.paneKey)
   }
 
-  /** Evict a UI-cleared status only if no newer status has replaced it. */
-  dropPersistedStatusEntry(identity: AgentStatusCacheIdentity): boolean {
-    return this.dropPersistedStatusEntries([identity]).length > 0
-  }
-
-  /** Batch form: one persist and one listener notification for the whole set. Returns the
-   *  pane keys that were actually evicted. */
-  dropPersistedStatusEntries(identities: readonly AgentStatusCacheIdentity[]): string[] {
-    const evicted: string[] = []
-    for (const identity of identities) {
-      const resolvedPaneKey = this.resolvePaneKeyAlias(identity.paneKey)
-      const existing = this.state.lastStatusByPaneKey.get(resolvedPaneKey) as
-        | EnrichedAgentHookEventPayload
-        | undefined
-      // Why: stateStartedAt pins the turn; the renderer's updatedAt is stamped at or after this
-      // receivedAt (runtime-sync and recovery paths use Date.now()/capturedAt), so a strictly
-      // newer cached event is the only replacement worth protecting.
-      if (
-        !existing ||
-        existing.stateStartedAt !== identity.stateStartedAt ||
-        existing.receivedAt > identity.receivedAt
-      ) {
-        continue
-      }
-      const deleted = this.deleteStatusEntry(resolvedPaneKey, { preserveAuthority: true })
-      if (!deleted) {
-        continue
-      }
-      const retained = this.toRetainedProviderSessionRow(deleted)
-      if (retained) {
-        this.state.lastStatusByPaneKey.set(deleted.paneKey, retained)
-      }
-      this.commitStatusRowMutation(deleted, retained)
-      evicted.push(deleted.paneKey)
-    }
-    if (evicted.length === 0) {
-      return evicted
-    }
-    this.scheduleStatusPersist()
-    this.notifyStatusChangeListeners()
-    for (const paneKey of evicted) {
-      this.emitStatusDropped(paneKey)
-    }
-    return evicted
-  }
-
-  /** Retire panes whose owning process is certifiably dead.
-   *
-   *  The ordinary teardown already does this: every attributable PTY exit reaches
-   *  `clearProviderPtyState`, which resolves the pane key and calls `clearPaneState`. But that
-   *  resolution depends on the spawn-time `ptyPaneKey` mapping, which a restored/reattached PTY may
-   *  never rebuild — so those panes keep a `working` row and its latches for good, with no hook left
-   *  to retire them. This is the same operation reached from the runtime's own pane-key knowledge,
-   *  so a dead pane is cleaned up identically however its keys were resolved. */
-  reconcileEndedProcessForPaneKeys(
+  /** Reconcile dead panes whose restored PTYs may never rebuild the spawn-time ptyPaneKey mapping. */
+  protected reconcileEndedProcess(
     paneKeys: Iterable<string>,
-    options?: {
-      /** The pane's PTY outlived its agent (a confirmed shell foreground), so the session can still
-       *  be resumed in place — keep the `providerSessionOnly` remnant the paired `agentStatus:drop`
-       *  minted for exactly this case. A certified PTY exit passes nothing: there is no pane left to
-       *  resume into, and dropping it matches what `clearProviderPtyState` already does. */
-      preserveResumeIdentity?: boolean
-    }
-  ): number {
-    // A certified PTY exit passes no resume identity; a surviving shell may opt into the remnant.
+    options: EndedProcessReconciliationOptions | undefined,
+    clearPane: (paneKey: string) => void
+  ): { cleared: number; untouched: string[] } {
+    const untouched: string[] = []
     let cleared = 0
     for (const paneKey of paneKeys) {
-      const resolvedPaneKey = this.resolvePaneKeyAlias(paneKey)
-      if (!this.hasLiveClaimsForPaneKey(resolvedPaneKey)) {
+      const resolvedPaneKey = this.paneKeyAliases.resolve(paneKey)
+      if (this.preservesStoppingAgent(resolvedPaneKey)) {
+        untouched.push(resolvedPaneKey)
         continue
       }
-      const retained = options?.preserveResumeIdentity
-        ? this.toRetainedProviderSessionRow(
-            this.state.lastStatusByPaneKey.get(resolvedPaneKey) as
-              | EnrichedAgentHookEventPayload
-              | undefined
-          )
-        : null
       const previous = this.state.lastStatusByPaneKey.get(resolvedPaneKey) as
         | EnrichedAgentHookEventPayload
         | undefined
-      this.clearPaneState(resolvedPaneKey, { emitStatusRowMutation: false })
+      let identity =
+        options?.known?.paneKey === resolvedPaneKey ? options.known.identity : undefined
+      const identityOf = () =>
+        identity === undefined ? (identity = this.paneAgentIdentity(resolvedPaneKey)) : identity
+      const endedPresence =
+        options?.endedPresence ??
+        // A process the presence probe reaches gets its exit from the probe, not a possibly newer
+        // row (WSL/SSH have no probe, so their mark stands); a shared server (tmux, OpenCode)
+        // outlives the command that finished at the pane's shell.
+        (options?.confirmedExit &&
+        (!previous?.agentPresence?.process || previous.connectionId !== null) &&
+        !outlivesPaneCommand(identityOf())
+          ? previous
+            ? endedPresenceOf(previous)
+            : { agent: identityOf()?.status.agentType ?? 'unknown', ended: true }
+          : undefined)
+      const recorded = endedPresence
+        ? this.recordPaneAgentExit(
+            paneKey,
+            endedPresence,
+            identityOf()?.status,
+            !previous?.attachedFrom
+          )
+        : undefined
+      if (!this.hasLiveClaimsForPaneKey(resolvedPaneKey)) {
+        untouched.push(resolvedPaneKey)
+        continue
+      }
+      const resumeRow = options?.preserveResumeIdentity
+        ? this.toRetainedProviderSessionRow(previous)
+        : null
+      const retained = resumeRow && recorded ? { ...resumeRow, agentPresence: recorded } : resumeRow
+      clearPane(resolvedPaneKey)
       if (retained) {
-        this.state.lastStatusByPaneKey.set(resolvedPaneKey, retained)
-        this.scheduleStatusPersist()
+        admitLegacyAgentStatus(
+          this.state,
+          'main-status-cleanup',
+          retained,
+          AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+        )
+        this.statusPersistence.schedule()
         this.notifyStatusChangeListeners()
       }
       this.commitStatusRowMutation(previous, retained)
       cleared += 1
     }
-    return cleared
+    return { cleared, untouched }
   }
 
-  /** Anything a dead pane could still be asserting: a row, or a latch that would re-gate one through
-   *  `resolveClaudePaneState` on the pane's next event even after the row reads `done`. The list
-   *  itself lives beside `clearPaneCacheState`, so adding a latch cannot leave this behind in a
-   *  different file. */
-  protected hasLiveClaimsForPaneKey(paneKey: string): boolean {
-    return paneHasStateClaims(this.state, paneKey)
+  dropStatusEntriesForRemovedWorktree(worktreeId: string, host?: ExecutionHostScope): void {
+    const parsed = host === ALL_EXECUTION_HOSTS_SCOPE ? null : parseExecutionHostId(host ?? 'local')
+    // Runtime hosts own separate status stores.
+    if (host !== ALL_EXECUTION_HOSTS_SCOPE && (!parsed || parsed.kind === 'runtime')) {
+      return
+    }
+    const ownedByRemoved = (claim: { connectionId: string | null; worktreeId?: string }): boolean =>
+      worktreeIdsEqual(physicalWorkspaceOf(claim.worktreeId ?? ''), worktreeId) &&
+      (!parsed ||
+        (parsed.kind === 'ssh'
+          ? claim.connectionId === parsed.targetId
+          : isLocalHookConnectionId(claim.connectionId)))
+    this.launchAuthority.revokeRestoredWhere(ownedByRemoved)
+    const paneKeys = new Set<string>()
+    for (const claim of [
+      ...this.state.lastStatusByPaneKey.values(),
+      ...this.launchAuthority.commitments.values()
+    ]) {
+      if (ownedByRemoved(claim)) {
+        paneKeys.add(claim.paneKey)
+      }
+    }
+    for (const paneKey of paneKeys) {
+      const row = this.state.lastStatusByPaneKey.get(paneKey)
+      const commitment = this.launchAuthority.commitments.get(paneKey)
+      if (row && ownedByRemoved(row) && commitment && !ownedByRemoved(commitment)) {
+        // A tokenless repaint cannot prove a foreign launch exited; retain it behind its token fence.
+        const observation = this.launchAuthority.observed.get(paneKey)
+        const deleted = this.deleteStatusEntry(paneKey, { preserveAuthority: true })
+        clearPaneCacheState(this.state, paneKey)
+        if (observation && !ownedByRemoved(observation)) {
+          this.launchAuthority.observed.set(paneKey, observation)
+        }
+        this.paneGate.restartTokens.set(paneKey, {
+          hash: commitment.launchTokenHash,
+          allowRetainedOwner: true
+        })
+        this.observations.forget(paneKey)
+        this.commitStatusRowMutation(deleted, undefined)
+        this.statusPersistence.schedule()
+        this.notifyStatusChangeListeners()
+        this.subscribers.emitPaneCleared({ paneKey })
+        continue
+      }
+      const occupant = row ?? commitment
+      if (occupant && !ownedByRemoved(occupant)) {
+        if (commitment && ownedByRemoved(commitment)) {
+          this.launchAuthority.forgetCommitment(paneKey)
+          this.statusPersistence.schedule()
+        }
+        const observation = this.launchAuthority.observed.get(paneKey)
+        if (observation && ownedByRemoved(observation)) {
+          this.launchAuthority.observed.delete(paneKey)
+        }
+        continue
+      }
+      // Fence the pane; another host may still own the same tab ID.
+      this.retirePaneAuthority(paneKey)
+      if (row) {
+        this.subscribers.emitPaneCleared({ paneKey })
+      }
+    }
   }
 
-  /** Clear statuses proven to belong to one lost SSH transport. */
   clearStatusEntriesForConnection(connectionId: string): void {
     const normalizedConnectionId = connectionId.trim()
     if (normalizedConnectionId.length === 0) {
@@ -159,38 +221,37 @@ export abstract class AgentHookServerCleanup extends AgentHookServerAuthorityFen
     for (const [paneKey, rawEntry] of this.state.lastStatusByPaneKey) {
       const entry = rawEntry as EnrichedAgentHookEventPayload
       // Why: unstamped rows can't be attributed to one host; leave them for normal pane teardown.
-      if (entry.connectionId !== normalizedConnectionId) {
+      if (entry.paneSleep || entry.connectionId !== normalizedConnectionId) {
         continue
       }
       const deleted = this.deleteStatusEntry(paneKey, { preserveAuthority: true })
       if (deleted) {
         statusChanged = true
         this.commitStatusRowMutation(deleted, undefined)
+        this.state.claudeClearSessionByPaneKey.delete(paneKey)
         if (deleted.payload.agentType === 'codex') {
-          // Why: a replacement remote process may reuse the pane; don't merge it with the lost connection's children.
-          this.state.codexSubagentRosterByPaneKey.delete(paneKey)
-          this.state.codexLeadStateByPaneKey.delete(paneKey)
+          discardCodexPaneOwner(this.state, paneKey)
         } else if (deleted.payload.agentType === 'claude') {
           this.state.claudeSubagentRosterByPaneKey.delete(paneKey)
           this.state.claudeLeadStateByPaneKey.delete(paneKey)
-          this.state.claudeRunningNonAgentTaskPaneKeys.delete(paneKey)
+          this.state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
           this.state.claudeActiveSessionCronPaneKeys.delete(paneKey)
+          this.state.claudeLaunchedBackgroundTasksByPaneKey.delete(paneKey)
           this.state.claudeSessionOwnerByPaneKey.delete(paneKey)
         }
       }
     }
-    for (const [paneKey, evidence] of this.currentAuthorityObservations) {
+    for (const [paneKey, evidence] of this.launchAuthority.observed) {
       if (evidence.connectionId === normalizedConnectionId) {
-        this.currentAuthorityObservations.delete(paneKey)
+        this.launchAuthority.observed.delete(paneKey)
       }
     }
     if (statusChanged) {
-      // Why: persist/notify once — one disconnect can own many panes.
-      this.scheduleStatusPersist()
+      this.statusPersistence.schedule()
       this.notifyStatusChangeListeners()
     }
-    // Why: always send the cutoff even with no matched entry — another host may have overwritten this pane's row.
-    this.emitPaneStatusCleared({
+    // Send the cutoff even with no matched row; another host may have overwritten it.
+    this.subscribers.emitPaneCleared({
       transient: true,
       connectionId: normalizedConnectionId,
       clearedAt
@@ -201,25 +262,24 @@ export abstract class AgentHookServerCleanup extends AgentHookServerAuthorityFen
     paneKey: string,
     options?: { preserveAuthority?: boolean }
   ): EnrichedAgentHookEventPayload | null {
-    const resolvedPaneKey = this.resolvePaneKeyAlias(paneKey)
+    const resolvedPaneKey = this.paneKeyAliases.resolve(paneKey)
     const existing = this.state.lastStatusByPaneKey.get(resolvedPaneKey) as
       | EnrichedAgentHookEventPayload
       | undefined
     if (!existing) {
-      return null
+      return this.tmuxStatus.deleteSelected(resolvedPaneKey) ?? null
     }
-    this.state.lastStatusByPaneKey.delete(resolvedPaneKey)
-    this.activeHookTurnCompletedAtByPaneKey.delete(resolvedPaneKey)
+    deleteLegacyAgentStatus(this.state, resolvedPaneKey)
+    this.rowTiming.forgetTurn(resolvedPaneKey)
     if (!options?.preserveAuthority) {
-      this.hydratedLaunchTokenHashByPaneKey.delete(resolvedPaneKey)
-      this.persistedAuthorityCommitmentsByPaneKey.delete(resolvedPaneKey)
+      this.launchAuthority.forgetCommitment(resolvedPaneKey)
     }
     this.clearAssistantMessageRetry(resolvedPaneKey)
-    this.clearCodexSubagentPoll(resolvedPaneKey)
+    this.clearTranscriptPoll(resolvedPaneKey)
     this.runtimeObservedStatusPaneKeys.delete(resolvedPaneKey)
-    this.currentAuthorityObservations.delete(resolvedPaneKey)
+    this.launchAuthority.observed.delete(resolvedPaneKey)
     if (existing.payload.state === 'done') {
-      this.promptSentDedupeByPaneKey.delete(resolvedPaneKey)
+      this.promptSentTelemetry.forget(resolvedPaneKey)
     }
     return existing
   }

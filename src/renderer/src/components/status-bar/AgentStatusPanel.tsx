@@ -1,12 +1,13 @@
-import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { SettingsSegmentedControl } from '@/components/settings/SettingsFormControls'
+import { Separator } from '@/components/ui/separator'
+import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
+import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
+import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { translate } from '@/i18n/i18n'
-import { ClaudeIcon, OpenAIIcon } from './icons'
-import { formatTimeAgo } from './tooltip'
-import type { StatusBarUsageMode } from '../../../../shared/status-bar-usage-mode'
-import type { AgentHealthProvider, AgentHealthSnapshot } from '../../../../shared/agent-health'
+import { ClaudeIcon, OpenAIIcon } from './accounts/provider-icons'
+import { formatTimeAgo } from './usage/provider-usage-labels'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
+import type { AgentHealthProvider, AgentHealthSnapshot } from '#shared/agent-accounts/agent-health'
 import type {
   AgentProviderReadiness,
   AgentReadinessReason,
@@ -14,7 +15,6 @@ import type {
 } from './agent-readiness'
 import { getAgentHealthSnapshot, getProviderConnectionState } from './agent-health-presentation'
 import { AgentHealthRows } from './AgentHealthRows'
-import type { AgentUpdateUiState } from './use-agent-health'
 
 export function agentReadinessStateLabel(state: AgentReadinessState): string {
   switch (state) {
@@ -114,7 +114,7 @@ export function agentReadinessDotClass(state: AgentReadinessState): string {
       return 'bg-status-success'
     case 'checking':
     case 'degraded':
-      return 'bg-status-warning'
+      return 'bg-status-warning-text'
     case 'action-required':
       return 'bg-destructive'
     case 'unavailable':
@@ -129,7 +129,7 @@ export function agentReadinessToneClass(state: AgentReadinessState): string {
       return 'text-status-success'
     case 'checking':
     case 'degraded':
-      return 'text-status-warning'
+      return 'text-status-warning-text'
     case 'action-required':
       return 'text-destructive'
     case 'unavailable':
@@ -162,17 +162,15 @@ function ProviderReadinessRows({
   mode,
   healthSnapshots,
   healthPendingProviders,
-  updateStates,
   onCheckAgent,
-  onUpdateAgent
+  updateTarget
 }: {
   provider: AgentProviderReadiness
   mode: StatusBarUsageMode
   healthSnapshots: readonly AgentHealthSnapshot[]
   healthPendingProviders: Partial<Record<AgentHealthProvider, boolean>>
-  updateStates: Partial<Record<AgentHealthProvider, AgentUpdateUiState>>
   onCheckAgent: (provider: AgentHealthProvider) => void
-  onUpdateAgent: (provider: AgentHealthProvider) => void
+  updateTarget: AgentDetectionTarget | null
 }): React.JSX.Element {
   const healthSnapshot = getAgentHealthSnapshot(healthSnapshots, provider.provider)
   const healthPending = healthPendingProviders[provider.provider] === true
@@ -198,15 +196,15 @@ function ProviderReadinessRows({
           <span className={`size-1.5 rounded-full ${agentReadinessDotClass(connectionState)}`} />
           {agentReadinessStateLabel(connectionState)}
         </span>
+        {updateTarget && provider.installed === true ? (
+          <AgentCliUpdateButton detectionTarget={updateTarget} agent={provider.provider} />
+        ) : null}
       </div>
       <AgentHealthRows
         snapshot={healthSnapshot}
-        connectionState={connectionState}
         pending={healthPending}
         mode={mode}
-        updateState={updateStates[provider.provider]}
-        onCheck={onCheckAgent}
-        onUpdate={onUpdateAgent}
+        onCheck={() => onCheckAgent(provider.provider)}
       />
       <div className="pb-2">
         {accounts.map((account) => {
@@ -252,52 +250,34 @@ export function AgentStatusPanel({
   providers,
   healthSnapshots,
   healthPendingProviders,
-  updateStates,
   mode,
   ownerLabel,
-  isRefreshing,
   loadError,
   onModeChange,
-  onRefresh,
   onCheckAgent,
-  onUpdateAgent,
-  onManageAccounts
+  onManageAccounts,
+  updateTarget
 }: {
   providers: AgentProviderReadiness[]
   healthSnapshots: readonly AgentHealthSnapshot[]
   healthPendingProviders: Partial<Record<AgentHealthProvider, boolean>>
-  updateStates: Partial<Record<AgentHealthProvider, AgentUpdateUiState>>
   mode: StatusBarUsageMode
   ownerLabel: string
-  isRefreshing: boolean
   loadError: boolean
   onModeChange: (mode: StatusBarUsageMode) => void
-  onRefresh: () => void
   onCheckAgent: (provider: AgentHealthProvider) => void
-  onUpdateAgent: (provider: AgentHealthProvider) => void
   onManageAccounts: () => void
+  updateTarget: AgentDetectionTarget | null
 }): React.JSX.Element {
   return (
-    <div className="w-[360px] text-xs">
-      <div className="flex items-center justify-between px-3.5 pb-2 pt-3">
+    <div className="text-xs">
+      <div className="px-3.5 pb-2 pt-3">
         <div className="min-w-0">
           <div className="text-[13px] font-semibold text-foreground">
             {translate('auto.components.status.bar.AgentStatusPanel.title', 'Agent status')}
           </div>
           <div className="truncate text-[10px] text-muted-foreground">{ownerLabel}</div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={onRefresh}
-          aria-label={translate(
-            'auto.components.status.bar.AgentStatusPanel.refresh',
-            'Refresh agent status'
-          )}
-        >
-          <RefreshCw className={`size-3 ${isRefreshing ? 'animate-spin' : ''}`} />
-        </Button>
       </div>
       <div className="px-3.5 pb-2.5">
         <SettingsSegmentedControl<StatusBarUsageMode>
@@ -343,16 +323,17 @@ export function AgentStatusPanel({
             mode={mode}
             healthSnapshots={healthSnapshots}
             healthPendingProviders={healthPendingProviders}
-            updateStates={updateStates}
             onCheckAgent={onCheckAgent}
-            onUpdateAgent={onUpdateAgent}
+            updateTarget={updateTarget}
           />
         ))}
       </div>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onManageAccounts} className="w-full cursor-pointer">
-        {translate('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-      </DropdownMenuItem>
+      <Separator />
+      <div className="px-3.5 py-2">
+        <Button type="button" variant="ghost" size="xs" onClick={onManageAccounts}>
+          {translate('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+        </Button>
+      </div>
     </div>
   )
 }

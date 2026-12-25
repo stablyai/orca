@@ -1,0 +1,129 @@
+import {
+  projectGroupHookOwner,
+  projectGroupHookTrustKey
+} from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import {
+  approvedOrcaHookContentHashes,
+  isOrcaHookRepoTrusted
+} from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { AppState } from '@/store/types'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import type { SetupDecision } from '../../../../../../shared/worktree/create-types'
+import type { ApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
+import { ensureHooksApproved } from '../../../../runtime/repo-hooks/ensure-hooks-confirmed'
+import { settleComposerSubmit } from '../composer-submit-cancellation'
+import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { SetupHooksCreateSource } from '../../../../../../shared/worktree/setup-hooks-create-source'
+
+export async function confirmWorkspaceSetupDecision<T extends SetupDecision | undefined>(
+  stateOrGetter: AppState | (() => AppState),
+  repoId: string,
+  decision: T,
+  ownerHostId: ExecutionHostId | undefined,
+  isCancelled: () => boolean,
+  signal?: AbortSignal,
+  createSource?: SetupHooksCreateSource,
+  context: 'workspace' | 'vm' = 'workspace',
+  preinspectedHooks?: OrcaHooks | null
+): Promise<
+  | ({ setupDecision: T | 'skip' | 'run'; trustDecision?: 'run' | 'skip' } & ApprovedSetupHashes)
+  | 'cancelled'
+> {
+  if (decision === 'skip') {
+    return isCancelled() || signal?.aborted ? 'cancelled' : { setupDecision: decision }
+  }
+  const trust = await settleComposerSubmit(
+    ensureHooksApproved(
+      stateOrGetter,
+      repoId,
+      'setup',
+      ownerHostId,
+      undefined,
+      isCancelled,
+      signal,
+      createSource,
+      context,
+      undefined,
+      preinspectedHooks
+    ),
+    isCancelled
+  )
+  if (trust.status === 'cancelled' || signal?.aborted || trust.value.skipReason === 'cancelled') {
+    return 'cancelled'
+  }
+  const { decision: trustDecision, approvedContentHash, approvedContentHashes } = trust.value
+  const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
+  if (
+    (trust.value.projectSetupApproved || trust.value.skipReason === 'inspection-failed') &&
+    context === 'workspace' &&
+    !isWebClientLocation() &&
+    (!ownerHostId || ownerHostId === 'local') &&
+    state.repos.some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === 'local') &&
+    (trust.value.projectSetupApproved ||
+      isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId))
+  ) {
+    // Send no approval. The bundled host checks committed trust against the created workspace.
+    const hashes = approvedOrcaHookContentHashes(state.trustedOrcaHooks, repoId, 'setup')
+    // Leave issue commands to their own inspection and consent check.
+    return { setupDecision: hashes.length ? decision : 'skip' }
+  }
+  if (
+    trustDecision !== 'run' ||
+    (approvedContentHash === undefined && !approvedContentHashes?.length)
+  ) {
+    return {
+      setupDecision:
+        trustDecision === 'skip'
+          ? 'skip'
+          : explicitFolderRunUnderRepoTrust(state, repoId, ownerHostId, decision),
+      trustDecision
+    }
+  }
+  // The host runs shared setup only if the created branch's content hashes to one of these.
+  const approvedSetupHashes = (approvedContentHashes ?? []).filter(
+    (hash) => hash !== approvedContentHash
+  )
+  return {
+    setupDecision: decision,
+    trustDecision,
+    ...(approvedContentHash !== undefined ? { approvedSetupHash: approvedContentHash } : {}),
+    ...(approvedSetupHashes.length > 0 ? { approvedSetupHashes } : {})
+  }
+}
+
+/**
+ * Whole-project trust carries no content hash, and a folder host skips unhashed shared setup as an
+ * older client's. Say "run" outright where the project's policy would run it anyway.
+ */
+function explicitFolderRunUnderRepoTrust<T extends SetupDecision | undefined>(
+  state: AppState,
+  repoId: string,
+  ownerHostId: ExecutionHostId | undefined,
+  decision: T
+): T | 'run' {
+  if (decision !== undefined && decision !== 'inherit') {
+    return decision
+  }
+  const group = state.projectGroups.find(
+    (entry) =>
+      projectGroupHookTrustKey(entry) === repoId &&
+      (!ownerHostId || getRepoExecutionHostId(entry) === ownerHostId)
+  )
+  const repo =
+    (group ? projectGroupHookOwner(group) : null) ??
+    state.repos.find(
+      (candidate) =>
+        candidate.id === repoId &&
+        (!ownerHostId || getRepoExecutionHostId(candidate) === ownerHostId)
+    )
+  return repo &&
+    isFolderRepo(repo) &&
+    (repo.hookSettings?.setupRunPolicy ?? 'run-by-default') === 'run-by-default'
+    ? 'run'
+    : decision
+}

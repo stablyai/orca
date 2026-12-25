@@ -1,24 +1,50 @@
-import type { DispatchContextRow } from '../../types'
+import type { DispatchContextRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
-import { parsePaneKey } from '../../../../../shared/stable-pane-id'
-import { CURRENT_CONTRACT_VERSION } from '../contract-constants'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { generateId } from '../generated-id'
 import { paneKeyMatchSuffix } from '../pane-key-match'
 import { claimDispatchContextRow } from '../dispatch-row-writer'
 import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
-import { taskNotFoundError, taskNotStartableError } from '../../task-dispatch-refusal'
+import {
+  taskNotFoundError,
+  taskNotStartableError
+} from '../../coordinator/dispatch/task-dispatch-refusal'
+import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
+import { assertTakesNewWork } from '../worker-terminal/worker-terminal-transfer'
+import {
+  DISPATCH_LINK_COLUMNS,
+  DISPATCH_LINK_JOINS,
+  DISPATCH_LINKS_CREATED_BY_PANES_SQL,
+  DISPATCH_LINKS_CREATED_BY_SESSIONS_SQL,
+  REMOTE_DISPATCH_LINK_COLUMNS,
+  REMOTE_DISPATCH_LINK_JOINS,
+  dispatchLinkRows,
+  type DispatchCreatorLink
+} from './dispatch-links-by-id'
+import { retireRemotePlacement } from '../remote-owned/remote-placement-hold'
+import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import {
+  DISPATCHES_CREATED_BY_ANY_SQL,
+  listDispatchesCreatedByAny,
+  type CreatedDispatch
+} from './dispatches-created-by-any-read'
+
+export { DISPATCHES_CREATED_BY_ANY_SQL, listDispatchesCreatedByAny, type CreatedDispatch }
 
 export function createDispatchContext(
   this: OrchestrationDb,
   params: {
     taskId: string
     assigneeHandle: string
-    // Why: pane key is the remint-stable identity behind the handle — lets worker_done ownership survive handle reissue.
+    // Pane identity survives handle reissue, preserving worker_done authority.
     assigneePaneKey?: string
     launchTokenHash?: string
     processIncarnation?: string
+    /** The assignee's serialized host scope, matching its worker-terminal custody row. */
+    hostScope?: string | null
     /** Who is dispatching, for nesting depth. Required so a new caller must decide. */
     creator: DispatchCreator
     maxDepth: number
@@ -38,16 +64,9 @@ export function createDispatchContext(
     )
   }
 
-  // Why: lock on pane identity too, so a reminted handle can't open a second concurrent dispatch on the same pane.
-  const existing = this.findActiveDispatchForAssignee(assigneeHandle, assigneePaneKey)
+  assertTakesNewWork(this, params, taskId)
 
-  if (existing) {
-    throw new Error(
-      `Terminal ${assigneeHandle} already has an active dispatch (${existing.id} for task ${existing.task_id})`
-    )
-  }
-
-  // Carry forward failure_count so the circuit breaker accumulates across retries for the same task.
+  // Accumulate failure_count across task retries.
   const prior = this.db
     .prepare('SELECT MAX(failure_count) as max_failures FROM dispatch_contexts WHERE task_id = ?')
     .get(taskId) as { max_failures: number | null } | undefined
@@ -65,6 +84,10 @@ export function createDispatchContext(
       launchTokenHash: launchTokenHash ?? null,
       assigneeHandle,
       assigneePaneKey: assigneePaneKey ?? null,
+      assigneeOrcaSessionId: dispatchAssigneeOrcaSessionId({
+        handle: assigneeHandle,
+        processIncarnation
+      }),
       processIncarnation: processIncarnation ?? null,
       creatorDispatchId,
       ...recordedCreatorIdentity(params.creator),
@@ -81,8 +104,7 @@ export function createDispatchContext(
           `Terminal ${assigneeHandle} already has an active dispatch (${occupied.id} for task ${occupied.task_id})`
         )
       }
-      // Why: the atomic claim lost to a concurrent status change; report it with the same
-      // typed receipt as the precheck so the loser can recover instead of reading runtime_error.
+      // Return the same typed rejection for a lost atomic claim as for a failed precheck.
       const message = `Task ${taskId} is ${current?.status ?? 'missing'}; only ready tasks can be dispatched`
       throw current
         ? taskNotStartableError(this, message, current)
@@ -94,11 +116,17 @@ export function createDispatchContext(
       from: 'ready',
       to: 'dispatched'
     })
-    const dispatch = this.db
-      .prepare('SELECT * FROM dispatch_contexts WHERE id = ?')
-      .get(id) as DispatchContextRow
+    // The Task runs here now; an earlier attempt on a paired server no longer speaks for it.
+    retireRemotePlacement(this, taskId)
+    const row = this.db
+      .prepare(`SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE id = ?`)
+      .get(id)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation; the row was just claimed in this savepoint.
+    const dispatch = row as DispatchContextRow
     this.db.exec('RELEASE create_dispatch_context')
     this.hasAnyDispatchContextsCache = true
+    this.workerDockSources?.rememberDispatch(dispatch)
+    this.workerDockSources?.changedDispatch(dispatch.id)
     return dispatch
   } catch (error) {
     this.db.exec('ROLLBACK TO create_dispatch_context')
@@ -111,18 +139,91 @@ export function getDispatchContext(
   this: OrchestrationDb,
   taskId: string
 ): DispatchContextRow | undefined {
-  return this.db
-    .prepare('SELECT * FROM dispatch_contexts WHERE task_id = ? ORDER BY rowid DESC LIMIT 1')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every column of DispatchContextRow.
+  const row = this.db
+    .prepare(
+      `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE task_id = ? ORDER BY rowid DESC LIMIT 1`
+    )
     .get(taskId) as DispatchContextRow | undefined
+  this.workerDockSources?.rememberDispatch(row)
+  return row
 }
 
 export function getDispatchContextById(
   this: OrchestrationDb,
   dispatchId: string
 ): DispatchContextRow | undefined {
-  return this.db.prepare('SELECT * FROM dispatch_contexts WHERE id = ?').get(dispatchId) as
-    | DispatchContextRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
+  const row = this.db
+    .prepare(`SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE id = ?`)
+    .get(dispatchId) as DispatchContextRow | undefined
+  this.workerDockSources?.rememberDispatch(row)
+  return row
+}
+
+/** The newest Dispatches a chat created, by the Orca session id it is addressed by. */
+export function listDispatchIdsCreatedBySession(
+  this: OrchestrationDb,
+  orcaSessionId: string,
+  limit: number
+): string[] {
+  const rows = this.db
+    .prepare(
+      'SELECT id FROM dispatch_contexts WHERE creator_orca_session_id = ? ORDER BY rowid DESC LIMIT ?'
+    )
+    .all(orcaSessionId, limit)
+  return rows.flatMap((row) =>
+    typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string'
+      ? [row.id]
+      : []
+  )
+}
+
+// UNION ALL avoids 4 temp B-tree sorts across all joined columns; pane branches skip rows already matched by session.
+export const DISPATCH_LINKS_CREATED_BY_ANY_SQL = `
+  SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
+  WHERE d.creator_orca_session_id IN (SELECT value FROM json_each(?1))
+  UNION ALL
+  SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
+  WHERE d.creator_pane_key IN (SELECT value FROM json_each(?2))
+    AND (d.creator_orca_session_id IS NULL OR d.creator_orca_session_id NOT IN (SELECT value FROM json_each(?1)))
+  UNION ALL
+  SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
+  WHERE rd.creator_orca_session_id IN (SELECT value FROM json_each(?1))
+  UNION ALL
+  SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
+  WHERE rd.creator_pane_key IN (SELECT value FROM json_each(?2))
+    AND (rd.creator_orca_session_id IS NULL OR rd.creator_orca_session_id NOT IN (SELECT value FROM json_each(?1)))`
+
+/** Every Dispatch these chats or panes created, of any age, here or on a paired server that runs it
+ *  as its own, with only the columns that place it. */
+export function listDispatchLinksCreatedByAny(
+  this: OrchestrationDb,
+  creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
+): DispatchCreatorLink[] {
+  const hasSessions = creators.orcaSessionIds.length > 0
+  const hasPanes = creators.paneKeys.length > 0
+  if (!hasSessions && !hasPanes) {
+    return []
+  }
+  const rows = !hasPanes
+    ? this.db
+        .prepare(DISPATCH_LINKS_CREATED_BY_SESSIONS_SQL)
+        .all(JSON.stringify(creators.orcaSessionIds))
+    : !hasSessions
+      ? this.db.prepare(DISPATCH_LINKS_CREATED_BY_PANES_SQL).all(JSON.stringify(creators.paneKeys))
+      : this.db
+          .prepare(DISPATCH_LINKS_CREATED_BY_ANY_SQL)
+          .all(JSON.stringify(creators.orcaSessionIds), JSON.stringify(creators.paneKeys))
+  const seen = new Set<string>()
+  const unique: DispatchCreatorLink[] = []
+  for (const link of dispatchLinkRows(rows)) {
+    if (!seen.has(link.id)) {
+      seen.add(link.id)
+      unique.push(link)
+    }
+  }
+  return unique
 }
 
 export function commitDispatchLaunchTokenHash(
@@ -160,6 +261,9 @@ export type DispatchContextStoreMethods = {
   createDispatchContext: typeof createDispatchContext
   getDispatchContext: typeof getDispatchContext
   getDispatchContextById: typeof getDispatchContextById
+  listDispatchIdsCreatedBySession: typeof listDispatchIdsCreatedBySession
+  listDispatchesCreatedByAny: typeof listDispatchesCreatedByAny
+  listDispatchLinksCreatedByAny: typeof listDispatchLinksCreatedByAny
   commitDispatchLaunchTokenHash: typeof commitDispatchLaunchTokenHash
 }
 
@@ -168,6 +272,9 @@ export function attachDispatchContextStore(ctor: { prototype: object }): void {
     createDispatchContext,
     getDispatchContext,
     getDispatchContextById,
+    listDispatchIdsCreatedBySession,
+    listDispatchesCreatedByAny,
+    listDispatchLinksCreatedByAny,
     commitDispatchLaunchTokenHash
   })
 }

@@ -1,0 +1,64 @@
+import { useCallback } from 'react'
+import type { BeginExternalPaneDrag } from '@/lib/pane-manager/pane-manager-types'
+import { useAppStore } from '../../../../store/index'
+import { detachTerminalPaneToTab, type TerminalPaneNewTabTarget } from './terminal-pane-tab-detach'
+import { beginTerminalPaneTabDrag } from './terminal-pane-tab-drag'
+import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
+
+/** Moving a pane out to a new tab: by dragging it onto a tab strip, or for another client. */
+export function useTerminalPaneTabDetachActions(controller: TerminalPaneBindingController) {
+  const { managerRef, paneCwdRef, paneTransportsRef, persistLayoutSnapshot, tabId, worktreeId } =
+    controller
+  const detachPaneToNewTab = useCallback(
+    (sourcePaneId: number, target: TerminalPaneNewTabTarget) => {
+      const sourceTransport = paneTransportsRef.current.get(sourcePaneId)
+      const livePtyId = sourceTransport?.getPtyId() ?? null
+      const sourcePaneCwd = paneCwdRef.current.get(sourcePaneId)
+      return detachTerminalPaneToTab({
+        livePtyId,
+        getStore: useAppStore.getState,
+        manager: managerRef.current,
+        persistLayoutSnapshot,
+        sourcePaneId,
+        ...(sourcePaneCwd ? { sourcePaneCwd } : {}),
+        sourceConnectPending: sourceTransport?.isConnectPending?.() ?? false,
+        sourceTabId: tabId,
+        targetGroupId: target.groupId,
+        targetIndex: target.index,
+        ...(target.targetTabId ? { targetTabId: target.targetTabId } : {}),
+        worktreeId
+      })
+    },
+    [persistLayoutSnapshot, tabId, worktreeId, managerRef, paneCwdRef, paneTransportsRef]
+  )
+  const beginExternalPaneDrag = useCallback<BeginExternalPaneDrag>(
+    (sourcePaneId, refresh) => {
+      const manager = managerRef.current
+      const leafId = manager?.getLeafId(sourcePaneId)
+      if (!manager || !leafId) {
+        return null
+      }
+      const pty = () => paneTransportsRef.current.get(sourcePaneId)?.getPtyId() ?? null
+      const ptyId = pty()
+      return beginTerminalPaneTabDrag({
+        worktreeId,
+        tabId,
+        leafId,
+        ptyId,
+        refresh,
+        stillAttached: () =>
+          manager === managerRef.current &&
+          manager.getLeafId(sourcePaneId) === leafId &&
+          pty() === ptyId,
+        detach: (groupId, index) => {
+          void detachPaneToNewTab(sourcePaneId, { groupId, index }).catch((error) =>
+            console.warn('[terminal-pane-detach] move failed', error)
+          )
+        }
+      })
+    },
+    [detachPaneToNewTab, managerRef, paneTransportsRef, tabId, worktreeId]
+  )
+
+  return { beginExternalPaneDrag, detachPaneToNewTab }
+}

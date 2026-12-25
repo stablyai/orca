@@ -1,4 +1,4 @@
-import type { AgentHealthSnapshot } from '../../../../shared/agent-health'
+import type { AgentHealthSnapshot } from '#shared/agent-accounts/agent-health'
 import {
   AGENT_READINESS_STATE_PRIORITY,
   type AgentProviderReadiness,
@@ -39,6 +39,12 @@ export function getProviderConnectionState(
     : healthPending
       ? 'checking'
       : 'unknown'
+  if (healthState === 'unknown') {
+    return provider.state
+  }
+  if (provider.state === 'unknown') {
+    return healthState
+  }
   return AGENT_READINESS_STATE_PRIORITY[healthState] >
     AGENT_READINESS_STATE_PRIORITY[provider.state]
     ? healthState

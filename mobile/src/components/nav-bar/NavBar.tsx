@@ -1,0 +1,395 @@
+import { useCallback, useContext, useMemo, useRef, type ReactNode } from 'react'
+import {
+  Animated,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle
+} from 'react-native'
+import { ChevronDown } from 'lucide-react-native'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useWorkingSweep } from '../motion/use-working-motion'
+import { MiddleCutFileName } from '../text/MiddleCutFileName'
+import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
+
+export const NAV_BAR_HEIGHT = 52
+const HAIRLINE_FADE_PX = 12
+/** Puts a trailing icon's edge, not its button's, on the page margin. */
+const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
+
+export type NavBarScrollProps = {
+  ref: (node: unknown) => void
+  onScroll: ReturnType<typeof Animated.event>
+  scrollEventThrottle: number
+}
+
+/** Scroll-only bottom hairline state shared by a sticky header and its scrollable list. */
+export function useNavBarScrollDivider() {
+  const scrollY = useRef(new Animated.Value(0)).current
+  const reset = useCallback(() => {
+    scrollY.setValue(0)
+  }, [scrollY])
+  const onScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: Platform.OS !== 'web'
+      }),
+    [scrollY]
+  )
+  const dividerOpacity = useMemo(
+    () =>
+      scrollY.interpolate({
+        inputRange: [0, HAIRLINE_FADE_PX],
+        outputRange: [0, 1],
+        extrapolate: 'clamp'
+      }),
+    [scrollY]
+  )
+  const ref = useCallback(
+    (node: unknown) => {
+      if (!node) {
+        scrollY.setValue(0)
+      }
+    },
+    [scrollY]
+  )
+  return useMemo(
+    () => ({
+      dividerOpacity,
+      reset,
+      scrollProps: {
+        ref,
+        onScroll,
+        scrollEventThrottle: 16
+      } satisfies NavBarScrollProps
+    }),
+    [dividerOpacity, onScroll, ref, reset]
+  )
+}
+
+type NavBarProps = {
+  /** Usually the back button; a side-panel or close button where a screen has no back. */
+  leading?: ReactNode
+  title?: string
+  /** The title is a file name: a long one is cut in the middle so its extension stays. */
+  fileTitle?: boolean
+  /** Before the title, as a chat's avatar is. */
+  titleLeading?: ReactNode
+  /** One short line under the title: host, workspace, or a status. */
+  subtitle?: ReactNode
+  /** Replaces the title block, e.g. the session title that opens its details card. */
+  center?: ReactNode
+  /** At most two NavBarButtons; anything more belongs in the ⋯ menu. */
+  trailing?: ReactNode
+  /** A switcher or filter row under the title; it shares the bar's band, so the list slides under both. */
+  accessory?: ReactNode
+  style?: StyleProp<ViewStyle>
+  /** On a grouped page (grey under white groups): the bar takes the page's grey, and its buttons a fill that reads on it. */
+  grouped?: boolean
+  /** Hides the static bottom hairline and fades one in from scroll via useNavBarScrollDivider. */
+  dividerOpacity?: Animated.AnimatedInterpolation<number>
+  /** From useRefreshHint: shown data is refreshing in the background. */
+  refreshing?: boolean
+}
+
+// The one top bar: leading button, a centred compact title, and up to two trailing buttons.
+export function NavBar({
+  leading,
+  title,
+  fileTitle = false,
+  titleLeading,
+  subtitle,
+  center,
+  trailing,
+  accessory,
+  style,
+  grouped = false,
+  dividerOpacity,
+  refreshing = false
+}: NavBarProps) {
+  const styles = useThemedStyles(stylesSheet)
+  const onSheet = useContext(NavBarButtonOnSheetContext)
+  return (
+    <NavBarButtonOnSheetContext value={grouped || onSheet}>
+      <View
+        style={[
+          styles.chrome,
+          grouped && styles.chromeGrouped,
+          dividerOpacity && styles.chromeWithoutDivider,
+          style
+        ]}
+      >
+        <View style={styles.bar}>
+          <View style={[styles.side, styles.leading]}>{leading}</View>
+          <View style={styles.center}>
+            {center ?? (
+              <>
+                {title !== undefined && titleLeading ? (
+                  <View style={styles.titleRow}>
+                    {titleLeading}
+                    <Text
+                      style={[styles.title, styles.titleButtonText]}
+                      numberOfLines={1}
+                      accessibilityRole="header"
+                    >
+                      {title}
+                    </Text>
+                  </View>
+                ) : title !== undefined && fileTitle ? (
+                  <NavBarFileTitle title={title} />
+                ) : title !== undefined ? (
+                  <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+                    {title}
+                  </Text>
+                ) : null}
+                {subtitle !== undefined ? (
+                  typeof subtitle === 'string' ? (
+                    <Text style={styles.subtitle} numberOfLines={1}>
+                      {subtitle}
+                    </Text>
+                  ) : (
+                    <View style={styles.subtitleRow}>{subtitle}</View>
+                  )
+                ) : null}
+              </>
+            )}
+          </View>
+          <View style={[styles.side, styles.trailing]}>{trailing}</View>
+        </View>
+        {accessory !== undefined && accessory !== null ? (
+          <View style={styles.accessory}>{accessory}</View>
+        ) : null}
+        {dividerOpacity ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.divider, { opacity: dividerOpacity }]}
+          />
+        ) : null}
+        {refreshing ? <NavBarRefreshLine /> : null}
+      </View>
+    </NavBarButtonOnSheetContext>
+  )
+}
+
+// Sits on its parent's bottom edge so the title, subtitle and accessory never move.
+export function NavBarRefreshLine() {
+  const styles = useThemedStyles(stylesSheet)
+  const reducedMotion = useReduceMotion()
+  const sweep = useWorkingSweep(!reducedMotion)
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.refreshTrack}
+    >
+      <Animated.View
+        ref={sweep.ref}
+        onLayout={sweep.onLayout}
+        style={[styles.refreshSegment, reducedMotion ? styles.refreshSegmentStill : sweep.style]}
+      />
+    </View>
+  )
+}
+
+function NavBarFileTitle({ title }: { title: string }) {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.fileTitle} accessible accessibilityRole="header" accessibilityLabel={title}>
+      <MiddleCutFileName name={title} style={styles.title} />
+    </View>
+  )
+}
+
+/** A title that opens a picker, e.g. the diff screen's file name that opens Jump to file. */
+export function NavBarTitleButton({
+  title,
+  fileTitle = false,
+  subtitle,
+  subtitleLead,
+  onPress,
+  accessibilityLabel
+}: {
+  title: string
+  /** The title is a file name, cut in the middle so its extension stays. */
+  fileTitle?: boolean
+  subtitle?: string
+  /** Before the subtitle and cut first when the line runs long, e.g. a folder before "Unstaged · 3 of 12". */
+  subtitleLead?: string
+  onPress: () => void
+  accessibilityLabel: string
+}) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => [styles.titleButton, pressed && pressedStyle]}
+    >
+      <View style={styles.titleButtonRow}>
+        {fileTitle ? (
+          <View style={styles.titleButtonText}>
+            <MiddleCutFileName name={title} style={styles.title} />
+          </View>
+        ) : (
+          <Text style={[styles.title, styles.titleButtonText]} numberOfLines={1}>
+            {title}
+          </Text>
+        )}
+        <ChevronDown size={14} color={colors.textSecondary} strokeWidth={2.2} />
+      </View>
+      {subtitle !== undefined && subtitleLead ? (
+        <View style={styles.subtitleSplit}>
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {subtitleLead}
+          </Text>
+          <Text style={[styles.subtitle, styles.subtitleKept]} numberOfLines={1}>
+            {` · ${subtitle}`}
+          </Text>
+        </View>
+      ) : subtitle !== undefined ? (
+        <Text style={styles.subtitle} numberOfLines={1}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </Pressable>
+  )
+}
+
+/** Subtitle text for a custom subtitle row, e.g. beside a connection dot. */
+export function NavBarSubtitleText({ children }: { children: ReactNode }) {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <Text style={styles.subtitle} numberOfLines={1}>
+      {children}
+    </Text>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  chrome: {
+    backgroundColor: colors.bgBase,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle
+  },
+  bar: {
+    height: NAV_BAR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: BAR_INSET
+  },
+  accessory: {
+    paddingBottom: spacing.sm
+  },
+  chromeGrouped: {
+    backgroundColor: colors.groupedPage
+  },
+  chromeWithoutDivider: {
+    borderBottomColor: 'transparent'
+  },
+  divider: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -StyleSheet.hairlineWidth,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderSubtle
+  },
+  refreshTrack: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -StyleSheet.hairlineWidth,
+    height: 2,
+    overflow: 'hidden'
+  },
+  refreshSegment: {
+    width: '28%',
+    height: '100%',
+    borderRadius: 1,
+    backgroundColor: colors.textSecondary
+  },
+  refreshSegmentStill: {
+    width: '100%',
+    opacity: 0.45
+  },
+  // Equal sides keep the title centred whatever the buttons on either side; the floor fits two
+  // buttons, so a long title truncates instead of covering them.
+  side: {
+    flex: 1,
+    flexBasis: 0,
+    minWidth: NAV_BAR_BUTTON_SIZE * 2 + spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  // The chevron is narrower than its box, so it moves out as far as its 44 pt target allows; `left` keeps the title centred.
+  leading: {
+    left: spacing.xs - BAR_INSET
+  },
+  trailing: {
+    justifyContent: 'flex-end'
+  },
+  center: {
+    flexShrink: 1,
+    maxWidth: '62%',
+    alignItems: 'center'
+  },
+  title: {
+    ...type.navTitle,
+    color: colors.textPrimary
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    maxWidth: '100%'
+  },
+  subtitleSplit: {
+    flexDirection: 'row',
+    maxWidth: '100%'
+  },
+  subtitleKept: {
+    flexShrink: 0
+  },
+  subtitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minWidth: 0
+  },
+  // A blank subtitle (a host name still loading) keeps its line, so the title never jumps when it arrives.
+  subtitle: {
+    ...type.navSubtitle,
+    minHeight: type.navSubtitle.lineHeight,
+    color: colors.textSecondary,
+    flexShrink: 1
+  },
+  titleButton: {
+    alignItems: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+    maxWidth: '100%'
+  },
+  titleButtonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    maxWidth: '100%'
+  },
+  titleButtonText: {
+    flexShrink: 1
+  },
+  fileTitle: {
+    maxWidth: '100%'
+  }
+}))

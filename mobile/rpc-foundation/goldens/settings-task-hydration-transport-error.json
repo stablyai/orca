@@ -1,47 +1,27 @@
 {
+  "goldenFormatVersion": 6,
   "operation": "settings.task-hydration",
   "family": "settings.task-hydration",
   "namedDeltas": [],
-  "runnerVersion": 1,
-  "baseline": "c6a72169843ececf3a21da370ac50c5c5a4e6462",
-  "lockfileSha256": "788c1234b38a61fc882fca292341fce6690deee9cc6695673b0575cf2c4cf571",
-  "recorderSha256": "2e90933db32efc17d752cf5d506ecdd9ec54ce53ea30ba55021ea3d1bc1d3fb2",
-  "adapterSha256": "fc73116d95985606fe32f22d3f14f434a6d5cd49219416c9fa0f47f971fa6ff0",
-  "scenarioSha256": "d4a2fef3aefb78bdb4aed94fda982124f24a3af3832227654d324735f44aaeeb",
-  "platform": "darwin",
-  "scenarioVersion": 1,
-  "projectionVersion": 2,
-  "goldenFormatVersion": 5,
   "values": {
-    "002ad269dd44": {
-      "name": "showLinearConnect",
-      "value": false
-    },
-    "03f32b62aa80": {
-      "name": "showGitHubProjectViewPicker",
-      "value": false
-    },
-    "068f4fd0ad0c": {
-      "name": "showRepoPicker",
-      "value": false
-    },
-    "090c88478661": {
-      "name": "settings.get#1",
+    "05ccd79ba4af": {
+      "name": "linear.status#1",
+      "ordinal": 38,
       "args": [
         {
           "name": "method",
-          "value": "settings.get"
+          "value": "linear.status"
         },
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "$rpc": "undefined"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -50,90 +30,45 @@
         "startedAt": 0
       }
     },
-    "10aeb294c268": {
-      "name": "settings.get#1",
-      "args": [
-        {
-          "name": "method",
-          "value": "settings.get"
-        },
-        {
-          "name": "params",
-          "value": {
-            "$rpc": "absent"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "settings disconnected",
-          "isRpcDeliveryUnknown": true
-        }
-      }
-    },
-    "12388aa75326": {
-      "name": "projectRowItem",
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "1b3fd2de141f": {
-      "name": "showLinearOrderPicker",
+    "0ebb7f0660a0": {
+      "name": "showLinearTeamPicker",
+      "ordinal": 4,
       "value": false
     },
-    "1e5b32902af7": {
-      "name": "status.get#1",
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"status.get\"}"
-    },
-    "1f7d21cec906": {
+    "15cdb7759e6b": {
       "name": "ui.get#1",
+      "ordinal": 41,
+      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"ui.get\"}"
+    },
+    "1833d0fa5f1d": {
+      "name": "jira.status#1",
+      "ordinal": 34,
       "args": [
         {
           "name": "method",
-          "value": "ui.get"
+          "value": "jira.status"
         },
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "$rpc": "undefined"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
       "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-3",
-          "ok": true,
-          "result": {
-            "ui": {}
-          }
-        }
+        "status": "pending",
+        "startedAt": 0
       }
     },
-    "1f96a2f943c0": {
-      "name": "showGitLabViewPicker",
-      "value": false
-    },
-    "234fabe27913": {
+    "1dfcd3f6163d": {
       "name": "preflight.check#1",
+      "ordinal": 37,
       "args": [
         {
           "name": "method",
@@ -142,13 +77,13 @@
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "$rpc": "undefined"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -157,63 +92,178 @@
         "startedAt": 0
       }
     },
-    "321a59c40cce": {
-      "name": "showProviderPicker",
-      "value": false
-    },
-    "347cc433c473": {
-      "name": "projectRowDetail",
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "367b8fc27ba4": {
-      "name": "showLinearViewPicker",
-      "value": false
-    },
-    "38721e31cbb4": {
-      "name": "showGitHubProjectSortPicker",
-      "value": false
-    },
-    "3e610f908f29": {
-      "name": "showCreateTask",
-      "value": false
-    },
-    "3e9fac4d6c32": {
-      "name": "showLinearTeamPicker",
-      "value": false
-    },
-    "42d2e0167dad": {
-      "name": "pendingGitHubProjectViewSelection",
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "4a435aea04b4": {
-      "name": "showLinearFilterPicker",
-      "value": false
-    },
-    "5093ceeca936": {
-      "name": "showGitHubPagePicker",
-      "value": false
-    },
-    "54ea1a00a461": {
-      "name": "showGitHubProjectFieldsPicker",
-      "value": false
-    },
-    "5b1145eb3832": {
+    "1f343058c9bd": {
       "name": "tasksSupportState",
+      "ordinal": 45,
       "value": {
         "client": "logical-client",
-        "kind": "supported"
+        "kind": "unknown"
       }
     },
-    "5fb094097bdb": {
+    "26ece795530e": {
+      "name": "showGitHubIssueSourcePicker",
+      "ordinal": 14,
+      "value": false
+    },
+    "276a60ed41a5": {
+      "name": "mergeMethodTaskItem",
+      "ordinal": 28,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "2b39b469a001": {
+      "name": "pendingGitHubProjectViewSelection",
+      "ordinal": 19,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "2bf05835527f": {
+      "name": "showLinearFilterPicker",
+      "ordinal": 11,
+      "value": false
+    },
+    "301bdbdf1dec": {
+      "name": "taskStateHydrated",
+      "ordinal": 1,
+      "value": false
+    },
+    "354e99da4ba4": {
+      "name": "pendingHostedStateChange",
+      "ordinal": 27,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "394fb5675266": {
+      "name": "mergeMethodProjectRow",
+      "ordinal": 29,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "3a94dcc00915": {
+      "name": "settings.get#1",
+      "ordinal": 35,
+      "args": [
+        {
+          "name": "method",
+          "value": "settings.get"
+        },
+        {
+          "name": "params",
+          "value": {
+            "$rpc": "undefined"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "3c66c971fe96": {
+      "name": "showGitHubProjectViewPicker",
+      "ordinal": 17,
+      "value": false
+    },
+    "3d31b2fc3a47": {
+      "name": "jiraConnection",
+      "ordinal": 47,
+      "value": {
+        "connected": false,
+        "credentialError": {
+          "$rpc": "null"
+        },
+        "selection": {
+          "$rpc": "null"
+        },
+        "sites": [],
+        "unavailableReason": {
+          "$rpc": "null"
+        }
+      }
+    },
+    "40a358db539e": {
       "name": "error",
+      "ordinal": 44,
       "value": "settings disconnected"
     },
-    "5fbdd64c75bc": {
+    "45cfb5ee97ea": {
+      "name": "pendingHostedMerge",
+      "ordinal": 25,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "45e466d86a07": {
+      "name": "showLinearWorkspacePicker",
+      "ordinal": 3,
+      "value": false
+    },
+    "4cbaceb42c08": {
+      "name": "detailPayload",
+      "ordinal": 21,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "5729b7cdb4ba": {
+      "name": "showFilterSheet",
+      "ordinal": 12,
+      "value": false
+    },
+    "688fe01c6196": {
+      "name": "jira.status#1",
+      "ordinal": 34,
+      "args": [
+        {
+          "name": "method",
+          "value": "jira.status"
+        },
+        {
+          "name": "params",
+          "value": {
+            "$rpc": "undefined"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true,
+          "result": {
+            "connected": false
+          }
+        }
+      }
+    },
+    "714d4b3547ff": {
+      "name": "projectRepoNotInOrca",
+      "ordinal": 20,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "71bedad13169": {
       "name": "ui.get#1",
+      "ordinal": 36,
       "args": [
         {
           "name": "method",
@@ -222,13 +272,13 @@
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "$rpc": "undefined"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -237,8 +287,97 @@
         "startedAt": 0
       }
     },
-    "6f30f8b6f3d7": {
+    "756c11d6e5bc": {
+      "name": "settings.get#1",
+      "ordinal": 40,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"settings.get\"}"
+    },
+    "7b0ad7b958dd": {
+      "name": "tasksSupportState",
+      "ordinal": 2,
+      "value": {
+        "client": "logical-client",
+        "kind": "unknown"
+      }
+    },
+    "800b1afcceea": {
+      "name": "preflight.check#1",
+      "ordinal": 37,
+      "args": [
+        {
+          "name": "method",
+          "value": "preflight.check"
+        },
+        {
+          "name": "params",
+          "value": {
+            "$rpc": "undefined"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "glab": {
+              "installed": false
+            }
+          }
+        }
+      }
+    },
+    "8015a69c7774": {
+      "name": "showGitLabFilterPicker",
+      "ordinal": 10,
+      "value": false
+    },
+    "8c4056edb811": {
+      "name": "linear.status#1",
+      "ordinal": 38,
+      "args": [
+        {
+          "name": "method",
+          "value": "linear.status"
+        },
+        {
+          "name": "params",
+          "value": {
+            "$rpc": "undefined"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-6",
+          "ok": true,
+          "result": {
+            "connected": false
+          }
+        }
+      }
+    },
+    "8db7a6a7d531": {
       "name": "status.get#1",
+      "ordinal": 30,
       "args": [
         {
           "name": "method",
@@ -270,188 +409,119 @@
         }
       }
     },
-    "740d91a30846": {
-      "name": "pendingHostedStateChange",
+    "931e8e15095d": {
+      "name": "showGitHubProjectPicker",
+      "ordinal": 16,
+      "value": false
+    },
+    "98281d0e8b13": {
+      "name": "projectRowDetail",
+      "ordinal": 22,
       "value": {
         "$rpc": "null"
       }
     },
-    "7d341b2cb946": {
-      "name": "detailPayload",
-      "value": {
-        "$rpc": "null"
-      }
+    "9b2188f8d6b7": {
+      "name": "showGitHubPagePicker",
+      "ordinal": 15,
+      "value": false
     },
-    "7f2e001f13e7": {
-      "name": "projectRepoNotInOrca",
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "82cd71d524c8": {
+    "9d27c74981a1": {
       "name": "error",
+      "ordinal": 33,
       "value": ""
     },
-    "977e1de1ac2f": {
-      "name": "mergeMethodTaskItem",
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "991081048cc2": {
-      "name": "reset-workspace",
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "a211e64f0900": {
-      "name": "showLinearGroupPicker",
+    "9f545b97e888": {
+      "name": "showCreateTargetPicker",
+      "ordinal": 23,
       "value": false
     },
-    "a4760ef5a9f4": {
-      "name": "linear.status#1",
+    "a23427802eb6": {
+      "name": "settings.get#1",
+      "ordinal": 35,
       "args": [
         {
           "name": "method",
-          "value": "linear.status"
+          "value": "settings.get"
         },
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "$rpc": "undefined"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
       "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
-    "aa624b10c314": {
-      "name": "linear.status#1",
-      "args": [
-        {
-          "name": "method",
-          "value": "linear.status"
-        },
-        {
-          "name": "params",
-          "value": {
-            "$rpc": "absent"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
+        "status": "rejected",
         "startedAt": 0,
         "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "connected": false
-          }
+        "error": {
+          "category": "Error",
+          "message": "settings disconnected",
+          "isRpcDeliveryUnknown": true
         }
       }
     },
-    "aba4413b55bb": {
-      "name": "linear.status#1",
-      "json": "{\"id\":\"frame-5\",\"deviceToken\":\"recording-device\",\"method\":\"linear.status\"}"
+    "aa9af10b3812": {
+      "name": "preflight.check#1",
+      "ordinal": 42,
+      "json": "{\"id\":\"frame-5\",\"deviceToken\":\"recording-device\",\"method\":\"preflight.check\"}"
     },
-    "ac9996319e05": {
-      "name": "actionItem",
-      "value": {
-        "$rpc": "null"
-      }
+    "ab4a6032b0e4": {
+      "name": "jira.status#1",
+      "ordinal": 39,
+      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"jira.status\"}"
     },
-    "afdf1ac21a92": {
-      "name": "showCreateTargetPicker",
+    "bbce658fe3f5": {
+      "name": "showRepoPicker",
+      "ordinal": 13,
       "value": false
     },
-    "b7c9b524edd4": {
-      "name": "pendingHostedMerge",
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "b80be68cd059": {
-      "name": "showGitHubKindPicker",
+    "c11fe123ce70": {
+      "name": "showGitHubProjectFieldsPicker",
+      "ordinal": 18,
       "value": false
     },
-    "b82f9e80bd6a": {
-      "name": "showGitHubPresetPicker",
-      "value": false
-    },
-    "b8ca6ac0e3ec": {
-      "name": "showLinearWorkspacePicker",
-      "value": false
-    },
-    "bbbd4bc0a4ef": {
-      "name": "taskStateHydrated",
-      "value": false
-    },
-    "bc6d9aaa835c": {
+    "c1630da260c7": {
       "name": "showLinearDisplayPicker",
+      "ordinal": 5,
       "value": false
+    },
+    "c37873342ba8": {
+      "name": "linearStatusPickerItem",
+      "ordinal": 24,
+      "value": {
+        "$rpc": "null"
+      }
     },
     "c6178e6a0f4e": {
       "hydrated": false,
       "settings": {}
     },
-    "c78894b47bfd": {
-      "name": "mergeMethodProjectRow",
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "ce5f2125a8c4": {
-      "name": "tasksSupportState",
-      "value": {
-        "client": "logical-client",
-        "kind": "unknown"
-      }
-    },
-    "d47b67d8f357": {
-      "name": "showGitHubIssueSourcePicker",
-      "value": false
-    },
-    "e23c248f269a": {
-      "name": "showSortPicker",
-      "value": false
-    },
-    "e542d7c9af9f": {
-      "name": "showGitHubProjectPicker",
-      "value": false
-    },
-    "e5662efa8968": {
-      "name": "preflight.check#1",
+    "c87109595a65": {
+      "name": "ui.get#1",
+      "ordinal": 36,
       "args": [
         {
           "name": "method",
-          "value": "preflight.check"
+          "value": "ui.get"
         },
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "$rpc": "undefined"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -463,20 +533,48 @@
           "id": "frame-4",
           "ok": true,
           "result": {
-            "glab": {
-              "installed": false
-            }
+            "ui": {}
           }
         }
       }
     },
-    "e60346521f80": {
-      "name": "ui.get#1",
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"ui.get\"}"
+    "ccf853380b13": {
+      "name": "taskStateHydrated",
+      "ordinal": 46,
+      "value": false
     },
-    "eac54552d8bc": {
-      "name": "settings.get#1",
-      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"settings.get\"}"
+    "d100b9546c3d": {
+      "name": "showGitHubKindPicker",
+      "ordinal": 7,
+      "value": false
+    },
+    "d1af3771ebfa": {
+      "name": "status.get#1",
+      "ordinal": 31,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"status.get\"}"
+    },
+    "d208e8015339": {
+      "name": "showGitHubPresetPicker",
+      "ordinal": 8,
+      "value": false
+    },
+    "d50362207233": {
+      "name": "tasksSupportState",
+      "ordinal": 32,
+      "value": {
+        "client": "logical-client",
+        "kind": "supported"
+      }
+    },
+    "dd6fb20daf67": {
+      "name": "linear.status#1",
+      "ordinal": 43,
+      "json": "{\"id\":\"frame-6\",\"deviceToken\":\"recording-device\",\"method\":\"linear.status\"}"
+    },
+    "e033cf17e121": {
+      "name": "showGitLabViewPicker",
+      "ordinal": 9,
+      "value": false
     },
     "eb79a9b3682a": {
       "status": "fulfilled",
@@ -486,25 +584,17 @@
         "$rpc": "undefined"
       }
     },
-    "ee444fb637a3": {
-      "name": "preflight.check#1",
-      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"preflight.check\"}"
-    },
-    "f19db62f49cd": {
-      "name": "showGitLabFilterPicker",
-      "value": false
-    },
-    "f7c5ddb715d7": {
+    "f164de325151": {
       "name": "pendingProjectGitHubMerge",
+      "ordinal": 26,
       "value": {
         "$rpc": "null"
       }
     },
-    "fb70d4271ae2": {
-      "name": "linearStatusPickerItem",
-      "value": {
-        "$rpc": "null"
-      }
+    "fdb0bbb8aa59": {
+      "name": "showLinearConnect",
+      "ordinal": 6,
+      "value": false
     }
   },
   "recording": {
@@ -514,64 +604,57 @@
         "id": "settings-pending",
         "observation": {
           "sender": [
-            "6f30f8b6f3d7",
-            "090c88478661",
-            "5fbdd64c75bc",
-            "234fabe27913",
-            "a4760ef5a9f4"
+            "8db7a6a7d531",
+            "1833d0fa5f1d",
+            "3a94dcc00915",
+            "71bedad13169",
+            "1dfcd3f6163d",
+            "05ccd79ba4af"
           ],
           "payloads": [
-            "1e5b32902af7",
-            "eac54552d8bc",
-            "e60346521f80",
-            "ee444fb637a3",
-            "aba4413b55bb"
+            "d1af3771ebfa",
+            "ab4a6032b0e4",
+            "756c11d6e5bc",
+            "15cdb7759e6b",
+            "aa9af10b3812",
+            "dd6fb20daf67"
           ],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "c6178e6a0f4e",
           "effects": [
-            "bbbd4bc0a4ef",
-            "ce5f2125a8c4",
-            "b8ca6ac0e3ec",
-            "3e9fac4d6c32",
-            "367b8fc27ba4",
-            "a211e64f0900",
-            "1b3fd2de141f",
-            "bc6d9aaa835c",
-            "002ad269dd44",
-            "321a59c40cce",
-            "b80be68cd059",
-            "b82f9e80bd6a",
-            "1f96a2f943c0",
-            "f19db62f49cd",
-            "4a435aea04b4",
-            "e23c248f269a",
-            "068f4fd0ad0c",
-            "d47b67d8f357",
-            "5093ceeca936",
-            "e542d7c9af9f",
-            "03f32b62aa80",
-            "38721e31cbb4",
-            "54ea1a00a461",
-            "42d2e0167dad",
-            "ac9996319e05",
-            "12388aa75326",
-            "7f2e001f13e7",
-            "7d341b2cb946",
-            "347cc433c473",
-            "3e610f908f29",
-            "afdf1ac21a92",
-            "fb70d4271ae2",
-            "b7c9b524edd4",
-            "f7c5ddb715d7",
-            "740d91a30846",
-            "977e1de1ac2f",
-            "c78894b47bfd",
-            "991081048cc2",
-            "5b1145eb3832",
-            "82cd71d524c8"
+            "301bdbdf1dec",
+            "7b0ad7b958dd",
+            "45e466d86a07",
+            "0ebb7f0660a0",
+            "c1630da260c7",
+            "fdb0bbb8aa59",
+            "d100b9546c3d",
+            "d208e8015339",
+            "e033cf17e121",
+            "8015a69c7774",
+            "2bf05835527f",
+            "5729b7cdb4ba",
+            "bbce658fe3f5",
+            "26ece795530e",
+            "9b2188f8d6b7",
+            "931e8e15095d",
+            "3c66c971fe96",
+            "c11fe123ce70",
+            "2b39b469a001",
+            "714d4b3547ff",
+            "4cbaceb42c08",
+            "98281d0e8b13",
+            "9f545b97e888",
+            "c37873342ba8",
+            "45cfb5ee97ea",
+            "f164de325151",
+            "354e99da4ba4",
+            "276a60ed41a5",
+            "394fb5675266",
+            "d50362207233",
+            "9d27c74981a1"
           ]
         }
       },
@@ -579,66 +662,61 @@
         "id": "settled",
         "observation": {
           "sender": [
-            "6f30f8b6f3d7",
-            "10aeb294c268",
-            "1f7d21cec906",
-            "e5662efa8968",
-            "aa624b10c314"
+            "8db7a6a7d531",
+            "688fe01c6196",
+            "a23427802eb6",
+            "c87109595a65",
+            "800b1afcceea",
+            "8c4056edb811"
           ],
           "payloads": [
-            "1e5b32902af7",
-            "eac54552d8bc",
-            "e60346521f80",
-            "ee444fb637a3",
-            "aba4413b55bb"
+            "d1af3771ebfa",
+            "ab4a6032b0e4",
+            "756c11d6e5bc",
+            "15cdb7759e6b",
+            "aa9af10b3812",
+            "dd6fb20daf67"
           ],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "c6178e6a0f4e",
           "effects": [
-            "bbbd4bc0a4ef",
-            "ce5f2125a8c4",
-            "b8ca6ac0e3ec",
-            "3e9fac4d6c32",
-            "367b8fc27ba4",
-            "a211e64f0900",
-            "1b3fd2de141f",
-            "bc6d9aaa835c",
-            "002ad269dd44",
-            "321a59c40cce",
-            "b80be68cd059",
-            "b82f9e80bd6a",
-            "1f96a2f943c0",
-            "f19db62f49cd",
-            "4a435aea04b4",
-            "e23c248f269a",
-            "068f4fd0ad0c",
-            "d47b67d8f357",
-            "5093ceeca936",
-            "e542d7c9af9f",
-            "03f32b62aa80",
-            "38721e31cbb4",
-            "54ea1a00a461",
-            "42d2e0167dad",
-            "ac9996319e05",
-            "12388aa75326",
-            "7f2e001f13e7",
-            "7d341b2cb946",
-            "347cc433c473",
-            "3e610f908f29",
-            "afdf1ac21a92",
-            "fb70d4271ae2",
-            "b7c9b524edd4",
-            "f7c5ddb715d7",
-            "740d91a30846",
-            "977e1de1ac2f",
-            "c78894b47bfd",
-            "991081048cc2",
-            "5b1145eb3832",
-            "82cd71d524c8",
-            "5fb094097bdb",
-            "bbbd4bc0a4ef"
+            "301bdbdf1dec",
+            "7b0ad7b958dd",
+            "45e466d86a07",
+            "0ebb7f0660a0",
+            "c1630da260c7",
+            "fdb0bbb8aa59",
+            "d100b9546c3d",
+            "d208e8015339",
+            "e033cf17e121",
+            "8015a69c7774",
+            "2bf05835527f",
+            "5729b7cdb4ba",
+            "bbce658fe3f5",
+            "26ece795530e",
+            "9b2188f8d6b7",
+            "931e8e15095d",
+            "3c66c971fe96",
+            "c11fe123ce70",
+            "2b39b469a001",
+            "714d4b3547ff",
+            "4cbaceb42c08",
+            "98281d0e8b13",
+            "9f545b97e888",
+            "c37873342ba8",
+            "45cfb5ee97ea",
+            "f164de325151",
+            "354e99da4ba4",
+            "276a60ed41a5",
+            "394fb5675266",
+            "d50362207233",
+            "9d27c74981a1",
+            "40a358db539e",
+            "1f343058c9bd",
+            "ccf853380b13",
+            "3d31b2fc3a47"
           ]
         }
       }

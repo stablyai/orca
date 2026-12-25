@@ -1,6 +1,13 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { ProjectHostSetup, ProjectHostSetupUpdateArgs } from '../../../shared/project-types'
-import type { Repo } from '../../../shared/repo-types'
+import {
+  getProjectIdentityKey,
+  isRepoKeyedProjectId
+} from '../../../shared/project/host-setup/project-host-setup-projection'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type {
+  ProjectHostSetup,
+  ProjectHostSetupUpdateArgs
+} from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoUpdatePersistenceOperations } from './repo-update-operations'
 
 export type ProjectHostSetupUpdateOperations = {
@@ -39,7 +46,24 @@ export class ProjectHostSetupPersistenceOperations {
     if (updates.setupState !== undefined && updates.setupState !== 'ready') {
       throw new Error('Repo-backed project host setups cannot be marked unavailable.')
     }
+    if (updates.gitUsername !== undefined) {
+      throw new Error('Repo-backed project host setups take their git username from git config.')
+    }
     const repoUpdates: Parameters<RepoUpdatePersistenceOperations['updateRepo']>[1] = {}
+    const pin = updates.pinFolderProjectId
+    if (pin !== undefined) {
+      if (
+        !isRepoKeyedProjectId(pin) ||
+        setup.projectId !== pin ||
+        getProjectIdentityKey(repo) !== pin ||
+        repo.kind !== 'folder' ||
+        setup.setupState !== 'ready' ||
+        updates.path !== repo.path
+      ) {
+        throw new Error('The source folder changed. Select the project again.')
+      }
+      repoUpdates.linkedFolderProjectId = pin
+    }
     if (updates.displayName !== undefined) {
       repoUpdates.displayName = updates.displayName
     }
@@ -56,12 +80,15 @@ export class ProjectHostSetupPersistenceOperations {
       repoUpdates.projectHostSetupMethod = updates.setupMethod
     }
     const updatedRepo =
-      Object.keys(repoUpdates).length > 0 ? this.updateRepo(repo.id, repoUpdates) : repo
+      Object.keys(repoUpdates).length > 0 ? this.updateRepo(repo, repoUpdates) : repo
     if (!updatedRepo) {
       return null
     }
     return {
-      setup: this.state.projectHostSetups.find((entry) => entry.id === setup.id) ?? setup,
+      setup:
+        this.state.projectHostSetups.find(
+          (entry) => entry.id === setup.id && entry.hostId === setup.hostId
+        ) ?? setup,
       repo: updatedRepo
     }
   }
@@ -70,6 +97,9 @@ export class ProjectHostSetupPersistenceOperations {
     setup: ProjectHostSetup,
     updates: ProjectHostSetupUpdateArgs['updates']
   ): ProjectHostSetup {
+    if (updates.pinFolderProjectId !== undefined) {
+      throw new Error('Only a registered folder can be linked to another host.')
+    }
     if (updates.displayName !== undefined) {
       setup.displayName = updates.displayName.trim() || setup.displayName
     }

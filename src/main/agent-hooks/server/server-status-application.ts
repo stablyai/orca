@@ -1,175 +1,90 @@
-import { createHash } from 'node:crypto'
-
-import { getCohortAtEmit } from '../../telemetry/cohort-classifier'
-import { track } from '../../telemetry/client'
-import { isCommandCodeNewTurnWhileWorking } from '../../../shared/command-code-turn-boundary'
-import { isNewTurnEvent } from '../../../shared/agent-hook-listener/provider-event-routing'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type {
-  AgentStatusObservation,
-  AgentStatusObservationOrigin
-} from '../../../shared/agent-status-observation'
+import { deriveCliWriterTopology } from './cli-writer-observation'
+import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
+import { admitLegacyAgentStatus } from '../../../shared/agent-hook-listener/listener-state'
 import type { EnrichedAgentHookEventPayload } from './server-types'
-import { agentTypeToPromptSentAgentKind } from './server-status-identity'
-import { AgentHookServerStatusDisposition } from './server-status-disposition'
+import { PromptSentTelemetry } from './prompt-sent-telemetry'
+import { AgentHookServerStatusInference } from './server-status-inference'
 
-/** Bounds the retained observation clock; eviction only degrades a replay to `now`. */
-const MAX_REMEMBERED_EVIDENCE_OBSERVATIONS = 1024
+export abstract class AgentHookServerStatusApplication extends AgentHookServerStatusInference {
+  protected readonly promptSentTelemetry = new PromptSentTelemetry()
 
-export abstract class AgentHookServerStatusApplication extends AgentHookServerStatusDisposition {
-  /** `observedAt` is the producer's own clock for evidence that has one (a session journal); it
-   *  stamps the evidence and state-start times while `receivedAt` keeps delivery order. */
-  protected attachStatusTiming(
-    payload: AgentHookEventPayload,
-    now = Date.now(),
-    observedAt?: number
-  ): EnrichedAgentHookEventPayload {
-    const previous = this.state.lastStatusByPaneKey.get(payload.paneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
-    const commandCodeNewTurn =
-      previous !== undefined &&
-      isCommandCodeNewTurnWhileWorking({
-        agentType: payload.payload.agentType,
-        previousState: previous.payload.state,
-        incomingState: payload.payload.state,
-        previousPrompt: previous.payload.prompt,
-        incomingPrompt: payload.payload.prompt,
-        hasExplicitPrompt: payload.hasExplicitPrompt,
-        previousPromptInteractionKey: previous.promptInteractionKey,
-        incomingPromptInteractionKey: payload.promptInteractionKey
-      })
-    const stateStartedAt =
-      previous && previous.payload.state === payload.payload.state && !commandCodeNewTurn
-        ? previous.stateStartedAt
-        : (observedAt ?? now)
-    // Why: `stateStartedAt` tracks the current state, while `receivedAt` tracks every arrival.
-    return {
-      ...payload,
-      receivedAt: now,
-      evidenceObservedAt: observedAt ?? this.resolveEvidenceObservedAt(payload, previous, now),
-      stateStartedAt
-    }
-  }
-
-  /**
-   * A replay restates evidence already observed; it is not a new observation. Keeping
-   * `receivedAt` at `now` preserves delivery order (the connection-clear watermark and the
-   * renderer's four `<` drops all depend on it), while this clock records when the evidence
-   * was actually seen — so the staleness window measures age, not reconnect count.
-   * Without a remembered time the honest answer is `now`, which is today's behaviour.
-   */
-  private resolveEvidenceObservedAt(
-    payload: AgentHookEventPayload,
-    previous: EnrichedAgentHookEventPayload | undefined,
-    now: number
-  ): number {
-    const remembered =
-      previous?.evidenceObservedAt ?? this.evidenceObservedAtByPaneKey.get(payload.paneKey)
-    const observedAt = payload.isReplay === true && remembered !== undefined ? remembered : now
-    this.evidenceObservedAtByPaneKey.delete(payload.paneKey)
-    this.evidenceObservedAtByPaneKey.set(payload.paneKey, observedAt)
-    while (this.evidenceObservedAtByPaneKey.size > MAX_REMEMBERED_EVIDENCE_OBSERVATIONS) {
-      const oldest = this.evidenceObservedAtByPaneKey.keys().next().value
-      if (typeof oldest !== 'string') {
-        break
-      }
-      this.evidenceObservedAtByPaneKey.delete(oldest)
-    }
-    return observedAt
-  }
-
-  protected hashPromptForTelemetryDedupe(prompt: string): string {
-    return createHash('sha256')
-      .update(this.promptSentHashSalt)
-      .update('\0')
-      .update(prompt)
-      .digest('hex')
-  }
-
-  protected maybeTrackAgentPromptSent(
-    payload: AgentHookEventPayload,
-    previousStatus: EnrichedAgentHookEventPayload | undefined
+  protected refreshTerminalStatusEvidence(
+    previous: EnrichedAgentHookEventPayload,
+    mutationBefore?: EnrichedAgentHookEventPayload,
+    /** restatesHookRow: a program lease renews and republishes only a hook row's evidence clock; receivedAt stays the last hook's time for precedence. */
+    options: { emitEnrichedStatus?: boolean; newRun?: boolean; restatesHookRow?: boolean } = {}
   ): void {
-    if (payload.isReplay === true || payload.hasExplicitPrompt !== true) {
+    const { emitEnrichedStatus = false, newRun = false, restatesHookRow = false } = options
+    if (!this.canWriteLegacyStatusRow(previous)) {
       return
     }
-    const prompt = payload.payload.prompt?.trim() ?? ''
-    if (prompt.length === 0) {
+    const connectionClearWatermark = previous.connectionId
+      ? this.connectionTimestampWatermarkById.get(previous.connectionId)
+      : undefined
+    const now = Math.max(Date.now(), (connectionClearWatermark ?? -1) + 1)
+    if (previous.connectionId) {
+      this.connectionTimestampWatermarkById.set(previous.connectionId, now)
+    }
+    const {
+      receivedAt: _receivedAt,
+      evidenceObservedAt: _evidenceObservedAt,
+      stateStartedAt,
+      observation: _observation,
+      restoredUnconfirmed: _restoredUnconfirmed,
+      isReplay: _isReplay,
+      ...payload
+    } = previous
+    const refreshed = deriveCliWriterTopology(
+      {
+        ...payload,
+        receivedAt: restatesHookRow ? previous.receivedAt : now,
+        evidenceObservedAt: now,
+        stateStartedAt,
+        observation: restatesHookRow
+          ? this.rowTiming.stamp({ ...payload, isReplay: true }, 'hook', now)
+          : this.rowTiming.stamp(
+              payload,
+              previous.observation?.origin === 'launch' && !newRun ? 'launch' : 'osc',
+              now
+            )
+      },
+      mutationBefore ?? previous,
+      this.cliWriterExecutionMatches,
+      newRun
+    )
+    const firstRuntimeObservation = !this.runtimeObservedStatusPaneKeys.has(refreshed.paneKey)
+    this.runtimeObservedStatusPaneKeys.add(refreshed.paneKey)
+    if (!this.writeLegacyStatusRow(refreshed)) {
       return
     }
-    const agentKind = agentTypeToPromptSentAgentKind(payload.payload.agentType)
-    const promptHash = this.hashPromptForTelemetryDedupe(prompt)
-    const promptInteractionKey =
-      typeof payload.promptInteractionKey === 'string' &&
-      payload.promptInteractionKey.trim().length > 0
-        ? payload.promptInteractionKey.trim()
-        : undefined
-    const previousDedupe = this.promptSentDedupeByPaneKey.get(payload.paneKey)
-    const isCompletedTurnBoundary =
-      previousStatus?.payload.state === 'done' && payload.payload.state === 'working'
-    if (
-      previousDedupe?.agentKind === agentKind &&
-      previousDedupe.promptInteractionKey !== undefined &&
-      previousDedupe.promptInteractionKey === promptInteractionKey &&
-      (agentKind === 'opencode' || previousDedupe.promptHash === promptHash)
-    ) {
+    this.commitStatusRowMutation(mutationBefore ?? previous, refreshed)
+    this.statusPersistence.schedule()
+    // Hidden resume identity can still say working; it must not renew awake or mobile leases.
+    if (refreshed.providerSessionOnly === true) {
       return
     }
-    if (
-      previousDedupe?.agentKind === agentKind &&
-      previousDedupe.promptHash === promptHash &&
-      !(
-        previousStatus?.payload.state === 'done' &&
-        payload.payload.state === 'done' &&
-        previousDedupe.promptInteractionKey !== undefined &&
-        promptInteractionKey !== undefined &&
-        previousDedupe.promptInteractionKey !== promptInteractionKey
-      ) &&
-      !isCompletedTurnBoundary
-    ) {
-      return
+    if (firstRuntimeObservation) {
+      this.notifyStatusChangeListeners()
     }
-    this.promptSentDedupeByPaneKey.set(payload.paneKey, {
-      agentKind,
-      promptHash,
-      promptInteractionKey
+    this.subscribers.freshness.emit({
+      paneKey: refreshed.paneKey,
+      state: refreshed.payload.state,
+      receivedAt: now,
+      observedInCurrentRuntime: true,
+      ...(refreshed.worktreeId ? { worktreeId: refreshed.worktreeId } : {}),
+      ...(refreshed.terminalHandle ? { terminalHandle: refreshed.terminalHandle } : {})
     })
-    try {
-      // Why: hooks prove a turn was submitted but not which UI launched the terminal; keep attribution low-cardinality.
-      track('agent_prompt_sent', {
-        agent_kind: agentKind,
-        launch_source: 'unknown',
-        request_kind: 'followup',
-        ...getCohortAtEmit()
-      })
-    } catch (err) {
-      console.error('[agent-hooks] prompt-sent telemetry failed', err)
+    if (emitEnrichedStatus || restatesHookRow) {
+      this.emitEnrichedStatus(refreshed)
     }
   }
 
-  /** Stamp who observed this event, in what order, on main's clock. Nothing reads it yet
-   *  (STA-4293) — it is stamped here because every main-side ingress funnels through
-   *  applyNormalizedStatus, so no origin can silently arrive untagged. */
-  protected stampObservation(
-    payload: AgentHookEventPayload,
-    origin: AgentStatusObservationOrigin,
-    observedAt: number
-  ): AgentStatusObservation {
-    return this.observations.observe(payload.paneKey, {
-      origin,
-      observedAt,
-      // Why: reuse the listener's own per-provider classifier; a second list of raw event-name
-      // literals here would strand the providers whose boundary event is named anything else.
-      boundary:
-        payload.source !== undefined && isNewTurnEvent(payload.source, payload.hookEventName),
-      kind: payload.providerSessionOnly
-        ? 'identity-only'
-        : // Why: a replay restates a turn that already happened, and OSC 9999 repaints the
-          // current state rather than announcing a change — neither is a fresh transition.
-          payload.isReplay === true || origin === 'osc'
-          ? 'snapshot'
-          : 'transition'
-    })
+  protected writeLegacyStatusRow(entry: EnrichedAgentHookEventPayload): boolean {
+    return admitLegacyAgentStatus(
+      this.state,
+      'main-status-update',
+      entry,
+      AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+    )
   }
 }

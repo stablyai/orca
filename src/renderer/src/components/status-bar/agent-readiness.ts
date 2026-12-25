@@ -2,16 +2,16 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   CodexSystemDefaultIdentity
-} from '../../../../shared/managed-account-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+} from '#shared/agent-accounts/managed-account-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   InactiveAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState,
   UsageRateLimitFailureKind
-} from '../../../../shared/rate-limit-types'
-import { isCodexAuthError } from '../../../../shared/codex-auth-errors'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isCodexAuthError } from '#shared/agent-accounts/codex/codex-auth-errors'
 
 export type AgentReadinessProvider = 'claude' | 'codex'
 export type AgentReadinessState =
@@ -147,10 +147,8 @@ function classifyAccount(args: {
   if (args.installed === false) {
     return { state: 'unavailable', reason: 'cli-unavailable', checkedAt }
   }
-  if (args.installed === null) {
-    return args.cliPending
-      ? { state: 'checking', reason: 'cli-checking', checkedAt }
-      : { state: 'unknown', reason: 'not-checked', checkedAt }
+  if (args.installed === null && args.cliPending) {
+    return { state: 'checking', reason: 'cli-checking', checkedAt }
   }
   if (args.codexSystemAuthKind === 'none') {
     return { state: 'action-required', reason: 'sign-in-required', checkedAt }
@@ -162,6 +160,9 @@ function classifyAccount(args: {
     return args.isFetching
       ? { state: 'checking', reason: 'refreshing', checkedAt: null }
       : { state: 'unknown', reason: 'not-checked', checkedAt: null }
+  }
+  if (args.limits.usageMetadata?.unverifiableOwner) {
+    return { state: 'unknown', reason: 'not-checked', checkedAt }
   }
   if (args.limits.status === 'idle') {
     return { state: 'checking', reason: 'refreshing', checkedAt }
@@ -269,12 +270,12 @@ export function buildAgentReadiness(input: AgentReadinessInput): AgentProviderRe
     .filter((account) =>
       accountMatchesTarget(account.managedAuthRuntime, account.wslDistro, claudeTarget)
     )
-    .map((account) => ({ id: account.id, label: account.email }))
+    .map((account) => ({ id: account.id, label: account.displayName ?? account.email }))
   const codexSources = input.codexAccounts.accounts
     .filter((account) =>
       accountMatchesTarget(account.managedHomeRuntime, account.wslDistro, codexTarget)
     )
-    .map((account) => ({ id: account.id, label: account.email }))
+    .map((account) => ({ id: account.id, label: account.displayName ?? account.email }))
   const systemCodexLabel = input.codexAccounts.systemDefault?.email
     ? `${input.systemDefaultLabel} · ${input.codexAccounts.systemDefault.email}`
     : input.systemDefaultLabel
@@ -306,16 +307,4 @@ export function buildAgentReadiness(input: AgentReadinessInput): AgentProviderRe
 
 export function shouldShowAgentReadiness(provider: AgentProviderReadiness): boolean {
   return provider.installed !== false || provider.linkedAccountCount > 0
-}
-
-export function getOverallAgentReadiness(
-  providers: readonly AgentProviderReadiness[]
-): AgentReadinessState {
-  return providers.reduce<AgentReadinessState>(
-    (current, provider) =>
-      AGENT_READINESS_STATE_PRIORITY[provider.state] > AGENT_READINESS_STATE_PRIORITY[current]
-        ? provider.state
-        : current,
-    'ready'
-  )
 }

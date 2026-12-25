@@ -1,27 +1,74 @@
 import type { DispatchCreator } from '../../../../orchestration/db/dispatch-depth'
+import type { RpcCallerScope } from '../../../callers/rpc-caller-scope'
+import { dispatchStarterOf } from '../../../../../bots/team-share/dispatch-starter'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { orchestrationCallerIdentity } from './run-scope'
+import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 
-/**
- * Identify a CLI caller for nesting-depth purposes.
- *
- * Pane key and process incarnation come from the runtime's dispatch authority
- * rather than the caller's params: remote attachment matching needs the exact
- * incarnation, and a caller cannot be trusted to report its own.
- */
+/** The creator a new Dispatch or coordinator Run is made from, with whose work it is
+ *  (`dispatchStarterOf`), stamped on the row once: the one place a Run's starter is decided. */
+export function startingDispatchCreator(
+  runtime: OrcaRuntimeService,
+  callerHandle: string | undefined,
+  callerSession: OrchestrationEntryCaller | undefined,
+  callerScope: RpcCallerScope | undefined
+): DispatchCreator {
+  const creator = resolveDispatchCreator(runtime, callerHandle, callerSession)
+  return {
+    ...creator,
+    starter: dispatchStarterOf(runtime, runtime.bots.list(), creator, callerScope)
+  }
+}
+
+/** Use runtime-attested pane/incarnation for nesting identity; remote attachment matching requires the exact process and params are untrusted. */
 export function resolveDispatchCreator(
   runtime: OrcaRuntimeService,
-  callerHandle: string | undefined
+  callerHandle: string | undefined,
+  callerSession: OrchestrationEntryCaller | undefined
 ): DispatchCreator {
   if (!callerHandle) {
-    // No declared caller means no resolvable parent. Depth 0 is the same answer
-    // the pre-existing Run-binding check already gives this case.
+    // No declared caller resolves no parent; retain legacy Run-binding depth zero.
     return { kind: 'system' }
   }
-  const authority = runtime.getOrchestrationDispatchAuthority?.(callerHandle)
+  const caller = orchestrationCallerIdentity(runtime, {
+    handle: callerHandle,
+    session: callerSession,
+    paneKey: null
+  })
+  // A chat's workers report where the turn that started them came from.
+  const chatSession = sessionCallerOf(callerSession)
+  const seam = runtime.getExternalConversationSeam()
+  const chats = runtimeChatHost(runtime)
+  const fromConversation = Boolean(
+    chatSession && seam?.conversationTurn(chats, chatSession.sessionId)
+  )
+  const answerDeliveryId = fromConversation
+    ? seam?.turnAnswerDeliveryId?.(chats, chatSession!.sessionId)
+    : undefined
+  const turnSource = fromConversation
+    ? { turnSource: 'connector' as const, ...(answerDeliveryId ? { answerDeliveryId } : {}) }
+    : {}
+  if (caller.terminalHandle === null) {
+    // A handle-less session: its Orca session id is its whole identity.
+    return caller.orcaSessionId
+      ? { kind: 'session', orcaSessionId: caller.orcaSessionId, ...turnSource }
+      : { kind: 'system' }
+  }
+  const authority = runtime.getOrchestrationDispatchAuthority?.(caller.terminalHandle)
   return {
     kind: 'terminal',
-    handle: callerHandle,
-    paneKey: authority?.paneKey ?? runtime.getTerminalPaneKey(callerHandle) ?? undefined,
-    processIncarnation: authority?.processIncarnation ?? undefined
+    handle: caller.terminalHandle,
+    paneKey:
+      authority?.paneKey ??
+      caller.paneKey ??
+      runtime.getTerminalPaneKey(caller.terminalHandle) ??
+      undefined,
+    processIncarnation: authority?.processIncarnation ?? undefined,
+    ...(caller.orcaSessionId ? { orcaSessionId: caller.orcaSessionId } : {}),
+    ...turnSource
   }
 }
