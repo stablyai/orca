@@ -9,10 +9,15 @@ import {
   nativeChatVisualThemeMessage,
   readNativeChatVisualFrameMessage,
   readNativeChatVisualPong
-} from '../../../../../../shared/native-chat/visuals/native-chat-visual-shell'
+} from '#shared/native-chat/visuals/native-chat-visual-shell'
 import type { NativeChatVisualDocument } from './native-chat-visual-read-client'
-import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/native-chat/visuals/native-chat-visual-height-governor'
+import { createNativeChatVisualHeightGovernor } from '#shared/native-chat/visuals/native-chat-visual-height-governor'
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
+import {
+  copyableNativeChatImageSrc,
+  keepPreviewOpenForChatMenu
+} from '../images/native-chat-image-copy'
+import { NativeChatMediaViewer } from '../notes/NativeChatMediaViewer'
 import { useNativeChatVisualTheme } from './use-native-chat-visual-theme'
 import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
 
@@ -34,6 +39,44 @@ function rememberVisualHeight(revision: string, height: number): void {
 }
 // Allow one link per Chromium activation window so one click cannot open multiple pages.
 const LINK_COOLDOWN_MS = 5_000
+
+type ZoomedVisualImage = { src: string; alt: string; key: number }
+
+function isActiveVisualFrameGesture(frame: HTMLIFrameElement): boolean {
+  return window.document.activeElement === frame && navigator.userActivation?.isActive === true
+}
+
+function VisualImageZoomDialog({
+  image,
+  fallbackTitle,
+  opener,
+  onClose
+}: {
+  image: ZoomedVisualImage | null
+  fallbackTitle: string
+  opener: RefObject<Element | null>
+  onClose: () => void
+}): React.JSX.Element {
+  return (
+    <NativeChatMediaViewer
+      open={image !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose()
+        }
+      }}
+      src={image?.src ?? null}
+      validatedSrc={image?.src}
+      imageKey={image ? String(image.key) : undefined}
+      title={image?.alt || fallbackTitle}
+      source={image ? { url: image.src } : {}}
+      opener={opener}
+      annotatable={Boolean(image)}
+      copySrc={copyableNativeChatImageSrc(image?.src)}
+      onInteractOutside={keepPreviewOpenForChatMenu}
+    />
+  )
+}
 
 /** Use an opaque script-only frame and restyle in place; unanswered later loads retire it as a tripwire, not a security boundary. */
 export function NativeChatVisualFrame({
@@ -67,6 +110,8 @@ export function NativeChatVisualFrame({
   const [height, setHeight] = useState(
     () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
   )
+  const [zoomedImage, setZoomedImage] = useState<ZoomedVisualImage | null>(null)
+  const imageOpenIdRef = useRef(0)
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
@@ -152,6 +197,13 @@ export function NativeChatVisualFrame({
         )
         return
       }
+      if (message.kind === 'open-image') {
+        if (isActiveVisualFrameGesture(frame)) {
+          imageOpenIdRef.current += 1
+          setZoomedImage({ src: message.src, alt: message.alt, key: imageOpenIdRef.current })
+        }
+        return
+      }
       // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
       // When isolated, restrict opens to static <a href> URLs from the pre-inlining HTML to prevent forged dynamic URLs
       // (static-anchor selection still requires a user gesture and opens a visible system browser tab).
@@ -159,11 +211,7 @@ export function NativeChatVisualFrame({
         return
       }
       const now = performance.now()
-      if (
-        window.document.activeElement !== frame ||
-        navigator.userActivation?.isActive !== true ||
-        now - lastLinkAt < LINK_COOLDOWN_MS
-      ) {
+      if (!isActiveVisualFrameGesture(frame) || now - lastLinkAt < LINK_COOLDOWN_MS) {
         return
       }
       lastLinkAt = now
@@ -199,45 +247,53 @@ export function NativeChatVisualFrame({
   }, [built.channel, theme])
 
   return (
-    <div className="w-full" style={{ height }}>
-      <iframe
-        key={built.channel}
-        ref={frameRef}
-        name={`${NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX}${built.channel}`}
-        title={title}
-        srcDoc={built.srcDoc}
-        // Never allow-same-origin: the opaque origin keeps the page away from Orca's own.
-        sandbox="allow-scripts"
-        referrerPolicy="no-referrer"
-        className="block size-full border-0 bg-transparent"
-        style={{
-          colorScheme: theme.colorScheme,
-          pointerEvents: dragPassthrough ? 'none' : undefined
-        }}
-        onLoad={(event) => {
-          loadsRef.current += 1
-          const frameWindow = event.currentTarget.contentWindow
-          if (loadsRef.current > 1) {
-            // A tripwire for a frame gone blank or to another page (WebKit also loads on `#x`).
-            if (unansweredRef.current) {
-              clearTimeout(unansweredRef.current.timer)
+    <>
+      <div className="w-full" style={{ height }}>
+        <iframe
+          key={built.channel}
+          ref={frameRef}
+          name={`${NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX}${built.channel}`}
+          title={title}
+          srcDoc={built.srcDoc}
+          // Never allow-same-origin: the opaque origin keeps the page away from Orca's own.
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+          className="block size-full border-0 bg-transparent"
+          style={{
+            colorScheme: theme.colorScheme,
+            pointerEvents: dragPassthrough ? 'none' : undefined
+          }}
+          onLoad={(event) => {
+            loadsRef.current += 1
+            const frameWindow = event.currentTarget.contentWindow
+            if (loadsRef.current > 1) {
+              // A tripwire for a frame gone blank or to another page (WebKit also loads on `#x`).
+              if (unansweredRef.current) {
+                clearTimeout(unansweredRef.current.timer)
+              }
+              unansweredRef.current = {
+                id: loadsRef.current,
+                timer: setTimeout(onRetired, NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS)
+              }
+              frameWindow?.postMessage(
+                nativeChatVisualPingMessage(loadsRef.current, built.channel),
+                '*'
+              )
             }
-            unansweredRef.current = {
-              id: loadsRef.current,
-              timer: setTimeout(onRetired, NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS)
-            }
+            // Covers a theme change that landed while the page loaded.
             frameWindow?.postMessage(
-              nativeChatVisualPingMessage(loadsRef.current, built.channel),
+              nativeChatVisualThemeMessage(themeRef.current, built.channel),
               '*'
             )
-          }
-          // Covers a theme change that landed while the page loaded.
-          frameWindow?.postMessage(
-            nativeChatVisualThemeMessage(themeRef.current, built.channel),
-            '*'
-          )
-        }}
+          }}
+        />
+      </div>
+      <VisualImageZoomDialog
+        image={zoomedImage}
+        fallbackTitle={title}
+        opener={frameRef}
+        onClose={() => setZoomedImage(null)}
       />
-    </div>
+    </>
   )
 }
