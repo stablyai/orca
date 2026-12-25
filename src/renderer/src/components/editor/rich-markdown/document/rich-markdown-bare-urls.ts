@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { splitAtProseUrlTerminators } from '../../../../../../shared/text/prose-url-boundary'
+import { splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 
 // A bare url up to an unmatched parenthesis or trailing punctuation, and the underscores right after it. GitHub links
 // `www.` only in lowercase and after a space, `*`, `_`, `~` or `(`.
