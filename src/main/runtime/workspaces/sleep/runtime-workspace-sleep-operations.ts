@@ -1,5 +1,5 @@
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce } from '../../session-tabs/chat/structured-session-tab-restoration'
+import { RuntimeStructuredSessionTabs } from '../../session-tabs/chat/runtime-structured-session-tabs'
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   WorkspaceSleepNotice,
@@ -38,7 +38,7 @@ export type RecipeWorkspaceRemovalHooks = {
     | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>>
 }
 
-export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce {
+export abstract class RuntimeWorkspaceSleepOperations extends RuntimeStructuredSessionTabs {
   // Switch point: only a build where main produces the sidebar's inputs queues lifecycle commands.
   readonly workspaceLifecycle = ORCA_SIDEBAR_INPUTS_IS_MAIN ? new WorkspaceLifecycleQueue() : null
   private recipeWorkspaceRemoval: RecipeWorkspaceRemovalHooks | null = null

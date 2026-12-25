@@ -1,6 +1,6 @@
 import type { TerminalSizeControl } from '../layout/terminal-size-control'
+import type { SidebarFacts } from '../../sidebar-inputs/sidebar-facts'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
-import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -16,7 +16,8 @@ import { RuntimeMobileNotificationController } from '../../push/notifications/ru
 import type {
   RuntimeHeadlessTerminal,
   RuntimePtyTitleTrackerEntry,
-  RuntimePtyWorktreeRecord
+  RuntimePtyWorktreeRecord,
+  RuntimeLeafRecord
 } from '../records/runtime-terminal-state-records'
 import { isOwnerPty, isTeammatePty, ptysVisibleTo, teammateOfPtyId } from '../records/pty-audience'
 import type { PersonWorkspaceRef } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -30,14 +31,20 @@ import { TerminalCwdTracker } from '../output/terminal-cwd-tracker'
 import { MainDaemonAttachments } from './main-daemon-attachments'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
-import {
-  advancePartialEscapeTailWithState,
-  GROUND_PARTIAL_ESCAPE_TAIL_STATE
-} from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
-import type { PartialEscapeTailState } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
+import { PtyLiveness } from './pty-liveness'
+import { PtyRegistrationClaims } from './pty-registration-claims'
+import { PtyLifecycleGenerations } from './pty-lifecycle-generations'
+import { TerminalLineCursors } from '../output/terminal-line-cursors'
+import { TerminalHandleRetirement } from '../identity/terminal-handle-retirement'
+import { TerminalHandles } from '../identity/terminal-handles'
+import { ProviderTerminalHandles } from '../identity/provider-terminal-handles'
+import { PaneStartFacts } from '../surface/pane-start-facts'
+import { PtyOutputSequences } from '../output/pty-output-sequences'
+import { PtyEscapeTails } from '../output/pty-escape-tails'
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
+  abstract readonly sidebarFacts: SidebarFacts | null
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
   hasLocalAgentPty(agent: string): boolean {
     for (const pty of this.ptysById.values()) {
@@ -78,7 +85,65 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected readonly handleByLeafKey = this.terminalIdentity.leafHandles
   protected readonly handleByPtyId = this.terminalIdentity.reverse
   protected readonly handleByPtyIncarnation = this.terminalIdentity.incarnations
-  protected readonly syntheticTerminalHandles = this.terminalIdentity.synthetic
+
+  protected abstract leafExistsForPty(ptyId: string): boolean
+  protected abstract recheckHookAgentPresenceForPty(ptyId: string): Promise<unknown>
+  protected abstract deliverPendingMessagesForPty(ptyId: string): void
+
+  protected readonly ptyLiveness = new PtyLiveness(this.terminalIdentity, {
+    hasPane: (ptyId) => this.leafExistsForPty(ptyId),
+    recheckAgentPresence: (ptyId) => this.recheckHookAgentPresenceForPty(ptyId),
+    statusChanged: (ptyId) => this.sidebarFacts?.workspaceActivity.refreshPty(ptyId)
+  })
+  /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
+  protected abstract markPaneLiveTitlesDirty(ref: string): void
+
+  protected readonly paneStarts = new PaneStartFacts((ref) => this.markPaneLiveTitlesDirty(ref))
+
+  protected readonly ptyRegistrationClaims = new PtyRegistrationClaims(this.ptyLiveness)
+  protected readonly ptyGenerations = new PtyLifecycleGenerations()
+
+  protected readonly terminalLineCursors = new TerminalLineCursors(this.terminalIdentity)
+  protected readonly terminalHandleRetirement = new TerminalHandleRetirement(
+    this.terminalIdentity,
+    this.terminalWaiters
+  )
+  protected readonly terminalHandles = new TerminalHandles(
+    this.terminalIdentity,
+    {
+      runtimeId: this.runtimeId,
+      getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+      paneOf: (pty) => this.paneOfPty(pty),
+      sleptHandleOf: (leaf) => this.sleptLeafHandles.handleOf(leaf),
+      deliverPendingMail: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
+    },
+    this.terminalLineCursors,
+    this.terminalHandleRetirement
+  )
+  protected readonly providerTerminalHandles = new ProviderTerminalHandles(
+    this.terminalIdentity,
+    {
+      getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+      releaseStoppedName: (ptyId, handle) => this.sleptAgents.releaseStoppedName(ptyId, handle)
+    },
+    this.terminalHandles,
+    this.terminalHandleRetirement
+  )
+
+  protected issueHandle(leaf: RuntimeLeafRecord, context?: TerminalIdentityReadContext): string {
+    return this.terminalHandles.issueLeaf(leaf, context)
+  }
+
+  protected issuePtyHandle(
+    pty: RuntimePtyWorktreeRecord,
+    context?: TerminalIdentityReadContext
+  ): string {
+    return this.terminalHandles.issuePty(pty, context)
+  }
+
+  protected getExistingTerminalHandlesForPtyId(ptyId: string): string[] {
+    return this.terminalHandles.existingForPty(ptyId)
+  }
   /** What a terminal's own spawn reported of its host's terminals; asks no host. */
   getSpawnHostTerminalUsage(handle: string): HostTerminalUsage | undefined {
     const ptyId = this.handles.get(handle)?.ptyId
@@ -142,35 +207,20 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected headlessTerminals = new Map<string, RuntimeHeadlessTerminal>()
 
-  protected ptyOutputSequenceById = new Map<string, number>()
-
-  protected providerSequenceInitializedPtys = new Set<string>()
-
-  protected providerSequenceOffsetByPtyId = new Map<string, number>()
-
-  /** PTYs awaiting provider-offset re-anchor after endpoint loss, oldest loss first. */
-  protected providerSequenceEndpointLossesByPtyId = new Map<string, EndpointLoss[]>()
-
-  /** The daemon's output count when main reattached to a running process, in the daemon's numbering. */
-  protected reattachedProviderSequenceByPtyId = new Map<string, number>()
+  protected readonly outputSequences = new PtyOutputSequences()
 
   protected providerSnapshotPreferredPtys = new Set<string>()
 
   protected providerModeTrackersByPtyId = new Map<string, TerminalKittyKeyboardModeTracker>()
 
-  protected abstract getPtyLifecycleGeneration(ptyId: string): number
-  protected abstract translateProviderSnapshotSequence(
-    ptyId: string,
-    snapshot: { value: number }
-  ): number
   abstract getTerminalSize(ptyId: string): { cols: number; rows: number } | null
 
   protected readonly providerBuffers = new ProviderTerminalBuffers({
     getController: () => this.ptyController,
-    getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
-    isCurrentGeneration: (ptyId, generation) => this.isCurrentGeneration(ptyId, generation),
+    getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
+    isCurrentGeneration: (ptyId, generation) => this.ptyGenerations.isCurrent(ptyId, generation),
     adoptModeTracker: (ptyId, tracker) => this.providerModeTrackersByPtyId.set(ptyId, tracker),
-    translateSequence: (ptyId, value) => this.translateProviderSnapshotSequence(ptyId, { value }),
+    translateSequence: (ptyId, value) => this.outputSequences.translateSnapshot(ptyId, { value }),
     preferTrackedLastTitle: (ptyId, snapshot) =>
       this.terminalTitles.preferForSnapshot(ptyId, snapshot)
   })
@@ -181,27 +231,19 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
       prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
       isHydrating: (ptyId) => this.headlessHydrationState.get(ptyId) === 'pending',
       getTrackedMode: (ptyId) => this.providerModeTrackersByPtyId.get(ptyId),
-      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
-      isCurrentGeneration: (ptyId, generation) => this.isCurrentGeneration(ptyId, generation),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
+      isCurrentGeneration: (ptyId, generation) => this.ptyGenerations.isCurrent(ptyId, generation),
       getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
       getSize: (ptyId) => this.getTerminalSize(ptyId)
     },
     this.providerBuffers
   )
 
-  protected isCurrentGeneration(ptyId: string, generation: number): boolean {
-    return this.ptyLifecycleGenerationById.get(ptyId) === generation
-  }
-
   /** Forgets the provider frame facts of a PTY whose screen restarts or ends. */
   protected forgetProviderVisibleState(ptyId: string): void {
     this.terminalScreens.forgetProviderFrame(ptyId)
     this.restoredAgentDialogs.forget(ptyId)
   }
-
-  protected ptyLifecycleGenerationById = new Map<string, number>()
-
-  protected nextPtyLifecycleGeneration = 1
 
   // OSC 9999 status frames can span PTY chunks.
   protected agentStatusOscProcessorsByPtyId = new Map<
@@ -218,50 +260,12 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   // Carry split OSC titles across chunks, including SSH buffering, before feeding the title tracker.
   protected oscTitleScanTailByPtyId = new Map<string, string>()
 
-  // Shared per-PTY partial-escape tail for headless emulation and renderer delivery boundary tracking.
-  protected ptyEscapeTailByPtyId = new Map<string, PartialEscapeTailState>()
-
-  // Single-slot handoff from synchronous onPtyData into the immediately following acceptPtyDataForRenderer call.
-  protected lastPtyEscapeBoundary:
-    | ({ ptyId: string; data: string } & PreScannedEscapeBoundary)
-    | null = null
-
-  protected clearPtyEscapeTail(ptyId: string): void {
-    this.ptyEscapeTailByPtyId.delete(ptyId)
-    if (this.lastPtyEscapeBoundary?.ptyId === ptyId) {
-      this.lastPtyEscapeBoundary = null
-    }
-  }
-
-  /** Advance the per-PTY partial-escape tail once and cache its boundary transition for immediate delivery handoff. */
-  protected advancePtyEscapeTailForChunk(
-    ptyId: string,
-    data: string
-  ): { before: string; after: string } {
-    const previous = this.ptyEscapeTailByPtyId.get(ptyId) ?? GROUND_PARTIAL_ESCAPE_TAIL_STATE
-    const next = advancePartialEscapeTailWithState(previous.tail, data)
-    if (next.tail.length > 0) {
-      this.ptyEscapeTailByPtyId.set(ptyId, next)
-    } else {
-      this.ptyEscapeTailByPtyId.delete(ptyId)
-    }
-    this.lastPtyEscapeBoundary = {
-      ptyId,
-      data,
-      beforeStatePrefix: previous.statePrefix,
-      afterStatePrefix: next.statePrefix
-    }
-    return { before: previous.tail, after: next.tail }
-  }
+  // One partial-escape tail per PTY serves headless emulation and renderer delivery alike.
+  protected readonly escapeTails = new PtyEscapeTails()
 
   /** Consume the escape-boundary transition pre-scanned by the just-finished onPtyData call for this chunk. */
   consumeLastPtyEscapeBoundary(ptyId: string, data: string): PreScannedEscapeBoundary | undefined {
-    const cached = this.lastPtyEscapeBoundary
-    if (cached === null || cached.ptyId !== ptyId || cached.data !== data) {
-      return undefined
-    }
-    this.lastPtyEscapeBoundary = null
-    return cached
+    return this.escapeTails.consumeLastBoundary(ptyId, data)
   }
 
   // OSC 7 carries live host cwd for relative mobile file taps.
@@ -275,7 +279,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected readonly mainDaemonAttachments = new MainDaemonAttachments({
     isAttachableLocalSession: (ptyId) => {
-      if (this.pendingPtyRegistrationIncarnations.has(ptyId) || parseAppSshPtyId(ptyId)) {
+      if (this.ptyRegistrationClaims.isPending(ptyId) || parseAppSshPtyId(ptyId)) {
         return false
       }
       const pty = this.ptysById.get(ptyId)

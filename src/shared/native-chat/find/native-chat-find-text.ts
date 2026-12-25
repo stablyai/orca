@@ -21,6 +21,7 @@ import {
 } from '../../markdown/claude-insight-quotes'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
 import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
+import { showSlackCodeEscapes } from '../../connectors/slack-message-markup'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
 
@@ -112,15 +113,20 @@ function plainFindText(markdown: string): string | null {
   }
 }
 
-/** The text runs drawn by the transcript, with the same breaks between matches. */
-export function nativeChatFindText(markdown: string): string {
+/** The text runs drawn by the transcript, with the same breaks between matches; `slackMessage` when
+ *  `markdown` is a Slack message's drawn form. */
+export function nativeChatFindText(markdown: string, slackMessage: boolean): string {
   const plain = plainFindText(markdown)
   if (plain !== null) {
     return plain
   }
   processor ??= createProcessor()
   const source = boundUnclosedHtmlComments(quoteClaudeInsights(markdown, false))
+  const tree = processor.parse(source)
+  if (slackMessage) {
+    showSlackCodeEscapes(tree)
+  }
   const segments: string[] = []
-  collect(processor.runSync(processor.parse(source), source), segments, false)
+  collect(processor.runSync(tree, source), segments, false)
   return segments.join(NATIVE_CHAT_FIND_SEGMENT_BREAK)
 }
