@@ -19,7 +19,11 @@ import { mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
 import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
 import { githubWorkItemCountRead } from './mobile-task-list-operations'
 import { useLinearWorkspaceContext } from './use-linear-workspace-context'
-import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
+import {
+  isCurrentTrackerTarget,
+  TrackerAccountDestinationError,
+  trackerAccountWriteClient
+} from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
 import {
   fetchGitHubItemsBatchRequest,
@@ -76,12 +80,20 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
   // Mobile needs explicit status refreshes to observe desktop connection changes.
   // Untagged like the issue lists, so both follow the same host; only a fresh connect reads its own.
   const refreshJiraConnection = useCallback(
-    async (statusClient?: RpcClient): Promise<void> => {
+    async (statusClient?: RpcClient, mode?: 'retry'): Promise<void> => {
       if (!client || connState !== 'connected' || !tasksSupported) {
         return
       }
       const requestId = ++jiraStatusRequestIdRef.current
       const next = await readJiraConnection(statusClient ?? client)
+      // A delayed retry can verify the saved host after Tasks has moved elsewhere.
+      if (
+        mode === 'retry' &&
+        statusClient &&
+        !(await isCurrentTrackerTarget(client, statusClient))
+      ) {
+        return
+      }
       if (clientRef.current === client && jiraStatusRequestIdRef.current === requestId) {
         setJiraConnection((current) => reconcileJiraConnection(current, next))
       }

@@ -6,6 +6,7 @@ import {
   TrackerAccountDestinationError,
   bindTrackerAccount,
   readTrackerAccountDestination,
+  isCurrentTrackerTarget,
   trackerAccountWriteClient,
   type TrackerAccountBinding
 } from './tracker-account-host'
@@ -112,7 +113,37 @@ describe('trackerAccountWriteClient', () => {
       result: { settings },
       _meta: { runtimeId: 'one' }
     })
-    await expect(readTrackerAccountDestination(client)).resolves.toEqual({ kind: 'unconfirmed' })
+    await expect(readTrackerAccountDestination(client)).resolves.toMatchObject({
+      kind: 'unconfirmed'
+    })
+  })
+
+  it('retires an open binding when the desktop switches to an unsupported route', async () => {
+    const tracker: Tracker = { value: 'local' }
+    const { client } = desktop(tracker)
+    const binding = { current: bindTrackerAccount(client, CAPS) }
+    await binding.current.destination
+    tracker.value = 'ssh:server'
+    await expect(trackerAccountWriteClient(binding, client)).rejects.toMatchObject({
+      reason: 'changed',
+      requiresReopen: true
+    })
+  })
+
+  it('keeps a saved server status out of browsing after the active destination moves', async () => {
+    const tracker: Tracker = { value: 'runtime:server-a' }
+    const { client } = desktop(tracker)
+    const target = await trackerAccountWriteClient(
+      { current: bindTrackerAccount(client, CAPS) },
+      client
+    )
+    expect(await isCurrentTrackerTarget(client, target)).toBe(true)
+    tracker.value = new Error('Offline')
+    await expect(isCurrentTrackerTarget(client, target)).rejects.toThrow(
+      TrackerAccountDestinationError
+    )
+    tracker.value = 'local'
+    expect(await isCurrentTrackerTarget(client, target)).toBe(false)
   })
 
   it('sends the token to the host bound when setup opened, even through a newer client on the same paired host', async () => {

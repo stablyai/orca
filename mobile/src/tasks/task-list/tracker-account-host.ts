@@ -17,15 +17,15 @@ import { translate } from '../../i18n/mobile-i18n'
 export type TrackerAccountDestination =
   | { kind: 'host'; host: ExecutionHostId }
   | { kind: 'legacy' }
-  | { kind: 'unconfirmed' }
+  | { kind: 'unconfirmed'; unsupportedRoute?: true }
 
 export async function readTrackerAccountDestination(
   client: RpcClient,
-  phase: 'open' | 'write' = 'open'
+  mode: 'shared' | 'fresh' = 'shared'
 ): Promise<TrackerAccountDestination> {
   // A settings read already in flight may predate the user's change of destination.
   const request =
-    phase === 'write'
+    mode === 'fresh'
       ? client.sendRequest(settingsRead.operation.method, undefined, { failWhenDisconnected: true })
       : settingsRead.request(client)
   const settings = await request.then((reply) => settingsRead.interpret(reply)).catch(() => null)
@@ -44,7 +44,21 @@ export async function readTrackerAccountDestination(
   const host = parseRoutableExecutionHostId(typeof raw === 'string' ? raw : null)
   return host && host.kind !== 'ssh' && host.id === raw
     ? { kind: 'host', host: host.id }
-    : { kind: 'unconfirmed' }
+    : { kind: 'unconfirmed', unsupportedRoute: true }
+}
+
+export async function isCurrentTrackerTarget(
+  client: RpcClient,
+  target: RpcClient
+): Promise<boolean> {
+  const current = await readTrackerAccountDestination(client, 'fresh')
+  if (current.kind === 'unconfirmed') {
+    throw new TrackerAccountDestinationError()
+  }
+  if (current.kind === 'legacy') {
+    return target === client
+  }
+  return scopeRpcClientToExecutionHost(client, current.host) === target
 }
 
 /** Taken as setup opens, so a later change of the paired host or desktop default cannot move the account. */
@@ -130,11 +144,14 @@ export async function trackerAccountWriteClient(
   if (bound.kind === 'unconfirmed') {
     throw new TrackerAccountDestinationError('unconfirmed', true)
   }
-  const current = await readTrackerAccountDestination(client, 'write')
+  const current = await readTrackerAccountDestination(client, 'fresh')
   if (binding.current !== currentBinding) {
     throw new TrackerAccountDestinationError('changed', true)
   }
   if (current.kind === 'unconfirmed') {
+    if (current.unsupportedRoute) {
+      throw new TrackerAccountDestinationError('changed', true)
+    }
     throw new TrackerAccountDestinationError('unconfirmed', false)
   }
   if (!sameDestination(bound, current)) {

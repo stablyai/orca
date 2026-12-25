@@ -62,18 +62,9 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
   const visible = available && showJiraConnect
   // Discard typed credentials whenever the sheet hides, reopens, or switches paired-host context.
   const [drawerContext, setDrawerContext] = useState(() => ({ visible, available, hostId, client }))
-  if (
-    drawerContext.visible !== visible ||
-    drawerContext.available !== available ||
-    drawerContext.hostId !== hostId ||
-    drawerContext.client !== client
-  ) {
-    if (
-      !available ||
-      visible ||
-      drawerContext.hostId !== hostId ||
-      drawerContext.client !== client
-    ) {
+  const hostChanged = drawerContext.hostId !== hostId || drawerContext.client !== client
+  if (drawerContext.visible !== visible || drawerContext.available !== available || hostChanged) {
+    if (!available || visible || hostChanged) {
       setSavedTarget(null)
     }
     setDrawerContext({ visible, available, hostId, client })
@@ -151,24 +142,9 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
   }
   if (savedTarget && !visible) {
     return (
-      <ConfirmModal
-        visible={taskUiReady}
-        title={t('tasks.jiraConnect.savedTitle', 'Jira account saved')}
-        message={t(
-          'tasks.jiraConnect.refreshFailed',
-          'Couldn’t refresh Jira. Check the connection again without entering your token.'
-        )}
-        confirmLabel={t('components.jiraConnectPrompt.checkAgain', 'Check again')}
-        cancelLabel={t('common.done', 'Done')}
-        onCancel={() => setSavedTarget(null)}
-        onConfirm={() => {
-          const attempt = attemptRef.current
-          void refreshJiraConnection(savedTarget).catch(() => {
-            if (attemptRef.current === attempt) {
-              setScreenError(t('tasks.listSurface.jiraStatusFailed', 'Failed to read Jira status'))
-            }
-          })
-        }}
+      <JiraSavedNotice
+        check={() => refreshJiraConnection(savedTarget, 'retry')}
+        dismiss={() => setSavedTarget(null)}
       />
     )
   }
@@ -250,5 +226,43 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
         />
       </SettingsSection>
     </BottomDrawer>
+  )
+}
+
+function JiraSavedNotice({ check, dismiss }: { check: () => Promise<void>; dismiss: () => void }) {
+  const t = useMobileTranslation()
+  const [busy, setBusy] = useState(false)
+  const current = useRef(true)
+  useLayoutEffect(() => {
+    current.current = true
+    return () => {
+      current.current = false
+    }
+  }, [])
+  const retry = async () => {
+    setBusy(true)
+    try {
+      await check()
+      if (current.current) {
+        dismiss()
+      }
+    } catch {
+      setBusy(false)
+    }
+  }
+  return (
+    <ConfirmModal
+      visible
+      title={t('tasks.jiraConnect.savedTitle', 'Jira account saved')}
+      message={t(
+        'tasks.jiraConnect.refreshFailed',
+        'Couldn’t refresh Jira. Check the connection again without entering your token.'
+      )}
+      confirmLabel={t('components.jiraConnectPrompt.checkAgain', 'Check again')}
+      cancelLabel={t('common.done', 'Done')}
+      confirmInSheet={{ ready: true, busy }}
+      onCancel={dismiss}
+      onConfirm={() => void retry()}
+    />
   )
 }
