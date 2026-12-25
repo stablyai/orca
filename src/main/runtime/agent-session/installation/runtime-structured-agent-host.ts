@@ -76,8 +76,9 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
     maintenanceAfter: Promise<void>,
     open?: AgentSessionRecordStoreStartupOpen
   ): void {
-    this.structuredAgentSessionStartupOpen =
+    this.structuredSessionStartup.useOpen(
       open ?? startLocalAgentSessionRecordStoreOpen(this.recordStoreLocation(), maintenanceAfter)
+    )
   }
 
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
@@ -164,7 +165,7 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
-      restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
+      restartRefusalBeforeStop: (pty) => this.paneRestartAdmission.refusalBeforeStop(pty),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     })
     this.requireStore().onSettingsChanged?.((updates) => {
@@ -205,7 +206,7 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
         claudeAgentTeams: this.claudeAgentTeams,
         accounts: this.accounts,
         store: () => this.store ?? undefined,
-        isReattachedPty: (pty) => this.reattachedProviderSequenceByPtyId.has(pty.ptyId),
+        isReattachedPty: (pty) => this.outputSequences.reattachedAt(pty.ptyId) !== undefined,
         getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey) ?? undefined,
         paneOfPty: (pty) => this.paneOfPty(pty),
         listClaudePanes: () => this.claudePaneMoves.listPanes(),
