@@ -11,6 +11,7 @@ import {
   SLACK_MIRROR_MAX_FILES,
   SlackMirrorPostResponse,
   slackMirrorPath,
+  type SlackMirrorDeleteBody,
   type SlackMirrorFileBody,
   type SlackMirrorPostBody,
   type SlackMirrorTypist
@@ -117,6 +118,34 @@ function slackMirrorTypist(
   }
   const name = typedBy.account ? sliceAtCodeUnitLimit(typedBy.account, 80) : undefined
   return { typist: name ? { kind: 'account', name } : { kind: 'computer' } }
+}
+
+export function cacheSlackMirrorStatus(
+  cache: Map<string, { at: number; status: SlackMirrorStatus }>,
+  key: string,
+  status: SlackMirrorStatus,
+  ttlMs: number
+): void {
+  const now = Date.now()
+  cache.delete(key)
+  for (const [id, entry] of cache) {
+    if (now - entry.at < ttlMs) {
+      break
+    }
+    cache.delete(id)
+  }
+  cache.set(key, { at: now, status })
+}
+
+/** Deletes a previously mirrored Slack post; returns true when deleted or already gone. */
+export async function deleteSlackMirrorMessage(
+  call: SlackMirrorCall,
+  clientMessageId: string,
+  conversation: ConnectorConversation
+): Promise<boolean> {
+  const body: SlackMirrorDeleteBody = { v: 1, clientMessageId, conversation }
+  const sent = await slackMirrorCall(call, 'delete', body)
+  return sent.ok || sent.error === 'not_found' || sent.error === 'deleted'
 }
 
 /** Stages a message's files, then posts its words naming them; one with nothing to post fails as

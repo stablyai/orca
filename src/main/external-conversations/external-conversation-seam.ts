@@ -2,25 +2,20 @@ import type {
   ConnectorAsker,
   ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
-import { slackChannelPlaceOf, type SlackPlace } from '../../shared/connectors/slack-place'
+import type { SlackPlace } from '../../shared/connectors/slack-place'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
 import * as chatHost from './external-conversation-chat'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
 import { botChatFor } from './external-conversation-bots'
-import {
-  ChatDeliveries,
-  linkedChat,
-  type LinkableChat
-} from './external-conversation-chat-delivery'
+import { ChatDeliveries, type LinkableChat } from './external-conversation-chat-delivery'
 import { cancelConversation } from './external-conversation-cancel'
-import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork, type ReadyAsker } from './external-conversation-chain'
-import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
+import { GoneChats, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { conversationOwnsTurn } from './external-conversation-turn-state'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type {
@@ -33,11 +28,7 @@ import {
   findConversationChat,
   type LinkedConversation
 } from './external-conversation-links'
-import {
-  noteOpaqueSlackPlace,
-  readSlackPlace,
-  writeChatLink
-} from './external-conversation-link-writes'
+import { noteOpaqueSlackPlace, readSlackPlace } from './external-conversation-link-writes'
 import {
   conversationId,
   type ConnectorMessage,
@@ -48,9 +39,15 @@ import {
   type Delivery
 } from './external-conversation-types'
 
-import { fetchAskerImages } from './connector-asker-images'
-import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
-import { createSeamEvents, followUnwatchedSeam } from './external-conversation-seam-events'
+import { recordAdmittedTurn } from './external-conversation-last-turn'
+import {
+  attachExistingSeamLink,
+  createSeamEvents,
+  deliverSeamLinked,
+  deliverSeamToChat,
+  followUnwatchedSeam,
+  linkSeamChat
+} from './external-conversation-seam-events'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
 
 /** One enabled period: disabling settles queued work and aborts running work at its next boundary. */
@@ -277,24 +274,31 @@ export class ExternalConversationSeam {
     return true
   }
 
+  /** Attaches a freshly written link to live watches, adopting any in-flight native turn. */
+  attachExistingLink(
+    workspace: LinkedConversation['workspace'],
+    link: ExternalConversationLink,
+    options?: { adoptInFlightTurn?: boolean }
+  ): void {
+    const ctx = {
+      signal: this.abort.signal,
+      deps: this.deps,
+      chatDeliveries: this.chatDeliveries,
+      linked: this.linked,
+      events: this.events
+    }
+    attachExistingSeamLink(ctx, workspace, link, options)
+  }
+
   /** Links a conversation to an existing native chat, which runs only on this host. */
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
-    const fresh = findLink(this.deps.store, key) === null
-    const dropped = unlinkedByRelink(this.deps.store, key, chat)
-    const written = writeChatLink(this.deps.store, key, chat, text)
-    dropped.forEach((d) => this.deps.onUnlinked?.(d))
-    const linked = (asker && this.deps.slackMirror?.()?.opened(written, asker, fresh)) || written
-    const kept = !linked ? findLink(this.deps.store, key) : null
-    if (linked) {
-      this.events?.linked(linked, this.deps.actsForOf?.(chat.sessionId))
-      this.deps.onLinked?.()
-    } else if (kept) {
-      this.events?.delivered(kept.link)
-    }
-    const place = asker?.place ?? slackChannelPlaceOf(key, chat.slackPlace)
-    if (place && chat.bot) {
-      void nameLinkedPlace(this.deps, key, chat.bot.botId, place, this.abort.signal, asker)
-    }
+    linkSeamChat(
+      { signal: this.abort.signal, deps: this.deps, events: this.events },
+      key,
+      chat,
+      text,
+      asker
+    )
   }
 
   /** Which side began the chat's latest turn, as its host admitted the message. */
@@ -311,42 +315,37 @@ export class ExternalConversationSeam {
     this.deps.onLinked?.()
   }
 
-  private async deliverToChat(
+  private deliverToChat(
     host: ExternalConversationHost,
     key: ConversationKey,
     chat: LinkableChat,
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery> {
-    this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
-    // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
-    const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
-    const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, payload)
-    if (message.reply) {
-      this.deps.replyAdmitted?.(chat.sessionId)
-    }
-    if (delivered.outcome !== 'refused') {
-      const loc = { worktreeId: chat.worktreeId, sshHostId: null }
-      recordLastTurn(this.deps, key, 'conversation', loc)
-    }
-    return delivered
+    return deliverSeamToChat(
+      { deps: this.deps, chatDeliveries: this.chatDeliveries, linked: this.linked },
+      host,
+      key,
+      chat,
+      message,
+      signal
+    )
   }
 
-  private async deliver(
+  private deliver(
     host: ExternalConversationHost,
     key: ConversationKey,
-    { workspace, link }: LinkedConversation,
+    linked: LinkedConversation,
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery> {
-    const chat = link.bot
-      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message, signal)
-      : linkedChat(workspace.worktreeId, link)
-    return 'outcome' in chat
-      ? chat
-      : ((await resumeRefusal(message, host.chat, chat.sessionId, { workspace, link })) ??
-          this.deliverToChat(host, key, chat, message, signal))
+    return deliverSeamLinked(
+      { deps: this.deps, chatDeliveries: this.chatDeliveries, linked: this.linked },
+      host,
+      key,
+      linked,
+      message,
+      signal
+    )
   }
 }

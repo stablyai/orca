@@ -13,14 +13,15 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { LarkIcon } from '@/components/icons/LarkIcon'
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { openSlackSetup } from '@/components/bots/slack/slack-setup-request'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
+import { conversationMirrorView } from '../../../../../shared/connectors/conversation-mirror-presentation'
 import {
-  slackMirrorView,
   slackPlaceOfConversation,
   slackThreadUrl,
   type SlackMirrorCopy
@@ -43,7 +44,9 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
   if (!mirror) {
     return null
   }
-  const view = slackMirrorView(mirror.link, mirror.botName, status ?? undefined)
+  const isLark = mirror.link.source === 'lark'
+  const Icon = isLark ? LarkIcon : SlackIcon
+  const view = conversationMirrorView(mirror.link, mirror.botName, status ?? undefined)
   const url = slackThreadUrl(mirror.link)
   const label = say(view.label)
   return (
@@ -65,7 +68,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
               className="h-5.5 min-w-0 max-w-64 shrink justify-start"
               aria-label={label}
             >
-              <SlackIcon
+              <Icon
                 className={cn('size-3 shrink-0', !view.on && 'opacity-60 grayscale')}
                 aria-hidden
               />
@@ -80,24 +83,34 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>
           {view.on
-            ? t(
-                'components.native-chat.slackMirror.tooltipOn',
-                "Your messages and {{bot}}'s replies also post to this Slack thread",
-                { bot: mirror.botName }
-              )
+            ? isLark
+              ? t(
+                  'bots.lark.mirrorTooltipOn',
+                  "Your messages and {{bot}}'s replies also post to this Feishu / Lark topic",
+                  { bot: mirror.botName }
+                )
+              : t(
+                  'components.native-chat.slackMirror.tooltipOn',
+                  "Your messages and {{bot}}'s replies also post to this Slack thread",
+                  { bot: mirror.botName }
+                )
             : t('components.native-chat.slackMirror.tooltipOff', 'Your messages stay in Orca')}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="start" side="top" sideOffset={6} className="w-72">
         <DropdownMenuLabel>
           <span className="flex min-w-0 items-center gap-1.5">
-            <SlackIcon className="size-3 shrink-0" aria-hidden />
+            <Icon className="size-3 shrink-0" aria-hidden />
             <span className="min-w-0 truncate">{say(view.heading)}</span>
           </span>
         </DropdownMenuLabel>
         <div className="px-2 pb-1.5">
           <label className="flex items-center justify-between gap-3 py-1 text-sm">
-            <span>{t('components.native-chat.slackMirror.switch', 'Post this chat to Slack')}</span>
+            <span>
+              {isLark
+                ? t('bots.lark.mirrorSwitch', 'Post this chat to Feishu / Lark')
+                : t('components.native-chat.slackMirror.switch', 'Post this chat to Slack')}
+            </span>
             <Switch
               checked={view.on}
               disabled={view.blocked !== null}
@@ -106,7 +119,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
           </label>
           <p className="text-xs leading-4 text-muted-foreground">{say(view.detail)}</p>
         </div>
-        <DropdownMenuSeparator />
+        {!isLark ? <DropdownMenuSeparator /> : null}
         {view.updateNeeded ? (
           <DropdownMenuItem // Opens the same app-level Slack setup the bot's Slack card opens.
             onSelect={() => {

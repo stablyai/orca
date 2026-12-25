@@ -1,14 +1,8 @@
 // Posts the owner's Orca-typed messages into their bot chat's Slack thread, and holds the turn's
 // reply until those posts settled, so Slack never shows an answer before its question.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
-} from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type {
-  SlackMirrorDeleteBody,
-  SlackMirrorStatus
-} from '../../shared/connectors/connector-slack-mirror-contract'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { SlackMirrorStatus } from '../../shared/connectors/connector-slack-mirror-contract'
 import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default'
 import {
   conversationOpener,
@@ -20,29 +14,31 @@ import {
   cloudConversation,
   type ConnectorAsker
 } from '../../shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import {
+  clientMessageIdOf,
+  nullIfThrown,
+  resolveDirectMirrorTransport,
+  sendMirrorPost,
+  type ConversationMirrorTransport
+} from './conversation-mirror-transport'
 import { readLinks, type LinkedConversation } from './external-conversation-links'
 import { postsWaiting, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
 import { SlackMirrorLinks, type SlackMirrorLinkDeps } from './slack-mirror-links'
 import {
+  cacheSlackMirrorStatus,
+  deleteSlackMirrorMessage,
   mirroringCloud,
-  postSlackMirrorMessage,
   readSlackMirrorStatus,
-  slackMirrorCall,
   type SlackMirrorCall,
   type SlackMirrorCloud
 } from './slack-mirror-cloud'
 
-/** The send id behind a person's message item; null for any other item. */
-function clientMessageIdOf(itemId: string): string | null {
-  const identity = parseAgentJournalItemKey(itemId)
-  return identity?.provider === 'orca' && 'clientMessageId' in identity
-    ? identity.clientMessageId
-    : null
-}
-
 export type SlackMirrorDeps = SlackMirrorLinkDeps & {
   cloud: () => SlackMirrorCloud | null
+  /** Direct local connector mirror transport for links matched by `accepts`. */
+  transport?: () => ConversationMirrorTransport | null
   /** The Orca account's name, posted beside the words. */
   orcaName: () => string
   /** A bot's "Post my Orca messages to Slack threads I start"; undefined reads as on. */
@@ -62,16 +58,6 @@ function isPersonsMessage(body: AgentJournalMessageItem): boolean {
   return body.role === 'user' && !body.from && !body.origin && !body.command
 }
 
-/** Null for a throw (a lazy chunk that didn't load), so a post always settles and frees its reply. */
-async function nullIfThrown<T>(run: () => Promise<T>): Promise<T | null> {
-  try {
-    return await run()
-  } catch (error) {
-    console.warn('[connectors] a Slack mirror post threw', error)
-    return null
-  }
-}
-
 export class SlackMirror extends SlackMirrorLinks {
   private readonly turnPosts = new Map<string, Set<string>>()
   private readonly statusCache = new Map<string, { at: number; status: SlackMirrorStatus }>()
@@ -82,6 +68,10 @@ export class SlackMirror extends SlackMirrorLinks {
 
   private enabled(): SlackMirrorCloud | null {
     return mirroringCloud(this.deps.cloud())
+  }
+
+  private directTransport(link: ExternalConversationLink): ConversationMirrorTransport | null {
+    return resolveDirectMirrorTransport(link, this.deps.accepts, this.deps.transport)
   }
 
   private caller(cloud: SlackMirrorCloud, botId: string): SlackMirrorCall {
@@ -99,16 +89,14 @@ export class SlackMirror extends SlackMirrorLinks {
       return linked
     }
     const { link, workspace } = linked
-    if (link.opener || !link.bot || !slackMirrorAvailable(link)) {
+    if (link.opener || !link.bot || !this.accepts(link)) {
       return linked
     }
     const opener = conversationOpener(asker)
-    const mirror = slackMirrorDefault(
-      opener,
-      asker.place.kind,
-      link,
-      this.deps.botSetting(link.bot.botId)
-    )
+    const direct = this.directTransport(link)
+    const mirror = direct
+      ? direct.defaultOn(link, asker)
+      : slackMirrorDefault(opener, asker.place.kind, link, this.deps.botSetting(link.bot.botId))
     const next = { ...link, opener, mirror }
     return this.write(linked, next) ? { workspace, link: next } : linked
   }
@@ -121,7 +109,7 @@ export class SlackMirror extends SlackMirrorLinks {
     const link = readLinks(this.deps.store, workspace).find(
       (entry) => entry.sessionId === message.sessionId
     )
-    if (!link || !slackMirrorAvailable(link)) {
+    if (!link || !this.accepts(link)) {
       return
     }
     const linked = { workspace, link }
@@ -130,7 +118,12 @@ export class SlackMirror extends SlackMirrorLinks {
       this.write(linked, open)
       return
     }
-    if (!isPersonsMessage(message.body) || !slackMirrorMayPost(link) || !this.enabled()) {
+    const direct = this.directTransport(link)
+    if (
+      !isPersonsMessage(message.body) ||
+      !slackMirrorMayPost(link) ||
+      (!direct && !this.enabled())
+    ) {
       return
     }
     const itemId = agentJournalSubmissionKey(message.clientMessageId)
@@ -180,7 +173,8 @@ export class SlackMirror extends SlackMirrorLinks {
     if (linked?.link.mirrorPosts?.[itemId]?.state !== 'failed' || !clientMessageId) {
       return false
     }
-    if (!this.enabled() || !slackMirrorMayPost({ ...linked.link, mirror: true })) {
+    const direct = this.directTransport(linked.link)
+    if ((!direct && !this.enabled()) || !slackMirrorMayPost({ ...linked.link, mirror: true })) {
       return false
     }
     const body = await this.deps.readMessage(sessionId, itemId)
@@ -219,9 +213,13 @@ export class SlackMirror extends SlackMirrorLinks {
     ) {
       return false
     }
-    const body: SlackMirrorDeleteBody = { v: 1, clientMessageId, conversation }
-    const sent = await slackMirrorCall(this.caller(cloud, linked.link.bot.botId), 'delete', body)
-    if (!sent.ok && sent.error !== 'not_found' && sent.error !== 'deleted') {
+    if (
+      !(await deleteSlackMirrorMessage(
+        this.caller(cloud, linked.link.bot.botId),
+        clientMessageId,
+        conversation
+      ))
+    ) {
       return false
     }
     const current = this.linkOfSession(sessionId)
@@ -234,7 +232,7 @@ export class SlackMirror extends SlackMirrorLinks {
   /** Turns posting on or off for the chat's next messages; a blocked thread stays off. */
   setMirror(sessionId: string, on: boolean): boolean {
     const linked = this.linkOfSession(sessionId)
-    if (!linked || !slackMirrorAvailable(linked.link) || (on && linked.link.mirrorBlocked)) {
+    if (!linked || !this.accepts(linked.link) || (on && linked.link.mirrorBlocked)) {
       return false
     }
     if (linked.link.mirror !== on || !linked.link.mirrorChosen) {
@@ -247,6 +245,10 @@ export class SlackMirror extends SlackMirrorLinks {
    *  thread can take on the link: blocked or clear again, and whether it is Slack Connect. */
   async status(sessionId: string): Promise<SlackMirrorStatus | null> {
     const linked = this.linkOfSession(sessionId)
+    const direct = linked?.link.bot ? this.directTransport(linked.link) : null
+    if (direct && linked) {
+      return direct.status(linked.link)
+    }
     const cloud = this.enabled()
     if (!linked?.link.bot || !cloud || !slackMirrorAvailable(linked.link)) {
       return null
@@ -264,16 +266,7 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!read || !current) {
       return read
     }
-    const now = Date.now()
-    // Refreshes move to the end so only the expired prefix needs visiting.
-    this.statusCache.delete(key)
-    for (const [id, entry] of this.statusCache) {
-      if (now - entry.at < STATUS_TTL_MS) {
-        break
-      }
-      this.statusCache.delete(id)
-    }
-    this.statusCache.set(key, { at: now, status: read })
+    cacheSlackMirrorStatus(this.statusCache, key, read, STATUS_TTL_MS)
     this.keepStatus(current, read)
     return read
   }
@@ -307,20 +300,21 @@ export class SlackMirror extends SlackMirrorLinks {
     body: AgentJournalMessageItem
   ): Promise<void> {
     const linked = this.linkOfSession(sessionId)
-    const cloud = this.enabled()
-    const conversation = linked && cloudConversation(linked.link)
-    const botId = linked?.link.bot?.botId
-    const sent =
-      botId && conversation && cloud
-        ? await nullIfThrown(() =>
-            postSlackMirrorMessage(this.caller(cloud, botId), {
-              clientMessageId,
-              conversation,
-              body,
-              orcaName: this.deps.orcaName()
-            })
-          )
-        : null
+    const direct = linked ? this.directTransport(linked.link) : null
+    const sent = linked
+      ? await nullIfThrown(() =>
+          sendMirrorPost({
+            link: linked.link,
+            direct,
+            cloud: direct ? null : this.enabled(),
+            caller: (cloud, botId) => this.caller(cloud, botId),
+            clientMessageId,
+            body,
+            orcaName: this.deps.orcaName(),
+            signal: this.deps.signal
+          })
+        )
+      : null
     const current = this.linkOfSession(sessionId)
     if (!current) {
       return

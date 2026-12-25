@@ -68,7 +68,7 @@ export async function openOrReuseLarkContainer(params: {
   let statusMessageId: string | undefined
   let replyToMessageId: string | undefined
   let rootMessageId: string | undefined
-  if (routed.isGroup && routed.existingThreadId) {
+  if (routed.existingThreadId) {
     containerId = routed.existingThreadId
     rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
   } else if (routed.isGroup) {

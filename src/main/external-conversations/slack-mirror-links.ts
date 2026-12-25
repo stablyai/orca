@@ -21,6 +21,8 @@ import { releaseHeldTurnEnds, withHeldTurnEnd, type ConversationTurnEnd } from '
 
 export type SlackMirrorLinkDeps = {
   store: ExternalConversationLinkStore
+  /** Non-Slack links handled by a direct connector transport (e.g. local Feishu/Lark threads). */
+  accepts?: (link: ExternalConversationLink) => boolean
   /** Tells the watching connector a turn's end; false while none watches, so it stays held. */
   emitTurnEnd: (event: ConversationTurnEnd) => boolean
   /** Link facts changed, so clients reread the workspace. */
@@ -130,12 +132,14 @@ export class SlackMirrorLinks {
     }
   }
 
-  /** The chat's own Slack thread link; a bot's Chat (which answers DMs) has none. */
+  protected accepts(link: ExternalConversationLink): boolean {
+    return slackMirrorAvailable(link) || this.deps.accepts?.(link) === true
+  }
+
+  /** The chat's own mirrored thread link; a bot's Chat (which answers DMs) has none. */
   protected linkOfSession(sessionId: string): LinkedConversation | null {
     return (
-      findLinksForSession(this.deps.store, sessionId).find(({ link }) =>
-        slackMirrorAvailable(link)
-      ) ?? null
+      findLinksForSession(this.deps.store, sessionId).find(({ link }) => this.accepts(link)) ?? null
     )
   }
 }
