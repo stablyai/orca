@@ -29130,7 +29130,8 @@
       "tooLargeUnknownCount": "This view has too many items to render in Orca. Narrow the view's filter on GitHub.",
       "schemaDriftDetail": "Could not read this project view: {{detail}}.",
       "tooLargeCount_one": "This view has {{count}} item — too large to render in Orca. Narrow the view's filter on GitHub.",
-      "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
+      "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub.",
+      "retry": "Retry"
     },
     "columns": {
       "type": "Type"

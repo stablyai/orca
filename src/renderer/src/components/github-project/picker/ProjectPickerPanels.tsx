@@ -81,11 +81,15 @@ export function ProjectPickerRow({
 export function ProjectViewPickStep({
   loading,
   views,
+  error,
+  onRetry,
   onPick,
   onBack
 }: {
   loading: boolean
   views: GitHubProjectViewSummary[]
+  error: string | null
+  onRetry: () => void
   onPick: (view: GitHubProjectViewSummary) => void | Promise<void>
   onBack: () => void
 }): React.JSX.Element {
@@ -110,6 +114,17 @@ export function ProjectViewPickStep({
           <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
             <Loader className="size-3 animate-spin" />
             {t('auto.components.github.project.ProjectPicker.72a05c04a6', 'Loading views…')}
+          </div>
+        ) : error !== null ? (
+          <div className="px-2 py-2 text-xs" role="alert">
+            <div className="wrap-anywhere text-destructive">{error}</div>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-1 rounded-sm px-1.5 py-0.5 hover:bg-accent"
+            >
+              {t('projectViews.error.retry', 'Retry')}
+            </button>
           </div>
         ) : views.length === 0 ? (
           <div className="px-2 py-2 text-xs text-muted-foreground">

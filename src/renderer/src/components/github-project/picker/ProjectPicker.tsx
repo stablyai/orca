@@ -1,7 +1,6 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -77,6 +76,10 @@ export default function ProjectPicker({
   const [viewPickFor, setViewPickFor] = useState<ResolvedProjectSelection | null>(null)
   const [viewList, setViewList] = useState<GitHubProjectViewSummary[]>([])
   const [viewLoading, setViewLoading] = useState(false)
+  const [viewError, setViewError] = useState<string | null>(null)
+  // Only the newest view list may be shown.
+  const viewRequestRef = useRef(0)
+  const lastChoiceRef = useRef<ProjectPickerChoice | null>(null)
   const browseHost = getProjectPickerBrowseHost(activeProject ?? projectSettings.activeProject)
   const browse = useProjectPickerBrowse(sourceTarget, browseHost)
   const { loadBrowse } = browse
@@ -147,7 +150,11 @@ export default function ProjectPicker({
         return
       }
       const selection = toSelection(choice)
+      const request = ++viewRequestRef.current
+      lastChoiceRef.current = choice
       setViewPickFor(selection)
+      setViewList([])
+      setViewError(null)
       setViewLoading(true)
       try {
         const result = await listProjectViewsForRuntime(
@@ -160,12 +167,11 @@ export default function ProjectPicker({
           },
           { wake: true }
         )
-        if (!mountedRef.current) {
+        if (!mountedRef.current || request !== viewRequestRef.current) {
           return
         }
         if (!result.ok) {
-          setViewList([])
-          toast.error(
+          setViewError(
             projectViewErrorMessage(result.error, { host: githubProjectHost(choice.host) })
           )
           return
@@ -176,9 +182,8 @@ export default function ProjectPicker({
           await commitSelection({ ...selection, viewId: requestedView.id })
         }
       } catch (error) {
-        if (mountedRef.current) {
-          setViewList([])
-          toast.error(
+        if (mountedRef.current && request === viewRequestRef.current) {
+          setViewError(
             translate(
               'auto.components.github.project.ProjectPicker.44b2c6326b',
               'Failed to load views: {{value0}}',
@@ -187,7 +192,7 @@ export default function ProjectPicker({
           )
         }
       } finally {
-        if (mountedRef.current) {
+        if (mountedRef.current && request === viewRequestRef.current) {
           setViewLoading(false)
         }
       }
@@ -258,7 +263,16 @@ export default function ProjectPicker({
     : t('projectViews.picker.chooseProject', 'Choose a project')
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) {
+          viewRequestRef.current += 1
+          setViewPickFor(null)
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="outline"
@@ -274,8 +288,17 @@ export default function ProjectPicker({
           <ProjectViewPickStep
             loading={viewLoading}
             views={viewList}
+            error={viewError}
+            onRetry={() => {
+              if (lastChoiceRef.current) {
+                void handleChooseProject(lastChoiceRef.current)
+              }
+            }}
             onPick={(view) => commitSelection({ ...viewPickFor, viewId: view.id })}
-            onBack={() => setViewPickFor(null)}
+            onBack={() => {
+              viewRequestRef.current += 1
+              setViewPickFor(null)
+            }}
           />
         ) : (
           <ProjectPickerBrowse

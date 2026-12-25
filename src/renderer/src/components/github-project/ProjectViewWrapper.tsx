@@ -121,6 +121,19 @@ function ProjectViewBody({
         error={error.error}
         totalCount={error.totalCount}
         host={activeProject.host}
+        onRetry={() =>
+          void tableState.doFetch(
+            {
+              owner: activeProject.owner,
+              ownerType: activeProject.ownerType,
+              projectNumber: activeProject.number,
+              host: activeProject.host,
+              viewId: tableState.viewId
+            },
+            true,
+            tableState.currentAppliedOverride
+          )
+        }
         onOpenInGitHub={() => {
           if (table) {
             openAppHttpLink(`${table.project.url}/views/${table.selectedView.number ?? ''}`)
