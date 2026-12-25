@@ -8,6 +8,31 @@ import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-refs/base-
 
 const PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS = 15_000
 
+export async function resolveProvisionedRootRemoteDefault(
+  store: Store,
+  repo: Repo,
+  signal?: AbortSignal
+): Promise<{ ref: string; head: string; remoteUrl: string } | null> {
+  const remote = repo.gitRemoteIdentity?.remoteName ?? 'origin'
+  const options = {
+    ...getLocalProjectGitExecOptions(store, repo),
+    signal,
+    timeout: PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS
+  }
+  try {
+    const [{ stdout: refs }, { stdout: url }] = await Promise.all([
+      gitExecFileAsync(['ls-remote', '--symref', '--', remote, 'HEAD'], options),
+      gitExecFileAsync(['remote', 'get-url', '--', remote], options)
+    ])
+    const ref = /^ref: (refs\/heads\/\S+)\tHEAD\r?$/m.exec(refs)?.[1]
+    const head = /^([a-f0-9]{40}|[a-f0-9]{64})\tHEAD\r?$/m.exec(refs)?.[1]
+    const remoteUrl = url.trim()
+    return ref && head && remoteUrl ? { ref, head, remoteUrl } : null
+  } catch {
+    return null
+  }
+}
+
 export async function resolveProvisionedRootSource(
   store: Store,
   repo: Repo,

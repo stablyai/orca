@@ -35,6 +35,7 @@ export type KeybindingActionId =
   | 'app.settings'
   | 'app.forceReload'
   | 'workspace.create'
+  | 'workspace.createVm'
   | 'workspace.rename'
   | 'workspace.delete'
   | 'workspace.openBoard'

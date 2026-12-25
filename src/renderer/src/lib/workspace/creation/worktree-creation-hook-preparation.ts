@@ -6,12 +6,13 @@ import { useAppStore } from '@/store/index'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import {
-  ensureHooksConfirmed,
+  ensureHooksApproved,
   readAndConfirmRuntimeIssueCommand
 } from '../../../runtime/repo-hooks/ensure-hooks-confirmed'
 import { confirmWorkspaceSetupDecision } from './setup/workspace-setup-trust'
 import { buildTrustedComposerIssueCommand } from './composer-issue-command'
 import { getInitialWorktreeCreationPhase } from './worktree-creation-flow-startup'
+import { translate } from '@/i18n/i18n'
 
 export async function prepareWorktreeCreationHooks(
   creationId: string,
@@ -24,11 +25,11 @@ export async function prepareWorktreeCreationHooks(
 
   const trustContext = request.ephemeralVmRecipe ? 'vm' : 'workspace'
   const isCancelled = (): boolean => !useAppStore.getState().pendingWorktreeCreations[creationId]
-  const confirmHook = (kind: 'setup' | 'vmRecipe'): Promise<'run' | 'skip'> =>
-    ensureHooksConfirmed(
+  const confirmVmRecipe = () =>
+    ensureHooksApproved(
       useAppStore.getState,
       request.repoId,
-      kind,
+      'vmRecipe',
       preparation.executionHostId,
       undefined,
       isCancelled,
@@ -71,15 +72,25 @@ export async function prepareWorktreeCreationHooks(
     })
   }
 
+  let approvedVmRecipeHash = request.approvedVmRecipeHash
   if (preparation.confirmVmRecipe) {
-    const decision = await confirmHook('vmRecipe')
+    const approval = await confirmVmRecipe()
     if (isCancelled()) {
       return null
     }
-    if (decision === 'skip') {
+    if (approval.decision === 'skip') {
+      if (approval.skipReason === 'inspection-failed' || approval.skipReason === 'save-failed') {
+        throw new Error(
+          translate(
+            'workspace.vmShortcut.approvalFailed',
+            'Could not confirm the VM recipe. Retry to review and approve it.'
+          )
+        )
+      }
       useAppStore.getState().removePendingWorktreeCreation(creationId)
       return null
     }
+    approvedVmRecipeHash = approval.approvedContentHash
   }
 
   const prepared: WorktreeCreationRequest = {
@@ -88,6 +99,7 @@ export async function prepareWorktreeCreationHooks(
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision,
     ...pickApprovedSetupHashes(confirmed),
+    approvedVmRecipeHash,
     issueCommand
   }
   useAppStore.getState().updatePendingWorktreeCreation(creationId, {

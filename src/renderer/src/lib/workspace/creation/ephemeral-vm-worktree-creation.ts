@@ -79,6 +79,8 @@ async function prepareEphemeralVmRecipeRequest(
       recipeId: recipe.recipeId,
       projectId,
       workspaceName: request.name,
+      useRemoteDefaultRef: recipe.useRemoteDefaultRef,
+      approvedVmRecipeHash: request.approvedVmRecipeHash,
       ...(recipe.checkoutMode === 'provisioned-root'
         ? {
             branch: request.branchNameOverride ?? request.name,

@@ -42,6 +42,8 @@ export type EphemeralVmApi = {
     workspaceId?: string
     branch?: string
     ref?: string
+    useRemoteDefaultRef?: boolean
+    approvedVmRecipeHash?: string
     provisionId?: string
   }) => Promise<
     | {

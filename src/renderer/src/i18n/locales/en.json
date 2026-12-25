@@ -29136,6 +29136,16 @@
     "unavailable": "Unable to play this media file. The file may be unavailable or use an unsupported codec."
   },
   "workspace": {
+    "vmShortcut": {
+      "approvalFailed": "Could not confirm the VM recipe. Retry to review and approve it.",
+      "chooseRecipe": "Choose a VM recipe",
+      "chooseRecipeDescription": "New VM workspaces for {{projectName}} will use this recipe.",
+      "creating": "Creating VM…",
+      "delete": "Delete",
+      "deleteFailed": "Delete failed VM workspace",
+      "openAnywayHint": "Open anyway keeps this VM and creates the workspace on it as is. Delete destroys the VM.",
+      "selectProject": "Select a Git project to create a VM workspace."
+    },
     "sourceSearch": {
       "failed": "Could not search {{value0}}."
     },
@@ -30177,6 +30187,7 @@
       "worktreeNavigateUp": "Previous worktree",
       "worktreeNavigateDown": "Next worktree",
       "workspaceCreate": "Create worktree",
+      "workspaceCreateVm": "New VM Workspace",
       "workspaceRename": "Rename worktree",
       "voiceDictation": "Dictation",
       "sidebarExplorerToggle": "Show Explorer",

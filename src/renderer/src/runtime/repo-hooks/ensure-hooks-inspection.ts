@@ -13,7 +13,7 @@ import type { AppState } from '@/store/types'
 import { findHookRepo } from './hook-owner-resolution'
 import { RUN_ANY, skipHookApproval, type HookTrustApproval } from './hook-script-confirmation'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
-import { getVmRecipeTrustContent } from './vm-recipe-trust-content'
+import { getVmRecipeTrustContent } from '../../../../shared/workspace-setup/hooks/vm-recipe-trust-content'
 
 export async function readHookScriptContentForApproval(args: {
   state: AppState
@@ -46,7 +46,7 @@ export async function readHookScriptContentForApproval(args: {
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
       hasLocalScript: Boolean(localScript)
     })
-    if (sourcePolicy === 'local-only') {
+    if (sourcePolicy === 'local-only' && args.scriptKind !== 'vmRecipe') {
       return { ok: false, approval: RUN_ANY }
     }
     let yamlHooks: OrcaHooks | null

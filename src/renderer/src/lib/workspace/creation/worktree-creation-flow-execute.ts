@@ -51,6 +51,12 @@ export async function executeWorktreeCreation(
   const preparedRequest =
     trustedRequest && (await prepareRequestForCreate(creationId, trustedRequest))
   if (!preparedRequest) {
+    if (
+      request.ephemeralVmRecipe &&
+      useAppStore.getState().pendingWorktreeCreations[creationId]?.status === 'error'
+    ) {
+      appStoreActions.updatePendingWorktreeCreation(creationId, { request })
+    }
     return
   }
 

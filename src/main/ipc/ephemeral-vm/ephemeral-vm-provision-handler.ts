@@ -24,7 +24,10 @@ import { connectRuntimeOwnedSshTarget } from '../../ephemeral-vm/runtime-ssh'
 import { getRecipeRepo, resolveRecipeForRepo } from './ephemeral-vm-recipe-context'
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
-import { resolveProvisionedRootSource } from '../../ephemeral-vm/provisioned-root-source'
+import {
+  resolveProvisionedRootRemoteDefault,
+  resolveProvisionedRootSource
+} from '../../ephemeral-vm/provisioned-root-source'
 import { resolveProjectRuntimeContext } from '../../runtime/project-context/project-runtime-context-resolver'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import {
@@ -33,6 +36,7 @@ import {
   type EphemeralVmFailure
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 
 export type EphemeralVmProvisionIpcResult =
   | {
@@ -69,10 +73,13 @@ export type EphemeralVmProvisionIpcArgs = {
   workspaceId?: string
   branch?: string
   ref?: string
+  useRemoteDefaultRef?: boolean
+  approvedVmRecipeHash?: string
   provisionId?: string
 }
 
 const activeProvisionControllers = new Map<string, AbortController>()
+const provisionSlots = new PrioritySemaphore(3)
 
 export function cancelEphemeralVmProvision(provisionId: string): { cancelled: boolean } {
   const controller = activeProvisionControllers.get(provisionId)
@@ -80,7 +87,6 @@ export function cancelEphemeralVmProvision(provisionId: string): { cancelled: bo
     return { cancelled: false }
   }
   controller.abort()
-  activeProvisionControllers.delete(provisionId)
   return { cancelled: true }
 }
 
@@ -111,33 +117,36 @@ export async function handleEphemeralVmProvision(
     })
   }
   // Retain cancellation registration until every signal-consuming provisioning phase settles.
+  let releaseProvisionSlot: (() => void) | undefined
   try {
     const resolvedPluginService =
       typeof pluginService === 'function' ? await pluginService() : pluginService
-    if (controller?.signal.aborted) {
-      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
-    }
-    const recipe = await resolveRecipeForRepo(
+    const { recipe, contentHash } = await resolveRecipeForRepo(
       repo.repo.path,
       args.recipeId,
       await getApprovedPluginVmRecipes(resolvedPluginService)
     )
-    if (controller?.signal.aborted) {
-      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
-    }
     if (!recipe) {
       return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
+    }
+    if (args.approvedVmRecipeHash && args.approvedVmRecipeHash !== contentHash) {
+      return provisionFailure({
+        error: 'The VM recipe changed since approval. Retry to review the current recipe.'
+      })
+    }
+    releaseProvisionSlot = await provisionSlots
+      .acquire(0, controller?.signal)
+      .catch(() => undefined)
+    if (!releaseProvisionSlot || controller?.signal.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
     }
     let recipeRepoUrl = repo.repo.gitRemoteIdentity?.remoteUrl
     let sourceRef = args.ref
     let expectedRefHead: string | undefined
     if (recipe.checkoutMode === 'provisioned-root') {
-      const source = await resolveProvisionedRootSource(
-        store,
-        repo.repo,
-        args.ref,
-        controller?.signal
-      )
+      const source = args.useRemoteDefaultRef
+        ? await resolveProvisionedRootRemoteDefault(store, repo.repo, controller?.signal)
+        : await resolveProvisionedRootSource(store, repo.repo, args.ref, controller?.signal)
       if (controller?.signal.aborted) {
         return provisionFailure(ephemeralVmFailure('provisionCancelled'))
       }
@@ -269,7 +278,8 @@ export async function handleEphemeralVmProvision(
       warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
     }
   } finally {
-    if (args.provisionId) {
+    releaseProvisionSlot?.()
+    if (args.provisionId && activeProvisionControllers.get(args.provisionId) === controller) {
       activeProvisionControllers.delete(args.provisionId)
     }
   }

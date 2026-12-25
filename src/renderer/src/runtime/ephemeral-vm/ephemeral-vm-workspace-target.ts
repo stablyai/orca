@@ -33,6 +33,8 @@ export type PrepareEphemeralVmWorkspaceTargetArgs = {
   workspaceName: string
   branch?: string
   ref?: string
+  useRemoteDefaultRef?: boolean
+  approvedVmRecipeHash?: string
   provisionId?: string
   setupExistingFolder: (
     args: ProjectHostSetupExistingFolderArgs
@@ -66,6 +68,8 @@ export async function prepareEphemeralVmWorkspaceTarget(
     workspaceName: args.workspaceName,
     ...(args.branch ? { branch: args.branch } : {}),
     ...(args.ref ? { ref: args.ref } : {}),
+    ...(args.useRemoteDefaultRef ? { useRemoteDefaultRef: true } : {}),
+    ...(args.approvedVmRecipeHash ? { approvedVmRecipeHash: args.approvedVmRecipeHash } : {}),
     ...(args.provisionId ? { provisionId: args.provisionId } : {})
   })
   if (!provisioned.ok) {

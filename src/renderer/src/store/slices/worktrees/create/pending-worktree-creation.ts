@@ -19,12 +19,12 @@ export function createBeginPendingWorktreeCreation(
   set: AppStoreSet,
   _get: AppStoreGet
 ): WorktreeSlice['beginPendingWorktreeCreation'] {
-  return (entry) => {
+  return (entry, select = true) => {
     launches.holdPendingCreationDraft(pendingCreationChatDraftScopeKey(entry.creationId))
     const logged = { ...entry, phaseLog: [{ phase: entry.phase, at: entry.startedAt }] }
     set((s) => ({
       pendingWorktreeCreations: { ...s.pendingWorktreeCreations, [entry.creationId]: logged },
-      activePendingCreationId: entry.creationId
+      ...(select ? { activePendingCreationId: entry.creationId } : {})
     }))
   }
 }

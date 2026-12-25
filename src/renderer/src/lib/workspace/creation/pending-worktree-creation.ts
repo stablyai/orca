@@ -3,7 +3,6 @@ import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
 import type {
-  WorkspaceLinkedItem as FolderWorkspaceLinkedTask,
   GitPushTarget,
   WorkspaceLinkedItem,
   WorkspaceStatus
@@ -64,6 +63,7 @@ export type WorktreeCreationRequest = {
     recipeId: string
     projectId: string
     checkoutMode?: 'orca-worktree' | 'provisioned-root'
+    useRemoteDefaultRef?: boolean
   }
   // Capture local/runtime progress routing at submit so focus changes cannot alter Retry behavior.
   worktreeCreateProgressMode?: WorktreeCreationProgressMode
@@ -78,12 +78,13 @@ export type WorktreeCreationRequest = {
   /** Hash of the setup content confirmed at submit; the host compares it with the created branch's. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
+  approvedVmRecipeHash?: string
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId
     confirmVmRecipe?: boolean
     issueCommand?: {
-      provider: FolderWorkspaceLinkedTask['provider'] | null
+      provider: WorkspaceLinkedItem['provider'] | null
       issueNumber: number
       artifactUrl: string | null
     }
@@ -227,11 +228,10 @@ export { pendingCreationChatDraftScopeKey } from '#shared/native-chat/input/draf
 export function pendingCreationHeldChatMessage(
   entry: Pick<PendingWorktreeCreation, 'heldChatMessage' | 'request'>
 ): string | null {
-  if (entry.heldChatMessage !== undefined) {
-    return entry.heldChatMessage
-  }
   const { quickPrompt, promptDelivery } = entry.request
-  return promptDelivery !== 'draft' && quickPrompt.trim() ? quickPrompt : null
+  return (
+    entry.heldChatMessage ?? (promptDelivery !== 'draft' && quickPrompt.trim() ? quickPrompt : null)
+  )
 }
 
 /** The pending chat surface owns the first message and draft; hand both to the chat launch. */

@@ -17,6 +17,9 @@ function statusLabel(entry: PendingWorktreeCreation, t: Translate = translate): 
       t('auto.components.sidebar.PendingWorktreeRow.creationFailed', 'Creation failed')
     )
   }
+  if (entry.request.ephemeralVmRecipe) {
+    return t('workspace.vmShortcut.creating', 'Creating VM…')
+  }
   return getCreationProgressLabel(entry, t)
 }
 
@@ -56,6 +59,7 @@ export function PendingWorktreeRow({
   }
 
   const isError = entry.status === 'error'
+  const isFailedVm = isError && Boolean(entry.request.ephemeralVmRecipe)
   return (
     <div
       className={cn(
@@ -99,11 +103,16 @@ export function PendingWorktreeRow({
       </button>
       <button
         type="button"
-        title={t('auto.components.sidebar.PendingWorktreeRow.188f6922a0', 'Cancel')}
-        aria-label={t(
-          'auto.components.sidebar.PendingWorktreeRow.af21e953d1',
-          'Cancel worktree creation'
-        )}
+        title={
+          isFailedVm
+            ? t('workspace.vmShortcut.delete', 'Delete')
+            : t('auto.components.sidebar.PendingWorktreeRow.188f6922a0', 'Cancel')
+        }
+        aria-label={
+          isFailedVm
+            ? t('workspace.vmShortcut.deleteFailed', 'Delete failed VM workspace')
+            : t('auto.components.sidebar.PendingWorktreeRow.af21e953d1', 'Cancel worktree creation')
+        }
         onClick={() => useAppStore.getState().removePendingWorktreeCreation(creationId)}
         className={cn(
           'mr-1 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-opacity hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100',

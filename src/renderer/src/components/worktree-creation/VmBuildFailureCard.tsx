@@ -92,14 +92,14 @@ export function VmBuildFailureCard({
               </Button>
             ) : null}
             <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
-              {t('auto.components.worktree.creation.WorktreeCreationPanel.dabd226118', 'Dismiss')}
+              {t('workspace.vmShortcut.delete', 'Delete')}
             </Button>
           </div>
           {checks ? (
             <p className="text-xs text-muted-foreground">
               {t(
-                'auto.components.worktree.creation.VmBuildSheet.openAnywayHint',
-                'Open anyway keeps this VM and creates the workspace on it as is. Dismiss destroys the VM.'
+                'workspace.vmShortcut.openAnywayHint',
+                'Open anyway keeps this VM and creates the workspace on it as is. Delete destroys the VM.'
               )}
             </p>
           ) : null}

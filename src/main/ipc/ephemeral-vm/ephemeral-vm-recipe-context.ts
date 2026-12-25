@@ -1,5 +1,7 @@
 import type { Store } from '../../persistence/loading-store/store'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
+import { hashOrcaHookContent } from '../../../shared/hashing/orca-hook-content-hash'
+import { getVmRecipeTrustContent } from '../../../shared/workspace-setup/hooks/vm-recipe-trust-content'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { OrcaHooks, OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
@@ -162,13 +164,14 @@ export async function resolveRecipeForRepo(
   repoPath: string,
   recipeId: string,
   pluginRecipes: readonly OrcaVmRecipe[] = []
-): Promise<OrcaVmRecipe | null> {
-  return (
-    combineEphemeralVmRecipes(
-      (await loadHooksAsync(repoPath))?.environmentRecipes ?? [],
-      pluginRecipes
-    ).find((recipe) => recipe.id === recipeId) ?? null
-  )
+): Promise<{ recipe: OrcaVmRecipe | undefined; contentHash: string }> {
+  const hooks = await loadHooksAsync(repoPath)
+  return {
+    recipe: combineEphemeralVmRecipes(hooks?.environmentRecipes ?? [], pluginRecipes).find(
+      (recipe) => recipe.id === recipeId
+    ),
+    contentHash: hashOrcaHookContent(getVmRecipeTrustContent(hooks))
+  }
 }
 
 /** Project-owned recipes are authoritative for their repository and shadow

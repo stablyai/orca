@@ -49,6 +49,9 @@ export function sendResolvedWindowShortcutAction(
     case 'openNewWorkspace':
       mainWindow.webContents.send('ui:openNewWorkspace')
       return
+    case 'createVmWorkspace':
+      mainWindow.webContents.send('ui:createVmWorkspace')
+      return
     case 'openWorkspaceBoard':
       mainWindow.webContents.send('ui:openWorkspaceBoard')
       return

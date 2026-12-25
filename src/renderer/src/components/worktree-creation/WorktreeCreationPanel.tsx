@@ -150,7 +150,12 @@ export default function WorktreeCreationPanel({
               onClick={dismiss}
               className="text-muted-foreground hover:text-foreground hover:underline"
             >
-              {t('auto.components.worktree.creation.WorktreeCreationPanel.dabd226118', 'Dismiss')}
+              {entry.request.ephemeralVmRecipe
+                ? t('workspace.vmShortcut.delete', 'Delete')
+                : t(
+                    'auto.components.worktree.creation.WorktreeCreationPanel.dabd226118',
+                    'Dismiss'
+                  )}
             </button>
           </div>
         ) : preparingChat ? (
