@@ -62,10 +62,11 @@ export class TextsSavedToSession {
     }
   ) {}
 
-  async noteSaved(environmentId: string, windowKey: string): Promise<void> {
+  /** `savedBy`: the window whose save carried its open files, null when it carried none. */
+  async noteSaved(environmentId: string, savedBy: string | null): Promise<void> {
     const entry = this.overlay.entryOf(environmentId)
-    if (this.holdsTextsOf(environmentId, windowKey)) {
-      await this.letGo(environmentId, windowKey)
+    if (savedBy !== null && this.holdsTextsOf(environmentId, savedBy)) {
+      await this.letGo(environmentId, savedBy)
     } else if (
       entry &&
       !entry.draftsInitialized &&

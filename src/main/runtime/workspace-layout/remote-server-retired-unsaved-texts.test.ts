@@ -78,6 +78,27 @@ const connection = (pairingRevision: number): RuntimeHostStatusOwner =>
     publish: (snapshot) => layouts.handleStatus(snapshot)
   })
 
+/** The handlers a window's saves reach. */
+function sessionHandlers(): Map<string, (...args: never[]) => unknown> {
+  const handlers = new Map<string, (...args: never[]) => unknown>()
+  const write = (next: Partial<WorkspaceSessionState>): void => {
+    saved = { ...saved, ...next }
+  }
+  registerSessionHandlers(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store parts a window's save reaches.
+    {
+      getWorkspaceSession: () => saved,
+      getSshTargets: () => [],
+      getDesktopRelayVersion: () => 0,
+      parts: { sessionSnapshots: { setWorkspaceSession: write, patchWorkspaceSession: write } }
+    } as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime parts a window's save reaches.
+    { remoteServerLayouts: layouts } as never,
+    { handle: (name, handler) => void handlers.set(name, handler) }
+  )
+  return handlers
+}
+
 beforeEach(async () => {
   profileDir = mkdtempSync(join(tmpdir(), 'orca-retired-texts-'))
   saved = getDefaultWorkspaceSession()
@@ -244,6 +265,25 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
     expect(storedTexts().toSorted()).toEqual(['typed in w2', 'typed since'])
   })
 
+  it('lets the older text go only for a save that carries the open files', async () => {
+    downgrade()
+    const patch = (save: Partial<WorkspaceSessionState>): unknown =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler arguments as the preload sends them.
+      sessionHandlers().get('session:patch')!(
+        ...([{}, save, toRuntimeExecutionHostId(ENV)] as never[])
+      )
+    const keptTexts = () => layouts.partitions.overlay.getMerged(ENV)?.openFilesWithDrafts
+    await patch({ unifiedTabs: { [WS]: [] } })
+    // Were the text to go, it would go once this turn is over.
+    await new Promise(setImmediate)
+    expect(keptTexts()).toMatchObject({ [WS]: [{ dirtyDraftContent: 'typed before' }] })
+
+    await patch({ openFilesByWorktree: { [WS]: Object.values(draft('typed since')) } })
+    await vi.waitFor(() => expect(keptTexts()).toBeUndefined())
+    await restart()
+    expect(storedTexts()).toEqual(['typed since'])
+  })
+
   it('keeps the older text while the saved session is not on disk', async () => {
     downgrade()
     flushSessions = () => Promise.reject(new Error('disk full'))
@@ -347,22 +387,7 @@ it.each(['session:set', 'session:patch'])(
     layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
     await restart()
     connection(1).dispose()
-    const handlers = new Map<string, (...args: never[]) => unknown>()
-    const write = (next: Partial<WorkspaceSessionState>): void => {
-      saved = { ...saved, ...next }
-    }
-    registerSessionHandlers(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store parts a window's save reaches.
-      {
-        getWorkspaceSession: () => saved,
-        getSshTargets: () => [],
-        getDesktopRelayVersion: () => 0,
-        parts: { sessionSnapshots: { setWorkspaceSession: write, patchWorkspaceSession: write } }
-      } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime parts a window's save reaches.
-      { remoteServerLayouts: layouts } as never,
-      { handle: (name, handler) => void handlers.set(name, handler) }
-    )
+    const handlers = sessionHandlers()
     for (const files of [[typed], []]) {
       const next = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: files } }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler arguments as the preload sends them.

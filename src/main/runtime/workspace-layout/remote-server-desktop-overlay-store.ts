@@ -279,8 +279,8 @@ export class RemoteServerDesktopOverlayStore {
   listEnvironmentIds = (): string[] => [...this.entries.keys()]
 
   /** Before the settle: a kept text a window saved to its session can be discarded there from then on. */
-  noteSavedSession = (environmentId: string, windowKey: string): Promise<void> =>
-    this.savedToSession.noteSaved(environmentId, windowKey)
+  noteSavedSession = (environmentId: string, textsSavedBy: string | null): Promise<void> =>
+    this.savedToSession.noteSaved(environmentId, textsSavedBy)
 
   private saveSoon(environmentId: string): void {
     this.mergedCache.delete(environmentId)
