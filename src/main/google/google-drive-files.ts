@@ -46,7 +46,8 @@ const LINKED_ID = [
 export function driveIdOf(ref: string): string | null {
   const trimmed = ref.trim()
   if (/^https:\/\/(docs|drive|sheets)\.google\.com\//.test(trimmed)) {
-    const url = new URL(trimmed)
+    // URL deletes line breaks and tabs, which would glue the next pasted line onto the id.
+    const url = new URL(trimmed.replace(/[\t\r\n].*/s, ''))
     for (const pattern of LINKED_ID) {
       const id = pattern.exec(url.pathname)?.[1]
       if (id) {
