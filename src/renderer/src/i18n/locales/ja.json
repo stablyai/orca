@@ -23535,7 +23535,9 @@
         "comments": "コメント {{count}} 件",
         "unavailable": "プレビューは利用できません。",
         "retry": "再試行",
-        "retryKeyHint": "プレビューは利用できません。{{key}} を押して再試行してください。"
+        "retryKeyHint": "プレビューは利用できません。{{key}} を押して再試行してください。",
+        "bareReferencesStopped": "Orca は #123 のような番号をリンクしなくなりました",
+        "stopLinkingBareReferences": "#123 のような番号でこのプレビューを表示しない"
       },
       "webPeek": {
         "unavailable": "このページのプレビューはありません。"
@@ -24968,7 +24970,12 @@
         "backgroundCompactionCopy": "Codex、Claude、Pi、OpenCode 2.3.1+ で Agent が作業している間に、コンテキストの要約をあらかじめ作成します。圧縮前にチャットが終了しても、要約の作成分は使用量に含まれます。",
         "backgroundCompactionSearchCompact": "圧縮",
         "backgroundCompactionSearchBackground": "バックグラウンド",
-        "backgroundCompactionSearchContext": "コンテキスト"
+        "backgroundCompactionSearchContext": "コンテキスト",
+        "bareGitHubReferencesTitle": "チャットの #123 を GitHub にリンク",
+        "bareGitHubReferencesCopy": "プロジェクトの Issue と PR を開きます。owner/repo#123 と完全な URL は常にリンクされたままです。",
+        "bareGitHubReferencesSearchNumber": "Issue 番号",
+        "bareGitHubReferencesSearchAutolink": "自動リンク",
+        "bareGitHubReferencesSearchPreview": "プレビュー"
       },
       "voice": {
         "dictationLanguage": {
