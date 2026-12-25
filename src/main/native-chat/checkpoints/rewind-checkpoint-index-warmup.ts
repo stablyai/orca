@@ -32,8 +32,9 @@ export class RewindCheckpointIndexWarmer {
   private running: WarmUpRun | null = null
   /** Per chat and workspace, as each chat keeps its own index; absent before its first pass. */
   private readonly passes = new BoundedMap<string, ChatPasses>({ maxEntries: MAX_REMEMBERED })
-  /** Workspaces too large for one pass, so no other chat hashes them for minutes either. */
+  /** Workspaces a pass is too short for or does not help, so no other chat hashes them either. */
   private readonly tooSlow = new BoundedMap<string, true>({ maxEntries: MAX_REMEMBERED })
+  private disposed = false
 
   constructor(
     private readonly timeouts: CheckpointTimeoutTracker,
@@ -43,10 +44,13 @@ export class RewindCheckpointIndexWarmer {
   /** Resolves when the pass it started ends, or at once when it starts none. */
   start(target: WarmUpTarget): Promise<void> {
     // WSL captures keep no index, so there is nothing to warm.
-    if (this.running || checkpointWslDistro(target.cwd, target.wslDistro)) {
+    if (this.disposed || this.running || checkpointWslDistro(target.cwd, target.wslDistro)) {
       return Promise.resolve()
     }
-    if (this.tooSlow.has(target.lockKey) || this.passes.get(passesKey(target))?.left === 0) {
+    if (this.passes.get(passesKey(target))?.left === 0) {
+      this.tooSlow.set(target.lockKey, true)
+    }
+    if (this.tooSlow.has(target.lockKey)) {
       return Promise.resolve()
     }
     const run: WarmUpRun = {
@@ -74,6 +78,12 @@ export class RewindCheckpointIndexWarmer {
       this.running.abort.abort()
       await this.running.done
     }
+  }
+
+  /** Does not wait: Git deleting gigabytes of temporary objects must not hold up a quit. */
+  dispose(): void {
+    this.disposed = true
+    this.running?.abort.abort()
   }
 
   private async warm(run: WarmUpRun): Promise<void> {

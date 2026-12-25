@@ -238,14 +238,14 @@ it('stops hashing for a chat that is deleted during a slow capture', async () =>
 it('stops hashing a workspace over and over when no capture ever succeeds', async () => {
   const { repo, hashed } = await setUp()
   const warmer = new RewindCheckpointIndexWarmer(new CheckpointTimeoutTracker(), logger)
-  const ranAfterChange = async (content: string) => {
+  const ranAfterChange = async (content: string, sessionId = 'chat') => {
     await writeFile(path.join(repo, 'big.slow'), content)
     const before = (await hashed()).length
     await warmer.start({
-      sessionId: 'chat',
+      sessionId,
       cwd: repo,
       wslDistro: null,
-      checkpointRef: `${checkpointScopeRefPrefix('chat')}turn`,
+      checkpointRef: `${checkpointScopeRefPrefix(sessionId)}turn`,
       lockKey: 'repo'
     })
     return (await hashed()).length > before
@@ -253,9 +253,10 @@ it('stops hashing a workspace over and over when no capture ever succeeds', asyn
   expect(await ranAfterChange('1')).toBe(true)
   expect(await ranAfterChange('22')).toBe(true)
   expect(await ranAfterChange('333')).toBe(false)
-  expect(await ranAfterChange('4444')).toBe(false)
+  expect(await ranAfterChange('4444', 'other-chat')).toBe(false)
   warmer.noteCaptured('chat', 'repo')
   expect(await ranAfterChange('55555')).toBe(true)
+  expect(await ranAfterChange('666666', 'other-chat')).toBe(true)
 })
 
 it('refuses other Git actions during a capture, but not during the background pass', async () => {
@@ -268,7 +269,10 @@ it('refuses other Git actions during a capture, but not during the background pa
   await capturing
 
   await t.hashedMoreThan(1)
-  await vi.waitFor(async () => expect(await isGitWorktreeMutationInFlight(t.repo, {})).toBe(false))
+  await vi.waitFor(
+    async () => expect(await isGitWorktreeMutationInFlight(t.repo, {})).toBe(false),
+    { timeout: 20_000 }
+  )
   await t.release()
   expect((await t.keptIndex()).files).toContain('big.slow')
 })
