@@ -54,6 +54,7 @@ import {
   codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
+import { animationOffloadEventSchemas } from './schemas/telemetry-animation-offload-event-schemas'
 import {
   bunAotRuntimeHealthSchema,
   bunAotRuntimeLifecycleSchema
@@ -184,6 +185,7 @@ export const eventSchemas = {
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
   bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
   bun_aot_runtime_health: bunAotRuntimeHealthSchema,
+  ...animationOffloadEventSchemas,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,

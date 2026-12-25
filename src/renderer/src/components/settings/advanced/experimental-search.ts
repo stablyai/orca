@@ -19,6 +19,11 @@ export function bunAotRuntimeSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
+/** Changes how this app's own window is drawn, not a browser's. */
+export function animationOffloadSettingAvailable(): boolean {
+  return !isWebClientLocation()
+}
+
 /** Changes this Mac's own terminals, which a web client does not have. */
 export function macTerminalHostIdentitySettingAvailable(): boolean {
   return !isWebClientLocation() && getShortcutPlatform() === 'darwin'
@@ -115,6 +120,20 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.bunAotRuntime.kw.startup', 'startup']
         ])
       },
+      animationOffload: {
+        title: translate('settings.experimental.animationOffload.title', 'Low-power animations'),
+        description: translate(
+          'settings.experimental.animationOffload.description',
+          'Uses less CPU and battery for spinners and other loading animations.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.animationOffload.kw.spinner', 'spinner'],
+          ['settings.experimental.animationOffload.kw.animation', 'animation'],
+          ['settings.experimental.animationOffload.kw.battery', 'battery'],
+          ['settings.experimental.animationOffload.kw.cpu', 'cpu']
+        ])
+      },
       macTerminalHostIdentity: {
         title: translate(
           'settings.experimental.macTerminalHostIdentity.title',
@@ -187,6 +206,7 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
       ([key]) =>
         (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
         (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable()) &&
+        (key !== 'animationOffload' || animationOffloadSettingAvailable()) &&
         (key !== 'macTerminalHostIdentity' || macTerminalHostIdentitySettingAvailable())
     )
 )

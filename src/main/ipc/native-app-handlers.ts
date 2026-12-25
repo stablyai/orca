@@ -4,11 +4,13 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, ipcMain } from 'electron'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
+import { ANIMATION_OFFLOAD_STATUS_CHANNEL } from '../../shared/app-lifecycle/animation-offload-contract'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinator'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
+import { readAnimationOffloadStatus } from '../startup/animation-offload/animation-offload'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
 import { isProfileStateSaveDelayed } from '../startup/profile-startup/profile-state-save-delay'
 import { setBeforeRelaunchHook } from '../startup/quit/app-relaunch'
@@ -42,6 +44,7 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:getFeatureWallAssetBaseUrl',
   'app:getLocalHostname',
   'app:getIdentity',
+  ANIMATION_OFFLOAD_STATUS_CHANNEL,
   'wsl:isAvailable',
   'wsl:listDistros',
   'wsl:resolveMappedDrivePath',
@@ -130,6 +133,7 @@ export function registerNativeAppHandlers(
     getFeatureWallAssetBaseUrl()
   )
   ipcMain.handle('app:getLocalHostname', (): string => hostname())
+  ipcMain.handle(ANIMATION_OFFLOAD_STATUS_CHANNEL, readAnimationOffloadStatus)
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
     return {

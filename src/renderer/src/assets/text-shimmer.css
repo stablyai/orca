@@ -22,6 +22,11 @@
       background-position: 0 0;
     }
   }
+  @keyframes tw-shimmer-fade {
+    50% {
+      opacity: 0.45;
+    }
+  }
 }
 
 @utility shimmer {
@@ -57,6 +62,17 @@
 
   &:where([dir='rtl'], [dir='rtl'] *) {
     animation-direction: reverse;
+  }
+
+  /* Orca: a repainting sweep would keep the renderer awake that animation offload lets sleep. 12 steps/s, like the spinner rings. */
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-animation-offload] &:not(.shimmer-once) {
+      background-image: none;
+      -webkit-text-fill-color: currentColor;
+      animation-name: tw-shimmer-fade;
+      animation-duration: 2s;
+      animation-timing-function: steps(12);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
