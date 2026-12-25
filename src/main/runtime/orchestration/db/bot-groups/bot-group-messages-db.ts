@@ -5,6 +5,7 @@ import * as roomMail from '../../../../../shared/bots/bot-group-room-mail'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
+import { MESSAGE_ID_UPDATE_BATCH_SIZE } from '../messages/message-read-mailboxes'
 
 const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
 const ALIASED_MESSAGE_COLUMNS = MESSAGE_COLUMN_LIST.split(', ')
@@ -24,6 +25,7 @@ export function runBotGroupTransaction(this: OrchestrationDbConnection, work: ()
 }
 
 export type PendingGroupTurn = { message: BotGroupMessage; turn: BotGroupTurn }
+export type BotAnswerRow = Pick<MessageRow, 'id' | 'sequence' | 'read' | 'payload' | 'body'>
 export type UnreadBotGroupRoomMailRow = { id: string; thread_id: string | null }
 
 function messageRowFromDb(
@@ -268,6 +270,29 @@ export function listBotGroupRemoteAnswerMessages(
        ORDER BY m.sequence`
     )
     .all(address, environmentId, address, requestId) as MessageRow[]
+}
+
+/** The computer's unread mail among `ids`, oldest first; an ask's earlier answers aren't read. */
+export function listUnreadBotGroupRemoteAnswerMessages(
+  this: OrchestrationDb,
+  address: string,
+  environmentId: string,
+  ids: readonly string[]
+): BotAnswerRow[] {
+  const rows: BotAnswerRow[] = []
+  for (let offset = 0; offset < ids.length; offset += MESSAGE_ID_UPDATE_BATCH_SIZE) {
+    const batch = ids.slice(offset, offset + MESSAGE_ID_UPDATE_BATCH_SIZE)
+    const statement = this.db.prepare(
+      `SELECT m.id, m.sequence, m.read, m.payload, m.body FROM messages m INDEXED BY idx_messages_id
+       CROSS JOIN peer_mail_messages p ON p.message_id = m.id
+       CROSS JOIN peer_mail_conversations c ON c.conversation_id = p.conversation_id
+       WHERE m.id IN (${batch.map(() => '?').join(',')}) AND m.to_handle = ? AND m.read = 0
+         AND c.environment_id = ? AND c.role = 'home' AND c.local_party = ?`
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects exactly BotAnswerRow.
+    rows.push(...(statement.all(...batch, address, environmentId, address) as BotAnswerRow[]))
+  }
+  return rows.sort((a, b) => a.sequence - b.sequence)
 }
 
 export function listUnreadBotGroupRoomMail(
