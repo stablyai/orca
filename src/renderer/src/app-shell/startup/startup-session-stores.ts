@@ -1,4 +1,6 @@
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { useAppStore } from '../../store/index'
+import { preloadTerminalWorkbench } from '../AppWorkspaceShell'
 import { timeRendererStartupSyncStep } from '../../startup/startup-diagnostics'
 import { collectFolderWorkspaceKeysFromSession } from '../../lib/workspace/persistence/workspace-session-hydration-keys'
 import type { WorkspaceSessionHostRead } from '../../lib/workspace/persistence/workspace-session-host-hydration'
@@ -10,6 +12,31 @@ import type { StartupActions } from './startup-actions-selector'
 import type * as LayoutStreamsModule from './reconcile-hydrated-workspace-tab-models'
 
 type WorkspaceLayoutStreams = typeof LayoutStreamsModule
+
+function sessionHasOpenChatTab(session: WorkspaceSessionState, worktreeId: string): boolean {
+  const groups = session.tabGroups?.[worktreeId]
+  const tabs = session.unifiedTabs?.[worktreeId]
+  if (groups?.length && tabs?.length) {
+    const activeTabIds = new Set(groups.map((group) => group.activeTabId))
+    return tabs.some(
+      (tab) =>
+        activeTabIds.has(tab.id) && (tab.contentType === 'agent-session' || tab.viewMode === 'chat')
+    )
+  }
+  return session.activeTabTypeByWorktree?.[worktreeId] === 'agent-session'
+}
+
+/** Warms the workbench and open chat chunks during worktree hydration; failures stay silent so normal render retries. */
+export function preloadRestoredSessionChunks(session: WorkspaceSessionState): void {
+  const activeWorktreeId = session.activeWorktreeId
+  if (!activeWorktreeId) {
+    return
+  }
+  preloadTerminalWorkbench()
+  if (sessionHasOpenChatTab(session, activeWorktreeId)) {
+    void import('../../components/native-chat/NativeChatView').catch(() => {})
+  }
+}
 
 /** Loads the layout streams beside the session reads, off the boot graph; hydration awaits it. */
 export function loadWorkspaceLayoutStreams(): Promise<WorkspaceLayoutStreams> {
