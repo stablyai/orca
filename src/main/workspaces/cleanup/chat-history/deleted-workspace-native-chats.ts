@@ -1,3 +1,4 @@
+import { isHostOwnedWslMovedRepo } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseIsReleased } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import {
@@ -9,7 +10,7 @@ import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/flo
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/journal-sql-owner-worker'
+import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import { forgetHostChatFiles } from '../../../native-chat/chat-files/chat-file-cleanup'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
@@ -43,9 +44,14 @@ export function classifyNativeChatForSweep(
   }
   let path: string | undefined
   if (location.workspaceKind === 'git-worktree') {
-    const worktreePath = splitWorktreeId(location.workspaceId)?.worktreePath
-    if (worktreePath && !parseWslUncPath(worktreePath)) {
-      path = worktreePath
+    const worktree = splitWorktreeId(location.workspaceId)
+    // A project moved off a mapped drive leaves its chats here; the letter may lead elsewhere now.
+    if (
+      worktree &&
+      !parseWslUncPath(worktree.worktreePath) &&
+      !isHostOwnedWslMovedRepo(worktree.repoId)
+    ) {
+      path = worktree.worktreePath
     }
   } else if (location.workspaceKind === 'folder' && !isFloatingWorkspaceId(location.workspaceId)) {
     const launchDirectory = record.launchDirectory

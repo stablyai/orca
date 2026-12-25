@@ -102,7 +102,7 @@ it.each([
       phaseOf: () => phase,
       paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
       capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
-      restartRefusalBeforeStop: (p) => runtime['restartRefusalBeforeStop'](p),
+      restartRefusalBeforeStop: (p) => runtime['paneRestartAdmission'].refusalBeforeStop(p),
       restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
     })
     const prompts: string[] = []
@@ -190,7 +190,7 @@ it.each([
     }
     if (scenario === 'restarting') {
       const key = paneStartKey({ worktreeId: WORKTREE_ID, leafId: LEAF_ID })
-      runtime['agentPaneRestartsByPaneKey'].add(key)
+      runtime['paneRestartAdmission'].restarting.add(key)
     }
     const offer = await inspectManualPaneMove({
       runtime,
