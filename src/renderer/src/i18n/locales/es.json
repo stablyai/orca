@@ -6041,12 +6041,9 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "¿Cerrar pestaña fijada?",
-            "0d1963f4a6": "Esta pestaña está fijada. ¿Seguro que quieres cerrarla?",
-            "dont_ask_again": "No volver a preguntar por pestañas fijadas",
             "0b38ee2f86": "Cancelar",
             "c337c9d75c": "Cerrar",
-            "unsent_notes_title": "¿Descartar las notas sin enviar?",
-            "unsent_notes_description": "Esta pestaña tiene notas que no has enviado. Al cerrarla se descartan."
+            "unsent_notes_title": "¿Descartar las notas sin enviar?"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Error de autenticación en {{value0}}. Vuelve a conectar para continuar esta sesión de terminal.",
