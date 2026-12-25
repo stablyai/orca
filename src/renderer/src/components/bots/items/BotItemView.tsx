@@ -331,7 +331,12 @@ export function BotItemBody(
                                 {t('bots.items.field.chat', 'Chat')}
                               </dt>
                               <dd className="flex h-6 items-center">
-                                <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
+                                <BotItemChatLink
+                                  bot={bot}
+                                  item={item}
+                                  chat={chat}
+                                  title={chatTitle}
+                                />
                               </dd>
                               {item.doneMeans ? (
                                 <>

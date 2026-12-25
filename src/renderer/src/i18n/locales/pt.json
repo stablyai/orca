@@ -26573,6 +26573,7 @@
         "workflowCount_many": "{{count}} fluxos de trabalho",
         "workflowsRegion": "Fluxos de trabalho",
         "tasksRegion": "Tarefas em segundo plano",
+        "doneCount": "Concluídos: {{count}}",
         "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {
@@ -30890,7 +30891,9 @@
       "hostLaunchUnproven": "O servidor do Orca em {{distro}} executa esta versão do Orca, mas não pode receber estes projetos, então atualizar não vai ajudar. Ele pode ter sido iniciado fora dos hosts WSL, por exemplo por um host SSH. Remova o host {{distro}} nas Configurações e adicione-o novamente.",
       "hostNotWslLaunched": "O servidor do Orca em {{distro}} não foi iniciado como host WSL (geralmente foi um host SSH desta distro que o iniciou), então ele não pode receber estes projetos. Atualizar não vai ajudar. Escolha Reiniciar como host WSL no host {{distro}} nas Configurações e tente novamente.",
       "mappedDriveUnverifiable": "O Orca não conseguiu verificar a letra de unidade em que alguns projetos estão salvos. Confirme que a unidade está conectada e tente novamente.",
-      "nothingMovable": "Nenhum destes projetos pode ser movido para o host {{distro}} ainda. Cada um informa o motivo."
+      "nothingMovable": "Nenhum destes projetos pode ser movido para o host {{distro}} ainda. Cada um informa o motivo.",
+      "unsavedTextNotKept": "Nada foi movido, porque a movimentação não conseguiria manter as alterações não salvas destes arquivos. Salve-os ou feche-os e tente novamente:",
+      "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente."
     },
     "step": {
       "preparing": "Preparando",
@@ -31057,6 +31060,11 @@
       "openSettings": "Abrir configurações de hosts do WSL",
       "driveNoPathWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e este não tem um caminho de unidade do Windows que o Orca possa abrir. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
       "folderDriveNoPathWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL, e estas não têm um caminho de unidade do Windows que o Orca possa abrir. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão."
+    },
+    "typingLock": {
+      "title": "Concluindo a movimentação do projeto…",
+      "giveBackTitle": "Preparando seus projetos para serem movidos novamente…",
+      "description": "Seu texto não salvo é mantido. Você poderá digitar novamente em instantes. Os terminais e os chats continuam em execução."
     }
   },
   "automations": {

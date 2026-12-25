@@ -1,7 +1,12 @@
 import * as z from 'zod'
 import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
 import { CompactInstructions } from './structured-agent-session-message-params'
-import { Identifier, JournalCursor, SessionId } from './structured-agent-session-identifiers'
+import {
+  Identifier,
+  JournalCursor,
+  SessionId,
+  WorktreeIdentifier
+} from './structured-agent-session-identifiers'
 import {
   AGENT_SESSION_HISTORY_DIRECTIONS,
   AGENT_SESSION_HISTORY_MAX_LIMIT
@@ -94,7 +99,7 @@ export const ModelCatalogParams = lazyZodSchema(() =>
   z.strictObject({
     agent: StructuredAgent,
     sessionId: SessionId.optional(),
-    worktree: Identifier('Invalid worktree selector').optional(),
+    worktree: WorktreeIdentifier.optional(),
     waitForListing: z.boolean().optional(),
     // Read saved data without starting a listing; gate on saved-only capability because older hosts refuse unknown keys.
     savedOnly: z.boolean().optional(),

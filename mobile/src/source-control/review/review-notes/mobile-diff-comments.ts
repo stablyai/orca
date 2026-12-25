@@ -5,6 +5,7 @@ import type {
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { AiReviewNoteTagSchema } from '../../../../../src/shared/ai-review/ai-review-schema'
 import { matchesDeliveredDiffComment } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import { isRecord } from '../../../../../src/shared/validation/record'
 
 export type CreateMobileDiffCommentInput = {
   worktreeId: string
@@ -19,10 +20,6 @@ export type CreateMobileDiffCommentInput = {
   scope?: DiffReviewScope
   diffIdentity?: string
   unstagedDiffContentId?: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function normalizeScope(value: unknown): DiffReviewScope | undefined {
