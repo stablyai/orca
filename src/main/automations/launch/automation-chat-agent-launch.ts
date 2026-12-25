@@ -1,5 +1,8 @@
 import { automationCanonicalLaunchSetup } from '../../../shared/automations/launch/automation-canonical-launch-setup'
-import { automationLaunchInputs } from '../../../shared/automations/launch/automation-launch-choices'
+import {
+  automationArgumentChoices,
+  automationLaunchInputs
+} from '../../../shared/automations/launch/automation-launch-choices'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -26,8 +29,8 @@ import { agentArgsSetPermission } from '../../../shared/agent-launch/permissions
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { allowedAgentPermission } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import {
-  readLaunchPermissionChoice,
-  resolveAgentPermission
+  resolveAgentPermission,
+  type AgentPermissionChoice
 } from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 
 export type AutomationChatAgentLaunch = AutomationLaunch & {
@@ -70,23 +73,23 @@ export async function launchAutomationChatAgent(
 /** What a terminal opened instead of the chat keeps: its permission, unless Settings allows less. */
 function terminalFallbackOptions(
   agent: TuiAgent,
-  chatOptions: Readonly<Record<string, string>>,
+  askedPermission: AgentPermissionChoice | undefined,
   settings: AgentLaunchProfileSettings
 ): Record<string, string> {
-  const saved = readLaunchPermissionChoice(chatOptions)
-  if (!saved) {
+  const asked = allowedAgentPermission(askedPermission)
+  if (!asked) {
     return {}
   }
   const configured = allowedAgentPermission(resolveAgentPermission(agent, settings).choice)
   // `own` has no rank: it can grant anything, so only Full access surely covers it.
   const withinSettings =
     configured === 'full-access' ||
-    (isAgentChatPermissionMode(saved) &&
+    (isAgentChatPermissionMode(asked) &&
       isAgentChatPermissionMode(configured) &&
-      accessRank(saved) <= accessRank(configured))
+      accessRank(asked) <= accessRank(configured))
   // Permission flags in the user's Arguments replace the Settings choice.
   const argumentsDecide = agentArgsSetPermission(agent, settings.agentDefaultArgs?.[agent])
-  return saved === 'ask' || (withinSettings && !argumentsDecide) ? { permissionMode: saved } : {}
+  return asked === 'ask' || (withinSettings && !argumentsDecide) ? { permissionMode: asked } : {}
 }
 
 async function launchChat(
@@ -101,10 +104,8 @@ async function launchChat(
       return reused
     }
   }
-  const views = automationLaunchInputs(
-    automation.agentId,
-    automationCanonicalLaunchSetup(automation)
-  )
+  const setup = automationCanonicalLaunchSetup(automation)
+  const views = automationLaunchInputs(automation.agentId, setup)
   const operationId = automationRunOperationId(run, 'fresh-launch')
   gate.check()
   try {
@@ -117,7 +118,9 @@ async function launchChat(
           ? {
               sessionOptions: terminalFallbackOptions(
                 automation.agentId,
-                views.chatSessionOptions,
+                // Not from chatSessionOptions: a chat may lack a mode the terminal has (Cursor's Auto).
+                automationArgumentChoices(automation.agentId, setup.agentArgs ?? '').sourceChoices
+                  .permissionMode ?? setup.launchPreferences?.permissionMode,
                 runtime.requireStore().getSettings()
               ),
               chatOptions: views.chatSessionOptions
