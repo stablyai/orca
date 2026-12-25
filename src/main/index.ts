@@ -62,6 +62,7 @@ import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
+import { errorMessage } from '../shared/errors/error-message'
 import {
   consumePendingOpenMobilePairing,
   dispatchMobilePairingUiOpen,
@@ -190,7 +191,7 @@ if (preflightReady) {
   // Before any gate check: saved WSL work keeps a closed gate serving it.
   const wslHostsGateReady = configureWslHostsGateForApp(app)
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
-  // A launch restore is passive (E9): it never boots a WSL host's distro, so drop the old wake list.
+  // A launch restore is passive: it never boots a WSL host's distro, so drop the old wake list.
   if (process.platform === 'win32') {
     void import('./wsl/host-lifecycle/wsl-host-early-wake').then(
       ({ deleteLegacyWslHostWakeList }) => deleteLegacyWslHostWakeList(app.getPath('userData'))
@@ -236,7 +237,7 @@ if (preflightReady) {
         handleMacAppActivation
       })
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       const message =
         formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
       const failureClass = profileStateStartupFailureClass(error)

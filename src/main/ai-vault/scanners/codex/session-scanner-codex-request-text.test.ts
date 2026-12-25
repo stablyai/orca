@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { buildAgentSessionContinuationPrompt } from '../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import { withFullFirstUserPromptCapture } from '../../prompts/session-scanner-first-user-prompt-capture'
 import { createSnapshottableCodexResumeState } from './session-scanner-codex-resume-restore'
 
@@ -100,6 +101,39 @@ describe('Codex request context wrappers', () => {
       ...legacyRollout(REQUEST).slice(1)
     ])
     expect(session?.title).toBe('Fix the login retry bug shown in the screenshot')
+  })
+
+  it('skips the legacy environment only before the first turn, keeping pasted XML', async () => {
+    const text =
+      '<environment_context>\n  <cwd>/repo</cwd>\n  <shell>bash</shell>\n</environment_context>'
+    const environment = line('response_item', {
+      type: 'message',
+      role: 'user',
+      content: [{ type: 'input_text', text }]
+    })
+    const prefix = [
+      line('session_meta', { id: 'session-1', cwd: '/repo' }),
+      environment,
+      line('turn_context', { cwd: '/repo' })
+    ]
+    const session = await parse([...prefix, ...legacyRollout('Count the blue cups').slice(1)])
+    expect(session?.title).toBe('Count the blue cups')
+    expect(session?.firstUserPrompt).toBe('Count the blue cups')
+    expect(session?.previewMessages[0]?.text).toBe('Count the blue cups')
+    expect((await parse([...prefix, environment]))?.firstUserPrompt).toBe(text)
+  })
+
+  it('titles a handed-off session after the work it continues, also when handed off again', async () => {
+    const sourceAgents: ('claude' | 'codex')[] = ['claude', 'codex']
+    let title: string | undefined = 'Fix the login retry bug'
+    for (const sourceAgent of sourceAgents) {
+      const prompt = buildAgentSessionContinuationPrompt(
+        { sourceAgent, sourceTitle: title, capturedText: '', transcriptPath: '/logs/1.jsonl' },
+        'focused'
+      )
+      title = (await parse(legacyRollout(prompt ?? '')))?.title
+    }
+    expect(title).toBe('Fix the login retry bug')
   })
 
   it('keeps an attachment-only turn as written instead of dropping it', async () => {

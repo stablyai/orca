@@ -17,6 +17,7 @@ import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatBreathing } from './MobileNativeChatBreathing'
+import { useWorkingShimmer } from '../../../../components/motion/use-working-motion'
 import { feedback, layout } from '../../../../theme/mobile-theme'
 import {
   chatRowType,
@@ -85,6 +86,11 @@ export function MobileNativeChatLiveLine({
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
   const { hidden } = line
   const labelType = chatRowType(fontScale)
+  const shimmer = useWorkingShimmer(
+    !hidden && !waitingOnTasks,
+    colors.textMuted,
+    colors.textPrimary
+  )
   const glyphSize = scaledTranscriptGlyphSize(fontScale)
   const apart = gapAbove > 0 ? { paddingTop: gapAbove } : undefined
   if (resolved.source === 'compacting') {
@@ -114,15 +120,20 @@ export function MobileNativeChatLiveLine({
       >
         {hidden ? null : (
           <>
-            {/* Waiting on its background work, the agent does nothing: the words hold still. */}
-            <MobileNativeChatBreathing active={!waitingOnTasks} style={styles.lead}>
-              <View style={styles.glyph}>
+            {/* Waiting on its background work, the agent does nothing: the line holds still. The
+                glyph breathes and a band of light crosses the words, as ChatGPT's "Thinking…". */}
+            <View style={styles.lead}>
+              <MobileNativeChatBreathing active={!waitingOnTasks} style={styles.glyph}>
                 <Glyph size={glyphSize} color={colors.textMuted} strokeWidth={2} />
-              </View>
-              <Text style={[styles.label, labelType]} numberOfLines={1}>
+              </MobileNativeChatBreathing>
+              <Text
+                ref={shimmer.ref}
+                style={[styles.label, labelType, shimmer.style]}
+                numberOfLines={1}
+              >
                 {label}
               </Text>
-            </MobileNativeChatBreathing>
+            </View>
             {reasoning ? (
               <View style={[styles.rowEnd, open && styles.caretOpen]}>
                 <ChevronRight
@@ -163,7 +174,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: layout.screenInset,
     ...turnLineHit
   },
-  // Glyph and words breathe as one.
+  // The glyph's slot and the words, on the transcript's two columns.
   lead: {
     flexShrink: 1,
     flexDirection: 'row',

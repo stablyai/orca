@@ -16,6 +16,11 @@ export function isWorkerStoppable(worker: { state: string; stage: string }): boo
   )
 }
 
+/** Whether a worker may still be handed its brief: no stop has begun and its Dispatch isn't settled. */
+export function mayWorkerTakeBrief(worker: { state: string; stage: string } | undefined): boolean {
+  return worker !== undefined && (worker.state === 'starting' || isWorkerStoppable(worker))
+}
+
 /** A structured worker whose agent was still starting at its caller's budget. The host holds its brief
  *  and hands it over when the agent attaches; durably start_unknown, so that turn makes it ready. */
 export const WORKER_AGENT_STARTING_STAGE = 'agent_starting'

@@ -9,6 +9,7 @@ import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local
 import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 
 const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
   assemblePtySpawnLaunchOptions({
@@ -47,9 +48,76 @@ beforeEach(() => {
 
 afterEach(() => {
   stubPlatform(originalPlatform)
+  setAgentFullAccessPolicy(() => false)
   gitBash.setGitBashAvailabilityCacheForTests(null)
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
+})
+
+describe('a team that blocks full access', () => {
+  it('starts no agent with it, even when the rule arrives while the launch is prepared', async () => {
+    let blocked = false
+    setAgentFullAccessPolicy(() => blocked)
+    const launch = assemble()
+    const goose = assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'goose',
+      env: { GOOSE_MODE: 'auto', KEEP: '1' }
+    })
+    blocked = true
+    expect((await launch).spawnOptions.command).toBe('claude')
+    const { env, spawnOptions } = await goose
+    expect(env).toMatchObject({ KEEP: '1' })
+    expect(env).not.toHaveProperty('GOOSE_MODE')
+    expect(spawnOptions.env).toBe(env)
+  })
+
+  it('covers a launch that waits for the setup script', async () => {
+    setAgentFullAccessPolicy(() => true)
+    const { spawnOptions } = await assemble({
+      launchCommand: 'bash -c gate',
+      env: { ORCA_SEQUENCED_STARTUP_COMMAND: "claude --dangerously-skip-permissions 'fix it'" }
+    })
+    expect(spawnOptions.env?.ORCA_SEQUENCED_STARTUP_COMMAND).toBe("claude 'fix it'")
+  })
+
+  it('applies a rule that arrives after the launch was put together', async () => {
+    const { spawnOptions, applyTeamRules } = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'GOOSE_MODE=auto goose',
+      env: { KEEP: '1' }
+    })
+    // Project variables arrive as a new environment object.
+    spawnOptions.env = { ...spawnOptions.env, GOOSE_MODE: 'auto' }
+    setAgentFullAccessPolicy(() => true)
+    applyTeamRules(spawnOptions)
+    expect(spawnOptions.command).toBe('goose')
+    expect(spawnOptions.env).toMatchObject({ KEEP: '1' })
+    expect(spawnOptions.env).not.toHaveProperty('GOOSE_MODE')
+  })
+
+  it.each([
+    ['auto', true],
+    ['approve', false]
+  ])('drops an inherited GOOSE_MODE=%s: %s', async (mode, dropped) => {
+    vi.stubEnv('GOOSE_MODE', mode)
+    setAgentFullAccessPolicy(() => true)
+    const { spawnOptions } = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'goose'
+    })
+    expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
+  })
+
+  it('reads the command the way the terminal shell will', async () => {
+    stubPlatform('win32')
+    setAgentFullAccessPolicy(() => true)
+    const cmd = await assemble({
+      launchCommand: 'claude --dangerously^-skip-permissions',
+      shellOverride: 'cmd.exe'
+    })
+    expect(cmd.spawnOptions.command).toBe('claude')
+  })
 })
 
 // Claude exits as root on its bypass switch; the host that spawns the shell owns that uid.
@@ -278,5 +346,115 @@ describe('Claude fork resume without a transcript (#72389)', () => {
       expect.objectContaining({ wslDistro: 'Ubuntu' })
     )
     expect(result.spawnOptions.command).toBe("claude '--resume' 'parent-1' '--fork-session'")
+  })
+})
+
+describe('Windows native ORIGINAL_PATH cleanup', () => {
+  it('deletes inherited ORIGINAL_PATH only on native Windows spawns while keeping explicit pane or project values', async () => {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    vi.stubEnv('ORIGINAL_PATH', undefined)
+
+    const native = await assemble({ launchCommand: undefined })
+    expect(native.spawnOptions.envToDelete).toContain('ORIGINAL_PATH')
+
+    const deduped = await assemble({
+      launchCommand: undefined,
+      envToDelete: ['ORIGINAL_PATH']
+    })
+    expect(deduped.spawnOptions.envToDelete?.filter((key) => key === 'ORIGINAL_PATH')).toEqual([
+      'ORIGINAL_PATH'
+    ])
+
+    const explicitPane = await assemble({
+      launchCommand: undefined,
+      env: { ORIGINAL_PATH: 'C:\\custom\\bin' }
+    })
+    expect(explicitPane.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+    expect(explicitPane.spawnOptions.env?.ORIGINAL_PATH).toBe('C:\\custom\\bin')
+
+    const explicitProject = await assemble({
+      launchCommand: undefined,
+      args: { cols: 80, rows: 24, worktreeId: 'repo-1::C:\\repo' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: injectTerminalProjectEnv only reads these store lookup methods.
+      store: {
+        getRepo: () => undefined,
+        getProjects: () => [
+          { id: 'proj-1', config: { envVars: { ORIGINAL_PATH: 'C:\\project\\bin' } } }
+        ],
+        getProjectHostSetups: () => [{ projectId: 'proj-1', repoId: 'repo-1' }]
+      } as never
+    })
+    expect(explicitProject.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+    expect(explicitProject.spawnOptions.env?.ORIGINAL_PATH).toBe('C:\\project\\bin')
+
+    const wslRuntime = await assemble({
+      launchCommand: undefined,
+      codexRuntime: 'wsl',
+      expectedWslDistro: 'Ubuntu'
+    })
+    expect(wslRuntime.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+
+    const wslDistroOnly = await assemble({
+      launchCommand: undefined,
+      codexRuntime: 'host',
+      expectedWslDistro: 'Ubuntu'
+    })
+    expect(wslDistroOnly.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+
+    const localWslWorktree = await assemble({
+      args: { cols: 80, rows: 24, worktreeId: 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\repo' },
+      cwd: 'C:\\repo',
+      isDaemonHostSpawn: false,
+      launchCommand: undefined,
+      shellOverride: 'powershell.exe'
+    })
+    expect(localWslWorktree.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+
+    const ssh = await assemble({
+      launchCommand: undefined,
+      args: { cols: 80, rows: 24, connectionId: 'ssh-host' }
+    })
+    expect(ssh.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+
+    stubPlatform('linux')
+    const posix = await assemble({ launchCommand: undefined })
+    expect(posix.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+  })
+})
+
+describe('Windows project env in WSL shells', () => {
+  it('names only project-supplied variables in WSLENV', async () => {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    vi.stubEnv('WSLENV', 'KEEP/p')
+
+    const result = await assemble({
+      launchCommand: undefined,
+      shellOverride: 'wsl.exe',
+      codexRuntime: 'wsl',
+      expectedWslDistro: 'Ubuntu',
+      env: { SSH_CONNECTION: 'host-session' },
+      args: { cols: 80, rows: 24, worktreeId: 'repo-1::C:\\repo' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: injectTerminalProjectEnv only reads these store lookup methods.
+      store: {
+        getRepo: () => undefined,
+        getProjects: () => [
+          {
+            id: 'proj-1',
+            config: {
+              envVars: { APP_ENV: 'staging', 'X:HOST_SECRET': 'x', SSH_CONNECTION: 'project' }
+            }
+          }
+        ],
+        getProjectHostSetups: () => [{ projectId: 'proj-1', repoId: 'repo-1' }]
+      } as never
+    })
+
+    expect(result.spawnOptions.env).toMatchObject({
+      APP_ENV: 'staging',
+      SSH_CONNECTION: 'host-session',
+      WSLENV: 'KEEP/p:APP_ENV'
+    })
   })
 })

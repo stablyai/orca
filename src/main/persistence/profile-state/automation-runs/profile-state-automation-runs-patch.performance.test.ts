@@ -10,7 +10,6 @@ import { createAutomationRunWriter } from '../../../automations/run-history/run-
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { DelayedAuthority } from '../../loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { Store } from '../../loading-store/store'
-import { isRecord } from '../documents/profile-state-document-validation'
 import { readProfileStateRevision } from '../database/profile-state-revision'
 import { forgetCommittedProfileStateDomains } from '../documents/profile-state-patched-domains'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
@@ -20,6 +19,7 @@ import {
 } from './profile-state-automation-runs-model'
 import { readProfileStateAutomationRunsDocument } from './profile-state-automation-runs-reader'
 import { buildRuns, makeTempDir } from './profile-state-automation-runs.test-fixture'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -27,7 +27,7 @@ afterEach(() => {
 })
 
 function isSyntheticRunRecord(value: unknown): boolean {
-  return isRecord(value) && typeof value.id === 'string' && value.id.startsWith('run-')
+  return isPlainRecord(value) && typeof value.id === 'string' && value.id.startsWith('run-')
 }
 
 function isSyntheticRunArray(value: unknown): boolean {
@@ -36,7 +36,7 @@ function isSyntheticRunArray(value: unknown): boolean {
 
 function readTotalChanges(db: NonNullable<ProfileStateSqliteAuthority['openDatabase']>): number {
   const row: unknown = db.prepare('SELECT total_changes() AS count').get()
-  return isRecord(row) && typeof row.count === 'number' ? row.count : -1
+  return isPlainRecord(row) && typeof row.count === 'number' ? row.count : -1
 }
 
 async function measureCommitsAtScale(count: number, outputBytes: number) {
@@ -59,6 +59,8 @@ async function measureCommitsAtScale(count: number, outputBytes: number) {
     runs[i]!.automationId = `auto-${Math.floor(i / 100)}`
     runs[i]!.runNumber = (i % 100) + 1
   }
+  // The post-idle commit fails this run, and a run that already ended would ignore it.
+  runs[count - 2]!.status = 'dispatched'
 
   // Seed SQLite with the full history, then close to simulate a fresh restart.
   const seeder = new ProfileStateSqliteAuthority(dbPath, profileId)
@@ -120,7 +122,9 @@ async function measureCommitsAtScale(count: number, outputBytes: number) {
       )
       .get(revisionAfter)
     const updatedRunRows =
-      isRecord(updatedRunRow) && typeof updatedRunRow.count === 'number' ? updatedRunRow.count : -1
+      isPlainRecord(updatedRunRow) && typeof updatedRunRow.count === 'number'
+        ? updatedRunRow.count
+        : -1
     return {
       stringifiedRunCalls,
       stringifiedRunBytes,

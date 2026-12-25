@@ -67,3 +67,119 @@ describe('closed chat tabs across clients', () => {
     ).toEqual([CHAT_ID])
   })
 })
+
+it('keeps the moved active tab selected in its destination group after closing the other group', () => {
+  const selections = new ClientSessionTabSelectionStore()
+  const client = 'phone'
+  const initial: RuntimeMobileSessionTabsResult = {
+    worktree: WORKTREE,
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: 1,
+    activeGroupId: 'L',
+    activeTabId: 'A::1',
+    activeTabType: 'terminal',
+    tabGroups: [
+      { id: 'L', activeTabId: 'A', tabOrder: ['A', 'B'] },
+      { id: 'R', activeTabId: 'C', tabOrder: ['C'] }
+    ],
+    tabGroupLayout: {
+      type: 'split',
+      direction: 'horizontal',
+      first: { type: 'leaf', groupId: 'L' },
+      second: { type: 'leaf', groupId: 'R' }
+    },
+    tabs: ['A', 'B', 'C'].map((id) => ({
+      type: 'terminal',
+      id: `${id}::1`,
+      title: id,
+      parentTabId: id,
+      leafId: '1',
+      status: 'pending-handle',
+      terminal: null,
+      isActive: id === 'A'
+    }))
+  }
+  const moved: RuntimeMobileSessionTabsResult = {
+    ...initial,
+    snapshotVersion: 2,
+    tabGroups: [
+      { id: 'L', activeTabId: 'A', tabOrder: ['A'] },
+      { id: 'R', activeTabId: 'C', tabOrder: ['C', 'B'] }
+    ]
+  }
+  const closed: RuntimeMobileSessionTabsResult = {
+    ...moved,
+    snapshotVersion: 3,
+    activeGroupId: 'R',
+    activeTabId: 'C::1',
+    tabGroups: [{ id: 'R', activeTabId: 'C', tabOrder: ['C', 'B'] }],
+    tabGroupLayout: { type: 'leaf', groupId: 'R' },
+    tabs: moved.tabs
+      .filter((tab) => tab.id !== 'A::1')
+      .map((tab) => ({ ...tab, isActive: tab.id === 'C::1' }))
+  }
+
+  selections.project(initial, client)
+  selections.activate(initial, client, 'B::1')
+
+  const projected = selections.project(moved, client)
+  expect(projected).toMatchObject({
+    activeTabId: 'B::1',
+    activeGroupId: 'R',
+    tabGroups: [{ id: 'L' }, { id: 'R', activeTabId: 'B' }]
+  })
+
+  selections.activate(moved, client, 'A::1')
+  selections.forgetTabs(WORKTREE, ['A', 'A::1'])
+
+  expect(selections.project(closed, client).activeTabId).toBe('B::1')
+})
+
+it('shows a replacement chat only where the chat it replaced was shown', () => {
+  const selections = new ClientSessionTabSelectionStore()
+  const row = (id: string) => ({
+    type: 'agent-session' as const,
+    id,
+    title: id,
+    sessionId: id,
+    agent: 'claude' as const,
+    isActive: false
+  })
+  const frame = (version: number, left: string[]): RuntimeMobileSessionTabsResult => ({
+    worktree: WORKTREE,
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: version,
+    activeGroupId: 'L',
+    activeTabId: left[0],
+    activeTabType: 'agent-session',
+    tabGroups: [
+      { id: 'L', activeTabId: left[0], tabOrder: left },
+      { id: 'R', activeTabId: 'side', tabOrder: ['side'] }
+    ],
+    tabs: [...left, 'side'].map(row)
+  })
+  const before = frame(1, ['home', 'other'])
+  selections.activate(before, 'on-home', 'home')
+  selections.activate(before, 'on-other', 'other')
+  selections.activate(before, 'split', 'home')
+  selections.activate(before, 'split', 'side')
+  selections.activate(before, 'moves-on', 'home')
+
+  const move = selections.holdShownTab(WORKTREE, 'home')
+  const closed = frame(2, ['other'])
+  for (const client of ['on-home', 'on-other', 'split', 'moves-on']) {
+    selections.project(closed, client)
+  }
+  selections.activate(closed, 'moves-on', 'side')
+  const replaced = frame(3, ['new-home', 'other'])
+  move('new-home')
+
+  const shown = (client: string) => {
+    const view = selections.project(replaced, client)
+    return [view.activeTabId, view.tabGroups?.[0]?.activeTabId]
+  }
+  expect(shown('on-home')).toEqual(['new-home', 'new-home'])
+  expect(shown('on-other')).toEqual(['other', 'other'])
+  expect(shown('split')).toEqual(['side', 'new-home'])
+  expect(shown('moves-on')[0]).toBe('side')
+})

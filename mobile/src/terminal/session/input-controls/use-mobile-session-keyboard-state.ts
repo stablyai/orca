@@ -1,6 +1,6 @@
 import { useEffect, useCallback } from 'react'
 import {
-  currentSoftKeyboardHeight,
+  measuredSoftKeyboardHeight,
   subscribeSoftKeyboard
 } from '../../../platform/keyboard/keyboard-occlusion'
 import { useTerminalViewportRefit } from '../../viewport/terminal-viewport-refit'
@@ -82,7 +82,7 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
 
   // Use the keyboard seam because web Keyboard emits nothing; visibility goes out with the event, before the lift renders, so refits defer while it opens.
   useEffect(() => {
-    notifyKeyboardVisibility(currentSoftKeyboardHeight() > 0)
+    notifyKeyboardVisibility((measuredSoftKeyboardHeight() ?? 0) > 0)
     return subscribeSoftKeyboard(
       () => notifyKeyboardVisibility(true),
       () => notifyKeyboardVisibility(false)

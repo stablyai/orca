@@ -1,10 +1,4 @@
-import { vi } from 'vitest'
-import type {
-  AiVaultSearchHit,
-  AiVaultSearchRequest,
-  AiVaultSearchResponse
-} from './ai-vault-search-types'
-import { unavailableSessionSearchStatus } from './ai-vault-search-client'
+import type { AiVaultSearchHit, AiVaultSearchResponse } from './ai-vault-search-types'
 
 export function searchHit(): AiVaultSearchHit {
   return {
@@ -31,23 +25,5 @@ export function searchResults(): Extract<AiVaultSearchResponse, { kind: 'results
     truncated: { candidates: false, snippets: 0, query: false, freshness: false },
     durationMs: 1,
     debug: { route: 'phrase', plannerReport: { route: 'phrase', scope: 'all' } }
-  }
-}
-
-export function fakeSearchService() {
-  return {
-    search: vi.fn(
-      async (
-        _request: AiVaultSearchRequest,
-        // Declare the host scope verdict for mock.calls; keep it loose to avoid a host-only type in shared fixtures.
-        _hostScope?: unknown
-      ): Promise<AiVaultSearchResponse> => searchResults()
-    ),
-    status: vi.fn(async () => ({
-      ...unavailableSessionSearchStatus(),
-      enabled: true,
-      generation: 7
-    })),
-    reconcile: vi.fn(async () => {})
   }
 }
