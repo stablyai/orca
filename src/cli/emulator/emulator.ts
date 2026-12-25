@@ -3,6 +3,7 @@ import { attachEmulator } from './emulator-attach-command'
 import { pressEmulatorKey } from './emulator-key-command'
 import { tapEmulatorLabel, waitForEmulatorLabel } from './emulator-label-commands'
 import { formatLogcat } from './emulator-logcat-format'
+import { typeEmulatorText } from './emulator-type-command'
 import { parseEmulatorPermissionRequest } from './emulator-permissions-args'
 import { printResult } from '../output/command-result-output'
 import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
@@ -137,17 +138,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     printResult(res, json, () => `Tapped (${x}, ${y})`)
   },
   'emulator wait': waitForEmulatorLabel,
-  'emulator type': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const text = getRequiredStringFlag(flags, 'text')
-    const res = await client.call('emulator.type', {
-      text,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
-    printResult(res, json, () => 'Typed text')
-  },
+  'emulator type': typeEmulatorText,
   'emulator key': pressEmulatorKey,
   'emulator gesture': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)

@@ -227,12 +227,10 @@ export async function fetchFolderWorkspaceCatalogForTarget(
     target.kind === 'local'
       ? await window.api.folderWorkspaces.list()
       : (
-          await callRuntimeRpc<{ folderWorkspaces: FolderWorkspace[] }>(
-            target,
-            'folderWorkspace.list',
-            undefined,
-            { timeoutMs: 15_000, reuseRecentCompatibilityFailure: true }
-          )
+          await callRuntimeRpc(target, 'folderWorkspace.list', undefined, {
+            timeoutMs: 15_000,
+            reuseRecentCompatibilityFailure: true
+          })
         ).folderWorkspaces
   const resolveOwnHostId = createFolderWorkspaceHostResolver(projectGroups)
   const ownedFolderWorkspaces = fetchedFolderWorkspaces.map((row) =>

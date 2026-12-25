@@ -1,5 +1,5 @@
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
-import { OrcaRuntimeWithResolveMobileSessionTerminalCommand } from './mobile-terminal-startup'
+import { OrcaRuntimeWithRunCreateMobileSessionTerminal } from './mobile-terminal-renderer-create'
 import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
@@ -28,7 +28,7 @@ import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/res
 
 const OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS = 15 * 60_000
 
-export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends OrcaRuntimeWithResolveMobileSessionTerminalCommand {
+export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends OrcaRuntimeWithRunCreateMobileSessionTerminal {
   protected abstract createMobileSessionTabsDelivery(
     ...args: Parameters<SessionTabsPublication['createMobileSessionTabsDelivery']>
   ): ReturnType<SessionTabsPublication['createMobileSessionTabsDelivery']>
@@ -301,8 +301,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     }
     // Store adds retirement proofs; emit that snapshot because version-deduping subscribers would miss proofs from a pre-store frame.
     const stored = this.storeMobileSessionSnapshot(worktreeId, next)
-    if (activate && this.shouldPersistHeadlessMobileSessionActivation(stored, tab)) {
-      this.persistHeadlessTerminalActiveLeaf(worktreeId, tab, stored)
+    if (activate && this.headlessTerminalActivation.appliesTo(stored, tab)) {
+      this.savedHeadlessTabs.setActiveTerminal(worktreeId, tab, stored)
     }
     const result = this.toMobileSessionTabsResult(stored)
     this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)
