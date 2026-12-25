@@ -5,12 +5,20 @@ import {
   settle
 } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { useAppStore } from '@/store/index'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
 import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { createWindowOwnershipMoveInRehydrator } from '@/runtime/window-ownership/window-ownership-move-in-rehydrator'
+import {
+  claimHostCatalogFence,
+  withHostCatalogIdentity
+} from '@/store/host-catalog/host-catalog-fence'
+import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
+import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
@@ -130,6 +138,145 @@ it('opens recovered text in its own workspace, in the active one when that is go
   expect(created).toEqual(['/other', '/main', '/srv'])
 })
 
+const connect = () =>
+  useAppStore.setState({
+    runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', true)]])
+  })
+const noServerRows = {
+  worktreesByRepo: {
+    here: [makeWorktree({ id: 'here::/main', repoId: 'here', path: '/main', hostId: 'local' })]
+  }
+}
+const serverListArrives = () =>
+  useAppStore.setState(({ repoCatalogByHost }) => ({
+    repoCatalogByHost: withHostCatalogIdentity(
+      repoCatalogByHost,
+      SERVER,
+      claimHostCatalogFence(useAppStore.getState, 'repos', {
+        kind: 'environment',
+        environmentId: 'server'
+      })
+    )
+  }))
+
+it('keeps the text of a server until that server is connected and has listed its projects', async () => {
+  useAppStore.setState({
+    repos: [repo('here', 'local')],
+    ...noServerRows,
+    strandedEditorDrafts: {
+      'there::/srv': [draft('server text', 'server')],
+      'left::/srv': [draft('project gone', 'server')]
+    }
+  })
+  recoverStrandedEditorDrafts()
+  serverListArrives()
+  await settle()
+  expect(created).toEqual([])
+
+  useAppStore.setState({ repoCatalogByHost: {} })
+  connect()
+  await settle()
+  expect(created).toEqual([])
+
+  useAppStore.setState(({ repos }) => ({ repos: [...repos, repo('there', SERVER)] }))
+  await settle()
+  expect(created).toEqual([])
+  serverListArrives()
+  await vi.waitFor(() => expect(recovered()).toEqual({ 'project gone': 'here::/main' }))
+  await settle()
+  expect(created).toEqual(['/main'])
+
+  useAppStore.setState(({ worktreesByRepo }) => ({
+    worktreesByRepo: {
+      ...worktreesByRepo,
+      there: [makeWorktree({ id: 'there::/srv', repoId: 'there', path: '/srv', hostId: SERVER })]
+    }
+  }))
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  expect(recovered()).toMatchObject({ 'server text': 'there::/srv' })
+})
+
+it('opens the text of a removed server in the active workspace, even when another host lists its workspace', async () => {
+  useAppStore.setState({
+    repos: [repo('here', 'local'), repo('there', 'local')],
+    ...noServerRows,
+    runtimeEnvironments: [],
+    runtimeEnvironmentCatalogSettled: true,
+    strandedEditorDrafts: { 'there::/srv': [draft('left behind', 'server')] }
+  })
+  recoverStrandedEditorDrafts()
+  await settle()
+  // A shared agent's host is on no server list, so the text waits until the shares are known.
+  expect(created).toEqual([])
+  await offerTeamSharing()
+  await vi.waitFor(() => expect(recovered()).toEqual({ 'left behind': 'here::/main' }))
+})
+
+it('waits for a list that is still loading', async () => {
+  useAppStore.setState(({ worktreesByRepo }) => ({
+    worktreesByRepo: { here: [], there: worktreesByRepo.there },
+    activeWorktreeId: 'there::/srv',
+    activeWorkspaceExecutionHostId: SERVER,
+    strandedEditorDrafts: { 'here::/other': [draft('early')] }
+  }))
+  connect()
+  recoverStrandedEditorDrafts()
+  await settle()
+  expect(created).toEqual([])
+  useAppStore.setState(({ worktreesByRepo }) => ({
+    worktreesByRepo: {
+      ...worktreesByRepo,
+      here: [makeWorktree({ id: 'here::/other', repoId: 'here', path: '/other', hostId: 'local' })]
+    }
+  }))
+  await vi.waitFor(() => expect(recovered()).toEqual({ early: 'here::/other' }))
+})
+
+it.each([
+  ['nothing runs', []],
+  ['a terminal runs', ['pty']]
+])(
+  'opens a waiting text once in a second window that reads its workspace again at startup while %s',
+  async (_, ptyIds) => {
+    const ws = 'here::/other'
+    useAppStore.setState({
+      tabsByWorktree: { [ws]: [makeTab({ id: 'term', worktreeId: ws })] },
+      ptyIdsByTabId: { term: ptyIds }
+    })
+    const saved = () => ({
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: {
+        [ws]: [{ ...draft(''), dirtyDraftContent: undefined, strandedDrafts: [draft('waiting')] }]
+      }
+    })
+    Object.assign(window.api, { ownership: { windowKey: 'win-2' } })
+    const getSession = vi.fn(async () => saved())
+    const rehydrator = createWindowOwnershipMoveInRehydrator({
+      store: useAppStore,
+      getSession,
+      acknowledged: { forget: () => {} },
+      onResumeAfterHold: () => {},
+      runHydration: (apply) => apply()
+    })
+    setWindowOwnershipSnapshot(
+      { claims: [], ownerByWorkspace: { [workspaceIdentityOf('local', ws)]: 'win-2' } },
+      { hydrated: true }
+    )
+    // Without an active workspace an earlier test's subscription does not open it first.
+    useAppStore.setState({ activeWorktreeId: null })
+    useAppStore.getState().hydrateEditorSession(saved())
+    recoverStrandedEditorDrafts()
+    useAppStore.setState({ activeWorktreeId: 'here::/main' })
+    await settle()
+    useAppStore.setState({ workspaceSessionReady: true })
+    await vi.waitFor(() => expect(getSession).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+    await settle()
+    rehydrator.dispose()
+    expect(created).toEqual(['/other'])
+  }
+)
+
 const nextRefusal = async (refusals: (() => void)[]): Promise<void> => {
   await vi.waitFor(() => expect(refusals).toHaveLength(1))
   await settle()
@@ -148,9 +295,20 @@ it('keeps a refused text for another try, and no empty file of the tries', async
     useAppStore.setState({ activeWorktreeId })
     await nextRefusal(refusals)
   }
+  useAppStore.setState(({ worktreesByRepo }) => ({ worktreesByRepo: { ...worktreesByRepo } }))
+  await settle()
   expect(created).toHaveLength(3)
   expect(useAppStore.getState().strandedEditorDrafts).toEqual({ 'here::/other': [text] })
   await vi.waitFor(() => expect([...files.keys()]).toEqual([]))
+})
+
+it('counts a file whose tab was refused as not reopened', async () => {
+  const refusals: (() => void)[] = []
+  main.refusals = refusals
+  const file = { fileId: 'gone', filePath: '/gone/a.ts', content: 'text' }
+  const failed = reopenClosedUnsavedFiles([file])
+  await nextRefusal(refusals)
+  expect(await failed).toEqual([file])
 })
 
 it('leaves a refused try its file once something else wrote to it', async () => {

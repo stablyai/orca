@@ -114,10 +114,10 @@ export async function reopenClosedUnsavedFiles(
         store.setLastKnownDiskSignature(fileId, getDiskBaselineSignature(''))
         store.setEditorDraft(fileId, file.content)
         store.markFileDirty(fileId, true)
-        await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, fileId, resolve))
-        if (!useAppStore.getState().openFiles.some((open) => open.id === fileId)) {
-          throw new Error('The layout refused its tab')
-        }
+      }
+      await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, fileId, resolve))
+      if (!useAppStore.getState().openFiles.some((open) => open.id === fileId)) {
+        throw new Error('The layout refused its tab')
       }
     } catch (error) {
       failed.push(file)

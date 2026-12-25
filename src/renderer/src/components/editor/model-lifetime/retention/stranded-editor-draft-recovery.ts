@@ -8,6 +8,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
 import {
   getWindowOwnershipSnapshot,
@@ -26,6 +27,15 @@ let lastWorkspaces = ''
 
 /** From startup on, moves drafts no tab holds into dirty untitled tabs of their own workspace, or the active one when that is gone, the common hot-exit pattern; failures stay stranded and retry when a workspace, a host connection or the drafts change. */
 export function recoverStrandedEditorDrafts(): void {
+  const { strandedEditorDrafts, workspaceSessionReady } = useAppStore.getState()
+  if (!workspaceSessionReady) {
+    // A second window reads its workspaces again once ready; text opened before that would open twice.
+    noteDraftsFromBeforeWindowChange(
+      strandedEditorDrafts,
+      { claims: [], ownerByWorkspace: {} },
+      getWindowOwnershipSnapshot()
+    )
+  }
   void moveStrandedDrafts()
   if (!subscribed) {
     subscribed = true
@@ -36,6 +46,11 @@ export function recoverStrandedEditorDrafts(): void {
       ownership = getWindowOwnershipSnapshot()
       noteDraftsFromBeforeWindowChange(state.strandedEditorDrafts, previous, ownership)
       if (draftWorkspaces(state) !== lastWorkspaces) {
+        void moveStrandedDrafts()
+      }
+    })
+    subscribeSharedBotHosts(() => {
+      if (draftWorkspaces(useAppStore.getState()) !== lastWorkspaces) {
         void moveStrandedDrafts()
       }
     })
@@ -54,7 +69,11 @@ export function recoverStrandedEditorDrafts(): void {
           state.repos !== prev.repos ||
           selectFolderWorkspaces(state) !== selectFolderWorkspaces(prev) ||
           state.floatingWorkspacePath !== prev.floatingWorkspacePath ||
+          state.repoCatalogByHost !== prev.repoCatalogByHost ||
+          state.worktreeCatalogAuthorityByRepoHost !== prev.worktreeCatalogAuthorityByRepoHost ||
+          state.folderWorkspaceCatalogByHost !== prev.folderWorkspaceCatalogByHost ||
           state.runtimeEnvironments !== prev.runtimeEnvironments ||
+          state.runtimeEnvironmentCatalogHydrated !== prev.runtimeEnvironmentCatalogHydrated ||
           state.runtimeStatusByEnvironmentId !== prev.runtimeStatusByEnvironmentId) &&
           draftWorkspaces(state) !== lastWorkspaces)
       ) {

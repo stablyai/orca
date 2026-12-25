@@ -3,11 +3,17 @@ import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/remove
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import {
   parseExecutionHostId,
-  toRuntimeExecutionHostId
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { diffWindowOwnershipArrivals } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
+import { splitWorktreeId } from '../../../../../../shared/worktree/id'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import { collectMovedInRuntimeWorkspaces } from '@/runtime/window-ownership/window-ownership-move-in-detection'
+import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
+import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
+import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import {
   currentWindowKey,
   isWorkspaceOwnedByThisWindow
@@ -20,7 +26,7 @@ import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runt
 /** Where a stranded draft opens; 'wait' while its own workspace exists but cannot take it yet. */
 type StrandedDraftWorkspace = NonNullable<ClosedUnsavedFile['workspace']> | 'active' | 'wait'
 
-/** Drafts from before their workspace changed windows: the other window may have recovered them, only a new read tells. */
+/** Drafts from before their workspace came to this window: the window reads them again, and the other one may have recovered them. */
 const fromBeforeWindowChange = new WeakSet<object>()
 
 export function noteDraftsFromBeforeWindowChange(
@@ -28,9 +34,14 @@ export function noteDraftsFromBeforeWindowChange(
   previous: WindowOwnershipSnapshot,
   next: WindowOwnershipSnapshot
 ): void {
-  const { departed, arrived } = diffWindowOwnershipArrivals(previous, next, currentWindowKey())
-  for (const key of [...departed, ...arrived]) {
-    drafts[key]?.forEach((draft) => fromBeforeWindowChange.add(draft))
+  for (const entries of collectMovedInRuntimeWorkspaces(
+    previous,
+    next,
+    currentWindowKey()
+  ).values()) {
+    for (const { workspaceKey } of entries) {
+      drafts[workspaceKey]?.forEach((draft) => fromBeforeWindowChange.add(draft))
+    }
   }
 }
 
@@ -48,11 +59,12 @@ export function strandedDraftWorkspace(
   if (!state.getKnownWorktreeById(worktreeId, draftHostId)) {
     // A catalog still loading, or a paired server's while it is away, proves no workspace gone.
     const mayExist =
-      isFloating ||
-      buildValidWorktreeIdsForSessionHydration(state, [worktreeId]).has(worktreeId) ||
-      (environmentId !== undefined &&
-        state.runtimeEnvironments.some(({ id }) => id === environmentId) &&
-        !isRuntimeConnected(state, environmentId))
+      environmentId && draftHostId
+        ? !isRemovedServer(state, environmentId) &&
+          (!isRuntimeConnected(state, environmentId) ||
+            !serverListsConfirmAbsence(state, worktreeId, draftHostId))
+        : isFloating ||
+          buildValidWorktreeIdsForSessionHydration(state, [worktreeId]).has(worktreeId)
     return mayExist ? 'wait' : 'active'
   }
   const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
@@ -65,6 +77,26 @@ export function strandedDraftWorkspace(
   return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
     ? { worktreeId, executionHostId: host.id }
     : 'wait'
+}
+
+function isRemovedServer(state: AppState, environmentId: string): boolean {
+  return state.runtimeEnvironmentCatalogHydrated && !isLiveEnvironment(state, environmentId)
+}
+
+function serverListsConfirmAbsence(
+  state: AppState,
+  worktreeId: string,
+  hostId: ExecutionHostId
+): boolean {
+  const projects = state.repoCatalogByHost[hostId]
+  if (!projects || !isHostCatalogIdentityCurrent(state, projects)) {
+    return false
+  }
+  const repoId = splitWorktreeId(worktreeId)?.repoId
+  return (
+    (repoId !== undefined && !findIndexedRepoOwnerForHost(state.repos, repoId, hostId)) ||
+    workspaceCatalogConfirmsAbsence(state, worktreeId, hostId)
+  )
 }
 
 function isRuntimeConnected(state: AppState, environmentId: string): boolean {
