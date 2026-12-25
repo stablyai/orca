@@ -18,6 +18,7 @@ type ChildMessage =
   | { type: 'speech-pending'; streamId: string; pending: boolean }
   | {
       type: 'ready' | 'loading' | 'stopped' | 'discarded' | 'error' | 'partial' | 'final'
+      hearsPauses?: boolean
       streamId?: string
       text?: string
       error?: string
@@ -155,6 +156,10 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
         this.gpu.markGpuFailed()
       }
       if (this.ready) {
+        // Why this one passes: the replacement may hear no pauses where the first process did, and an open mic needs them.
+        if (message.hearsPauses === false) {
+          this.emit('message', message)
+        }
         return
       }
       this.ready = true

@@ -43,6 +43,16 @@ export class OfflineAudioChunker {
     return ready
   }
 
+  /** The audio held so far, left in place. */
+  peek(): Float32Array | null {
+    if (this.bufferedSamples === 0) {
+      return null
+    }
+    const combined = this.combineBuffered()
+    this.buffered = [combined]
+    return combined
+  }
+
   /** Return the remaining audio, below the chunk limit. */
   flush(): Float32Array | null {
     if (this.bufferedSamples === 0) {
@@ -93,6 +103,10 @@ export class OfflineAudioChunker {
 export type AudioSegmenter = {
   readonly heldSamples: number
   readonly phraseOpen?: boolean
+  /** Its detector broke, so it no longer cuts at pauses. */
+  readonly failed?: boolean
+  /** The phrase being spoken, so an open mic can show its words before the pause that ends it. */
+  openPhrase?(): Float32Array | null
   push(samples: Float32Array, signal?: AbortSignal): Float32Array[] | Promise<Float32Array[]>
   flush(): Float32Array[] | Promise<Float32Array[]>
 }

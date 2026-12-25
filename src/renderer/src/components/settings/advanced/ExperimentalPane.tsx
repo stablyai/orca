@@ -12,6 +12,7 @@ import {
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
+import { LiveCallExperimentalSetting } from './LiveCallExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
 import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimentalSetting'
@@ -109,6 +110,12 @@ export function ExperimentalPane({
         ) : null}
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
+
+        <LiveCallExperimentalSetting
+          searchQuery={searchQuery}
+          settings={settings}
+          updateSettings={updateSettings}
+        />
 
         {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />

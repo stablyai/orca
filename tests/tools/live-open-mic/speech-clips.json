@@ -1,0 +1,49 @@
+{
+  "clips": [
+    {
+      "id": "en1",
+      "lang": "en",
+      "voice": "Samantha",
+      "text": "What does the function parse config do in this repository?"
+    },
+    {
+      "id": "en2",
+      "lang": "en",
+      "voice": "Samantha",
+      "text": "Also, add a unit test for the empty file case."
+    },
+    { "id": "en3", "lang": "en", "voice": "Samantha", "text": "What is it doing right now?" },
+    { "id": "stop_en", "lang": "en", "voice": "Samantha", "text": "Stop." },
+    {
+      "id": "es1",
+      "lang": "es",
+      "voice": "Flo (Spanish (Mexico))",
+      "text": "Renombra la función cargar configuración en todo el repositorio y corre las pruebas."
+    },
+    {
+      "id": "es2",
+      "lang": "es",
+      "voice": "Flo (Spanish (Mexico))",
+      "text": "No, quise decir solo en la carpeta de pruebas."
+    },
+    {
+      "id": "es3",
+      "lang": "es",
+      "voice": "Flo (Spanish (Mexico))",
+      "text": "Perfecto, ahora explícame qué cambiaste."
+    },
+    { "id": "stop_es", "lang": "es", "voice": "Flo (Spanish (Mexico))", "text": "Para." },
+    {
+      "id": "mix1",
+      "lang": "mixed",
+      "voice": "Flo (Spanish (Mexico))",
+      "text": "Abre el archivo README y agrega una sección de getting started con el comando pnpm install."
+    },
+    {
+      "id": "mix2",
+      "lang": "mixed",
+      "voice": "Samantha",
+      "text": "Please refactor the módulo de autenticación and keep the tests passing."
+    }
+  ]
+}

@@ -3,6 +3,11 @@ import type * as TranscribeCpp from 'transcribe-cpp'
 import { boundedChunks, type AudioSegmenter } from './stt-offline-audio-chunker'
 import { LiveDecode } from './stt-live-decode'
 import { VadPauseSegmenter } from './stt-vad-pause-segmenter'
+import {
+  createOpenMicProgress,
+  OPEN_MIC_PAUSE_SECONDS,
+  type OpenMicProgress
+} from './stt-open-mic-stream'
 
 // Whisper pads every decode to a 30 s window, so each phrase costs a full decode. Where that takes longer than the
 // speech (and silence) it covers, per-pause decodes queue up behind the speaker, so that dictation stops cutting.
@@ -27,6 +32,8 @@ export type StreamCoverage = {
   options: TranscribeCpp.TranscribeOptions
   /** Streaming models only, unless another dictation already streams. */
   live: LiveDecode | null
+  /** Set for a conversation: pause-cut even on a streaming model, each phrase committed as it ends. */
+  openMic: OpenMicProgress | null
   segmenter: AudioSegmenter
   vad: TranscribeCpp.VadSession | null
   inputSamples: number
@@ -47,6 +54,7 @@ export function createStreamCoverage(params: {
   live: boolean
   vad: TranscribeCpp.VadSession | null
   vadFrameSamples?: number
+  openMic?: boolean
 }): StreamCoverage {
   const { session, options, modelRate, live, vad, vadFrameSamples } = params
   const vadConfig =
@@ -54,6 +62,7 @@ export function createStreamCoverage(params: {
   const stream: StreamCoverage = {
     options,
     live: live ? new LiveDecode(session, options, modelRate, vadConfig) : null,
+    openMic: params.openMic && vadConfig && !live ? createOpenMicProgress() : null,
     segmenter: boundedChunks(modelRate),
     vad,
     inputSamples: 0,
@@ -69,7 +78,9 @@ export function createStreamCoverage(params: {
       vadConfig.vad,
       modelRate,
       vadConfig.frameSamples,
-      () => stream.slowPhraseDecodes < SLOW_PHRASE_DECODES_BEFORE_NO_CUTS
+      // A conversation needs every pause, however slow the decode.
+      () => !!stream.openMic || stream.slowPhraseDecodes < SLOW_PHRASE_DECODES_BEFORE_NO_CUTS,
+      stream.openMic ? OPEN_MIC_PAUSE_SECONDS : undefined
     )
   }
   return stream
@@ -94,4 +105,31 @@ export function notePhraseDecodeSpeed(
       '[speech] Phrases decode slower than they are spoken; this dictation cuts only at 30 s'
     )
   }
+}
+
+/** The options every decode shares, and a stream's own with the spellings it expects. */
+export function recognizerStreamOptions(
+  model: TranscribeCpp.TranscribeModel,
+  requestedLanguage: string | undefined
+): {
+  baseOptions: TranscribeCpp.TranscribeOptions
+  streamOptions: (vocabulary: readonly string[]) => TranscribeCpp.TranscribeOptions
+} {
+  const { languages } = model.capabilities
+  // The setting is ISO-639-1; Nemotron names locales (ko-KR) and rejects the bare code.
+  const language = requestedLanguage
+    ? (languages.find((code) => code === requestedLanguage) ??
+      languages.find((code) => code.startsWith(`${requestedLanguage}-`)))
+    : undefined
+  const baseOptions: TranscribeCpp.TranscribeOptions = {
+    timestamps: 'none',
+    ...(language ? { language } : {})
+  }
+  // A plain list as context, not the `vocabulary` option: in the 2026-11 dev bench that dropped
+  // Whisper's sentence-final periods. Whisper keeps a long prompt's end, so the first terms go last.
+  const streamOptions = (vocabulary: readonly string[]): TranscribeCpp.TranscribeOptions =>
+    vocabulary.length > 0 && model.supports('context_prompt')
+      ? { ...baseOptions, prompt: `${vocabulary.toReversed().join(', ')}.` }
+      : baseOptions
+  return { baseOptions, streamOptions }
 }

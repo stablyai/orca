@@ -3514,6 +3514,16 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "liveCall": {
+        "title": "Call in chats",
+        "description": "Talk to a chat with the microphone open. Each thing you say is sent to its agent when you pause.",
+        "kw": {
+          "call": "call",
+          "voice": "voice",
+          "microphone": "microphone",
+          "speech": "speech"
+        }
       }
     },
     "recoverServer": {
@@ -23800,7 +23810,9 @@
         "uploadNotSent": "Not sent: can't reach {{host}}.",
         "uploadHostUnreachable": "Can't reach {{host}}.",
         "uploadIncomplete": "{{name}} didn't finish uploading. {{reason}}",
-        "searchBotChats": "Search chats"
+        "searchBotChats": "Search chats",
+        "endCall": "End call",
+        "startCall": "Start a call"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -27279,6 +27291,37 @@
         "addedCount_one": "Added {{count}} file",
         "moreFailures": "…and {{count}} more",
         "addedCount_other": "Added {{count}} files"
+      }
+    },
+    "live-call": {
+      "model": {
+        "label": "Speech model: {{model}}. {{audio}}",
+        "heading": "Speech model for dictation and calls",
+        "liveText": "Text while you speak",
+        "pauseText": "Text after each pause",
+        "settings": "Voice settings…"
+      },
+      "notice": {
+        "stopped": "Stopped the agent",
+        "nothingToStop": "Nothing to stop",
+        "discarded": "Discarded"
+      },
+      "status": {
+        "muted": "Muted",
+        "starting": "Starting…",
+        "listening": "Listening"
+      },
+      "sendNow": "Send now",
+      "unmute": "Unmute microphone",
+      "mute": "Mute microphone",
+      "end": "End call",
+      "pauseTextHint": "With this model, text appears after each pause.",
+      "waiting": "Waiting for the chat to take it",
+      "label": "Call",
+      "audio": {
+        "local": "On this device",
+        "openai": "Audio goes to OpenAI",
+        "provider": "Audio goes to your provider"
       }
     }
   },

@@ -1,7 +1,6 @@
 import {
   ipcMain,
   BrowserWindow,
-  systemPreferences,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type MessagePortMain
@@ -33,6 +32,7 @@ import type {
   OpenAiCompatibleSpeechProvider
 } from '../../shared/speech/speech-types'
 import type { Store } from '../persistence/loading-store/store'
+import { ensureMicrophoneAccess } from './speech-microphone-access'
 import type { DictationCleanupResult } from '../../shared/speech/dictation/dictation-cleanup'
 import { cancelDictationCleanup, cleanUpDictatedText } from '../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
@@ -157,7 +157,9 @@ export function registerSpeechHandlers(
   const getDesktopOwner = (senderId: number, sessionId: string): string =>
     `desktop:${senderId}:${retiredDocumentCounts.get(senderId) ?? 0}:${sessionId}`
 
-  const dictationListeners = new Map<number, { owner: string; cleanup: () => void }>()
+  // Why by owner: sessions of one document overlap during a call, and each sink must stay tied to
+  // its document until its own session ends, or a reload would hand its text to the next document.
+  const dictationListeners = new Map<string, () => void>()
 
   // The preload posts a session's audio port just before its start, on the same ordered pipe.
   const pendingAudioPorts = new Map<string, MessagePortMain>()
@@ -173,11 +175,22 @@ export function registerSpeechHandlers(
 
   ipc.handle(
     'speech:startDictation',
-    async (event, modelId: string, context?: DictationContext, sessionId = 'desktop') => {
+    async (
+      event,
+      modelId: string,
+      context?: DictationContext,
+      sessionId = 'desktop',
+      options?: { openMic?: boolean; call?: string }
+    ) => {
       const senderId = event.sender.id
       const owner = getDesktopOwner(senderId, sessionId)
       const audioPort = pendingAudioPorts.get(owner)
       pendingAudioPorts.delete(owner)
+      // Why here too: hiding the Call button does not stop other renderer code from asking for an open mic.
+      if (options?.openMic === true && store.getSettings().experimentalLiveCall !== true) {
+        audioPort?.close()
+        throw new Error('live_call_disabled')
+      }
       let directAudio = false
       const window = BrowserWindow.fromWebContents(event.sender)
       if (!window) {
@@ -202,28 +215,15 @@ export function registerSpeechHandlers(
         sessionListenerRemoved = true
         window.off('closed', cleanupOnRendererGone)
         rendererLifetime.dispose()
-        if (dictationListeners.get(senderId)?.cleanup === cleanupSessionListener) {
-          dictationListeners.delete(senderId)
+        if (dictationListeners.get(owner) === cleanupSessionListener) {
+          dictationListeners.delete(owner)
         }
       }
       window.once('closed', cleanupOnRendererGone)
       rendererLifetime.signal.addEventListener('abort', cleanupOnRendererGone, { once: true })
 
       try {
-        // macOS can return silent microphone streams without TCC permission; request it before capture.
-        if (process.platform === 'darwin') {
-          const micStatus = systemPreferences.getMediaAccessStatus('microphone')
-          if (micStatus !== 'granted') {
-            await systemPreferences.askForMediaAccess('microphone')
-            const newStatus = systemPreferences.getMediaAccessStatus('microphone')
-            if (newStatus !== 'granted') {
-              throw new Error(
-                'Microphone access not granted. In System Settings > Privacy & Security > Microphone, ' +
-                  'click "+" and add the Electron app, then restart Orca.'
-              )
-            }
-          }
-        }
+        await ensureMicrophoneAccess()
 
         if (rendererRetired || window.isDestroyed()) {
           cleanupSessionListener()
@@ -270,15 +270,19 @@ export function registerSpeechHandlers(
             displayName: context?.repoName
           }),
           owner,
-          dictationTextSettingsFor(store.getSettings())
+          dictationTextSettingsFor(store.getSettings()),
+          {
+            openMic: options?.openMic === true,
+            call: options?.call && getDesktopOwner(senderId, `${options.call}`)
+          }
         )
         // Coalesced starts install no sink; only an accepted start supersedes the close hook.
         if (sessionReady) {
           directAudio =
             audioPort !== undefined && getSpeechSttService(store).attachAudioPort(owner, audioPort)
-          dictationListeners.get(senderId)?.cleanup()
+          dictationListeners.get(owner)?.()
           if (!sessionListenerRemoved) {
-            dictationListeners.set(senderId, { owner, cleanup: cleanupSessionListener })
+            dictationListeners.set(owner, cleanupSessionListener)
           }
         } else {
           cleanupSessionListener()
@@ -312,11 +316,9 @@ export function registerSpeechHandlers(
     (discard: boolean) =>
     async (event: IpcMainInvokeEvent, sessionId = 'desktop'): Promise<void> => {
       const owner = getDesktopOwner(event.sender.id, sessionId)
-      const listener = dictationListeners.get(event.sender.id)
+      const cleanup = dictationListeners.get(owner)
       await getSpeechSttService(store).stopDictation(owner, { discard })
-      if (listener?.owner === owner) {
-        listener.cleanup()
-      }
+      cleanup?.()
     }
   ipc.handle('speech:stopDictation', handleStop(false))
   ipc.handle('speech:cancelDictation', handleStop(true))
