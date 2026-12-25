@@ -60,6 +60,17 @@ describe('status line of a move that waits for its host', () => {
     expect(lineOf(state, host, userAsked)?.kind ?? null).toBe(kind)
   })
 
+  it('does not call a move held up by an earlier one a failed try', () => {
+    const heldUp = {
+      kind: 'backoff',
+      nextAttemptAt: 1,
+      reason: 'wsl_move_already_in_flight',
+      waits: 1
+    } as const
+    expect(lineOf(heldUp, { ...off, connection: 'connected' })).toBeNull()
+    expect(lineOf(heldUp, off)?.text).toContain('Connect on launch is off')
+  })
+
   it.each(['off', 'connected'] as const)(
     'gives the reason of a failed connect without its command (host %s)',
     (connection) => {
