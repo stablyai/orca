@@ -3,7 +3,6 @@
 // itself: a bot item's quick-reply popover is portaled but still bubbles React events through the row.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
-import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
 
@@ -72,23 +71,19 @@ export function useActivityInboxKeyboard({
     }
   }, [])
 
-  const restoreAt = useLatestHandler((key: string, index: number) => {
-    if (document.activeElement !== document.body || orderedKeys.includes(key)) {
-      return
-    }
-    const next = orderedKeys[index] ?? orderedKeys.at(-1)
-    if (next === undefined) {
-      fallbackFocusRef.current?.focus({ preventScroll: true })
-    } else {
-      moveTo(next)
-    }
-  })
+  // Closing a reply can remount its row, or unmount one scrolled out of the virtual window.
   const restoreAfterDismiss = (key: string): void => {
-    // Capture the position before filtering removes the anchor.
-    const index = orderedKeys.indexOf(key)
-    if (index !== -1) {
-      requestAnimationFrame(() => restoreAt(key, index))
-    }
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) {
+        return
+      }
+      const button = listRef.current && rowButton(listRef.current, key)
+      if (button) {
+        button.focus({ preventScroll: true })
+      } else {
+        moveTo(key)
+      }
+    })
   }
 
   const onFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
@@ -201,7 +196,7 @@ export function useActivityInboxKeyboard({
     [openEntry]
   )
 
-  // A repeated press can focus the next row before its click as the read result disappears.
+  // Opening a row drops the one opened before it, so a repeated press can land on a different row.
   const onClickCapture = (event: React.MouseEvent<HTMLElement>): void => {
     if (event.button !== 0) {
       return

@@ -1,4 +1,4 @@
-// Unreads shows unread news and to-dos. A read item stays only while anchoring its reply popover.
+// Unreads shows unread news and to-dos, plus the row you opened until you open another.
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
@@ -192,21 +192,20 @@ export default function ActivityInbox({
     setSearchQuery('')
     setUnreadsOnly(false)
   }, [setStatusFilter, setUnreadsOnly])
-  const unreadAnchorKey = unreadsOnly ? popoverItemKey : null
   const shownEntries = useMemo(
     () =>
       filterActivityInboxEntries(orderedEntries, {
         unreadsOnly,
-        popoverItemKey: unreadAnchorKey,
+        openedKey,
         statusFilter,
         searchQuery
       }),
-    [orderedEntries, unreadsOnly, unreadAnchorKey, statusFilter, searchQuery]
+    [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
   )
 
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
   const windowed = shownEntries.length >= VIRTUALIZED_LIST_MIN_ROWS
-  if (unreadAnchorKey && popoverItem && !popoverItem.windowed && windowed) {
+  if (unreadsOnly && popoverItem && !popoverItem.windowed && windowed) {
     setPopoverItem({ ...popoverItem, windowed })
   }
 
@@ -253,7 +252,6 @@ export default function ActivityInbox({
     threadActions,
     selection,
     unreadsOnly,
-    popoverItemKey,
     openedKey,
     setOpened,
     setPopoverItem
@@ -302,7 +300,7 @@ export default function ActivityInbox({
         setPopoverItem({ key, worktreeId: useAppStore.getState().activeWorktreeId, windowed })
         return
       }
-      if (restoreFocus && key === unreadAnchorKey) {
+      if (restoreFocus && unreadsOnly) {
         keyboard.restoreAfterDismiss(key)
       }
       setPopoverItem((current) => (current?.key === key ? null : current))
@@ -354,7 +352,12 @@ export default function ActivityInbox({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
-      <ActivityInboxHeaderCount rows={shownEntries} target={countTarget} pending={itemsPending} />
+      <ActivityInboxHeaderCount
+        rows={shownEntries}
+        unreadsOnly={unreadsOnly}
+        target={countTarget}
+        pending={itemsPending}
+      />
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
@@ -398,7 +401,7 @@ export default function ActivityInbox({
             >
               <VirtualizedList
                 rows={shownEntries}
-                minimumRows={unreadAnchorKey && popoverItem?.windowed ? 1 : undefined}
+                minimumRows={unreadsOnly && popoverItem?.windowed ? 1 : undefined}
                 getRowKey={getActivityInboxRowKey}
                 renderRow={renderRow}
                 scrollElement={scrollElement}
