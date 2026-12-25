@@ -108,7 +108,8 @@ export function structuredAgentSessionStatusBlock(
           forkedFrom: {
             sessionId: body.forkedFrom.sessionId,
             ...(body.forkedFrom.sourceForked ? { sourceForked: true as const } : {}),
-            ...(body.forkedFrom.sourceMissing ? { sourceMissing: true as const } : {})
+            ...(body.forkedFrom.sourceMissing ? { sourceMissing: true as const } : {}),
+            ...(body.forkedFrom.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
           }
         }
       : {}),
