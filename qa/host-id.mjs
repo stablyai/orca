@@ -48,8 +48,8 @@ const cases = {
     await begin(tag, w); log('Connect on launch ' + JSON.stringify(await js(`const h=window.api.runtimeEnvironments.wslHosts;await h.setConnectOnLaunch({environmentId:'wsl:qarun',enabled:true});return await h.getConnectOnLaunch()`))); await step('open the C: project', () => openIt(`c:/${w}o`)); await q.sleep(3000); await quit()
     for (let i = 0; i < 4 && q.running().includes('qarun'); i++) await step('stop the distro', () => q.stopDistro('qarun')); await start('case 5, start with the distro stopped'); let seen = false; for (let i = 0; i < 60; i++) { seen ||= q.running().includes('qarun'); await q.sleep(3000) } log(`RESULT case 5: distro seen running in 3 minutes: ${seen}`); await row(tag + '-5'); await kill()
   },
-  async load(tag, w) {
-    const n = cpus().length * 3, kids = Array.from({ length: n }, () => spawn(process.execPath, ['-e', 'for(;;);'], { stdio: 'ignore', windowsHide: true })); log(`${n} busy processes on ${cpus().length} cores`)
+  async load(tag, w, times = 1) {
+    const n = cpus().length * times, kids = Array.from({ length: n }, () => spawn(process.execPath, ['-e', 'for(;;);'], { stdio: 'ignore', windowsHide: true })); log(`${n} busy processes on ${cpus().length} cores`)
     try { await begin(tag, w); await ready(); server('case 6, after Add host under load'); log(`RESULT case 6: moved ${await move('case 6', w, 'cw')}`); server('case 6, after the move') } finally { for (const k of kids) k.kill() } await kill()
   }
 }
