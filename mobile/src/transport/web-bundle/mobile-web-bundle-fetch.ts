@@ -63,11 +63,9 @@ export type MobileWebBundleFetchResult = {
 type AssetReassembly = {
   readonly entry: MobileWebBundleAssetRead
   readonly stream: MobileWebBundleWindowStream
-  readonly whole: Uint8Array<ArrayBuffer>
+  whole: Uint8Array<ArrayBuffer> | null
   outstandingWindows: number
 }
-
-type WindowRead = { readonly asset: AssetReassembly; readonly offset: number }
 
 // Reuse only matching content hash/length from immutable verified generations.
 export type MobileWebBundleReusableAssets = {
@@ -151,7 +149,9 @@ export async function fetchMobileWebBundle(args: {
     })
   }
 
-  const readWindow = async ({ asset, offset }: WindowRead): Promise<void> => {
+  const readWindow = async (asset: AssetReassembly, offset: number): Promise<void> => {
+    // Reserve on the first admitted read so a burst of replies needn't allocate the whole file.
+    asset.whole ??= new Uint8Array(asset.stream.byteLength)
     const reply = await reader.read(
       { buildId: manifest.buildId, path: asset.entry.path, offset },
       { timeoutMs: WINDOW_READ_BACKSTOP_MS }
@@ -176,7 +176,7 @@ export async function fetchMobileWebBundle(args: {
     asset.whole.set(bytes, offset)
     asset.outstandingWindows -= 1
     if (asset.outstandingWindows === 0) {
-      const verified = await verifyReassembledAsset(asset, reader)
+      const verified = await verifyReassembledAsset(asset.entry, asset.whole, reader)
       throwIfCallerAborted(args.signal)
       // A sibling failed while this hashed; the fetch already rejected with that failure.
       if (stopped.signal.aborted) {
@@ -192,17 +192,24 @@ export async function fetchMobileWebBundle(args: {
   }
 
   const readWindows = async (entries: readonly MobileWebBundleAssetRead[]): Promise<void> => {
-    const queue = planWindowReads(entries, reader)
+    const queue = planAssetReads(entries, reader)
     if (queue.length === 0) {
       return
     }
+    let nextOffset = 0
     const worker = async (): Promise<void> => {
       try {
         while (!stopped.signal.aborted) {
           // Take work before a slot, so a fetch with nothing left never waits behind another's reads.
-          const read = queue.shift()
-          if (read === undefined) {
+          const asset = queue[0]
+          if (asset === undefined) {
             return
+          }
+          const offset = nextOffset
+          nextOffset += reader.windowBytes
+          if (nextOffset >= asset.stream.byteLength) {
+            queue.shift()
+            nextOffset = 0
           }
           // Rejects only when this fetch stopped while waiting; the failure that stopped it is already reported.
           const release = await connection.slots.acquire(0, stopped.signal).catch(() => null)
@@ -215,7 +222,7 @@ export async function fetchMobileWebBundle(args: {
               return
             }
             throwIfCallerAborted(args.signal)
-            await readWindow(read)
+            await readWindow(asset, offset)
           } finally {
             release()
           }
@@ -226,7 +233,8 @@ export async function fetchMobileWebBundle(args: {
         throw error
       }
     }
-    const workers = Math.min(MAX_CONCURRENT_WINDOW_READS, queue.length)
+    const windows = queue.reduce((sum, asset) => sum + asset.outstandingWindows, 0)
+    const workers = Math.min(MAX_CONCURRENT_WINDOW_READS, windows)
     armStallClock()
     try {
       await Promise.race([Promise.all(Array.from({ length: workers }, () => worker())), stalled])
@@ -279,37 +287,30 @@ export async function fetchMobileWebBundle(args: {
   return { manifest, assets, reused, totalBytes: receivedBytes, elapsedMs: Date.now() - startedAt }
 }
 
-// Plan all grid offsets largest-asset first so its tail cannot serialize the end; still validate eof replies.
-function planWindowReads(
+// Keep one entry per asset, largest first, and reserve one read even for an empty file.
+function planAssetReads(
   entries: readonly MobileWebBundleAssetRead[],
   reader: MobileWebBundleWindowReader
-): WindowRead[] {
-  const { windowBytes } = reader
-  const streams = entries.map((entry) => ({
-    entry,
-    stream: { path: entry.path, byteLength: reader.streamLength(entry) }
-  }))
-  const largestFirst = streams.sort(
-    (left, right) => right.stream.byteLength - left.stream.byteLength
-  )
-  return largestFirst.flatMap(({ entry, stream }) => {
-    const count = Math.max(1, Math.ceil(stream.byteLength / windowBytes))
-    const asset: AssetReassembly = {
+): AssetReassembly[] {
+  const assets = entries.map((entry) => {
+    const byteLength = reader.streamLength(entry)
+    return {
       entry,
-      stream,
-      whole: new Uint8Array(stream.byteLength),
-      outstandingWindows: count
+      stream: { path: entry.path, byteLength },
+      whole: null,
+      outstandingWindows: Math.max(1, Math.ceil(byteLength / reader.windowBytes))
     }
-    return Array.from({ length: count }, (_, index) => ({ asset, offset: index * windowBytes }))
   })
+  return assets.sort((a, b) => b.stream.byteLength - a.stream.byteLength)
 }
 
 async function verifyReassembledAsset(
-  asset: AssetReassembly,
+  entry: MobileWebBundleAssetRead,
+  stream: Uint8Array<ArrayBuffer>,
   reader: MobileWebBundleWindowReader
 ): Promise<Uint8Array> {
-  const whole = await reader.inflate(asset.entry, asset.whole)
-  const { path, byteLength } = asset.entry
+  const whole = await reader.inflate(entry, stream)
+  const { path, byteLength } = entry
   if (whole.byteLength !== byteLength) {
     throw new MobileWebBundleFetchError(
       whole.byteLength > byteLength ? 'asset-overlong' : 'asset-short',
@@ -318,10 +319,10 @@ async function verifyReassembledAsset(
   }
   // Native: hashing in JS held the JS thread for seconds, and React's progress renders waited on it.
   const hashed = toHex(new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, whole)))
-  if (hashed !== asset.entry.sha256) {
+  if (hashed !== entry.sha256) {
     throw new MobileWebBundleFetchError(
       'asset-checksum-mismatch',
-      `bundle asset ${asset.entry.path} hashed ${hashed}, not ${asset.entry.sha256}`
+      `bundle asset ${entry.path} hashed ${hashed}, not ${entry.sha256}`
     )
   }
   return whole

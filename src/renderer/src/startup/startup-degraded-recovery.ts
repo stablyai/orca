@@ -76,7 +76,7 @@ export async function recoverFromDegradedStartup(args: DegradedStartupRecoveryAr
     return
   }
   // Why: degraded mode stays interactive; later repo/runtime changes must not remain gated forever.
-  useAppStore.setState({ startupWorktreeRefreshCompleted: true })
+  useAppStore.setState({ startupWorktreeRefreshCompleted: true, startupSessionHydrated: true })
   // Apply defaults only if ui.get never hydrated or debounced writes clobber ui.json (#1158).
   const fallbackUI = getStartupErrorFallbackUI(uiHydrated)
   if (fallbackUI) {

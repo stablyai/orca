@@ -1,10 +1,15 @@
-import { parse as parseJsonc } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import {
   buildEcmascriptCandidatesForBase,
   joinWorktreePath,
   normalizePosixUnderRoot
 } from './import-candidate-paths'
+import {
+  joinBaseAndTarget,
+  resolveTsconfigBaseUrl,
+  resolveTsconfigRuleTarget
+} from './tsconfig-config-dir'
 
 export type TsconfigPathRule = {
   prefix: string
@@ -13,6 +18,10 @@ export type TsconfigPathRule = {
   targets: readonly string[]
   /** Worktree-relative base dir against which `targets` are resolved (supports merged refs/extends). */
   baseUrl: string
+  /** Worktree-relative directory that TypeScript 5.5 `${configDir}` expands to for this rule. */
+  configDir: string
+  /** The rule comes from the only `paths` object TypeScript applies, so no broader pattern is tried. */
+  isExclusive: boolean
 }
 
 export type TsconfigPathsConfig = {
@@ -44,9 +53,14 @@ export function clearTsconfigPathsCache(): void {
 }
 
 /** Parses `compilerOptions.baseUrl` and `compilerOptions.paths` from JSONC text. */
-export function parseTsconfigPathsJson(jsonText: string, configDirRel = ''): ParsedTsconfig {
-  const raw: unknown = parseJsonc(jsonText)
-  if (typeof raw !== 'object' || raw === null) {
+export function parseTsconfigPathsJson(
+  jsonText: string,
+  configDirRel = '',
+  templateConfigDirRel = configDirRel
+): ParsedTsconfig {
+  const errors: ParseError[] = []
+  const raw: unknown = parseJsonc(jsonText, errors, { allowTrailingComma: true })
+  if (errors.length > 0 || typeof raw !== 'object' || raw === null) {
     return { config: EMPTY_CONFIG, extendsPaths: [], referencePaths: [] }
   }
 
@@ -82,8 +96,7 @@ export function parseTsconfigPathsJson(jsonText: string, configDirRel = ''): Par
   const hasExplicitBaseUrl = typeof rawBaseUrl === 'string' && rawBaseUrl.trim().length > 0
   let baseUrl = configDirRel
   if (hasExplicitBaseUrl) {
-    const joined = configDirRel ? `${configDirRel}/${rawBaseUrl}` : rawBaseUrl
-    const normalized = normalizePosixUnderRoot(joined, { allowRoot: true })
+    const normalized = resolveTsconfigBaseUrl(rawBaseUrl, configDirRel, templateConfigDirRel)
     if (normalized === null) {
       return { config: EMPTY_CONFIG, extendsPaths, referencePaths }
     }
@@ -103,16 +116,21 @@ export function parseTsconfigPathsJson(jsonText: string, configDirRel = ''): Par
       if (targets.length === 0) {
         continue
       }
+      const resolution = { targets, baseUrl, configDir: templateConfigDirRel, isExclusive: true }
       const starIdx = pattern.indexOf('*')
       if (starIdx === -1) {
-        rules.push({ prefix: pattern, suffix: '', hasWildcard: false, targets, baseUrl })
+        rules.push({
+          prefix: pattern,
+          suffix: '',
+          hasWildcard: false,
+          ...resolution
+        })
       } else if (!pattern.includes('*', starIdx + 1)) {
         rules.push({
           prefix: pattern.slice(0, starIdx),
           suffix: pattern.slice(starIdx + 1),
           hasWildcard: true,
-          targets,
-          baseUrl
+          ...resolution
         })
       }
     }
@@ -183,36 +201,23 @@ export function buildTsconfigAliasCandidates(
 
   let matchedRule = false
   for (const rule of config.rules) {
-    const ruleBase = rule.baseUrl ?? config.baseUrl
-    if (
-      !rule.hasWildcard ||
-      specifier.length < rule.prefix.length + rule.suffix.length ||
-      !specifier.startsWith(rule.prefix) ||
-      !specifier.endsWith(rule.suffix)
-    ) {
-      if (!rule.hasWildcard && specifier === rule.prefix) {
-        matchedRule = true
-        for (const target of rule.targets) {
-          addBase(normalizePosixUnderRoot(joinBaseAndTarget(ruleBase, target)))
-        }
-      }
+    const matches = rule.hasWildcard
+      ? specifier.length >= rule.prefix.length + rule.suffix.length &&
+        specifier.startsWith(rule.prefix) &&
+        specifier.endsWith(rule.suffix)
+      : specifier === rule.prefix
+    if (!matches) {
       continue
     }
     matchedRule = true
-    const matched = specifier.slice(
-      rule.prefix.length,
-      rule.suffix.length > 0 ? specifier.length - rule.suffix.length : specifier.length
-    )
+    const capture = rule.hasWildcard
+      ? specifier.slice(rule.prefix.length, specifier.length - rule.suffix.length)
+      : undefined
     for (const target of rule.targets) {
-      // Functional replacer prevents `$&` / `$$` expansion in Remix/SvelteKit `$id` routes.
-      addBase(
-        normalizePosixUnderRoot(
-          joinBaseAndTarget(
-            ruleBase,
-            target.replace('*', () => matched)
-          )
-        )
-      )
+      addBase(resolveTsconfigRuleTarget(rule.baseUrl, rule.configDir, target, capture))
+    }
+    if (rule.isExclusive) {
+      break
     }
   }
 
@@ -266,7 +271,10 @@ async function loadTsconfigUncached(
   worktreePath: string,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
 ): Promise<{ config: TsconfigPathsConfig; cacheable: boolean }> {
-  const readSubConfig = async (relCandidate: string): Promise<TsconfigPathsConfig | null> => {
+  const readSubConfig = async (
+    relCandidate: string,
+    templateConfigDirRel?: string
+  ): Promise<TsconfigPathsConfig | null> => {
     const parentRel = normalizePosixUnderRoot(
       relCandidate.endsWith('.json') ? relCandidate : `${relCandidate}.json`
     )
@@ -278,7 +286,7 @@ async function loadTsconfigUncached(
       return null
     }
     const parentDir = parentRel.includes('/') ? parentRel.slice(0, parentRel.lastIndexOf('/')) : ''
-    return parseTsconfigPathsJson(data.content, parentDir).config
+    return parseTsconfigPathsJson(data.content, parentDir, templateConfigDirRel ?? parentDir).config
   }
 
   let sawTransportError = false
@@ -294,20 +302,26 @@ async function loadTsconfigUncached(
       continue
     }
     const parsed = parseTsconfigPathsJson(fileData.content, '')
-    const subPaths = [...parsed.extendsPaths, ...parsed.referencePaths]
-    if (subPaths.length === 0) {
+    if (parsed.extendsPaths.length === 0 && parsed.referencePaths.length === 0) {
       return { config: parsed.config, cacheable: true }
     }
-    const subConfigs = (await Promise.all(subPaths.map((p) => readSubConfig(p)))).filter(
-      (c): c is TsconfigPathsConfig => c !== null
-    )
-    return { config: mergeTsconfigConfigs(parsed.config, subConfigs), cacheable: true }
+    const subConfigs = (
+      await Promise.all([
+        ...parsed.extendsPaths.map((p) => readSubConfig(p, '')),
+        ...parsed.referencePaths.map((p) => readSubConfig(p))
+      ])
+    ).filter((c): c is TsconfigPathsConfig => c !== null)
+    const merged = mergeTsconfigConfigs(parsed.config, subConfigs)
+    const rootRules = parsed.config.rules
+    // With `references`, the project that owns the importing file is unknown.
+    const rules = merged.rules.map((rule) => ({
+      ...rule,
+      isExclusive:
+        parsed.referencePaths.length === 0 &&
+        (rootRules.length > 0 ? rootRules.includes(rule) : parsed.extendsPaths.length === 1)
+    }))
+    return { config: { ...merged, rules }, cacheable: true }
   }
 
   return { config: EMPTY_CONFIG, cacheable: !sawTransportError }
-}
-
-function joinBaseAndTarget(baseUrl: string, target: string): string {
-  const cleanTarget = target.replace(/\\/g, '/')
-  return baseUrl ? `${baseUrl}/${cleanTarget}` : cleanTarget
 }

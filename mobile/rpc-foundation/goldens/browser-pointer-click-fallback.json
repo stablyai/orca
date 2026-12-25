@@ -4,11 +4,6 @@
   "family": "browser.pointer-click",
   "namedDeltas": [],
   "values": {
-    "002a5bcbde42": {
-      "name": "browser.mouseClick#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.mouseClick\",\"params\":{\"worktree\":\"id:worktree-1\",\"page\":\"page-1\",\"x\":40,\"y\":80,\"button\":\"left\",\"radius\":14}}"
-    },
     "08224c934905": {
       "name": "browser.mouseDown#1",
       "ordinal": 6,
@@ -18,6 +13,60 @@
       "name": "browser.mouseMove#1",
       "ordinal": 4,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"browser.mouseMove\",\"params\":{\"worktree\":\"id:worktree-1\",\"page\":\"page-1\",\"x\":40,\"y\":80}}"
+    },
+    "29d72ecf7376": {
+      "name": "browser.mouseClick#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.mouseClick"
+        },
+        {
+          "name": "params",
+          "value": {
+            "button": "left",
+            "page": "page-1",
+            "radius": 14,
+            "worktree": "id:worktree-1",
+            "x": 40,
+            "y": 80
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 5000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": "selector_not_found"
+          },
+          "id": "frame-1",
+          "ok": false
+        }
+      }
+    },
+    "53191d844baf": {
+      "busy": false,
+      "dialog": {
+        "$rpc": "null"
+      },
+      "error": {
+        "$rpc": "null"
+      }
+    },
+    "698022290be3": {
+      "name": "browser.mouseClick#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.mouseClick\",\"params\":{\"worktree\":\"id:worktree-1\",\"page\":\"page-1\",\"x\":40,\"y\":80,\"button\":\"left\",\"radius\":14}}"
     },
     "71b83de9e4d3": {
       "name": "browser.mouseUp#1",
@@ -57,55 +106,6 @@
           "result": {
             "up": true
           }
-        }
-      }
-    },
-    "9855d4ec3415": {
-      "busy": false,
-      "dialog": {
-        "$rpc": "null"
-      },
-      "error": {
-        "$rpc": "null"
-      }
-    },
-    "d333a2a9fd72": {
-      "name": "browser.mouseClick#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.mouseClick"
-        },
-        {
-          "name": "params",
-          "value": {
-            "button": "left",
-            "page": "page-1",
-            "radius": 14,
-            "worktree": "id:worktree-1",
-            "x": 40,
-            "y": 80
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 5000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": "selector_not_found"
-          },
-          "id": "frame-1",
-          "ok": false
         }
       }
     },
@@ -197,13 +197,13 @@
       {
         "id": "tap-settled",
         "observation": {
-          "sender": ["d333a2a9fd72", "dbfbacf8be29", "e3ae5f4e0dc4", "82ccdef1369f"],
-          "payloads": ["002a5bcbde42", "125a546c8a77", "08224c934905", "71b83de9e4d3"],
+          "sender": ["29d72ecf7376", "dbfbacf8be29", "e3ae5f4e0dc4", "82ccdef1369f"],
+          "payloads": ["698022290be3", "125a546c8a77", "08224c934905", "71b83de9e4d3"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "click": "eb79a9b3682a"
           },
-          "state": "9855d4ec3415",
+          "state": "53191d844baf",
           "effects": []
         }
       }

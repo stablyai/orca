@@ -4,13 +4,14 @@ import type { ReplyFileLinkReader } from './terminal-reply-file-links'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import type { IDisposable, ILink, ILinkProvider, Terminal } from '@xterm/xterm'
-import { extractTerminalFileLinkReadings } from '../../../../../../shared/terminal/links/terminal-links'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { preferLongestNonOverlappingMatches } from '../../../../../../shared/text/longest-non-overlapping-matches'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { buildCandidateLogicalLinesForBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
+import {
+  buildCandidateLogicalLinesForBufferPosition,
+  extractLogicalLineFileLinkReadings
+} from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
-import './terminal-file-open-routing'
 import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import {
@@ -18,6 +19,7 @@ import {
   mayCheckFileLinkTargetUnprompted,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
+import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
 import {
   rangeForParsedFileLink,
   type WrappedLogicalLine
@@ -173,12 +175,18 @@ export function createFilePathLinkProvider(
         buffer,
         bufferLineNumber
       ).flatMap((logicalLine) => {
-        const { links, guesses } = extractTerminalFileLinkReadings(logicalLine.text, windowsHost)
+        const { links, guesses, repoRootGuesses } = extractLogicalLineFileLinkReadings(
+          logicalLine,
+          windowsHost
+        )
         // Why guesses too: every reading below is shown only once the host finds its file.
-        return [...links, ...guesses].flatMap((parsed) => {
+        return [
+          ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false })),
+          ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true }))
+        ].flatMap(({ parsed, fromRepoRoot }) => {
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
-            ? [{ logicalLine, parsed, range }]
+            ? [{ logicalLine, parsed, range, fromRepoRoot }]
             : []
         })
       })
@@ -190,10 +198,20 @@ export function createFilePathLinkProvider(
       const pathExists = createTerminalPathExistenceBatch()
       const linkHost = paneFileLinkHost(deps, paneId, cwd)
       const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
+      const repoRootHost = probeRepoRootFileLinkHost(
+        linkHost,
+        rowLinks.flatMap(({ parsed, fromRepoRoot }) => (fromRepoRoot ? [parsed] : [])),
+        pathExistsCache,
+        pathExists,
+        terminalHandle
+      )
       // A rejected wrapped-path guess must not hide verified sibling paths.
       void Promise.allSettled(
-        rowLinks.map(async ({ logicalLine, parsed, range }): Promise<ProvidedFileLink | null> => {
-          const target = resolveFileLinkTarget(parsed, linkHost)
+        rowLinks.map(async ({ logicalLine, parsed, range, fromRepoRoot }) => {
+          const knownHost = fromRepoRoot ? repoRootHost : linkHost
+          // Why: awaiting a host the cache already knew would miss this turn's batched host request.
+          const resolveHost = knownHost instanceof Promise ? await knownHost : knownHost
+          const target = resolveHost && resolveFileLinkTarget(parsed, resolveHost)
           if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {
             return null
           }

@@ -41,7 +41,10 @@ import {
 import { createPluginContentPacks } from './contributions/plugin-content-pack-registry'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/events/plugin-change-event'
-import { waitForPluginRefreshSettlement } from './activation/plugin-refresh-settlement'
+import {
+  PluginDiscoveryTracker,
+  waitForPluginRefreshSettlement
+} from './activation/plugin-refresh-settlement'
 import { PluginReconciledRevisions } from './activation/plugin-reconciled-revisions'
 import { invokePluginWorkerCommand } from './commands/plugin-command-invocation'
 import { deliverPluginEvent, pluginWorkersWantEvent } from './events/plugin-event-delivery'
@@ -58,10 +61,12 @@ export class PluginService {
   readonly panelBridge: LazyPluginPanelBridge
   private readonly hostCall: PluginServiceHostCall
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
+  private readonly discovery = new PluginDiscoveryTracker()
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null
   private initPromise: Promise<void> | null = null
   private refreshChain: Promise<void> = Promise.resolve()
+  private latestRefresh: Promise<void> | null = null
   private disposed = false
   private readonly reconciled: PluginReconciledRevisions
   private readonly installed = new PluginInstallationState({
@@ -130,6 +135,12 @@ export class PluginService {
 
   readonly notifyAppearanceChanged = () => this.notifyChanged(true)
 
+  readonly getLatestEnqueuedScanId = this.discovery.getLatestEnqueuedScanId
+
+  readonly getCurrentDiscovery = this.discovery.getCurrentDiscovery
+
+  readonly onDiscoveryCompleted = this.discovery.subscribe
+
   onChanged(listener: (event: PluginChangeEvent) => void): () => void {
     this.changeListeners.add(listener)
     return () => this.changeListeners.delete(listener)
@@ -141,10 +152,7 @@ export class PluginService {
     }
   }
 
-  async initialize(): Promise<void> {
-    this.initPromise ??= this.refresh()
-    return this.initPromise
-  }
+  readonly initialize = (): Promise<void> => (this.initPromise ??= this.refresh())
 
   async whenReady(): Promise<void> {
     await (this.initPromise ?? Promise.resolve()).catch(() => undefined)
@@ -152,12 +160,18 @@ export class PluginService {
     await waitForPluginRefreshSettlement(() => this.refreshChain)
   }
 
+  readonly getLatestRefresh = (): Promise<void> | null => this.latestRefresh
+
   refresh(): Promise<void> {
     // Snapshot off→on transitions so reconciliation cannot miss worker/panel revocation.
     const enabled = this.options.isPluginSystemEnabled()
     const devPaths = this.options.getDevPluginPaths()
     const consentLists = snapshotPluginConsentLists(this.options)
-    return this.enqueue(() => this.performRefresh(enabled, devPaths, consentLists))
+    const scanId = this.discovery.allocateScanId(enabled)
+    this.latestRefresh = this.enqueue(() =>
+      this.performRefresh(enabled, devPaths, consentLists, scanId)
+    )
+    return this.latestRefresh
   }
 
   /** Serializes discovery, removal, and reconciliation so none sees another's partial state. */
@@ -170,7 +184,8 @@ export class PluginService {
   private async performRefresh(
     enabled: boolean,
     devPaths: string[],
-    consentLists: PluginConsentLists
+    consentLists: PluginConsentLists,
+    scanId: number
   ): Promise<void> {
     if (this.disposed) {
       return
@@ -209,15 +224,13 @@ export class PluginService {
       refresh: () => void this.refresh()
     })
     this.notifyChanged(false)
+    this.discovery.recordCompleted(scanId, enabled)
   }
 
-  getDiscovered(): readonly DiscoveredPlugin[] {
-    return this.installed.discovered
-  }
+  readonly getDiscovered = (): readonly DiscoveredPlugin[] => this.installed.discovered
 
-  recordApprovalAudit(entry: PluginAuditEntry): Promise<void> {
-    return this.audit.record(entry)
-  }
+  readonly recordApprovalAudit = (entry: PluginAuditEntry): Promise<void> =>
+    this.audit.record(entry)
 
   readonly getLogs = (pluginKey: string) => this.installed.logs.get(pluginKey)
 
@@ -226,9 +239,8 @@ export class PluginService {
   /** A log writer for one plugin that goes inert once the plugin is removed. */
   readonly captureLog = (pluginKey: string) => this.installed.logs.capture(pluginKey)
 
-  findValidPlugin(pluginKey: string): ValidDiscoveredPlugin | null {
-    return this.installed.findValid(pluginKey)
-  }
+  readonly findValidPlugin = (pluginKey: string): ValidDiscoveredPlugin | null =>
+    this.installed.findValid(pluginKey)
 
   /** Enabled, consented and not being removed: what may open frames or hand out its files. */
   findApprovedPlugin(pluginKey: string, allowRefreshPause = false): ValidDiscoveredPlugin | null {
@@ -236,14 +248,12 @@ export class PluginService {
     return plugin && this.isApprovedPlugin(plugin, allowRefreshPause) ? plugin : null
   }
 
-  activationState(plugin: ValidDiscoveredPlugin): PluginActivationState {
-    return livePluginActivationState(this.options, plugin)
-  }
+  readonly activationState = (plugin: ValidDiscoveredPlugin): PluginActivationState =>
+    livePluginActivationState(this.options, plugin)
 
   /** findApprovedPlugin for a plugin already in hand from getDiscovered, without the key lookup. */
-  isApprovedPlugin(plugin: ValidDiscoveredPlugin, allowRefreshPause = false): boolean {
-    return !this.installed.isRemoving(plugin) && this.isRuntimeApproved(plugin, allowRefreshPause)
-  }
+  readonly isApprovedPlugin = (plugin: ValidDiscoveredPlugin, allowRefreshPause = false): boolean =>
+    !this.installed.isRemoving(plugin) && this.isRuntimeApproved(plugin, allowRefreshPause)
 
   private isRuntimeApproved(plugin: ValidDiscoveredPlugin, allowRefreshPause = false): boolean {
     return (
@@ -255,9 +265,8 @@ export class PluginService {
     )
   }
 
-  workerState(pluginKey: string): { state: PluginRunState; restarts: number } {
-    return this.workerController.state(pluginKey)
-  }
+  readonly workerState = (pluginKey: string): { state: PluginRunState; restarts: number } =>
+    this.workerController.state(pluginKey)
 
   activationError(pluginKey: string): string | null {
     return (
@@ -273,9 +282,9 @@ export class PluginService {
     return plugin ? capabilityKinds(plugin.manifest.capabilities) : null
   }
 
-  executeHostCall(...args: Parameters<PluginServiceHostCall>): ReturnType<PluginServiceHostCall> {
-    return this.hostCall(...args)
-  }
+  readonly executeHostCall = (
+    ...args: Parameters<PluginServiceHostCall>
+  ): ReturnType<PluginServiceHostCall> => this.hostCall(...args)
 
   invokeCommand(pluginKey: string, commandId: string, args?: unknown, startBy?: number) {
     const [plugin, workers] = [this.findApprovedPlugin(pluginKey), this.workerController]
@@ -305,9 +314,8 @@ export class PluginService {
     logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
   }
 
-  removePlugin(pluginKey: string, remove: () => Promise<void>): Promise<void> {
-    return this.enqueue(() => this.installed.remove(pluginKey, remove))
-  }
+  readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
+    this.enqueue(() => this.installed.remove(pluginKey, remove))
 
   async deactivatePlugin(pluginKey: string): Promise<void> {
     await this.workerController.deactivate(pluginKey)
@@ -315,9 +323,8 @@ export class PluginService {
   }
 
   /** Reconcile consent/enablement without rereading files or starting workers. */
-  async reconcileActivationState(): Promise<void> {
-    return this.enqueue(() => this.performActivationStateReconciliation())
-  }
+  readonly reconcileActivationState = (): Promise<void> =>
+    this.enqueue(() => this.performActivationStateReconciliation())
 
   private async performActivationStateReconciliation(): Promise<void> {
     await this.reconciled.reconcile(

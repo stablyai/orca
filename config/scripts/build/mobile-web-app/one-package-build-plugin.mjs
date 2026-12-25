@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -9,11 +10,6 @@ const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Same module, one copy: each import would otherwise bundle a second build the page already ships.
 const PACKAGE_BUILD_REDIRECTS = [
-  {
-    // gesture-handler probes reanimated's TS source by subpath, adding 140 KB of reanimated/src beside lib/module.
-    from: 'react-native-reanimated/src/createAnimatedComponent/AnimatedComponent',
-    to: 'react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js'
-  },
   {
     // reanimated's web style helpers reach react-native-web's cjs build beside its esm one.
     from: 'react-native-web/dist/cjs/exports/StyleSheet/compiler/createReactDOMStyle.js',
@@ -122,6 +118,16 @@ async function viaDependency(build, via, dependency) {
 export const packageBuildPlugin = {
   name: PACKAGE_BUILD_PLUGIN_NAME,
   setup(build) {
+    // An esbuild alias keeps one copy of Reanimated with the same module type in either import order.
+    // Resolve up front so gesture-handler's try/catch can't hide a moved target on upgrade.
+    const mobileRequire = createRequire(join(mobileDir, 'package.json'))
+    build.initialOptions.alias = {
+      ...build.initialOptions.alias,
+      'react-native-reanimated/src/createAnimatedComponent/AnimatedComponent':
+        mobileRequire.resolve(
+          'react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js'
+        )
+    }
     const filter = new RegExp(
       `^(?:${PACKAGE_BUILD_REDIRECTS.map(({ from }) => escapeRegExp(from)).join('|')})$`
     )

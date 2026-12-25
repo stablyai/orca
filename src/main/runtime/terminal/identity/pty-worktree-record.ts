@@ -1,5 +1,5 @@
 import { scopedCrewChange } from '../../orchestration/crew/crew-changes'
-import { RuntimeWorkspaceRepoScanRefresh } from '../../workspaces/catalog/workspace-repo-scan-refresh'
+import { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../launch/terminal-workspace-scope'
 import {
   awaitReattachedTerminalPaint,
   vouchTerminalSpawn
@@ -15,18 +15,13 @@ import { maxTimestamp } from '../../workspaces/process-listing/runtime-worktree-
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { filedWorkspaceOf } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { mainDecidesLeafLiveness, withoutPaneClaim } from '../surface/main-terminal-surfaces'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
-import {
-  recordPtySurfaceClaim,
-  SURFACE_CLAIM_WITHOUT_STANDING
-} from '../surface/pty-recorded-surface-topology'
 import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import { followExportedPaneKeys } from './exported-pane-key-follow'
 
-export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceRepoScanRefresh {
-  /** Switch-on, a pane main owns is no proof its terminal runs: its record decides (L80). */
+export abstract class OrcaRuntimeWithRecordPtyWorktree extends OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree {
+  /** A pane main owns is no proof its terminal runs: its record decides. */
   protected mainDecidesLiveness(worktreeId: string): boolean {
     return mainDecidesLeafLiveness(this, worktreeId)
   }
@@ -36,9 +31,11 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     const prior = mainPaneRecordFacts(pty)
     this.terminalIdentity.setPtyConnected(pty, connected)
     pty.disconnectedAt = connected ? null : (pty.disconnectedAt ?? Date.now())
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      noteMainPaneRecordChange(this, prior, pty)
+    if (!prior?.connected && connected) {
+      this.onPtyConnectedLive(pty.ptyId)
     }
+
+    noteMainPaneRecordChange(this, prior, pty)
   }
 
   protected abstract nextTitleObservationSequence(): number
@@ -49,7 +46,8 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     observedAt: number
   ): void
 
-  protected abstract invalidatePtyIncarnationHandle(ptyId: string): void
+  /** Invoked only when a PTY is created or its worktree/connection changes (off the output hot path). */
+  protected abstract onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void
 
   /** Date changed inventory titles once so reconciliation cannot masquerade as new shell evidence. */
   protected recordPtyWorktree(
@@ -75,11 +73,11 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       > & { preview: string }
     > = {}
   ): RuntimePtyWorktreeRecord {
-    // Switch point: main's layout is the one answer to a terminal's pane, so no claim is copied.
-    const prior = ORCA_LAYOUT_OWNER_IS_MAIN ? mainPaneRecordFacts(this.ptysById.get(ptyId)) : null
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      state = withoutPaneClaim(state)
-    }
+    // Main's layout is the one answer to a terminal's pane, so no claim is copied.
+    const prior = mainPaneRecordFacts(this.ptysById.get(ptyId))
+
+    state = withoutPaneClaim(state)
+
     worktreeId = filedWorkspaceOf(ptyId, worktreeId) ?? worktreeId
     let pty = this.ptysById.get(ptyId)
     const previousTitle = pty?.title
@@ -104,17 +102,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         runtimeSessionOwned: state.runtimeSessionOwned ?? false,
         isWsl: state.isWsl ?? null,
         wslDistro,
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN
-          ? {}
-          : {
-              tabId: state.tabId ?? null,
-              paneKey: state.paneKey ?? null,
-              // Graph silence cannot contradict a never-observed claim, especially headless; the next statement decides.
-              surfaceRecordedAtGraphSequence: Math.max(
-                this.graphSequence,
-                state.surfaceRecordedAtGraphSequence ?? this.graphSequence
-              )
-            }),
+
         ...(state.spawnPaneKey ? { spawnPaneKey: state.spawnPaneKey } : {}),
         launchConfig: null,
         launchToken: null,
@@ -163,35 +151,33 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         this.wslDistroByPtyId.delete(ptyId)
       }
       // Restored/discovered PTYs bypass registerPty, so bind URL enrichment here.
-      advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+      advertisedUrlWatcher.bindPty(ptyId, worktreeId, pty.connectionId)
+      this.onPtyWorkspaceAssigned(pty)
+      if (pty.connected) {
+        this.onPtyConnectedLive(ptyId)
+      }
       if (prior !== null) {
         noteMainPaneRecordChange(this, prior, pty)
       }
       return pty
     }
 
+    const { worktreeId: previousWorktreeId, connectionId: previousConnectionId } = pty
     this.terminalIdentity.setPtyWorktree(pty, worktreeId, state.worktreeInferredFromCwd === true)
-    if (
-      state.incarnationId !== undefined &&
-      pty.incarnationId !== null &&
-      state.incarnationId !== pty.incarnationId
-    ) {
-      pty.agentSessionOwners = []
-    }
-    // A reused id's new process must not settle exit waits with the old process's code.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      state.incarnationId &&
-      state.incarnationId !== pty.incarnationId
-    ) {
-      pty.lastExitCode = null
-      pty.lastExitCause = null
-    }
     if (state.incarnationId !== undefined) {
-      if (pty.incarnationId && state.incarnationId && pty.incarnationId !== state.incarnationId) {
-        this.invalidatePtyIncarnationHandle(ptyId)
-        this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
-        this.retirePredecessorPtyExitEvidence(pty)
+      if (pty.incarnationId !== null && state.incarnationId !== pty.incarnationId) {
+        pty.agentSessionOwners = []
+      }
+      // A reused id's new process must not settle exit waits with the old process's code.
+      if (state.incarnationId && state.incarnationId !== pty.incarnationId) {
+        pty.lastExitCode = null
+        pty.lastExitCause = null
+
+        if (pty.incarnationId) {
+          this.terminalHandleRetirement.retireIncarnation(ptyId)
+          this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
+          this.retirePredecessorPtyExitEvidence(pty)
+        }
       }
       this.terminalIdentity.setPtyIncarnationId(pty, state.incarnationId)
     }
@@ -204,6 +190,9 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         this.terminalIdentity.setPtyWslDistro(pty, null)
         this.wslDistroByPtyId.delete(ptyId)
       }
+    }
+    if (pty.worktreeId !== previousWorktreeId || pty.connectionId !== previousConnectionId) {
+      this.onPtyWorkspaceAssigned(pty)
     }
     if (state.runtimeSessionOwned !== undefined) {
       pty.runtimeSessionOwned = state.runtimeSessionOwned
@@ -221,15 +210,6 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     }
     if (state.tabId !== undefined) {
       this.terminalIdentity.setPtyTabId(pty, state.tabId)
-    }
-    if (state.paneKey !== undefined) {
-      // Persisted replay cannot gain graph standing and resurrect a dropped pane (#18191).
-      recordPtySurfaceClaim(
-        this.terminalIdentity,
-        pty,
-        state.paneKey,
-        state.surfaceRecordedAtGraphSequence ?? SURFACE_CLAIM_WITHOUT_STANDING
-      )
     }
     if (state.spawnPaneKey !== undefined) {
       pty.spawnPaneKey = state.spawnPaneKey
@@ -257,7 +237,10 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       this.setPtyManagementTitleFromObservedTitle(pty, state.title, observedAt)
     }
     // Bind URL enrichment at the common worktree-resolution point, including restore and controller discovery.
-    advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+    advertisedUrlWatcher.bindPty(ptyId, worktreeId, pty.connectionId)
+    if (!prior?.connected && pty.connected) {
+      this.onPtyConnectedLive(ptyId)
+    }
     if (prior !== null) {
       noteMainPaneRecordChange(this, prior, pty)
     }

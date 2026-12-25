@@ -20,7 +20,7 @@ const DIR_NOTES: u32 = libc::NOTE_WRITE
     | libc::NOTE_DELETE
     | libc::NOTE_REVOKE;
 
-const FILE_NOTES: u32 = libc::NOTE_WRITE
+pub(crate) const FILE_NOTES: u32 = libc::NOTE_WRITE
     | libc::NOTE_EXTEND
     | libc::NOTE_ATTRIB
     | libc::NOTE_RENAME
@@ -39,7 +39,7 @@ struct FileSnap {
     is_dir: bool,
 }
 
-struct OwnedFd(RawFd);
+pub(crate) struct OwnedFd(pub(crate) RawFd);
 
 impl Drop for OwnedFd {
     fn drop(&mut self) {
@@ -90,7 +90,11 @@ impl Drop for MacosShallowKqueue {
     }
 }
 
-fn open_evtonly(path: &Path, is_dir: bool, follow_symlinks: bool) -> io::Result<OwnedFd> {
+pub(crate) fn open_evtonly(
+    path: &Path,
+    is_dir: bool,
+    follow_symlinks: bool,
+) -> io::Result<OwnedFd> {
     let c_path = CString::new(path.as_os_str().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL"))?;
     let mut flags = libc::O_EVTONLY | libc::O_CLOEXEC;
@@ -108,7 +112,7 @@ fn open_evtonly(path: &Path, is_dir: bool, follow_symlinks: bool) -> io::Result<
     Ok(OwnedFd(fd))
 }
 
-fn register_vnode(kq: RawFd, fd: RawFd, notes: u32) -> io::Result<()> {
+pub(crate) fn register_vnode(kq: RawFd, fd: RawFd, notes: u32) -> io::Result<()> {
     let kev = libc::kevent {
         ident: fd as usize,
         filter: libc::EVFILT_VNODE,

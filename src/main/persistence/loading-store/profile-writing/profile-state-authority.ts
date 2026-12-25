@@ -88,6 +88,8 @@ export type AsyncProfileStateAuthority = Omit<
     reason?: string
   ): Promise<ProfileStateDatabaseQuarantine>
   close(): Promise<void>
+  /** Hands ownership to an in-process SQLite authority when the worker bundle disappeared on disk. */
+  retireToSyncAuthority?: () => Promise<ProfileStateAuthority>
 }
 
 export type ProfileStatePersistenceAuthority = ProfileStateAuthority | AsyncProfileStateAuthority

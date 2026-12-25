@@ -43,6 +43,11 @@ export abstract class SshConnectionTeardown extends SshConnectionBase {
       }
       console.warn(`[ssh] Connection error for ${this.target.label}: ${err.message}`)
       this.client = null
+      try {
+        client.destroy()
+      } catch {
+        /* best-effort socket teardown */
+      }
       this.reconnector.scheduleReconnect()
     })
   }
@@ -50,7 +55,7 @@ export abstract class SshConnectionTeardown extends SshConnectionBase {
   private closePendingSsh2Clients(): void {
     for (const client of this.pendingSsh2Clients) {
       try {
-        client.end()
+        // Call destroy() directly: ssh2's destroy() checks socket.writable and becomes a no-op after end().
         client.destroy()
       } catch {
         // The startup socket may already be closing.
@@ -64,7 +69,6 @@ export abstract class SshConnectionTeardown extends SshConnectionBase {
     const client = this.client
     this.client = null
     try {
-      client?.end()
       client?.destroy()
     } catch {
       /* best-effort transport teardown */
@@ -102,6 +106,9 @@ export abstract class SshConnectionTeardown extends SshConnectionBase {
     this.systemSshResolvedConfig = null
     this.systemSshControlMasterDisabledForSession = false
     this.systemSshGssapiOnlyForSession = false
+    this.systemSshPath = null
+    void this.systemSshAskpassBridge?.dispose()
+    this.systemSshAskpassBridge = null
     this.useSystemSshTransport = false
   }
 

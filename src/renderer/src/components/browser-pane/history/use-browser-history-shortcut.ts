@@ -1,3 +1,4 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -20,7 +21,7 @@ export function useBrowserHistoryShortcut({
   chromeShortcutScope: BrowserChromeShortcutScope
 }): void {
   const setBrowserHistoryPageId = appStoreActions.setBrowserHistoryPageId
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
 
   useEffect(() => {
     if (!isActive) {

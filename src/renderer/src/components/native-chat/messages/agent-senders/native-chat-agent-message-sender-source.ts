@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useAppStateView } from '@/store/retained-views/app-state-view'
+import { useCallback, useMemo } from 'react'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readingAgentSenders } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 import type { AppState } from '@/store/types'
@@ -20,12 +20,6 @@ export type SenderLocation = {
   agentType?: AgentMessageSenderView['agentType']
 }
 type LocateSender = (state: AppState) => SenderLocation | undefined
-export type SenderLookup = {
-  locate: LocateSender
-  savedAgent?: AgentMessageSenderView['agentType']
-  leaseLocate?: LocateSender
-}
-
 function equalView(a: AgentMessageSenderView, b: AgentMessageSenderView): boolean {
   return a.agentType === b.agentType && a.dot === b.dot && a.progress === b.progress
 }
@@ -137,7 +131,7 @@ export function useLeasedSenderSelector<T>(
     [store, locate, select]
   )
   const getSnapshot = useCallback(() => select(store.getState()), [store, select])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  return useAppViewExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
 /** The card's runtime target, stable across renders that rebuild an equal one. */
@@ -155,37 +149,4 @@ export function useStableSenderTarget(
           : undefined,
     [kind, environmentId]
   )
-}
-
-export function useAgentMessageSenderSources(
-  lookups: readonly SenderLookup[]
-): readonly AgentMessageSenderView[] {
-  const selected = useMemo(() => {
-    let previous: readonly AgentMessageSenderView[] = []
-    return (state: AppState) => {
-      let changed = previous.length !== lookups.length
-      const next = lookups.map(({ locate, savedAgent }, index) => {
-        const location = locate(state)
-        const view = agentMessageSenderView(
-          location ? senderRowView(state, location) : undefined,
-          savedAgent ?? location?.agentType
-        )
-        const prior = previous[index]
-        if (prior && equalView(prior, view)) {
-          return prior
-        }
-        changed = true
-        return view
-      })
-      if (changed) {
-        previous = next
-      }
-      return previous
-    }
-  }, [lookups])
-  const locators = useMemo(
-    () => lookups.map((lookup) => lookup.leaseLocate ?? lookup.locate),
-    [lookups]
-  )
-  return useLeasedSenderSelector(locators, selected)
 }

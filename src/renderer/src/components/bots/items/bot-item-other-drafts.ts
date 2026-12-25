@@ -1,7 +1,7 @@
-// An ask's Other… words, typed and not sent, per question line: kept in chat's draft store as one
-// string beside the ask's held answers, so a remount hands them back rather than dropping them with
-// the card, and a closed ask can show them as unsent. Words edited past the held answer Change put
-// there are the line's newer answer.
+// An ask's unsent answer drafts, per question line: the Other… words and the checked options of a
+// pick-several question, kept in chat's draft store as one string beside the ask's held answers, so
+// a remount hands them back rather than dropping them with the card, and a closed ask can show them
+// as unsent. Drafts edited past the held answer Change put there are the line's newer answer.
 import { useCallback, useMemo, useState } from 'react'
 import * as z from 'zod'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
@@ -10,39 +10,47 @@ import {
   botItemSplitMultiAnswer,
   type BotItemDecision,
   type BotItemQuestionShape
-} from '../../../../../shared/bots/bot-item-ask'
+} from '../../../../../shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
-} from '../../../../../shared/bots/bot-item-held-answers'
-import type { BotItemPendingIntent } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemQuestionLineRecords } from '../../../../../shared/bots/bot-item-question-line-records'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
+import type { BotItemPendingIntent } from '../../../../../shared/bots/items/bot-item-pending-comments'
+import { botItemQuestionLineRecords } from '../../../../../shared/bots/items/bot-item-question-line-records'
 import { useNativeChatDraft } from '../../native-chat/drafts/use-native-chat-draft'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '../../native-chat/drafts/native-chat-draft-views'
 
-const draftLines = botItemQuestionLineRecords<{ words: string }>({
+type BotItemLineDraft = { words: string; checked?: string[] }
+
+const draftLines = botItemQuestionLineRecords<BotItemLineDraft>({
   format: 1,
-  line: () => z.object({ question: z.string(), words: z.string() })
+  line: () =>
+    z.object({ question: z.string(), words: z.string(), checked: z.array(z.string()).optional() })
 })
 
 const NOT_COMPOSING = (): boolean => false
 
-/** An ask's Other… drafts, per question line, from what the draft store keeps: '' where none. */
-export function readBotItemOtherDrafts(shape: BotItemQuestionShape, stored: string): string[] {
-  return draftLines.read(shape, stored).map((line) => line?.words ?? '')
+/** An ask's drafts, per question line, from what the draft store keeps: no words where none. */
+export function readBotItemLineDrafts(
+  shape: BotItemQuestionShape,
+  stored: string
+): BotItemLineDraft[] {
+  return draftLines
+    .read(shape, stored)
+    .map((line) => ({ words: line?.words ?? '', checked: line?.checked }))
 }
 
-/** What the draft store keeps for an ask's Other… fields, words as typed: empty when every line is. */
-export function writeBotItemOtherDrafts(
+/** What the draft store keeps for an ask's drafts: empty when no line has words or checks. */
+export function writeBotItemLineDrafts(
   shape: BotItemQuestionShape,
-  drafts: readonly string[]
+  lines: readonly BotItemLineDraft[]
 ): string {
   return draftLines.write(
     shape,
-    drafts.map((words) => (words ? { words } : null))
+    lines.map((line) => (line.words || line.checked ? line : null))
   )
 }
 
@@ -59,7 +67,7 @@ export function botItemOtherSeed(decision: BotItemDecision, pick: BotItemHeldAns
 
 /** A picked line's answer once its Other… words differ from what Change put there: they are newer
  *  than the pick. Null while they are the pick's own, or blank. */
-export function botItemOtherDraftEdit(
+function botItemOtherDraftEdit(
   decision: BotItemDecision,
   pick: BotItemHeldAnswer,
   draft: string
@@ -80,53 +88,138 @@ export function botItemOtherDraftsScope(bot: BotRef, uid: string, askId: string)
   return `bot-item-other:${botRefKey(bot)}:${uid}:${askId}`
 }
 
-function updateBotItemOtherDrafts(
+function updateBotItemLineDrafts(
   scopeKey: string,
   shape: BotItemQuestionShape,
-  next: (drafts: string[]) => string[]
+  next: (line: BotItemLineDraft, index: number) => BotItemLineDraft
 ): void {
-  const drafts = readBotItemOtherDrafts(shape, readNativeChatDraftCache(scopeKey))
-  const updated = next(drafts)
+  const lines = readBotItemLineDrafts(shape, readNativeChatDraftCache(scopeKey))
+  const updated = lines.map(next)
   // No line changed: the stored record stays as it is, lines of another shape's questions too.
-  if (updated.every((words, at) => words === drafts[at])) {
+  if (updated.every((line, at) => line === lines[at])) {
     return
   }
-  writeNativeChatDraftCache(scopeKey, writeBotItemOtherDrafts(shape, updated))
+  writeNativeChatDraftCache(scopeKey, writeBotItemLineDrafts(shape, updated))
 }
 
-/** One ask's Other… drafts, per question line, written as the owner types. `clear`: blanks, in one
- *  write, each line whose stored words are still the ones given for it. */
-export function useBotItemOtherDrafts(
+/** A line whose answer is gone elsewhere: both its drafts go. */
+const droppedLine = (line: BotItemLineDraft): BotItemLineDraft =>
+  line.words || line.checked ? { words: '' } : line
+
+function dropBotItemLineDraft(scopeKey: string, shape: BotItemQuestionShape, index: number): void {
+  updateBotItemLineDrafts(scopeKey, shape, (line, at) => (at === index ? droppedLine(line) : line))
+}
+
+/** One ask's drafts, per question line, written as the owner types and checks. `dropLine`: both of a
+ *  line's drafts go, in one write. `clear`: drops, in one write, each line whose stored words are
+ *  still the ones given for it, its checked options with them. */
+export function useBotItemLineDrafts(
   scopeKey: string,
   shape: BotItemQuestionShape
 ): {
   drafts: string[]
+  /** Per line, the checked options; undefined where the owner has not touched them. */
+  checks: (ReadonlySet<string> | undefined)[]
   setDraft: (index: number, words: string) => void
+  setChecks: (
+    index: number,
+    next: (previous: ReadonlySet<string> | undefined) => ReadonlySet<string> | undefined
+  ) => void
+  dropLine: (index: number) => void
   clear: (handed: readonly (string | null)[]) => void
 } {
   const { draft } = useNativeChatDraft(scopeKey, NOT_COMPOSING)
-  const drafts = useMemo(() => readBotItemOtherDrafts(shape, draft), [shape, draft])
-  const update = useCallback(
-    (next: (drafts: string[]) => string[]) => updateBotItemOtherDrafts(scopeKey, shape, next),
-    [scopeKey, shape]
+  const lines = useMemo(() => readBotItemLineDrafts(shape, draft), [shape, draft])
+  const drafts = useMemo(() => lines.map((line) => line.words), [lines])
+  const checks = useMemo(
+    () => lines.map((line) => (line.checked ? new Set(line.checked) : undefined)),
+    [lines]
   )
   const setDraft = useCallback(
     (index: number, words: string) =>
-      update((previous) => previous.map((line, at) => (at === index ? words : line))),
-    [update]
+      updateBotItemLineDrafts(scopeKey, shape, (line, at) =>
+        at === index && line.words !== words ? { ...line, words } : line
+      ),
+    [scopeKey, shape]
+  )
+  const setChecks = useCallback(
+    (
+      index: number,
+      next: (previous: ReadonlySet<string> | undefined) => ReadonlySet<string> | undefined
+    ) =>
+      updateBotItemLineDrafts(scopeKey, shape, (line, at) => {
+        if (at !== index) {
+          return line
+        }
+        const checked = next(line.checked ? new Set(line.checked) : undefined)
+        if (checked) {
+          return { words: line.words, checked: [...checked] }
+        }
+        return line.checked ? { words: line.words } : line
+      }),
+    [scopeKey, shape]
+  )
+  const dropLine = useCallback(
+    (index: number) => dropBotItemLineDraft(scopeKey, shape, index),
+    [scopeKey, shape]
   )
   const clear = useCallback(
     (handed: readonly (string | null)[]) =>
-      update((previous) => previous.map((line, at) => (line && line === handed[at] ? '' : line))),
-    [update]
+      updateBotItemLineDrafts(scopeKey, shape, (line, at) =>
+        line.words === handed[at] ? droppedLine(line) : line
+      ),
+    [scopeKey, shape]
   )
-  return { drafts, setDraft, clear }
+  return { drafts, checks, setDraft, setChecks, dropLine, clear }
+}
+
+/** Whether a pick-several's checked options differ from the ones its pick names. */
+function botItemChecksEdited(
+  decision: BotItemDecision,
+  pick: BotItemHeldAnswer,
+  checked: ReadonlySet<string>
+): boolean {
+  if (!decision.multi) {
+    return false
+  }
+  const { labels } = botItemSplitMultiAnswer(decision.replies, pick.words)
+  return checked.size !== labels.size || [...checked].some((label) => !labels.has(label))
+}
+
+/** Whether a held line's drafts differ from what Change put there: its Other… words, or a
+ *  pick-several's checked options, are newer than the pick. */
+function botItemLineDraftEdited(
+  decision: BotItemDecision,
+  pick: BotItemHeldAnswer,
+  words: string,
+  checked: ReadonlySet<string> | undefined
+): boolean {
+  return (
+    (checked !== undefined && botItemChecksEdited(decision, pick, checked)) ||
+    botItemOtherDraftEdit(decision, pick, words) !== null
+  )
+}
+
+/** A held line's answer once its drafts are edited past its pick. Null while they are the pick's
+ *  own, or leave nothing. */
+export function botItemLineDraftEdit(
+  decision: BotItemDecision,
+  pick: BotItemHeldAnswer,
+  words: string,
+  checked: ReadonlySet<string> | undefined
+): string | null {
+  if (!botItemLineDraftEdited(decision, pick, words, checked)) {
+    return null
+  }
+  return decision.multi && checked
+    ? botItemPicksText(decision.replies, checked, words) || null
+    : botItemOtherDraftEdit(decision, pick, words)
 }
 
 /** The picked line open to change: the one Change reopened. On mount or a new ask, a line whose
- *  stored Other… words were edited past its pick starts reopened, so it stays open to them past a
- *  remount; after that only Change, a pick or `settle` moves it, never the words typed. `settle`: a
- *  line took a new answer, so it is no longer reopened and its Other… words are gone with its old one. */
+ *  stored Other… words or checks were edited past its pick starts reopened, so it stays open to them
+ *  past a remount; after that only Change, a pick or `settle` moves it, never an edit. `settle`: a
+ *  line took a new answer, so it is no longer reopened and its drafts are gone with its old one. */
 export function useBotItemReopenedLine(
   bot: BotRef,
   item: { uid: string },
@@ -140,12 +233,14 @@ export function useBotItemReopenedLine(
 ] {
   const scopeKey = botItemOtherDraftsScope(bot, item.uid, askId)
   const editedLine = (): { askId: string; index: number } | null => {
-    const drafts = readBotItemOtherDrafts(shape, readNativeChatDraftCache(scopeKey))
-    const index = picks.findIndex(
-      (pick, at) =>
-        pick !== null &&
-        botItemOtherDraftEdit(shape.decisions[at]!, pick, drafts[at] ?? '') !== null
-    )
+    const lines = readBotItemLineDrafts(shape, readNativeChatDraftCache(scopeKey))
+    const index = picks.findIndex((pick, at) => {
+      if (pick === null) {
+        return false
+      }
+      const { words, checked } = lines[at]!
+      return botItemLineDraftEdited(shape.decisions[at]!, pick, words, checked && new Set(checked))
+    })
     return index === -1 ? null : { askId, index }
   }
   const [reopenedAt, setReopenedAt] = useState(editedLine)
@@ -159,20 +254,18 @@ export function useBotItemReopenedLine(
     if (index === reopened) {
       setReopenedAt(null)
     }
-    updateBotItemOtherDrafts(scopeKey, shape, (drafts) =>
-      drafts.map((words, at) => (at === index ? '' : words))
-    )
+    dropBotItemLineDraft(scopeKey, shape, index)
   }
   return [reopened, setReopenedAt, settle]
 }
 
-/** The host has a send: the lines it answered drop their Other… words, so the ask's record goes once
+/** The host has a send: the lines it answered drop their drafts, so the ask's record goes once
  *  none is left rather than staying hidden under the answer. */
-export function botItemClearDeliveredOtherDrafts(
+export function botItemClearDeliveredLineDrafts(
   scopeKey: string,
   intent: BotItemPendingIntent
 ): void {
-  updateBotItemOtherDrafts(scopeKey, intent.shape, (drafts) =>
-    drafts.map((words, at) => (intent.answers[at] ? '' : words))
+  updateBotItemLineDrafts(scopeKey, intent.shape, (line, at) =>
+    intent.answers[at] ? droppedLine(line) : line
   )
 }

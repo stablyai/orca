@@ -74,7 +74,7 @@ export type TuiIdleEvidenceSource = {
    *  such read, and once output has moved on. Only the idle polls supply it. */
   getQuietForegroundProcess?(ptyId: string | null | undefined): string | null
   /** The settled screen when it proves the tail's blocked text a dialog erased in place; null keeps the tail. */
-  readScreenClearingBlockedTail?(ptyId: string): string | null
+  readScreenClearingBlockedTail?(ptyId: string, tailText: string): string | null
 }
 
 /** One clock per terminal, read by ptyId. */
@@ -87,10 +87,12 @@ export function outputClockOf(
 
 function evidenceRecord(
   source: TuiIdleEvidenceSource,
-  record: TuiIdleEvidenceRecord & { ptyId: string | null }
+  record: TuiIdleEvidenceRecord &
+    Pick<RuntimePtyWorktreeRecord, 'screenIdleAgent'> & { ptyId: string | null }
 ): TuiIdleEvidenceRecord {
   return {
-    lastAgentStatus: record.lastAgentStatus,
+    // An idle read off the screen must not vouch for a later screen.
+    lastAgentStatus: record.screenIdleAgent ? null : record.lastAgentStatus,
     lastOscTitle: record.lastOscTitle,
     lastOutputAt: outputClockOf(source, record)
   }
@@ -136,20 +138,16 @@ function hookTurnReader(
 }
 
 function screenInputVetoReader(
-  source: TuiIdleEvidenceSource,
   agent: TuiAgent | null,
-  ptyId: string | null | undefined,
-  readRuled?: () => RuledScreen | null
+  readRuled: () => RuledScreen | null,
+  readCaughtUp: () => RuledScreen | null
 ): () => boolean | null {
   // Why memoized: the OMP lane and the veto over the verdict both ask within one evaluation.
   let read = false
   let veto: boolean | null = null
   return () => {
     if (!read) {
-      veto = readScreenInputVeto(
-        agent,
-        readRuled ?? (() => source.readRuledScreen?.(ptyId) ?? null)
-      )
+      veto = readScreenInputVeto(agent, readRuled, readCaughtUp)
       read = true
     }
     return veto
@@ -262,10 +260,10 @@ export function ptyTuiIdleEvidence(
       const tail = tailText()
       const reason = detectTerminalWaitBlockedReason(tail)
       if (reason !== null) {
-        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
+        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId, tail) ?? null
         if (clearingScreenText === null && !source.readScreenClearingBlockedTail) {
           const caughtUp = readCaughtUp()
-          if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
+          if (caughtUp && screenClearsBlockedTail(agent, caughtUp, tail)) {
             clearingScreenText = caughtUp.lines.join('\n')
           }
         }
@@ -298,7 +296,7 @@ export function ptyTuiIdleEvidence(
     readQuietReadyBodyEvidence: () =>
       isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
-    readScreenInputVeto: screenInputVetoReader(source, agent, pty.ptyId, readRuled),
+    readScreenInputVeto: screenInputVetoReader(agent, readRuled, readCaughtUp),
     readComposerHoldsDraft: agent === 'antigravity' ? readAntigravityComposerDraft : undefined,
     readReusableComposer:
       acceptsMidTurnInput && agent === 'claude'

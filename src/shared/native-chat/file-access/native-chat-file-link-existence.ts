@@ -4,6 +4,8 @@ import { readRecentPathAnswer, writeRecentPathAnswer } from '../../file-links/re
 
 // Why: a host that could not answer is retried a few times, then waits for the next recheck.
 export const UNVERIFIABLE_RETRY_DELAYS_MS = [2_000, 10_000, 30_000] as const
+// Why: each refresh re-renders the whole message, and a long one's answers come in many batches.
+const REFRESH_COALESCE_MS = 50
 
 /** The lookups one rendered message makes; a new snapshot means one of its answers changed. */
 export type NativeChatFileLinkSnapshot = {
@@ -24,6 +26,8 @@ export type NativeChatFileLinkExistence = {
   recheck: () => void
   /** Detected paths are read as Windows paths; POSIX when unset. */
   windowsHost?: boolean
+  /** The folder name relative paths resolve from; `<rootName>/<path>` also tries `<path>`. */
+  rootName?: string
 }
 
 /** What a detected path needs: `linked` without asking, `plain` never asked, or a host answer for `key`. */
@@ -64,6 +68,24 @@ export function createNativeChatFileLinkChecker<Target>(
     { target: Target; watchers: Set<WatcherState<Target>>; answer?: Answer }
   >()
 
+  const awaitingRefresh = new Set<WatcherState<Target>>()
+
+  const refreshSoon = (watcher: WatcherState<Target>): void => {
+    if (awaitingRefresh.size === 0) {
+      setTimeout(() => {
+        const watchers = [...awaitingRefresh]
+        awaitingRefresh.clear()
+        for (const waiting of watchers) {
+          // An unsubscribed message catches up when it subscribes again.
+          if (waiting.subscribed) {
+            waiting.refresh()
+          }
+        }
+      }, REFRESH_COALESCE_MS)
+    }
+    awaitingRefresh.add(watcher)
+  }
+
   const answerFor = (key: string): Answer | undefined =>
     holders.get(key)?.answer ?? answers.get(key)
 
@@ -92,7 +114,7 @@ export function createNativeChatFileLinkChecker<Target>(
     }
     if ((previous?.exists ?? false) !== exists) {
       for (const watcher of holders.get(key)?.watchers ?? []) {
-        watcher.refresh()
+        refreshSoon(watcher)
       }
     }
   }

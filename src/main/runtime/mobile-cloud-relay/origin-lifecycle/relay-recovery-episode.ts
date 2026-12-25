@@ -1,3 +1,4 @@
+import { recordRelayHistory } from '../../../observability/relay-history'
 import { shouldRetryRelayConnectionError } from '../director/relay-http-client'
 import {
   relayUnavailableReasonFor,
@@ -19,12 +20,15 @@ export class RelayRecoveryEpisode {
   }
 
   controlClosed(code: number): void {
+    recordRelayHistory('control-closed', String(code))
     this.lastFailure = relayUnavailableReasonFor(new Error(`relay_control_closed_${code}`))
   }
 
-  failed(error: unknown): void {
-    this.fatal = !shouldRetryRelayConnectionError(error)
+  /** refreshable: the pool renews the token before retrying, so this error is not final. */
+  failed(error: unknown, refreshable = false): void {
+    this.fatal = !refreshable && !shouldRetryRelayConnectionError(error)
     const reason = relayUnavailableReasonFor(error)
+    recordRelayHistory('reconnect-failed', reason)
     // An uncoded retry error must not hide the close code that started this recovery.
     if (reason !== 'network' || !this.lastFailure) {
       this.lastFailure = reason

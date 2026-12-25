@@ -1,5 +1,8 @@
 import { RelayOuterError } from './relay-e2ee-link'
-import { PairedE2EEAuthenticationError } from './paired-e2ee-v2-physical-channel'
+import {
+  PairedE2EEAuthenticationError,
+  PairedE2EEHostKeyMismatchError
+} from './paired-e2ee-v2-physical-channel'
 import type { RelayHostOfflineStreak } from './relay-host-offline-streak'
 import type { MobileRelayEndpoint } from '../mobile-relay-credential-contract'
 
@@ -68,6 +71,7 @@ export async function dialRelayThroughDirectorFallback(args: {
 export function isDirectorResolutionFailure(error: Error): boolean {
   return (
     !(error instanceof PairedE2EEAuthenticationError) &&
+    !(error instanceof PairedE2EEHostKeyMismatchError) &&
     (!(error instanceof RelayOuterError) || [4409, 4503, 1006].includes(error.code))
   )
 }

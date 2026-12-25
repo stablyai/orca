@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { readAgentStateFileSync } from '../../configuration/agent-state-file-reader'
 import { readCodexConfiguredSqliteHome } from '../../configuration/toml/config-toml-shared-sqlite-home'
 
@@ -85,7 +86,7 @@ export function readCodexStateDbBackfillStatus(
   }
   let db: SyncDatabase | null = null
   try {
-    db = new SyncDatabase(stateDbPath, { readonly: true, fileMustExist: true })
+    db = new SyncDatabase(stateDbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
     const table = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'backfill_state'")
       .get()
@@ -105,7 +106,7 @@ export function readCodexStateDbBackfillStatus(
     return {
       kind: 'unreadable',
       stateDbPath,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   } finally {
     try {
@@ -189,7 +190,7 @@ export function readCodexStateDbIndexedThreads(
   const stateDbPath = stateDbPaths[0].path
   let db: SyncDatabase | null = null
   try {
-    db = new SyncDatabase(stateDbPath, { readonly: true, fileMustExist: true, timeout: 250 })
+    db = new SyncDatabase(stateDbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
     const backfillTable = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'backfill_state'")
       .get()
@@ -225,7 +226,7 @@ export function readCodexStateDbIndexedThreads(
   } catch (error) {
     return {
       kind: 'unreadable',
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   } finally {
     try {

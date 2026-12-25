@@ -1,12 +1,9 @@
 // A window's view record must store what merging the window's whole save into main's layout stored, so dropping the
 // window's layout fields loses no focus, selection, title, draft or scrollback.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 
-vi.mock('../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { patchStoredSession } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'

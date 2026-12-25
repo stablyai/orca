@@ -5,7 +5,7 @@ import type { Translate } from '@/i18n/use-translate'
 export function getKeepLocalMainUpToDateTitle(t: Translate = translate): string {
   return t(
     'auto.components.settings.keep.local.main.up.to.date.setting.f4c23aee76',
-    'Keep local main up to date'
+    'Update the local base branch'
   )
 }
 

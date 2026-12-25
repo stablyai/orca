@@ -8,6 +8,12 @@ import {
   SHARED_TOOL_PROCESS_SESSION_FILES,
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/conversation-files/native-chat-scratch-env'
+import {
+  buildHermesSessionEnvPythonSnippet,
+  HERMES_VISUALS_PROMPT_SECTION_ID
+} from './hermes-managed-plugin-session-env'
+export { HERMES_VISUALS_PROMPT_SECTION_ID }
 
 export const HERMES_PLUGIN_NAME = 'orca-status'
 export const HERMES_PLUGIN_MARKER = 'Managed by Orca. Do not edit; changes may be overwritten.'
@@ -27,10 +33,11 @@ export const HERMES_EVENTS = [
 
 // Hermes emits ~500 bytes of bash save/restore per registered session env name, which overflows
 // Windows Git Bash's ~8 KiB -c limit when all 14 ORCA_* names are registered (#51914).
-// Pass only the token and CLI launcher here; `orca` reads the rest from the session file.
+// Pass only the token, CLI launcher and visuals scratch dir here; `orca` reads the rest from the session file.
 export const HERMES_SESSION_ENV_NAMES: readonly string[] = [
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
-  'ORCA_CLI_COMMAND'
+  'ORCA_CLI_COMMAND',
+  NATIVE_CHAT_SCRATCH_DIR_ENV
 ]
 
 /** Where, under the profile's home, Orca writes each chat's tool environment, named
@@ -71,6 +78,7 @@ function pluginInitTemplate(): string {
   return `# ${HERMES_PLUGIN_MARKER}
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 import os
 import re
@@ -257,32 +265,7 @@ def _payload_for_event(event_name: str, kwargs: dict[str, Any]) -> dict[str, Any
     return payload
 
 
-def _published_env(session_id: str) -> Optional[dict[str, Any]]:
-    if not SESSION_ID.fullmatch(session_id or ""):
-        return None
-    try:
-        with open(os.path.join(SESSION_ENV_DIR, session_id + ".json"), "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
-
-
-def _session_env(session_id: str) -> dict[str, Any]:
-    published = _published_env(session_id)
-    if published is None and _bound_session_value is not None:
-        # A delegated subagent, and the rest of a turn Hermes compressed, run under a new session id;
-        # the chat id bound to this turn still names the chat (never the gateway's os.environ copy).
-        chat_id = _bound_session_value("HERMES_SESSION_CHAT_ID")
-        if isinstance(chat_id, str) and chat_id != session_id:
-            published = _published_env(chat_id)
-    # A gateway restarted from a chat's tool keeps that chat's token: only the file's own may reach a tool.
-    env: dict[str, Any] = {}
-    if isinstance(published, dict):
-        for name in SESSION_ENV_NAMES:
-            if name in published:
-                env[name] = published[name]
-    env.setdefault("${ORCA_AGENT_SESSION_TOOL_TOKEN_ENV}", None)
-    return env
+${buildHermesSessionEnvPythonSnippet()}
 
 
 def _make_hook(event_name: str) -> Callable[..., None]:
@@ -306,6 +289,11 @@ def register(ctx: Any) -> None:
     except ValueError:
         # Another plugin holds one of these names; status hooks still report.
         return
+    if hasattr(ctx, "register_system_prompt_section"):
+        try:
+            ctx.register_system_prompt_section(VISUALS_PROMPT_SECTION_ID, _visuals_prompt_section)
+        except Exception:
+            pass
     if hasattr(ctx, "on_unload"):
         ctx.on_unload(_unmark_loaded)
     try:

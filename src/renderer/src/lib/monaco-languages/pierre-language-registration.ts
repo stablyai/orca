@@ -7,7 +7,6 @@ export type PierreLanguageRegistration = {
   language: Monaco.languages.ILanguageExtensionPoint
   pierreLang: Lang
   configuration?: Monaco.languages.LanguageConfiguration
-  prepareLine?: (line: string) => string
   mapTokenName?: (tokenName: string) => string
 }
 
@@ -34,8 +33,7 @@ export function registerPierreLanguage(
         .then(({ createPierreTokensProvider, defaultPierreScopeMapper }) =>
           createPierreTokensProvider(
             registration.pierreLang,
-            registration.mapTokenName ?? defaultPierreScopeMapper(registration.language.id),
-            registration.prepareLine
+            registration.mapTokenName ?? defaultPierreScopeMapper(registration.language.id)
           )
         )
         .catch((error: unknown) => {

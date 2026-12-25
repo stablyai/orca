@@ -4,6 +4,18 @@ import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-va
 import type { SessionFileDiscovery } from '../../session-scanner-types'
 import { antigravityConversationDirFromTranscriptPath } from './session-scanner-antigravity-paths'
 
+/** Return the lexicographically first visible top-level artifact file in a `<brain>/<id>/` listing. */
+export function firstVisibleAntigravityArtifactFileName(entries: readonly Dirent[]): string | null {
+  // Names only: agy's own state (.system_generated, scratch, .user_uploaded) lives in subdirectories.
+  let first: string | null = null
+  for (const entry of entries) {
+    if (entry.isFile() && !entry.name.startsWith('.') && (first === null || entry.name < first)) {
+      first = entry.name
+    }
+  }
+  return first
+}
+
 /** Discovery already lists each `<brain>/<id>/`; remember one top-level artifact file there. */
 export function recordAntigravityArtifactPath(
   artifactPaths: Map<string, string>,
@@ -14,13 +26,7 @@ export function recordAntigravityArtifactPath(
   if (dirPath !== join(brainDir, basename(dirPath))) {
     return
   }
-  // Names only: agy's own state (.system_generated, scratch, .user_uploaded) lives in subdirectories.
-  let first: string | null = null
-  for (const entry of entries) {
-    if (entry.isFile() && !entry.name.startsWith('.') && (first === null || entry.name < first)) {
-      first = entry.name
-    }
-  }
+  const first = firstVisibleAntigravityArtifactFileName(entries)
   if (first !== null) {
     artifactPaths.set(dirPath, join(dirPath, first))
   }

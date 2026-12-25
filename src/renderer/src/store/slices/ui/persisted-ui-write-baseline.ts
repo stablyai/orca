@@ -28,6 +28,7 @@ export type PersistedUIWriteBaseline = {
   hideCliCreatedWorkspaces: boolean
   hideDetachedHeadWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
+  hidePoppedOutWorkspaces: boolean
   alwaysShowDefaultBranchWorkspace: boolean
   explorerDisplayRootByWorktree: Record<string, string>
   showDotfilesByWorktree: Record<string, boolean>
@@ -64,6 +65,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   hideCliCreatedWorkspaces: true,
   hideDetachedHeadWorkspaces: true,
   hideWorkspacesFromOtherDevices: true,
+  hidePoppedOutWorkspaces: true,
   alwaysShowDefaultBranchWorkspace: true,
   explorerDisplayRootByWorktree: true,
   showDotfilesByWorktree: true,
@@ -80,6 +82,7 @@ export const PERSISTED_UI_WRITE_BASELINE_FIELDS = Object.keys(
 
 /** A hydrated mirror: the write baseline plus the workspace choices a bot page's panel stands in for. */
 type PersistedUIWriteSource = PersistedUIWriteBaseline & {
+  appRailPreview?: { sidebarOpen: boolean } | null
   rightSidebarOpenBeforeBots?: boolean | null
   rightSidebarTabBeforeBots?: PersistedUIState['rightSidebarTab'] | null
 }
@@ -89,6 +92,9 @@ function persistedFieldValue(
   source: PersistedUIWriteSource,
   field: keyof PersistedUIWriteBaseline
 ): unknown {
+  if (field === 'sidebarOpen') {
+    return source.appRailPreview?.sidebarOpen ?? source.sidebarOpen
+  }
   if (field === 'rightSidebarOpen') {
     return source.rightSidebarOpenBeforeBots ?? source.rightSidebarOpen
   }

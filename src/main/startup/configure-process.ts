@@ -3,15 +3,22 @@ import { installBestEffortSocketTypeOfService } from '../network/best-effort-soc
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
 import { quitProcess } from './quit/process-quit-request'
 import { existsSync, mkdirSync } from 'node:fs'
+import {
+  captureOrcaRootTraceAtEntry,
+  desktopOrcaEntryTraceInput
+} from '../agent-hooks/installation/orca-root-trace'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
 import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
+import { applyWindowsAppPath } from '../pty/environment/windows-app-path'
 import { getMainE2EConfig } from './testing/e2e-config'
-import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-features'
+import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+import { disabledChromiumFeatures } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
+import { hasSingleI915Gpu } from './linux-display/single-i915-gpu'
 import { isCurrentLinuxWaylandSession } from './linux-display/current-linux-wayland-session'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
@@ -84,7 +91,7 @@ export function configureElectronNetworkCompatibility(
 
 export function configureDisabledChromiumFeatures(): void {
   const existing = app.commandLine.getSwitchValue('disable-features')
-  let features: readonly string[] = DISABLED_CHROMIUM_FEATURES
+  let features = disabledChromiumFeatures(isDesktopCoreOwnerBackend())
   if (existing) {
     const extra = existing
       .split(',')
@@ -127,6 +134,7 @@ function resolvePackagedHome(): string {
 
 export function patchPackagedProcessPath(): void {
   if (!app.isPackaged) {
+    applyWindowsAppPath(process.env, undefined)
     return
   }
 
@@ -192,9 +200,11 @@ export function patchPackagedProcessPath(): void {
   const prepend = prependPaths.filter((path) => !existing.has(path))
   const append = appendPaths.filter((path) => !existing.has(path) && !prepend.includes(path))
 
-  if (prepend.length > 0 || append.length > 0) {
-    process.env[pathKey] = [...prepend, ...currentSegments, ...append].join(pathDelimiter)
-  }
+  const next =
+    prepend.length > 0 || append.length > 0
+      ? [...prepend, ...currentSegments, ...append].join(pathDelimiter)
+      : currentPath
+  applyWindowsAppPath(process.env, next, { lowPrioritySegments: append })
 }
 
 export function configureDevUserDataPath(isDev: boolean): void {
@@ -237,9 +247,14 @@ function areSameE2EHomePath(left: string, right: string): boolean {
 
 export function configureOrcaUserDataPathEnv(): void {
   const userDataPath = app.getPath('userData')
+  const isServeMode = process.argv.includes('--serve')
+  // Before the instance lock writes into userData; a saved profile stops at one marker stat.
+  if (!isServeMode) {
+    captureOrcaRootTraceAtEntry(...desktopOrcaEntryTraceInput(app, userDataPath))
+  }
   // Validate final userData before instance locking; preflight catches refusals and exits serve.
   const serveProfileRefusal = checkServeUserDataPath({
-    isServeMode: process.argv.includes('--serve'),
+    isServeMode,
     userDataPath
   })
   if (serveProfileRefusal) {
@@ -292,8 +307,6 @@ export function installDevParentWatchdog(isDev: boolean): void {
         (error as NodeJS.ErrnoException).code === 'ESRCH'
       ) {
         parentMissing = true
-      } else {
-        throw error
       }
     }
 
@@ -339,8 +352,8 @@ export function enableMainProcessGpuFeatures(): void {
   app.commandLine.appendSwitch('max-active-webgl-contexts', '128')
 
   const waylandSession = isCurrentLinuxWaylandSession()
-  if (waylandSession) {
-    // #5319: drop the Wayland GPU sandbox so Chromium opens the lost eager channel lazily.
+  // Only i915 has been verified to share the GPU zygote without the #5319 workaround.
+  if (waylandSession && !hasSingleI915Gpu()) {
     app.commandLine.appendSwitch('disable-gpu-sandbox')
   }
 

@@ -39,7 +39,7 @@ export type ProfileStateDomainPatching = {
     db: Database.Database,
     patch: PreparedPartsPatch,
     revision: number
-  ) => CommittedPartsTree
+  ) => CommittedPartsTree | undefined
   /** The tree for a patched domain just written whole, so the next patch needs no read. */
   keepWritten: (
     domain: string,
@@ -76,7 +76,7 @@ export function writePartsPatch(
   db: Database.Database,
   patch: PreparedPartsPatch,
   revision: number
-): CommittedPartsTree {
+): CommittedPartsTree | undefined {
   return writeCommittedPartsTree(
     db,
     patch.domain,

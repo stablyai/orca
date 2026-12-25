@@ -8,6 +8,7 @@ public protocol ElementActionabilityAccessibility {
     /// Frame in global top-left screen points.
     func frame(of element: Element) -> CGRect?
     func role(of element: Element) -> String?
+    func subrole(of element: Element) -> String?
     func parent(of element: Element) -> Element?
     func isSame(_ lhs: Element, _ rhs: Element) -> Bool
     /// AXModal: an app-modal window blocks input to the app's other windows.
@@ -119,7 +120,7 @@ public enum ElementActionability {
             if role == "AXScrollArea", let clip = ax.frame(of: parent) {
                 visible = visible.intersection(clip)
             }
-            if role == "AXWindow" { break }
+            if AccessibilityWindowRole.isWindow(role: role, subrole: { ax.subrole(of: parent) }) { break }
             current = parent
         }
         return (visible, ancestors)
@@ -176,16 +177,15 @@ public enum ElementActionability {
             if ax.isSame(current, element) { return .clear }
             // Why: reaching the element's own container first means the hit sits beside the element, on top of it.
             if ancestors.contains(where: { ax.isSame($0, current) }) { return .cover }
-            switch ax.role(of: current) {
-            case "AXWindow":
+            let hitRole = ax.role(of: current)
+            if AccessibilityWindowRole.isWindow(role: hitRole, subrole: { ax.subrole(of: current) }) {
                 // Why: the app hit-tests its topmost window, but background input is stamped with the target window,
                 // so only a modal window on top blocks it; the foreground fence checks other windows on top.
                 return ax.isModal(current) ? .cover : .clear
-            case "AXApplication":
+            }
+            if hitRole == "AXApplication" {
                 // Why: the app found none of its windows there (hidden, minimized, another Space), which says nothing.
                 return .clear
-            default:
-                break
             }
             guard let parent = ax.parent(of: current) else { return .cover }
             current = parent

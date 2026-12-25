@@ -4,6 +4,7 @@ import {
   type LarkRegion,
   type LarkWsFailureReason
 } from '../../shared/connector-bot-lark-contract'
+import { resolveLarkEndpoints } from './lark-endpoint-overrides'
 import { larkConnectorOn } from './lark-switch'
 import type { LarkStateStore } from './lark-state-store'
 import { LarkWsClient } from './lark-ws-client'
@@ -80,6 +81,7 @@ export class LarkWsManager {
   private readonly now: () => number
   private readonly cardActionTimeoutMs: number
   private readonly apps = new Map<string, ManagedApp>()
+  private readonly configFailures = new Map<string, string>()
   private readonly historyByApp = new Map<string, LarkWsHistoryEntry[]>()
   private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly failedRestartDelayMs: number
@@ -126,7 +128,11 @@ export class LarkWsManager {
     const history = this.historyByApp.get(config.appId) ?? []
     this.historyByApp.set(config.appId, history)
 
-    const domain = config.domainOverride ?? larkEndpoints(config.region).openApiBaseUrl
+    const domain = resolveLarkEndpoints(
+      larkEndpoints(config.region).openApiBaseUrl,
+      config.domainOverride
+    ).wsBaseUrl
+    this.configFailures.delete(config.appId)
 
     const recordState = (
       next: LarkWsConnectionState,
@@ -177,7 +183,7 @@ export class LarkWsManager {
     }
     this.apps.set(config.appId, managed)
     if (!preserveFailed) {
-      recordState('connecting', larkEndpoints(config.region).openApiBaseUrl)
+      recordState('connecting', domain)
     }
 
     client.start({
@@ -225,6 +231,7 @@ export class LarkWsManager {
   }
 
   disconnectApp(appId: string): void {
+    this.configFailures.delete(appId)
     const existing = this.apps.get(appId)
     if (!existing) {
       return
@@ -246,22 +253,40 @@ export class LarkWsManager {
   }
 
   disconnectAll(): void {
+    this.configFailures.clear()
     for (const appId of this.apps.keys()) {
       this.disconnectApp(appId)
     }
   }
 
   getConnectionState(appId: string): LarkWsConnectionState {
-    return this.apps.get(appId)?.state ?? 'disconnected'
+    return (
+      this.apps.get(appId)?.state ?? (this.configFailures.has(appId) ? 'failed' : 'disconnected')
+    )
   }
 
   getFailureReason(appId: string): LarkWsFailureReason | undefined {
     const managed = this.apps.get(appId)
-    return managed?.state === 'failed' ? managed.failureReason : undefined
+    if (managed) {
+      return managed.state === 'failed' ? managed.failureReason : undefined
+    }
+    return this.configFailures.has(appId) ? 'config_error' : undefined
   }
+
+  getFailureDetail = (appId: string): string | undefined =>
+    this.apps.has(appId) ? undefined : this.configFailures.get(appId)
 
   getConnectionHistory(appId: string): LarkWsHistoryEntry[] {
     return [...(this.historyByApp.get(appId) ?? [])]
+  }
+
+  recordFailure(appId: string, detail: string): void {
+    this.configFailures.set(appId, detail)
+    const history = this.historyByApp.get(appId) ?? []
+    this.historyByApp.set(appId, history)
+    history.push({ at: this.now(), state: 'failed', detail })
+    history.splice(0, Math.max(0, history.length - MAX_HISTORY_ENTRIES))
+    this.handlers.onStateChange?.(appId, 'failed', detail)
   }
 
   connectedAppIds(): string[] {

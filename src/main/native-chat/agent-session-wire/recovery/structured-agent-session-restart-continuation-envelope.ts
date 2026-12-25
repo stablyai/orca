@@ -15,6 +15,7 @@ export function restartContinuationBody(
   return {
     kind: 'message',
     role: 'user',
+    origin: 'restart-continuation',
     blocks: [{ type: 'text', text: restartContinuationMessage(marker) }],
     ...(claim ? { connectorClaim: claim } : {})
   }
@@ -79,7 +80,7 @@ export function restartContinuationEnvelope(
 }
 
 /** The envelope a continuation sends: claiming, for its marker's cut, the connector requests that
- *  cut owes (Phase 1). */
+ *  cut owes. */
 export async function continuationEnvelopeOf(
   sessionId: string,
   fence: number,

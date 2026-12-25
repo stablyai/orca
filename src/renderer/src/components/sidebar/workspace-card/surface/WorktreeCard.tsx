@@ -4,8 +4,6 @@ import { WorktreeCardSurface } from './worktree-card-surface'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import { useWorktreeCardController } from '../controller/use-worktree-card-controller'
 
-import '../controller/worktree-card-model'
-
 const WorktreeCard = React.memo(function WorktreeCard({
   worktree,
   repo,
@@ -27,10 +25,13 @@ const WorktreeCard = React.memo(function WorktreeCard({
   nativeDragEnabled = true,
   hideRepoBadge,
   hostContextLabel,
+  pinnedFolderGroupName,
   showProjectName,
+  showProjectNameBadge,
   compactLine = false,
   lineOwnerHostId,
   lineNote,
+  lineTask,
   inPinnedSection = false,
   activationRowKey,
   renameRowKey,
@@ -45,7 +46,9 @@ const WorktreeCard = React.memo(function WorktreeCard({
   onLineageToggle,
   isLineageDropTarget = false,
   affiliateListMode = false,
-  statusPrDisplay = null
+  statusPrDisplay = null,
+  windowMarkerLabel = null,
+  windowMarkerOwnerKey = null
 }: WorktreeCardProps): React.JSX.Element {
   const card = useWorktreeCardController({
     worktree,
@@ -68,10 +71,13 @@ const WorktreeCard = React.memo(function WorktreeCard({
     nativeDragEnabled,
     hideRepoBadge,
     hostContextLabel,
+    pinnedFolderGroupName,
     showProjectName,
+    showProjectNameBadge,
     compactLine,
     lineOwnerHostId,
     lineNote,
+    lineTask,
     inPinnedSection,
     activationRowKey,
     renameRowKey,
@@ -86,7 +92,9 @@ const WorktreeCard = React.memo(function WorktreeCard({
     onLineageToggle,
     isLineageDropTarget,
     affiliateListMode,
-    statusPrDisplay
+    statusPrDisplay,
+    windowMarkerLabel,
+    windowMarkerOwnerKey
   })
 
   return <WorktreeCardSurface card={card} />

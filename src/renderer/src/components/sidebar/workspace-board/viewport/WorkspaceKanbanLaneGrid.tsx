@@ -189,8 +189,6 @@ export default function WorkspaceKanbanLaneGrid({
         return (
           <div
             key={virtualLane.key}
-            ref={laneVirtualizer.measureElement}
-            data-index={virtualLane.index}
             className="absolute left-0 top-0 h-full"
             style={{
               width: `${columnWidth}px`,

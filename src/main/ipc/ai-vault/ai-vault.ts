@@ -131,16 +131,15 @@ async function listAiVaultSessions(
     ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
   })
   const depth = requestedAiVaultSessionDepth(args)
-  const afterFingerprint =
-    parseRoutableExecutionHostId(executionHostScope)?.kind === 'runtime'
-      ? args?.afterFingerprint
-      : undefined
+  const afterFingerprint = parsedHost?.kind === 'runtime' ? args?.afterFingerprint : undefined
+  const poll = args?.background === true ? true : args?.wake === true ? 'wake' : undefined
   // Why: every renderer request carries its own cancellation signal, so
   // coalescing has to survive them — the coordinator hands all same-key callers
   // one scan and only aborts it once every one of them has cancelled.
   return scanCoordinator
     .run({
-      key: JSON.stringify({ key, depth, afterFingerprint, projection: dependency.key }),
+      // A person's list never joins an automatic refresh's scan, which an idle host refuses.
+      key: JSON.stringify({ key, depth, afterFingerprint, projection: dependency.key, poll }),
       force: args?.force,
       signal: options.signal,
       start: (scanSignal) => {
@@ -191,7 +190,10 @@ async function scanAiVaultSessionsByHostScope(
             scanRuntimeAiVaultSessions({
               hostInfo,
               scanner: handlerOptions.scanRuntimeAiVaultSessions,
-              listArgs: args ? { ...args, afterFingerprint: undefined } : undefined,
+              // "All hosts" is no person's ask of any one host, so it never wakes one.
+              listArgs: args
+                ? { ...args, afterFingerprint: undefined, wake: undefined }
+                : undefined,
               options: {
                 signal,
                 timeoutMs: allHostsRuntimeScanTimeoutMs(hostInfo)
@@ -286,7 +288,7 @@ export function registerAiVaultHandlers(
       }
     }
   )
-  registerAiVaultResumeHandler(options, ipc)
+  registerAiVaultResumeHandler(options, ipc, invalidateAiVaultHostLegCache)
   ipc.handle(
     'aiVault:listSubagentSessions',
     (_event, args?: AiVaultSubagentListArgs): Promise<AiVaultSubagentListResult> =>
@@ -295,7 +297,7 @@ export function registerAiVaultHandlers(
   ipc.handle('aiVault:getFirstUserPrompt', (_event, args?: AiVaultFirstUserPromptArgs) =>
     handleAiVaultGetFirstUserPrompt(args)
   )
-  registerAiVaultDeleteHandler({ ...aiVaultDeleteDeps, removePath: options.removePath }, ipc)
+  registerAiVaultDeleteHandler(aiVaultDeleteDeps, ipc, options)
   registerAiVaultScanProgressBroadcast(
     ipc,
     options.broadcastScanProgress ?? (() => {}),
