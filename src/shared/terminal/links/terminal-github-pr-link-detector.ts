@@ -12,7 +12,7 @@ const TERMINAL_WHITESPACE_PATTERN = /\s/g
 const HTTP_SCHEME_PREFIXES = ['https://', 'http://'] as const
 // Every proper prefix of an http(s) scheme ends in one of these chars.
 const HTTP_SCHEME_FRAGMENT_LAST_CHARS = 'htps:/'
-const TRAILING_TERMINAL_PUNCTUATION = new Set('),.;:!?*`]}')
+const TRAILING_TERMINAL_PUNCTUATION = new Set('),.;:!?*`]}\u060C\u061B\u061F\u06D4')
 const MAX_CARRY_LENGTH = 512
 const MAX_TERMINAL_GITHUB_PR_URL_LENGTH = 2048
 

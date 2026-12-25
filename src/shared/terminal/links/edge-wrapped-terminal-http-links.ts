@@ -1,4 +1,5 @@
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
+import { hasHttpUrlWordBoundary } from './terminal-http-url-extraction'
 import { translateLineWithColumns, type WrappedLogicalLine } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer, TerminalLinkBufferLine } from './terminal-link-buffer'
 
@@ -58,15 +59,6 @@ function firstCellWidth(row: TrimmedTranslatedLine, padding: number): number {
   return nextColumn === undefined ? 0 : nextColumn - firstColumn
 }
 
-function isAsciiWordCode(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 90) ||
-    code === 95 ||
-    (code >= 97 && code <= 122)
-  )
-}
-
 function findHttpSchemeIndex(text: string): number {
   let searchStart = text.search(/\S+\s*$/)
   if (searchStart === -1) {
@@ -78,7 +70,7 @@ function findHttpSchemeIndex(text: string): number {
       return -1
     }
     const schemeIndex = searchStart + relativeIndex
-    if (schemeIndex === 0 || !isAsciiWordCode(text.charCodeAt(schemeIndex - 1))) {
+    if (hasHttpUrlWordBoundary(text, schemeIndex)) {
       return schemeIndex
     }
     searchStart = schemeIndex + 1
