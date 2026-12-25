@@ -441,6 +441,8 @@ orca emulator tabs --worktree all --json
 orca emulator close-tab --worktree active --json
 ```
 
+`attach` fails with `emulator_device_in_use` when another worktree is attached to the named device; pass `--share` to use it together. With no device named, it picks a free one. This is checked when you attach and is not a lock. While a device is shared, `kill` only detaches your worktree and `shutdown` is refused; `--force` stops the device for every worktree.
+
 `attach --split` opens the emulator tab beside your terminal. `kill` and `shutdown` accept `--close-tab` to close the tab as well. A pinned tab is never closed: the command is refused before it stops anything.
 
 Coordinates are normalized from `0` to `1`. Prefer `tap` for single taps, and use `gesture` for drags or multi-step touch input. Pass `--device <udid-or-name>` or `--emulator <id>` when a script must target a specific simulator instead of the worktree's active emulator.

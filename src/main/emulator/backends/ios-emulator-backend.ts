@@ -7,9 +7,9 @@ import type { EmulatorSessionInfo } from '../emulator-types'
 import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import { addFileToSimulator } from '../simulator-file-add'
 import {
+  listRunningSimulatorUdids,
   listSimulatorDevices,
-  resolveSimulatorUdid,
-  type SimulatorDevice
+  resolveSimulatorUdid
 } from '../simctl-simulator-devices'
 import { installSimulatorApp, launchSimulatorApp } from '../simulator-app-control'
 import {
@@ -116,9 +116,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
     return (await listSimulatorDevices()).map(toEmulatorDevice)
   }
 
-  async listSimulators(): Promise<SimulatorDevice[]> {
-    return listSimulatorDevices()
-  }
+  listRunningDeviceIds = listRunningSimulatorUdids
+  listSimulators = listSimulatorDevices
 
   async checkServeSimAvailable(): Promise<void> {
     assertServeSimHostSupported()

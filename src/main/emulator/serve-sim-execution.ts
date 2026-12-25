@@ -216,6 +216,15 @@ export function persistentMissingFramebufferError(
   )
 }
 
+let lastHelperStart: Promise<unknown> = Promise.resolve()
+
+/** One at a time: two helpers starting together pick the same free port, and one exits. */
+function inHelperStartTurn<T>(start: () => Promise<T>): Promise<T> {
+  const started = lastHelperStart.then(start)
+  lastHelperStart = started.catch(() => {})
+  return started
+}
+
 export async function execServeSimCommand(
   executable: ServeSimExecutable,
   args: string[],
@@ -229,13 +238,16 @@ export async function execServeSimCommand(
 
   let result
   try {
-    result = await runProcess({
-      program: executable.command,
-      args: [...executable.baseArgs, ...finalArgs],
-      env: getServeSimEnv(executable),
-      maxOutputBytes: 10 * 1024 * 1024,
-      timeoutMs: timeout
-    })
+    const env = getServeSimEnv(executable)
+    const run = () =>
+      runProcess({
+        program: executable.command,
+        args: [...executable.baseArgs, ...finalArgs],
+        env,
+        maxOutputBytes: 10 * 1024 * 1024,
+        timeoutMs: timeout
+      })
+    result = await (args[0] === '--detach' ? inHelperStartTurn(run) : run())
   } catch (error) {
     throw new EmulatorError(
       'emulator_error',

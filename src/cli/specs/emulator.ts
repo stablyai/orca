@@ -2,7 +2,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
 const CLOSE_TAB_NOTE =
-  '--close-tab closes the emulator tab of every worktree using the device. If any is pinned, the command is refused with tab_pinned and nothing stops.'
+  '--close-tab closes the emulator tab of each worktree it detaches. If any is pinned, the command is refused with tab_pinned and nothing stops.'
 
 export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -27,20 +27,23 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Attach/start helper and make active for the worktree'
     },
     usage:
-      'orca emulator attach [device] [--gpu <avd|auto|host>] [--worktree <selector>] [--focus] [--split [--direction horizontal|vertical] [--terminal <handle>]] [--json]',
+      'orca emulator attach [device] [--share] [--gpu <avd|auto|host>] [--worktree <selector>] [--focus] [--split [--direction horizontal|vertical] [--terminal <handle>]] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'worktree',
       'focus',
       'device',
+      'share',
       'gpu',
       'split',
       'direction',
       'terminal'
     ],
-    booleanFlags: ['split'],
+    booleanFlags: ['share', 'split'],
     positionalArgs: ['device'],
     notes: [
+      'Fails with emulator_device_in_use when another worktree is attached to the named device, or is attaching it; --share attaches anyway. With no device named, it picks a free one.',
+      'This is checked when you attach and is not a lock. It is skipped when the command has no worktree.',
       '--gpu applies only when this command boots a named Android AVD: `avd` uses the renderer in the AVD config, `host` the host GPU, and `auto` the host GPU on macOS when the config sets no renderer (`hw.gpu.mode` is `auto` or missing), falling back to the AVD config if the emulator exits, and the AVD config otherwise. Omit it to use the setting in Settings > Mobile Emulator, which starts as `auto`. Running devices keep their renderer.',
       '--split opens the emulator tab in its own split beside --terminal, else beside your terminal; a tab that is already open stays where it is.',
       '--direction vertical puts them side by side (the default); --direction horizontal stacks them.'
@@ -191,20 +194,27 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     destructive: true,
     summary: 'Stop helper for device',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)' },
-    usage: 'orca emulator kill [--device <id>] [--worktree <selector>] [--close-tab] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
-    booleanFlags: ['close-tab'],
-    notes: [CLOSE_TAB_NOTE]
+    usage:
+      'orca emulator kill [--device <id>] [--worktree <selector>] [--close-tab] [--force] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab', 'force'],
+    booleanFlags: ['close-tab', 'force'],
+    notes: [
+      'While other worktrees are attached to the device, only this one is detached and the helper keeps running. A device only other worktrees are attached to is refused with emulator_device_in_use. --force stops it for all of them.',
+      CLOSE_TAB_NOTE
+    ]
   },
   {
     path: ['emulator', 'shutdown'],
     destructive: true,
     summary: 'Stop helper and shut down the simulator device',
     usage:
-      'orca emulator shutdown [--device <id>] [--emulator <id>] [--worktree <selector>] [--close-tab] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
-    booleanFlags: ['close-tab'],
-    notes: [CLOSE_TAB_NOTE]
+      'orca emulator shutdown [--device <id>] [--emulator <id>] [--worktree <selector>] [--close-tab] [--force] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab', 'force'],
+    booleanFlags: ['close-tab', 'force'],
+    notes: [
+      'Refused with emulator_device_in_use while another worktree is attached to the device; --force shuts it down anyway.',
+      CLOSE_TAB_NOTE
+    ]
   },
   {
     path: ['emulator', 'tabs'],

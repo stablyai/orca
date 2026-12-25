@@ -1,6 +1,7 @@
 import type { AxOrientation } from '../serve-sim-ax-normalization'
 import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
 import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
+import type { EmulatorAttachTarget } from '../emulator-device-occupancy'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type {
@@ -67,6 +68,8 @@ export type EmulatorBackend = {
   listRunningDeviceIds?(): Promise<string[] | null>
   ownsDevice(id: string): Promise<boolean>
   resolveDeviceId(deviceOrName: string): Promise<string>
+  /** For a backend whose devices go by several ids; the device may still be shut down. */
+  resolveAttachTarget?(deviceOrName: string): Promise<EmulatorAttachTarget>
 
   startSession(deviceId: string, options?: EmulatorStartOptions): Promise<EmulatorSessionInfo>
   // Stop the helper for a device without powering it off.

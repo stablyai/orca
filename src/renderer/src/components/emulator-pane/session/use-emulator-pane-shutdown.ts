@@ -47,7 +47,12 @@ export function useEmulatorPaneShutdown({
         const res = await callRuntimeRpc<{ deviceUdid?: string } | null>(
           target,
           'emulator.shutdown',
-          { ...(deviceTarget ? { device: deviceTarget } : {}), worktree: worktreeId }
+          {
+            ...(deviceTarget ? { device: deviceTarget } : {}),
+            worktree: worktreeId,
+            // A person chose this; agents using the CLI are refused while others share the device.
+            force: true
+          }
         )
         if (started) {
           noteEmulatorSessionStopped(worktreeId, started.generation)

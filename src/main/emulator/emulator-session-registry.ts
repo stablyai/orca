@@ -18,6 +18,8 @@ type CensusBackendForKind = (
 export class EmulatorSessionRegistry {
   private readonly activeByWorktree = new Map<string, string>()
   private readonly sessions = new Map<string, EmulatorSessionState>()
+  /** Hears each session whose device stopped outside Orca, so its panes stop reading Connected. */
+  onSessionGone?: (ended: { deviceUdid: string; worktreeIds: string[] }) => void
 
   registerActive(
     worktreeId: string,
@@ -163,7 +165,8 @@ export class EmulatorSessionRegistry {
         if (running === null || replaced || running.includes(session.deviceUdid)) {
           live = live || this.sessions.has(session.deviceUdid)
         } else {
-          this.clearSessionAndWorktrees(session.deviceUdid)
+          const worktreeIds = this.clearSessionAndWorktrees(session.deviceUdid)
+          this.onSessionGone?.({ deviceUdid: session.deviceUdid, worktreeIds })
           void backend?.stopHelperForDevice(session.deviceUdid).catch(() => {})
         }
       }

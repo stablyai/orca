@@ -5,6 +5,7 @@ import { getCloseTabParam } from './emulator-tabs'
 
 type EmulatorKillResult = {
   deviceUdid?: string
+  stillInUse?: boolean
 }
 
 type EmulatorShutdownResult = EmulatorKillResult
@@ -16,11 +17,15 @@ export const EMULATOR_STOP_HANDLERS: Record<string, CommandHandler> = {
       ...(await getCloseTabParam(flags, client)),
       device: target.device,
       emulator: target.emulator,
-      worktree: target.worktree
+      worktree: target.worktree,
+      force: flags.get('force') === true
     })
     printResult(res, json, (r: unknown) => {
       const result = r as EmulatorKillResult
-      return `Killed ${result.deviceUdid || target.device || 'emulator'}`
+      const device = result.deviceUdid || target.device || 'emulator'
+      return result.stillInUse
+        ? `Detached this workspace from ${device}; it keeps running for the others attached to it.`
+        : `Killed ${device}`
     })
   },
   'emulator shutdown': async ({ flags, client, cwd, json }) => {
@@ -29,7 +34,8 @@ export const EMULATOR_STOP_HANDLERS: Record<string, CommandHandler> = {
       ...(await getCloseTabParam(flags, client)),
       device: target.device,
       emulator: target.emulator,
-      worktree: target.worktree
+      worktree: target.worktree,
+      force: flags.get('force') === true
     })
     printResult(res, json, (r: unknown) => {
       const result = r as EmulatorShutdownResult

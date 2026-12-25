@@ -19,7 +19,10 @@ export const EMULATOR_DEVICE_ACTIONS_CAPABILITY = 'emulator.device-actions.v1' a
 export const EMULATOR_KEYBOARD_CONTROLS_CAPABILITY = 'emulator.keyboard-controls.v1' as const
 /** emulator.addFile exists, so a dropped file is worth uploading. */
 export const EMULATOR_ADD_FILE_CAPABILITY = 'emulator.add-file.v1' as const
+/** emulator.attach honours exclusive; older servers ignore it and share the device. */
+export const EMULATOR_EXCLUSIVE_ATTACH_CAPABILITY = 'emulator.exclusive-attach.v1' as const
 export const EMULATOR_RUNTIME_CAPABILITIES = [
+  EMULATOR_EXCLUSIVE_ATTACH_CAPABILITY,
   EMULATOR_OPENING_PREFERENCES_CAPABILITY,
   EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY,
   EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY,
