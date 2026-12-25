@@ -1,8 +1,10 @@
 import {
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../workspace/identity/floating-workspace-id'
 import type { TabContentType } from '../tab-groups/tab-types'
 import type { PersistedOpenFile } from '../../workspace-session/workspace-session-state-types'
 import { editorTabFile } from './workspace-layout-editor-tab-file'
@@ -12,9 +14,20 @@ type FileOwner = Pick<
   'filePath' | 'externalSshTargetId' | 'runtimeEnvironmentId'
 >
 
-/** Editor tabs follow file ownership; all other tabs follow their partition. */
+/** A terminal tab's own host: no host places the floating workspace, so only its tabs may name a paired server. */
+export function terminalTabOwnHostId(
+  worktreeId: string,
+  hostId: ExecutionHostId | undefined
+): ExecutionHostId | undefined {
+  return worktreeId === FLOATING_TERMINAL_WORKTREE_ID &&
+    parseExecutionHostId(hostId)?.kind === 'runtime'
+    ? hostId
+    : undefined
+}
+
+/** Editor tabs follow file ownership, a terminal tab its own host when it names one; all others follow their partition. */
 export function tabExecutionHostId(
-  tab: { kind: TabContentType; entityId: string },
+  tab: { kind: TabContentType; entityId: string; terminal?: { executionHostId?: ExecutionHostId } },
   workspace: {
     worktreeId: string
     tabs: readonly { entityId: string }[]
@@ -29,5 +42,5 @@ export function tabExecutionHostId(
   if (file?.runtimeEnvironmentId) {
     return toRuntimeExecutionHostId(file.runtimeEnvironmentId)
   }
-  return hostId
+  return tab.terminal?.executionHostId ?? hostId
 }

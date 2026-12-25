@@ -24,6 +24,8 @@ import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { terminalTabOwnHostId } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
+import type { TerminalCreationExecutionFacts } from '@/store/terminals/terminal-contracts'
 
 export type AgentLaunchExecutionContext = {
   /** `undefined` means rival host rows disagree, which is not evidence of a remote. */
@@ -107,6 +109,15 @@ export function agentTabLaunchStore(
         activeWorkspaceExecutionHostId: hostId
       })
     : store
+}
+
+/** Creation facts for a tab that runs on another host than its workspace's; undefined for all others. */
+export function ownHostTabFacts(
+  args: Pick<LaunchAgentInNewTabArgs, 'worktreeId' | 'workspaceExecutionHostId'>,
+  platform: NodeJS.Platform
+): TerminalCreationExecutionFacts | undefined {
+  const hostId = terminalTabOwnHostId(args.worktreeId, args.workspaceExecutionHostId)
+  return hostId ? { hostId, connectionId: null, platform, isRemote: true, isWsl: false } : undefined
 }
 
 /** Preparation returns facts; the launch action owns failure presentation. */

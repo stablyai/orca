@@ -263,6 +263,14 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
               queueTerminalTabFocusAfterNewTabMenuClose(tabId)
             }
           }}
+          onOpenRunningTerminal={(hostId, terminal) => {
+            queueNewActiveTerminalFocusAfterNewTabMenuClose()
+            floatingTerminalCreateActions.openFloatingTerminalRunningOnHost(
+              hostId,
+              terminal,
+              resolvedGroupId
+            )
+          }}
         />
       ) : null}
     </>

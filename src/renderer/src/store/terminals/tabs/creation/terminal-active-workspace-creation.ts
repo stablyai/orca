@@ -32,9 +32,11 @@ export async function openNewTerminalTabInWorkspace(
     split?: TabSplitTarget
     shell?: string
     executionFacts?: TerminalCreationExecutionFacts
+    /** A terminal already running on the tab's host: the tab attaches to it instead of starting one. */
+    live?: { initialPtyId: string; id?: string; initialLeafId?: string }
   } = {}
 ): Promise<void> {
-  const { split, shell, executionFacts } = options
+  const { split, shell, executionFacts, live } = options
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
@@ -89,8 +91,8 @@ export async function openNewTerminalTabInWorkspace(
     worktreeId,
     groupId,
     shell,
-    split || executionFacts
-      ? { ...(split ? { split } : {}), ...(executionFacts ? { executionFacts } : {}) }
+    split || executionFacts || live
+      ? { ...(split ? { split } : {}), ...(executionFacts ? { executionFacts } : {}), ...live }
       : undefined
   )
   // Main-first creation selects and focuses once main's frame draws the tab.

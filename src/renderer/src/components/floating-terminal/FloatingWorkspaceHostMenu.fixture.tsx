@@ -48,7 +48,11 @@ export const pairedServers = defineFixture({
       <DropdownMenuTrigger>New tab</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
         <DropdownMenuItem>New Terminal</DropdownMenuItem>
-        <FloatingWorkspaceHostMenu onNewTerminal={() => {}} onLaunchAgent={() => {}} />
+        <FloatingWorkspaceHostMenu
+          onNewTerminal={() => {}}
+          onLaunchAgent={() => {}}
+          onOpenRunningTerminal={() => {}}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   ),

@@ -154,7 +154,7 @@ const ENTRY_FIELDS = {
 
 const TERMINAL_ENTRY = {
   ...ENTRY_FIELDS,
-  executionHostId: own('model', 'hostId'),
+  executionHostId: { from: 'model.hostId', via: ['tab.terminal.executionHostId'] },
   label: own('terminalRow', 'title')
 } as const satisfies Record<keyof Tab, DiskFieldWritten>
 

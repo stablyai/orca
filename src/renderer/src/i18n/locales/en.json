@@ -19268,7 +19268,8 @@
             "b5686fee1e": "Restore"
           },
           "FloatingWorkspaceHostMenu": {
-            "heading": "Open on another host"
+            "heading": "Open on another host",
+            "running": "Running on this server"
           }
         }
       },

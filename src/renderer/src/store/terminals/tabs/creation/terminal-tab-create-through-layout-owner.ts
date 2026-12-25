@@ -20,6 +20,7 @@ import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/s
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { terminalTabOwnHostId } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
 import {
   askMainToStartWindowTab,
   createWindowTabInMain,
@@ -86,6 +87,7 @@ export function terminalTabCreateCommand(
   const entry = state.unifiedTabsByWorktree[tab.worktreeId]?.find(
     (candidate) => candidate.entityId === tab.id && candidate.contentType === 'terminal'
   )
+  const ownHostId = terminalTabOwnHostId(tab.worktreeId, entry?.executionHostId)
   return {
     type: 'createTerminalTab',
     workspace: tab.worktreeId,
@@ -104,7 +106,10 @@ export function terminalTabCreateCommand(
     ...(entry?.viewMode ? { viewMode: entry.viewMode } : {}),
     ...(tab.quickCommandLabel?.trim() ? { quickCommandLabel: tab.quickCommandLabel.trim() } : {}),
     createdAt: entry?.createdAt ?? tab.createdAt,
-    creation: terminalCreationFields(tab)
+    creation: {
+      ...terminalCreationFields(tab),
+      ...(ownHostId ? { executionHostId: ownHostId } : {})
+    }
   }
 }
 
@@ -122,6 +127,8 @@ export function recordCreatedTerminalTabInLayoutOwner(
   // Main starts the first terminal once it holds the tab; until it answers the pane waits for it.
   const startsInMain =
     start !== undefined &&
+    // A paired server runs this tab's terminal: the window's pane starts it there.
+    !command.creation?.executionHostId &&
     runtimeEnvironmentIdUnlessTwin(state, workspace) === null &&
     windowTabStartsInMain(state, start.tab)
   // Before the pane mounts: its connect waits for main's answer, so it never starts this itself.

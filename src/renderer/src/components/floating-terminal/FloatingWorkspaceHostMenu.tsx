@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Server, TerminalSquare } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
@@ -17,7 +17,9 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { getExecutionHostHealthLabel } from '@/runtime/hosts/display/runtime-host-copy'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { AppState } from '@/store/types'
@@ -30,10 +32,62 @@ import {
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
 import type { ExecutionHostRegistryEntry } from '../../../../shared/execution-host/execution-host-registry-entry'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type {
+  RuntimeTerminalListResultWithoutPreview,
+  RuntimeTerminalSummaryWithoutPreview
+} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 
 type FloatingWorkspaceHostMenuActions = {
   onNewTerminal: (hostId: ExecutionHostId) => void
   onLaunchAgent: (agent: TuiAgent, hostId: ExecutionHostId) => void
+  onOpenRunningTerminal: (
+    hostId: ExecutionHostId,
+    terminal: RuntimeTerminalSummaryWithoutPreview
+  ) => void
+}
+
+/** The terminals running in a server's own floating workspace that this window does not show yet. */
+function useHostFloatingTerminals(
+  environmentId: string | null
+): RuntimeTerminalSummaryWithoutPreview[] {
+  const [terminals, setTerminals] = useState<RuntimeTerminalSummaryWithoutPreview[]>([])
+  useEffect(() => {
+    if (!environmentId) {
+      return
+    }
+    let current = true
+    void callRuntimeRpc<RuntimeTerminalListResultWithoutPreview>(
+      { kind: 'environment', environmentId },
+      'terminal.list',
+      {
+        worktree: toRuntimeWorktreeSelector(FLOATING_TERMINAL_WORKTREE_ID),
+        includeVisualLayouts: false,
+        includePreview: false
+      },
+      { timeoutMs: 15_000 }
+    )
+      .then((result) => {
+        if (current) {
+          setTerminals(result.terminals.filter((terminal) => terminal.connected))
+        }
+      })
+      // The rows that start something new do not depend on this listing.
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [environmentId])
+  const shownPtyIds = useAppStoreFields(['tabsByWorktree', 'ptyIdsByTabId'], (state) =>
+    (state.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? [])
+      .flatMap((tab) => state.ptyIdsByTabId[tab.id] ?? [])
+      .join('\n')
+  )
+  const shown = new Set(shownPtyIds.split('\n'))
+  return terminals.filter(
+    (terminal) => !shown.has(toRemoteRuntimePtyId(terminal.handle, environmentId))
+  )
 }
 
 /**
@@ -107,7 +161,8 @@ export function FloatingWorkspaceHostMenu(
 function FloatingWorkspaceHostItems({
   hostId,
   onNewTerminal,
-  onLaunchAgent
+  onLaunchAgent,
+  onOpenRunningTerminal
 }: FloatingWorkspaceHostMenuActions & { hostId: ExecutionHostId }): React.JSX.Element {
   const t = useTranslate()
   const host = parseExecutionHostId(hostId)
@@ -120,6 +175,7 @@ function FloatingWorkspaceHostItems({
   const defaultAgent = useAppStoreKey('settings', (settings) => settings?.defaultTuiAgent)
   const disabledAgents = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
   const agents = orderAgentLaunchPickerAgents(defaultAgent, detectedIds ?? [], disabledAgents)
+  const running = useHostFloatingTerminals(environmentId)
   return (
     <>
       <DropdownMenuItem onSelect={() => onNewTerminal(hostId)}>
@@ -140,6 +196,28 @@ function FloatingWorkspaceHostItems({
           {t('auto.components.tab.bar.QuickLaunchButton.agentsLoading', 'Loading agents')}
         </DropdownMenuItem>
       ) : null}
+      {running.length > 0 ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>
+            {t(
+              'auto.components.floating.terminal.FloatingWorkspaceHostMenu.running',
+              'Running on this server'
+            )}
+          </DropdownMenuLabel>
+        </>
+      ) : null}
+      {running.map((terminal) => (
+        <DropdownMenuItem
+          key={terminal.handle}
+          onSelect={() => onOpenRunningTerminal(hostId, terminal)}
+        >
+          <TerminalSquare />
+          <span className="min-w-0 flex-1 truncate">
+            {terminal.paneTitle || terminal.title || t('tabHoverCard.terminal', 'Terminal')}
+          </span>
+        </DropdownMenuItem>
+      ))}
     </>
   )
 }

@@ -9,7 +9,14 @@ import { openDocumentInFloatingWorkspace } from './open-document-in-floating-wor
 import { floatingWorkspaceHostExecutionFacts } from './floating-workspace-host-terminal'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { hasClosedTerminalTabRecord } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import type { RuntimeTerminalSummaryWithoutPreview } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
@@ -33,6 +40,38 @@ export const floatingTerminalCreateActions = {
       FLOATING_TERMINAL_WORKTREE_ID,
       groupId ?? focusedFloatingGroupId(),
       executionFacts ? { executionFacts } : {}
+    )
+  },
+  /** Opens a tab on a terminal already running in a paired server's floating workspace. */
+  openFloatingTerminalRunningOnHost: (
+    hostId: ExecutionHostId,
+    terminal: Pick<RuntimeTerminalSummaryWithoutPreview, 'handle' | 'tabId' | 'leafId'>,
+    groupId?: string
+  ): void => {
+    const host = parseExecutionHostId(hostId)
+    const executionFacts = floatingWorkspaceHostExecutionFacts(readRuntimeStatuses(), hostId)
+    if (host?.kind !== 'runtime' || !executionFacts) {
+      return
+    }
+    const state = useAppStore.getState()
+    // Why: the server finds a pane again by its own tab id; one this window holds or closed cannot be taken.
+    const tabIdTaken =
+      hasClosedTerminalTabRecord(state.closedTerminalTabTombstonesByTabId, terminal.tabId) ||
+      ownWorkspaceValues(state.tabsByWorktree).some((tabs) =>
+        tabs.some((tab) => tab.id === terminal.tabId)
+      )
+    void openNewTerminalTabInWorkspace(
+      useAppStore.getState,
+      FLOATING_TERMINAL_WORKTREE_ID,
+      groupId ?? focusedFloatingGroupId(),
+      {
+        executionFacts,
+        live: {
+          initialPtyId: toRemoteRuntimePtyId(terminal.handle, host.environmentId),
+          initialLeafId: terminal.leafId,
+          ...(tabIdTaken ? {} : { id: terminal.tabId })
+        }
+      }
     )
   },
   /** The new agent tab's id, or null when the launch was refused or cancelled. */
