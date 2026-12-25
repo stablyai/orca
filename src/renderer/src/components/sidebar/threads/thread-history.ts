@@ -1,8 +1,7 @@
-import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-chats'
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
 import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   pendingLaunchForPane,
@@ -156,10 +155,6 @@ export function useThreadHistory(
       doneThreads
     }
   }, [migrated, snapshots, recent, store.structuredTabs, settledStops, now, saving])
-  useLayoutEffect(
-    () => registerThreadChats({ profile, records: opened.records }),
-    [profile, opened.records]
-  )
   const closed = useClosedThreads(archivedRows, opened.visible, excluded, store, isBot, now)
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
