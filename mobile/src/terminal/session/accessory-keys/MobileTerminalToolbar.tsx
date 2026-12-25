@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import {
   Clipboard,
+  CornerDownLeft,
   Delete,
   GamepadDirectional,
   History,
@@ -64,6 +65,10 @@ const ACTION_ICONS: Record<TerminalToolbarActionId, LucideIcon> = {
   paste: Clipboard,
   history: History
 }
+const KEY_ICONS = new Map<string, LucideIcon>([
+  ['backspace', Delete],
+  ['enter', CornerDownLeft]
+])
 const MODIFIER_LABELS: Record<TerminalToolbarModifierId, string> = { ctrl: 'Ctrl', alt: 'Alt' }
 
 export type MobileTerminalToolbarController = Pick<
@@ -278,6 +283,7 @@ export function MobileTerminalToolbar({
     if (!key) {
       return null
     }
+    const KeyIcon = KEY_ICONS.get(id)
     return (
       <Pressable
         key={id}
@@ -286,7 +292,7 @@ export function MobileTerminalToolbar({
         accessibilityRole="button"
         accessibilityLabel={terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label}
       >
-        {id === 'backspace' ? icon(Delete) : label(key.label)}
+        {KeyIcon ? icon(KeyIcon) : label(key.label)}
       </Pressable>
     )
   }

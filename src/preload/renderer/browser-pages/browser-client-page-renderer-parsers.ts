@@ -23,10 +23,6 @@ function isNonEmptyString(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length >= 1 && value.length <= max
 }
 
-function isNonNegativeInt(value: unknown, max = Number.MAX_SAFE_INTEGER): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max
-}
-
 function isPositiveInt(value: unknown, max = Number.MAX_SAFE_INTEGER): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max
 }
@@ -77,19 +73,14 @@ export function parseRendererRequest(value: unknown): RendererRequest | null {
     return null
   }
   if (type === 'mountPage') {
-    const rawRevision = own(value, 'metadataRevision')
     const restoresHistory = own(value, 'restoresHistory')
-    if (
-      (rawRevision !== undefined && !isNonNegativeInt(rawRevision)) ||
-      (restoresHistory !== undefined && typeof restoresHistory !== 'boolean')
-    ) {
+    if (restoresHistory !== undefined && typeof restoresHistory !== 'boolean') {
       return null
     }
     return {
       type,
       requestId,
       page,
-      ...(rawRevision === undefined ? {} : { metadataRevision: rawRevision }),
       ...(restoresHistory === undefined ? {} : { restoresHistory })
     }
   }
