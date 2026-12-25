@@ -7,12 +7,40 @@ export const SessionId = lazyZodSchema(() =>
   z.string().max(MAX_ID_LENGTH).refine(isAgentSessionId, 'Invalid agent session id')
 )
 
+/** Path-bearing selectors keep a trailing space that belongs to the filesystem name. */
+function isPathBearingWorktreeSelector(value: string): boolean {
+  if (value !== value.trimStart()) {
+    return false
+  }
+  const withoutTrailingSpaces = value.replace(/ +$/, '')
+  if (
+    withoutTrailingSpaces.length === 0 ||
+    withoutTrailingSpaces === value ||
+    withoutTrailingSpaces !== withoutTrailingSpaces.trimEnd()
+  ) {
+    return false
+  }
+  if (withoutTrailingSpaces.startsWith('path:')) {
+    return withoutTrailingSpaces.length > 'path:'.length
+  }
+  return (
+    withoutTrailingSpaces.startsWith('id:') &&
+    withoutTrailingSpaces.includes('::') &&
+    withoutTrailingSpaces.length > 'id:'.length
+  )
+}
+
 export const Identifier = (message: string, maxLength = MAX_ID_LENGTH) =>
   z
     .string()
     .min(1, message)
     .max(maxLength, message)
-    .refine((value) => value === value.trim(), message)
+    .refine(
+      (value) =>
+        value === value.trim() ||
+        (message === 'Invalid worktree selector' && isPathBearingWorktreeSelector(value)),
+      message
+    )
 
 export const JournalCursor = lazyZodSchema(() =>
   z
