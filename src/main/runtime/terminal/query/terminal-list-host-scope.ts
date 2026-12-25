@@ -46,6 +46,13 @@ export class TerminalListHostScope {
     return hostIds
   }
 
+  knowsHostOutside(queriedHostIds: ReadonlySet<ExecutionHostId>): boolean {
+    return [...this.knownHostIds(queriedHostIds)].some((hostId) => {
+      const parsed = parseExecutionHostId(hostId)
+      return parsed?.kind !== 'runtime' && !queriedHostIds.has(hostId)
+    })
+  }
+
   build(
     targetWorktreeId: string | null,
     terminals: readonly RuntimeTerminalSummary[],

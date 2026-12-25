@@ -69,6 +69,7 @@ export function readJournalDomainCodexHistory(
   const nativePromptKeys = new Set<string>()
   const lifecycles = new Set<string>()
   const assistants = new Set<string>()
+  const replySlots = new Map<string, number>()
   /** Running tool rows' turn rows (a command's own key names its item, its scope its turn). */
   const openScopes = new Set<string>()
   const refreshTurns = new Set<string>()
@@ -145,6 +146,10 @@ export function readJournalDomainCodexHistory(
     }
     if (row.message_role === 'assistant') {
       assistants.add(turnId)
+      const key = helper && parseAgentJournalItemKey(itemId)
+      if (key && key.provider === 'codex') {
+        replySlots.set(turnId, Math.max(key.ordinal, replySlots.get(turnId) ?? 0))
+      }
     }
     if (row.kind === 'turn') {
       turnOfRow.set(itemId, turnId)
@@ -167,6 +172,7 @@ export function readJournalDomainCodexHistory(
       epoch,
       known,
       assistants,
+      replySlots,
       latest,
       latestPosition,
       hasRows,

@@ -88,7 +88,8 @@ export function itemBlocks(source: AgentJournalRenderItem): {
               {
                 ...toolResult(item, body.output, call.callId),
                 // Interrupted output is not an error reported by the tool.
-                isError: agentJournalToolCallLifecycle(body) === 'failed'
+                isError: agentJournalToolCallLifecycle(body) === 'failed',
+                ...(body.editPatch ? { editPatch: body.editPatch } : {})
               }
             ]
           : [])
