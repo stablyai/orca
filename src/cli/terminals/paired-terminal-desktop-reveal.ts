@@ -26,9 +26,9 @@ export async function revealPairedTerminalOnLocalDesktop(
       { terminal: handle },
       { timeoutMs: REVEAL_STEP_TIMEOUT_MS }
     )
-    const { worktreeId, tabId, leafId, connected, orphaned } = shown.result.terminal
-    // Only the server can give a tabless terminal a tab, or refuse an exited one.
-    if (orphaned || !connected) {
+    const { worktreeId, tabId, leafId, orphaned } = shown.result.terminal
+    // Only the server can give a tabless terminal a tab, or refuse an exited one, which has lost its tab.
+    if (orphaned) {
       return null
     }
     const desktop = new RuntimeClient(client.userDataPath, REVEAL_STEP_TIMEOUT_MS, null, null)

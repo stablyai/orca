@@ -84,6 +84,10 @@ async function switchPairedTerminal(options: {
 it('moves the window in front of the caller, and the paired computer only as a fallback (#31073)', async () => {
   expect(await switchPairedTerminal({ knownHere: true })).toEqual(['this computer'])
   expect(await switchPairedTerminal({ knownHere: false })).toEqual(['paired computer'])
+  // A pane whose process is not connected, as after a dropped SSH link, still has a tab to show.
+  expect(await switchPairedTerminal({ knownHere: true, terminal: { connected: false } })).toEqual([
+    'this computer'
+  ])
   // Only its own computer can give a tabless terminal a tab.
   expect(await switchPairedTerminal({ knownHere: true, terminal: { orphaned: true } })).toEqual([
     'paired computer'
