@@ -177,7 +177,10 @@ describe('handleBotItemFileLinkClick invariants', () => {
     expect(remoteHtml.primary.label).toBe('Orca Browser')
     expect(remoteHtml.primary.external).toBe(false)
     expect(remoteHtml.alternate?.label).toBe('Download & open with default app')
-    expect((remoteHtml.secondaryActions ?? []).map((a) => a.label)).toEqual(['Download…'])
+    expect((remoteHtml.secondaryActions ?? []).map((a) => a.label)).toEqual([
+      'Download…',
+      'Download & reveal in Finder'
+    ])
 
     expect(localMd.primary.label).toBe('Open file')
     expect(localMd.alternate?.label).toBe('Open with default app')
@@ -185,7 +188,10 @@ describe('handleBotItemFileLinkClick invariants', () => {
 
     expect(remoteMd.primary.label).toBe('Open file')
     expect(remoteMd.alternate?.label).toBe('Download & open with default app')
-    expect((remoteMd.secondaryActions ?? []).map((a) => a.label)).toEqual(['Download…'])
+    expect((remoteMd.secondaryActions ?? []).map((a) => a.label)).toEqual([
+      'Download…',
+      'Download & reveal in Finder'
+    ])
   })
 
   it('refuses local symlink escapes and directories on every popover action and modifier click', async () => {
