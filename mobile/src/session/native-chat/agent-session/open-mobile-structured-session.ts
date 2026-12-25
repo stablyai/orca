@@ -1,5 +1,5 @@
 import type { ExpectedRuntimeSource } from '../../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { BotLinkOpenTarget } from '../../../../../src/shared/bots/bot-link-open-target'
+import type { BotLinkOpenTarget } from '../../../../../src/shared/bots/links/bot-link-open-target'
 import {
   openStructuredAgentSession,
   structuredSessionOpenFailure,
