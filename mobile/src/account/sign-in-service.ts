@@ -22,6 +22,7 @@ const SessionAnswer = lazyZodSchema(() =>
     phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional()
   })
 )
+const Open = lazyZodSchema(() => z.object({ clientId: z.literal('orca-mobile') }))
 const Ended = lazyZodSchema(() => z.object({ error: z.literal('invalid_refresh_token') }))
 
 function readSession(
@@ -67,6 +68,10 @@ export function signInService(serviceUrl: string) {
         }),
         signal: abort.signal
       })
+      // Only a page in between, like a Wi-Fi login, answers in HTML; the service was not reached.
+      if (response.headers.get('content-type')?.includes('text/html')) {
+        return { status: null }
+      }
       const date = response.headers.get('date')
       return { status: response.status, body: await response.json().catch(() => undefined), date }
     } catch {
@@ -79,8 +84,8 @@ export function signInService(serviceUrl: string) {
   return {
     /** Whether the service takes phone sign-ins at all; null when it can't be asked. */
     async isOpen(): Promise<boolean | null> {
-      const { status } = await call('clients/orca-mobile', undefined, OPEN_TIMEOUT_MS)
-      return status === 200 ? true : status === 404 ? false : null
+      const { status, body } = await call('clients/orca-mobile', undefined, OPEN_TIMEOUT_MS)
+      return status === 200 && Open.safeParse(body).success ? true : status === 404 ? false : null
     },
 
     async signIn(
@@ -117,9 +122,13 @@ export function signInService(serviceUrl: string) {
       return readSession(answer, phoneKey) ?? 'unavailable'
     },
 
-    /** Works with a token that was refreshed meanwhile too: the service ends the whole sign-in. */
+    /**
+     * True once there is nothing left to end. Works with a token that was refreshed meanwhile too: the
+     * service ends the whole sign-in.
+     */
     async signOut(refreshToken: string): Promise<boolean> {
-      return (await call('logout', { refreshToken })).status === 200
+      const { status, body } = await call('logout', { refreshToken })
+      return (status === 200 && body !== undefined) || [204, 401, 404].includes(status ?? 0)
     }
   }
 }

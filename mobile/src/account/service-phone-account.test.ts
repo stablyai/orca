@@ -43,6 +43,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 const requests: string[] = []
+const signedOut: string[] = []
 const service = {
   online: true,
   codes: new Map<string, { state: string }>(),
@@ -50,7 +51,9 @@ const service = {
   ended: false,
   spent: new Set<string>(),
   issued: 0,
-  beforeRefreshAnswer: async (): Promise<void> => {}
+  beforeRefreshAnswer: async (): Promise<void> => {},
+  beforeSessionAnswer: async (): Promise<void> => {},
+  signOutAnswer: () => Response.json({ ok: true })
 }
 
 function issue(): Response {
@@ -81,7 +84,9 @@ async function answer(url: string, init?: RequestInit): Promise<Response> {
     const code = service.codes.get(body.code)
     service.codes.delete(body.code)
     service.ended = false
-    return code?.state === body.state ? issue() : refused('invalid_code')
+    const session = code?.state === body.state ? issue() : refused('invalid_code')
+    await service.beforeSessionAnswer()
+    return session
   }
   if (path === 'refresh') {
     if (service.spent.has(body.refreshToken)) {
@@ -96,7 +101,8 @@ async function answer(url: string, init?: RequestInit): Promise<Response> {
     return next
   }
   service.ended = true
-  return Response.json({ ok: true })
+  signedOut.push(body.refreshToken)
+  return service.signOutAnswer()
 }
 
 const stateOf = (pageUrl: string) => new URL(pageUrl).searchParams.get('state') ?? ''
@@ -135,6 +141,25 @@ async function signedInApp(): Promise<Account> {
   return account
 }
 
+/** A sign-in whose page stays open until `close`. */
+async function openPage(account: Account) {
+  let page = ''
+  let close = (_result: { type: string; url?: string }) => {}
+  device.sheet = (pageUrl) => {
+    page = pageUrl
+    return new Promise((resolve) => (close = resolve))
+  }
+  const result = account.signIn({ method: 'google' })
+  await vi.waitFor(() => expect(page).not.toBe(''))
+  return { page, close, result }
+}
+
+const loginPage = (status: number, type = 'text/html; charset=utf-8') =>
+  new Response('<html>Sign in to Wi-Fi</html>', {
+    status,
+    headers: { 'content-type': type }
+  })
+
 const requestsTo = (path: string) => requests.filter((request) => request === path).length
 
 const logged: unknown[] = []
@@ -149,7 +174,10 @@ beforeEach(() => {
   device.locked = false
   Object.assign(service, { online: true, refreshToken: '', ended: false, issued: 0 })
   service.beforeRefreshAnswer = async () => {}
+  service.beforeSessionAnswer = async () => {}
+  service.signOutAnswer = () => Response.json({ ok: true })
   requests.length = 0
+  signedOut.length = 0
   service.codes.clear()
   service.spent.clear()
   vi.stubGlobal('fetch', answer)
@@ -332,4 +360,116 @@ it('says there is no connection instead of opening a page', async () => {
   service.online = false
   device.sheet = () => Promise.reject(new Error('the page must not open'))
   expect(await account.signIn({ method: 'google' })).toBe('unreachable')
+})
+
+it('lets a second sign-in at the same time do nothing', async () => {
+  const account = await startApp()
+  let pages = 0
+  const url = Promise.withResolvers<string>()
+  const first = Promise.withResolvers<{ type: string; url?: string }>()
+  device.sheet = (pageUrl) => {
+    pages += 1
+    url.resolve(returnFor(pageUrl))
+    return first.promise
+  }
+  const signIn = account.signIn({ method: 'google' })
+  expect(await account.signIn({ method: 'github' })).toBe('cancelled')
+  first.resolve({ type: 'success', url: await url.promise })
+  expect(await signIn).toBe('signed-in')
+  expect(pages).toBe(1)
+})
+
+it('gives the outcome of a link that comes just after the sheet closed', async () => {
+  const account = await startApp()
+  const { page, close, result } = await openPage(account)
+  close({ type: 'dismiss' })
+  await account.takeReturn(`orca://auth?error=sso_required&state=${stateOf(page)}`)
+  expect(await result).toBe('company-required')
+})
+
+it('shows the outcome of a return after a cold start without a connection', async () => {
+  const { page } = await openPage(await startApp())
+  service.online = false
+  const reopened = await startApp()
+  expect(await settled(reopened)).toBe('off')
+  expect(await reopened.takeReturn(returnFor(page))).toBe('unreachable')
+  expect(reopened.getState()).toMatchObject({ account: null, lastProblem: 'unreachable' })
+})
+
+it.each([204, 401, 404])(
+  'stops telling the service of a sign-out it answers %i',
+  async (status) => {
+    const account = await signedInApp()
+    service.signOutAnswer = () => new Response(null, { status })
+    await account.signOut()
+    await vi.waitFor(() => expect(device.keychain.size).toBe(0))
+  }
+)
+
+it('does not take a Wi-Fi login page for the service', async () => {
+  const account = await signedInApp()
+  for (const page of [loginPage(200), loginPage(404), loginPage(200, 'text/plain')]) {
+    vi.stubGlobal('fetch', async () => page.clone())
+    device.sheet = () => Promise.reject(new Error('the page must not open'))
+    expect(await account.signIn({ method: 'google' })).toBe('unreachable')
+  }
+  const told = vi.fn(async () => loginPage(404))
+  vi.stubGlobal('fetch', told)
+  await account.signOut()
+  await vi.waitFor(() => expect(told).toHaveBeenCalled())
+  vi.stubGlobal('fetch', answer)
+  await startApp()
+  await vi.waitFor(() => expect(signedOut).toEqual(['refresh-1']))
+})
+
+it('ends the sign-in that another one replaces', async () => {
+  const account = await signedInApp()
+  expect(await account.signIn({ method: 'github' })).toBe('signed-in')
+  await vi.waitFor(() => expect(signedOut).toEqual(['refresh-1']))
+  expect(await account.freshToken()).toMatchObject({ status: 'ok', accessToken: 'access-2' })
+})
+
+it('ends a sign-in that finishes after another one started', async () => {
+  const account = await startApp()
+  const first = await openPage(account)
+  first.close({ type: 'cancel' })
+  expect(await first.result).toBe('cancelled')
+
+  const answered = Promise.withResolvers<void>()
+  service.beforeSessionAnswer = () => answered.promise
+  const late = account.takeReturn(returnFor(first.page))
+  await vi.waitFor(() => expect(requestsTo('session')).toBe(1))
+  const second = await openPage(account)
+  answered.resolve()
+  await late
+  await vi.waitFor(() => expect(signedOut).toEqual(['refresh-1']))
+  expect(await settled(account)).toBe('signed out')
+
+  second.close({ type: 'success', url: returnFor(second.page) })
+  expect(await second.result).toBe('signed-in')
+  expect(await account.freshToken()).toMatchObject({ status: 'ok', accessToken: 'access-2' })
+})
+
+it('replaces a refused token once, and not one that is new', async () => {
+  const account = await signedInApp()
+  expect(await account.freshToken('access-1')).toMatchObject({ accessToken: 'access-1' })
+  expect(requestsTo('refresh')).toBe(0)
+  vi.setSystemTime(Date.now() + 61_000)
+  expect(await account.freshToken('access-1')).toMatchObject({ accessToken: 'access-2' })
+  expect(await account.freshToken('access-1')).toMatchObject({ accessToken: 'access-2' })
+  expect(requestsTo('refresh')).toBe(1)
+})
+
+it('forgets at the next start a sign-in that was never finished', async () => {
+  const { page } = await openPage(await startApp())
+  const url = returnFor(page)
+  vi.setSystemTime(Date.now() + 14 * 60_000)
+  await settled(await startApp())
+  expect(device.keychain.size).toBe(1)
+  vi.setSystemTime(Date.now() + 2 * 60_000)
+  const reopened = await startApp()
+  await settled(reopened)
+  expect(device.keychain.size + device.storage.size).toBe(0)
+  await reopened.takeReturn(url)
+  expect(requestsTo('session')).toBe(0)
 })

@@ -57,10 +57,14 @@ export function readSignInReturn(url: string): SignInReturn | null {
   return state ? { state, code: query.get('code'), error: query.get('error') } : null
 }
 
+/** Either way round, as the phone's clock can be corrected meanwhile. */
+export function isLive({ startedAt }: SignInAttempt): boolean {
+  return Math.abs(Date.now() - startedAt) < ATTEMPT_LIFE_MS
+}
+
 /** Any app can open our return address, so only the state this phone made counts. */
 export function answersAttempt(attempt: SignInAttempt, returned: SignInReturn): boolean {
-  const age = Date.now() - attempt.startedAt
-  return attempt.state === returned.state && age >= 0 && age < ATTEMPT_LIFE_MS
+  return attempt.state === returned.state && isLive(attempt)
 }
 
 export function signInProblemOf(result: SignInResult): SignInProblem | null {

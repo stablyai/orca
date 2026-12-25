@@ -1,4 +1,3 @@
-import { openAuthSessionAsync } from 'expo-web-browser'
 import { AppState } from 'react-native'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 import type { PhoneAccount, PhoneAccountState, PhoneToken, SignInResult } from './phone-account'
@@ -6,6 +5,7 @@ import { noAccountDeletion } from './phone-account-deletion'
 import { PhoneAccountStore, type PhoneSession, type SignInAttempt } from './phone-account-store'
 import {
   answersAttempt,
+  isLive,
   newSignIn,
   readSignInReturn,
   SIGN_IN_RETURN_ADDRESS,
@@ -18,6 +18,7 @@ const METHODS = ['apple', 'google', 'github', 'email', 'company'] as const
 const REFRESH_EARLY_MS = 5 * 60_000
 // A caller that keeps being refused must not spend a refresh each time.
 const REFUSED_TOKEN_MIN_AGE_MS = 60_000
+const LATE_LINK_MS = 500
 
 const RETURNED_ERRORS: Record<string, SignInResult | undefined> = {
   access_denied: 'cancelled',
@@ -70,6 +71,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       open = null
       return show()
     }
+    const { attempt } = store.current
+    if (attempt && !isLive(attempt)) {
+      await store.change({ attempt: null }).catch(() => {})
+    }
     await store.settle().catch(() => {})
     void reportEnded()
     if (store.current.session) {
@@ -111,6 +116,8 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     const ended = await result
     // The first question to the service is still out after a cold start; `wake` shows both.
     if (ended === 'signed-in' || (open !== undefined && !signingIn)) {
+      // The page did open, so its outcome shows even if the service can't be reached now.
+      open = true
       show(ended)
     }
     return ended
@@ -125,10 +132,13 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       : (RETURNED_ERRORS[error ?? ''] ?? 'failed')
     const signedIn = typeof session !== 'string'
     // Another sign-in started meanwhile, or one that can't be stored would be gone at the next start.
-    const overtaken = store.current.attempt !== attempt
+    const { current } = store
+    const overtaken = current.attempt !== attempt
+    const replaced = signedIn && current.session ? [current.session.refreshToken] : []
+    const ended = [...current.ended, ...replaced]
     const kept =
       !overtaken &&
-      (await store.change({ attempt: null, ...(signedIn && { session }) }).then(
+      (await store.change({ attempt: null, ended, ...(signedIn && { session }) }).then(
         () => true,
         () => false
       ))
@@ -136,6 +146,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       return session
     }
     if (kept) {
+      void reportEnded()
       return 'signed-in'
     }
     void endSession(session)
@@ -226,14 +237,18 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       return () => subscription.remove()
     },
     signIn: async (request) => {
-      const [loaded, answer] = await Promise.all([store.load(), service.isOpen()])
-      if (!loaded || answer !== true) {
-        open = answer ?? open
-        show()
-        return answer === null ? 'unreachable' : 'failed'
+      if (signingIn) {
+        return 'cancelled'
       }
       signingIn = true
       try {
+        const [loaded, answer] = await Promise.all([store.load(), service.isOpen()])
+        if (!loaded || answer !== true) {
+          open = answer ?? open
+          show()
+          return answer === null ? 'unreachable' : 'failed'
+        }
+        const { openAuthSessionAsync } = await import('./sign-in-sheet')
         const { attempt, pageUrl } = newSignIn(serviceUrl, request)
         // Before the page opens: the system may close the app under it.
         await store.change({ attempt })
@@ -243,6 +258,9 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
           return (await finishReturn(closed.url)) ?? 'failed'
         }
         // Android can report the sheet closed just before the link that closed it.
+        if (closed.type === 'dismiss' && returned?.state !== attempt.state) {
+          await new Promise((resolve) => setTimeout(resolve, LATE_LINK_MS))
+        }
         return returned?.state === attempt.state ? await returned.result : 'cancelled'
       } finally {
         signingIn = false
