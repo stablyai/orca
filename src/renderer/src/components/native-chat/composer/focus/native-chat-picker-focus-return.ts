@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useNativeChatShownChat } from '../../pane/ownership/use-native-chat-shown-chat'
 
 /** After a pick, focus the composer unless an outside click already moved focus elsewhere. */
 export function useNativeChatPickerFocusReturn(
@@ -14,6 +15,11 @@ export function useNativeChatPickerFocusReturn(
   const picked = useRef(false)
   const interactedOutside = useRef(false)
   const [returnAfterClose, setReturnAfterClose] = useState(false)
+  const shownChat = useNativeChatShownChat()
+  const shownChatRef = useRef(shownChat)
+  useLayoutEffect(() => {
+    shownChatRef.current = shownChat
+  }, [shownChat])
   useLayoutEffect(() => {
     if (!returnAfterClose) {
       return
@@ -47,6 +53,11 @@ export function useNativeChatPickerFocusReturn(
         document.activeElement !== document.body
       picked.current = false
       interactedOutside.current = false
+      // Closed by a chat swap: the next chat claims focus itself.
+      if (shownChatRef.current !== shownChat) {
+        event.preventDefault()
+        return
+      }
       if (restoreDisappearingTrigger && !used && !focusedElsewhere) {
         event.preventDefault()
         setReturnAfterClose(true)

@@ -13,13 +13,13 @@ import {
   lookAroundSupported,
   LOOK_AROUND_EVERY_LABELS,
   type BotLookAround
-} from '../../../../shared/bots/bot-look-around'
+} from '../../../../shared/bots/look-around/bot-look-around'
 import type { Bot } from '../../../../shared/bot-types'
-import { resolve, suggest } from '../../../bots/bot-look-around-state'
-import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/bot-look-around-seen'
-import { botOfSession } from '../../../bots/bot-session-tabs'
-import { runtimeLookAroundRunner } from '../../../bots/bot-look-around-runtime'
-import { noteInChat } from '../../../bots/bot-chat-status-line'
+import { resolve, suggest } from '../../../bots/look-around/bot-look-around-state'
+import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/look-around/bot-look-around-seen'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { runtimeLookAroundRunner } from '../../../bots/look-around/bot-look-around-runtime'
+import { noteInChat } from '../../../bots/chats/bot-chat-status-line'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 /** A session id names a chat only on its own host, so a paired client's claim names none. */

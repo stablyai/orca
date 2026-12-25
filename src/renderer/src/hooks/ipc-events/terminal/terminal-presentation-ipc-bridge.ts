@@ -168,7 +168,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
             store.setActiveTabType('terminal', worktreeId)
             store.setActiveTab(tab.id)
           } else if (shouldSurfaceOwner) {
-            store.revealWorktreeInSidebar(worktreeId)
+            store.revealWorktreeInSidebar(worktreeId, { keepFolds: true })
           }
           if (shouldSurfaceOwner) {
             focusTerminalInitiatedTab(tab.id, leafId, worktreeId)

@@ -12,11 +12,17 @@ import { nativeChatToolLineLabel } from './native-chat-tool-line-label'
 import { pairToolBlocks } from './native-chat-tool-pairs'
 import { toolFilePath } from './native-chat-tool-summary'
 
-const NO_IMAGES: NativeChatImageRefBlock[] = []
+/** View-only, so the saved copy never enters a stored message. */
+export type NativeChatViewedImage = NativeChatImageRefBlock & {
+  /** The copy a tool returned with `path`, to show only when `path` cannot be read. */
+  fallbackPath?: string
+}
+
+const NO_IMAGES: NativeChatViewedImage[] = []
 
 /** The raster image a file-read tool names. A shell read (Codex's `cat x.png`) and an SVG read hand
  *  the agent text, not a picture; hosts read only absolute paths. */
-export function nativeChatToolImageReadPath(
+function nativeChatToolImageReadPath(
   call: Pick<NativeChatToolCallBlock, 'name' | 'input' | 'mcpIdentity'>
 ): string | null {
   if (
@@ -29,10 +35,23 @@ export function nativeChatToolImageReadPath(
   return path !== null && isRuntimePathAbsolute(path) && isRasterImagePath(path) ? path : null
 }
 
-/** Keep one slot per successful raster read path, preferring the first saved result for that file. */
+/** Files a call's saved images under the field for its kind, however they were filed before its path arrived. */
+export function nativeChatToolSavedImages(
+  call: Parameters<typeof nativeChatToolImageReadPath>[0],
+  paths: string[] | undefined
+): Pick<NativeChatToolCallBlock, 'outputImagePaths' | 'readImagePaths'> {
+  if (!paths?.length) {
+    return {}
+  }
+  return nativeChatToolImageReadPath(call) === null
+    ? { outputImagePaths: paths }
+    : { readImagePaths: paths }
+}
+
+/** Keep one slot per successful raster read path, with the latest saved result for when that file cannot be read. */
 export function nativeChatToolRunViewedImages(
   blocks: readonly NativeChatBlock[]
-): NativeChatImageRefBlock[] {
+): NativeChatViewedImage[] {
   // Most runs show no images, so they skip pairing.
   if (
     !blocks.some(
@@ -44,29 +63,22 @@ export function nativeChatToolRunViewedImages(
     return NO_IMAGES
   }
   const slots = new Map<string, string | undefined>()
-  let hasReplacement = false
   for (const { call, result } of pairToolBlocks(blocks)) {
     if (!call) {
       continue
     }
     const path = nativeChatToolImageReadPath(call)
     if (path === null) {
-      // A pathless output must keep its own slot even when a read names the same file.
-      call.outputImagePaths?.forEach((stored) => slots.set(stored, stored))
+      call.outputImagePaths?.forEach((stored) => slots.set(stored, slots.get(stored)))
     } else if (nativeChatToolLineLabel(call, result).verb === 'read') {
-      if (slots.get(path) === undefined) {
-        const saved = call.outputImagePaths?.find(Boolean)
-        slots.set(path, saved)
-        hasReplacement ||= saved !== undefined && saved !== path
-      }
+      // Rows saved before `readImagePaths` hold a read's copy in `outputImagePaths`.
+      const saved = (call.readImagePaths ?? call.outputImagePaths)?.find(Boolean)
+      slots.set(path, saved ?? slots.get(path))
     }
   }
-  if (!hasReplacement) {
-    return Array.from(slots.keys(), (path) => ({ type: 'image-ref', path }))
-  }
-  const paths = new Set<string>()
-  for (const [source, saved] of slots) {
-    paths.add(saved ?? source)
-  }
-  return Array.from(paths, (path) => ({ type: 'image-ref', path }))
+  return Array.from(slots, ([path, saved]) => ({
+    type: 'image-ref',
+    path,
+    ...(saved && saved !== path ? { fallbackPath: saved } : {})
+  }))
 }

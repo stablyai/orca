@@ -4,7 +4,6 @@ import {
   botGroupCompletedReply,
   botGroupTurnEndFields,
   botGroupTurnItems,
-  botGroupTurnOperation,
   isBotGroupMemberSession
 } from '../../shared/bots/bot-group'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
@@ -12,40 +11,60 @@ import { botWorkAllowed, botWorkAttempt } from '../runtime/construction/bot-work
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
-import { botGroupAnsweredOperation } from '../../shared/bots/bot-group-turn-operations'
+import {
+  botGroupAnsweredOperation,
+  botGroupTurnOpenedBy
+} from '../../shared/bots/bot-group-turn-operations'
 import { requireStructuredHost } from './bot-chat-session'
-import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
+import { runtimeBotGroups, type BotGroupRuntime } from './groups/bot-group-runtime'
 import {
   isGroupStorageBusy,
   reserveLiveReply,
   type ReplyOwnerVerified
-} from './bot-group-write-retry'
-import { handOffGroupMentions } from './bot-group-mention-handoffs'
-import { settleContinuedGroupTurns } from './bot-group-continued-turns'
-import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
+} from './groups/bot-group-write-retry'
+import { handOffGroupMentions } from './groups/bot-group-mention-handoffs'
+import { settleContinuedGroupTurns } from './groups/bot-group-continued-turns'
+import { botGroupRoomTakesOver } from './groups/bot-group-follow-up-delivery'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
+/** Turns whose own call still waits for `placed`; recovery leaves their replies to it. */
+const unplaced = new WeakMap<BotGroupRuntime, Set<string>>()
+const turnKey = (sessionId: string, turnId: string) => JSON.stringify([sessionId, turnId])
 
 function current(groups: BotGroupRuntime): boolean {
   return !isHostShuttingDown() && (owners.get(groups)?.() ?? true)
 }
 
 /** A member's turn `turnId` ended: if it finished with a reply, that reply is the room's newest
- *  post, unless a post saved after the turn ended is newer. */
+ *  post, unless a post saved after the turn ended is newer. Its place is kept from now; it is saved
+ *  once `placed` says which post it answers. */
 export async function noteBotGroupMemberReply(
   runtime: OrcaRuntimeService,
   sessionId: string,
   turnId: string,
-  verified?: ReplyOwnerVerified
+  verified?: ReplyOwnerVerified,
+  placed?: Promise<void>
 ): Promise<void> {
   if (!isBotGroupMemberSession(sessionId)) {
     return
   }
   const groups = runtimeBotGroups(runtime)
-  const intent = await reserveLiveReply(groups, sessionId, turnId, verified)
-  if (!intent) {
-    return
+  const waiting = unplaced.get(groups) ?? new Set()
+  const turn = turnKey(sessionId, turnId)
+  if (placed) {
+    // Before the intent is saved: from then on recovery can read it.
+    unplaced.set(groups, waiting.add(turn))
+  }
+  let intent: BotGroupReplyIntent | undefined
+  try {
+    intent = await reserveLiveReply(groups, sessionId, turnId, verified)
+    if (!intent) {
+      return
+    }
+    await placed
+  } finally {
+    waiting.delete(turn)
   }
   const settle = async (retry: boolean): Promise<void> => {
     const allowed = botWorkAllowed(runtime, () => settle(true))
@@ -54,7 +73,10 @@ export async function noteBotGroupMemberReply(
       return
     }
     try {
-      if (retry && groups.db.readBotGroupRecord(intent.groupId) === 'unreadable') {
+      if (
+        retry &&
+        groups.db.botGroups.records.readBotGroupRecord(intent.groupId) === 'unreadable'
+      ) {
         return
       }
       await settleReply(groups, intent, retry, isCurrent)
@@ -128,8 +150,9 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
       }
       afterOrder = candidate.reply
       if (
+        unplaced.get(groups)?.has(turnKey(candidate.sessionId, candidate.turnId)) ||
         groups.pendingHomes.has(candidate.groupId) ||
-        groups.db.readBotGroupRecord(candidate.groupId) === 'unreadable'
+        groups.db.botGroups.records.readBotGroupRecord(candidate.groupId) === 'unreadable'
       ) {
         continue
       }
@@ -184,13 +207,9 @@ async function settleReply(
   if (!isCurrent()) {
     return
   }
-  const row = snapshot.items.find(
-    (item) =>
-      item.body.kind === 'turn' &&
-      (wakeOperation
-        ? botGroupTurnOperation(snapshot, item.itemId) === wakeOperation
-        : item.body.turnId === turnId)
-  )
+  const row = wakeOperation
+    ? botGroupTurnOpenedBy(snapshot, wakeOperation)
+    : snapshot.items.find((item) => item.body.kind === 'turn' && item.body.turnId === turnId)
   const ended =
     row?.body.kind === 'turn' && row.body.state !== 'running'
       ? {

@@ -33,6 +33,7 @@ function makeHost(relay: CodexSharedLeaseRelay | undefined): {
     releaseMayProve: async () => {},
     router: {
       heldByOther: () => false,
+      heldThreads: () => new Set(),
       unclaim: () => {},
       openSettled: () => {}
     },
