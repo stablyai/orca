@@ -52,6 +52,7 @@ import {
   withoutPtyBindings
 } from '../terminal-state/wsl-move-session-rewrite'
 import { wslMoveChatCount } from './wsl-move-scope-counts'
+import { withWslMoveWorktreeVisibility } from './wsl-move-worktree-visibility'
 
 export type WslMoveManifestExportRequest = {
   migrationId: string
@@ -112,6 +113,7 @@ const UNSIGNED_DIGEST = '0'.repeat(64)
 export type WslMoveManifestExportStore = Pick<
   Store,
   | 'getRepos'
+  | 'getSettings'
   | 'getFolderWorkspaces'
   | 'getProjectGroups'
   | 'inspectOrcadMigrationSourceDormantState'
@@ -198,6 +200,11 @@ export function exportWslMoveManifest(
       )
     }
   }
+  catalog.repositories = withWslMoveWorktreeVisibility(
+    repos,
+    store.getSettings(),
+    inspection.payload
+  )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
   // Chats stay here with their records, so a tab for one on the host could never open. A folder
   // keeps its tab: both sides share its key, so the host's tabs replace this computer's.
