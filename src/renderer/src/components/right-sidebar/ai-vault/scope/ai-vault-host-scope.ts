@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -23,6 +23,12 @@ import type { AiVaultSessionResumeTargetState } from '../session-actions/ai-vaul
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { translate } from '@/i18n/i18n'
 import { noteAiVaultHostScopeChosen } from './ai-vault-host-scope-choice'
+import {
+  nextAiVaultSavedHostScope,
+  readAiVaultSavedHostScope,
+  resolveAiVaultHostScope,
+  writeAiVaultSavedHostScope
+} from './ai-vault-saved-host-scope'
 import type { Translate } from '@/i18n/use-translate'
 
 export type AiVaultHostScopeOption = {
@@ -41,6 +47,10 @@ export function aiVaultHostScopeLabel(
 
 export function useAiVaultExecutionHostScope(args: {
   activeWorktreeId: string | null
+  /** False when activeWorktreeId is only the last-visited workspace, kept for its host default. */
+  workspaceOpen: boolean
+  /** True while the search box holds a query. */
+  queryTyped?: boolean
   resumeTargetState: AiVaultSessionResumeTargetState
   availableExecutionHostScopes?: readonly ExecutionHostScope[]
 }): {
@@ -48,7 +58,6 @@ export function useAiVaultExecutionHostScope(args: {
   activeExecutionHostScope: ExecutionHostId | null
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
 } {
-  const userChangedHostScopeRef = useRef(false)
   const activeExecutionHostId = useMemo(
     () => getAiVaultResumeWorkspaceExecutionHostId(args.resumeTargetState, args.activeWorktreeId),
     [args.activeWorktreeId, args.resumeTargetState]
@@ -57,40 +66,38 @@ export function useAiVaultExecutionHostScope(args: {
     activeExecutionHostId,
     args.activeWorktreeId
   )
-  const [executionHostScope, setExecutionHostScope] =
-    useState<ExecutionHostScope>(defaultExecutionHostScope)
-
-  useEffect(() => {
-    // Preserve user choices across rerenders; reset only when the new workspace host makes them invalid.
-    const allowedScopes = new Set<ExecutionHostScope>([
-      LOCAL_EXECUTION_HOST_ID,
-      ALL_EXECUTION_HOSTS_SCOPE,
-      ...(activeExecutionHostScope ? [activeExecutionHostScope] : []),
-      ...(args.availableExecutionHostScopes ?? [])
-    ])
-    if (!allowedScopes.has(executionHostScope)) {
-      setExecutionHostScope(defaultExecutionHostScope)
-      userChangedHostScopeRef.current = false
-      return
-    }
-    if (!userChangedHostScopeRef.current && executionHostScope !== defaultExecutionHostScope) {
-      setExecutionHostScope(defaultExecutionHostScope)
-    }
-  }, [
+  const [savedScope, setSavedScope] = useState(readAiVaultSavedHostScope)
+  const resolvedScope = resolveAiVaultHostScope({
+    savedScope,
     activeExecutionHostScope,
-    args.availableExecutionHostScopes,
     defaultExecutionHostScope,
-    executionHostScope
-  ])
+    availableExecutionHostScopes: args.availableExecutionHostScopes
+  })
+  // A typed query stays on its host until a pick or a workspace switch; a host catalog change never moves it.
+  const [queryHost, setQueryHost] = useState<{
+    scope: ExecutionHostScope
+    workspaceId: string | null
+  } | null>(null)
+  const boundScope =
+    args.queryTyped && queryHost?.workspaceId === args.activeWorktreeId ? queryHost.scope : null
+  if (args.queryTyped ? boundScope === null : queryHost !== null) {
+    setQueryHost(
+      args.queryTyped ? { scope: resolvedScope, workspaceId: args.activeWorktreeId } : null
+    )
+  }
+  const executionHostScope = boundScope ?? resolvedScope
 
-  const handleExecutionHostScopeChange = useCallback(
-    (nextScope: ExecutionHostScope) => {
-      noteAiVaultHostScopeChosen(nextScope)
-      userChangedHostScopeRef.current = nextScope !== defaultExecutionHostScope
-      setExecutionHostScope(nextScope)
-    },
-    [defaultExecutionHostScope]
-  )
+  const handleExecutionHostScopeChange = (nextScope: ExecutionHostScope): void => {
+    noteAiVaultHostScopeChosen(nextScope)
+    setQueryHost(null)
+    const nextSaved = nextAiVaultSavedHostScope({
+      nextScope,
+      defaultExecutionHostScope,
+      workspaceOpen: args.workspaceOpen
+    })
+    writeAiVaultSavedHostScope(nextSaved)
+    setSavedScope(nextSaved)
+  }
 
   return {
     executionHostScope,
@@ -102,7 +109,8 @@ export function useAiVaultExecutionHostScope(args: {
 /** The panel's host menu: every known host, defaulting to the workspace's own. */
 export function useAiVaultPanelHostScope(
   workspaceId: string | null,
-  resumeTargetState: AiVaultSessionResumeTargetState
+  resumeTargetState: AiVaultSessionResumeTargetState,
+  queryTyped: boolean
 ): ReturnType<typeof useAiVaultExecutionHostScope> & {
   hostScopeOptions: AiVaultHostScopeOption[]
 } {
@@ -127,6 +135,8 @@ export function useAiVaultPanelHostScope(
   )
   const hostScope = useAiVaultExecutionHostScope({
     activeWorktreeId: workspaceId ?? lastVisitedWorkspaceId,
+    workspaceOpen: workspaceId !== null,
+    queryTyped,
     resumeTargetState,
     availableExecutionHostScopes
   })

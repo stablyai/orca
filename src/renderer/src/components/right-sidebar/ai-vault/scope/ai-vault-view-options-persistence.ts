@@ -87,7 +87,7 @@ export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions 
   }
 }
 
-function getRendererStorage(): AiVaultViewOptionsStorage | null {
+export function getRendererStorage(): Storage | null {
   if (typeof window === 'undefined') {
     return null
   }

@@ -127,6 +127,7 @@ beforeEach(() => {
   harness.contactEpoch = 0
   harness.gestureFor.clear()
   resetAiVaultHostScopeChoiceForTests()
+  localStorage.clear()
   harness.store.runtimeEnvironments = [{ id: WSL_X }]
   harness.contactListeners.clear()
   harness.cache.clear()
@@ -214,6 +215,7 @@ describe('useAiVaultSessionRefresh wake intent', () => {
     return renderHook(() => {
       const host = useAiVaultExecutionHostScope({
         activeWorktreeId: null,
+        workspaceOpen: false,
         resumeTargetState: {
           folderWorkspaces: [],
           projectGroups: [],
