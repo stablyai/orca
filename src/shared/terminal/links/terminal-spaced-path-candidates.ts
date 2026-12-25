@@ -170,21 +170,23 @@ function isQuotedPathGuess(text: string): boolean {
   )
 }
 
-// GNU ls shell-escape joins an apostrophe as `'it'\''s & co.md'`; read the whole quoted run, not a `$'…'` continuation.
+// GNU ls joins an apostrophe as `'it'\''s & co.md'`; a trailing `$'` continues the name past what this reads.
 const SHELL_ESCAPED_QUOTED_REGEX =
-  /(?<![\p{L}\p{N}\p{M}_/\\])'[^'\r\n]*'(?:\\''[^'\r\n]*')+(?!\$')/gu
-const SHELL_ESCAPED_QUOTED_QUOTES = /\\'|'/g
+  /(?<![\p{L}\p{N}\p{M}_/\\])'([^'\r\n]*'(?:\\''[^'\r\n]*')+)(\$')?/gu
 
-function readShellEscapedQuotedRuns(lineText: string): DetectedTerminalFileLinkRange[] {
+function detectShellEscapedQuotedRanges(lineText: string): DetectedTerminalFileLinkRange[] {
   if (!lineText.includes("\\'")) {
     return []
   }
-  return [...lineText.matchAll(SHELL_ESCAPED_QUOTED_REGEX)].map((match) => {
-    const startIndex = (match.index ?? 0) + 1
-    const text = match[0].replace(SHELL_ESCAPED_QUOTED_QUOTES, (quote) =>
-      quote.length === 2 ? "'" : ''
-    )
-    return { text, startIndex, endIndex: startIndex + match[0].length - 2 }
+  return [...lineText.matchAll(SHELL_ESCAPED_QUOTED_REGEX)].flatMap((match) => {
+    const quoted = match[1].slice(0, -1)
+    const text = quoted.split("'\\''").join("'")
+    // The name itself may end in an apostrophe, which the filename pattern does not expect.
+    if (match[2] || !isQuotedPathGuess(text.replace(/(?<!')'+$/, ''))) {
+      return []
+    }
+    const startIndex = match.index + 1
+    return [{ text, startIndex, endIndex: startIndex + quoted.length }]
   })
 }
 
@@ -194,28 +196,13 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
   if (!lineText.includes('"') && !lineText.includes("'")) {
     return ranges
   }
-  const shellRuns = readShellEscapedQuotedRuns(lineText)
-  for (const run of shellRuns) {
-    if (isQuotedPathGuess(run.text)) {
-      ranges.push(run)
-    }
-  }
+  ranges.push(...detectShellEscapedQuotedRanges(lineText))
   for (const match of lineText.matchAll(QUOTED_TEXT_REGEX)) {
-    const matchStart = match.index ?? 0
-    const matchEnd = matchStart + match[0].length
-    // A chunk inside a GNU shell-escape word (`'s & co.md'`) names only part of the printed file.
-    if (
-      shellRuns.some(
-        ({ startIndex, endIndex }) => matchStart >= startIndex - 1 && matchEnd <= endIndex + 1
-      )
-    ) {
-      continue
-    }
     const text = match[1] ?? match[2]
     if (!isQuotedPathGuess(text)) {
       continue
     }
-    const endIndex = matchEnd - 1
+    const endIndex = (match.index ?? 0) + match[0].length - 1
     ranges.push({ text, startIndex: endIndex - text.length, endIndex })
   }
   return ranges
