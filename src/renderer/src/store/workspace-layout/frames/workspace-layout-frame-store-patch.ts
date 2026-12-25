@@ -82,6 +82,8 @@ export function buildLayoutFrameStorePatch(
   newRowFields: (tabId: string) => Partial<TerminalTab> | null = () => null,
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
   held: HeldDrawnTabs = NO_HELD_TABS,
+  /** Set when frames bring a text only with the file's tab. */
+  arrivingFileIds: ReadonlySet<string> | false = false,
   /** Another window shows some of the workspace's tabs, with their unsaved text. */
   isSplitAcrossWindows: (key: string) => boolean = () => false
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
@@ -218,7 +220,8 @@ export function buildLayoutFrameStorePatch(
     built,
     keptFiles,
     addedFiles,
-    droppedFileIds
+    droppedFileIds,
+    arrivingFileIds: arrivingFileIds || null
   })
   const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
