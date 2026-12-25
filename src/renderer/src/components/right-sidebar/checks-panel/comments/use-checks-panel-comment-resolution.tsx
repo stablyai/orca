@@ -211,7 +211,7 @@ export function useChecksPanelCommentResolution({
     commentResolutionLaunchAcceptedRef,
     setAgentComposerState
   ])
-  const resolveCommentsWithAIDisabledReason = commentResolutionAckBusy
+  const commentResolutionBlockedReason = commentResolutionAckBusy
     ? 'Still finishing the previous comment launch.'
     : commentsLoading
       ? 'Comments are still loading.'
@@ -232,7 +232,7 @@ export function useChecksPanelCommentResolution({
     commentsDisabledReason,
     aiActionDisabledReason,
     fixChecksDisabledReason,
-    resolveCommentsWithAIDisabledReason
+    commentResolutionBlockedReason
   }
 }
 

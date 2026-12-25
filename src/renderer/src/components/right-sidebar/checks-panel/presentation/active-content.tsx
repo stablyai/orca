@@ -112,8 +112,7 @@ export function ChecksPanelActiveContent({
     fixChecksDisabledReason,
     canTargetPRComments,
     commentsDisabledReason,
-    handleResolve,
-    resolveCommentsWithAIDisabledReason
+    handleResolve
   } = commentResolution
   const {
     handleAddPRComment,
@@ -122,8 +121,12 @@ export function ChecksPanelActiveContent({
     handleReplyToComment,
     handleSetReaction
   } = commentActions
-  const { handleResolveCommentsWithAI, handleResolveConflictsWithAI, isResolvingConflictsWithAI } =
-    aiActions
+  const {
+    handleResolveCommentsWithAI,
+    handleResolveConflictsWithAI,
+    isResolvingConflictsWithAI,
+    resolveCommentsWithAIDisabledReason
+  } = aiActions
   const {
     canUnlinkReview,
     handleFixChecksWithAI,

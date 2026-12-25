@@ -52,7 +52,7 @@ export function useChecksPanelAiQueue({
   const { activeConflictReview, activeReview, pr, prNumber } = review
   const { sourceControlAiActionsVisible } = eligibility
   const { stateRequestKey } = activeRead
-  const { resolveCommentsWithAIDisabledReason } = commentResolution
+  const { commentResolutionBlockedReason } = commentResolution
   const savedStart = useSavedSourceControlActionStart()
   const openOrStart = (composer: ChecksAgentComposerState): void => {
     void savedStart.start(() => {
@@ -149,7 +149,7 @@ export function useChecksPanelAiQueue({
       !activeWorktreeId ||
       !activeReview ||
       !repo ||
-      resolveCommentsWithAIDisabledReason
+      commentResolutionBlockedReason
     ) {
       return
     }
@@ -272,7 +272,7 @@ export function useChecksPanelAiQueue({
     handleResolveCommentsWithAI,
     resolveCommentsWithAIDisabledReason: savedStart.isStarting
       ? 'Still finishing the previous comment launch.'
-      : resolveCommentsWithAIDisabledReason,
+      : commentResolutionBlockedReason,
     isResolvingConflictsWithAI: savedStart.isStarting
   }
 }
