@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -79,6 +79,33 @@ describe('recovering from dangling Orca checkpoint refs (real Git)', () => {
 
     expect(git(work, 'rev-parse', 'HEAD')).toBe(git(other, 'rev-parse', 'HEAD'))
     expect(git(work, 'for-each-ref', 'refs/orca/checkpoints', '--format=%(refname)')).toBe('')
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps a checkpoint ref whose commit exists but cannot be read',
+    async () => {
+      const oid = git(work, 'commit-tree', 'HEAD^{tree}', '-m', 'checkpoint')
+      git(work, 'update-ref', 'refs/orca/checkpoints/session/turn-2', oid)
+      chmodSync(join(work, '.git', 'objects', oid.slice(0, 2), oid.slice(2)), 0o000)
+      writeDanglingCheckpointRef()
+
+      await expect(gitFetch(work)).rejects.toThrow('Permission denied')
+
+      expect(git(work, 'for-each-ref', 'refs/orca/checkpoints', '--format=%(refname)')).toBe(
+        'refs/orca/checkpoints/session/turn-1\nrefs/orca/checkpoints/session/turn-2'
+      )
+    }
+  )
+
+  it('deletes nothing in a partial clone and reports the original error', async () => {
+    git(work, 'config', 'remote.origin.promisor', 'true')
+    writeDanglingCheckpointRef()
+
+    await expect(gitFetch(work)).rejects.toThrow('bad object refs/orca/checkpoints/session/turn-1')
+
+    expect(git(work, 'for-each-ref', 'refs/orca/checkpoints', '--format=%(refname)')).toBe(
+      'refs/orca/checkpoints/session/turn-1'
+    )
   })
 
   it('leaves a symbolic checkpoint ref and its target alone', async () => {

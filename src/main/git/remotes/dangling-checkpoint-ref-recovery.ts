@@ -1,21 +1,20 @@
 import { CHECKPOINT_REFS_PREFIX } from '../../native-chat/checkpoints/git-checkpoint-env'
 import { errorMessage } from '#shared/errors/error-message'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { offlineGitEnv } from '../command-runner/git-environment/git-process-env'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
 } from '../command-runner/git-runtime-options'
+import { isQuietGitControlFlowExit } from '../command-runner/host-routing/git-command-resolution'
 
 const CHECKPOINT_REF_PREFIX = `${CHECKPOINT_REFS_PREFIX}/`
-const DANGLING_CHECKPOINT_REF_PATTERNS = [
-  /bad object refs\/orca\/checkpoints\//i,
-  /refs\/orca\/checkpoints\/\S+ does not point to a valid object/i
-]
+// Only the fatal line: Git also reports broken refs from commands that succeed, and Pull must not replay after those.
+const DANGLING_CHECKPOINT_REF_PATTERN = /^fatal: bad object refs\/orca\/checkpoints\//m
 
 /** Whether Git refused an operation because an Orca checkpoint ref points at a missing object. */
 export function isDanglingCheckpointRefFailure(error: unknown): boolean {
-  const message = errorMessage(error)
-  return DANGLING_CHECKPOINT_REF_PATTERNS.some((pattern) => pattern.test(message))
+  return DANGLING_CHECKPOINT_REF_PATTERN.test(errorMessage(error))
 }
 
 /** Drop only checkpoint refs whose object is already gone; valid rewind points stay. */
@@ -29,7 +28,12 @@ export async function pruneDanglingCheckpointRefs(
     execOptions
   )
     .then(({ stdout }) => stdout.trim().length > 0)
-    .catch(() => false)
+    .catch((error: unknown) => {
+      if (isQuietGitControlFlowExit(error)) {
+        return false
+      }
+      throw error
+    })
   if (partial) {
     return 0
   }
@@ -50,10 +54,14 @@ export async function pruneDanglingCheckpointRefs(
     ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
     {
       ...execOptions,
-      env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+      env: offlineGitEnv(),
       stdin: oids.map((oid) => `${oid}\n`).join('')
     }
   )
+  // Git also calls an unreadable object missing, but only then explains itself on stderr.
+  if (checked.stderr.trim()) {
+    return 0
+  }
   const missing = new Set(
     checked.stdout.split(/\r?\n/).flatMap((line) => {
       const [oid, type] = line.trim().split(' ')

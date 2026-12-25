@@ -98,7 +98,7 @@ export async function gitPush(
         ? [resolution.remote, resolution.refspec]
         : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
     ]
-    await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
+    await runGit(args)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
