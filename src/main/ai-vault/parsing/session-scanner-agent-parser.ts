@@ -21,6 +21,7 @@ import { parseMuseSessionFile } from '../scanners/muse/session-scanner-muse-pars
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { parseJcodeSessionFile } from '../scanners/jcode/session-scanner-jcode-parser'
 import { parseKiroSessionFile } from '../scanners/kiro/session-scanner-kiro-parser'
+import { parseCodemSessionFile } from '../scanners/codem/session-scanner-codem-parser'
 import { parseDshSessionFile } from '../scanners/dsh/session-scanner-dsh-parser'
 import {
   isKiroV3SessionManifestPath,
@@ -184,5 +185,7 @@ export async function parseAgentSessionFile(
         : parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
     case 'dsh':
       return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
+    case 'codem':
+      return parseCodemSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
   }
 }

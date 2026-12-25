@@ -164,6 +164,9 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   configuredModelNamesEffort?: true
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
+  /** `--model` also applies when a loaded session reopens; for an agent whose ACP has no model setter,
+   *  a resume would otherwise keep the model that session was first started with. */
+  launchesWithModelOnResume?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
   /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */

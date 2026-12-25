@@ -48,7 +48,9 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'devin' ||
     agent === 'kimi' ||
     agent === 'copilot' ||
-    agent === 'goose'
+    agent === 'goose' ||
+    // CodeM's ACP has no session/set_config_option, so its catalog is launch-scoped like DSH's.
+    agent === 'codem'
   )
 }
 

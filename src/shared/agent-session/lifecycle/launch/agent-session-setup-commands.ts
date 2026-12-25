@@ -140,6 +140,8 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://qoder.com.cn/install | bash',
     windowsInstallScript: 'https://qoder.com.cn/install.ps1'
   },
+  // CodeM signs in through Feishu OAuth in the browser; no public installer script was verified.
+  { agent: 'codem', loginCommand: ['codem', 'auth', 'login'] },
   // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {
     agent: 'antigravity',

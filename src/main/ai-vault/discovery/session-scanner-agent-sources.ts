@@ -295,7 +295,20 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // Exclude log, SQLite and materialized-projection sidecars.
     filePredicate: (filePath) => basename(filePath) === 'session.jsonl'
   },
-  dsh: DSH_AGENT_SOURCE
+  dsh: DSH_AGENT_SOURCE,
+  codem: {
+    // `$CODEM_HOME/sessions/<cwd hash>/<session id>.jsonl`; the hash is CodeM's, so only the walk finds it.
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(
+        options.codemSessionsDir ??
+          join(process.env.CODEM_HOME?.trim() || join(homedir(), '.codem'), 'sessions'),
+        wslHomeDirs,
+        ['.codem', 'sessions']
+      ),
+    extensions: ['.jsonl'],
+    // The store keeps only session JSONL; `.maintenance` and other siblings are skipped by suffix.
+    filePredicate: (filePath) => /^[0-9a-f]{32}\.jsonl$/.test(basename(filePath))
+  }
 }
 
 export function sessionDeleteAgentSource(agent: AiVaultFileDeletableAgent): AiVaultAgentSource {

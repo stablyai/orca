@@ -236,8 +236,10 @@ export function acpStructuredLaunchPart(
     )
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
-    // before it opens; resumed chats apply their model through the session instead.
-    const model = spec.launchesWithModel && !head ? record.options?.model : undefined
+    // before it opens; resumed chats apply their model through the session instead. An agent with no
+    // model setter (launchesWithModelOnResume) can only carry it on the launch line.
+    const resumedModel = head && spec.launchesWithModelOnResume ? record.options?.model : undefined
+    const model = spec.launchesWithModel && !head ? record.options?.model : resumedModel
     const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
     const { cliDirs: additionalDirs } = visualsPack
     const args = [

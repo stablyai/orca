@@ -193,6 +193,13 @@ export const deliverAppendSystemPromptFileInstructions = givenEachStart(async ({
 
 export const deliverDroidInstructions = deliverAppendSystemPromptFileInstructions
 
+// CodeM loads the folder's .codem/AGENTS.md with a session's first turn and again on a reopen
+// (checked live on 0.8.115); inline text would put a grown bot preamble on Windows' command line.
+export const deliverCodemInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, join('.codem', 'AGENTS.md'), 'CodeM', text)
+  return {}
+})
+
 // Cursor reads its folder's rules once per process, at its first open, and keeps none with the
 // session, so every open places them.
 export const deliverCursorInstructions = givenEachStart(async ({ text }) => ({

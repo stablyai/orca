@@ -80,6 +80,8 @@ export function isolatedScanRoots(root: string) {
     dshSessionsDir: join(root, 'dsh-sessions'),
     museSessionsDir: join(root, 'muse-sessions'),
     jcodeSessionsDir: join(root, 'jcode-sessions'),
+    // Keep tests off the developer's real ~/.codem store.
+    codemSessionsDir: join(root, 'codem-sessions'),
     kiroSessionsDir: join(root, 'kiro-sessions'),
     kiroV3SessionsDir: join(root, 'kiro-v3-sessions'),
     orcaJournalDbPath: join(root, 'agent-session-domain.db')

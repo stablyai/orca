@@ -131,6 +131,9 @@ export function getAgentResumeArgv(
       return providerSession.key === 'session_id'
         ? ['hermes', ...hermesStateDbProfileArgs(providerSession.transcriptPath), '--resume', id]
         : null
+    // CodeM's own resume hint is `codem --session <id>`; sessions are cwd-scoped, so callers keep it.
+    case 'codem':
+      return providerSession.key === 'session_id' ? ['codem', '--session', id] : null
   }
 }
 
