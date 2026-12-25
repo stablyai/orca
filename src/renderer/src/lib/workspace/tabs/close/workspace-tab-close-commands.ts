@@ -5,7 +5,7 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { useAppStore } from '../../../../store/index'
 import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
 import { requestEditorFileClose } from '../../../../components/editor/autosave/editor-autosave'
-import { runAfterEditorFramesFlush } from '../../../../components/editor/save/flush/editor-pending-flush'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { closeTerminalTab } from '../../../../components/terminal/tab-lifecycle/terminal-tab-actions'
 import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -34,15 +34,13 @@ export function createWorkspaceTabCloseCommands({
     whenEmptied: (() => void) | null
   ) => {
     const otherReference = editorContentIsReferenced(useAppStore.getState(), entityId, closingTabId)
-    if (!otherReference) {
-      if (needsSavePromptOnClose(useAppStore.getState(), entityId)) {
-        // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
-        requestEditorFileClose(entityId, {
-          tabId: closingTabId,
-          ...(whenEmptied ? { onClosed: whenEmptied } : {})
-        })
-        return false
-      }
+    if (!otherReference && needsSavePromptOnClose(useAppStore.getState(), entityId)) {
+      // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
+      requestEditorFileClose(entityId, {
+        tabId: closingTabId,
+        ...(whenEmptied ? { onClosed: whenEmptied } : {})
+      })
+      return false
     }
     return true
   }

@@ -2,15 +2,13 @@ import {
   boundaryChild,
   trimZeroOverlapFormulaEndpoints
 } from '../../../../../shared/markdown/markdown-math-overlap'
-import {
-  HIDDEN_SELECTOR,
-  LINE_BLOCK_TAGS
-} from '../../../../../shared/markdown/markdown-math-selection'
+import { HIDDEN_SELECTOR } from '../../../../../shared/markdown/markdown-math-selection'
 import {
   createStyleCaches,
   enclosingClosedDetailsBody,
   isHiddenLeaf,
   isSelectableElement,
+  LINE_BLOCK_TAGS,
   type StyleCaches
 } from '../../../../../shared/native-chat/input/quotes/selection-dom-visibility'
 import {

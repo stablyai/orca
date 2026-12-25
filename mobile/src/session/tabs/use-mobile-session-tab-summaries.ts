@@ -24,12 +24,14 @@ type HomeTabBot = Pick<
   id?: string
 }
 
+export type MobileSessionTabSummariesController = Pick<
+  MobileSessionController,
+  'visibleTabs' | 'terminals' | 'activeSessionTabId' | 'activeSessionTab' | 'client'
+>
+
 /** Every tab as the top bar and the sidebar draw it; the open tab never reads unread. */
 export function useMobileSessionTabSummaries(
-  controller: Pick<
-    MobileSessionController,
-    'visibleTabs' | 'terminals' | 'activeSessionTabId' | 'activeSessionTab' | 'client'
-  >,
+  controller: MobileSessionTabSummariesController,
   /** The route's agent, whose own Home tab is titled Home (`isOwnBotHome`) and marked with its avatar. */
   homeBot: HomeTabBot | null,
   /** The caller's one minute clock, so each owner wakes once a minute. */

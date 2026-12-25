@@ -44,32 +44,6 @@ export function searchTerminalQuickCommands(
   return matches.map((match) => match.command)
 }
 
-export function getTerminalQuickCommandPickerValue({
-  preferredCommandId,
-  filteredCommands,
-  rawQuery
-}: {
-  preferredCommandId: string | null
-  filteredCommands: readonly TerminalQuickCommand[]
-  rawQuery: string
-}): string {
-  if (isTerminalQuickCommandSearchQueryTooLarge(rawQuery)) {
-    return ''
-  }
-
-  const query = normalizeSearchText(rawQuery)
-  if (!query) {
-    if (
-      preferredCommandId &&
-      filteredCommands.some((command) => command.id === preferredCommandId)
-    ) {
-      return preferredCommandId
-    }
-    return filteredCommands[0]?.id ?? ''
-  }
-  return filteredCommands[0]?.id ?? ''
-}
-
 function scoreQuickCommand(command: TerminalQuickCommand, query: string): number {
   let score = scoreCandidate(query, command.label, 0)
   // A field cannot improve a score already at or below its base score.

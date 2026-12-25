@@ -135,7 +135,7 @@ export function BotConnectorPageRow({
           )}
         >
           {/* Every row's logo is its bare mark in one 20 px box; the page's heading keeps its tile. */}
-          <BotLogoBare.Provider value={true}>
+          <BotLogoBare.Provider value>
             {props.logo ?? (
               <span className={cn(BARE_LOGO_BOX, 'text-muted-foreground')}>{props.icon}</span>
             )}
@@ -197,7 +197,7 @@ export function BotConnectorPageRow({
       )}
       <div hidden={!shown} className={shown ? 'flex flex-col' : undefined}>
         <BotConnectorRowKey.Provider value={null}>
-          <BotConnectorPageSections.Provider value={true}>
+          <BotConnectorPageSections.Provider value>
             {props.children}
           </BotConnectorPageSections.Provider>
         </BotConnectorRowKey.Provider>
