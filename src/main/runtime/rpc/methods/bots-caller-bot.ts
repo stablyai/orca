@@ -3,14 +3,16 @@ import { botOfSession } from '../../../bots/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../core'
 
-/** A bot by id or name (any case), read from the roster alone: no bot's waits or items are built. */
+/** A bot by id, name (any case) or home folder slug, read from the roster alone: no bot's waits or
+ *  items are built. The slug is the folder under the bots root, which scripts see in the bot's path. */
 export function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
   runtime.bots.assertEnabled()
   const bots = runtime.bots.list()
   const key = selector.toLowerCase()
   const bot =
     bots.find((entry) => entry.id === selector) ??
-    bots.find((entry) => entry.name.toLowerCase() === key)
+    bots.find((entry) => entry.name.toLowerCase() === key) ??
+    bots.find((entry) => entry.folder === key)
   if (!bot) {
     throw new InvalidArgumentError(`No bot named ${selector}`)
   }

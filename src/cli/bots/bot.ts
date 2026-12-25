@@ -65,7 +65,7 @@ export type HostBot = Bot &
     threadReplies: boolean
   }
 
-/** The bot named by id or name (any case), with what its host's Orca Cloud takes. */
+/** The bot named by id, name (any case) or home folder slug, with what its host's Orca Cloud takes. */
 export async function findBot(
   client: HandlerContext['client'],
   selector: string
@@ -74,7 +74,8 @@ export async function findBot(
   const key = selector.toLowerCase()
   const bot =
     result.bots.find((entry) => entry.id === selector) ??
-    result.bots.find((entry) => entry.name.toLowerCase() === key)
+    result.bots.find((entry) => entry.name.toLowerCase() === key) ??
+    result.bots.find((entry) => entry.folder === key)
   if (!bot) {
     throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
   }
