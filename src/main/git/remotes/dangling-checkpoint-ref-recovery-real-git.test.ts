@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -96,6 +104,25 @@ describe('recovering from dangling Orca checkpoint refs (real Git)', () => {
       )
     }
   )
+
+  it('keeps a checkpoint ref whose pack lost its index', async () => {
+    const oid = git(work, 'commit-tree', 'HEAD^{tree}', '-m', 'checkpoint')
+    git(work, 'update-ref', 'refs/orca/checkpoints/session/turn-2', oid)
+    const packBase = join(work, '.git', 'objects', 'pack', 'pack')
+    const packHash = execFileSync('git', ['pack-objects', '-q', packBase], {
+      cwd: work,
+      encoding: 'utf8',
+      input: `${oid}\n`
+    }).trim()
+    git(work, 'prune-packed')
+    renameSync(`${packBase}-${packHash}.idx`, join(root, 'moved.idx'))
+
+    await expect(gitFetch(work)).rejects.toThrow('bad object refs/orca/checkpoints/session/turn-2')
+
+    expect(git(work, 'for-each-ref', 'refs/orca/checkpoints', '--format=%(refname)')).toBe(
+      'refs/orca/checkpoints/session/turn-2'
+    )
+  })
 
   it('deletes nothing in a partial clone and reports the original error', async () => {
     git(work, 'config', 'remote.origin.promisor', 'true')
