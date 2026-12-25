@@ -29,6 +29,7 @@ import {
   attributeAgentSessionRuntimeRecord,
   type AgentSessionRuntimeFacts
 } from '../../runtime/agent-session/records/agent-session-runtime-attribution'
+import { canSaveAgentSessionPastConversations } from '../../runtime/agent-session/records/agent-session-past-conversation-rows'
 import { retainAgentSessionPastConversations } from '../../runtime/agent-session/records/agent-session-past-conversations'
 
 export function emptyJournalWriterStoreRows(): AgentSessionStoreRowWrites {
@@ -218,9 +219,10 @@ export function resolveJournalWriterStoreMutation(
               : undefined
         })
   let arrayReplacements: Map<unknown, unknown> | null = null
+  const savesPast = canSaveAgentSessionPastConversations(db)
   for (const [id, after] of draft.records) {
     const before = state.records.get(id)
-    let next = retainAgentSessionPastConversations(before, after)
+    let next = savesPast ? retainAgentSessionPastConversations(before, after) : after
     if (runtime) {
       next = attributeAgentSessionRuntimeRecord(before, next, runtime.ends, runtime.incarnation)
     }

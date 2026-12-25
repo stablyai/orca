@@ -190,8 +190,8 @@ export function loadAgentSessionStoreRows(
  *  nothing can hold stays as saved: restart adjudication would free it unchanged, and every older
  *  build marks all leases itself when it opens. */
 export function installAgentSessionStoreRows(db: Database.Database): LoadedAgentSessionStoreState {
-  dropOrphanAgentSessionPastConversations(db)
   const state = loadAgentSessionStoreRows(db)
+  dropOrphanAgentSessionPastConversations(db)
   const mark = db.prepare(`UPDATE agent_session_records
     SET record_json=json_set(record_json,'$.lease.unreconciled',json('true')) WHERE session_id=?`)
   for (const [id, record] of state.records) {

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -22,6 +22,7 @@ import {
 } from '../../../ai-vault/structured-sessions/structured-session-ownership'
 import { historySession } from '../../../ai-vault/structured-sessions/structured-session-ownership.test-support'
 import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
+import { journalDomainDatabasePath } from '../../../native-chat/agent-session-journal/database/journal-host-database'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { buildProviderSwitchHandoff } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
@@ -298,6 +299,86 @@ describe('past conversations of a chat', () => {
       )
       expect(opened('c-new')).toEqual(['c-new:chat-dup'])
     }
+  })
+
+  const COLUMNS = 'session_id TEXT NOT NULL, provider TEXT NOT NULL, native_id TEXT NOT NULL'
+  const KEY = 'PRIMARY KEY (session_id, provider, native_id)'
+
+  it.each([
+    ['lacks a column', COLUMNS.replace('native_id', 'renamed_id')],
+    ['requires a column this build cannot fill', `${COLUMNS}, added TEXT NOT NULL`],
+    ['has an unreadable page', null]
+  ])('opens, switches and deletes chats when the link table %s', async (_case, columns) => {
+    const records = ['chat-switched', 'chat-deleted'].map((id) =>
+      releasedChat(id, 'claude', [`c-${id}`], { pastConversations: claudePast(`old-${id}`) })
+    )
+    await seedTestAgentSessionRecordStore(dir, { records })
+    const damage = await withTestAgentSessionDatabase(dir, (db) => {
+      if (columns) {
+        const added = columns.includes('added') ? ", 'kept'" : ''
+        db.exec(`DROP TABLE agent_session_past_conversations;
+          CREATE TABLE agent_session_past_conversations (${columns});
+          INSERT INTO agent_session_past_conversations VALUES ('chat-switched', 'claude', 'c-old'${added})`)
+        return null
+      }
+      db.pragma('wal_checkpoint(TRUNCATE)')
+      const page = db
+        .prepare(
+          "SELECT rootpage FROM sqlite_master WHERE name = 'agent_session_past_conversations'"
+        )
+        .get()?.rootpage
+      const size = Number(db.pragma('page_size', { simple: true }))
+      return { offset: (Number(page) - 1) * size, bytes: Buffer.alloc(size, 0xff) }
+    })
+    const file = journalDomainDatabasePath(dir)
+    if (damage) {
+      const handle = openSync(file, 'r+')
+      writeSync(handle, damage.bytes, 0, damage.bytes.length, damage.offset)
+      closeSync(handle)
+    }
+    /** What the damaged table holds, in whichever form it can still be read. */
+    const table = () =>
+      damage
+        ? readFileSync(file).subarray(damage.offset, damage.offset + damage.bytes.length)
+        : withTestAgentSessionDatabase(dir, (db) =>
+            db.prepare('SELECT * FROM agent_session_past_conversations').all()
+          )
+    const before = await table()
+
+    const store = await openStore()
+    expect(store.listRecords().map(({ sessionId }) => sessionId)).toEqual([
+      'chat-switched',
+      'chat-deleted'
+    ])
+    const switched = await switchTo(store, 'chat-switched', 'codex')
+    expect(switched).toMatchObject({ provider: 'codex' })
+    expect(switched).not.toHaveProperty('pastConversations')
+    expect(await deleteOrcaChat(deleteRuntime, 'chat-deleted')).toEqual({ outcome: 'deleted' })
+
+    for (const at of [store, await restarted()]) {
+      expect(at.listRecords()).toHaveLength(1)
+      expect(at.getRecord('chat-switched')?.provider).toBe('codex')
+      expect(at.getRecord('chat-switched')).not.toHaveProperty('pastConversations')
+    }
+    await closeTestAgentSessionRecordStores()
+    expect(await table()).toEqual(before)
+  })
+
+  it.each([
+    ['in another order', `provider TEXT, native_id TEXT, session_id TEXT, ${KEY}`],
+    ['with an optional extra', `${COLUMNS}, added TEXT, ${KEY}`]
+  ])('saves a link by column name when the table has them %s', async (_case, columns) => {
+    await seedTestAgentSessionRecordStore(dir, {
+      records: [releasedChat('chat-named', 'claude', ['c-1'])]
+    })
+    await withTestAgentSessionDatabase(dir, (db) =>
+      db.exec(`DROP TABLE agent_session_past_conversations;
+        CREATE TABLE agent_session_past_conversations (${columns})`)
+    )
+    await switchTo(await openStore(), 'chat-named', 'codex')
+    expect((await restarted()).getRecord('chat-named')?.pastConversations).toEqual(
+      claudePast('c-1')
+    )
   })
 
   it('folds an old row into its chat, or keeps how its own file looks when it is alone', async () => {
