@@ -4,6 +4,8 @@ import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import type { AcpStructuredChild } from '../session/children/acp-structured-child'
+import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
 import {
   DEVIN_ACP_DIALECT,
@@ -168,6 +170,26 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
     ]
   }
 
+  const bindRetireSession = (session: AcpStructuredSession) => {
+    const children = new AcpStructuredChildren(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connectionLost reads only spec and stopGraceMs from deps.
+      { spec: DEVIN_LAUNCH_SPEC, stopGraceMs: 10 } as unknown as ConstructorParameters<
+        typeof AcpStructuredChildren
+      >[0]
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connectionLost reads the session identity and journal fields.
+    const child = session as unknown as AcpStructuredChild
+    children.sessions.set(session.sessionId, child)
+    const retired: Error[] = []
+    return {
+      retired,
+      retire: (error: Error) => {
+        retired.push(error)
+        children.connectionLost(child, error)
+      }
+    }
+  }
+
   it('rewrites CLI variant ids before ACP set_config_option so Devin never receives -32602', async () => {
     let serverModel = 'claude-opus-5-5-medium'
     let serverEffort = 'medium'
@@ -243,7 +265,7 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
     ])
   })
 
-  it('surfaces a failed model restore and closed session in the effort refusal', async () => {
+  it('retires the session when restoring the previous model fails after a refused effort', async () => {
     let serverModel = 'claude-opus-5-5-medium'
     let serverEffort = 'high'
     let switched = false
@@ -252,7 +274,6 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
     const connection = {
       setConfigOption: async (configId: string, value: string) => {
         if (configId === 'model' && switched) {
-          session.journalClosed = 'devin ACP connection closed: agent did not answer'
           throw new Error('agent did not answer')
         }
         if (configId === 'model') {
@@ -266,22 +287,131 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
       },
       setModel: async () => ({})
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option write/apply reads only spec, options, and connection.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option write/apply reads only spec, options, and connection; connectionLost reads the session identity.
     const session = {
+      sessionId: 'chat-1',
+      acquisitionGeneration: 'generation-1',
       spec: DEVIN_LAUNCH_SPEC,
       options,
       connection,
-      journalClosed: null
+      journalClosed: null,
+      lane: null,
+      turns: null
     } as unknown as AcpStructuredSession
+    const { retired, retire } = bindRetireSession(session)
     const setOption = (key: string, value: string) =>
       applyAcpSessionOption(session, { key, value }, { agent: 'devin', timeoutMs: 5_000 })
 
     await expect(
-      applyAcpMessageOptions(session, { model: 'swe-2-1-minimal' }, setOption, () => true)
+      applyAcpMessageOptions(
+        session,
+        { model: 'swe-2-1-minimal' },
+        setOption,
+        () => true,
+        undefined,
+        undefined,
+        undefined,
+        retire
+      )
     ).rejects.toThrow(
       /has no minimal reasoning effort, and restoring the previous model failed \(agent did not answer\)\. The session has closed\. Reopen the chat and try again/
     )
+    expect(retired.map((error) => error.message)).toEqual(['agent did not answer'])
+    expect(session.journalClosed).toBe('agent did not answer')
     expect(serverModel).toBe('swe-2-1-medium')
-    expect(session.journalClosed).not.toBeNull()
+  })
+
+  it('retires the session when restoring the previous effort fails after a refused effort', async () => {
+    let serverModel = 'claude-opus-5-5-medium'
+    let serverEffort = 'high'
+    const options = new AcpStructuredOptions(DEVIN_ACP_DIALECT)
+    options.adoptSession({ configOptions: makeConfig(serverModel, serverEffort) }, 'loaded')
+    const connection = {
+      setConfigOption: async (configId: string, value: string) => {
+        if (configId === 'thought_level' && value === 'high') {
+          throw new Error('agent did not answer')
+        }
+        if (configId === 'model') {
+          serverModel = value
+          serverEffort = 'medium'
+        } else if (configId === 'thought_level') {
+          serverEffort = value
+        }
+        return { configOptions: makeConfig(serverModel, serverEffort) }
+      },
+      setModel: async () => ({})
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option write/apply reads only spec, options, and connection; connectionLost reads the session identity.
+    const session = {
+      sessionId: 'chat-1',
+      acquisitionGeneration: 'generation-1',
+      spec: DEVIN_LAUNCH_SPEC,
+      options,
+      connection,
+      journalClosed: null,
+      lane: null,
+      turns: null
+    } as unknown as AcpStructuredSession
+    const { retired, retire } = bindRetireSession(session)
+    const setOption = (key: string, value: string) =>
+      applyAcpSessionOption(session, { key, value }, { agent: 'devin', timeoutMs: 5_000 })
+
+    await expect(
+      applyAcpMessageOptions(
+        session,
+        { model: 'swe-2-1-minimal' },
+        setOption,
+        () => true,
+        undefined,
+        undefined,
+        undefined,
+        retire
+      )
+    ).rejects.toThrow(
+      /has no minimal reasoning effort, and restoring the previous effort failed \(agent did not answer\)\. The session has closed\. Reopen the chat and try again/
+    )
+    expect(retired.map((error) => error.message)).toEqual(['agent did not answer'])
+    expect(session.journalClosed).toBe('agent did not answer')
+    expect(options.currentModel()).toBe('claude-opus-5-5-medium')
+  })
+
+  it('leaves the session open when an ordinary native option write times out', async () => {
+    const options = new AcpStructuredOptions(DEVIN_ACP_DIALECT)
+    options.adoptSession({ configOptions: makeConfig('claude-opus-5-5-medium', 'high') }, 'loaded')
+    const connection = {
+      setConfigOption: async () => {
+        throw new Error('devin did not answer an option write within 5000ms')
+      },
+      setModel: async () => ({})
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option write/apply reads only spec, options, and connection; connectionLost reads the session identity.
+    const session = {
+      sessionId: 'chat-1',
+      acquisitionGeneration: 'generation-1',
+      spec: DEVIN_LAUNCH_SPEC,
+      options,
+      connection,
+      journalClosed: null,
+      lane: null,
+      turns: null
+    } as unknown as AcpStructuredSession
+    const { retired, retire } = bindRetireSession(session)
+    const setOption = (key: string, value: string) =>
+      applyAcpSessionOption(session, { key, value }, { agent: 'devin', timeoutMs: 5_000 })
+
+    await expect(
+      applyAcpMessageOptions(
+        session,
+        { model: 'swe-2-1-high' },
+        setOption,
+        () => true,
+        undefined,
+        undefined,
+        undefined,
+        retire
+      )
+    ).rejects.toThrow(/did not answer an option write within 5000ms/)
+    expect(retired).toEqual([])
+    expect(session.journalClosed).toBeNull()
   })
 })

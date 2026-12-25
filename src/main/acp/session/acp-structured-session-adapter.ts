@@ -137,7 +137,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
-      const steersMail = mail && session.turns.steersMail
       const command =
         liveTurnId !== undefined && fallback.command ? refuseLiveModelCommand : fallback.command
       const prepared = await msgOptions.prepareAcpMessageOptions(
@@ -146,11 +145,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
-        msgOptions.mailModelCommand(command, steersMail, session.turns),
+        msgOptions.mailModelCommand(command, mail && session.turns.steersMail, session.turns),
         input.admitFreshInput
           ? this.children.staleModels.forSend(input, fallback, this.deps.freshlyListsModel)
           : undefined,
-        input.body.origin === 'connector'
+        input.body.origin === 'connector',
+        (error) => this.children.connectionLost(session, error)
       )
       if (!prepared.applied) {
         return rejectedAcpDispatch(session)

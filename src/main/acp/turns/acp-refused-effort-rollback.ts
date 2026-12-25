@@ -20,19 +20,24 @@ export function refusedEffortRollback(
   session: Pick<AcpStructuredSession, 'options' | 'journalClosed'>,
   requestedEffort: string | undefined,
   setOption: OptionSetter,
-  checksEffortAtSend: boolean
+  checksEffortAtSend: boolean,
+  /** Closes a session whose restore failed, since its agent may still run the rejected switch. */
+  retire?: (error: Error) => void
 ): (() => Promise<RefusedEffortRestore>) | undefined {
   if (!checksEffortAtSend || !requestedEffort) {
     return undefined
   }
   const previous = session.options.read().current
-  const failed = (option: 'model' | 'effort', error: unknown): RefusedEffortRestore => ({
-    ok: false,
-    option,
-    reason: errorMessage(error),
-    // Connection loss surfaces as onUncertain before the write rejects.
-    sessionClosed: Boolean(session.journalClosed)
-  })
+  const failed = (option: 'model' | 'effort', error: unknown): RefusedEffortRestore => {
+    // Native write deadlines leave the connection open, so retirement closes the session first.
+    retire?.(error instanceof Error ? error : new Error(errorMessage(error)))
+    return {
+      ok: false,
+      option,
+      reason: errorMessage(error),
+      sessionClosed: Boolean(session.journalClosed)
+    }
+  }
   return async () => {
     if (!previous.model || session.options.read().current.model === previous.model) {
       return { ok: true }
