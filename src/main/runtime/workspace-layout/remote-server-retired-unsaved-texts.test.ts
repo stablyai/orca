@@ -41,10 +41,10 @@ const storedTexts = (): (string | undefined)[] =>
       .openFilesByWorktree?.[WS] ?? []
   ).map((file) => file.dirtyDraftContent)
 
-const draft = (text: string) => ({
-  [pureClientDraftTabKey(WS, FILE)]: {
-    filePath: FILE,
-    relativePath: 'a.txt',
+const draft = (text: string, filePath = FILE) => ({
+  [pureClientDraftTabKey(WS, filePath)]: {
+    filePath,
+    relativePath: filePath.slice('/ws/'.length),
     worktreeId: WS,
     language: 'plaintext',
     dirtyDraftContent: text
@@ -209,44 +209,39 @@ it('keeps only the newer text when a second window typed on', () => {
   expect(storedTexts()).toEqual(['ab'])
 })
 
-it('keeps a text over two disconnects while no window shows it', async () => {
-  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
-  await restart()
-  for (let round = 0; round < 2; round++) {
+const waitingDraft = (text: string, filePath?: string) =>
+  Object.fromEntries(
+    Object.entries(draft(text, filePath)).map(([key, file]) => [key, { ...file, waiting: true }])
+  )
+
+it('keeps the texts a window holds but shows in no tab, over two disconnects', () => {
+  for (const [text, filePath] of [
+    ['first', '/ws/a.txt'],
+    ['second', '/ws/b.txt']
+  ] as const) {
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', {
+      draftsSet: waitingDraft(text, filePath)
+    })
     connection(1).dispose()
     saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [] } }
     layouts.partitions.onPureClientActivated(ENV)
     settle()
   }
-  expect(storedTexts()).toEqual(['typed'])
+  expect(storedTexts().toSorted()).toEqual(['first', 'second'])
 })
 
-it('keeps a text the window holds but shows in no tab yet', () => {
-  const waiting = Object.entries(draft('typed')).map(([key, file]) => [
-    key,
-    { ...file, waiting: true }
-  ])
-  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', {
-    draftsSet: Object.fromEntries(waiting)
-  })
-  connection(1).dispose()
-  saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [] } }
-  layouts.partitions.onPureClientActivated(ENV)
-  settle()
-  expect(storedTexts()).toEqual(['typed'])
-})
-
-it('does not bring back an old text of the saved session', () => {
+it('does not bring back an old text the frozen saved session still holds', () => {
   saved = { ...saved, openFilesByWorktree: { [WS]: Object.values(draft('old')) } }
-  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed on') })
   connection(1).dispose()
-  expect(storedTexts()).toEqual(['typed on'])
+  expect(storedTexts()).toEqual([])
 })
 
 it('keeps the text when the connection is retired while the files still load', async () => {
   layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
   layouts.partitions.dispose()
   await launch(() => connection(1).dispose())
+  // Frozen, so windows go on saving to the overlay that holds the text.
+  expect(layouts.partitions.isRuntimePartitionFrozen(toRuntimeExecutionHostId(ENV))).toBe(true)
   expect(storedTexts()).toEqual(['typed'])
 })
 
