@@ -99,24 +99,16 @@ function createOpenPaintWatch(opts: {
     opts.onDispose?.()
   }
 
-  const finishIfVisible = (callback: () => void): void => {
+  const finishIfVisible = (callback: (elapsed: number) => void): void => {
     if (settled) {
       return
     }
+    const elapsed = performance.now() - opts.startedAt
     const visible = isVisibleWindow()
     dispose()
-    if (visible) {
-      callback()
+    if (visible && elapsed <= OPEN_STALE_MS) {
+      callback(elapsed)
     }
-  }
-
-  const finishTiming = (): void => {
-    const elapsed = performance.now() - opts.startedAt
-    if (elapsed > OPEN_STALE_MS) {
-      dispose()
-      return
-    }
-    finishIfVisible(() => opts.onResult(timingBand(elapsed)))
   }
 
   const onVisibilityChange = (): void => {
@@ -128,10 +120,6 @@ function createOpenPaintWatch(opts: {
   document.addEventListener('visibilitychange', onVisibilityChange)
   timeoutId = window.setTimeout(() => {
     // Drop only when the timer fired far late (sleep/suspend); a visible page without a frame after 10 s counts as a stall.
-    if (performance.now() - opts.startedAt > OPEN_STALE_MS) {
-      dispose()
-      return
-    }
     finishIfVisible(() => opts.onResult(null))
   }, OPEN_TIMEOUT_MS)
 
@@ -143,7 +131,10 @@ function createOpenPaintWatch(opts: {
     frameId = window.requestAnimationFrame(() => {
       frameId = undefined
       if (!settled) {
-        afterFrameId = window.setTimeout(finishTiming, 0)
+        afterFrameId = window.setTimeout(
+          () => finishIfVisible((elapsed) => opts.onResult(timingBand(elapsed))),
+          0
+        )
       }
     })
   }
@@ -162,14 +153,16 @@ export function beginChatOpen(
   if (!send || !showsReplyText || !isLocalTarget || !isVisibleWindow()) {
     return undefined
   }
-  if (activeChatOpens.has(sessionId) || owner.getSnapshot().state.epoch !== null) {
+  const before = owner.getSnapshot().state
+  if (activeChatOpens.has(sessionId) || before.epoch !== null) {
     return undefined
   }
   const startedAt = performance.now()
   return () => {
     const initial = owner.getSnapshot().state
     if (initial.status === 'error') {
-      if (isVisibleWindow()) {
+      // Ignore a carried-over error when a second pane did not start a new load.
+      if (initial !== before && isVisibleWindow()) {
         send({ kind: 'chat_failed', reason: chatFailureReason(initial.readRefusal) })
       }
       return () => {}

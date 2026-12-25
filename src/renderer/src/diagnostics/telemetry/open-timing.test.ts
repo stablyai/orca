@@ -1,14 +1,94 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { getSpeculativeStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
+import { resetStructuredAgentSessionReadOwnersForTests } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import type { startStructuredAgentSessionReadTransport } from '@/components/native-chat/session/structured/read/structured-agent-session-read-transport'
+import type { AgentSessionSubscribeEvent } from '../../../../shared/agent-session/agent-session-wire'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSessionState } from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { OpenPerformanceCountInput } from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
 import { beginChatOpen, beginWorkspaceOpen } from './open-timing'
+
+type TransportOptions = Parameters<typeof startStructuredAgentSessionReadTransport>[0]
+
+const transportMock = vi.hoisted((): { current: TransportOptions | null; starts: number } => ({
+  current: null,
+  starts: 0
+}))
+
+vi.mock(
+  '@/components/native-chat/session/structured/read/structured-agent-session-read-transport',
+  () => ({
+    startStructuredAgentSessionReadTransport: (options: TransportOptions) => {
+      transportMock.current = options
+      transportMock.starts += 1
+      return {
+        flush: () => {},
+        dispose: () => {
+          if (transportMock.current === options) {
+            transportMock.current = null
+          }
+        },
+        captureHistoryReadGuard: () => () => false
+      }
+    }
+  })
+)
+
+const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
+const REAL_OWNER_EFFECTS = {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: transport start only reads settings from AppState.
+  getState: () => ({ settings: {} }) as AppState,
+  subscribeRetryNow: () => () => {},
+  showsReplyText: true
+}
+
+function openRealChatPane(sessionId: string) {
+  const owner = getSpeculativeStructuredAgentSessionReadOwner(sessionId, LOCAL_TARGET)
+  const release = owner.retain()
+  const watchOpen = beginChatOpen(sessionId, owner, true, true)
+  const deactivate = owner.activate(REAL_OWNER_EFFECTS)
+  const stopTiming = watchOpen?.()
+  return {
+    owner,
+    close: () => {
+      stopTiming?.()
+      deactivate()
+      release()
+    }
+  }
+}
+
+function makeReadySnapshot(
+  sessionId: string
+): Extract<AgentSessionSubscribeEvent, { type: 'snapshot' }> {
+  const cursor = { epoch: 'ep-ready', sequence: 1 }
+  return {
+    type: 'snapshot',
+    sessionId,
+    fence: 1,
+    page: {
+      sessionId,
+      epoch: 'ep-ready',
+      fence: 1,
+      direction: 'tail',
+      items: [],
+      removedItemIds: [],
+      submissions: [],
+      window: { oldest: cursor, newest: cursor, nextCursor: cursor },
+      liveCursor: cursor,
+      hasOlder: false,
+      hasNewer: false
+    }
+  }
+}
 
 function makeOwner(initial: Partial<StructuredAgentSessionState> = {}) {
   let state: StructuredAgentSessionState = { ...EMPTY_STRUCTURED_AGENT_SESSION, ...initial }
@@ -65,6 +145,9 @@ describe('open-timing renderer rules', () => {
   })
 
   afterEach(() => {
+    transportMock.current = null
+    transportMock.starts = 0
+    resetStructuredAgentSessionReadOwnersForTests()
     vi.restoreAllMocks()
     vi.useRealTimers()
     useAppStore.setState(initialStore, true)
@@ -304,5 +387,65 @@ describe('open-timing renderer rules', () => {
       { kind: 'workspace', first: true, band: 'lt_100ms', workspaceCountBucket: '1_5' },
       { kind: 'workspace', first: true, band: 'lt_100ms', workspaceCountBucket: '1_5' }
     ])
+  })
+
+  it('counts a failed chat once across split panes and recounts when closed and reopened', () => {
+    const pane1 = openRealChatPane('chat-failed-split')
+    expect(transportMock.starts).toBe(1)
+    now += 200
+    transportMock.current!.applyError('corrupt', {
+      code: 'agent_session_journal_unreadable',
+      details: { reason: 'journalCorrupt' }
+    })
+    expect(sent).toEqual([{ kind: 'chat_failed', reason: 'unreadable' }])
+
+    // Second pane on the already-failed chat starts no transport and must not recount.
+    const pane2 = openRealChatPane('chat-failed-split')
+    expect(transportMock.starts).toBe(1)
+    expect(sent).toEqual([{ kind: 'chat_failed', reason: 'unreadable' }])
+
+    // Closing both panes while the owner stays retained and reopening starts a real new load (counted when it fails again).
+    const holdOwner = pane1.owner.retain()
+    pane1.close()
+    pane2.close()
+    const pane3 = openRealChatPane('chat-failed-split')
+    expect(transportMock.starts).toBe(2)
+    now += 300
+    transportMock.current!.applyError('read failed')
+    expect(sent).toEqual([
+      { kind: 'chat_failed', reason: 'unreadable' },
+      { kind: 'chat_failed', reason: 'read_error' }
+    ])
+
+    // Fully closing and reopening starts another real load and counts when it succeeds.
+    pane3.close()
+    holdOwner()
+    const pane4 = openRealChatPane('chat-failed-split')
+    expect(transportMock.starts).toBe(3)
+    now += 150
+    transportMock.current!.applyEvent(makeReadySnapshot('chat-failed-split'), {
+      opensSubscription: true
+    })
+    flushPaint()
+    pane4.close()
+    expect(sent).toEqual([
+      { kind: 'chat_failed', reason: 'unreadable' },
+      { kind: 'chat_failed', reason: 'read_error' },
+      { kind: 'chat', band: 'lt_300ms' }
+    ])
+  })
+
+  it('drops read errors arriving past OPEN_STALE_MS while still counting normal errors', () => {
+    const normal = openRealChatPane('chat-normal-error')
+    now += 500
+    transportMock.current!.applyError('read failed')
+    normal.close()
+
+    const late = openRealChatPane('chat-late-error')
+    now += 20_000
+    transportMock.current!.applyError('wake after sleep')
+    late.close()
+
+    expect(sent).toEqual([{ kind: 'chat_failed', reason: 'read_error' }])
   })
 })
