@@ -20,7 +20,12 @@ import { structuredSessionIdleEdgeMailboxes } from './structured-session-mail-ta
 export type StructuredSessionMailHost = {
   getPointerDelivery(): Pick<
     OrchestrationStructuredMailboxPointerDelivery<RuntimeMessageWaiter>,
-    'onJournalActivity' | 'statusChanged' | 'forgetSession' | 'withdrawStale' | 'owedNow'
+    | 'onJournalActivity'
+    | 'statusChanged'
+    | 'forgetSession'
+    | 'withdrawStale'
+    | 'owedNow'
+    | 'deliverRestoredForHandle'
   >
   getModelWait(): Pick<ChatWorkerModelWait, 'observe' | 'end'>
   getTurnStopReportDeps(): WorkerTurnStopReportDeps
@@ -107,6 +112,13 @@ export class StructuredSessionMail {
     const mailboxes = touched && [...touched]
     this.host.publishSleepingMail(mailboxes ? { mailboxes } : undefined)
     this.host.getPointerDelivery().withdrawStale(mailboxes)
+  }
+
+  /** Resolves once the cards a chat still held of mail moved to another mailbox are settled, so mail
+   *  they give back can be handed to its new owner. */
+  async settleMoved(mailboxes: readonly string[]): Promise<void> {
+    const delivery = this.host.getPointerDelivery()
+    await Promise.all(mailboxes.map((mailbox) => delivery.deliverRestoredForHandle(mailbox)))
   }
 
   /** Read current mailbox custody without settling a card or its reservation. */

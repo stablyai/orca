@@ -91,7 +91,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       this.getPaneTerminalAgent(ptyId) === 'antigravity'
         ? refusesAntigravityTurnStopScreen({
             refusalKind: refusal && refusal !== 'no-terminal' ? refusal.kind : refusal,
-            caughtUpLines: this.readCurrentTrustedScreen(ptyId)?.lines ?? null,
+            caughtUpLines: this.trustedScreens.read(ptyId)?.lines ?? null,
             readRuledLines: () => this.terminalScreens.readRuled(ptyId)?.lines ?? null,
             isSynchronizedOutput:
               !!this.terminalScreens.wholeModel(ptyId)?.emulator.isSynchronizedOutput,
@@ -262,7 +262,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     return [
       pty.incarnationId,
       this.getPtyLifecycleGeneration(target.ptyId),
-      this.agentPromptLifecycleByPtyId.get(target.ptyId)?.workingSequence ?? 0,
+      this.agentPromptLifecycles.get(target.ptyId)?.workingSequence ?? 0,
       turnStartedAt
     ].join('|')
   }
@@ -305,9 +305,9 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     if (
       foreground === 'agent' &&
       agent === 'antigravity' &&
-      !this.readCurrentTrustedScreen(target.ptyId)
+      !this.trustedScreens.read(target.ptyId)
     ) {
-      await this.catchUpTrustedScreen(target.ptyId)
+      await this.trustedScreens.catchUp(target.ptyId)
       foreground = await readExactAgentForeground(this, this.ptyController, target.ptyId, agent)
     }
     // Every binding is read again: the Dispatch, its mailbox or the turn may have moved meanwhile.
@@ -326,6 +326,8 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       lease.release(agent === 'antigravity')
       return
     }
+    // A stopped turn drops the check its pointer queued.
+    this.orchestrationMailboxPointerDelivery.holds.forgetPty(target.ptyId)
     let settlement: WriteSettlement
     try {
       settlement = await writeOrchestrationPointerWithSettlement({

@@ -55,7 +55,7 @@ export async function resolveRuntimeGitLabWorktreeBase(
   requireRepoLocalGitRoute(repo)
   const localGitExecOptions = getLocalProjectGitExecOptions(deps.store, repo)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(deps.store, repo)
-  // Source Control's push-target ensure asks unprompted; it must not start a stopped distro (E9).
+  // Source Control's push-target ensure asks unprompted; it must not start a stopped distro.
   return resolvePrStartPointUnlessWslStopped(
     { path: repo.path, wslDistro: localGitExecOptions.wslDistro },
     { wakeWslDistro: args.wakeWslDistro },

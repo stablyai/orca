@@ -240,7 +240,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge
-    // below would each start a stopped distro (E9). A user act passes and does them all.
+    // below would each start a stopped distro. A user act passes and does them all.
     if (await blockedWslDistroForExec(wslTarget.wslDistro)) {
       return this.getWslCodexHomePathForSelection(wslTarget, { probeHome: false })
     }
