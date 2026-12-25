@@ -89,7 +89,8 @@ export async function searchRuntimeRepoBaseRefDetails(
   hostId: ExecutionHostId,
   repoId: string,
   query: string,
-  limit: number
+  limit: number,
+  options: { wakeWslDistro?: boolean } = {}
 ): Promise<BaseRefSearchResult[]> {
   if (!isRuntimeRepoRefSearchQueryWithinLimit(query)) {
     return []
@@ -97,6 +98,7 @@ export async function searchRuntimeRepoBaseRefDetails(
   const target = repoHostTarget(hostId)
   if (target.kind !== 'environment') {
     return window.api.repos.searchBaseRefDetails({
+      ...(options.wakeWslDistro ? { wakeWslDistro: true } : {}),
       repoId,
       query,
       limit,

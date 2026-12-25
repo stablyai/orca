@@ -10,6 +10,7 @@ import {
 } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
   WslMoveRefusal,
+  WslMoveRefusedProject,
   WslMoveRefusalCode,
   WslMoveResult
 } from '../../shared/wsl-move/wsl-move-driver-types'
@@ -105,6 +106,15 @@ export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'p
     : {}
 }
 
+/** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
+export function wslMoveLeftOutReasonProps(
+  refused: readonly WslMoveRefusedProject[] | undefined
+): Pick<Props, 'left_out_reason'> {
+  return refused?.some(({ reason }) => reason === 'outside-workspace-tabs')
+    ? { left_out_reason: 'outside_workspace_tabs' }
+    : {}
+}
+
 export function wslMoveOutcomeProps(
   result: WslMoveResult,
   observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number; durationMs: number }
@@ -120,6 +130,7 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(result.phase),
         reset_reason: 'none',
+        ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
     case 'refused':
@@ -130,6 +141,7 @@ export function wslMoveOutcomeProps(
         // A pause refusal after a reset carries the reason in its detail.
         reset_reason: result.detail ? wslMoveResetReason(result.detail) : 'none',
         ...wslMovePauseReasonProps(result),
+        ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
     case 'reset':
@@ -139,6 +151,7 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(observed.phase),
         reset_reason: wslMoveResetReason(result.detail),
+        ...(result.outcome === 'waiting-for-host' ? wslMoveLeftOutReasonProps(result.refused) : {}),
         ...base
       }
   }

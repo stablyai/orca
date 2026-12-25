@@ -30,7 +30,7 @@ import {
   ManagedBrowserProfileHold,
   useManagedBrowserProfileStatus
 } from './profile-routing/managed-browser-profile-hold'
-import { useBrowserPageMountAdmissions } from '../host-guest/retention/browser-page-mount-admission'
+import { useBrowserPageMountAdmissions } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { takeBackAllFromPhone } from '../../terminal-pane/viewport/take-back-all-from-phone'
 import { appStoreActions } from '@/store/actions'
 
@@ -195,6 +195,7 @@ export default function BrowserPane({
                 <DeferredBrowserContent
                   key={page.id}
                   retainMounted={isWorktreeActive}
+                  previewPageId={page.docLocation ? page.id : undefined}
                   mountEligible={isBrowserPagePanePaintable({
                     isActive:
                       (isActive && page.id === activeBrowserPageId) ||

@@ -102,8 +102,8 @@ export function resolveOwner(
   state: WorktreeOperationRouteState,
   ref: WorkspaceOwnerRef
 ): ExecutionHostOwnerMatch<HostAuthority> {
-  // The floating workspace is this app's; a viewed teammate's, its view environment's.
-  const fixed = getFixedWorkspaceOperationRoute(ref.workspaceId)
+  // The floating workspace and a moved project's old one are this app's; a viewed teammate's, its view environment's.
+  const fixed = getFixedWorkspaceOperationRoute(ref.workspaceId, state)
   const fixedOwner = fixed && hostAuthorityFromOperationRoute(fixed)
   if (fixedOwner && fixedOwner !== 'contradictory') {
     return { kind: 'resolved', owner: fixedOwner }
@@ -261,6 +261,15 @@ export function runtimeEnvironmentIdForWorkspaceOwner(
       }
     }
   }
+}
+
+/** False when a paired server runs the workspace, or when no owner is proven. */
+export function clientRunsWorkspace(
+  state: WorktreeOperationRouteState,
+  workspaceId: string
+): boolean {
+  const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId })
+  return owner.kind === 'resolved' && owner.environmentId === null
 }
 
 /** Resolve paired server, or null for local/direct SSH/twins, preserving main’s reader path. refusalAction logs ambiguous skipped writes once. */
