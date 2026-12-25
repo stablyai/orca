@@ -9,6 +9,7 @@ import {
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { canStopImmediately, type ClaudeTaskTarget } from './claude-agent-sdk-task-stop'
 import * as appControls from './claude-agent-sdk-mcp-app-controls'
 
 export class ClaudeControlRequestError extends Error {
@@ -241,7 +242,7 @@ export type ClaudeControlSurface = {
     options?: ClaudeControlOptions
   ) => Promise<void>
   /** Resolve the ID synchronously at dispatch, after runClaudeControl's deferred invocation. */
-  stopTask: (target: () => string, options?: ClaudeControlOptions) => Promise<void>
+  stopTask: (target: ClaudeTaskTarget, options?: ClaudeControlOptions) => Promise<void>
   /** The blocking subagent or command started by `toolUseId` returns at once and keeps running. */
   backgroundTask: (toolUseId: string, options?: ClaudeControlOptions) => Promise<boolean>
   supportedModels: (options?: ClaudeControlOptions) => Promise<unknown[]>
@@ -300,7 +301,7 @@ export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeCon
         options?.timeoutMs
       ).then(() => {}),
     stopTask: (target, options) =>
-      run('stop_task', (query) => query.stopTask(target()), options?.timeoutMs),
+      run('stop_task', (q) => q.stopTask(target(canStopImmediately(q))), options?.timeoutMs),
     backgroundTask: (toolUseId, options) =>
       run('background_tasks', (query) => query.backgroundTasks(toolUseId), options?.timeoutMs),
     supportedModels: (options) =>

@@ -12,8 +12,9 @@ import { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
 type Line = Record<string, unknown> & { request_id?: string; request?: Record<string, unknown> }
 
 /** A real SDK query over a stand-in child: every line it writes, answered with `success`. */
-async function sdkRig() {
+async function sdkRig(holdInitialize = false) {
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
+  const initialize = Promise.withResolvers<() => void>()
   const stdin = new PassThrough()
   const stdout = new PassThrough()
   const child = Object.assign(new EventEmitter(), {
@@ -35,8 +36,19 @@ async function sdkRig() {
       const line = JSON.parse(part) as Line
       written.push(line)
       if (line.type === 'control_request') {
-        const response = { subtype: 'success', request_id: line.request_id, response: {} }
-        stdout.write(`${JSON.stringify({ type: 'control_response', response })}\n`)
+        const held = holdInitialize && line.request?.subtype === 'initialize'
+        const response = {
+          subtype: 'success',
+          request_id: line.request_id,
+          response: held ? { mcp_servers_applied: true } : {}
+        }
+        const reply = () =>
+          stdout.write(`${JSON.stringify({ type: 'control_response', response })}\n`)
+        if (held) {
+          initialize.resolve(reply)
+        } else {
+          reply()
+        }
       }
     }
   })
@@ -55,16 +67,25 @@ async function sdkRig() {
     })(),
     options: {
       pathToClaudeCodeExecutable: '/bin/false',
+      ...(holdInitialize
+        ? {
+            mcpServersDelivery: 'initialize' as const,
+            mcpServers: { example: { command: 'fake' } }
+          }
+        : {}),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SDK only writes stdin and reads stdout of this stand-in.
       spawnClaudeCodeProcess: () => child as never
     }
   })
-  await session.initializationResult()
+  const release = holdInitialize ? await initialize.promise : () => {}
+  if (!holdInitialize) {
+    await session.initializationResult()
+  }
   const push = (message: SDKUserMessage) => {
     prompts.push(message)
     wake?.()
   }
-  return { session, written, push }
+  return { session, written, push, release }
 }
 
 /** The kept-agent query, answering each request it writes with `success`. */
@@ -84,15 +105,16 @@ function keptRig() {
   return { kept, written }
 }
 
-it('does not write or acknowledge a Claude stop if its task ID changes hands before dispatch', async () => {
-  const { kept, written } = keptRig()
+function reviewedStops(
+  connection: ReturnType<typeof createClaudeControlSurface>,
+  owner: () => number
+) {
   const session = {
-    connection: createClaudeControlSurface(kept),
+    connection,
     fence: 1,
     acquisitionGeneration: 'a'
   }
   const acknowledged: string[] = []
-  let owner = 1
   const stop = (reviewed: number) =>
     stopCurrentClaudeBackgroundTasks({
       sessions: new Map([['chat', session]]),
@@ -101,10 +123,17 @@ it('does not write or acknowledge a Claude stop if its task ID changes hands bef
       fence: 1,
       timeoutMs: 1000,
       taskIds: ['shell'],
-      targetCurrent: (id) => id === 'shell' && owner === reviewed,
+      requireImmediate: true,
+      targetCurrent: (id) => id === 'shell' && owner() === reviewed,
       acknowledge: ({ taskId }) => acknowledged.push(taskId)
     })
+  return { stop, acknowledged }
+}
 
+it('does not write or acknowledge a Claude stop if its task ID changes hands before dispatch', async () => {
+  const { kept, written } = keptRig()
+  let owner = 1
+  const { stop, acknowledged } = reviewedStops(createClaudeControlSurface(kept), () => owner)
   const stale = stop(owner)
   owner++
   expect(await stale).toEqual({ cancelled: false })
@@ -113,6 +142,31 @@ it('does not write or acknowledge a Claude stop if its task ID changes hands bef
   expect(await stop(owner)).toEqual({ cancelled: true })
   expect(written.map((line) => line.request)).toEqual([{ subtype: 'stop_task', task_id: 'shell' }])
   expect(acknowledged).toEqual(['shell'])
+})
+
+it('never queues a reviewed stop behind SDK initialization for a later owner of the ID', async () => {
+  const sdk = await sdkRig(true)
+  const connection = createClaudeControlSurface(sdk.session)
+  let owner = 1
+  const { stop, acknowledged } = reviewedStops(connection, () => owner)
+  const stops = () => sdk.written.filter((line) => line.request?.subtype === 'stop_task')
+  try {
+    const pending = stop(owner)
+    // Let the control reach the SDK while its initialize response is still held.
+    await Promise.resolve()
+    owner++
+    sdk.release()
+    await sdk.session.initializationResult()
+    expect(await pending).toEqual({ cancelled: false })
+    expect(acknowledged).toEqual([])
+    // Drain earlier controls before inspecting the simulated child's input.
+    await connection.mcpServerStatus()
+    expect(stops()).toHaveLength(0)
+    expect(await stop(owner)).toEqual({ cancelled: true })
+    expect(stops()).toHaveLength(1)
+  } finally {
+    sdk.session.close()
+  }
 })
 
 it('retires only the expired kept control request when replies arrive late', async () => {

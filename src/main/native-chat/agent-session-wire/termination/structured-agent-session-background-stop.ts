@@ -30,6 +30,7 @@ export async function stopStructuredAgentSessionBackgroundWork(
     targets: readonly (AgentChildWorkView & { providerId: string })[]
     /** Recheck captured runtime lifetime before sending each listed ID. */
     targetCurrent?: (handleId: string) => boolean
+    requireImmediate?: true
     unlisted?: { stop: () => Promise<void> }
     unreadable?: true
   },
@@ -50,6 +51,7 @@ export async function stopStructuredAgentSessionBackgroundWork(
             fence: ctx.fence,
             taskIds: targets.map((target) => target.providerId),
             ...(targetCurrent ? { targetCurrent } : {}),
+            ...(input.requireImmediate ? { requireImmediate: true } : {}),
             acknowledge: (acknowledgement) => void acknowledged.push(acknowledgement)
           })
           // Preserve earlier acknowledgements even if the batch later fails.

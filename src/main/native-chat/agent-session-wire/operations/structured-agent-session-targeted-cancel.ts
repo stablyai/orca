@@ -57,6 +57,7 @@ export async function runTargetedCancel(
       operationId: clientOperationId,
       work: {
         targets,
+        ...(params.reviewedCommand ? { requireImmediate: true as const } : {}),
         ...(capturedStops
           ? { targetCurrent: (id) => capturedStops.current(id, params.reviewedCommand) }
           : {}),
