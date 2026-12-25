@@ -19,9 +19,9 @@ import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
-const FILE_TYPES: Readonly<Record<string, 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
-  '.opus': 'opus',
-  '.mp4': 'mp4',
+// Upload media extensions as "stream": keys uploaded as mp4/opus are media/audio
+// resources on Feishu's side, and pairing them with msg_type "file" gets the send refused.
+const FILE_TYPES: Readonly<Record<string, 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
   '.pdf': 'pdf',
   '.doc': 'doc',
   '.docx': 'doc',
