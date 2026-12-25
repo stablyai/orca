@@ -1321,7 +1321,8 @@
         "task": "작업 보낸 쪽",
         "update": "업데이트 보낸 쪽",
         "message": "메시지 보낸 쪽",
-        "notSentYet": "아직 전송되지 않음"
+        "notSentYet": "아직 전송되지 않음",
+        "workerWaiting": "대기 중"
       },
       "kind": {
         "started": "시작됨",

@@ -1043,7 +1043,8 @@
         "task": "Aufgabe von",
         "update": "Update von",
         "message": "Nachricht von",
-        "notSentYet": "noch nicht gesendet"
+        "notSentYet": "noch nicht gesendet",
+        "workerWaiting": "Wartet"
       },
       "kind": {
         "started": "Gestartet",
